@@ -2106,12 +2106,16 @@ class _CandidateScorer:
             ProcessPoolExecutor(max_workers=options.workers)
             if corpus.compact_traces and options.workers > 1 else None
         )
-        self.baseline = _prepare_search_baseline(
-            ref_state, corpus.modeled, corpus.compact_traces, anchor_placement,
-            active_policy=self.policy, upper_cost=self.upper_cost,
-            precomputed_floors=precomputed_floors, trace_cache_dir=trace_cache_dir,
-            worker_pool=self.pool,
-        )
+        try:
+            self.baseline = _prepare_search_baseline(
+                ref_state, corpus.modeled, corpus.compact_traces, anchor_placement,
+                active_policy=self.policy, upper_cost=self.upper_cost,
+                precomputed_floors=precomputed_floors, trace_cache_dir=trace_cache_dir,
+                worker_pool=self.pool,
+            )
+        except BaseException:
+            self.close()
+            raise
         self.reference: EvaluatedSearchCandidate | None = None
         self.reference_predictions: dict[str, lm.WorkloadHeadroomPrediction] = {}
         self._reference_assumptions: dict[str, Any] = {}
@@ -3778,53 +3782,51 @@ def run_seeded_local_search(
         ref_state, corpus, options, rules, anchor_placement,
         precomputed_floors=precomputed_floors, trace_cache_dir=trace_cache_dir,
     )
-
-    search_key = lc.digest({
-        **options.identity(), "workloads": workloads, "quarantine": quarantined,
-        "anchor": anchor_placement, "floors": precomputed_floors,
-        "traces": {wid: meta.runs_bin_path.name for wid, meta in compact_traces.items()},
-        "warmup_digests": {w.workload_id: lc.file_digest(w.warmup_path) for w in workloads if w.warmup_path},
-        "manifest": manifest_sha256, "hex": hex_sha256,
-        "journal": str(candidate_log_path), "coverage_revision": coverage_revision,
-    })
-    checkpoint = _SearchCheckpoint(checkpoint_path, {
-        "parent_layout_sha256": ref_state.parent_layout_sha256, "objective": objective,
-        "model_policy": model.active_policy, "search_key": search_key,
-    })
-    bypassed = cache is not None and not cache.bypass.isdisjoint({"trg", "search"})
-    journal = CandidateLog(
-        candidate_log_path, search_key, options.random_seed, coverage_revision,
-        rebuild=bypassed or checkpoint_path is None or not checkpoint_path.is_file(),
-        objective=objective, started_at=started_at, quarantined_workloads=quarantined,
-        minimum_margin_us=options.minimum_margin_us, required_assumptions=rules.required_assumptions,
-    )
-    resumable = not bypassed and (candidate_log_path is None or "reference" in journal.results)
-    session = _SearchSession(
-        options, scorer, journal, checkpoint, incumbent,
-        started_at=started_at, progress_stream=progress_stream,
-    )
-    session.score_reference(ref_resolved)
-    record_trial = partial(
-        _trial_record, started_at=started_at, budgets=budgets,
-        max_added_padding_bytes=max_added_padding_bytes,
-        max_episodes_per_window=max_episodes_per_window, cpsat_time_limit_s=cpsat_time_limit_s,
-        candidate_log=str(candidate_log_path) if candidate_log_path else None,
-        coverage_revision=coverage_revision, policy_version=policy_version, model=model,
-        seeds=tuple(seeds), parent_layout_sha256=ref_state.parent_layout_sha256,
-        solver_version=options.version,
-    )
-    if not modeled:
-        scorer.close()
-        return _insufficient_evidence_result(session, record_trial)
-
-    edges = dict(_extract_trace_edges(ref_state, modeled, compact_meta_by_id=compact_traces))
-    skipped = {wid for wid, fl in scorer.baseline.floors.items() if fl.skip_below_min_gain(min_gain_us)}
-    eligible = [wl.workload_id for wl in modeled if wl.workload_id not in skipped]
-    if resumable:
-        session.restore()
-    session.replay_incumbent()
-    warm_starts = _warm_starts(session)
     try:
+        search_key = lc.digest({
+            **options.identity(), "workloads": workloads, "quarantine": quarantined,
+            "anchor": anchor_placement, "floors": precomputed_floors,
+            "traces": {wid: meta.runs_bin_path.name for wid, meta in compact_traces.items()},
+            "warmup_digests": {w.workload_id: lc.file_digest(w.warmup_path) for w in workloads if w.warmup_path},
+            "manifest": manifest_sha256, "hex": hex_sha256,
+            "journal": str(candidate_log_path), "coverage_revision": coverage_revision,
+        })
+        checkpoint = _SearchCheckpoint(checkpoint_path, {
+            "parent_layout_sha256": ref_state.parent_layout_sha256, "objective": objective,
+            "model_policy": model.active_policy, "search_key": search_key,
+        })
+        bypassed = cache is not None and not cache.bypass.isdisjoint({"trg", "search"})
+        journal = CandidateLog(
+            candidate_log_path, search_key, options.random_seed, coverage_revision,
+            rebuild=bypassed or checkpoint_path is None or not checkpoint_path.is_file(),
+            objective=objective, started_at=started_at, quarantined_workloads=quarantined,
+            minimum_margin_us=options.minimum_margin_us, required_assumptions=rules.required_assumptions,
+        )
+        resumable = not bypassed and (candidate_log_path is None or "reference" in journal.results)
+        session = _SearchSession(
+            options, scorer, journal, checkpoint, incumbent,
+            started_at=started_at, progress_stream=progress_stream,
+        )
+        session.score_reference(ref_resolved)
+        record_trial = partial(
+            _trial_record, started_at=started_at, budgets=budgets,
+            max_added_padding_bytes=max_added_padding_bytes,
+            max_episodes_per_window=max_episodes_per_window, cpsat_time_limit_s=cpsat_time_limit_s,
+            candidate_log=str(candidate_log_path) if candidate_log_path else None,
+            coverage_revision=coverage_revision, policy_version=policy_version, model=model,
+            seeds=tuple(seeds), parent_layout_sha256=ref_state.parent_layout_sha256,
+            solver_version=options.version,
+        )
+        if not modeled:
+            return _insufficient_evidence_result(session, record_trial)
+
+        edges = dict(_extract_trace_edges(ref_state, modeled, compact_meta_by_id=compact_traces))
+        skipped = {wid for wid, fl in scorer.baseline.floors.items() if fl.skip_below_min_gain(min_gain_us)}
+        eligible = [wl.workload_id for wl in modeled if wl.workload_id not in skipped]
+        if resumable:
+            session.restore()
+        session.replay_incumbent()
+        warm_starts = _warm_starts(session)
         _explore(session, eligible, edges, warm_starts, dict(
             cache=cache, hex_sha256=hex_sha256, manifest_sha256=manifest_sha256))
         verified = _verify_shortlist(session)

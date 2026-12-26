@@ -1167,6 +1167,21 @@ class CompactReplayAndMoveTests(unittest.TestCase):
             self.assertNotIn("resumed", log.getvalue())
             self.assertIn("polishing", log.getvalue())
 
+    def test_failed_setup_shuts_down_the_worker_pool(self) -> None:
+        _, trace_file, cache_dir = self._compact_trace_fixture()
+        ref_state, model = _two_way_conflict()
+        for step in ("_prepare_search_baseline", "CandidateLog", "_warm_starts"):
+            pool = MagicMock()
+            pool.map.side_effect = map
+            with (self.subTest(step=step), patch.object(ls, "ProcessPoolExecutor", return_value=pool),
+                  patch.object(ls, step, side_effect=ValueError("setup failed")),
+                  self.assertRaisesRegex(ValueError, "setup failed")):
+                ls.run_seeded_local_search(
+                    ref_state, [ls.SearchWorkload("w_fork", "ForkFest", trace_path=trace_file)],
+                    model=model, workers=2, trace_cache_dir=cache_dir,
+                )
+            pool.shutdown.assert_called_once_with(wait=True)
+
     def test_interrupted_replay_resumes_under_its_journaled_proposal(self) -> None:
         _, trace_file, cache_dir = self._compact_trace_fixture()
         ref_state, model = _two_way_conflict()
