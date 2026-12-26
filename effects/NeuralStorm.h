@@ -85,12 +85,22 @@ class NeuralStorm
   static constexpr float MAX_SURGE = .035f;
   /** @brief Six prior anchors in newest-first order, plus a live tip. */
   struct Walker {
+    /// Missing trail entry outside the range of `Snorm3::encode`.
+    static constexpr math::Snorm3 NO_ANCHOR{INT16_MIN, 0, 0};
+
     math::Vector position;   ///< Unquantized tip.
     math::Vector velocity;   ///< Tangent motion.
     uint16_t color_seed = 0; ///< Tint seed and excitation.
     uint16_t life = 0;       ///< Remaining steps.
     /// Start positions, most recent first.
     std::array<math::Snorm3, HISTORY - 1> trail{};
+
+    /** @brief Tests for an empty trail entry.
+     * @param anchor Encoded trail position.
+     * @return Whether the anchor is absent. */
+    static constexpr bool missing(const math::Snorm3 &anchor) {
+      return anchor.x == NO_ANCHOR.x;
+    }
 
     /** @return Current direction. */
     const math::Vector &get_position() const { return position; }
@@ -108,8 +118,7 @@ class NeuralStorm
       velocity = v;
       color_seed = seed;
       life = Animation::particle_life_frames(frames);
-      // Snorm3 encodes -1 as -32767, leaving INT16_MIN for missing anchors.
-      trail.fill({INT16_MIN, 0, 0});
+      trail.fill(NO_ANCHOR);
     }
 
     /** @brief Captures the tip immediately before integration. */
@@ -121,7 +130,7 @@ class NeuralStorm
     /** @return Number of valid positions including the tip. */
     size_t history_length() const {
       size_t count = 0;
-      while (count < trail.size() && trail[count].x != INT16_MIN)
+      while (count < trail.size() && !missing(trail[count]))
         ++count;
       return count + 1;
     }
@@ -398,7 +407,7 @@ private:
         math::Vector end = p.position;
         for (int age = 0; age < HISTORY - 1; ++age) {
           const auto &anchor = p.trail[age];
-          if (anchor.x == INT16_MIN)
+          if (Walker::missing(anchor))
             break;
           const auto PREVIOUS = anchor.decode();
           auto start = [&]() { return PREVIOUS_ROTATION.apply(PREVIOUS); };
