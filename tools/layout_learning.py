@@ -30,6 +30,11 @@ def row_placement(row):
     return row["effect"], row.get("placement") or row["hex"]
 
 
+def campaign_key(kind, serial, predecessor):
+    """Name the capture type, board and lead-in that comparable rows share."""
+    return f"{kind}/{serial}/{predecessor}"
+
+
 def validate_rows(rows):
     placements = {}
     for row in rows:

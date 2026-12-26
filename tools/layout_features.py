@@ -11,6 +11,7 @@ import sqlite3
 
 import numpy as np
 
+import hot_layout as hl
 from layout_cache import file_version
 import layout_compact as compact
 import layout_model as lm
@@ -34,7 +35,7 @@ def _geometry(starts, lengths, weights):
                   excess_lines=int(conflicts.sum()), max_occupancy=int(occupancy.max()),
                   conflict_pressure=float(weights @ conflicts[lines % lm.CACHE_SETS]))
     ends = starts + lengths - 1
-    for width in (8, 32, 64, 128, 1024, 16384):
+    for width in (8, 32, 64, 128, 1024, hl.CACHE_WAY_BYTES):
         result[f"cross_{width}"] = float(weights @ (ends // width - starts // width))
         result[f"aligned_{width}"] = float(weights @ (starts % width == 0))
         result[f"transfer_{width}"] = int(np.count_nonzero(ends[:-1] // width != starts[1:] // width)

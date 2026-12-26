@@ -7,16 +7,18 @@ from statistics import mean, median
 
 import numpy as np
 
+import hot_layout as hl
 import layout_alignment as alignment
 import layout_coactivity as coactivity
 import layout_compact as compact
+import layout_learning as learning
 import layout_model as lm
 import layout_peaks as peaks
 import layout_rank as rank
 import layout_replay as replay
 
 
-RING = lm.CACHE_SETS * lm.CACHE_LINE_BYTES
+RING = hl.CACHE_WAY_BYTES
 WIDTHS = (8, 16, 32, 64, 128)
 #: Fewest measured placements of an effect that enter a comparison.
 MIN_COHORT_PLACEMENTS = 3
@@ -356,7 +358,8 @@ def _measurements(rows, slots, controls, metas, protocol):
     for row in rows:
         if row["target"] and row["hex"] in selected:
             effect = row["effect"]
-            if row["serial"] != controls[effect]["serial"] or row["campaign"] != f'focused/{row["serial"]}/boot':
+            serial = controls[effect]["serial"]
+            if row["serial"] != serial or row["campaign"] != learning.campaign_key("focused", serial, "boot"):
                 raise ValueError("expected focused, same-board boot captures")
             grouped[effect][row["placement"]].append(row)
     records = defaultdict(list)

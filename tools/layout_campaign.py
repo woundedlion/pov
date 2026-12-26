@@ -147,7 +147,7 @@ def measurements(captures, controls, metas, users, cache):
                                      actual_gain_us=frames[frame] - observed[frame], eligible=eligible,
                                      allowance_failure=failure, target=frame in goal,
                                      private=private, serial=slot["serial"],
-                                     campaign=f'{slot["kind"]}/{slot["serial"]}/{slot["predecessor"]}'))
+                                     campaign=learning.campaign_key(slot["kind"], slot["serial"], slot["predecessor"])))
     return rows, dict(diagnostics, stationary_frames=len(stationary),
                       stationary_mae_us=mean(stationary) if stationary else None,
                       stationary_max_us=max(stationary, default=None))
