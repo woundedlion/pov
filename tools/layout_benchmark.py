@@ -56,11 +56,14 @@ SEARCH_TIME_LIMIT = TIME_LIMIT - 60
 SHORTLIST_SIZE = 4
 RSS_LIMIT = 6_000_000_000
 PILOT_SCORE = 417.421175
+PILOT_TOLERANCE = 0.0001
+PILOT_MIN_SEEDS = 3
 PILOT_EXCESS_REFILLS = 20_295
 PILOT_FILE = "774a71a76719abd1847ccc1789d66e2cc4109e7ce54d91a81f814f9ed969a5b9"
 FROZEN_MANIFEST = "6a62c853b45f5994dcc97778724cc1d3b85a201babadea9de32a67e472112c29"
 FROZEN_CORPUS = "932f55f44291487876cb39ae5fd6b4bd6753d1e78ae44f7607b7c088e3ca3664"
 FROZEN_FLOORS = "0ebaa741fbab38cde431bd47cd50bbfae4b445711f18e592cf4581786d9d2d14"
+DIVERSITY_TARGET = dict(starts=4, distinct_exact=16, median_distance=0.25)
 Record = dict[str, Any]
 
 
@@ -96,9 +99,10 @@ def diversity(rows: list[Record]) -> Record:
     return {
         "distinct_exact": len(packed), "starts": len(starts),
         "represented": len(descendants), "median_distance": distance,
-        "thresholds": {"starts": 4, "distinct_exact": 16, "median_distance": 0.25},
-        "status": gate(None if not by_id else len(starts) >= 4 and starts == descendants
-                       and len(packed) >= 16 and distance is not None and distance >= 0.25),
+        "thresholds": DIVERSITY_TARGET,
+        "status": gate(None if not by_id else len(starts) >= DIVERSITY_TARGET["starts"] and starts == descendants
+                       and len(packed) >= DIVERSITY_TARGET["distinct_exact"]
+                       and distance is not None and distance >= DIVERSITY_TARGET["median_distance"]),
     }
 
 
@@ -191,13 +195,13 @@ def summarize(runs: list[Record], variants: tuple[str, ...]) -> Record:
               if a in arms and b in arms}
     blind = arms.get("population", [])
     eligible = {r["seed"] for r in blind if not r["failure"] and r["historical"]
-                and not r["elite_supplied"] and r["score"] >= PILOT_SCORE - 0.0001}
+                and not r["elite_supplied"] and r["score"] >= PILOT_SCORE - PILOT_TOLERANCE}
     frozen = (len(blind) == len(SEEDS) and {r["seed"] for r in blind} == set(SEEDS)
               and all(r.get("historical") and r.get("journal_gate", "pass") == "pass" for r in blind))
     return {"summary": summary, "comparisons": paired,
-            "rediscovery": {"score": PILOT_SCORE, "tolerance": 0.0001, "required": 3,
+            "rediscovery": {"score": PILOT_SCORE, "tolerance": PILOT_TOLERANCE, "required": PILOT_MIN_SEEDS,
                             "seeds": sorted(eligible),
-                            "status": gate(len(eligible) >= 3 if frozen else None)}}
+                            "status": gate(len(eligible) >= PILOT_MIN_SEEDS if frozen else None)}}
 
 
 def write(path: Path, contents: Record) -> None:
