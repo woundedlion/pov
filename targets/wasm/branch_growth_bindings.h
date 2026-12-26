@@ -335,8 +335,8 @@ public:
   /**
    * @brief Clears pool geometry and reseeds initial roots.
    * @param params Workbench parameters for the new growth.
-   * @return APPLIED, or MALFORMED_PAYLOAD with nothing changed when @p params
-   *         cannot be cloned.
+   * @return APPLIED for a cloneable non-array object, null or undefined
+   *         (defaults). Otherwise MALFORMED_PAYLOAD with nothing changed.
    */
   ParamSetResult regrow(const ObjectValue &params) {
     return with_decoded_params(params,
@@ -346,8 +346,8 @@ public:
   /**
    * @brief Updates parameters while preserving existing geometry.
    * @param params Workbench parameters for subsequent hops, spawns, and plans.
-   * @return APPLIED, or MALFORMED_PAYLOAD with nothing changed when @p params
-   *         cannot be cloned.
+   * @return APPLIED for a cloneable non-array object, null or undefined
+   *         (defaults). Otherwise MALFORMED_PAYLOAD with nothing changed.
    */
   ParamSetResult setParams(const ObjectValue &params) {
     return with_decoded_params(params,
@@ -581,7 +581,8 @@ private:
   ParamSetResult with_decoded_params(const ObjectValue &params, Apply &&apply) {
     const PayloadDecodeGuard guard(&decoding);
     const emscripten::val input = clone_payload(params);
-    if (input.isNull() && !params.isNull())
+    if (!params.isNull() && !params.isUndefined() &&
+        (!hs_wasm::is_js_object(input) || hs_wasm::is_js_array(input)))
       return ParamSetResult::MALFORMED_PAYLOAD;
     apply(wasm_branch::decode_params(input));
     return ParamSetResult::APPLIED;

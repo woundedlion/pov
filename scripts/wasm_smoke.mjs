@@ -364,12 +364,14 @@ async function main(probe) {
         const branch = new Module.BranchGrowthSession(16);
         try {
           for (const method of ['regrow', 'setParams']) {
-            for (const input of [throwing, revoked.proxy, { seed: 7, invalid() {} }]) {
+            for (const input of [throwing, revoked.proxy, { seed: 7, invalid() {} }, [], 7, 'x', false]) {
               if (branch[method](input) !== Module.ParamSetResult.MALFORMED_PAYLOAD)
-                fail(`payload clone: branch ${method} accepted an uncloneable payload`);
+                fail(`payload clone: branch ${method} accepted malformed controls`);
             }
-            if (branch[method]({ seed: 7 }) !== Module.ParamSetResult.APPLIED)
-              fail(`payload clone: branch ${method} refused a plain payload`);
+            for (const input of [{ seed: 7 }, null, undefined]) {
+              if (branch[method](input) !== Module.ParamSetResult.APPLIED)
+                fail(`payload clone: branch ${method} refused valid controls`);
+            }
           }
         } finally {
           branch.delete();
