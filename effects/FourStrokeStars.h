@@ -40,7 +40,7 @@ public:
     for (int i = 0; i < STAR_COUNT; ++i)
       bases[i] = math::make_basis(math::Quaternion(1, 0, 0, 0),
                                   math::fib_spiral(STAR_COUNT, 0.5f, i));
-    contours = persistent_arena.make<std::array<Contour, STAR_COUNT>>();
+    contours = persistent_arena.make<Contours>();
     prepare_contours();
     timeline.add(0, Animation::RandomWalk<W>(
                         direction, math::Y_AXIS, noise,
@@ -93,10 +93,15 @@ private:
   friend struct ::hs_test::effects_tests::FourStrokeStarsWhiteBox;
 
   static constexpr int STAR_COUNT = 18; ///< Number of Fibonacci sites.
-  using Contour =
-      Scan::ProjectedStar<W, H>; ///< Static output-pixel star outline.
-  std::array<Contour, STAR_COUNT> *contours =
-      nullptr;                       ///< Prepared in arena storage.
+  /// Static output-pixel outlines for the star field.
+  using Contours = std::array<Scan::ProjectedStar<W, H>, STAR_COUNT>;
+  static constexpr size_t FOOTPRINT_BYTES =
+      sizeof(Contours) + alignof(Contours);
+  static_assert(
+      FOOTPRINT_BYTES <= DEVICE_PERSISTENT_BUDGET,
+      "FourStrokeStars persistent footprint exceeds the default partition");
+
+  Contours *contours = nullptr;      ///< Prepared in arena storage.
   DisplayFrameCursor display_cursor; ///< Scheduled timeline position.
 
   static FourStroke::Direction
