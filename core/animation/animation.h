@@ -34,7 +34,6 @@
 #include "core/memory.h"
 #include "core/mesh/mesh_state.h"
 #include "core/containers/static_circular_buffer.h"
-#include "core/math/rotate.h"
 #include "core/math/easing.h"
 
 /**

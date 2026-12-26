@@ -135,7 +135,7 @@ inline Basis rotate(const Basis &b, const Quaternion &q) {
  */
 inline Basis make_basis(const Quaternion &orientation, const Vector &normal) {
   const float orientation_norm_sq = orientation.squared_magnitude();
-  HS_CHECK(std::abs(orientation_norm_sq - 1.0f) < math::EPS_UNIT_QUAT_SQ,
+  HS_CHECK(std::abs(orientation_norm_sq - 1.0f) < EPS_UNIT_QUAT_SQ,
            "make_basis: orientation |q|^2 is %d/1000, not unit",
            orientation_norm_sq < 1.0e6f
                ? static_cast<int>(orientation_norm_sq * 1000.0f)

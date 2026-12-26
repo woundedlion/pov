@@ -27,12 +27,10 @@ namespace math {
  * @details At phase 0 this starts at the trough.
  */
 inline auto sin_wave(float from, float to, float freq, float phase) {
-  const float phase_term = 2 * math::PI_F * phase;
+  const float phase_term = 2 * PI_F * phase;
   return [=](float t) -> float {
     // −π/2 anchors t=0, phase=0 at the trough.
-    auto w =
-        (sinf(freq * t * 2 * math::PI_F - (math::PI_F / 2) + phase_term) + 1) /
-        2;
+    auto w = (sinf(freq * t * 2 * PI_F - (PI_F / 2) + phase_term) + 1) / 2;
     return hs::lerp(from, to, w);
   };
 }
@@ -48,7 +46,7 @@ inline auto sin_wave(float from, float to, float freq, float phase) {
  */
 inline auto tri_wave(float from, float to, float freq, float phase) {
   return [=](float t) -> float {
-    return hs::lerp(from, to, math::unit_bell(math::wrap_t(t * freq + phase)));
+    return hs::lerp(from, to, unit_bell(wrap_t(t * freq + phase)));
   };
 }
 
@@ -68,7 +66,7 @@ inline auto square_wave(float from, float to, float freq, float duty_cycle,
            "square_wave: duty_cycle must be in [0,1]");
   return [=](float t) -> float {
     // wrap_t folds a negative phase into [0,1).
-    if (math::wrap_t(t * freq + phase) < duty_cycle) {
+    if (wrap_t(t * freq + phase) < duty_cycle) {
       return to;
     }
     return from;

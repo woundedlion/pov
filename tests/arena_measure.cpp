@@ -7,8 +7,7 @@
  * Charges fixed aligned capacities and the host-inflated partition's peak
  * usage within each active split. Reports lifetime per-arena peaks separately.
  */
-#include <algorithm>
-#include <cstdint>
+#include <cstddef>
 #include <cstdio>
 
 #include "targets/effects.h"

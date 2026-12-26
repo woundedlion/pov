@@ -86,7 +86,7 @@ struct RotationMatrix {
    */
   explicit RotationMatrix(const Quaternion &q) {
     HS_AUDIT_CHECK(
-        !(std::fabs(q.squared_magnitude() - 1.0f) > math::EPS_UNIT_QUAT_SQ));
+        !(std::fabs(q.squared_magnitude() - 1.0f) > EPS_UNIT_QUAT_SQ));
     const float qr = q.r, qx = q.v.x, qy = q.v.y, qz = q.v.z;
     const float x2 = qx + qx, y2 = qy + qy, z2 = qz + qz;
     const float xx = qx * x2, yy = qy * y2, zz = qz * z2;
@@ -165,13 +165,13 @@ constexpr float distance_squared(const Vector &a, const Vector &b) {
  * @return The approximate angle in radians.
  * @note fast_acos contributes up to about 5e-5 rad of error. Rounding in the
  * normalized dot product can collapse angles of a few tenths of a milliradian.
- * @note Traps unless both squared lengths are at least math::EPS_LEN_SQ, a
+ * @note Traps unless both squared lengths are at least EPS_LEN_SQ, a
  * stricter floor than normalized()'s.
  */
 inline float angle_between(const Vector &v1, const Vector &v2) {
   float m1 = dot(v1, v1);
   float m2 = dot(v2, v2);
-  HS_CHECK(m1 >= math::EPS_LEN_SQ && m2 >= math::EPS_LEN_SQ,
+  HS_CHECK(m1 >= EPS_LEN_SQ && m2 >= EPS_LEN_SQ,
            "angle_between: degenerate vector");
   const float product = m1 * m2;
   float d;
@@ -206,7 +206,7 @@ inline Quaternion make_rotation(const Vector &axis, float theta) {
  * @details Seed for building a cross-product frame around @p v.
  */
 inline Vector least_parallel_axis(const Vector &v) {
-  constexpr float K = math::COS_AXIS_PARALLEL;
+  constexpr float K = COS_AXIS_PARALLEL;
   const float squared = dot(v, v);
   if (squared < 0x1p-125f || squared > std::numeric_limits<float>::max())
       [[unlikely]] {
@@ -243,8 +243,8 @@ inline Vector perpendicular_axis(const Vector &v) {
  * EPS_ANTIPARALLEL_SQ) synthesizes a stable perpendicular axis and rotates by π.
  */
 inline Quaternion make_rotation(const Vector &from, const Vector &to) {
-  HS_CHECK(std::abs(dot(from, from) - 1.0f) < math::EPS_UNIT_VEC_SQ &&
-               std::abs(dot(to, to) - 1.0f) < math::EPS_UNIT_VEC_SQ,
+  HS_CHECK(std::abs(dot(from, from) - 1.0f) < EPS_UNIT_VEC_SQ &&
+               std::abs(dot(to, to) - 1.0f) < EPS_UNIT_VEC_SQ,
            "make_rotation(from, to): inputs must be unit vectors");
   float d = dot(from, to);
   Vector axis = cross(from, to);
@@ -253,7 +253,7 @@ inline Quaternion make_rotation(const Vector &from, const Vector &to) {
   // axis we normalize through stays well-conditioned. Keyed on |cross|², not d:
   // d's ~1e-7 absolute error near -1 exceeds the crossover, so a raw-dot gate
   // misses exact antipodes whose float dot rounds above -1.
-  if (d < 0.0f && dot(axis, axis) < math::EPS_ANTIPARALLEL_SQ)
+  if (d < 0.0f && dot(axis, axis) < EPS_ANTIPARALLEL_SQ)
     return make_rotation(-perpendicular_axis(from), PI_F);
 
   // |q|² = (1 + d)² + |cross|² >= EPS_ANTIPARALLEL_SQ, so normalized() is safe.

@@ -17,14 +17,14 @@ namespace math {
  * @param b Ending direction.
  * @param t Interpolation factor (0.0 to 1.0).
  * @return The renormalized blend, or `a` when the blend's squared length falls
- *         below math::EPS_BLEND_LEN_SQ.
+ *         below EPS_BLEND_LEN_SQ.
  */
 inline Vector nlerp_unit(const Vector &a, const Vector &b, float t) {
   const Vector mixed(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t,
                      a.z + (b.z - a.z) * t);
   const float length_sq =
       mixed.x * mixed.x + mixed.y * mixed.y + mixed.z * mixed.z;
-  if (length_sq < math::EPS_BLEND_LEN_SQ)
+  if (length_sq < EPS_BLEND_LEN_SQ)
     return a;
   const float inv_length = 1.0f / sqrtf(length_sq);
   return Vector(mixed.x * inv_length, mixed.y * inv_length,
@@ -44,18 +44,18 @@ inline Vector nlerp_unit(const Vector &a, const Vector &b, float t) {
 inline Vector slerp(const Vector &v1, const Vector &v2, float t) {
   // Negated compare: a NaN endpoint passes and traps in normalized() below with
   // its own diagnostic instead of aborting on a unit-length report.
-  HS_AUDIT_CHECK(!(std::fabs(dot(v1, v1) - 1.0f) > math::EPS_UNIT_VEC_SQ));
-  HS_AUDIT_CHECK(!(std::fabs(dot(v2, v2) - 1.0f) > math::EPS_UNIT_VEC_SQ));
+  HS_AUDIT_CHECK(!(std::fabs(dot(v1, v1) - 1.0f) > EPS_UNIT_VEC_SQ));
+  HS_AUDIT_CHECK(!(std::fabs(dot(v2, v2) - 1.0f) > EPS_UNIT_VEC_SQ));
   float d = hs::clamp(dot(v1, v2), -1.0f, 1.0f);
   // Near-parallel: lerp to avoid NaN. Branch thresholds are TOLERANCE-scale.
-  if (d > 1.0f - math::TOLERANCE) {
+  if (d > 1.0f - TOLERANCE) {
     return (v1 + (v2 - v1) * t).normalized();
   }
-  if (d < -1.0f + math::TOLERANCE) {
+  if (d < -1.0f + TOLERANCE) {
     const Vector sum = v1 + v2;
     const Vector tangent = sum - v1 * dot(v1, sum);
     const float length_sq = dot(tangent, tangent);
-    if (length_sq >= math::EPS_BLEND_LEN_SQ) {
+    if (length_sq >= EPS_BLEND_LEN_SQ) {
       const float length = sqrtf(length_sq);
       const float angle = t * atan2f(length, d);
       return (cosf(angle) * v1 + (sinf(angle) / length) * tangent).normalized();
@@ -88,8 +88,8 @@ struct SlerpArc {
   __attribute__((always_inline)) SlerpArc(const Quaternion &a,
                                           const Quaternion &b)
       : from(a), to(b) {
-    HS_AUDIT_CHECK(!(std::fabs(dot(a, a) - 1.0f) > math::EPS_UNIT_QUAT_SQ));
-    HS_AUDIT_CHECK(!(std::fabs(dot(b, b) - 1.0f) > math::EPS_UNIT_QUAT_SQ));
+    HS_AUDIT_CHECK(!(std::fabs(dot(a, a) - 1.0f) > EPS_UNIT_QUAT_SQ));
+    HS_AUDIT_CHECK(!(std::fabs(dot(b, b) - 1.0f) > EPS_UNIT_QUAT_SQ));
     float d = dot(a, b);
     if (d < 0.0f) {
       from = -from;
@@ -127,7 +127,7 @@ private:
    * @param d `dot(from, to)`.
    */
   __attribute__((always_inline)) void prepare(float d) {
-    if (d <= 1.0f - math::TOLERANCE) {
+    if (d <= 1.0f - TOLERANCE) {
       theta = acosf(hs::clamp(d, -1.0f, 1.0f));
       sine = sinf(theta);
     }
@@ -146,8 +146,8 @@ private:
  */
 inline Quaternion slerp(const Quaternion &q1, const Quaternion &q2, float t,
                         bool long_way = false) {
-  HS_AUDIT_CHECK(!(std::fabs(dot(q1, q1) - 1.0f) > math::EPS_UNIT_QUAT_SQ));
-  HS_AUDIT_CHECK(!(std::fabs(dot(q2, q2) - 1.0f) > math::EPS_UNIT_QUAT_SQ));
+  HS_AUDIT_CHECK(!(std::fabs(dot(q1, q1) - 1.0f) > EPS_UNIT_QUAT_SQ));
+  HS_AUDIT_CHECK(!(std::fabs(dot(q2, q2) - 1.0f) > EPS_UNIT_QUAT_SQ));
   float d = dot(q1, q2);
   Quaternion p(q1);
 
@@ -157,11 +157,11 @@ inline Quaternion slerp(const Quaternion &q1, const Quaternion &q2, float t,
     d = -d;
   }
 
-  if (d < -1.0f + math::TOLERANCE) {
+  if (d < -1.0f + TOLERANCE) {
     const Quaternion sum = p + q2;
     const Quaternion tangent = sum - p * dot(p, sum);
     const float length_sq = tangent.squared_magnitude();
-    if (length_sq >= math::EPS_BLEND_LEN_SQ) {
+    if (length_sq >= EPS_BLEND_LEN_SQ) {
       const float length = sqrtf(length_sq);
       const float angle = t * atan2f(length, d);
       return (cosf(angle) * p + (sinf(angle) / length) * tangent).normalized();

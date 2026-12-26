@@ -85,7 +85,7 @@ class PopulationTests(unittest.TestCase):
             run = _fixture() | dict(search_variant="population-exact", checkpoint_path=cp)
             states = []
             for steps in (1, 2):
-                ls.run_seeded_local_search(**run, budgets=ls.SearchBudgets(max_steps_per_seed=steps))
+                ls.run_layout_search(**run, budgets=ls.SearchBudgets(max_steps_per_seed=steps))
                 states.append(json.loads(cp.read_text())["pending_colors"])
         self.assertEqual([state["batch"] for state in states], [1, 2])
 
@@ -103,7 +103,7 @@ class PopulationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, patch.object(lp, "estimate", reject):
             cp = Path(temp) / "checkpoint.json"
             log = Path(temp) / "search.jsonl"
-            result = ls.run_seeded_local_search(
+            result = ls.run_layout_search(
                 **_fixture(), checkpoint_path=cp, candidate_log_path=log,
                 budgets=ls.SearchBudgets(max_candidates=16))
             events = telemetry.read_events(log)
@@ -128,7 +128,7 @@ class PopulationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             log = Path(temp) / "search.jsonl"
             elite = {"schema": 1, "departure": {"effect": "missing"}}
-            ls.run_seeded_local_search(**_fixture(), elite_recipes=[elite],
+            ls.run_layout_search(**_fixture(), elite_recipes=[elite],
                                        candidate_log_path=log, budgets=ls.SearchBudgets(max_candidates=1))
             reasons = [row["reason"] for row in telemetry.read_events(log)
                        if row["event"] == "elite_rejected"]
@@ -154,7 +154,7 @@ class PopulationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.object(layout_cpsat, "solve", solve):
             journal = Path(directory) / "events.jsonl"
             run = _fixture() | dict(solver="cpsat", search_variant="population-global-exact")
-            ls.run_seeded_local_search(**run, candidate_log_path=journal,
+            ls.run_layout_search(**run, candidate_log_path=journal,
                                        budgets=ls.SearchBudgets(max_candidates=5, max_steps_per_seed=1))
             events = [json.loads(row) for row in journal.read_text().splitlines()]
             starts = [row for row in events if row.get("operator") == "exact-start"]
@@ -179,7 +179,7 @@ class PopulationTests(unittest.TestCase):
             with self.subTest(variant=variant), patch.object(
                     layout_cpsat, "solve", side_effect=lambda *a, **kw: [a[2]]) as solve:
                 run = _fixture() | dict(solver="cpsat", search_variant=variant)
-                result = ls.run_seeded_local_search(**run, budgets=ls.SearchBudgets(max_candidates=1))
+                result = ls.run_layout_search(**run, budgets=ls.SearchBudgets(max_candidates=1))
                 self.assertEqual(result.trial_record.static_checks["cp_sat_enabled"], solve.called)
                 self.assertEqual(solve.called, variant not in ("seed", "lahc", "population", "population-exact"))
                 if solve.called:

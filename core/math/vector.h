@@ -95,9 +95,8 @@ struct Vector {
    *   non-transitive, so unsuitable for ordering or container keys.
    */
   bool operator==(const Vector &v) const {
-    return std::abs(x - v.x) <= math::TOLERANCE &&
-           std::abs(y - v.y) <= math::TOLERANCE &&
-           std::abs(z - v.z) <= math::TOLERANCE;
+    return std::abs(x - v.x) <= TOLERANCE && std::abs(y - v.y) <= TOLERANCE &&
+           std::abs(z - v.z) <= TOLERANCE;
   }
 
   /**
@@ -180,7 +179,7 @@ struct Vector {
    */
   void normalize() {
     float m2 = x * x + y * y + z * z;
-    HS_CHECK(m2 >= math::EPS_NORMALIZE_SQ, "Vector::normalize: degenerate");
+    HS_CHECK(m2 >= EPS_NORMALIZE_SQ, "Vector::normalize: degenerate");
     float m = sqrtf(m2);
     x = x / m;
     y = y / m;
@@ -195,7 +194,7 @@ struct Vector {
    */
   [[nodiscard]] __attribute__((always_inline)) Vector normalized() const {
     float m2 = x * x + y * y + z * z;
-    HS_CHECK(m2 >= math::EPS_NORMALIZE_SQ, "Vector::normalized: degenerate");
+    HS_CHECK(m2 >= EPS_NORMALIZE_SQ, "Vector::normalized: degenerate");
     float m = sqrtf(m2);
     return Vector(x / m, y / m, z / m);
   }
@@ -268,7 +267,7 @@ constexpr Vector operator/(const Vector &v, float s) {
 [[nodiscard]] __attribute__((always_inline)) inline Vector
 normalized_or(const Vector &v, const Vector &fallback) {
   float m2 = v.x * v.x + v.y * v.y + v.z * v.z;
-  if (m2 < math::EPS_NORMALIZE_SQ) {
+  if (m2 < EPS_NORMALIZE_SQ) {
     return fallback;
   }
   float m = sqrtf(m2);

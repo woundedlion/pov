@@ -128,14 +128,13 @@ constexpr NoiseFieldKey noise_field_key(const NoiseFieldSpec &spec) {
 }
 
 /** Lattice offsets that decorrelate the three channels of a DIRECT_V1 vector. */
-inline constexpr std::array<math::Vector, 3> NOISE_CHANNEL_OFFSETS = {
-    math::Vector(0.0f, 0.0f, 0.0f), math::Vector(17.0f, -29.0f, 43.0f),
-    math::Vector(-47.0f, 11.0f, -23.0f)};
+inline constexpr std::array<Vector, 3> NOISE_CHANNEL_OFFSETS = {
+    Vector(0.0f, 0.0f, 0.0f), Vector(17.0f, -29.0f, 43.0f),
+    Vector(-47.0f, 11.0f, -23.0f)};
 /** Offsets for the second ridged stack, whose sample is subtracted. */
-inline constexpr std::array<math::Vector, 3> NOISE_RIDGED_OFFSETS = {
-    math::Vector(-73.271f, 19.119f, 5.0f),
-    math::Vector(61.731f, 89.417f, -7.0f),
-    math::Vector(13.571f, -59.213f, 97.331f)};
+inline constexpr std::array<Vector, 3> NOISE_RIDGED_OFFSETS = {
+    Vector(-73.271f, 19.119f, 5.0f), Vector(61.731f, 89.417f, -7.0f),
+    Vector(13.571f, -59.213f, 97.331f)};
 /** Radius of the lattice circle phase traverses, in lattice units. */
 inline constexpr float NOISE_LOOP_RADIUS = 32.0f;
 /** Arm length of the tetrahedral gradient stencil, in lattice units. */
@@ -148,10 +147,10 @@ inline constexpr float NOISE_STENCIL_RADIUS = 1.0f / 64.0f;
  * @details Time traverses a NOISE_LOOP_RADIUS circle in the lattice's xy
  * plane, so the field returns to itself after one turn of phase.
  */
-HS_FLASH_INLINE inline math::Vector noise_sphere_loop_offset(float phase) {
-  const float angle = math::TWO_PI_F * math::wrap_t(phase);
-  return math::Vector(NOISE_LOOP_RADIUS * cosf(angle),
-                      NOISE_LOOP_RADIUS * sinf(angle), 0.0f);
+HS_FLASH_INLINE inline Vector noise_sphere_loop_offset(float phase) {
+  const float angle = TWO_PI_F * wrap_t(phase);
+  return Vector(NOISE_LOOP_RADIUS * cosf(angle),
+                NOISE_LOOP_RADIUS * sinf(angle), 0.0f);
 }
 
 /**
@@ -161,8 +160,8 @@ HS_FLASH_INLINE inline math::Vector noise_sphere_loop_offset(float phase) {
  * @param phase Position on the time loop, in turns.
  * @return The sampling coordinate.
  */
-inline math::Vector noise_sphere_coordinate(const math::Vector &v, float scale,
-                                            float phase) {
+inline Vector noise_sphere_coordinate(const Vector &v, float scale,
+                                      float phase) {
   return scale * v + noise_sphere_loop_offset(phase);
 }
 
@@ -173,9 +172,8 @@ inline math::Vector noise_sphere_coordinate(const math::Vector &v, float scale,
  * @param loop_offset Point on the loop, hoisted out of a per-pixel walk.
  * @return The sampling coordinate.
  */
-HS_O3_FN inline math::Vector
-noise_sphere_coordinate(const math::Vector &v, float scale,
-                        const math::Vector &loop_offset) {
+HS_O3_FN inline Vector noise_sphere_coordinate(const Vector &v, float scale,
+                                               const Vector &loop_offset) {
   return scale * v + loop_offset;
 }
 
@@ -187,10 +185,10 @@ noise_sphere_coordinate(const math::Vector &v, float scale,
  * @details The loop circle spans z and the plane's x = y diagonal, so neither
  * plane axis carries the whole of it.
  */
-HS_FLASH_INLINE inline math::Vector noise_projected_loop_offset(float phase) {
-  const float angle = math::TWO_PI_F * math::wrap_t(phase);
-  const float diagonal = NOISE_LOOP_RADIUS * sinf(angle) * math::INV_SQRT_2;
-  return math::Vector(diagonal, diagonal, NOISE_LOOP_RADIUS * cosf(angle));
+HS_FLASH_INLINE inline Vector noise_projected_loop_offset(float phase) {
+  const float angle = TWO_PI_F * wrap_t(phase);
+  const float diagonal = NOISE_LOOP_RADIUS * sinf(angle) * INV_SQRT_2;
+  return Vector(diagonal, diagonal, NOISE_LOOP_RADIUS * cosf(angle));
 }
 
 /**
@@ -200,11 +198,10 @@ HS_FLASH_INLINE inline math::Vector noise_projected_loop_offset(float phase) {
  * @param loop_offset Point on the loop, hoisted out of a per-pixel walk.
  * @return The sampling coordinate.
  */
-HS_O3_FN inline math::Vector
-noise_projected_coordinate(const math::Complex &p, float scale,
-                           const math::Vector &loop_offset) {
-  return math::Vector(scale * p.re + loop_offset.x,
-                      scale * p.im + loop_offset.y, loop_offset.z);
+HS_O3_FN inline Vector noise_projected_coordinate(const Complex &p, float scale,
+                                                  const Vector &loop_offset) {
+  return Vector(scale * p.re + loop_offset.x, scale * p.im + loop_offset.y,
+                loop_offset.z);
 }
 
 /**
@@ -214,8 +211,8 @@ noise_projected_coordinate(const math::Complex &p, float scale,
  * @param phase Position on the time loop, in turns.
  * @return The sampling coordinate.
  */
-HS_O3_FN inline math::Vector
-noise_projected_coordinate(const math::Complex &p, float scale, float phase) {
+HS_O3_FN inline Vector noise_projected_coordinate(const Complex &p, float scale,
+                                                  float phase) {
   return noise_projected_coordinate(p, scale,
                                     noise_projected_loop_offset(phase));
 }
@@ -228,8 +225,7 @@ noise_projected_coordinate(const math::Complex &p, float scale, float phase) {
  * @return Noise value in [-1, 1].
  */
 HS_O3_FN inline float sample_noise_octaves(const FastNoiseLite &noise,
-                                           NoiseBasis basis,
-                                           const math::Vector &q) {
+                                           NoiseBasis basis, const Vector &q) {
   const float first = noise.GetNoiseSingle(q.x, q.y, q.z);
   if (basis == NoiseBasis::SIMPLEX)
     return first;
@@ -255,7 +251,7 @@ HS_O3_FN inline float sample_noise_octaves(const FastNoiseLite &noise,
  */
 HS_O3_FN inline float sample_noise_vector_channel(const FastNoiseLite &noise,
                                                   NoiseBasis basis,
-                                                  const math::Vector &q,
+                                                  const Vector &q,
                                                   size_t channel) {
   if (basis != NoiseBasis::RIDGED3)
     return sample_noise_octaves(noise, basis,
@@ -274,13 +270,13 @@ HS_O3_FN inline float sample_noise_vector_channel(const FastNoiseLite &noise,
  * @return The displacement the generator applies to @p q.
  * @details The DIRECT_VECTOR_V2 path. Simplex only.
  */
-__attribute__((always_inline)) inline math::Vector
-sample_simplex_vector(const FastNoiseLite &noise, const math::Vector &q) {
+__attribute__((always_inline)) inline Vector
+sample_simplex_vector(const FastNoiseLite &noise, const Vector &q) {
   float x = q.x;
   float y = q.y;
   float z = q.z;
   noise.GetVectorNoiseSingle(x, y, z);
-  return math::Vector(x - q.x, y - q.y, z - q.z);
+  return Vector(x - q.x, y - q.y, z - q.z);
 }
 
 /**
@@ -290,11 +286,10 @@ sample_simplex_vector(const FastNoiseLite &noise, const math::Vector &q) {
  * @details fast_rsqrt is one-sided low, so a rescaled tangent lands at most 1
  * to within its final multiply.
  */
-__attribute__((always_inline)) inline void
-clamp_tangent_to_unit(math::Vector &u) {
-  const float length_sq = math::dot(u, u);
+__attribute__((always_inline)) inline void clamp_tangent_to_unit(Vector &u) {
+  const float length_sq = dot(u, u);
   if (length_sq > 1.0f)
-    u *= math::fast_rsqrt(length_sq);
+    u *= fast_rsqrt(length_sq);
 }
 
 /**
@@ -302,8 +297,8 @@ clamp_tangent_to_unit(math::Vector &u) {
  *   without clamp_tangent_to_unit()'s kink at |u| = 1.
  * @param u Tangent to saturate.
  */
-__attribute__((always_inline)) inline void saturate_tangent(math::Vector &u) {
-  u *= math::fast_rsqrt(1.0f + math::dot(u, u));
+__attribute__((always_inline)) inline void saturate_tangent(Vector &u) {
+  u *= fast_rsqrt(1.0f + dot(u, u));
 }
 
 /** @brief Length limit applied to a curl tangent. */
@@ -319,12 +314,12 @@ enum class TangentLimit : uint8_t {
  * @param q Lattice coordinate.
  * @return Three sampled displacement components.
  */
-HS_HOT_FLASH_MEMBER inline math::Vector
+HS_HOT_FLASH_MEMBER inline Vector
 sample_octave_vector(const FastNoiseLite &noise, NoiseBasis basis,
-                     const math::Vector &q) {
-  return math::Vector(sample_noise_vector_channel(noise, basis, q, 0),
-                      sample_noise_vector_channel(noise, basis, q, 1),
-                      sample_noise_vector_channel(noise, basis, q, 2));
+                     const Vector &q) {
+  return Vector(sample_noise_vector_channel(noise, basis, q, 0),
+                sample_noise_vector_channel(noise, basis, q, 1),
+                sample_noise_vector_channel(noise, basis, q, 2));
 }
 
 /**
@@ -339,18 +334,18 @@ sample_octave_vector(const FastNoiseLite &noise, NoiseBasis basis,
  * @details Takes the DIRECT_VECTOR_V2 path for SIMPLEX and DIRECT_V1
  * otherwise.
  */
-HS_HOT_ITCM_MEMBER inline math::Vector
+HS_HOT_ITCM_MEMBER inline Vector
 sample_direct_tangent(const FastNoiseLite &noise, NoiseBasis basis,
-                      const math::Vector &q, const math::Vector &v,
-                      float direction_cos, float direction_sin) {
-  math::Vector u;
+                      const Vector &q, const Vector &v, float direction_cos,
+                      float direction_sin) {
+  Vector u;
   if (basis == NoiseBasis::SIMPLEX)
     u = sample_simplex_vector(noise, q);
   else
     u = sample_octave_vector(noise, basis, q);
-  u -= math::dot(u, v) * v;
+  u -= dot(u, v) * v;
   clamp_tangent_to_unit(u);
-  return direction_cos * u + direction_sin * math::cross(v, u);
+  return direction_cos * u + direction_sin * cross(v, u);
 }
 
 /**
@@ -362,12 +357,10 @@ sample_direct_tangent(const FastNoiseLite &noise, NoiseBasis basis,
  * @param direction In-plane rotation applied to the tangent, in turns.
  * @return A tangent at @p v, clamped by clamp_tangent_to_unit().
  */
-HS_O3_FN inline math::Vector sample_direct_tangent(const FastNoiseLite &noise,
-                                                   NoiseBasis basis,
-                                                   const math::Vector &q,
-                                                   const math::Vector &v,
-                                                   float direction) {
-  const float angle = math::TWO_PI_F * direction;
+HS_O3_FN inline Vector sample_direct_tangent(const FastNoiseLite &noise,
+                                             NoiseBasis basis, const Vector &q,
+                                             const Vector &v, float direction) {
+  const float angle = TWO_PI_F * direction;
   return sample_direct_tangent(noise, basis, q, v, cosf(angle), sinf(angle));
 }
 
@@ -378,11 +371,11 @@ HS_O3_FN inline math::Vector sample_direct_tangent(const FastNoiseLite &noise,
  * @param v Unit point the tangent is taken at.
  * @return A tangent at @p v, clamped by clamp_tangent_to_unit().
  */
-__attribute__((always_inline)) inline math::Vector
-sample_direct_simplex_tangent(const FastNoiseLite &noise, const math::Vector &q,
-                              const math::Vector &v) {
-  const math::Vector u0 = sample_simplex_vector(noise, q);
-  math::Vector u = u0 - math::dot(u0, v) * v;
+__attribute__((always_inline)) inline Vector
+sample_direct_simplex_tangent(const FastNoiseLite &noise, const Vector &q,
+                              const Vector &v) {
+  const Vector u0 = sample_simplex_vector(noise, q);
+  Vector u = u0 - dot(u0, v) * v;
   clamp_tangent_to_unit(u);
   return u;
 }
@@ -397,14 +390,14 @@ sample_direct_simplex_tangent(const FastNoiseLite &noise, const math::Vector &q,
  * The arms are not antipodal pairs, so the estimate is first-order in the arm.
  */
 template <typename Sample>
-inline math::Vector tetrahedral_gradient(const math::Vector &q, Sample sample) {
-  constexpr std::array<math::Vector, 4> DIRECTIONS = {
-      math::Vector(INV_SQRT_3, INV_SQRT_3, INV_SQRT_3),
-      math::Vector(INV_SQRT_3, -INV_SQRT_3, -INV_SQRT_3),
-      math::Vector(-INV_SQRT_3, INV_SQRT_3, -INV_SQRT_3),
-      math::Vector(-INV_SQRT_3, -INV_SQRT_3, INV_SQRT_3)};
-  math::Vector gradient;
-  for (const math::Vector &direction : DIRECTIONS)
+inline Vector tetrahedral_gradient(const Vector &q, Sample sample) {
+  constexpr std::array<Vector, 4> DIRECTIONS = {
+      Vector(INV_SQRT_3, INV_SQRT_3, INV_SQRT_3),
+      Vector(INV_SQRT_3, -INV_SQRT_3, -INV_SQRT_3),
+      Vector(-INV_SQRT_3, INV_SQRT_3, -INV_SQRT_3),
+      Vector(-INV_SQRT_3, -INV_SQRT_3, INV_SQRT_3)};
+  Vector gradient;
+  for (const Vector &direction : DIRECTIONS)
     gradient += sample(q + NOISE_STENCIL_RADIUS * direction) * direction;
   return (3.0f / (4.0f * NOISE_STENCIL_RADIUS)) * gradient;
 }
@@ -417,10 +410,9 @@ inline math::Vector tetrahedral_gradient(const math::Vector &q, Sample sample) {
  * @return A tangent at @p v of length at most 1.
  * @details The length limit can introduce divergence.
  */
-HS_O3_FN inline math::Vector curl_from_gradient(const math::Vector &gradient,
-                                                const math::Vector &v,
-                                                TangentLimit limit) {
-  math::Vector u = math::cross(v, gradient);
+HS_O3_FN inline Vector curl_from_gradient(const Vector &gradient,
+                                          const Vector &v, TangentLimit limit) {
+  Vector u = cross(v, gradient);
   if (limit == TangentLimit::CLAMP)
     clamp_tangent_to_unit(u);
   else
@@ -437,9 +429,10 @@ HS_O3_FN inline math::Vector curl_from_gradient(const math::Vector &gradient,
  * @return A tangent at @p v of length at most 1.
  * @details The CURL_ANALYTIC_V2 path. Simplex only.
  */
-HS_O3_FN inline math::Vector
-sample_simplex_curl_tangent(const FastNoiseLite &noise, const math::Vector &q,
-                            const math::Vector &v, TangentLimit limit) {
+HS_O3_FN inline Vector sample_simplex_curl_tangent(const FastNoiseLite &noise,
+                                                   const Vector &q,
+                                                   const Vector &v,
+                                                   TangentLimit limit) {
   const auto gradient = noise.get_noise_gradient_single(q.x, q.y, q.z);
   return curl_from_gradient({gradient.x, gradient.y, gradient.z}, v, limit);
 }
@@ -452,10 +445,9 @@ sample_simplex_curl_tangent(const FastNoiseLite &noise, const math::Vector &q,
  * @return The canonical curl tangent.
  * @tparam InlineCore Whether the gradient core is emitted at the caller. */
 template <bool InlineCore = false>
-HS_O3_FN HS_HOT_INLINE inline math::Vector
-sample_unit_simplex_curl_tangent(const FastNoiseLite &noise,
-                                 const math::Vector &q, const math::Vector &v,
-                                 TangentLimit limit) {
+HS_O3_FN HS_HOT_INLINE inline Vector
+sample_unit_simplex_curl_tangent(const FastNoiseLite &noise, const Vector &q,
+                                 const Vector &v, TangentLimit limit) {
   const auto gradient =
       noise.get_noise_gradient_unit_default<InlineCore>(q.x, q.y, q.z);
   return curl_from_gradient({gradient.x, gradient.y, gradient.z}, v, limit);
@@ -472,17 +464,15 @@ sample_unit_simplex_curl_tangent(const FastNoiseLite &noise,
  * @details SIMPLEX uses its analytic gradient; the other bases use a
  * finite-difference stencil.
  */
-HS_O3_FN inline math::Vector sample_curl_tangent(const FastNoiseLite &noise,
-                                                 NoiseBasis basis,
-                                                 const math::Vector &q,
-                                                 const math::Vector &v,
-                                                 TangentLimit limit) {
+HS_O3_FN inline Vector sample_curl_tangent(const FastNoiseLite &noise,
+                                           NoiseBasis basis, const Vector &q,
+                                           const Vector &v,
+                                           TangentLimit limit) {
   if (basis == NoiseBasis::SIMPLEX)
     return sample_simplex_curl_tangent(noise, q, v, limit);
-  const math::Vector gradient =
-      tetrahedral_gradient(q, [&](const math::Vector &point) {
-        return sample_noise_octaves(noise, basis, point);
-      });
+  const Vector gradient = tetrahedral_gradient(q, [&](const Vector &point) {
+    return sample_noise_octaves(noise, basis, point);
+  });
   return curl_from_gradient(gradient, v, limit);
 }
 
@@ -491,17 +481,17 @@ HS_O3_FN inline math::Vector sample_curl_tangent(const FastNoiseLite &noise,
  * @param v Unit point on the sphere.
  * @param tangent Tangent at @p v; its length is the arc travelled in radians.
  * @return The unit point reached after that arc.
- * @details Arcs up to π use math::poly_sincosf_0_pi; longer arcs use libm.
+ * @details Arcs up to π use poly_sincosf_0_pi; longer arcs use libm.
  */
-HS_HOT_FLASH_MEMBER inline math::Vector
-sphere_exp_map(const math::Vector &v, const math::Vector &tangent) {
+HS_HOT_FLASH_MEMBER inline Vector sphere_exp_map(const Vector &v,
+                                                 const Vector &tangent) {
   const float distance = tangent.length();
   if (distance == 0.0f)
     return v;
   float sine;
   float cosine;
-  if (distance <= math::PI_F) {
-    math::poly_sincosf_0_pi(distance, sine, cosine);
+  if (distance <= PI_F) {
+    poly_sincosf_0_pi(distance, sine, cosine);
   } else {
     sine = sinf(distance);
     cosine = cosf(distance);
@@ -525,9 +515,9 @@ inline constexpr float EXP_MAP_HALF_RADIAN_ARC_SQ_LIMIT = 0.250001f;
  * @details Uses the small_arc_cos_sinc() series, which nothing here clamps;
  *   callers must bound the arc.
  */
-HS_O3_FN HS_HOT_INLINE inline math::Vector
-sphere_exp_map_half_radian(const math::Vector &v, const math::Vector &tangent) {
-  const float distance_sq = math::dot(tangent, tangent);
+HS_O3_FN HS_HOT_INLINE inline Vector
+sphere_exp_map_half_radian(const Vector &v, const Vector &tangent) {
+  const float distance_sq = dot(tangent, tangent);
   HS_AUDIT_CHECK(distance_sq <= EXP_MAP_HALF_RADIAN_ARC_SQ_LIMIT,
                  "sphere_exp_map_half_radian arc past its half-radian domain");
   float cosine, sinc;

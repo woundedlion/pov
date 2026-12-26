@@ -19,7 +19,6 @@
 #include <algorithm>
 #include <cmath>
 #include <concepts>
-#include <type_traits>
 
 /**
  * @brief A simple dynamic mesh structure compatible with MeshOps templates.

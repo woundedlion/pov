@@ -1297,10 +1297,10 @@ inline void test_shader_chain_knotwork_arc_metrics_and_cache_reuse() {
                 (solid.face_he_offset[face] + side) * shape.bands + band;
             HS_EXPECT_FALSE(seen[index]);
             seen[index] = true;
-            const auto arc_between = [](math::Vector a, math::Vector b) {
-              const double dx = static_cast<double>(b.x) - a.x;
-              const double dy = static_cast<double>(b.y) - a.y;
-              const double dz = static_cast<double>(b.z) - a.z;
+            const auto arc_between = [](math::Vector start, math::Vector end) {
+              const double dx = static_cast<double>(end.x) - start.x;
+              const double dy = static_cast<double>(end.y) - start.y;
+              const double dz = static_cast<double>(end.z) - start.z;
               return 2.0 *
                      std::asin(0.5 * std::sqrt(dx * dx + dy * dy + dz * dz));
             };
@@ -1322,21 +1322,22 @@ inline void test_shader_chain_knotwork_arc_metrics_and_cache_reuse() {
                              1e-4 * data.loops[loop].length);
               HS_EXPECT_NEAR(hit.progress,
                              lengths[loop] / data.loops[loop].length, 1e-4);
-              const auto a = point(i), b = point(i + 1);
-              const auto frame = math::make_spherical_arc(a, b);
+              const auto start = point(i), end = point(i + 1);
+              const auto arc_frame = math::make_spherical_arc(start, end);
               for (float w : {0.25f, 0.5f, 0.75f}) {
-                const auto q = (a * (1.0f - w) + b * w).normalized();
+                const auto q = (start * (1.0f - w) + end * w).normalized();
                 // Moving off the great circle preserves the projected angle.
-                const auto ray = (q + frame.normal * 0.04f).normalized();
-                const auto partial = data.ribbon(
-                    prepared, face, side, band, ArcHit::project(i, ray, frame));
+                const auto ray = (q + arc_frame.normal * 0.04f).normalized();
+                const auto partial =
+                    data.ribbon(prepared, face, side, band,
+                                ArcHit::project(i, ray, arc_frame));
                 const float arc =
-                    atan2f(math::cross(a, q).length(), math::dot(a, q));
+                    atan2f(math::cross(start, q).length(), math::dot(start, q));
                 HS_EXPECT_NEAR(partial.distance, lengths[loop] + arc,
                                1e-4 * data.loops[loop].length);
                 const float chord = math::spherical_arc_chord_param(
-                    math::dot(q, frame.caps.start),
-                    math::dot(q, frame.caps.end));
+                    math::dot(q, arc_frame.caps.start),
+                    math::dot(q, arc_frame.caps.end));
                 const auto sampled = data.ribbon(
                     prepared, face, side, band,
                     data.segments[prepared.face_weave[face]][band].at(
@@ -1345,7 +1346,7 @@ inline void test_shader_chain_knotwork_arc_metrics_and_cache_reuse() {
                 HS_EXPECT_NEAR(sampled.distance, lengths[loop] + arc,
                                1e-4 * data.loops[loop].length);
               }
-              const double segment_arc = arc_between(a, b);
+              const double segment_arc = arc_between(start, end);
               lengths[loop] += segment_arc;
               longest_arc = std::max(longest_arc, segment_arc);
             }

@@ -14,7 +14,6 @@
 
 #include <FastLED.h>
 #include <SPI.h>
-#include <new>
 
 #include "hardware/pov_single.h"
 #include "targets/effects.h"

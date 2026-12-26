@@ -923,7 +923,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
     log_path = args.candidate_log or out_dir / lc.CANDIDATE_LOG
     guard_output_path(log_path)
     cache = lc.StageCache(out_dir / "cache")
-    result = ls.run_seeded_local_search(
+    result = ls.run_layout_search(
         ref_state,
         workloads,
         model=model,

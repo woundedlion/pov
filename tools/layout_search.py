@@ -2264,7 +2264,6 @@ def _build_ring_graph(
     graph_inputs: Mapping[str, Any],
 ) -> tuple[Sequence[Any], dict[str, int], lm.Placement] | None:
     """Build the conflict windows, a repaired seed coloring and the seed's placement."""
-
     options = session.options
     ref_state = session.scorer.ref_state
     started = time.monotonic()
@@ -2358,7 +2357,6 @@ class _RingReplay:
         self._frames = {wid: [w.frame for w in meta.windows] for wid, meta in traces.items()}
 
     def pack(self, coloring: Mapping[str, int]) -> ResolvedRecipe:
-
         return self.scorer.resolve(layout_pack.pack_colored_zones(
             self.scorer.ref_state, coloring,
             max_added_padding_bytes=self.options.max_added_padding_bytes,
@@ -2431,7 +2429,6 @@ class _RingReplay:
 
         `sampled` keeps resampled windows between calls.
         """
-
         if not anchor:
             return self.coloring
         windows = []
@@ -2921,7 +2918,7 @@ def _search_result(
     )
 
 
-def run_seeded_local_search(
+def run_layout_search(
     ref_state: ReferenceState,
     workloads: Sequence[SearchWorkload],
     *,

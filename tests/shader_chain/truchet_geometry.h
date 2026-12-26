@@ -166,7 +166,7 @@ check_truchet_quad_edge_centers(const Pattern::QuadSolidTable &table,
 }
 
 /** @brief Strands align and alternate across shared quad edges at odd and even densities. */
-inline void test_shader_chain_truchet_weave_across_cube_edges() {
+inline void test_shader_chain_truchet_weave_across_quad_edges() {
   using Model = In::Op::SampleSphericalTruchet;
   Model::Params params{};
   params.weave = 1.0f;

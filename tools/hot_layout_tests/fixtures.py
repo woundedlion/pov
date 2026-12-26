@@ -138,7 +138,7 @@ def search_session(*args: Any, **options: Any) -> tuple[ls.SearchResult, ls._Sea
         return sessions[-1]
 
     with patch.object(ls, "_SearchSession", keep):
-        result = ls.run_seeded_local_search(*args, **options)
+        result = ls.run_layout_search(*args, **options)
     session, = sessions
     return result, session
 

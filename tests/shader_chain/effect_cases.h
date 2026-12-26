@@ -1434,6 +1434,7 @@ inline void test_shader_chain_segmented_matches_single_engine() {
   expect_segments_match_single_engine<ShaderChainWhiteBox::FX, 96, 20>(
       12, spin_default_chain);
 }
+
 /** @brief Evaluates the premultiplied endpoint color of a pixel.
  * @param chain Effect under test.
  * @param ctx Endpoint frame context.

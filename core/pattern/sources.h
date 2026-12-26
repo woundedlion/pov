@@ -326,12 +326,12 @@ HS_HOT_INLINE inline float cell_primitive(float x, float y, float squared,
   const auto evaluate = [&](float blend) HS_HOT_INLINE {
     const float circle = sqrtf(squared) - params.cell_radius;
     if (blend == 0.0f)
-      return 1.0f - 2.0f * ::math::smooth_ramp(-params.cell_softness,
-                                               params.cell_softness, circle);
+      return 1.0f - 2.0f * math::smooth_ramp(-params.cell_softness,
+                                             params.cell_softness, circle);
     const float distance =
         hs::lerp(circle, polygon(x, y, params.cell_radius), blend);
-    return 1.0f - 2.0f * ::math::smooth_ramp(-params.cell_softness,
-                                             params.cell_softness, distance);
+    return 1.0f - 2.0f * math::smooth_ramp(-params.cell_softness,
+                                           params.cell_softness, distance);
   };
   if constexpr (Kind == TessellationKind::HEXAGONAL) {
     // The hexagon contains its incircle, so both distances saturate here.
@@ -513,9 +513,9 @@ tessellation_edges(const PlanePosition &coordinate, const Params &params) {
   const float distance =
       tessellation_edge_distance<Kind>(params.cell_scale * coordinate.value.re,
                                        params.cell_scale * coordinate.value.im);
-  const float edge = ::math::smooth_ramp(
-      params.line_thickness, params.line_thickness + params.line_softness,
-      distance);
+  const float edge =
+      math::smooth_ramp(params.line_thickness,
+                        params.line_thickness + params.line_softness, distance);
   return 1.0f - 2.0f * edge;
 }
 

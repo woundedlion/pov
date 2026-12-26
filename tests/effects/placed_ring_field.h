@@ -26,7 +26,7 @@ struct PlacedRingFieldWhiteBox {
   static void test_forward_registers() {
     reset_globals();
     const ScopedTemporalSampling sampling(true);
-    PlacedRingField<96, 20> effect;
+    FX effect;
     effect.init();
     draw_pinned_frame(effect, 0);
     const auto length = [](size_t edge, float t) {
@@ -279,7 +279,7 @@ public:
   static void test_medial_crossings() {
     reset_globals();
     const ScopedTemporalSampling sampling(false);
-    PlacedRingField<96, 20> effect;
+    FX effect;
     effect.init();
     draw_pinned_frame(effect, 0);
 
@@ -325,7 +325,7 @@ public:
   static void test_underpass_shading() {
     reset_globals();
     const ScopedTemporalSampling sampling(false);
-    PlacedRingField<96, 20> effect;
+    FX effect;
     effect.init();
     draw_pinned_frame(effect, 0);
 
@@ -365,7 +365,6 @@ public:
   static void test_angular_fade_width() {
     reset_globals();
     const ScopedTemporalSampling sampling(false);
-    using FX = PlacedRingField<96, 20>;
     FX effect;
     effect.init();
 
@@ -471,8 +470,7 @@ public:
   /** @brief Compares each medial face winding against its source face.
    * @param effect Prepared weave.
    * @param index Source solid's registry index. */
-  static void expect_face_winding(const PlacedRingField<96, 20> &effect,
-                                  size_t index) {
+  static void expect_face_winding(const FX &effect, size_t index) {
     ScratchScope scope_a(scratch_arena_a);
     ScratchScope scope_b(scratch_arena_b);
     const auto source =

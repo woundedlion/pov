@@ -2543,7 +2543,7 @@ def _search_stage(
                 if floors_path.is_file()
                 else None
             )
-            search_res = ls.run_seeded_local_search(
+            search_res = ls.run_layout_search(
                 ref_state,
                 workloads,
                 model=model,

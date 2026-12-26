@@ -4,7 +4,6 @@
  */
 #pragma once
 
-#include <cmath>
 #include "core/math/geometry.h"
 #include "core/memory.h"
 #include "core/mesh/mesh.h"

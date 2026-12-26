@@ -17,15 +17,11 @@
 #include <cstring>
 #include <type_traits>
 
-#include "core/color/palette_cycler.h"
 #include "core/render/pullback.h"
-#include "core/render/pullback/composed_effect.h"
-#include "core/render/pullback/sphere_animation.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include "tests/vec_test_util.h"
 #include "tests/pattern/fields.h"
-#include "tests/pixel_test_util.h"
 #include "tests/pullback/ripple.h"
 #include "tests/pullback/tessellation.h"
 #include "tests/pullback/color.h"

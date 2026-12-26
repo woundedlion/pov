@@ -28,14 +28,14 @@ namespace mobius_detail {
  * @return The infinity sentinel along num * conj(den), along num when den is
  * zero, or (0,0) when num is zero.
  */
-HS_FLASH_MEMBER inline math::Complex
-saturated_quotient(const math::Complex &num, const math::Complex &den) {
+HS_FLASH_MEMBER inline Complex saturated_quotient(const Complex &num,
+                                                  const Complex &den) {
   // Normalize each operand by its larger component first: a value squared far
   // above the sentinel overflows to infinity and one far below it underflows to
   // zero, and either collapses the direction onto the origin.
   const float peak = fmaxf(std::abs(num.re), std::abs(num.im));
   if (peak == 0.0f)
-    return math::Complex(0, 0);
+    return Complex(0, 0);
   float re = num.re / peak;
   float im = num.im / peak;
   const float den_peak = fmaxf(std::abs(den.re), std::abs(den.im));
@@ -47,7 +47,7 @@ saturated_quotient(const math::Complex &num, const math::Complex &den) {
     re = q_re;
   }
   return projections::stereographic_detail::radial_scale(
-      math::Complex(re, im), sqrtf(re * re + im * im), projections::STEREO_INF);
+      Complex(re, im), sqrtf(re * re + im * im), projections::STEREO_INF);
 }
 } // namespace mobius_detail
 
@@ -60,8 +60,7 @@ saturated_quotient(const math::Complex &num, const math::Complex &den) {
  * numerator's when the divisor is zero), and an exactly zero numerator returns
  * (0,0).
  */
-inline math::Complex project_div(const math::Complex &num,
-                                 const math::Complex &den) {
+inline Complex project_div(const Complex &num, const Complex &den) {
   float den_re = den.re;
   float den_im = den.im;
   float num_re = num.re;
@@ -87,17 +86,17 @@ inline math::Complex project_div(const math::Complex &num,
     return {static_cast<float>((a * c + b * d) / norm),
             static_cast<float>((b * c - a * d) / norm)};
   }
-  return math::Complex((num_re * den_re + num_im * den_im) / denom,
-                       (num_im * den_re - num_re * den_im) / denom);
+  return Complex((num_re * den_re + num_im * den_im) / denom,
+                 (num_im * den_re - num_re * den_im) / denom);
 }
 
 /** @brief Coefficients of a Mobius transform f(z) = (az + b) / (cz + d). */
 struct MobiusParams {
   /// Coefficient a.
-  math::Complex a;
-  math::Complex b; /**< Coefficient b. */
-  math::Complex c; /**< Coefficient c. */
-  math::Complex d; /**< Coefficient d. */
+  Complex a;
+  Complex b; /**< Coefficient b. */
+  Complex c; /**< Coefficient c. */
+  Complex d; /**< Coefficient d. */
 
   /**
    * @brief Default constructor producing the identity transform (a=d=1, b=c=0).
@@ -110,8 +109,8 @@ struct MobiusParams {
    * @param coeff_c Coefficient c.
    * @param coeff_d Coefficient d.
    */
-  constexpr MobiusParams(math::Complex coeff_a, math::Complex coeff_b,
-                         math::Complex coeff_c, math::Complex coeff_d)
+  constexpr MobiusParams(Complex coeff_a, Complex coeff_b, Complex coeff_c,
+                         Complex coeff_d)
       : a(coeff_a), b(coeff_b), c(coeff_c), d(coeff_d) {}
   /**
    * @brief Constructs from eight floats (real/imaginary pairs per coefficient).
@@ -188,7 +187,7 @@ struct Homogeneous {
  * @param v Unit input vector.
  * @param params Transform coefficients.
  * @return Input representative and its mapped numerator and denominator. */
-HS_HOT_INLINE inline Homogeneous homogeneous(const math::Vector &v,
+HS_HOT_INLINE inline Homogeneous homogeneous(const Vector &v,
                                              const MobiusParams &params) {
   float px = v.x, pz = v.z;
   float s = 1.0f - v.y;
@@ -380,10 +379,9 @@ struct MobiusArc {
  * @param params The four transform coefficients.
  * @return The transformed complex point.
  */
-inline math::Complex mobius(const math::Complex &z,
-                            const MobiusParams &params) {
-  math::Complex num = (params.a * z) + params.b;
-  math::Complex den = (params.c * z) + params.d;
+inline Complex mobius(const Complex &z, const MobiusParams &params) {
+  Complex num = (params.a * z) + params.b;
+  Complex den = (params.c * z) + params.d;
   return project_div(num, den);
 }
 
@@ -395,8 +393,7 @@ inline math::Complex mobius(const math::Complex &z,
  * @details Fused stereographic projection, Mobius map and inverse projection
  * over the homogeneous plane coordinate (p : s); the pole is s = 0.
  */
-inline math::Vector mobius_transform(const math::Vector &v,
-                                     const MobiusParams &params) {
+inline Vector mobius_transform(const Vector &v, const MobiusParams &params) {
   const auto point = mobius_detail::homogeneous(v, params);
   float n_re = point.n_re, n_im = point.n_im;
   float m_re = point.m_re, m_im = point.m_im;
@@ -421,7 +418,7 @@ inline math::Vector mobius_transform(const math::Vector &v,
     const float peak =
         fmaxf(fmaxf(fabsf(n_re), fabsf(n_im)), fmaxf(fabsf(m_re), fabsf(m_im)));
     if (peak == 0.0f)
-      return math::Vector(0.0f, 1.0f, 0.0f);
+      return Vector(0.0f, 1.0f, 0.0f);
     n_re /= peak;
     n_im /= peak;
     m_re /= peak;
@@ -432,8 +429,8 @@ inline math::Vector mobius_transform(const math::Vector &v,
   }
 
   const float inv = 1.0f / den;
-  return math::Vector(2.0f * (n_re * m_re + n_im * m_im) * inv, (n2 - m2) * inv,
-                      2.0f * (n_im * m_re - n_re * m_im) * inv);
+  return Vector(2.0f * (n_re * m_re + n_im * m_im) * inv, (n2 - m2) * inv,
+                2.0f * (n_im * m_re - n_re * m_im) * inv);
 }
 
 /**
@@ -447,11 +444,11 @@ inline math::Vector mobius_transform(const math::Vector &v,
  * @details Over the homogeneous coordinate (p : s) that mobius_transform()
  * maps to (n : m), the factor is `|ad - bc| (|p|^2 + |s|^2) / (|n|^2 + |m|^2)`.
  */
-HS_HOT_INLINE inline float mobius_stretch(const math::Vector &v,
+HS_HOT_INLINE inline float mobius_stretch(const Vector &v,
                                           const MobiusParams &params) {
   const auto [px, pz, s, n_re, n_im, m_re, m_im] =
       mobius_detail::homogeneous(v, params);
-  const math::Complex det = params.a * params.d - params.b * params.c;
+  const Complex det = params.a * params.d - params.b * params.c;
   return sqrtf(det.re * det.re + det.im * det.im) *
          (px * px + pz * pz + s * s) /
          (n_re * n_re + n_im * n_im + m_re * m_re + m_im * m_im);
@@ -465,10 +462,10 @@ HS_HOT_INLINE inline float mobius_stretch(const math::Vector &v,
  * @details Projects to the gnomonic plane, applies the Mobius map, then
  * projects back to the hemisphere selected by the sign of v.y.
  */
-inline math::Vector gnomonic_mobius_transform(const math::Vector &v,
-                                              const MobiusParams &params) {
-  math::Complex z = projections::gnomonic(v);
-  math::Complex w = mobius(z, params);
+inline Vector gnomonic_mobius_transform(const Vector &v,
+                                        const MobiusParams &params) {
+  Complex z = projections::gnomonic(v);
+  Complex w = mobius(z, params);
   // copysignf keys on the sign bit, matching gnomonic's divisor floor for
   // v.y == -0.0f.
   return projections::inv_gnomonic(w, copysignf(1.0f, v.y));

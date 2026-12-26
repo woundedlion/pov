@@ -10,7 +10,6 @@
  *        finalize_solid, SolidBuilder and the procedural generators.
  */
 
-#include <array>
 #include "core/mesh/base_mesh.h"
 #include "core/math/geometry.h"
 #include "core/mesh/mesh.h"
@@ -18,7 +17,6 @@
 #include "core/mesh/conway.h"
 #include "core/mesh/relax_bakes_generated.h"
 #include "core/mesh/solid_tables.h"
-#include <cmath>
 #include "core/mesh/solid_support.h"
 #include "core/mesh/solid_builder.h"
 #include "core/mesh/procedural_solids.h"

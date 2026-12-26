@@ -19,7 +19,6 @@
 #include "core/render/scan/radial_surface.h"
 #include "core/render/scan/radial_surface_edge_aa.h"
 #include "core/render/scan/radial_surface_math.h"
-#include "core/render/scan/radial_surface_renderer.h"
 #include "core/render/scan/radial_surface_boundary.h"
 #include "tests/test_harness.h"
 #include "tests/test_fixture.h"

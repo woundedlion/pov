@@ -1075,20 +1075,20 @@ inline const Case *all_cases(int &n) {
                "core/math/projections.h",
                "(folded_layout || strip_layout) Peirce projection: invalid layout"},
               {"normalize_zero", case_normalize_zero, "core/math/vector.h",
-               "(m2 >= math::EPS_NORMALIZE_SQ) Vector::normalized: degenerate"},
+               "(m2 >= EPS_NORMALIZE_SQ) Vector::normalized: degenerate"},
               {"vector_normalize_in_place_zero",
                case_vector_normalize_in_place_zero, "core/math/vector.h",
-               "(m2 >= math::EPS_NORMALIZE_SQ) Vector::normalize: degenerate"},
+               "(m2 >= EPS_NORMALIZE_SQ) Vector::normalize: degenerate"},
               {"rotate_plane_degenerate", case_rotate_plane_degenerate,
                "core/math/4dmath.h",
                "(a >= 0 && a < VEC4_DIMENSIONS && b >= 0 && b < VEC4_DIMENSIONS && a "
                "!= b) rotate_plane: "},
               {"angle_between_zero", case_angle_between_zero,
                "core/math/rotation_math.h",
-               "(m1 >= math::EPS_LEN_SQ && m2 >= math::EPS_LEN_SQ) "
+               "(m1 >= EPS_LEN_SQ && m2 >= EPS_LEN_SQ) "
                "angle_between: degenerate vector"},
               {"normalize_nan", case_normalize_nan, "core/math/vector.h",
-               "(m2 >= math::EPS_NORMALIZE_SQ) Vector::normalized: degenerate"},
+               "(m2 >= EPS_NORMALIZE_SQ) Vector::normalized: degenerate"},
               {"spatial_knn_over_max", case_spatial_knn_over_max,
                "core/spatial/kd_tree.h",
                "(k <= static_cast<size_t>(MAX_K)) KDTree::nearest k exceeds MAX_K"},
@@ -1149,22 +1149,22 @@ inline const Case *all_cases(int &n) {
                "core/spatial/reaction_graph.h",
                "(index[i] == r) neighbor run index does not match coverage"},
               {"slerp_nan", case_slerp_nan, "core/math/vector.h",
-               "(m2 >= math::EPS_NORMALIZE_SQ) Vector::normalized: degenerate"},
+               "(m2 >= EPS_NORMALIZE_SQ) Vector::normalized: degenerate"},
               {"make_rotation_vectors_nan", case_make_rotation_vectors_nan,
                "core/math/rotation_math.h",
-               "(std::abs(dot(from, from) - 1.0f) < math::EPS_UNIT_VEC_SQ && "
-               "std::abs(dot(to, to) - 1.0f) < math::EPS_UNIT_VEC_SQ) "
+               "(std::abs(dot(from, from) - 1.0f) < EPS_UNIT_VEC_SQ && "
+               "std::abs(dot(to, to) - 1.0f) < EPS_UNIT_VEC_SQ) "
                "make_rotation(from, to): inputs must be unit vectors"},
               {"make_rotation_angle_nan", case_make_rotation_angle_nan,
                "core/math/quaternion_complex.h",
-               "(m2 >= math::EPS_NORMALIZE_SQ) Quaternion::normalized: zero"},
+               "(m2 >= EPS_NORMALIZE_SQ) Quaternion::normalized: zero"},
               {"make_rotation_nonunit", case_make_rotation_nonunit,
                "core/math/rotation_math.h",
-               "(std::abs(dot(from, from) - 1.0f) < math::EPS_UNIT_VEC_SQ && "
-               "std::abs(dot(to, to) - 1.0f) < math::EPS_UNIT_VEC_SQ) "
+               "(std::abs(dot(from, from) - 1.0f) < EPS_UNIT_VEC_SQ && "
+               "std::abs(dot(to, to) - 1.0f) < EPS_UNIT_VEC_SQ) "
                "make_rotation(from, to): inputs must be unit vectors"},
               {"make_basis_nan", case_make_basis_nan, "core/math/vector.h",
-               "(m2 >= math::EPS_NORMALIZE_SQ) Vector::normalized: degenerate"},
+               "(m2 >= EPS_NORMALIZE_SQ) Vector::normalized: degenerate"},
               {"noise_transform_nan", case_noise_transform_nan,
                "core/animation/transformer.h",
                "(std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z)) "
@@ -1236,7 +1236,7 @@ inline const Case *all_cases(int &n) {
               {"make_basis_nonunit_quaternion",
                case_make_basis_nonunit_quaternion, "core/math/spherical.h",
                "(std::abs(orientation_norm_sq - 1.0f) < "
-               "math::EPS_UNIT_QUAT_SQ) make_basis: orientation |q|^2 is "},
+               "EPS_UNIT_QUAT_SQ) make_basis: orientation |q|^2 is "},
               {"parallel_transport_antipodal",
                case_parallel_transport_antipodal, "core/math/spherical.h",
                "(denominator > 1.0f || dot(cross(from, to), cross(from, to)) > "

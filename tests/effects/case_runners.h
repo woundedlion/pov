@@ -82,6 +82,7 @@ void run_effect_case_mesh_seam_dark_sample_guards();
 
 /** @brief Runs test_hankinsolids_handoff_history with its case context. */
 void run_effect_case_hankinsolids_handoff_history();
+
 /** @brief Runs test_hankinsolids_strap_luts_allocate_only_while_blending with its case context. */
 void run_effect_case_hankinsolids_strap_luts_allocate_only_while_blending();
 

@@ -58,7 +58,7 @@ struct Quaternion {
    *   rotation equality: `q` and `-q` are the same rotation but compare unequal.
    */
   bool operator==(const Quaternion &q) const {
-    return std::abs(q.r - r) <= math::TOLERANCE && q.v == v;
+    return std::abs(q.r - r) <= TOLERANCE && q.v == v;
   }
 
   /**
@@ -148,8 +148,7 @@ struct Quaternion {
    */
   void normalize() {
     float m2 = squared_magnitude();
-    HS_CHECK(m2 >= math::EPS_NORMALIZE_SQ,
-             "Quaternion::normalize: zero magnitude");
+    HS_CHECK(m2 >= EPS_NORMALIZE_SQ, "Quaternion::normalize: zero magnitude");
     float m = sqrtf(m2);
     r = r / m;
     v = v / m;
@@ -164,7 +163,7 @@ struct Quaternion {
    */
   [[nodiscard]] __attribute__((always_inline)) Quaternion normalized() const {
     float m2 = squared_magnitude();
-    HS_CHECK(m2 >= math::EPS_NORMALIZE_SQ, "Quaternion::normalized: zero");
+    HS_CHECK(m2 >= EPS_NORMALIZE_SQ, "Quaternion::normalized: zero");
     float m = sqrtf(m2);
     return Quaternion(r / m, v / m);
   }
@@ -258,8 +257,7 @@ inline Quaternion &Quaternion::operator*=(const Quaternion &q) {
 
 inline Quaternion Quaternion::inverse() const {
   float sq_mag = squared_magnitude();
-  HS_CHECK(sq_mag >= math::EPS_NORMALIZE_SQ,
-           "Quaternion::inverse: zero magnitude");
+  HS_CHECK(sq_mag >= EPS_NORMALIZE_SQ, "Quaternion::inverse: zero magnitude");
   return conjugate() / sq_mag;
 }
 

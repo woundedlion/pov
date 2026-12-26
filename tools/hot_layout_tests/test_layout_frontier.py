@@ -155,7 +155,7 @@ class RankTests(unittest.TestCase):
             path.write_text(json.dumps(trace.to_dict()), encoding="utf-8")
             for source in ({"trace": trace}, {"trace_path": path}):
                 workload = ls.SearchWorkload("x", "x", untraced_anchor_peak_us=59960, **source)
-                result = ls.run_seeded_local_search(
+                result = ls.run_layout_search(
                     ref, [workload], model=model, min_gain_us=1,
                     budgets=ls.SearchBudgets(max_candidates=4, max_steps_per_seed=4),
                     objective="max_min",

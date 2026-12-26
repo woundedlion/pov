@@ -249,7 +249,7 @@ class SearchPhaseTests(TempDirCase):
     def test_a_missing_trace_file_stops_the_search(self):
         absent = ls.SearchWorkload("absent", "Unseen", trace_path=self.root / "absent.json")
         with self.assertRaisesRegex(FileNotFoundError, "absent: missing trace"):
-            ls.run_seeded_local_search(self.ref, [*self.workloads, absent], model=self.MODEL, objective="max_min")
+            ls.run_layout_search(self.ref, [*self.workloads, absent], model=self.MODEL, objective="max_min")
 
     def test_moving_a_section_of_an_untraced_workload_holds_the_candidate(self):
         scorer = self.scorer(workloads=[*self.workloads, ls.SearchWorkload("unseen", "Unseen")])
@@ -597,7 +597,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         ref, runs = ring_conflict()
         trace = make_trace("k", runs, anchor_us=59000)
         with patch("layout_trg.build_trg", return_value=([], {})):
-            result = ls.run_seeded_local_search(
+            result = ls.run_layout_search(
                 ref, [ls.SearchWorkload("k", "Knotwork", trace=trace)],
                 model=lr.ModelRecord("round_robin", True, (10, 10), (10, 10), True),
                 solver="cpsat", incumbent_recipe={"schema": 1, "inputs": {}, "intervals": [],
@@ -790,7 +790,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
             for order in ("pda", "apd")
         ]
         with patch.object(ls, "propose_neighbor_moves", side_effect=[trials, []]) as propose:
-            ls.run_seeded_local_search(
+            ls.run_layout_search(
                 ref, [ls.SearchWorkload("w", "W", trace=trace)], model=model,
                 min_gain_us=1, budgets=ls.SearchBudgets(max_steps_per_seed=2),
                 objective="max_min",
@@ -831,7 +831,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                 lr.ByteRun("powf_hot", 0, 32, 1, 0x60018000),
             ])
         fork_trace = make_trace("w_fork", tuple(fork_runs), anchor_us=61_540.0)
-        res_fork = ls.run_seeded_local_search(
+        res_fork = ls.run_layout_search(
             ref_fork,
             [ls.SearchWorkload("w_fork", "ForkFest", trace=fork_trace, allowances_us=200.0)],
             model=_provisional_model(),
@@ -891,7 +891,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                 lr.ByteRun("sample", 0, 32, 1, 0x60018000),
             ])
         ash_trace = make_trace("w_ash", tuple(ash_runs), anchor_us=61_317.0)
-        res_ash = ls.run_seeded_local_search(
+        res_ash = ls.run_layout_search(
             ref_ash,
             [ls.SearchWorkload("w_ash", "AshCloud", trace=ash_trace, allowances_us=200.0)],
             model=_provisional_model(),
@@ -978,7 +978,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
             )
         )
         model = lr.ModelRecord("lru", True, (10.0, 10.0), (10.0, 10.0), True)
-        res = ls.run_seeded_local_search(
+        res = ls.run_layout_search(
             ref,
             [
                 ls.SearchWorkload("w_sat", "Sat", trace=make_trace("w_sat", sat_runs, anchor_us=45_000.0)),
@@ -1188,10 +1188,10 @@ class CompactReplayAndMoveTests(TempDirCase):
             model=model, solver="cpsat", cpsat_time_limit_s=0, min_gain_us=100.0,
             checkpoint_path=cp_path, trace_cache_dir=cache_dir, objective="headroom_value",
         )
-        first = ls.run_seeded_local_search(ref_state, [wl_lazy], **global_options)
+        first = ls.run_layout_search(ref_state, [wl_lazy], **global_options)
         self.assertTrue(first.shortlist)
         log = io.StringIO()
-        resumed = ls.run_seeded_local_search(ref_state, [wl_lazy], progress_stream=log, **global_options)
+        resumed = ls.run_layout_search(ref_state, [wl_lazy], progress_stream=log, **global_options)
         self.assertIn("resuming exact replay", log.getvalue())
         self.assertEqual(first.ranking, resumed.ranking)
         events = self.root / "candidates.jsonl"
@@ -1206,14 +1206,14 @@ class CompactReplayAndMoveTests(TempDirCase):
         )
         experiment = dict(global_options, candidate_log_path=events, indexed_replay=True,
                           search_variant="population", coverage_revision="warm", minimum_margin_us=25)
-        result = ls.run_seeded_local_search(ref_state, [warm], **experiment)
+        result = ls.run_layout_search(ref_state, [warm], **experiment)
         self.assertFalse((predecessor_path.parent / ".compact_traces").exists())
         trial = result.trial_record
         self.assertEqual(trial.coverage_revision, "warm")
         self.assertEqual(trial.candidate_log, str(events))
         self.assertTrue(result.shortlist)
         self.assertEqual(trial.static_checks["verified_windows"], len(result.shortlist))
-        ls.run_seeded_local_search(ref_state, [warm], **experiment)
+        ls.run_layout_search(ref_state, [warm], **experiment)
         rows = [json.loads(line) for line in events.read_text().splitlines()]
         completed = [row["proposal_id"] for row in rows if row["event"] == "complete"]
         self.assertEqual(len(completed), len(set(completed)))
@@ -1222,26 +1222,26 @@ class CompactReplayAndMoveTests(TempDirCase):
         exact = dict(experiment, search_variant="population-exact", candidate_log_path=exact_events,
                      checkpoint_path=self.root / "exact.json",
                      elite_recipes=[result.shortlist[0].resolved.recipe])
-        refined = ls.run_seeded_local_search(ref_state, [warm], **exact)
+        refined = ls.run_layout_search(ref_state, [warm], **exact)
         self.assertTrue(refined.shortlist)
-        self.assertEqual(refined.ranking, ls.run_seeded_local_search(ref_state, [warm], **exact).ranking)
+        self.assertEqual(refined.ranking, ls.run_layout_search(ref_state, [warm], **exact).ranking)
         records = [json.loads(line) for line in exact_events.read_text().splitlines()]
         self.assertTrue(any(r.get("operator") == "exact-start" for r in records))
         self.assertTrue(any(r["event"] == "exact_private" for r in records))
         experiment["minimum_margin_us"] = 10_000
-        blocked = ls.run_seeded_local_search(ref_state, [warm], **experiment)
+        blocked = ls.run_layout_search(ref_state, [warm], **experiment)
         self.assertFalse(blocked.shortlist)
         self.assertTrue(blocked.trial_record.static_checks["frontier"]["empty_tested_pool"])
         last = next(row for row in map(json.loads, reversed(events.read_text().splitlines()))
                     if row["event"] == "complete")
         self.assertFalse(last["exact"]["admissible"])
         events.unlink()
-        ls.run_seeded_local_search(ref_state, [warm], **experiment)
+        ls.run_layout_search(ref_state, [warm], **experiment)
         self.assertIn('"event":"complete"', events.read_text())
-        ls.run_seeded_local_search(ref_state, [wl_lazy], **global_options)
+        ls.run_layout_search(ref_state, [wl_lazy], **global_options)
         for stage in ("trg", "search"):
             log = io.StringIO()
-            ls.run_seeded_local_search(
+            ls.run_layout_search(
                 ref_state, [wl_lazy], progress_stream=log, **global_options,
                 cache=lc.StageCache(self.root / "cache", bypass=(stage,)),
             )
@@ -1257,7 +1257,7 @@ class CompactReplayAndMoveTests(TempDirCase):
             with (self.subTest(step=step), patch.object(ls, "ProcessPoolExecutor", return_value=pool),
                   patch.object(ls, step, side_effect=ValueError("setup failed")),
                   self.assertRaisesRegex(ValueError, "setup failed")):
-                ls.run_seeded_local_search(
+                ls.run_layout_search(
                     ref_state, [ls.SearchWorkload("w_fork", "ForkFest", trace_path=trace_file)],
                     model=model, workers=2, trace_cache_dir=cache_dir,
                     objective="max_min",
@@ -1279,8 +1279,8 @@ class CompactReplayAndMoveTests(TempDirCase):
                 )
                 with patch.object(ls, "_score_compact_wl_worker", side_effect=RuntimeError("killed")), \
                         self.assertRaisesRegex(RuntimeError, "killed"):
-                    ls.run_seeded_local_search(ref_state, [workload], **options)
-                ls.run_seeded_local_search(ref_state, [workload], **options)
+                    ls.run_layout_search(ref_state, [workload], **options)
+                ls.run_layout_search(ref_state, [workload], **options)
                 rows = telemetry.read_events(events)
                 outcomes = [r["proposal_id"] for r in rows if r["event"] in ("complete", "rejected")]
                 rejected = {r["proposal_id"] for r in rows if r["event"] == "rejected"}
@@ -1500,7 +1500,7 @@ class CompactReplayAndMoveTests(TempDirCase):
         cp_path = self.root / "pruned_cp.json"
         journal_path = self.root / "pruned_cp.jsonl"
 
-        ls.run_seeded_local_search(
+        ls.run_layout_search(
             ref_state,
             [wl],
             model=model,

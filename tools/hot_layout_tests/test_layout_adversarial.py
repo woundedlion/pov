@@ -203,7 +203,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
     def test_search_without_a_candidate_budget_is_unresolved(self) -> None:
         ref = _two_section_reference()
         tr = make_trace("w0", (lr.ByteRun("a", 0, 32, 10, 0x60010000),), anchor_us=57_000.0)
-        exhausted = ls.run_seeded_local_search(
+        exhausted = ls.run_layout_search(
             ref,
             [ls.SearchWorkload("w0", "ForkFest", trace=tr)],
             model=lr.ModelRecord("lru", True, (5.0, 5.0), (5.0, 5.0), True),
@@ -234,7 +234,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             )
             self.assertEqual(val.status, "downgraded_to_sampled")
 
-            res = ls.run_seeded_local_search(
+            res = ls.run_layout_search(
                 ref,
                 [ls.SearchWorkload("w_fork", "ForkFest", trace=offered)],
                 model=lr.ModelRecord("lru", True, (5.0, 5.0), (5.0, 5.0), True),
@@ -272,7 +272,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
                 lr.ByteRun("g2", 0, 32, 1, 0x60018000),
             )
         )
-        res = ls.run_seeded_local_search(
+        res = ls.run_layout_search(
             ref,
             [
                 ls.SearchWorkload("w_fork", "ForkFest", trace=make_trace("w_fork", fork_runs, anchor_us=58_000.0)),
@@ -348,7 +348,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
                 lr.ByteRun("g2", 0, 32, 1, 0x60018000),
             )
         )
-        res = ls.run_seeded_local_search(
+        res = ls.run_layout_search(
             ref,
             [ls.SearchWorkload("w_ash", "AshCloud", trace=make_trace("w_ash", ash_runs, anchor_us=57_500.0))],
             model=lr.ModelRecord("lru", True, (10.0, 10.0), (10.0, 10.0), True),

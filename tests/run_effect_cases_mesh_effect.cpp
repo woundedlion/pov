@@ -20,6 +20,7 @@ void run_effect_case_hankinsolids_handoff_history() {
 void run_effect_case_hankinsolids_strap_luts_allocate_only_while_blending() {
   HS_RUN(run_case, test_hankinsolids_strap_luts_allocate_only_while_blending);
 }
+
 void run_effect_case_hankinsolids_interlace_motion_is_seam_free() {
   HS_RUN(run_case, test_hankinsolids_interlace_motion_is_seam_free);
 }

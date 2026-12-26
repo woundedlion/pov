@@ -12,7 +12,6 @@
 
 #include "core/platform/diagnostics.h" // HS_OS_CYCLES, hs::log
 #include <cstdint>
-#include <cstring>
 
 namespace hs {
 
