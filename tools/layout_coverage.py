@@ -21,6 +21,7 @@ import armv7m_trace as at
 from elf32 import SHT_PROGBITS, read_sections
 import layout_cache as lc
 import layout_model as lm
+import layout_qualify as lq
 import layout_records as lr
 import layout_search as ls
 from parse_phantasm_profile import sweep_logs
@@ -166,7 +167,7 @@ def phase_peaks(
     frames = sorted(times)
     if not frames:
         return {}
-    if phases and (frames != list(range(2, len(frames) + 2)) or phases[-1].last != frames[-1]):
+    if phases and (not lq.are_contiguous_live(frames) or phases[-1].last != frames[-1]):
         raise ValueError("coverage phases and benchmark live timeline differ")
 
     def peak(group: Sequence[int]) -> int:

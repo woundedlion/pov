@@ -27,6 +27,13 @@ SPILL_WINDOW_US = DISPLAY_WINDOW_US
 REQUIRED_CONTROLS = ("reference", "last_qualified", "fixed_baseline")
 REPEATED_CAPTURE_ISSUE = "repeated capture"
 OVERRUN = re.compile(r"^overrun (\d+)$")
+#: Frame number of a slot's first live draw; frame 1 is its setup draw.
+FIRST_LIVE_FRAME = 2
+
+
+def are_contiguous_live(frames: Iterable[int]) -> bool:
+    """Whether `frames` counts up from `FIRST_LIVE_FRAME` without a gap."""
+    return all(frame == expected for expected, frame in enumerate(frames, FIRST_LIVE_FRAME))
 
 
 def freeze_json_value(value: Any) -> Any:
@@ -69,7 +76,7 @@ class ProtectedWorkload:
     rpm: int = SHIPPING_RPM
     mode: str = "standalone"
     seed: int | None = None
-    frame_range: tuple[int, int | None] = (2, None)
+    frame_range: tuple[int, int | None] = (FIRST_LIVE_FRAME, None)
 
     def __post_init__(self) -> None:
         qualify_phantasm.require(bool(self.workload_id and self.workload_id.strip()), "empty workload_id")
@@ -83,7 +90,8 @@ class ProtectedWorkload:
         qualify_phantasm.require(self.rpm > 0, "non-positive rpm")
         qualify_phantasm.require(bool(self.mode and self.mode.strip()), "empty mode")
         start_frame, end_frame = self.frame_range
-        qualify_phantasm.require(start_frame >= 2, "live frame_range must start at frame >= 2")
+        qualify_phantasm.require(
+            start_frame >= FIRST_LIVE_FRAME, f"live frame_range must start at frame >= {FIRST_LIVE_FRAME}")
         if end_frame is not None:
             qualify_phantasm.require(end_frame >= start_frame, "frame_range end precedes start")
 
@@ -107,7 +115,7 @@ class ProtectedWorkload:
     @property
     def is_subgroup(self) -> bool:
         """Whether this workload narrows frame range, segment, or seed within a slot."""
-        return self.frame_range != (2, None) or self.segment != 0 or self.seed is not None
+        return self.frame_range != (FIRST_LIVE_FRAME, None) or self.segment != 0 or self.seed is not None
 
 
 @dataclass(frozen=True)
@@ -137,10 +145,8 @@ class SlotCapture:
         """Whether live frames form `[2, 3, ..., N + 1]` with positive durations."""
         if not self.complete or not self.frames_by_number:
             return False
-        numbers = list(self.frames_by_number.keys())
-        if numbers != list(range(2, len(numbers) + 2)):
-            return False
-        return all(duration > 0 for duration in self.frames_by_number.values())
+        return are_contiguous_live(self.frames_by_number) and all(
+            duration > 0 for duration in self.frames_by_number.values())
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -348,9 +354,8 @@ def parse_hardware_capture(
                 prev_idx, prev_build, prev_window, prev_budget, prev_margin = active_build
                 prev_effect = roster[prev_idx]
                 qualify_phantasm.require(bool(active_frames), f"{log_path}: {prev_effect} has no live draws")
-                expected_frames = list(range(2, len(active_frames) + 2))
                 qualify_phantasm.require(
-                    list(active_frames.keys()) == expected_frames,
+                    are_contiguous_live(active_frames),
                     f"{prev_effect}: missing live frame",
                 )
                 qualify_phantasm.require(
@@ -453,7 +458,7 @@ def slice_interval(
 ) -> IntervalObservation:
     """Slice `slot_capture` to inclusive `[start_frame, end_frame]` and compute the peak."""
     start_frame, end_frame = frame_range
-    qualify_phantasm.require(start_frame >= 2, "start_frame must be >= 2")
+    qualify_phantasm.require(start_frame >= FIRST_LIVE_FRAME, f"start_frame must be >= {FIRST_LIVE_FRAME}")
     if end_frame is not None:
         qualify_phantasm.require(end_frame >= start_frame, "end_frame precedes start_frame")
 

@@ -1467,7 +1467,7 @@ def _write_floors(
 def _coverage_slot(slot: lq.SlotCapture) -> dict[str, Any]:
     return {
         "slot": slot.slot_index, "predecessor": slot.observed_predecessor,
-        "timings": {str(f): t for f, t in slot.frames_by_number.items() if f >= 2},
+        "timings": {str(f): t for f, t in slot.frames_by_number.items() if f >= lq.FIRST_LIVE_FRAME},
         "observed": True, "setup_us": slot.setup_us, "incomplete": not slot.has_contiguous_live_frames(),
     }
 
@@ -1478,7 +1478,7 @@ def _external_slot(obs: Mapping[str, Any], slot_index: int, predecessor: str) ->
         "slot": slot_index, "predecessor": obs.get("predecessor", predecessor),
         "timings": {
             str(f): float(data["anchor_us"]) for f, data in obs.get("frames", {}).items()
-            if int(f) >= 2 and data.get("anchor_us") is not None
+            if int(f) >= lq.FIRST_LIVE_FRAME and data.get("anchor_us") is not None
         },
         "observed": bool(obs.get("predecessor")), "setup_us": obs.get("setup_us"),
         "incomplete": not obs.get("complete", False),
