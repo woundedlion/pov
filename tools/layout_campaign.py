@@ -185,7 +185,7 @@ def run(args):
     out = flash.guard_output_path(args.output_dir)
     out.mkdir(parents=True, exist_ok=True)
     spec = flash.load_json(args.input)
-    flash.check_keys(spec, flash.PROBE_SEARCH_KEYS, "campaign input keys")
+    lr.check_keys(spec, flash.PROBE_SEARCH_KEYS, "campaign input keys")
     flash.require_no_quarantine(spec, "a campaign")
     flash.require_recipe_stub_group(spec)
     tools = hl.Toolchain.beside(spec["compiler"])

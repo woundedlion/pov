@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 import copy
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 import hashlib
 from itertools import groupby
 import json
@@ -28,6 +28,13 @@ REPLACEMENT_POLICIES = ("lru", "round_robin", "plru", "unmeasured")
 DOWNGRADED_TRACE_UNKNOWN = "non_shipping_trace_downgraded_to_sampled"
 #: `unknowns` marker of a trace that no device observation has validated.
 HYPOTHETICAL_STREAM_UNKNOWN = "hypothetical_stream"
+
+
+def check_keys(raw: Mapping[str, Any], allowed: Collection[str], what: str) -> None:
+    """Reject input keys that `what` does not read."""
+    unknown = set(raw).difference(allowed)
+    if unknown:
+        raise ValueError(f"unsupported {what}: {', '.join(sorted(map(str, unknown)))}")
 
 
 def _require_schema(schema: object) -> None:
@@ -485,6 +492,7 @@ class LostEvents:
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> LostEvents:
+        check_keys(data, {item.name for item in fields(cls)}, "lost event keys")
         return cls(
             deferred=data.get("deferred", 0),
             missed=data.get("missed", 0),
@@ -890,6 +898,7 @@ class ModelRecord:
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> ModelRecord:
+        check_keys(data, {item.name for item in fields(cls)}, "model keys")
         return cls(
             replacement_policy=data.get("replacement_policy", "unmeasured"),
             policy_measured=data.get("policy_measured", False),

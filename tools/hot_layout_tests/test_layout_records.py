@@ -180,6 +180,11 @@ class RecordIdentityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             lr.ModelRecord(sequential_refill_cost_us=(0.30, 0.20))
 
+    def test_loss_and_model_records_reject_unknown_keys(self):
+        for record, key in ((lr.LostEvents, "lost_tick"), (lr.ModelRecord, "policy_mesured")):
+            with self.subTest(record=record.__name__), self.assertRaisesRegex(ValueError, key):
+                record.from_dict({key: 1})
+
     def test_microbenchmark_only_costs_need_held_out_calibration(self):
         """A measured point cost remains provisional before held-out validation."""
         model = lr.ModelRecord(
