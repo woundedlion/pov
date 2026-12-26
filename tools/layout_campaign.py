@@ -206,10 +206,17 @@ def run(args):
     group = experiments.compatibility_for(args.db, baseline)
     captures = [slot for slot in experiments.captures(args.db) if slot["compatibility"] == group]
     score = 0.0
+    images = {baseline}
     if args.refine:
         spec, score = refine(spec, captures, args.refine, args.control_dir)
         baseline = spec["hex_sha256"]
+        images.add(baseline)
     incumbent = lm.incumbent_placement(spec["manifest"])
+    if args.control_dir:
+        swept = {Path(slot["log_path"]).resolve().parent for slot in captures
+                 if slot["kind"] == "full" and slot["hex"] in images}
+        if unmatched := [str(path) for path in args.control_dir if path.resolve() not in swept]:
+            raise ValueError(f"no archived full sweep of a control image in --control-dir {', '.join(unmatched)}")
     controls = reference_slots(captures, baseline, incumbent, spec["manifest"]["playlist"],
                               args.control_dir, refining=bool(args.refine))
     source = flash.load_json(args.traces)["workloads"] if args.traces else spec["workloads"]

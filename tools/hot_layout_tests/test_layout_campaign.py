@@ -165,6 +165,24 @@ class CampaignTests(unittest.TestCase):
             self.assertGreater(gain, 0)
             self.assertEqual(campaign.refine(spec, rows[:3], directory, [Path("base")]), (chosen, gain))
 
+    def test_control_directory_without_a_sweep_of_a_used_image_is_rejected(self):
+        rows = [dict(self.before, log_path="base/a.log"), dict(self.after, log_path="alt/a.log"),
+                dict(self.before, kind="focused", log_path="focused/a.log")]
+        for refined, unmatched in ((False, "alt, focused, typo"), (True, "focused, typo")):
+            with self.subTest(refined=refined), TemporaryDirectory() as folder, \
+                    patch.object(campaign.hl.Toolchain, "beside"), \
+                    patch.object(campaign.experiments, "compatibility_for", return_value="source"), \
+                    patch.object(campaign.experiments, "captures", return_value=rows), \
+                    patch.object(campaign, "refine", side_effect=lambda spec, *_: (dict(spec, hex_sha256="alt"), 1.0)), \
+                    self.assertRaisesRegex(ValueError, f"--control-dir {unmatched}$"):
+                root = Path(folder)
+                campaign.flash.write_json(root / "problem.json", dict(
+                    compiler="gcc", hex_sha256="base", manifest=dict(playlist=["E"], inputs={}, veneers={})))
+                campaign.run(SimpleNamespace(
+                    input=root / "problem.json", output_dir=root / "out", db=None, limit=0, combine=None, scan=None,
+                    records=None, refine=root if refined else None,
+                    control_dir=[Path(name) for name in ("base", "alt", "focused", "typo")]))
+
     def test_cache_keys_bind_runs_and_layout(self):
         model = SimpleNamespace(active_policy="round_robin",
                                 sequential_refill_cost_us=(0.5, 0.5), nonsequential_refill_cost_us=(0.8, 0.8))
