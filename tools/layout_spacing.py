@@ -15,6 +15,7 @@ import layout_learning as learning
 import layout_model as lm
 import layout_peaks as peaks
 import layout_rank as rank
+import layout_records as lr
 import layout_replay as replay
 
 
@@ -387,6 +388,7 @@ def _measurements(rows, slots, controls, metas, protocol):
 
 def study(rows, slots, controls, metas, protocol):
     """Keep diagnostic models separate from candidate selection and qualification."""
+    lr.check_keys(protocol, {"discovery", "followup"}, "spacing study keys")
     records, missing = _measurements(rows, slots, controls, metas, protocol)
     train, test = records["discovery"], records["followup"]
     return dict(diagnostic_only=True, missing_labels=missing, records=dict(records),

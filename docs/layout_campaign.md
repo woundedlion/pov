@@ -172,7 +172,7 @@ Set `--batch` to the number of placements a selector can buy per comparison grou
 
 ## Test placement hypotheses
 
-Add `--spacing-study study.json` to an offline campaign to write `spacing.json`. The input is an object with two arrays of measured HEX digests, `discovery` and `followup`. Freeze the first list before examining later captures. Use direct-start, same-board focused trials against the campaign control. Unmatched targets are listed separately. Keep repeats and all aliases of one projected placement in the same cohort.
+Add `--spacing-study study.json` to an offline campaign to write `spacing.json`. The input is an object with two arrays of measured HEX digests, `discovery` and `followup`, and no other keys. Freeze the first list before examining later captures. Use direct-start, same-board focused trials against the campaign control. Unmatched targets are listed separately. Keep repeats and all aliases of one projected placement in the same cohort.
 
 The diagnostic reconstructs the full target window. Section communities come from weighted modularity on inter-section transfers. Each anchor is the mean run-entry address of the most visited section in that community. The embedding factors positive pointwise mutual information over one to four steps of the same graph. Its 16 coordinates stay fixed when an image moves. Only similarity weights enter the distance model, so unrelated effects need no shared symbol names or coordinate basis.
 

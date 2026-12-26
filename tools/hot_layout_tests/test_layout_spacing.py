@@ -168,6 +168,11 @@ class SpacingStudy(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "board"):
             self.evaluate()
 
+    def test_unknown_study_keys_are_rejected(self):
+        self.protocol["exclude"] = ["3"]
+        with self.assertRaisesRegex(ValueError, "exclude"):
+            self.evaluate()
+
     def test_relinked_veneer_preserves_spacing_features(self):
         expected = self.evaluate()["records"]
         self.metas["E"].selectors[0] = "veneer:x|call"
