@@ -215,11 +215,11 @@ class EffectNames(unittest.TestCase):
 
     def test_effect_list_macro_body(self):
         text = ("#define OTHER(X) X(Nope, 1)\n"
-                "#define HS_EXAMPLE_LIST(X)  \\\n"
+                "#define HS_EFFECT_IDENTITY_LIST(X)  \\\n"
                 "  X(LiquidWindows, 60)      \\\n"
                 "  X(DreamBalls, cycle<DreamBalls>())\n"
                 "  X(After, 1)\n")
-        self.assertEqual(hl.parse_effect_list(text, "HS_EXAMPLE_LIST"),
+        self.assertEqual(hl.parse_effect_list(text),
                          ["LiquidWindows", "DreamBalls"])
 
     def test_playlist_consumers_share_show_rows_in_order(self):
@@ -240,7 +240,7 @@ class EffectNames(unittest.TestCase):
 
     def test_missing_macro_raises(self):
         with self.assertRaises(hl.LayoutError):
-            hl.parse_effect_list("", "HS_EXAMPLE_LIST")
+            hl.parse_effect_list("")
 
     def test_playlist_without_show_rows_raises(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -708,8 +708,8 @@ class SharedShaders(unittest.TestCase):
 
 
 class Planner(unittest.TestCase):
-    def _relocated(self, program, order, start):
-        at = start
+    def _relocated(self, program, order):
+        at = 0x60008010
         for key in order:
             at = (at + 3) // 4 * 4
             program.by_key[key] = replace(program.by_key[key], address=at)
@@ -723,7 +723,7 @@ class Planner(unittest.TestCase):
         alignments = {s.key: 4 for s in program.sections}
         order = hl._plan_hot(program, hot_sets, alignments, 0x60008010, frozenset()).order
         self.assertLessEqual({k for h in hot_sets.values() for k in h.gated}, set(order))
-        relocated = self._relocated(program, order, 0x60008010)
+        relocated = self._relocated(program, order)
         self.assertEqual({e: _worst(relocated, h.gated) <= 2 for e, h in hot_sets.items()},
                          {"Alpha": True, "Beta": True, "Gamma": True})
 

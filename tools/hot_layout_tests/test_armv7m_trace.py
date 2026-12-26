@@ -41,22 +41,22 @@ def _encode_bl(pc: int, target: int) -> bytes:
     return struct.pack("<HH", hw1, hw2)
 
 
-def _encode_mov16(opcode: int, rd: int, imm16: int) -> bytes:
+def _encode_mov16_r5(opcode: int, imm16: int) -> bytes:
     imm4 = (imm16 >> 12) & 0xF
     i_bit = (imm16 >> 11) & 1
     imm3 = (imm16 >> 8) & 0x7
     imm8 = imm16 & 0xFF
     hw1 = opcode | (i_bit << 10) | imm4
-    hw2 = (imm3 << 12) | ((rd & 0xF) << 8) | imm8
+    hw2 = (imm3 << 12) | (5 << 8) | imm8
     return struct.pack("<HH", hw1, hw2)
 
 
-def _encode_movw(rd: int, imm16: int) -> bytes:
-    return _encode_mov16(0xF240, rd, imm16)
+def _encode_movw_r5(imm16: int) -> bytes:
+    return _encode_mov16_r5(0xF240, imm16)
 
 
-def _encode_movt(rd: int, imm16: int) -> bytes:
-    return _encode_mov16(0xF2C0, rd, imm16)
+def _encode_movt_r5(imm16: int) -> bytes:
+    return _encode_mov16_r5(0xF2C0, imm16)
 
 
 class Armv7mTraceHarnessTests(unittest.TestCase):
@@ -69,8 +69,8 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
 
         code = bytearray()
         code.extend(pack_thumb16(0xB530))  # 0x00: push {r4, r5, lr}
-        code.extend(_encode_movw(5, 0x1000))  # 0x02: movw r5, #0x1000
-        code.extend(_encode_movt(5, 0x2000))  # 0x06: movt r5, #0x2000 (r5 = 0x20001000)
+        code.extend(_encode_movw_r5(0x1000))  # 0x02: movw r5, #0x1000
+        code.extend(_encode_movt_r5(0x2000))  # 0x06: movt r5, #0x2000 (r5 = 0x20001000)
         code.extend(pack_thumb16(0x2400))  # 0x0A: movs r4, #0
         # Loop body starts at 0x0C (r0 = loop count passed as arg 0)
         code.extend(_encode_bl(flash_base + 0x0C, veneer_addr))  # 0x0C: bl veneer

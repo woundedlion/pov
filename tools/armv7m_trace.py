@@ -7,7 +7,7 @@ from __future__ import annotations
 import bisect
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import dataclass, fields, replace
 import gzip
 import hashlib
 import io
@@ -161,7 +161,7 @@ class MemoryHarness:
 
     def __init__(
         self,
-        segments: Mapping[int, bytes | bytearray] | None = None,
+        segments: Mapping[int, bytes | bytearray],
     ) -> None:
         self._pages: dict[int, bytearray] = {}
         self._mapped_spans: list[tuple[int, int]] = []
@@ -177,9 +177,8 @@ class MemoryHarness:
             DEMCR_ADDR: lambda _a, _w, val: setattr(self, "demcr", val & MASK32),
         }
 
-        if segments:
-            for base, payload in segments.items():
-                self.load_segment(int(base), bytes(payload))
+        for base, payload in segments.items():
+            self.load_segment(int(base), bytes(payload))
 
     @classmethod
     def from_elf(cls, elf_or_bytes: bytes | Path) -> MemoryHarness:
@@ -541,12 +540,12 @@ class Armv7mEmulator:
         diagnostic_image_sha256: str,
         workload_id: str,
         entry_pc: int,
-        frame_numbers: Sequence[int] = (2,),
-        frame_args: Mapping[int, Sequence[int]] | None = None,
-        anchor_us_by_frame: Mapping[int, float] | None = None,
+        frame_numbers: Sequence[int],
+        frame_args: Mapping[int, Sequence[int]],
+        anchor_us_by_frame: Mapping[int, float],
         symbols: Sequence[str] = (),
         max_steps_per_frame: int = DEFAULT_MAX_STEPS,
-        render_buffer: tuple[int, int] | None = None,
+        render_buffer: tuple[int, int] | None,
     ) -> EmulatedWorkloadCapture:
         """Step multiple deterministic frames and package a shipping `TraceRecord`."""
         if not frame_numbers:
@@ -558,14 +557,12 @@ class Armv7mEmulator:
         render_hashes: dict[int, str] = {}
 
         for frame_num in frame_numbers:
-            args = frame_args.get(frame_num, ()) if frame_args else ()
-            anchor = anchor_us_by_frame.get(frame_num) if anchor_us_by_frame else None
             res = self.run_function(
                 entry_pc,
-                args=args,
+                args=frame_args.get(frame_num, ()),
                 max_steps=max_steps_per_frame,
                 frame=frame_num,
-                anchor_us=anchor,
+                anchor_us=anchor_us_by_frame.get(frame_num),
                 render_buffer=render_buffer,
             )
             frame_results.append(res)
@@ -1385,23 +1382,23 @@ def ingest_debug_monitor_trace(
 class DeviceFrameObservation:
     """Measured on-device control-flow counts, render digest and anchor timing for one frame."""
 
-    anchor_us: float | None = None
-    branch_counts: Mapping[str, int] | None = None
-    block_counts: Mapping[str, int] | None = None
-    step_count: int | None = None
-    render_hash: str | None = None
+    anchor_us: float | None
+    branch_counts: Mapping[str, int] | None
+    block_counts: Mapping[str, int] | None
+    step_count: int | None
+    render_hash: str | None
 
 
 @dataclass(frozen=True)
 class DeviceWorkloadObservation:
     """On-device validation observations for one protected workload."""
 
-    source: str = lr.DEVICE_OBSERVATION_SOURCE
-    frames: Mapping[int, DeviceFrameObservation] = field(default_factory=dict)
-    branch_counts: Mapping[str, int] | None = None
-    block_counts: Mapping[str, int] | None = None
-    frame_step_counts: Mapping[int, int] | None = None
-    render_hash: str | None = None
+    source: str
+    frames: Mapping[int, DeviceFrameObservation]
+    branch_counts: Mapping[str, int] | None
+    block_counts: Mapping[str, int] | None
+    frame_step_counts: Mapping[int, int] | None
+    render_hash: str | None
 
 
 @dataclass(frozen=True)
@@ -1410,7 +1407,7 @@ class TraceValidationResult:
 
     trace: lr.TraceRecord
     status: str
-    reasons: tuple[str, ...] = ()
+    reasons: tuple[str, ...]
 
 
 def read_step_counts(data: Mapping[str, Any], prefix: str = "") -> Mapping[Any, Any] | None:
@@ -1462,7 +1459,7 @@ def _workload_counts_for_frame(
 
 def validate_ordered_trace_against_device(
     capture_or_trace: EmulatedWorkloadCapture | UnicornTraceCapture | lr.TraceRecord,
-    device_observation: DeviceWorkloadObservation | Mapping[str, Any] | None = None,
+    device_observation: DeviceWorkloadObservation | Mapping[str, Any] | None,
     *,
     recorded_branch_counts: Mapping[str, int] | None = None,
     recorded_block_counts: Mapping[str, int] | None = None,
@@ -2347,7 +2344,7 @@ class UnicornPhantasmTracer:
         self,
         effect_or_slot: str | int,
         *,
-        frames: Sequence[int] = DEFAULT_TRACE_FRAMES,
+        frames: Sequence[int],
         workload_id: str | None = None,
     ) -> UnicornTraceCapture:
         """Trace target 1-based frames of one shipping Phantasm effect.

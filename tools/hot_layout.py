@@ -447,8 +447,9 @@ def gate_names(gates, key) -> list[str]:
     return sorted(name for name, group in gates.items() if key in group)
 
 
-def parse_effect_list(text: str, macro: str) -> list[str]:
-    """Class names in the body of `#define <macro>(X)`."""
+def parse_effect_list(text: str) -> list[str]:
+    """Class names in the body of `#define HS_EFFECT_IDENTITY_LIST(X)`."""
+    macro = "HS_EFFECT_IDENTITY_LIST"
     body = macro_body(text, macro)
     if body is None:
         raise LayoutError(f"no #define {macro}(X)")
@@ -2009,7 +2010,7 @@ def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *,
     return order, warm_order, cold, "applied with separate departure placement"
 
 
-def measured_order(program, hot_sets, warm_sets, warm, alignments, start, *, recipe_path=None):
+def measured_order(program, hot_sets, warm_sets, warm, alignments, start, *, recipe_path):
     reason = ""
     policy = None
     if is_phantasm(program.sections):
@@ -2078,7 +2079,7 @@ def check(tools: Toolchain, elf: str, map_path: str, effects: list[str],
 def roster(root: str) -> list[str]:
     """Registered effect classes and the stationary bench pattern."""
     text = Path(root, "core/platform/effect_identity.h").read_text(encoding="utf-8")
-    return [*parse_effect_list(text, "HS_EFFECT_IDENTITY_LIST"), "BenchPattern"]
+    return [*parse_effect_list(text), "BenchPattern"]
 
 
 def phantasm_playlist(root: str) -> list[str]:
