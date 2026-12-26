@@ -96,8 +96,7 @@ class CompactReplayTests(unittest.TestCase):
         ), [(2, 1), (2, 2)])
         self.assertEqual(layout_replay.fetch_footprint_counts(
             runs, selectors, placements, extra_bytes=64, policy="lru",
-            warmup_lines=(start >> 5,), initial_state="warmup",
-        ), [(2, 1), (3, 2)])
+        ), [(3, 1), (4, 2)])
         self.assertEqual(runs, original)
 
     def test_fetch_footprint_unknown_target(self) -> None:

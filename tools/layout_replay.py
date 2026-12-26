@@ -78,12 +78,10 @@ def fetch_footprint_counts(
     *,
     policy: str = "round_robin",
     extra_bytes: int = lm.CACHE_LINE_BYTES,
-    warmup_lines: Sequence[int] = (),
-    initial_state: str | None = None,
 ) -> list[tuple[int, int]]:
     """Stress each flash run with trailing fetches, returning sequential and other misses.
 
-    The extension may cross a section boundary. Apply the same extension to
+    The replay starts with a cold cache. The extension may cross a section boundary. Apply the same extension to
     both images. Zero bytes reproduces demand replay at the supplied addresses.
     """
     if not isinstance(extra_bytes, int) or isinstance(extra_bytes, bool) or extra_bytes < 0:
@@ -111,7 +109,7 @@ def fetch_footprint_counts(
                 if not lengths.min() or int(lengths.max()) + extra_bytes > 0xFFFFFFFF:
                     raise ValueError("invalid compact run length")
                 lengths += extra_bytes
-    options = dict(policy=policy, initial_state=initial_state, warmup_lines=warmup_lines, compute_locality=False)
+    options = dict(policy=policy, compute_locality=False)
     if layout_native.enabled():
         return layout_native.replay_batch(runs, selectors, resolved, counts_only=True, **options)
     return [state.refill_counts for state, _, _ in replay_batch(runs, selectors, resolved, **options)]
