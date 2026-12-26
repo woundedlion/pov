@@ -45,9 +45,11 @@ from layout_model import (
     OBJECTIVES, QUALIFICATION_LIMIT_US, control_allowance_us, identify_replacement_policy_abac, percentile,
     regression_ceiling_us,
 )
-from layout_qualify import REQUIRED_CONTROLS, parse_hardware_capture, slice_interval, verified_sweep
+from layout_qualify import (
+    REQUIRED_CONTROLS, check_frame_range, parse_hardware_capture, slice_interval, verified_sweep,
+)
 from layout_records import (
-    ALL_LIVE_FRAMES, FIRST_LIVE_FRAME, ModelRecord, check_keys, is_commit, is_sha256, record_digest,
+    ALL_LIVE_FRAMES, ModelRecord, check_keys, is_commit, is_sha256, record_digest,
 )
 from qualify_phantasm import ROOT, phantasm_playlist, require
 
@@ -130,10 +132,7 @@ def prepare_manifest(plan, provisional=None):
         require(type(w["segment"]) is int and w["segment"] >= 0 and type(w["rpm"]) is int
                 and w["rpm"] > 0 and isinstance(w["mode"], str) and w["mode"], "invalid context")
         contexts[w["segment"], w["rpm"], w["mode"]].append(name)
-        first, last = w.get("frame_range", ALL_LIVE_FRAMES)
-        require(type(first) is int and first >= FIRST_LIVE_FRAME
-                and (last is None or type(last) is int and last >= first),
-                "invalid live frame range")
+        first, last = check_frame_range(w.get("frame_range", ALL_LIVE_FRAMES))
         for cost in (w["last_qualified_us"], w["fixed_baseline_us"]):
             require(finite(cost) and cost > 0, "missing control peak")
         for control, allowance in w.get("allowances_us", {}).items():
@@ -300,7 +299,7 @@ def fit_model(manifest, evidence, provisional, base):
                               predicted=predicted, provisional=baseline,
                               limit=control_limit(w, anchor.peak_us, plan["objective"])))
     diffs = defaultdict(list)
-    for (name, board, layout), group in repeats.items():
+    for (name, board, _), group in repeats.items():
         diffs[name, board].extend(abs(a-b) for a, b in zip(group, group[1:]))
     variation = percentile([d for group in diffs.values() for d in group], .95)
     risk = percentile([max(0, r["actual"] - r["predicted"]) for r in results], .95)
@@ -336,7 +335,7 @@ def fit_model(manifest, evidence, provisional, base):
                   evidence_digests=sorted(digests), coefficients_us=list(costs),
                   policy=provisional.replacement_policy, policies=policies,
                   abac_refills_per_period=periods, training_frames=len(training),
-                  excluded_captures=0, pair_count=len(manifest["schedule"]),
+                  pair_count=len(manifest["schedule"]),
                   training_gain_sign_errors=len(harmful),
                   held_out_by_board=boards, held_out_by_workload=workloads, held_out_safety=held_out_safety,
                   positive_error_p95_us=risk, repeatability_p95_us=variation,

@@ -36,6 +36,16 @@ def are_contiguous_live(frames: Iterable[int]) -> bool:
     return all(frame == expected for expected, frame in enumerate(frames, FIRST_LIVE_FRAME))
 
 
+def check_frame_range(frame_range: Sequence[int | None]) -> tuple[int, int | None]:
+    """Return the first and last frame of a live interval. A last frame of None is unbounded."""
+    first, last = frame_range
+    qualify_phantasm.require(
+        type(first) is int and first >= FIRST_LIVE_FRAME, f"live frame range must start at frame >= {FIRST_LIVE_FRAME}")
+    qualify_phantasm.require(
+        last is None or type(last) is int and last >= first, "live frame range must not end before its start")
+    return first, last
+
+
 def freeze_json_value(value: Any) -> Any:
     """Wrap nested dicts and lists into read-only mappings and tuples."""
     if isinstance(value, Mapping):
@@ -89,11 +99,7 @@ class ProtectedWorkload:
         qualify_phantasm.require(self.segment >= 0, "negative segment")
         qualify_phantasm.require(self.rpm > 0, "non-positive rpm")
         qualify_phantasm.require(bool(self.mode and self.mode.strip()), "empty mode")
-        start_frame, end_frame = self.frame_range
-        qualify_phantasm.require(
-            start_frame >= FIRST_LIVE_FRAME, f"live frame_range must start at frame >= {FIRST_LIVE_FRAME}")
-        if end_frame is not None:
-            qualify_phantasm.require(end_frame >= start_frame, "frame_range end precedes start")
+        check_frame_range(self.frame_range)
 
     def matches_slot(self, slot: SlotCapture, *, check_predecessor: bool = True) -> bool:
         """Whether a slot has the required effect, index, and playback context."""
@@ -454,10 +460,7 @@ def slice_interval(
     strict: bool = True,
 ) -> IntervalObservation:
     """Slice `slot_capture` to inclusive `[start_frame, end_frame]` and compute the peak."""
-    start_frame, end_frame = frame_range
-    qualify_phantasm.require(start_frame >= FIRST_LIVE_FRAME, f"start_frame must be >= {FIRST_LIVE_FRAME}")
-    if end_frame is not None:
-        qualify_phantasm.require(end_frame >= start_frame, "end_frame precedes start_frame")
+    start_frame, end_frame = check_frame_range(frame_range)
 
     context = dict(
         effect=slot_capture.effect,
