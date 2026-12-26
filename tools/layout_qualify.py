@@ -1724,7 +1724,7 @@ def verify_acceptance_challenge(
         return retain("interrupted job pending artifact reconciliation", status="pending")
 
     if challenge is None:
-        return retain("solver timed out without a checked candidate")
+        return retain("no challenge supplied")
 
     if (
         current_source_tree != challenge.source_tree

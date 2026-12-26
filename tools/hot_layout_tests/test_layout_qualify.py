@@ -1233,7 +1233,7 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
         self.assertTrue(passed_seg1.recommend)
         self.assertEqual(passed_seg1.verified_segments, (0, 1))
 
-    def test_interrupted_superseded_timeout_missing_evidence_and_hex_drift_preserve_baseline(self) -> None:
+    def test_interrupted_superseded_missing_challenge_or_evidence_and_hex_drift_preserve_baseline(self) -> None:
         fresh_dir = self.write_sweep_dir("valid", draw_a=52_000, draw_b=51_000)
         challenge = self.make_challenge()
         reg_report = self.passing_regression_report(challenge.winner_hex_sha256)
@@ -1257,10 +1257,11 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
             self.assertFalse(superseded.recommend)
             self.assertTrue(superseded.preserve_baseline)
 
-        timed_out = self.verify(None, fresh_dir, ledger, None)
-        self.assertEqual(timed_out.status, "retain_incumbent")
-        self.assertFalse(timed_out.recommend)
-        self.assertTrue(timed_out.preserve_baseline)
+        unchallenged = self.verify(None, fresh_dir, ledger, None)
+        self.assertEqual(unchallenged.status, "retain_incumbent")
+        self.assertFalse(unchallenged.recommend)
+        self.assertTrue(unchallenged.preserve_baseline)
+        self.assertIn("no challenge", unchallenged.reason)
 
         missing_evidence = self.verify(challenge, self.root / "nonexistent", ledger, reg_report)
         self.assertEqual(missing_evidence.status, "retain_incumbent")
