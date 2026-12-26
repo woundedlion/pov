@@ -55,8 +55,7 @@ SEARCH_CODE: tuple[str, ...] = (
     "layout_trg.py", "layout_cpsat.py", "layout_pack.py", "layout_polish.py", "layout_replay.py",
     "layout_population.py", "layout_telemetry.py", "layout_calibration.py", "layout_frontier.py",
     "layout_native.py", "layout_index.py", "layout_intervals.py", "layout_neighborhood.py", "layout_alias.py",
-    "layout_payloads.py",
-    "layout_reference.py",
+    "layout_payloads.py", "layout_reference.py", "layout_moves.py", "layout_feedback.py",
     "teensy_memory.py", "teensy_budget_schema.py", "teensy_budgets.json",
 )
 

@@ -23,6 +23,7 @@ import layout_reference as lref
 from teensy_memory import REGION_BOUNDS, region_for_address
 
 TRG_SCHEMA_VERSION = 1
+TRG_CODE: tuple[str, ...] = ("hot_layout.py", "layout_compact.py", "layout_trg.py", "teensy_memory.py")
 VirtualLine = tuple[str | int, int]
 EpisodeRows = tuple[tuple[tuple[int, int], ...], ...]
 
@@ -333,7 +334,7 @@ def build_trg(
             ]),
             "max_episodes_per_window": max_episodes_per_window,
             "version": TRG_SCHEMA_VERSION,
-            "code": lc.code_digest(("hot_layout.py", "layout_trg.py", "teensy_memory.py")),
+            "code": lc.code_digest(TRG_CODE),
         })
         if cache.get("trg", key) is not None:
             windows = _load_windows(cache.entry_dir("trg", key) / "windows.jsonl")

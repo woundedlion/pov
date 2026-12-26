@@ -62,11 +62,14 @@ DEFAULT_PORTS: tuple[str, str] = ("COM3", "COM4")
 TRACE_CODE: tuple[str, ...] = (
     "armv7m_trace.py", "elf32.py", "layout_payloads.py", "layout_records.py", "teensy_memory.py",
 )
-FLOOR_CODE: tuple[str, ...] = ("layout_model.py",)
+FLOOR_CODE: tuple[str, ...] = (
+    "layout_model.py", "layout_records.py", "layout_native.py", "hot_layout.py", "teensy_memory.py",
+)
 RELINK_CODE: tuple[str, ...] = (
     "teensy_hot_layout.py", "hot_layout.py", "stub_order.py", "cpp_roster.py", "elf32.py",
     "layout_audit.py", "layout_records.py", "phantasm.ld",
     "teensy_gate.py", "teensy_gate_extra.py", "teensy_budget_schema.py", "teensy_budgets.json", "teensy_memory.py",
+    "teensy_pre.py", "teensy_map.py", "teensy_isystem.py", "teensy_nano.py", "../platformio.ini",
 )
 CAPTURE_CODE: tuple[str, ...] = (
     "profile_one.sh",

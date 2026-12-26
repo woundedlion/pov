@@ -1,0 +1,124 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Cache-key and build-input source lists cover the modules that their entry points import."""
+
+from __future__ import annotations
+
+import ast
+from collections.abc import Iterable, Iterator
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import layout_benchmark
+import layout_pipeline
+import layout_search
+import layout_trg
+from teensy_size_trail import BUILD_INPUTS
+
+TOOLS = Path(__file__).resolve().parent.parent
+
+_BUILD_HOOKS = (
+    "teensy_hot_layout.py", "teensy_gate_extra.py", "teensy_pre.py", "teensy_map.py", "teensy_isystem.py",
+    "teensy_nano.py",
+)
+_PROGRAM_READERS = {
+    "cpp_roster.py": "reads the playlist of the keyed image",
+    "elf32.py": "reads the keyed image",
+    "teensy_gate.py": "gates the firmware link",
+}
+_CAPTURE_READERS = {
+    "layout_qualify.py": "parses calibration captures, and the fitted model is in the key",
+    "qualify_phantasm.py": "parses calibration captures, and the fitted model is in the key",
+}
+
+
+def link_hook_dependencies() -> set[str]:
+    """Return the Python files that `teensy_hot_layout.py` relinks for."""
+    tree = ast.parse((TOOLS / "teensy_hot_layout.py").read_text(encoding="utf-8"))
+    values = [node.value for node in ast.walk(tree) if isinstance(node, ast.Assign)
+              and any(isinstance(target, ast.Name) and target.id == "_deps" for target in node.targets)]
+    return {node.value for value in values for node in ast.walk(value)
+            if isinstance(node, ast.Constant) and str(node.value).endswith(".py")}
+
+
+def runtime_nodes(node: ast.AST) -> Iterator[ast.AST]:
+    """Walk `node`, including function bodies, without its `TYPE_CHECKING` blocks."""
+    yield node
+    typing_only = isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING"
+    for child in node.orelse if typing_only else ast.iter_child_nodes(node):
+        yield from runtime_nodes(child)
+
+
+def imported_tools(name: str) -> set[str]:
+    """Return the modules in `tools/` that a tool imports at any scope."""
+    names: set[str] = set()
+    for node in runtime_nodes(ast.parse((TOOLS / name).read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module)
+    return {f"{module}.py" for module in names if (TOOLS / f"{module}.py").is_file()}
+
+
+def import_closure(entries: Iterable[str], excluded: Iterable[str]) -> tuple[set[str], set[str]]:
+    """Return the modules reachable without entering `excluded`, and the exclusions met on the way."""
+    reached: set[str] = set()
+    met: set[str] = set()
+    pending = list(entries)
+    while pending:
+        name = pending.pop()
+        if name in excluded:
+            met.add(name)
+        elif name not in reached:
+            reached.add(name)
+            pending.extend(imported_tools(name))
+    return reached, met
+
+
+class CodeListTests(unittest.TestCase):
+    def test_code_lists_cover_the_import_closure_of_their_entry_modules(self) -> None:
+        # Exclusions also cut off everything that only they import.
+        for label, listed, entries, excluded in (
+            ("floors", layout_pipeline.FLOOR_CODE, ("layout_model.py",), {
+                **_PROGRAM_READERS,
+                "layout_cache.py": "stores the floors without changing them",
+                "layout_calibration.py": "the replacement policy and refill cost it accepts are in the key",
+            }),
+            ("traces", layout_pipeline.TRACE_CODE, ("armv7m_trace.py", "layout_payloads.py"), {
+                "layout_model.py": "FLOOR_CODE keys the floors, and evidence is classified again before a search",
+                "layout_compact.py": "compact copies carry their own schema and source version",
+                "layout_cache.py": "writes the trace without changing it",
+                "layout_calibration.py": "a trace does not depend on refill costs",
+            }),
+            ("relinks", layout_pipeline.RELINK_CODE, _BUILD_HOOKS, {}),
+            ("search", layout_search.SEARCH_CODE, ("layout_search.py", "layout_payloads.py"), {
+                **_PROGRAM_READERS, **_CAPTURE_READERS,
+                "armv7m_trace.py": "the traces it writes are in the key",
+                "layout_cache.py": "stores results without changing them",
+            }),
+            ("reuse graphs", layout_trg.TRG_CODE, ("layout_trg.py",), {
+                **_PROGRAM_READERS,
+                "armv7m_trace.py": "the compact runs are in the key",
+                "layout_cache.py": "stores the graphs without changing them",
+                "layout_model.py": "only checks a graph against a replay",
+                "layout_records.py": "only supplies the default of a limit that is in the key",
+                "layout_reference.py": "the reference placement is in the key",
+            }),
+            ("campaign", layout_benchmark.CAMPAIGN_CODE, ("layout_benchmark.py", "flash_layout.py"), {
+                "phantasm_report.py": "formats a finished sweep",
+            }),
+            ("link hook", link_hook_dependencies(), ("teensy_hot_layout.py",), {}),
+            ("firmware inputs", {item.removeprefix("tools/") for item in BUILD_INPUTS}, _BUILD_HOOKS, {}),
+        ):
+            with self.subTest(label):
+                reached, met = import_closure(entries, excluded)
+                self.assertEqual(reached - set(listed), set(), "imported but not listed")
+                self.assertEqual(set(excluded) - met, set(), "excluded but not imported")
+                self.assertEqual(set(excluded) & set(listed), set(), "excluded but listed")
+
+
+if __name__ == "__main__":
+    unittest.main()
