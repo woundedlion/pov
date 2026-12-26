@@ -38,7 +38,7 @@ def one_input_manifest(base: int, code: bytes) -> dict:
     """Return the manifest of an image whose only flash input holds `code` at `base`."""
     digest = hashlib.sha256(code).hexdigest()
     return {
-        "regions": {hl.FLASH_OUTPUT: [base, 32, digest]}, "veneers": {},
+        "schema": 1, "regions": {hl.FLASH_OUTPUT: [base, 32, digest]}, "veneers": {},
         "inputs": {"a": {"address": base, "size": len(code), "sha256": digest}},
     }
 
@@ -179,8 +179,8 @@ class FlashLayoutCliTests(TempDirCase):
     def test_replay_holds_unknowns_on_moves_without_a_full_audit(self) -> None:
         for reference, moved in (
             ({"a": [0x60010000, 32]}, {"a": [0x60010020, 32]}),
-            ({"inputs": {"a": {"address": 0x60010000, "size": 32}}},
-             {"inputs": {"a": {"address": 0x60010020, "size": 32}}}),
+            ({"schema": 1, "inputs": {"a": {"address": 0x60010000, "size": 32}}},
+             {"schema": 1, "inputs": {"a": {"address": 0x60010020, "size": 32}}}),
         ):
             with self.subTest(reference=reference):
                 ranking = self.replay({
@@ -310,7 +310,7 @@ class FlashLayoutCliTests(TempDirCase):
                 }))
 
     def test_trace_rejects_settings_of_frames_it_does_not_trace(self) -> None:
-        image = {"segments": {}, "manifest": {"inputs": {}, "regions": {}, "veneers": {}}, "frame_numbers": [2]}
+        image = {"segments": {}, "manifest": {"schema": 1, "inputs": {}, "regions": {}, "veneers": {}}, "frame_numbers": [2]}
         for key, value in (("frame_args", [0]), ("anchor_us_by_frame", 5.0)):
             with self.subTest(key=key):
                 self.assertIn(f"unsupported {key} frames: 3", self.run_failing("trace", image | {key: {"3": value}}))
@@ -777,7 +777,7 @@ class FlashLayoutCliTests(TempDirCase):
         challenge = {"winner_hex_sha256": "", "source_tree": "", "source_commit": "", "baseline_hex_sha256": "",
                      "policy_sha256": ""}
         unicorn = {"mode": "unicorn", "elf": "a.elf", "manifest": {}}
-        emulator = {"segments": {}, "manifest": {"inputs": {}, "regions": {}, "veneers": {}}}
+        emulator = {"segments": {}, "manifest": {"schema": 1, "inputs": {}, "regions": {}, "veneers": {}}}
         for value in (2.9, True, "2"):
             for command, name, spec in (
                 ("compare", "seed", policy | {"candidate_logs": [{"path": "a", "seed": value}]}),
@@ -929,7 +929,7 @@ class FlashLayoutCliTests(TempDirCase):
             "roster": [], "build_meta": {}, "evidence_dir": ".", "current_source_tree": "",
             "current_source_commit": "", "current_baseline_hex_sha256": "",
         }
-        image = {"segments": {}, "manifest": {"inputs": {}, "regions": {}, "veneers": {}}}
+        image = {"segments": {}, "manifest": {"schema": 1, "inputs": {}, "regions": {}, "veneers": {}}}
         for command, flag, wrap in (
             ("trace", "strict_validation", dict),
             ("trace", "verify_digests", lambda flags: image | flags),

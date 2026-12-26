@@ -27,7 +27,7 @@ from teensy_gate import sibling_tool
 
 
 #: Sources under `tools/` that determine the placement stored with an image.
-PLACEMENT_CODE = (*layout_audit.MANIFEST_CODE, "layout_measured.py", "layout_model.py", "layout_records.py")
+PLACEMENT_CODE = (*layout_audit.MANIFEST_CODE, "layout_measured.py", "layout_model.py")
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS image (

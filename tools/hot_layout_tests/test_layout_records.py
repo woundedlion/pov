@@ -248,10 +248,11 @@ class ManifestSpanTests(unittest.TestCase):
         span = {"address": 0x60000000, "size": 4}
         other = {"address": 0x60000100, "size": 4}
         for manifest, message in (
-            ({"schema": 2}, "unsupported layout manifest schema"),
-            ({"inputs": {"a": {**span, "size": 0}}}, "non-positive size"),
-            ({"veneers": {"a": {**span, "size": -4}}}, "non-positive size"),
-            ({"veneers": {"a": span, "veneer:a": other}}, "duplicate manifest selector"),
+            ({"schema": 2}, "unsupported layout manifest schema 2"),
+            ({"inputs": {"a": span}}, "unsupported layout manifest schema None"),
+            ({"schema": 1, "inputs": {"a": {**span, "size": 0}}}, "non-positive size"),
+            ({"schema": 1, "veneers": {"a": {**span, "size": -4}}}, "non-positive size"),
+            ({"schema": 1, "veneers": {"a": span, "veneer:a": other}}, "duplicate manifest selector"),
         ):
             for read in (lm.placement_from_manifest, at.SelectorAddressMap.from_manifest):
                 with self.subTest(manifest=manifest, read=read), self.assertRaisesRegex(ValueError, message):

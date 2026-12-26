@@ -144,7 +144,7 @@ class CampaignTests(unittest.TestCase):
     def test_refine_selects_each_images_control_sweep(self):
         def manifest(row):
             inputs = {key: dict(address=at, size=size) for key, (at, size) in row["placement"].items()}
-            return dict(inputs=inputs, veneers={}, playlist=["E"], gates={})
+            return dict(schema=1, inputs=inputs, veneers={}, playlist=["E"], gates={})
 
         spec = dict(manifest=manifest(self.before), hex_sha256="base")
         image = manifest(self.after)
@@ -177,7 +177,7 @@ class CampaignTests(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, f"--control-dir {unmatched}$"):
                 root = Path(folder)
                 campaign.flash.write_json(root / "problem.json", dict(
-                    compiler="gcc", hex_sha256="base", manifest=dict(playlist=["E"], inputs={}, veneers={})))
+                    compiler="gcc", hex_sha256="base", manifest=dict(schema=1, playlist=["E"], inputs={}, veneers={})))
                 campaign.run(SimpleNamespace(
                     input=root / "problem.json", output_dir=root / "out", db=None, limit=0, combine=None, scan=None,
                     records=None, refine=root if refined else None,

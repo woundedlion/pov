@@ -10,11 +10,12 @@ import sys
 
 from elf32 import SHT_NOBITS, read_sections
 import hot_layout as hl
+import layout_records as lr
 
 #: Sources under `tools/` that determine a manifest and its comparison.
 MANIFEST_CODE = (
     "layout_audit.py", "hot_layout.py", "cpp_roster.py", "elf32.py",
-    "teensy_gate.py", "teensy_budget_schema.py", "teensy_memory.py",
+    "teensy_gate.py", "teensy_budget_schema.py", "teensy_memory.py", "layout_records.py",
 )
 
 
@@ -92,7 +93,7 @@ def manifest(program, hot, symbols, elf, playlist):
             name = _veneer_name(f, islands)
             record(veneers, name, f.address, f.size, callers[f.address])
     gates = {effect: sorted(map(hl.input_name, members.gated)) for effect, members in hot.items()}
-    return dict(schema=1, playlist=playlist, regions=regions, inputs=inputs,
+    return dict(schema=lr.SCHEMA_VERSION, playlist=playlist, regions=regions, inputs=inputs,
                 veneers=veneers, gates=gates)
 
 
@@ -104,8 +105,8 @@ def _item_lines(item) -> set[int]:
 
 def compare(before, after):
     """Return structural and content changes, including owners from both links."""
-    if before["schema"] != 1 or after["schema"] != 1:
-        raise ValueError("unsupported layout manifest schema")
+    lr.require_manifest_schema(before)
+    lr.require_manifest_schema(after)
     affected = set()
     changed_lines = set()
     report = {}

@@ -30,6 +30,7 @@ _PROGRAM_READERS = {
     "elf32.py": "reads the keyed image",
     "teensy_gate.py": "gates the firmware link",
 }
+_MANIFEST_READERS = {"layout_calibration.py": "judges a model's calibration, which the link and its manifest do not use"}
 _CAPTURE_READERS = {
     "layout_qualify.py": "parses calibration captures, and the fitted model is in the key",
     "qualify_phantasm.py": "parses calibration captures, and the fitted model is in the key",
@@ -94,8 +95,8 @@ class CodeListTests(unittest.TestCase):
                 "layout_cache.py": "writes the trace without changing it",
                 "layout_calibration.py": "a trace does not depend on refill costs",
             }),
-            ("manifests", layout_audit.MANIFEST_CODE, ("layout_audit.py",), {}),
-            ("relinks", layout_pipeline.RELINK_CODE, _BUILD_HOOKS, {}),
+            ("manifests", layout_audit.MANIFEST_CODE, ("layout_audit.py",), _MANIFEST_READERS),
+            ("relinks", layout_pipeline.RELINK_CODE, _BUILD_HOOKS, _MANIFEST_READERS),
             ("search", layout_search.SEARCH_CODE, ("layout_search.py", "layout_payloads.py"), {
                 **_PROGRAM_READERS, **_CAPTURE_READERS,
                 "armv7m_trace.py": "the traces it writes are in the key",
@@ -112,8 +113,9 @@ class CodeListTests(unittest.TestCase):
             ("campaign", layout_benchmark.CAMPAIGN_CODE, ("layout_benchmark.py", "flash_layout.py"), {
                 "phantasm_report.py": "formats a finished sweep",
             }),
-            ("link hook", link_hook_dependencies(), ("teensy_hot_layout.py",), {}),
-            ("firmware inputs", {item.removeprefix("tools/") for item in BUILD_INPUTS}, _BUILD_HOOKS, {}),
+            ("link hook", link_hook_dependencies(), ("teensy_hot_layout.py",), _MANIFEST_READERS),
+            ("firmware inputs", {item.removeprefix("tools/") for item in BUILD_INPUTS}, _BUILD_HOOKS,
+             _MANIFEST_READERS),
         ):
             with self.subTest(label):
                 reached, met = import_closure(entries, excluded)

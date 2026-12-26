@@ -143,7 +143,7 @@ class MeasuredTests(unittest.TestCase):
             verify(stub_order="trial")
 
     def test_combination_checks_every_address(self):
-        image = dict(inputs={s: dict(address=a, size=n) for s, (a, n) in self.expected.items()},
+        image = dict(schema=1, inputs={s: dict(address=a, size=n) for s, (a, n) in self.expected.items()},
                      veneers={})
         row = dict(moved={s: self.actual[s] for s in ("a", "b")}, intervals=[{"effect": "A"}])
         with self.assertRaisesRegex(ValueError, "overlapping"):

@@ -90,6 +90,7 @@ BUILD_INPUTS = (
     "core", "effects", "targets", ":(exclude)targets/wasm",
     ":(glob)hardware/*.h", "tools/phantasm.ld", "tools/teensy_pre.py",
     "tools/cpp_roster.py", "tools/elf32.py", "tools/hot_layout.py", "tools/layout_audit.py",
+    "tools/layout_records.py",
     "tools/teensy_hot_layout.py", "tools/stub_order.py", "tools/phantasm_layout.json",
     "tools/teensy_map.py", "tools/teensy_isystem.py", "tools/teensy_nano.py",
     "tools/teensy_gate.py", "tools/teensy_gate_extra.py",

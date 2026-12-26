@@ -160,7 +160,8 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
         env.Action(_gate, "Checking hot code layout"),
     ])
     _deps = [os.path.join(_ROOT, "tools", name)
-             for name in ("cpp_roster.py", "elf32.py", "hot_layout.py", "layout_audit.py", "teensy_gate.py",
+             for name in ("cpp_roster.py", "elf32.py", "hot_layout.py", "layout_audit.py",
+                          "layout_records.py", "teensy_gate.py",
                           "teensy_budget_schema.py", "teensy_memory.py",
                           "teensy_hot_layout.py", "stub_order.py", "phantasm_layout.json", "phantasm.ld")]
     _recipe_override = hot_layout.recipe_override()

@@ -654,10 +654,15 @@ def veneer_selector(name: str) -> str:
     return name if name.startswith("veneer:") else f"veneer:{name}"
 
 
+def require_manifest_schema(manifest: Mapping[str, Any]) -> None:
+    """Refuse an audit manifest that does not declare the supported schema."""
+    if manifest.get("schema") != SCHEMA_VERSION:
+        raise ValueError(f"unsupported layout manifest schema {manifest.get('schema')!r}")
+
+
 def manifest_spans(manifest: Mapping[str, Any]) -> Iterator[tuple[str, int, int, str | None]]:
     """Yield `(selector, address, size, sha256)` for each input, then each veneer, of an audit manifest."""
-    if manifest.get("schema", SCHEMA_VERSION) != SCHEMA_VERSION:
-        raise ValueError(f"unsupported layout manifest schema {manifest['schema']!r}")
+    require_manifest_schema(manifest)
     seen: set[str] = set()
     for kind, group in (("input", "inputs"), ("veneer", "veneers")):
         for name, entry in manifest.get(group, {}).items():
@@ -763,8 +768,8 @@ def transfer_trace(
     require_bool(relinked_finalist, "relinked_finalist")
     if not is_applied_recipe_status(recipe_status):
         raise TraceTransferError(f"inactive or unapplied recipe: {recipe_status}")
-    if diagnostic_manifest.get("schema") != SCHEMA_VERSION or target_manifest.get("schema") != SCHEMA_VERSION:
-        raise TraceTransferError("unsupported layout manifest schema")
+    require_manifest_schema(diagnostic_manifest)
+    require_manifest_schema(target_manifest)
     if trace.evidence_level == "ordered" and not (
         trace.control_flow_matched and trace.render_output_matched
     ):

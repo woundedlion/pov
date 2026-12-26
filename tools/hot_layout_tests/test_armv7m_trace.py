@@ -636,7 +636,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
             output_path = Path(tmp) / "trace.json.gz"
             spec_path.write_text(json.dumps({
                 "mode": "debug_monitor",
-                "manifest": {},
+                "manifest": {"schema": 1},
                 "segments": {"0x100": "7047"},
                 "itcm_ranges": {"helper": ["0x100", 2]},
                 "lost_events": {"dropped": 1},

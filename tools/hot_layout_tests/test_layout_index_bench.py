@@ -78,7 +78,7 @@ class IndexBenchmarkTests(unittest.TestCase):
             live = Path(tmp)
             placement = {name: {"address": FLASH + 32 * i, "size": 8} for i, name in enumerate("abc")}
             manifest = live / "manifest.json"
-            manifest.write_text(json.dumps({"inputs": placement}), encoding="utf-8")
+            manifest.write_text(json.dumps({"schema": 1, "inputs": placement}), encoding="utf-8")
             model = lr.ModelRecord(
                 replacement_policy="round_robin", policy_measured=True,
                 sequential_refill_cost_us=(0.2, 0.2), nonsequential_refill_cost_us=(1, 1),
@@ -132,7 +132,8 @@ class IndexBenchmarkTests(unittest.TestCase):
                 with patch.object(bench, "_trial", return_value=trial):
                     updates = moves * 3334
                     self.assertEqual(bench.benchmark(live, updates)["summary"]["latency"], "unverified")
-                    manifest.write_text(json.dumps({"inputs": placement, "playlist": ["sample"]}), encoding="utf-8")
+                    manifest.write_text(json.dumps({"schema": 1, "inputs": placement, "playlist": ["sample"]}),
+                                        encoding="utf-8")
                     summary = bench.benchmark(live, updates)["summary"]
                     self.assertEqual(summary["latency"], "pass")
                     self.assertEqual(summary["native"], "pass")
