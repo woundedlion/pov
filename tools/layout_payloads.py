@@ -24,6 +24,16 @@ def is_valid_ordered_trace(trace: lr.TraceRecord | compact.CompactTraceMeta | No
     return trace is not None and bool(trace.windows) and lm.trace_evidence(trace) == "ordered"
 
 
+def frame_anchors(trace: lr.TraceRecord) -> dict[str, float | None]:
+    """Measured duration of each traced frame, keyed by its decimal number."""
+    return {str(w.frame): w.anchor_us for w in trace.windows}
+
+
+def anchor_peak(anchors: Mapping[str, float | None]) -> float | None:
+    """Longest measured duration, or None when no frame was measured."""
+    return max((float(us) for us in anchors.values() if us is not None), default=None)
+
+
 def block_counts_path(trace_file: Path) -> Path:
     """Path of the executed block counts recorded beside `trace_file`."""
     return trace_file.with_name(f"{trace_file.name.split('.')[0]}.blocks.gz")
@@ -57,7 +67,7 @@ def write_trace_payload(
             str(rec.frame): rec.render_hash for rec in frame_records if rec.render_hash is not None
         },
         "validated": is_valid_ordered_trace(trace),
-        "frame_anchors_us": {str(w.frame): w.anchor_us for w in trace.windows},
+        "frame_anchors_us": frame_anchors(trace),
         "floor": lm.trace_floor(trace, placement, active_policy, upper_cost),
     }
 
@@ -66,14 +76,15 @@ def validated_trace_payload(
     meta: Mapping[str, Any], trace: lr.TraceRecord, floor: Mapping[str, Any],
 ) -> dict[str, Any]:
     """Update checkpoint metadata for a trace compared with device observations."""
-    anchors = [w.anchor_us for w in trace.windows if w.anchor_us is not None]
+    anchors = frame_anchors(trace)
+    peak = anchor_peak(anchors)
     return {
         **meta,
         "validated": is_valid_ordered_trace(trace),
-        "frame_anchors_us": {str(w.frame): w.anchor_us for w in trace.windows},
+        "frame_anchors_us": anchors,
         "traced_frames": sorted({w.frame for w in trace.windows}),
         "floor": floor,
-        "anchor_peak_us": float(max(anchors)) if anchors else meta.get("anchor_peak_us"),
+        "anchor_peak_us": meta.get("anchor_peak_us") if peak is None else peak,
     }
 
 

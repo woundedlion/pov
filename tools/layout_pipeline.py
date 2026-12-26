@@ -1918,7 +1918,7 @@ def _refresh_trace_anchors(meta: dict[str, Any], timings: Mapping[str, float | N
         anchors[frame] = window.get("anchor_us")
     at.write_trace_json(path, trace)
     meta["frame_anchors_us"] = anchors
-    meta["anchor_peak_us"] = max((t for t in anchors.values() if t is not None), default=None)
+    meta["anchor_peak_us"] = payloads.anchor_peak(anchors)
 
 
 def unicorn_identity() -> str:
@@ -2404,10 +2404,8 @@ def _auto_trace_workloads(
             ctrl_peaks = dict.fromkeys(lq.PLACEMENT_CONTROLS, anchor_peak_us)
         elif traced_effects[eff].get("anchor_peak_us") is not None:
             anchor_peak_us = float(traced_effects[eff]["anchor_peak_us"])
-        elif trace_obj is not None and trace_obj.windows:
-            win_anchors = [w.anchor_us for w in trace_obj.windows if w.anchor_us is not None]
-            if win_anchors:
-                anchor_peak_us = float(max(win_anchors))
+        elif trace_obj is not None:
+            anchor_peak_us = payloads.anchor_peak(payloads.frame_anchors(trace_obj))
 
         if not sl_cap and timings:
             pred_name = context["predecessor"]
