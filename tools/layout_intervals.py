@@ -122,30 +122,16 @@ def _interval_fits(
     *,
     allow_gated: bool = False,
 ) -> bool:
-    def end_at(entries: Sequence[ZoneEntry], at: int) -> int:
-        return hl.planned_end(ref_state.program, list(entries), ref_state.alignments, at)
-
     if not old_keys or not new_keys:
         return False
     if not allow_gated and (
         any(k in ref_state.gated for k in old_keys) or any(k in ref_state.gated for k in new_keys)
     ):
         return False
-    if zone == "cold":
-        if anchor != "previous_end":
-            return False
-        period = max(ref_state.alignments[k] for k in (*old_keys, *new_keys))
-        return all(end_at(old_keys, at) == end_at(new_keys, at) for at in range(period))
-
-    at = _zone_cursor_at(ref_state, zone, start_index)
-    trial: list[ZoneEntry] = list(new_keys)
-    if anchor == "first_input":
-        gap = hl.align_up(at, ref_state.alignments[old_keys[0]]) - at
-        if gap:
-            trial.insert(0, gap)
-    elif anchor != "previous_end":
-        return False
-    return end_at(old_keys, at) == end_at(trial, at)
+    return hl.interval_entries(
+        ref_state.program, ref_state.alignments, zone, anchor, old_keys, new_keys,
+        _zone_cursor_at(ref_state, zone, start_index),
+    ) is not None
 
 
 def find_valid_anchor(
@@ -478,9 +464,9 @@ class _MoveProposals:
                     if keys is None:
                         continue
                     block_size = sum(self.sizes[k] for k in keys)
-                    if block_size > size + 32:
+                    if block_size > size + hl.CACHE_LINE_BYTES:
                         break
-                    if block_size + 32 >= size:
+                    if block_size + hl.CACHE_LINE_BYTES >= size:
                         yield slot, keys
 
 

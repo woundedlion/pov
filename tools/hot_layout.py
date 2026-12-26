@@ -1632,6 +1632,24 @@ def complete_order(recipe, keys, program, alignments, reference, start, gated_by
     return zones
 
 
+def interval_entries(program, alignments, zone, anchor, old, new, at):
+    """Return the entries that replace `old` at the cursor `at`, or None if the interval's end would move.
+
+    `at` does not count in the cold zone, where the entries must fit at every phase.
+    """
+    def end(entries, start):
+        return planned_end(program, entries, alignments, start)
+
+    if zone == "cold":
+        # The probe has not yet consumed the library and factory selectors.
+        period = max(alignments[k] for k in (*old, *new))
+        fits = anchor == "previous_end" and all(end(old, at) == end(new, at) for at in range(period))
+        return new if fits else None
+    gap = align_up(at, alignments[old[0]]) - at if anchor == "first_input" else 0
+    entries = [gap, *new] if gap else new
+    return entries if end(old, at) == end(entries, at) else None
+
+
 def recipe_order(recipe, keys, program, alignments, zones, start):
     """Apply all intervals or none. The cold prefix follows linker-selected libraries."""
     def end(entries, at):
@@ -1652,21 +1670,14 @@ def recipe_order(recipe, keys, program, alignments, zones, start):
         anchor = group["anchor"]
         if anchor not in ("first_input", "previous_end"):
             raise LayoutError(f"unknown recipe anchor {anchor}")
-        if zone == "cold":
-            # The probe has not yet consumed the library and factory selectors.
-            period = max(alignments[k] for k in old + new)
-            if anchor != "previous_end" or any(end(old, at) != end(new, at) for at in range(period)):
-                raise RecipeDrift(f"{label}: incompatible cold alignment")
-        else:
-            base = start if zone == "hot" else end(zones["hot"], start)
-            at = end(original[:i], base)
-            if anchor == "first_input":
-                gap = align_up(at, alignments[old[0]]) - at
-                if gap:
-                    new.insert(0, gap)
-            if end(old, at) != end(new, at):
-                raise RecipeDrift(f"{label}: changed interval end")
-        changes[zone].append((i, len(old), new))
+        at = 0
+        if zone != "cold":
+            at = end(original[:i], start if zone == "hot" else end(zones["hot"], start))
+        entries = interval_entries(program, alignments, zone, anchor, old, new, at)
+        if entries is None:
+            reason = "incompatible cold alignment" if zone == "cold" else "changed interval end"
+            raise RecipeDrift(f"{label}: {reason}")
+        changes[zone].append((i, len(old), entries))
     result = {}
     for zone, original in zones.items():
         trial = original.copy()
