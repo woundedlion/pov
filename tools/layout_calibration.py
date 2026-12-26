@@ -46,13 +46,20 @@ from layout_model import (
     regression_ceiling_us,
 )
 from layout_qualify import REQUIRED_CONTROLS, parse_hardware_capture, slice_interval, verified_sweep
-from layout_records import ALL_LIVE_FRAMES, FIRST_LIVE_FRAME, ModelRecord, is_commit, is_sha256, record_digest
+from layout_records import (
+    ALL_LIVE_FRAMES, FIRST_LIVE_FRAME, ModelRecord, check_keys, is_commit, is_sha256, record_digest,
+)
 from qualify_phantasm import ROOT, phantasm_playlist, require
 
 FIT_VERSION = 2
 DEFAULT_MODEL = Path(__file__).with_name("phantasm_icache_model.json")
 EMPTY_DIGEST = hashlib.sha256(b"").hexdigest()
 HASHES = ("control_flow_sha256", "output_sha256")
+PLAN_KEYS = {"source_sha", "f_cpu_hz", "boards", "roster", "objective", "reference", "training", "held_out",
+             "pairs", "workloads"}
+WORKLOAD_KEYS = {"slot", "predecessor", "segment", "rpm", "mode", "last_qualified_us", "fixed_baseline_us",
+                 "frame_range", "allowances_us", "frames"}
+FRAME_KEYS = {*HASHES, "refills", "warmup_sha256", "warmup_runs"}
 
 
 def finite(value):
@@ -107,12 +114,14 @@ def prepare_manifest(plan, provisional=None):
             "supply provisional refill costs")
     require("fit_version" not in (provisional.calibration_report or {}),
             "start from the frozen provisional model")
+    check_keys(plan, PLAN_KEYS, "calibration plan keys")
     images = validate_split(plan)
     require(is_commit(plan["source_sha"]), "invalid source revision")
     require(plan["workloads"] and plan["roster"], "missing calibration workloads")
     design = []
     contexts = defaultdict(list)
     for name, w in plan["workloads"].items():
+        check_keys(w, WORKLOAD_KEYS, f"calibration workload keys in {name}")
         require(name and w["frames"] and type(w["slot"]) is int
                 and 0 <= w["slot"] < len(plan["roster"]), "invalid workload slot or frames")
         require(w["predecessor"] == "boot" or w["predecessor"] in plan["roster"],
@@ -130,6 +139,7 @@ def prepare_manifest(plan, provisional=None):
             require(control in REQUIRED_CONTROLS
                     and finite(allowance) and allowance >= 0, "invalid control allowance")
         for key, frame in w["frames"].items():
+            check_keys(frame, FRAME_KEYS, f"calibration frame keys in {name}")
             require(str(int(key)) == key and first <= int(key) and (last is None or int(key) <= last)
                     and all(is_sha256(frame[k]) for k in HASHES),
                     "invalid live frame or certificate")

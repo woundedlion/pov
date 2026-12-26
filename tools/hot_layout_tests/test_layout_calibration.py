@@ -207,6 +207,16 @@ class CalibrationTests(TempDirCase):
                     self.assertRaisesRegex(ValueError, "empty predecessor warmup"):
                 lc.prepare_manifest(plan)
 
+    def test_misspelled_plan_keys_are_rejected(self):
+        workload = lambda plan: plan["workloads"]["Second"]
+        for where, target in (("plan", lambda plan: plan), ("workload", workload),
+                              ("frame", lambda plan: workload(plan)["frames"]["2"])):
+            plan = copy.deepcopy(self.plan)
+            target(plan)["frame_rnge"] = [2, 5]
+            with self.subTest(where), \
+                    self.assertRaisesRegex(ValueError, f"unsupported calibration {where} keys.*: frame_rnge"):
+                lc.prepare_manifest(plan)
+
     def test_training_split_and_rank(self):
         """Layout leakage and singular designs cannot produce validated costs."""
         self.assertEqual(lc.fit_costs([(1, 0, -3), (1, 1, 1)]), (0, 1))
