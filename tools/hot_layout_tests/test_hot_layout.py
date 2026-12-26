@@ -521,12 +521,8 @@ class HotSets(unittest.TestCase):
             (4, ".text.hot._ZN6Shared4deepEv")])
 
     def test_gated_set_skips_members_that_would_overflow_the_budget(self):
-        budget = hl.GATED_BYTES
-        try:
-            hl.GATED_BYTES = 0x100 + 0x400 + 0x7f
+        with mock.patch.object(hl, "GATED_BYTES", 0x100 + 0x400 + 0x7f):
             hot = self.program.hot_set("Alpha", [])
-        finally:
-            hl.GATED_BYTES = budget
         self.assertEqual([key[1] for key in hot.gated], [
             ".text.hot._ZN5Alpha4drawEv", ".text.hot._ZN6Shared6kernelEv",
             ".text.hot._ZN6Shared5tableEv"])
