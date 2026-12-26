@@ -474,6 +474,20 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                 with self.assertRaisesRegex(at.TraceValidationError, "trace has no windows"):
                     at.validate_ordered_trace_against_device(trace, obs, strict=True, **kwargs)
 
+    def test_empty_count_map_is_not_a_device_check(self) -> None:
+        trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
+        for field in ("block_counts", "branch_counts"):
+            for obs in ({field: {}}, {"frames": {2: {field: {}}}}):
+                with self.subTest(obs=obs):
+                    kwargs = {f"recorded_{field}": {"section+0": 5}, "recorded_render_hashes": {2: "a" * 64}}
+                    result = at.validate_ordered_trace_against_device(trace, obs, **kwargs)
+                    self.assertEqual(result.status, "hypothetical")
+                    self.assertEqual(result.reasons, ("missing_control_flow_or_render_check",))
+                    self.assertEqual(result.trace.windows, trace.windows)
+                    hashed = {**obs, "render_hash": "a" * 64}
+                    result = at.validate_ordered_trace_against_device(trace, hashed, strict=True, **kwargs)
+                    self.assertEqual(result.trace.windows, trace.windows)
+
     def test_recorded_frame_hash_stands_for_the_workload_only_when_it_covers_the_whole_trace(self) -> None:
         single = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
         window = single.windows[0]
