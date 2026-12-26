@@ -1,6 +1,6 @@
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
-"""Import receipt-verified Phantasm hardware experiments into an append-only SQLite archive."""
+"""Import receipt-verified Phantasm hardware experiments into a SQLite archive."""
 
 from __future__ import annotations
 

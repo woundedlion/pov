@@ -649,9 +649,13 @@ def add_solver_options(parser: argparse.ArgumentParser) -> None:
     """Add shared solver and packing budgets to a search command."""
     parser.add_argument("--solver", choices=("cpsat", "local"), default="cpsat",
                         help="Use global coloring (stdlib fallback) or Schema 1 local search")
-    parser.add_argument("--max-added-padding-bytes", type=int, default=65_536)
-    parser.add_argument("--cpsat-time-limit-s", type=float, default=120.0)
-    parser.add_argument("--max-episodes-per-window", type=int, default=50_000)
+    parser.add_argument("--max-added-padding-bytes", type=int, default=65_536,
+                        help="Padding a packed layout may add. Not used by --solver local")
+    parser.add_argument("--cpsat-time-limit-s", type=float, default=120.0,
+                        help="Time for CP-SAT and its neighborhood searches. Used by the legacy, global, "
+                             "global-lahc, lns-lahc, population-global and population-global-exact variants")
+    parser.add_argument("--max-episodes-per-window", type=int, default=50_000,
+                        help="Most frequent reuse episodes kept per trace window. Not used by --solver local")
     parser.add_argument("--search-variant", choices=ls.SEARCH_VARIANTS, default="legacy",
                         help="population-exact refines packed elites without CP-SAT. "
                              "population-global-exact also replays joint CP-SAT and LNS solutions")
@@ -1321,7 +1325,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--baseline-sweep", type=Path,
                           help="Verified incumbent sweep. With --isolate-effect, update per-frame "
                                "timings while retaining the original trace peak frames as targets")
-    p_search.add_argument("--baseline-hex", help="Control HEX SHA-256 for measured search")
+    p_search.add_argument("--baseline-hex",
+                          help="HEX SHA-256 of the --baseline-sweep image, required with that option")
     p_search.add_argument("--feedback-private", type=Path, nargs="+", metavar="DIRECTORY",
                           help="Learn from prior verified focused trials for --isolate-effect")
     p_search.add_argument("--hill-steps", type=int,
