@@ -369,6 +369,11 @@ class CompleteRecipe(unittest.TestCase):
         with self.assertRaisesRegex(hl.RecipeDrift, "non-cold section"):
             lref.resolve_recipe_against_reference(self.ref, policy)
 
+    def test_changes_include_a_selector_that_the_placement_lacks(self):
+        placement = dict(self.ref.reference_placement, a=(self.base + 64, 8))
+        del placement["inter"]
+        self.assertEqual(self.ref.changes(placement), ({"a", "inter"}, 8))
+
     def test_a_similarly_named_object_is_not_the_phantasm_image(self):
         name = "src/OtherPhantasm.ino.cpp.o||.text.a"
         ref = lref.build_reference_zones({"hot": [name]}, {name: 8}, {name: 4})

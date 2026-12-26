@@ -563,7 +563,6 @@ def _cmd_replay(args: argparse.Namespace) -> int:
 
         evals: dict[str, lm.WorkloadEvaluation] = {}
         changed_sels = lm.changed_selectors(ref_placement, cand_placement)
-        moved_bytes = sum(cand_placement[s][1] for s in changed_sels if s in cand_placement)
         affected: set[str] = set()
         if cand_id != "reference":
             if audit_fields.issubset(ref_raw) and audit_fields.issubset(cand_raw):
@@ -605,7 +604,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
                 trace_source=wl.trace.trace_source,
             )
         candidate_layouts.append(
-            lm.CandidateLayout(cand_id, evals, moved_bytes=moved_bytes)
+            lm.CandidateLayout(cand_id, evals, moved_bytes=lm.moved_bytes(changed_sels, cand_placement))
         )
 
     ranking = lm.rank_candidates(

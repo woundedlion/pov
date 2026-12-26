@@ -666,6 +666,11 @@ def changed_selectors(
     return {sel for sel in before.keys() | after.keys() if before.get(sel) != after.get(sel)}
 
 
+def moved_bytes(changed: Iterable[str], after: Mapping[str, tuple[int, int]]) -> int:
+    """Return the total size in `after` of the `changed` selectors it places."""
+    return sum(after[sel][1] for sel in changed if sel in after)
+
+
 def incremental_replay_two_way(
     previous_state: TwoWayReplayState,
     runs: object,

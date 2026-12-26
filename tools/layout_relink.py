@@ -277,8 +277,6 @@ def verify_relinked_finalist(
 ) -> FinalistRelinkVerification:
     """Verify a relinked finalist built from identical objects and recompute scores and floors."""
     audit_diff = layout_audit.compare(dict(reference_manifest), dict(finalist_manifest))
-    ref_inputs = reference_manifest.get("inputs", {})
-    fin_inputs = finalist_manifest.get("inputs", {})
     ref_placement = lm.placement_from_manifest(reference_manifest)
     fin_placement = lm.placement_from_manifest(finalist_manifest)
     reasons, compact = _relink_fidelity(
@@ -410,11 +408,7 @@ def verify_relinked_finalist(
         report = ls.apply_assumptions(fin_evals, alternative_predictions, protected, objective)
         reasons.extend(report.failing_assumptions)
 
-    moved_bytes = sum(
-        int(fin_inputs[sel]["size"])
-        for sel in fin_inputs
-        if fin_inputs[sel].get("address") != ref_inputs[sel].get("address")
-    )
+    moved_bytes = lm.moved_bytes(lm.changed_selectors(ref_placement, fin_placement), fin_placement)
 
     def relink_ranking() -> lm.RankingReport:
         return lm.rank_candidates(

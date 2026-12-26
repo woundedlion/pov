@@ -84,11 +84,9 @@ class ReferenceState:
                 if hl.gate_effect(name) == effect}
 
     def changes(self, placement: lm.Placement) -> tuple[frozenset[str], int]:
-        """Return the selectors that `placement` moves from the reference and their total bytes."""
-        changed = frozenset(
-            sel for sel, span in placement.items() if self.reference_placement.get(sel) != span
-        )
-        return changed, sum(placement[sel][1] for sel in changed)
+        """Return the selectors whose span differs from the reference and their total bytes in `placement`."""
+        changed = frozenset(lm.changed_selectors(self.reference_placement, placement))
+        return changed, lm.moved_bytes(changed, placement)
 
     def reproduces(self, plan: ResolvedRecipe, placement: lm.Placement) -> bool:
         """Report whether `plan` puts every ordered input on its `placement` span."""
