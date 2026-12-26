@@ -359,11 +359,8 @@ def _extract_slot_keys(
         return None
     if slot in active:
         return active[slot][0]
-    for (a_zone, a_start, a_end), _ in active.items():
-        if a_zone != zone:
-            continue
-        if not (e_idx <= a_start or s_idx >= a_end):
-            return None
+    if any(_slots_overlap(slot, other) for other in active):
+        return None
     return tuple(entries)  # type: ignore[arg-type]
 
 
