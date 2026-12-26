@@ -160,6 +160,11 @@ class AuditTests(TempDirCase):
         with self.assertRaisesRegex(ValueError, "identity"):
             audit.lock(self.lock, self.plan)
 
+    def test_plan_refuses_a_misspelled_seed_list(self):
+        self.manifest.write_text(json.dumps(self.config | {"seed": [1]}))
+        with self.assertRaisesRegex(ValueError, "benchmark manifest keys: seed"):
+            audit.plan(self.lock, self.manifest, [self.root / "fresh.jsonl"])
+
     def test_refuses_post_replay_prediction(self):
         self.emit(0, "start")
         self.emit(0, "complete", proposal_id="x", exact=observation(1))

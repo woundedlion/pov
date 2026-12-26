@@ -4,7 +4,8 @@
 """Reproduce the frozen Phantasm benchmark and audit predeclared search journals.
 
 Run "plan PLAN MANIFEST LOG..." before the searches. Supply fresh journal paths
-and a JSON benchmark manifest containing the coverage_revision and objective.
+and a JSON benchmark manifest containing the coverage_revision, the objective
+and optionally the allowed seeds.
 "lock LOCK PLAN" freezes the first unique packed predictions in round-robin
 journal order. "score LOCK" checks that the prediction prefix is intact and
 joins later exact events. "historical DIR" replays the saved frame counters.
@@ -25,7 +26,7 @@ import statistics
 from layout_benchmark import gate
 import layout_cache as lc
 import layout_model as lm
-from layout_records import ModelRecord, json_digest, workload_id
+from layout_records import ModelRecord, check_keys, json_digest, workload_id
 
 
 _FROZEN = {
@@ -234,6 +235,7 @@ def plan(path: Path, manifest: Path, logs: list[Path], count: int = 100):
     if any(file.exists() or file == path.resolve() for file in paths):
         raise ValueError("audit journals must be fresh")
     config = lc.read_json(manifest)
+    check_keys(config, {"objective", "coverage_revision", "seeds"}, "benchmark manifest keys")
     if config["objective"] not in lm.OBJECTIVES or not config["coverage_revision"]:
         raise ValueError("invalid objective or coverage revision")
     _freeze(path, dict(schema=1, kind="plan", count=count, config=config,
