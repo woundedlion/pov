@@ -13,6 +13,7 @@ from typing import Any
 
 import hot_layout as hl
 from layout_intervals import SectionKey, ZONE_NAMES
+from layout_polish import color_stride
 from layout_records import SearchDefaults
 import layout_reference as lref
 from teensy_budget_schema import load_budgets
@@ -178,8 +179,7 @@ def pack_colored_zones(
             raise hl.LayoutError(f"unknown or repeated active selector {selector}")
         if type(color) is not int or not 0 <= color < hl.CACHE_SETS:
             raise hl.LayoutError(f"invalid color for {selector}")
-        alignment = ref.alignments[key]
-        if hl.CACHE_WAY_BYTES % alignment or color * hl.CACHE_LINE_BYTES % alignment:
+        if hl.CACHE_WAY_BYTES % ref.alignments[key] or color % color_stride(ref, selector):
             raise hl.LayoutError(f"illegal alignment for {selector} at color {color}")
         active[key] = color
     if pin_gated and not ref.gated.isdisjoint(active):

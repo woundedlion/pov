@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING
 
 import layout_model as lm
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, MAX_LINES_PER_SET
+from layout_polish import color_stride, members, retain, worst_sets, zone_cap
+from layout_records import refill_cost_bounds
 
 if TYPE_CHECKING:
     from layout_reference import ReferenceState
@@ -30,28 +32,20 @@ SLACK_COST = 10_000_000
 Coloring = dict[str, int]
 
 
-def _members(window, mask):
-    """Decode a window-local cluster bitmask."""
-    while mask:
-        bit = mask & -mask
-        yield window.lines[bit.bit_length() - 1]
-        mask ^= bit
-
-
 def _contested(ref_state, windows, targets):
     """Keep the busiest target sections and direct gate peers within the one-hot variable budget."""
     weights = Counter()
     for window in windows:
         if window.workload_id in targets:
             for mask, frequency in window.clusters.items():
-                for section, _ in _members(window, mask):
+                for section, _ in members(window, mask):
                     if isinstance(section, str):
                         weights[section] += frequency
     peers = set()
     for gate in ref_state.gated_by_effect.values():
-        members = {ref_state.selector_by_key[key] for key in gate}
-        if not members.isdisjoint(weights):
-            peers.update(members)
+        group = {ref_state.selector_by_key[key] for key in gate}
+        if not group.isdisjoint(weights):
+            peers.update(group)
     ordered = sorted(peers.union(weights), key=lambda sel: (-weights[sel], sel))
     return set(ordered[:MAX_ONE_HOT_VARS // CACHE_SETS])
 
@@ -70,7 +64,7 @@ def _log_envelope(model, headroom):
 
 def _objective(model, deltas, anchors, limits, untraced, cost, calibrated, objective, target_frames=None):
     """Optimize peak headroom with lexicographically dominant repair slack."""
-    costs = (round(10 * cost),) if calibrated else (round(7.5 * cost), round(12.5 * cost))
+    costs = sorted({round(rate) for rate in refill_cost_bounds(10 * cost, 10 * cost, calibrated=calibrated)})
     slack, headrooms = [], []
     by_workload = defaultdict(list)
     for key, delta in deltas.items():
@@ -126,10 +120,9 @@ class _Ring:
             size = ref_state.program.by_key[key].size
             self.lengths[sel] = (size + CACHE_LINE_BYTES - 1) // CACHE_LINE_BYTES
             if sel in moving:
-                alignment = ref_state.alignments[key]
+                stride = color_stride(ref_state, sel)
                 candidates = range(CACHE_SETS) if domains is None else domains[sel]
-                row = {c: self.model.new_bool_var("") for c in candidates
-                       if (CACHE_LINE_BYTES * c) % alignment == 0}
+                row = {c: self.model.new_bool_var("") for c in candidates if c % stride == 0}
                 self.x[sel] = row
                 self.model.add_exactly_one(row.values())
                 self.model.add_hint(row[color], 1)
@@ -141,7 +134,7 @@ class _Ring:
         for entries in ref_state.zones.values():
             active = [ref_state.selector_by_key[k] for k in entries
                       if not isinstance(k, int) and ref_state.selector_by_key[k] in colors]
-            self._cap(active, math.ceil(sum(self.lengths[s] for s in active) / CACHE_SETS) + 1)
+            self._cap(active, zone_cap(self.lengths[s] for s in active))
 
     def require_distance(self, requested):
         """Require a joint change among rows with a legal alternative to the hint."""
@@ -304,25 +297,12 @@ class _Ring:
             for mask, frequency in window.clusters.items():
                 if perf_counter() >= deadline:
                     raise TimeoutError
-                lines = tuple(_members(window, mask))
+                lines = tuple(members(window, mask))
                 base = Counter((seed.get(sel, 0) + k) % CACHE_SETS for sel, k in lines)
                 anchor = sum(round(n * frequency) for n in base.values() if n >= 3)
                 terms.append(self._cluster(lines, frequency) - anchor)
             result[window.workload_id, window.frame] = self.expr.sum(terms)
         return result
-
-
-def _retain(solutions, score, candidate, separation=16):
-    """Keep at most eight high-scoring assignments separated by active colors."""
-    close = [(v, c) for v, c in solutions
-             if sum(c[s] != x for s, x in candidate.items()) < separation]
-    if any(v >= score for v, _ in close):
-        return
-    for other in close:
-        solutions.remove(other)
-    solutions.append((score, candidate))
-    solutions.sort(key=lambda item: item[0], reverse=True)
-    del solutions[8:]
 
 
 def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
@@ -397,8 +377,8 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
                 candidate = colors.copy()
                 for sel, row in ring.x.items():
                     candidate[sel] = next(c for c, x in row.items() if self.value(x))
-                _retain(solutions, self.objective_value, candidate,
-                        separation=min(16, stats["minimum_changes"] or 16))
+                retain(solutions, self.objective_value, candidate, keep=8,
+                       separation=min(16, stats["minimum_changes"] or 16))
 
         solver = cp.CpSolver()
         solver.parameters.random_seed = random_seed % 2_147_483_647
@@ -437,8 +417,6 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
 
     run(seed, start + time_limit_s * 0.7 if lns else deadline)
     if lns and deadline - perf_counter() >= 1:
-        from layout_polish import worst_sets
-
         rng = random.Random(random_seed)
         previous = None
         attempt = 0
@@ -458,8 +436,7 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
                     break
             domains = {}
             for sel in moving:
-                alignment = ref_state.alignments[ref_state.key_by_selector[sel]]
-                stride = max(1, alignment // CACHE_LINE_BYTES)
+                stride = color_stride(ref_state, sel)
                 alternatives = {rng.randrange(0, CACHE_SETS, stride) for _ in range(8)}
                 alternatives.update(best[rng.choice(moving)] for _ in range(4))
                 domains[sel] = sorted({best[sel], seed[sel]} | alternatives)

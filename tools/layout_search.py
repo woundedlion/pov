@@ -2617,9 +2617,8 @@ class _PopulationSearch:
         ref_state = self.scorer.ref_state
         colors = {}
         for name in self.ring.active:
-            stride = max(hl.CACHE_LINE_BYTES, ref_state.alignments[ref_state.key_by_selector[name]])
-            colors[name] = ((placement[name][0] // stride * stride) // hl.CACHE_LINE_BYTES
-                            % hl.CACHE_SETS)
+            stride = layout_polish.color_stride(ref_state, name)
+            colors[name] = placement[name][0] // hl.CACHE_LINE_BYTES // stride * stride % hl.CACHE_SETS
         return colors
 
     def save(self) -> None:

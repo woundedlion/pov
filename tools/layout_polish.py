@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 import math
 import random
 from time import perf_counter
@@ -17,16 +17,25 @@ from layout_records import refill_cost_bounds
 
 if TYPE_CHECKING:
     from layout_reference import ReferenceState
-    from layout_trg import TrgWindow
+    from layout_trg import TrgWindow, VirtualLine
+
+
+def members(window: TrgWindow, mask: int) -> Iterator[VirtualLine]:
+    """Yield the virtual lines whose bits are set in a window-local mask."""
+    while mask:
+        bit = mask & -mask
+        yield window.lines[bit.bit_length() - 1]
+        mask ^= bit
 
 
 class _Window:
     """Window-local virtual line masks and conflict misses per physical set."""
 
-    def __init__(self, window: TrgWindow, seed: dict[str, int], anchor: float):
+    def __init__(self, window: TrgWindow, seed: dict[str, int], anchor: float, costs: tuple[float, float]):
         """Index each active selector by its virtual lines in this window."""
         self.trace = window
         self.anchor = anchor
+        self.costs = costs
         self.masks = [0] * CACHE_SETS
         self.sections = defaultdict(list)
         for index, (owner, offset) in enumerate(window.lines):
@@ -38,6 +47,13 @@ class _Window:
         self.misses = [self.count(mask) for mask in self.masks]
         self.baseline = sum(self.misses)
         self.delta = 0
+        self.price()
+
+    def price(self) -> None:
+        """Set the predicted time after a change of `delta`, whose sign selects the cost of a miss."""
+        low, high = self.costs
+        self.cost = high if self.delta > 0 else low
+        self.predicted = self.anchor + self.delta * self.cost
 
     def count(self, mask: int) -> int:
         """Count recurrent misses among the lines assigned to one set."""
@@ -64,9 +80,9 @@ class _Evaluator:
         self.index = defaultdict(list)
         self.untraced = untraced
         self.fallback = dict(untraced)
-        self.cost_low, self.cost_high = refill_cost_bounds(cost, cost, calibrated=calibrated)
+        costs = refill_cost_bounds(cost, cost, calibrated=calibrated)
         for trace in windows:
-            state = _Window(trace, seed, anchors[trace.workload_id, trace.frame])
+            state = _Window(trace, seed, anchors[trace.workload_id, trace.frame], costs)
             self.windows.append(state)
             state.targeted = target_frames is None or (trace.workload_id, trace.frame) in target_frames
             self.fallback.pop(trace.workload_id, None)
@@ -95,6 +111,7 @@ class _Evaluator:
                 count = state.count(state.masks[s])
                 state.misses[s] = count
                 state.delta += count - old_count
+            state.price()
         return dirty
 
     @staticmethod
@@ -105,13 +122,13 @@ class _Evaluator:
                 state.delta += count - state.misses[s]
                 state.masks[s] = mask
                 state.misses[s] = count
+            state.price()
 
     def peaks(self, controls=None):
         """Track the original peak frames separately from the control envelope."""
         peaks = dict(self.fallback)
         for state in self.windows:
-            cost = self.cost_high if state.delta > 0 else self.cost_low
-            predicted = state.anchor + state.delta * cost
+            predicted = state.predicted
             name = state.trace.workload_id
             if state.targeted:
                 peaks[name] = max(peaks.get(name, 0), predicted)
@@ -134,9 +151,8 @@ class _Evaluator:
             if not state.targeted:
                 continue
             peak = peaks[state.trace.workload_id]
-            cost = self.cost_high if state.delta > 0 else self.cost_low
-            if state.anchor + cost * state.delta >= peak:
-                yield state, cost / max(1, QUALIFICATION_LIMIT_US - peak)
+            if state.predicted >= peak:
+                yield state, state.cost / max(1, QUALIFICATION_LIMIT_US - peak)
 
 
 def estimate(windows, seed, colors, anchors, limits, untraced, *, cost, calibrated, objective,
@@ -151,8 +167,7 @@ def estimate(windows, seed, colors, anchors, limits, untraced, *, cost, calibrat
     deltas = {}
     for state in evaluator.windows:
         wid, frame = state.trace.workload_id, str(state.trace.frame)
-        rate = evaluator.cost_high if state.delta > 0 else evaluator.cost_low
-        predictions.setdefault(wid, {})[frame] = state.anchor + state.delta * rate
+        predictions.setdefault(wid, {})[frame] = state.predicted
         deltas.setdefault(wid, {})[frame] = state.delta
     return dict(
         rank=rank, score=rank[1], admissible=rank[0] == 0, peaks=peaks,
@@ -173,6 +188,16 @@ def worst_sets(windows, seed, colors, anchors, untraced, *, cost, calibrated, co
     return sorted(range(CACHE_SETS), key=losses.__getitem__, reverse=True)[:count]
 
 
+def color_stride(ref: ReferenceState, selector: str) -> int:
+    """Return the spacing in cache sets of a selector's aligned starts."""
+    return max(1, ref.alignments[ref.key_by_selector[selector]] // CACHE_LINE_BYTES)
+
+
+def zone_cap(lengths: Iterable[int]) -> int:
+    """Return the most active lines of one zone that a cache set may hold."""
+    return math.ceil(sum(lengths) / CACHE_SETS) + 1
+
+
 class Capacity:
     """Residual per-set page depth for active zones and independent hot gates."""
 
@@ -187,14 +212,14 @@ class Capacity:
             key = ref.key_by_selector[name]
             size = ref.program.by_key[key].size
             self.length[name] = math.ceil(size / CACHE_LINE_BYTES)
-            self.stride[name] = max(1, ref.alignments[key] // CACHE_LINE_BYTES)
+            self.stride[name] = color_stride(ref, name)
 
         def register(entries, limit=None):
             """Allocate one occupancy row shared by the group's active sections."""
             names = [ref.selector_by_key[k] for k in entries if not isinstance(k, int)
                      and ref.selector_by_key[k] in colors]
             if limit is None:
-                limit = math.ceil(sum(self.length[n] for n in names) / CACHE_SETS) + 1
+                limit = zone_cap(self.length[n] for n in names)
                 by_length = defaultdict(list)
                 for name in names:
                     pool = by_length[self.length[name]]
@@ -321,30 +346,30 @@ def _conflicts(evaluator, capacity):
     for state, pressure in evaluator.pressure():
         for s, count in enumerate(state.misses):
             if count:
-                mask = state.masks[s]
-                while mask:
-                    bit = mask & -mask
-                    mask ^= bit
-                    owner, _ = state.trace.lines[bit.bit_length() - 1]
+                for owner, _ in members(state.trace, state.masks[s]):
                     if isinstance(owner, str):
                         weights[owner] += count * pressure / capacity.length[owner]
     return weights
 
 
-def _retain(elites, rank, colors):
-    """Keep the best sixteen mutually distant assignments."""
-    if len(elites) == 16 and rank <= elites[-1][0]:
+def color_distance(left: Mapping[str, int], right: Mapping[str, int], limit: float = math.inf) -> int:
+    """Count the selectors of `left` that `right` colors differently, stopping at `limit`."""
+    distance = 0
+    for name, color in left.items():
+        if color != right[name]:
+            distance += 1
+            if distance >= limit:
+                break
+    return distance
+
+
+def retain(elites, rank, colors, keep=16, separation=16):
+    """Keep the best `keep` assignments that differ in `separation` colors from each other."""
+    if len(elites) == keep and rank <= elites[-1][0]:
         return
     neighbors = []
     for entry in elites:
-        previous = entry[1]
-        distance = 0
-        for name, color in colors.items():
-            if color != previous[name]:
-                distance += 1
-                if distance >= 16:
-                    break
-        else:
+        if color_distance(colors, entry[1], separation) < separation:
             if entry[0] >= rank:
                 return
             neighbors.append(entry)
@@ -352,7 +377,7 @@ def _retain(elites, rank, colors):
         elites.remove(entry)
     elites.append((rank, colors.copy()))
     elites.sort(key=lambda entry: entry[0], reverse=True)
-    del elites[16:]
+    del elites[keep:]
 
 
 def polish(
@@ -392,7 +417,7 @@ def polish(
                                 reason="infeasible_start", duration_s=perf_counter() - begin)
             continue
         repair_s = perf_counter() - begin
-        repair_distance = sum(colors[k] != v for k, v in start.items())
+        repair_distance = color_distance(start, colors)
         evaluator.update(previous, colors)
         previous = colors
         current = evaluator.rank(limits, objective)
@@ -401,7 +426,7 @@ def polish(
         legal = Counter()
         accepted = Counter()
         rejected = Counter()
-        _retain(elites, current, colors)
+        retain(elites, current, colors)
         history = [current] * 50
         slot = 0
         for step in range(moves):
@@ -452,7 +477,7 @@ def polish(
                 colors.update(changes)
                 current = rank
                 if rank > elites[0][0] or step % 10 == 0:
-                    _retain(elites, rank, colors)
+                    retain(elites, rank, colors)
             else:
                 rejected["late_acceptance"] += 1
                 evaluator.undo(undo)
@@ -460,13 +485,13 @@ def polish(
                 capacity.adjust({n: colors[n] for n in changes}, -1)
             history[slot] = current
             slot = (slot + 1) % len(history)
-        _retain(elites, current, colors)
+        retain(elites, current, colors)
         if telemetry is not None:
             duration = perf_counter() - begin
             telemetry.event(
                 "polish", start_index=index, random_seed=random_seed, duration_s=duration,
                 repair_s=repair_s, repair_distance=repair_distance,
-                color_distance=sum(colors[k] != v for k, v in start.items()),
+                color_distance=color_distance(start, colors),
                 initial_rank=initial, final_rank=current, best_rank=elites[0][0],
                 proposals=proposals, legal=legal, accepted=accepted, rejected=rejected,
                 proposals_per_s=sum(proposals.values()) / duration if duration else None,

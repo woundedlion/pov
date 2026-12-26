@@ -102,11 +102,6 @@ def _focus(ref, windows, colors, worst, operator, rng):
     return sorted(focus)
 
 
-def _distance(left, right):
-    """Count different assignments over the same active selector set."""
-    return sum(color != right[name] for name, color in left.items())
-
-
 def schedule(proposals, rng):
     """Protect each start and draw independent audit, limit and diversity slots."""
     pool = sorted(proposals, key=lambda item: item["estimate"]["rank"], reverse=True)
@@ -135,7 +130,7 @@ def schedule(proposals, rng):
              "near-limit")
     if pool and len(chosen) < SCHEDULE_QUOTA:
         take(max(pool, key=lambda item: min(
-            _distance(item["colors"], other["colors"]) for other in chosen)), "diverse")
+            lp.color_distance(item["colors"], other["colors"]) for other in chosen)), "diverse")
     while pool and len(chosen) < SCHEDULE_QUOTA:
         take(pool[0], "leader")
     for item in pool:

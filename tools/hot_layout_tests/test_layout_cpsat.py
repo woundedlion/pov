@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_cpsat as lc
+from layout_polish import retain
 
 
 def _reference(sizes, *, gates=None):
@@ -54,8 +55,8 @@ class SolverTests(unittest.TestCase):
         """Replace neighbors and keep the best eight separated solutions."""
         solutions = []
         for n in range(12):
-            lc._retain(solutions, n, dict.fromkeys(range(16), n))
-        lc._retain(solutions, 15, {**dict.fromkeys(range(16), 11), 0: 0})
+            retain(solutions, n, dict.fromkeys(range(16), n), keep=8)
+        retain(solutions, 15, {**dict.fromkeys(range(16), 11), 0: 0}, keep=8)
         self.assertEqual([v for v, _ in solutions], [15, 10, 9, 8, 7, 6, 5, 4])
 
 
