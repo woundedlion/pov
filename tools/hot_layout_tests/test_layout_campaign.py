@@ -35,14 +35,22 @@ class CampaignTests(unittest.TestCase):
 
     def test_full_target_credit_independent_guard(self):
         result = portfolio.score_window(self.before["frames"], {100: sample(10000), 101: sample(0)},
-                                        self.model, False)
+                                        self.model, False, 0)
         self.assertEqual(result["gain_us"], 10000)
         self.assertEqual(result["worst_us"], 57500)
         self.assertTrue(result["eligible"])
         rows = {100: sample(10000), 101: sample(0, -700)}
-        self.assertFalse(portfolio.score_window(self.before["frames"], rows, self.model, False)["eligible"])
+        self.assertFalse(portfolio.score_window(self.before["frames"], rows, self.model, False, 0)["eligible"])
         with self.assertRaisesRegex(ValueError, "missing"):
-            portfolio.score_window({100: 58000, 101: 58000}, {100: sample(1)}, self.model, False)
+            portfolio.score_window({100: 58000, 101: 58000}, {100: sample(1)}, self.model, False, 0)
+
+    def test_every_frame_must_keep_the_required_margin(self):
+        limit = portfolio.lm.QUALIFICATION_LIMIT_US
+        rows = {100: sample(10000), 101: sample(0)}
+        slack = limit - self.before["frames"][101]
+        for margin, eligible in ((slack, True), (slack + 1, False)):
+            result = portfolio.score_window(self.before["frames"], rows, self.model, False, margin)
+            self.assertEqual((result["eligible"], result["limit_us"]), (eligible, limit - margin))
 
     def test_union_includes_tied_peaks_and_losses(self):
         bad = dict(self.after, spills=1, frames={100: 59000, 101: 59000, 102: 58995})
@@ -53,7 +61,13 @@ class CampaignTests(unittest.TestCase):
         model = dict(calibration_report=dict(quarantined_workloads=["E"]))
         for spec, message in ((dict(model={}, quarantined_workloads=["E"]), "quarantined"),
                               (dict(model=model), "quarantined"),
-                              (dict(model={}, stub_group_bytes=4096), "stub_group_bytes override"), (dict(model={}, shortlist=4), "shortlist")):
+                              (dict(model={}, stub_group_bytes=4096), "stub_group_bytes override"),
+                              (dict(model={}, shortlist=4), "shortlist"),
+                              (dict(model={}, objective="headroom_value"), "objective"),
+                              (dict(model={}, seeds=[1]), "seeds"),
+                              (dict(model={}, budgets={"max_candidates": 8}), "budgets"),
+                              (dict(model={}, min_gain_us=5), "min_gain_us"),
+                              (dict(model={}, shortlist_size=2), "shortlist_size")):
             with self.subTest(spec=spec), TemporaryDirectory() as folder:
                 path = Path(folder) / "problem.json"
                 campaign.flash.write_json(path, spec)
@@ -117,7 +131,7 @@ class CampaignTests(unittest.TestCase):
 
         control, trial = link(self.before, {plain: home}), link(self.after, {plain: away})
         result = portfolio.audit_capture("alt", [trial], dict(E=control, F=control),
-                                         campaign.control_users(traced, control["placement"]), metas, cache)
+                                         campaign.control_users(traced, control["placement"]), metas, cache, 0)
         self.assertEqual((result["effects"], result["unmeasured"]), (["E", "F"], ["F"]))
 
     def test_users_the_control_cannot_resolve_count_as_moved(self):
@@ -324,7 +338,7 @@ class CampaignTests(unittest.TestCase):
         controls = dict(E=self.before, F=self.before)
         cache = SimpleNamespace(compare=lambda m, layouts, frames: {100: [sample(300)]})
         result = portfolio.audit_capture("alt", [self.after], controls, {"A": {"E", "F"}},
-                                         dict(E=self.meta, F=self.meta), cache)
+                                         dict(E=self.meta, F=self.meta), cache, 0)
         self.assertEqual(result["unmeasured"], ["F"])
         self.assertEqual(result["observed"][0]["target_delta_us"], -10000)
         self.assertEqual(result["observed"][0]["peak_delta_us"], -500)
@@ -333,10 +347,10 @@ class CampaignTests(unittest.TestCase):
         for change in (dict(spills=1), dict(board_dma_overruns=1), dict(frames={100: 48000, 101: 58201})):
             with self.subTest(change=change):
                 result = portfolio.audit_capture("alt", [dict(self.after, **change)], controls, {"A": {"E", "F"}},
-                                                 dict(E=self.meta, F=self.meta), cache)
+                                                 dict(E=self.meta, F=self.meta), cache, 0)
                 self.assertFalse(result["observed"][0]["safe"])
         with self.assertRaises(ValueError):
-            portfolio.audit_capture("unverified", [], controls, {}, {}, cache)
+            portfolio.audit_capture("unverified", [], controls, {}, {}, cache, 0)
 
     def test_composition_requires_verified_improved_targets_and_exact_placement(self):
         controls = dict(E=self.before)
@@ -416,7 +430,7 @@ class CampaignTests(unittest.TestCase):
             args = SimpleNamespace(finalists=4, seed=7, bundle=0, population=1, parent=[Path("parent")],
                                    output_dir=Path(folder), allocation="benchmark")
             result = portfolio.run(args, None, dict(incumbent_recipe={}, manifest={}, hex_sha256="base"),
-                                   dict(E=self.before, F=self.before), dict(E=self.meta, F=self.meta), {}, None, [],
+                                   dict(E=self.before, F=self.before), dict(E=self.meta, F=self.meta), {}, None, 0, [],
                                    dict(zero, selection=dict(beats_both=False)))
         self.assertEqual([p["moved"] for p in result["joint"]], [parent["moved"]])
         self.assertEqual(result["shortlist"], [])
@@ -433,7 +447,7 @@ class CampaignTests(unittest.TestCase):
         controls = dict(E=self.before, F=self.before)
         trial = dict(effects=["E", "F"], moved=self.after["placement"])
         cache = SimpleNamespace(compare=lambda m, layouts, frames: {100: [sample(30)]})
-        portfolio.screen([trial], self.before["placement"], controls, metas, cache, self.model, False, full=True)
+        portfolio.screen([trial], self.before["placement"], controls, metas, cache, self.model, False, 0, full=True)
         self.assertFalse(trial["eligible"])
         self.assertEqual(trial["missing"], ["F"])
 

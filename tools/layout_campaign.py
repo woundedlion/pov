@@ -23,6 +23,10 @@ import layout_peaks as peaks
 import layout_rank as rank
 import layout_records as lr
 import layout_replay as replay
+import layout_search as ls
+
+#: Search input keys that a campaign has an option for or does not use.
+UNUSED_SEARCH_KEYS = {"objective", "seeds", "budgets", "min_gain_us", "shortlist_size"}
 
 
 def trace_queue(captures, metas, within_us=0):
@@ -185,7 +189,7 @@ def run(args):
     out = flash.guard_output_path(args.output_dir)
     out.mkdir(parents=True, exist_ok=True)
     spec = flash.load_json(args.input)
-    lr.check_keys(spec, flash.PROBE_SEARCH_KEYS, "campaign input keys")
+    lr.check_keys(spec, flash.PROBE_SEARCH_KEYS - UNUSED_SEARCH_KEYS, "campaign input keys")
     flash.require_no_quarantine(spec, "a campaign")
     flash.require_recipe_stub_group(spec)
     spec["manifest"] = flash.load_manifest(spec["manifest"])
@@ -220,6 +224,7 @@ def run(args):
     if args.trace_elf:
         program = replay.BranchProgram.load(args.trace_elf, flash.load_json(args.trace_manifest), tools)
     model = lr.ModelRecord.from_dict(spec["model"])
+    margin = ls.effective_margin(model, spec.get("minimum_margin_us")) or 0.0
     fetch_stalls = args.fetch_stalls
     cache = features.FeatureCache(args.cache or out / "features.sqlite", model, program, args.workers,
                                   fetch_stalls=fetch_stalls, prefetch_bytes=args.prefetch_bytes)
@@ -254,7 +259,8 @@ def run(args):
         import layout_portfolio
 
     if args.audit_hex:
-        audits = [layout_portfolio.audit_capture(h, captures, controls, users, metas, cache) for h in args.audit_hex]
+        audits = [layout_portfolio.audit_capture(h, captures, controls, users, metas, cache, margin)
+                  for h in args.audit_hex]
         pairs = flash.load_json(args.repeat_pairs) if args.repeat_pairs else {}
         if not isinstance(pairs, dict) or pairs.keys() - set(args.audit_hex):
             raise ValueError("expected repeat pairs keyed by audited image")
@@ -267,13 +273,14 @@ def run(args):
         ref = flash.load_reference(spec, tools, incumbent)
     if args.combine:
         recipe, comparison = layout_portfolio.compose_measured(
-            args.combine, ref, spec, captures, controls, users, metas, cache, best_per_effect=args.best_per_effect)
+            args.combine, ref, spec, captures, controls, users, metas, cache, margin,
+            best_per_effect=args.best_per_effect)
         flash.write_json(out / "composition.json", comparison)
         if recipe is None:
             raise ValueError("combined trial failed replay, see composition.json")
         flash.write_json(out / "combined.json", recipe)
     if args.limit:
-        result = layout_portfolio.run(args, ref, spec, controls, metas, users, cache, rows, validation,
+        result = layout_portfolio.run(args, ref, spec, controls, metas, users, cache, margin, rows, validation,
                                       captures=captures)
         for trial in result["shortlist"]:
             trial["stationary_rechecks"] = peaks.rechecks(risk["forecasts"], trial["effects"])

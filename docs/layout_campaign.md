@@ -20,7 +20,13 @@ Check `validation.json` for missing control targets. Use `trace_queue.json` with
 
 Use `just layout-campaign` with the same probe, shipping manifest, measured
 HEX, model and incumbent recipe as isolated search. An input or model that lists
-quarantined workloads is rejected. Use the Python environment
+quarantined workloads is rejected. Remove the search settings `objective`,
+`seeds`, `budgets`, `min_gain_us` and `shortlist_size` from the input: a
+campaign takes its settings from the command line and refuses them.
+`minimum_margin_us` applies as in isolated search, raised to the model's margin
+when the model is calibrated. Every traced frame of a proposal must clear the
+deadline by that margin. Workloads may keep `allowances_us` and
+`control_peaks_us`, which a campaign does not use. Use the Python environment
 with NumPy and the native replay library. Keep the experiment database and
 feature cache between runs. Give each campaign a separate output directory.
 

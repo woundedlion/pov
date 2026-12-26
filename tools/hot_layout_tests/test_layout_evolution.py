@@ -47,7 +47,7 @@ class EvolutionTests(unittest.TestCase):
 
     def screen(self, batch):
         self.batches.append(len(batch))
-        portfolio.screen(batch, self.incumbent, self.controls, self.metas, self, learning.fit([]), False, full=True)
+        portfolio.screen(batch, self.incumbent, self.controls, self.metas, self, learning.fit([]), False, 0, full=True)
 
     def search(self, budget, *, seeds=None, joint=(), **kwargs):
         return evolution.evolve(self.ref, self.recipe, self.base, self.incumbent, self.metas,

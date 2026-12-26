@@ -22,13 +22,13 @@ import layout_replay as replay
 import layout_reference as lref
 
 
-def score_window(frames, rows, model, trust):
-    """Credit the measured target in full. All traced frames still have to fit."""
+def score_window(frames, rows, model, trust, margin):
+    """Credit the measured target in full. All traced frames still have to clear the deadline by `margin`."""
     peak = max(frames.values())
     goal = peaks.targets(frames)
     if not goal <= rows.keys():
         raise ValueError("missing measured peak")
-    limit = min(lm.QUALIFICATION_LIMIT_US, lm.regression_ceiling_us(peak))
+    limit = min(lm.QUALIFICATION_LIMIT_US - margin, lm.regression_ceiling_us(peak))
     demand, estimates, stressed, uncertainty = [], [], [], []
     worst = 0
     for frame, x in rows.items():
@@ -43,12 +43,12 @@ def score_window(frames, rows, model, trust):
             stressed.append(lower)
             uncertainty.append(sigma)
     mean, sigma = min(estimates), max(uncertainty)
-    margin = lm.QUALIFICATION_LIMIT_US - peak
+    headroom = lm.QUALIFICATION_LIMIT_US - peak
     return dict(peak_us=peak, frames=sorted(goal), replay_gain_us=min(demand), gain_us=mean,
                 sigma_us=sigma, stress_gain_us=min(stressed), worst_us=worst, limit_us=limit,
                 eligible=worst <= limit and worst < lm.QUALIFICATION_LIMIT_US,
-                score=math.log1p(max(-0.999999, mean / margin)),
-                acquisition=math.log1p(learning.acquisition(mean, sigma) / margin))
+                score=math.log1p(max(-0.999999, mean / headroom)),
+                acquisition=math.log1p(learning.acquisition(mean, sigma) / headroom))
 
 
 def allocate(pool, budget, seed, adaptive=True, history=(), evaluate=None):
@@ -107,7 +107,7 @@ def compare_allocations(pool, budget, seed, history, repeats=1):
     return result
 
 
-def screen(proposals, incumbent, controls, metas, cache, predictor, trust, *, full):
+def screen(proposals, incumbent, controls, metas, cache, predictor, trust, margin, *, full):
     """Batch the same physical placement once per effect. Never impute a missing target."""
     groups = defaultdict(list)
     for trial in proposals:
@@ -126,7 +126,7 @@ def screen(proposals, incumbent, controls, metas, cache, predictor, trust, *, fu
         results = cache.compare(meta, layouts, None if full else goal)
         for i, trial in enumerate(trials):
             values = {f: samples[i] for f, samples in results.items()}
-            trial["checks"][effect] = score_window(frames, values, predictor, trust)
+            trial["checks"][effect] = score_window(frames, values, predictor, trust, margin)
     for p in proposals:
         checks = list(p["checks"].values())
         p["eligible"] = bool(checks) and not p["missing"] and all(c["eligible"] for c in checks)
@@ -156,7 +156,7 @@ def diverse(proposals, limit, key):
     return (picked + independent + rest)[:limit]
 
 
-def audit_capture(digest, slots, controls, users, metas, cache):
+def audit_capture(digest, slots, controls, users, metas, cache, margin):
     """Audit recorded addresses on an expanded corpus independently of model training."""
     captured = [r for r in slots if r["hex"] == digest]
     if not captured:
@@ -168,7 +168,7 @@ def audit_capture(digest, slots, controls, users, metas, cache):
     moved = {s: span for s, span in placement.items() if span != incumbent[s]}
     effects = sorted(set().union(*(users.get(s, ()) for s in moved)))
     trial = dict(hex=digest, moved=moved, effects=effects)
-    screen([trial], incumbent, controls, metas, cache, learning.fit([]), False, full=True)
+    screen([trial], incumbent, controls, metas, cache, learning.fit([]), False, margin, full=True)
     observed = []
     for slot in captured:
         observed.append(dict(effect=slot["effect"], serial=slot["serial"], log_sha256=slot["log_sha256"],
@@ -370,7 +370,7 @@ def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, know
     return selected, report
 
 
-def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, predictor, trust, rows, args):
+def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, predictor, trust, margin, rows, args):
     effects = args.effect or sorted(metas)
     ranker = rank.fit(rows) if getattr(args, "active", 0) else None
     if not set(effects) <= metas.keys():
@@ -428,7 +428,7 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
             results = cache.compare(meta, layouts, goal)
             for i, trial in enumerate(batch):
                 values = {f: v[i] for f, v in results.items()}
-                trial["target"] = score_window(frames, values, predictor, trust)
+                trial["target"] = score_window(frames, values, predictor, trust, margin)
                 if ranker:
                     trial["predictions"] = active.predictions(values.values(), predictor, ranker)
 
@@ -535,7 +535,8 @@ def _measured_choices(members, ref, recipe, controls, users):
     return sorted(choices, key=lambda p: p["utility"], reverse=True)
 
 
-def compose_measured(directories, ref, spec, captures, controls, users, metas, cache, *, best_per_effect=False):
+def compose_measured(directories, ref, spec, captures, controls, users, metas, cache, margin, *,
+                     best_per_effect=False):
     """Compose siblings only for a new device trial. Prior failures remain visible."""
     incumbent = lm.incumbent_placement(spec["manifest"])
     members = [_component(d, captures, incumbent, controls, users, require_gain=not best_per_effect)
@@ -563,7 +564,7 @@ def compose_measured(directories, ref, spec, captures, controls, users, metas, c
             raise ValueError("no compatible independently measured improvements")
     else:
         combined = moves.compose(ref, parent, proposals)
-    screen([combined], incumbent, controls, metas, cache, learning.fit([]), False, full=True)
+    screen([combined], incumbent, controls, metas, cache, learning.fit([]), False, margin, full=True)
     recipe = None
     if _usable(combined):
         recipe = _checked_recipe(ref, spec, incumbent, combined)
@@ -600,7 +601,7 @@ def _usable(trial):
     return trial["eligible"] and trial["score"] > 0
 
 
-def run(args, ref, spec, controls, metas, users, cache, rows, validation, *, captures=()):
+def run(args, ref, spec, controls, metas, users, cache, margin, rows, validation, *, captures=()):
     recipe = spec["incumbent_recipe"]
     incumbent = lm.incumbent_placement(spec["manifest"])
     resolved = lref.check_incumbent_recipe(ref, recipe).resolved
@@ -610,14 +611,14 @@ def run(args, ref, spec, controls, metas, users, cache, rows, validation, *, cap
     trust = (all((validation[k]["improvement_pct"] or 0) >= 30 for k in ("image", "effect"))
              and validation["selection"]["beats_both"])
     coverage, comparisons, candidates = _round(ref, recipe, resolved, incumbent, controls, metas, users,
-                                              cache, predictor, trust, rows, args)
+                                              cache, predictor, trust, margin, rows, args)
     print(f'{len(candidates)} passing target screens', flush=True)
     key = "acquisition" if trust else "score"
     active_count = getattr(args, "active", 0)
     population = getattr(args, "population", 0)
     pool = diverse([p for p in candidates if p["target"]["gain_us"] > 0],
                    args.finalists * 4, lambda p: p["target"][key])
-    params = incumbent, controls, metas, cache, predictor, trust
+    params = incumbent, controls, metas, cache, predictor, trust, margin
     screen(pool, *params, full=False)
     survivors = list(filter(_usable, pool))
     finalists = diverse(survivors, args.finalists * 2, lambda p: p["utility"])
