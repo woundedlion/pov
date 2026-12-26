@@ -635,11 +635,16 @@ def _protected_policies(model: lr.ModelRecord) -> tuple[str, ...]:
     return (model.replacement_policy,) if model.policy_measured else ("lru", "round_robin", "plru")
 
 
+def assumption_label(policy: str, state: str) -> str:
+    """Name one replacement policy and incoming cache state."""
+    return f"{policy}/{state}"
+
+
 def required_assumptions(model: lr.ModelRecord) -> tuple[str, ...]:
     """Enumerate every protected policy and incoming cache state."""
-    states = tuple(f"{p}/{s}" for p in _protected_policies(model) for s in lm.INITIAL_CACHE_STATES)
+    states = tuple(assumption_label(p, s) for p in _protected_policies(model) for s in lm.INITIAL_CACHE_STATES)
     if model.policy_measured:
-        states += tuple(f"{model.replacement_policy}/fetch+{n}" for n in _FETCH_EXTENSIONS)
+        states += tuple(assumption_label(model.replacement_policy, f"fetch+{n}") for n in _FETCH_EXTENSIONS)
     return states
 
 
@@ -754,6 +759,32 @@ def assumption_worker(args):
         use_fit = calibrated and not key[1].startswith("fetch+")
         result[key] = lm.predict_for_workload(frames, model, wl, calibrated=use_fit)
     return result, cached
+
+
+def apply_assumptions(
+    evaluations: dict[str, lm.WorkloadEvaluation],
+    alternatives: Mapping[str, Mapping[tuple[str, str], lm.WorkloadHeadroomPrediction]],
+    workloads: Mapping[str, SearchWorkload],
+    objective: str,
+) -> lm.AssumptionHoldReport:
+    """Record each workload's `alternatives` peaks and flag every workload if an assumption fails."""
+    by_assumption = defaultdict(dict)
+    for wid, predictions in alternatives.items():
+        for key, prediction in predictions.items():
+            by_assumption[key][wid] = prediction
+        evaluations[wid] = replace(evaluations[wid], assumption_peaks_us={
+            assumption_label(*key): prediction.predicted_peak_u_us for key, prediction in predictions.items()
+        })
+    report = lm.check_assumption_predictions(by_assumption, workloads, objective=objective)
+    if not report.holds:
+        for wid in alternatives:
+            evaluations[wid] = replace(evaluations[wid], holds_under_alternatives=False)
+    return report
+
+
+def refill_gaps(deltas: Iterable[lm.FrameRefillDelta], counts: Mapping[int, int]) -> tuple[int, ...]:
+    """Return each window's candidate refills above its optimal count in `counts`."""
+    return tuple(max(0, d.candidate_seq_refills + d.candidate_nonseq_refills - counts[d.frame]) for d in deltas)
 
 
 def _compact_raw(wl: SearchWorkload, directory: Path) -> compact.CompactTraceMeta:
@@ -1689,17 +1720,7 @@ class _CandidateScorer:
             by_workload[wl.workload_id] = predicted
         if is_ref:
             self._reference_assumptions = by_workload
-        by_assumption = defaultdict(dict)
-        for wid, alternatives in by_workload.items():
-            for key, value in alternatives.items():
-                by_assumption[key][wid] = value
-            evaluations[wid] = replace(evaluations[wid], assumption_peaks_us={
-                f"{policy}/{state}": prediction.predicted_peak_u_us
-                for (policy, state), prediction in alternatives.items()
-            })
-        if not lm.check_assumption_predictions(by_assumption, self.corpus.by_id, objective=objective).holds:
-            for wid, ev in evaluations.items():
-                evaluations[wid] = replace(ev, holds_under_alternatives=False)
+        apply_assumptions(evaluations, by_workload, self.corpus.by_id, objective)
 
     def _unknown_evaluations(
         self, candidate_id: str, resolved: ResolvedRecipe,
@@ -1753,10 +1774,7 @@ class _CandidateScorer:
             counts = self._refill_floors[key]
             if len(counts) != len(ev.window_deltas):
                 raise ValueError(f"{wid}: incomplete physical replay")
-            evaluations[wid] = replace(ev, window_refill_gaps=tuple(
-                max(0, d.candidate_seq_refills + d.candidate_nonseq_refills - counts[d.frame])
-                for d in ev.window_deltas
-            ))
+            evaluations[wid] = replace(ev, window_refill_gaps=refill_gaps(ev.window_deltas, counts))
         return replace(scored.layout, workload_evaluations=evaluations)
 
     def rank(

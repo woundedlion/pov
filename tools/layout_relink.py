@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -320,7 +320,7 @@ def verify_relinked_finalist(
     ref_evals: dict[str, lm.WorkloadEvaluation] = {}
     fin_evals: dict[str, lm.WorkloadEvaluation] = {}
     qualification_headrooms: dict[str, float] = {}
-    alternative_predictions = defaultdict(dict)
+    alternative_predictions = {}
     protected = {}
     reference_jobs = {}
     recomputed_floors: dict[str, lm.WorkloadFloor] = {}
@@ -419,30 +419,20 @@ def verify_relinked_finalist(
         qualification_headrooms[wl.workload_id] = f_pred.predicted_headroom_us
         protected[wl.workload_id] = wl
         reference_jobs[wl.workload_id] = (wl, cmeta, ref_placement, trace_cache_dir)
-        alternatives, _ = ls.assumption_worker((
+        alternative_predictions[wl.workload_id], _ = ls.assumption_worker((
             wl, cmeta, ref_placement, fin_placement, model, f_pred, {}, {}, trace_cache_dir,
         ))
-        for key, pred in alternatives.items():
-            alternative_predictions[key][wl.workload_id] = pred
         ref_evals[wl.workload_id] = replace(
             ref_eval,
             assumption_peaks_us=dict.fromkeys(ls.required_assumptions(model), r_pred.anchor_peak_us),
         )
         fin_evals[wl.workload_id] = replace(
-            fin_eval,
-            window_refill_gaps=tuple(fl.refills_above_floor for fl in window_floors),
-            assumption_peaks_us={
-                f"{p}/{state}": pred.predicted_peak_u_us
-                for (p, state), pred in alternatives.items()
-            },
+            fin_eval, window_refill_gaps=tuple(fl.refills_above_floor for fl in window_floors),
         )
 
     if alternative_predictions:
-        report = lm.check_assumption_predictions(alternative_predictions, protected, objective=objective)
+        report = ls.apply_assumptions(fin_evals, alternative_predictions, protected, objective)
         reasons.extend(report.failing_assumptions)
-        if not report.holds:
-            for wid in protected:
-                fin_evals[wid] = replace(fin_evals[wid], holds_under_alternatives=False)
 
     moved_bytes = sum(
         int(fin_inputs[sel]["size"])
@@ -472,12 +462,9 @@ def verify_relinked_finalist(
             and all(r.selectable for r in ranking.ranked)
             and len({r.objective_pair(objective) for r in ranking.ranked}) == 1):
         for wid, job in reference_jobs.items():
-            counts = ls.optimal_counts(job)
             ev = ref_evals[wid]
-            ref_evals[wid] = replace(ev, window_refill_gaps=tuple(
-                max(0, d.anchor_seq_refills + d.anchor_nonseq_refills - counts[d.frame])
-                for d in ev.window_deltas
-            ))
+            ref_evals[wid] = replace(
+                ev, window_refill_gaps=ls.refill_gaps(ev.window_deltas, ls.optimal_counts(job)))
         ranking = relink_ranking()
 
     fin_ranked = next(
