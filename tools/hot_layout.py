@@ -1549,13 +1549,17 @@ RECIPE_KEYS = frozenset({
     "schema", "inputs", "intervals", "allow_gated", "departure", "zones", "phase_locks",
     "solver_version", "stub_group_bytes", "stub_order", "placement_sha256",
 })
+DEPARTURE_KEYS = frozenset({
+    "effect", "shared_shader", "inputs", "bundle", "tail", "steady", "intervals", "relocations",
+})
+STEADY_KEYS = frozenset({"inputs", "blocks", "order"})
 
 
-def check_recipe_keys(recipe) -> None:
-    """Raise unless every top-level key of `recipe` is known."""
-    unknown = sorted(recipe.keys() - RECIPE_KEYS)
+def check_recipe_keys(recipe, known=RECIPE_KEYS, name="recipe") -> None:
+    """Raise unless every key of `recipe`, or of its section called `name`, is in `known`."""
+    unknown = sorted(recipe.keys() - known)
     if unknown:
-        raise LayoutError(f"unknown recipe keys: {', '.join(unknown)}")
+        raise LayoutError(f"unknown {name} keys: {', '.join(unknown)}")
 
 
 def recipe_inputs(recipe, program, alignments, owners, gated):
@@ -1886,10 +1890,12 @@ def order_steady_peers(group, policy, keys):
 
 def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *, recipe_path=None, recipe=None):
     """Plan a steady path first and pack measured departure blocks separately."""
+    check_recipe_keys(phase, DEPARTURE_KEYS, "departure")
+    steady = phase.get("steady", {})
+    check_recipe_keys(steady, STEADY_KEYS, "steady")
     owners = section_owners(hot_sets, warm_sets)
 
     indexed = input_index(program, alignments)
-    steady = phase.get("steady", {})
     inputs = steady.get("inputs", {})
     if inputs.keys() & phase["inputs"].keys():
         raise LayoutError("duplicate steady and departure label")

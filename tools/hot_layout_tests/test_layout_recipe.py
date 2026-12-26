@@ -123,6 +123,14 @@ class Recipe(unittest.TestCase):
         self.assertEqual(self.program.by_key[b].size, 4)
         self.assertEqual(self.align[b], 4)
 
+    def test_misspelled_departure_and_steady_keys_are_rejected(self):
+        group = hl.EffectHotSet("Alpha", [(i, k) for i, k in enumerate(self.keys.values())], list(self.keys.values()))
+        for name, change in (("departure", {"relocation": [{}]}), ("steady", {"steady": {"block": []}})):
+            phase = {**self.phase(), **change}
+            with self.subTest(name), self.planned([self.keys["b"]]), \
+                    self.assertRaisesRegex(hl.LayoutError, f"unknown {name} keys: (relocation|block)"):
+                hl.phase_order(self.program, {"Alpha": group}, {}, [], self.align, 4, phase)
+
     def test_departure_rejects_shared_or_repeated_sections(self):
         a = self.keys["a"]
         other = hl.EffectHotSet("Other", [(0, a)], [a])
