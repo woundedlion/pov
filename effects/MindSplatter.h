@@ -73,6 +73,8 @@ public:
   static constexpr Segue::Preset::Lerp DEPARTURE{48, math::ease_linear};
   /// Params layout version; snapshots tagged with another are rejected.
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  /// Initial particle lifetime in frames.
+  static constexpr float PARTICLE_LIFETIME_FRAMES = 160.0f;
   /** Frames each preset holds before its departure blend. */
   static constexpr uint16_t PRESET_DWELL_FRAMES = 112;
   /** Frames the initial preset holds before its departure blend. */
@@ -324,7 +326,6 @@ private:
   static constexpr float WARP_SCALE_MIN = 0.0f, WARP_SCALE_MAX = 5.0f;
   static constexpr float EVENT_HORIZON = 0.2f;
   static constexpr float GRAVITY = 0.001f;
-  static constexpr float PARTICLE_LIFETIME_FRAMES = 160.0f;
   static constexpr float ATTRACTOR_KILL_RADIUS =
       std::max(0.003f, 0.5f * Animation::MAX_ROTATION_STEP<W>);
 
