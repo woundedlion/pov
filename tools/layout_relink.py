@@ -339,13 +339,7 @@ def verify_relinked_finalist(
     def evaluate(
         wl: ls.SearchWorkload, deltas: Sequence[lm.FrameRefillDelta], trace_source: str, *, affected: bool,
     ) -> tuple[lm.WorkloadHeadroomPrediction, lm.WorkloadEvaluation]:
-        pred = lm.predict_workload_headroom(
-            deltas,
-            calibrated=model.calibrated and wl.calibrated is not False,
-            seq_cost_us=model.sequential_refill_cost_us,
-            nonseq_cost_us=model.nonsequential_refill_cost_us,
-            untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
-        )
+        pred = lm.predict_for_workload(deltas, model, wl)
         evaluation = lm.WorkloadEvaluation.from_prediction(
             pred.targeted_frames(),
             allowances_us=wl.allowances_us,

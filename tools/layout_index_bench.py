@@ -112,12 +112,7 @@ def _prediction(windows, workload, model):
             window.anchor.sequential_refills, window.anchor.nonsequential_refills,
             state.sequential_refills, state.nonsequential_refills,
         ))
-    return lm.predict_workload_headroom(
-        deltas, calibrated=model.calibrated and workload.calibrated is not False,
-        seq_cost_us=model.sequential_refill_cost_us,
-        nonseq_cost_us=model.nonsequential_refill_cost_us,
-        untraced_anchor_peak_us=workload.untraced_anchor_peak_us, targeted=True,
-    )
+    return lm.predict_for_workload(deltas, model, workload, targeted=True)
 
 
 def _audit(windows, changes, native):

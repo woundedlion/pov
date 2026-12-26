@@ -1036,6 +1036,30 @@ def predict_workload_headroom(
     return prediction.targeted_frames() if targeted else prediction
 
 
+def predict_for_workload(
+    traced_frames: Sequence[FrameRefillDelta],
+    model: ModelRecord,
+    workload: SearchWorkload,
+    *,
+    calibrated: bool | None = None,
+    targeted: bool = False,
+) -> WorkloadHeadroomPrediction:
+    """Predict headroom from the model's costs and the workload's untraced peak.
+
+    `calibrated` replaces `model.calibrated`; a workload marked uncalibrated never uses the fit.
+    """
+    if calibrated is None:
+        calibrated = model.calibrated
+    return predict_workload_headroom(
+        traced_frames,
+        calibrated=calibrated and workload.calibrated is not False,
+        seq_cost_us=model.sequential_refill_cost_us,
+        nonseq_cost_us=model.nonsequential_refill_cost_us,
+        untraced_anchor_peak_us=workload.untraced_anchor_peak_us,
+        targeted=targeted,
+    )
+
+
 def percentile(values: Iterable[float], p: float) -> float:
     """Return a nearest-rank percentile."""
     ordered = sorted(values)

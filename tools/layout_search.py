@@ -690,7 +690,7 @@ def assumption_worker(args):
     anchor_warm = physical_warmup(wl, anchor, *cache)
     candidate_warm = physical_warmup(wl, candidate, *cache)
     has_warmup = bool(anchor_warm or candidate_warm)
-    calibrated = model.calibrated and wl.calibrated is not False
+    calibrated = model.calibrated
     policies = _protected_policies(model)
     deltas = defaultdict(list)
     predictions = {}
@@ -753,12 +753,7 @@ def assumption_worker(args):
     for key, frames in deltas.items():
         # The wider fetch scenarios are sensitivity checks, never calibrated timings.
         use_fit = calibrated and not key[1].startswith("fetch+")
-        result[key] = lm.predict_workload_headroom(
-            frames, calibrated=use_fit,
-            seq_cost_us=model.sequential_refill_cost_us,
-            nonseq_cost_us=model.nonsequential_refill_cost_us,
-            untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
-        )
+        result[key] = lm.predict_for_workload(frames, model, wl, calibrated=use_fit)
     return result, cached
 
 
@@ -1470,13 +1465,8 @@ class _CandidateScorer:
             wid = wl.workload_id
             replays[wid] = (self._pair_with_anchor(wl, *compact_replays[wid][:4]) if wid in compact_replays
                             else self._replay_states(candidate_id, resolved, wl))
-            predictions[wid] = lm.predict_workload_headroom(
-                replays[wid].deltas,
-                calibrated=self.calibrated and wl.calibrated is not False,
-                seq_cost_us=self.model.sequential_refill_cost_us,
-                nonseq_cost_us=self.model.nonsequential_refill_cost_us,
-                untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
-            )
+            predictions[wid] = lm.predict_for_workload(
+                replays[wid].deltas, self.model, wl, calibrated=self.calibrated)
 
         evaluations: dict[str, lm.WorkloadEvaluation] = {}
         refills: dict[str, int] = {}
