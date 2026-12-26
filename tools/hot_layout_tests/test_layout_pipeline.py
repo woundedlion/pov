@@ -1559,7 +1559,7 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(meta["frame_anchors_us"], {"2": 55_000})
 
     def test_cached_traces_are_recaptured_by_another_unicorn_version(self) -> None:
-        cfg = self._full_config(self.tmp / "opt" / "engine", workers=1, trace_frames=(2,), reset=True)
+        cfg = self._full_config(self.tmp / "opt" / "engine", workers=1, trace_frames=(2,))
         hooks, control = self._baseline_fixture(cfg)
         missing = lp.metadata.PackageNotFoundError("unicorn")
         with (
