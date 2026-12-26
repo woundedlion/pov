@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 import hashlib
+import inspect
 import io
 import json
 from pathlib import Path
@@ -1658,6 +1659,15 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertNotEqual(cp1["stages"]["search"]["key"], cp2["stages"]["search"]["key"])
         self.assertIn("search=0hit/1miss", buf.getvalue())
         self.assertEqual(cp1["stages"]["traces_and_floors"]["key"], cp2["stages"]["traces_and_floors"]["key"])
+
+    def test_cache_keys_cover_the_payload_builders(self) -> None:
+        for builder, code in (
+            (lp.payloads.write_trace_payload, lp.TRACE_CODE),
+            (lp.payloads.validated_trace_payload, lp.TRACE_CODE),
+            (lp.payloads.search_payload, ls.SEARCH_CODE),
+        ):
+            with self.subTest(builder.__name__):
+                self.assertIn(Path(inspect.getfile(builder)).name, code)
 
     def test_stage_reset_discards_the_published_decision(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "decided")

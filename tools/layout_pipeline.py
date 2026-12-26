@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import argparse
-from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field, fields, replace
@@ -32,6 +31,7 @@ import layout_coverage as cov
 import layout_calibration
 import layout_model as lm
 import layout_native
+import layout_payloads as payloads
 import layout_qualify as lq
 import layout_records as lr
 import layout_relink
@@ -56,7 +56,9 @@ PIPELINE_STAGES: tuple[str, ...] = (
 DEFAULT_MODEL_PATH = layout_calibration.DEFAULT_MODEL
 DEFAULT_PORTS: tuple[str, str] = ("COM3", "COM4")
 
-TRACE_CODE: tuple[str, ...] = ("armv7m_trace.py", "elf32.py", "layout_records.py", "teensy_memory.py")
+TRACE_CODE: tuple[str, ...] = (
+    "armv7m_trace.py", "elf32.py", "layout_payloads.py", "layout_records.py", "teensy_memory.py",
+)
 FLOOR_CODE: tuple[str, ...] = ("layout_model.py",)
 RELINK_CODE: tuple[str, ...] = (
     "teensy_hot_layout.py", "hot_layout.py", "stub_order.py", "cpp_roster.py", "elf32.py",
@@ -1105,48 +1107,10 @@ def _trace_effect_worker(
         _WORKER_TRACER = at.UnicornPhantasmTracer(Path(elf_path_str), manifest)
         _WORKER_TRACER_KEY = key
     cap = _WORKER_TRACER.trace_effect(effect, frames=frames)
-    return _write_trace_result(
+    return payloads.write_trace_payload(
         cap.trace, cap.frame_records, cap.wall_seconds, slot_idx, frames, Path(trace_file_str),
         fl.incumbent_placement(manifest), active_policy, upper_cost,
     )
-
-
-def _block_counts_path(trace_file: Path) -> Path:
-    """Path of the executed block counts recorded beside `trace_file`."""
-    return trace_file.with_name(f"{trace_file.name.split('.')[0]}.blocks.gz")
-
-
-def _write_trace_result(
-    trace: lr.TraceRecord,
-    frame_records: Sequence[at.FrameExecutionResult],
-    wall_seconds: float,
-    slot_idx: int,
-    frames: tuple[int, ...],
-    trace_file: Path,
-    placement: lm.Placement,
-    active_policy: str,
-    upper_cost: float,
-) -> dict[str, Any]:
-    """Persist one trace with its block counts and return its checkpoint metadata."""
-    at.write_trace_json(trace_file, trace.to_dict())
-    block_counts: Counter[str] = Counter()
-    for rec in frame_records:
-        block_counts.update(rec.block_counts)
-    at.write_trace_json(_block_counts_path(trace_file), block_counts)
-    return {
-        "completed": True,
-        "slot_index": slot_idx,
-        "workload_id": trace.workload_id,
-        "trace_path": str(trace_file),
-        "traced_frames": list(frames),
-        "wall_seconds": round(float(wall_seconds), 3),
-        "render_hashes": {
-            str(rec.frame): rec.render_hash for rec in frame_records if rec.render_hash is not None
-        },
-        "validated": _is_valid_ordered_trace(trace),
-        "frame_anchors_us": {str(w.frame): w.anchor_us for w in trace.windows},
-        "floor": lm.trace_floor(trace, placement, active_policy, upper_cost),
-    }
 
 
 def _merge_device_observations(
@@ -1231,24 +1195,11 @@ def _is_valid_ordered_workload(
     compact_cache_dir: Path,
 ) -> bool:
     if wl.trace is not None:
-        return _is_valid_ordered_trace(wl.trace)
+        return payloads.is_valid_ordered_trace(wl.trace)
     if wl.trace_path is None or not wl.trace_path.is_file():
         return False
     cmeta = compact.ensure_compact_trace(wl.trace_path, compact_cache_dir)
-    return _is_valid_ordered_trace(cmeta)
-
-
-def _is_valid_ordered_trace(trace: lr.TraceRecord | compact.CompactTraceMeta | None) -> bool:
-    if trace is None or not trace.windows:
-        return False
-    is_valid = lm.trace_device_validated(trace)
-    eff = lm.classify_trace_evidence(
-        trace.evidence_level,
-        trace_source=trace.trace_source,
-        validated=is_valid,
-        prediction_falsified=False,
-    )
-    return eff == "ordered"
+    return payloads.is_valid_ordered_trace(cmeta)
 
 
 def _fixed_ledger(
@@ -1603,7 +1554,7 @@ def _start_coverage(
                 context["incomplete"] = True
             active = sorted(w.frame for w in trace.windows)
             if (
-                not _is_valid_ordered_trace(trace)
+                not payloads.is_valid_ordered_trace(trace)
                 or trace.lost_events.lost_ticks or trace.lost_events.truncated
                 or len(set(active)) != len(active)
                 or any(not w.runs for w in trace.windows)
@@ -1746,7 +1697,7 @@ def _expand_coverage(
                 tracer = at.UnicornPhantasmTracer(build.image_dir / "firmware.elf", build.manifest)
             capture = tracer.trace_effect(wl.effect, frames=frames, workload_id=wid)
         trace = capture.trace if isinstance(capture, at.UnicornTraceCapture) else capture
-        if not _is_valid_ordered_trace(trace):
+        if not payloads.is_valid_ordered_trace(trace):
             observed = observations.get(wid) or observations.get(wl.effect)
             if observed:
                 raw = {wid: {"frames": {str(f): {"anchor_us": ctx["timings"][str(f)]} for f in frames}}}
@@ -2140,7 +2091,7 @@ def _auto_trace_workloads(
             "traces",
             tkey,
             {k: v for k, v in meta.items() if k != "trace_path"},
-            files={"trace.json.gz": trace_file, "blocks.gz": _block_counts_path(trace_file)},
+            files={"trace.json.gz": trace_file, "blocks.gz": payloads.block_counts_path(trace_file)},
             replace=True,
         )
 
@@ -2182,7 +2133,7 @@ def _auto_trace_workloads(
             continue
         trace_file = traces_dir / f"{eff}.json.gz"
         shutil.copyfile(cache.entry_dir("traces", tkey) / "trace.json.gz", trace_file)
-        shutil.copyfile(cache.entry_dir("traces", tkey) / "blocks.gz", _block_counts_path(trace_file))
+        shutil.copyfile(cache.entry_dir("traces", tkey) / "blocks.gz", payloads.block_counts_path(trace_file))
         if cached_meta.get("floor_key") != floor_key:
             cached_meta["floor"] = lm.trace_floor(
                 lr.TraceRecord.from_dict(at.read_trace_json(trace_file)),
@@ -2250,7 +2201,7 @@ def _auto_trace_workloads(
                 trace, records, wall_seconds = raw_cap.trace, raw_cap.frame_records, raw_cap.wall_seconds
             else:
                 trace, records, wall_seconds = raw_cap, (), 0.0
-            meta = _write_trace_result(
+            meta = payloads.write_trace_payload(
                 trace, records, wall_seconds, slot_idx, frames, traces_dir / f"{eff}.json.gz",
                 ref_placement, active_policy, upper_cost,
             )
@@ -2329,7 +2280,7 @@ def _auto_trace_workloads(
             trace_obj = lr.TraceRecord.from_dict(at.read_trace_json(trace_file))
             wl_id = trace_obj.workload_id
             traced_set = {w.frame for w in trace_obj.windows}
-            if refresh_hashes or not _is_valid_ordered_trace(trace_obj):
+            if refresh_hashes or not payloads.is_valid_ordered_trace(trace_obj):
                 obs = device_obs_map.get(wl_id) or device_obs_map.get(eff)
                 if refresh_hashes and obs is None:
                     raise RuntimeError(f"missing fresh render hashes for {wl_id}")
@@ -2341,7 +2292,7 @@ def _auto_trace_workloads(
                     validated_res = at.validate_ordered_trace_against_device(
                         trace_obj,
                         obs,
-                        recorded_block_counts=at.read_trace_json(_block_counts_path(trace_file)),
+                        recorded_block_counts=at.read_trace_json(payloads.block_counts_path(trace_file)),
                         recorded_render_hashes=rec_rhashes_int or None,
                     )
                     narrowed = len(validated_res.trace.windows) < len(trace_obj.windows)
@@ -2352,24 +2303,9 @@ def _auto_trace_workloads(
                     trace_obj = validated_res.trace
                     traced_set = {w.frame for w in trace_obj.windows}
                     at.write_trace_json(trace_file, trace_obj.to_dict())
-                    now_valid = _is_valid_ordered_trace(trace_obj)
-                    win_anchors_tmp = [
-                        w.anchor_us for w in trace_obj.windows if w.anchor_us is not None
-                    ]
-                    traced_effects[eff] = {
-                        **dict(meta),
-                        "validated": now_valid,
-                        "frame_anchors_us": {str(w.frame): w.anchor_us for w in trace_obj.windows},
-                        "traced_frames": sorted(traced_set),
-                        "floor": fl_dict,
-                        "anchor_peak_us": (
-                            float(max(win_anchors_tmp))
-                            if win_anchors_tmp
-                            else meta.get("anchor_peak_us")
-                        ),
-                    }
+                    traced_effects[eff] = payloads.validated_trace_payload(meta, trace_obj, fl_dict)
                     tkey_eff = str(meta.get("trace_key") or "")
-                    if now_valid and tkey_eff and not narrowed:
+                    if traced_effects[eff]["validated"] and tkey_eff and not narrowed:
                         store_trace(eff, tkey_eff)
                     else:
                         save_cp()
@@ -2555,38 +2491,7 @@ def _search_stage(
                 manifest_sha256=base_rec.manifest_sha256,
                 flash_bytes=fl.flash_bytes(build_audit.manifest),
             )
-            search_payload = {
-                "decision": search_res.decision,
-                "extra_placement": ref_state.extra_placement,
-                "cold_selectors": sorted(
-                    {
-                        *(
-                            ref_state.selector_by_key[k]
-                            if k in ref_state.selector_by_key
-                            else str(k)
-                            for k in ref_state.zones.get("cold", ())
-                        ),
-                        *(str(sel) for sel in ref_state.extra_placement),
-                    }
-                ),
-                "trial_record": search_res.trial_record.to_dict(),
-                "candidates": [
-                    {
-                        "candidate_id": cand.candidate_id,
-                        "recipe": cand.resolved.recipe,
-                        "peaks": {
-                            wid: max(ev.frame_predictions_us)
-                            for wid, ev in cand.layout.workload_evaluations.items()
-                            if ev.frame_predictions_us
-                        },
-                        "predicted_placement": {
-                            sel: [int(span[0]), int(span[1])]
-                            for sel, span in cand.resolved.placement.items()
-                        },
-                    }
-                    for cand in search_res.shortlist
-                ],
-            }
+            search_payload = payloads.search_payload(search_res, ref_state)
             cache.put(
                 "search", search_key, search_payload, files={"candidates.jsonl": candidate_log},
                 replace=replace_entry,

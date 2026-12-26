@@ -2306,6 +2306,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_qualify.py       Three-control interval regression checks, shortlist device selection and fresh acceptance
 │   ├── layout_pipeline.py      Checkpointed, restartable seven-stage orchestrator behind `just optimize-layout`
 │   ├── layout_cache.py         Content-addressed stage result cache for `layout_pipeline.py`
+│   ├── layout_payloads.py      Build the trace and search payloads stored in the stage cache
 │   ├── teensy_render_hash.py   Teensy 4.0 framebuffer SHA-256 probe driver for ordered layout-trace validation
 │   ├── flash_layout.py         Offline CLI for flash trace capture, replay, search, selection and acceptance checks
 │   ├── phantasm_icache_model.json  Measured Teensy 4.0 Cortex-M7 I-cache replacement policy and refill costs
