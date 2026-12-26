@@ -944,7 +944,6 @@ class WorkloadHeadroomPrediction:
     anchor_peak_us: float
     predicted_peak_u_us: float
     predicted_headroom_us: float
-    predicted_delta_vs_anchor_us: float
     frame_predictions_us: tuple[float, ...]
     provisional: bool
     untraced_frames_unverified: bool
@@ -961,7 +960,6 @@ class WorkloadHeadroomPrediction:
             self,
             predicted_peak_u_us=peak,
             predicted_headroom_us=QUALIFICATION_LIMIT_US - peak,
-            predicted_delta_vs_anchor_us=peak - self.anchor_peak_us,
         )
 
 
@@ -1042,7 +1040,6 @@ def predict_workload_headroom(
         anchor_peak_us=anchor_peak,
         predicted_peak_u_us=peak_u,
         predicted_headroom_us=QUALIFICATION_LIMIT_US - peak_u,
-        predicted_delta_vs_anchor_us=peak_u - anchor_peak,
         frame_predictions_us=tuple(frame_preds),
         provisional=not calibrated,
         untraced_frames_unverified=untraced_anchor_peak_us is not None,
@@ -1056,9 +1053,7 @@ class AssumptionHoldReport:
     """Multi-policy and initial-state hold evaluation for an uncalibrated model."""
 
     holds: bool
-    checked_assumptions: tuple[tuple[str, str], ...]
     failing_assumptions: tuple[str, ...]
-    min_headroom_by_assumption: Mapping[tuple[str, str], float]
 
     def __bool__(self) -> bool:
         return self.holds
@@ -1100,7 +1095,6 @@ def check_assumption_predictions(
     if not predictions or not workloads:
         raise ValueError("assumptions and workloads must be non-empty")
     failures: list[str] = []
-    min_headrooms: dict[tuple[str, str], float] = {}
     score = compute_headroom_value if objective == "headroom_value" else min
     for (policy, state), by_workload in predictions.items():
         if by_workload.keys() != workloads.keys():
@@ -1119,18 +1113,12 @@ def check_assumption_predictions(
             ref_headrooms.append(QUALIFICATION_LIMIT_US - pred.anchor_peak_us)
             cand_headrooms.append(pred.predicted_headroom_us)
 
-        min_headrooms[(policy, state)] = min(cand_headrooms)
         cand_value, ref_value = score(cand_headrooms), score(ref_headrooms)
         if cand_value < ref_value - 1e-9:
             failures.append(
                 f"{policy}/{state}: {objective} {cand_value:.6f} < reference {ref_value:.6f}"
             )
-    return AssumptionHoldReport(
-        holds=not failures,
-        checked_assumptions=tuple(predictions),
-        failing_assumptions=tuple(failures),
-        min_headroom_by_assumption=min_headrooms,
-    )
+    return AssumptionHoldReport(holds=not failures, failing_assumptions=tuple(failures))
 
 
 # ---------------------------------------------------------------------------
@@ -1293,13 +1281,11 @@ class RankedCandidate:
     workload_u_us: Mapping[str, float]
     workload_headrooms_us: Mapping[str, float]
     provisional_workloads: tuple[str, ...] = ()
-    unverified_untraced_workloads: tuple[str, ...] = ()
     required_direct_measurements: tuple[str, ...] = ()
     inadmissible_reasons: tuple[str, ...] = ()
     moved_bytes: int = 0
     padding_bytes: int = 0
     locality_cost: int = 0
-    canonical_recipe_key: tuple[Any, ...] = ()
     headroom_value: float = 0.0
     weighted_residual: float | None = None
     worst_margin_us: float | None = None
@@ -1473,7 +1459,6 @@ def _rank_candidate(
     u_by_w: dict[str, float] = {}
     headroom_by_w: dict[str, float] = {}
     cand_provisional: list[str] = []
-    cand_untraced: list[str] = []
     violations: list[str] = []
     margins = []
     residuals = []
@@ -1499,8 +1484,6 @@ def _rank_candidate(
             residuals.append(weights[workload] * (sum(gaps) / len(gaps)))
         if ev.provisional:
             cand_provisional.append(workload)
-        if ev.untraced_frames_unverified:
-            cand_untraced.append(workload)
         violations.extend(_check_control_allowances(workload, ev, ref_peaks[workload], objective))
 
     headroom_vals = list(headroom_by_w.values())
@@ -1528,13 +1511,11 @@ def _rank_candidate(
         workload_u_us=u_by_w,
         workload_headrooms_us=headroom_by_w,
         provisional_workloads=tuple(cand_provisional),
-        unverified_untraced_workloads=tuple(cand_untraced),
         required_direct_measurements=req_direct,
         inadmissible_reasons=tuple(violations),
         moved_bytes=cand.moved_bytes,
         padding_bytes=cand.padding_bytes,
         locality_cost=cand.locality_cost,
-        canonical_recipe_key=cand.canonical_recipe_key,
         headroom_value=h_val,
         weighted_residual=residual,
         worst_margin_us=None if incomplete else worst,
@@ -1789,7 +1770,6 @@ class FalsificationCase:
 class StrategyFalsificationSummary:
     """Held-out shortlist performance, prediction error, and safety metrics."""
 
-    strategy: str
     safe_gains_shortlisted: int
     qualified_improvements: int
     harmful_recommendations: int
@@ -1932,7 +1912,6 @@ def evaluate_falsification(
         missing_signatures[strategy] = (missing_count, tuple(missing_items))
         pred_error = (sum(abs_errors) / len(abs_errors)) if abs_errors else None
         summaries[strategy] = StrategyFalsificationSummary(
-            strategy=strategy,
             safe_gains_shortlisted=safe_gains,
             qualified_improvements=qualified,
             harmful_recommendations=harmful,

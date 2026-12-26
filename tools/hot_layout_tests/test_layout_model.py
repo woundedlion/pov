@@ -358,7 +358,6 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
         }}
         report = lm.check_assumption_predictions(predictions, workloads, objective="headroom_value")
         self.assertTrue(report, report.failing_assumptions)
-        self.assertAlmostEqual(report.min_headroom_by_assumption[("round_robin", "cold")], 2_000)
         protected = SearchWorkload(
             "fast", "B",
             allowances_us={"reference": 30_000, "fixed_baseline": 10_000},
@@ -387,8 +386,8 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
             {("round_robin", state): {"tight": pred} for state in lm.INITIAL_CACHE_STATES},
             {"tight": SearchWorkload("tight", "A")}, objective="headroom_value",
         )
-        self.assertEqual(len(report.checked_assumptions), 3)
-        self.assertEqual(report.min_headroom_by_assumption[("round_robin", "cold")], 1_800)
+        self.assertEqual({failure.partition(":")[0] for failure in report.failing_assumptions},
+                         {f"round_robin/{state}" for state in lm.INITIAL_CACHE_STATES})
         self.assertIn("+200.00 us vs reference exceeds allowance 150.00 us", report.failing_assumptions[0])
 
     def test_peak_allowance_and_safe_ceiling_apply_across_assumptions(self) -> None:
@@ -398,7 +397,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
              lm.FrameRefillDelta(1, 58_000, 0, 0, 0, 200)],
             calibrated=True, seq_cost_us=1, nonseq_cost_us=1,
         )
-        self.assertEqual(pred.predicted_delta_vs_anchor_us, 200)
+        self.assertEqual(pred.predicted_peak_u_us - pred.anchor_peak_us, 200)
         fast = lm.predict_workload_headroom(
             [lm.FrameRefillDelta(0, 25_000, 0, 0, 0, 30_200)],
             calibrated=True, seq_cost_us=1, nonseq_cost_us=1,
@@ -417,7 +416,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
         frames = [lm.FrameRefillDelta(100, 59000, 0, 20000, 0, 0)]
         pred = lm.predict_workload_headroom(frames, **options)
         self.assertEqual(pred.predicted_peak_u_us, 39000)
-        self.assertEqual(pred.predicted_delta_vs_anchor_us, -20000)
+        self.assertEqual(pred.anchor_peak_us, 59000)
         self.assertTrue(pred.untraced_frames_unverified)
         frames.append(lm.FrameRefillDelta(101, 58900, 0, 10000, 0, 0))
         expanded = lm.predict_workload_headroom(frames, **{**options, "untraced_anchor_peak_us": 58700})

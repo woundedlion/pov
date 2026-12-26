@@ -2166,7 +2166,7 @@ class _CandidateScorer:
         for wl in self.corpus.modeled:
             wid = wl.workload_id
             if wid in replays:
-                evaluations[wid] = self._modeled_evaluation(resolved, wl, replays[wid], predictions[wid])
+                evaluations[wid] = self._modeled_evaluation(wl, replays[wid], predictions[wid])
                 refills[wid] = replays[wid].refills
                 conflicts[wid] = replays[wid].conflicts
             else:
@@ -2323,17 +2323,13 @@ class _CandidateScorer:
 
     def _modeled_evaluation(
         self,
-        resolved: ResolvedRecipe,
         wl: SearchWorkload,
         replay: _WorkloadReplay,
         prediction: lm.WorkloadHeadroomPrediction,
     ) -> lm.WorkloadEvaluation:
         """Describe a replayed workload before the alternative assumptions are checked."""
-        dependencies = self.corpus.dependencies
-        changed = resolved.changed_selectors
         source = self.corpus.compact_traces.get(wl.workload_id) or wl.trace
         prediction = prediction.targeted_frames()
-        used = {s for s, users in dependencies.section_workloads.items() if wl.workload_id in users}
         return lm.WorkloadEvaluation(
             evidence_level="ordered",
             validated=True,
@@ -2344,11 +2340,6 @@ class _CandidateScorer:
             trace_source=source.trace_source,
             prediction_falsified=False,
             provisional=prediction.provisional,
-            affected=bool(changed & dependencies.unowned_selectors) or bool(changed & used),
-            touches_shared_line=any(
-                neighbor in used
-                for sel in changed for neighbor in dependencies.shared_line_neighbors.get(sel, ())
-            ),
             holds_under_alternatives=True,
             untraced_frames_unverified=prediction.untraced_frames_unverified,
             line_crossings=replay.line_crossings,
