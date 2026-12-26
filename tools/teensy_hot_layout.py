@@ -28,6 +28,7 @@ import stub_order  # noqa: E402
 if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     _DIR = os.path.join(env.subst("$BUILD_DIR"), "hot_layout")
     _REPORT = Path(_DIR, "report.txt")
+    _MANIFEST = Path(_DIR, "manifest.json")
     _PROBE_DIR = os.path.join(_DIR, "probe")
     _FINAL_DIR = os.path.join(_DIR, "final")
     _PROBE_ELF = os.path.join(_PROBE_DIR, hot_layout.PROBE_ELF_NAME)
@@ -118,7 +119,7 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
         try:
             options = {}
             if _sketch(source) == "Phantasm":
-                options["audit"] = layout_audit.record_at(os.path.join(_DIR, "manifest.json"))
+                options["audit"] = layout_audit.record_at(_MANIFEST)
             lines, passed = hot_layout.check(
                 _toolchain(env), str(target[0]), _final_map(env),
                 hot_layout.roster(_ROOT), _expected(env, source), env["PIOENV"], **options)
@@ -126,7 +127,7 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
             _REPORT.write_text(report + "\n", encoding="utf-8")
             print(report)
             if passed and _expected_placement is not None:
-                with open(os.path.join(_DIR, "manifest.json"), encoding="utf-8") as handle:
+                with open(_MANIFEST, encoding="utf-8") as handle:
                     actual = layout_audit.placement_digest(json.load(handle))
                 if actual != _expected_placement:
                     raise hot_layout.LayoutError("isolated flash placement drifted on relink")
@@ -135,7 +136,7 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
             return 2
         if not passed:
             print(f"::error::hot-layout: {env['PIOENV']} failed the hot-layout gate; "
-                  f"see {_DIR}/report.txt")
+                  f"see {_REPORT}")
             return 1
         return 0
 
