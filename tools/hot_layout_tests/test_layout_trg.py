@@ -12,7 +12,7 @@ from unittest.mock import patch
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 from compact_oracle import full_replay_compact_two_way  # noqa: E402
-from fixtures import TempDirCase  # noqa: E402
+from fixtures import TempDirCase, write_compact_trace  # noqa: E402
 import layout_cache as lc  # noqa: E402
 import layout_compact as compact  # noqa: E402
 import layout_reference as lref  # noqa: E402
@@ -29,15 +29,8 @@ class TrgTests(TempDirCase):
 
     def trace(self, selectors, frames):
         """Serialize one or more compact frame run sequences."""
-        windows = []
-        with self.path.open("wb") as out:
-            for i, runs in enumerate(frames):
-                windows.append(compact.CompactWindowMeta(i, None, out.tell(), len(runs)))
-                array("I", (v for run in runs for v in run)).tofile(out)
-        return compact.CompactTraceMeta(
-            "A:s0", "ordered", "armv7em_emulator", True, True, True, True, False, (),
-            tuple(selectors), tuple(windows), (), self.path,
-        )
+        return write_compact_trace(self.path, "A:s0", selectors, {
+            i: (None, array("I", (v for run in runs for v in run))) for i, runs in enumerate(frames)})
 
     def test_shared_veneers_crossings_and_alternate_colors(self):
         """Fixed veneers share one line, ITCM contributes none and Thumb spans can cross lines."""

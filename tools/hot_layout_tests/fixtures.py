@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from array import array
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 import struct
 import sys
@@ -15,6 +16,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
+import layout_compact as compact
 import layout_qualify as lq
 import layout_records as lr
 import layout_reference as lref
@@ -65,6 +67,34 @@ def make_trace(
         windows=(lr.FrameTraceWindow(frame=frame, runs=runs, anchor_us=anchor_us),),
         trace_source=trace_source,
     )
+
+
+def write_compact_trace(
+    path: Path, workload_id: str, selectors: Sequence[str], frames: dict[int, tuple[float | None, array]],
+) -> compact.CompactTraceMeta:
+    """Write the runs of each frame, given with its anchor, as a certified compact trace at `path`."""
+    windows = []
+    with path.open("wb") as out:
+        for frame, (anchor_us, runs) in frames.items():
+            windows.append(compact.CompactWindowMeta(frame, anchor_us, out.tell(), len(runs) // 4))
+            runs.tofile(out)
+    return compact.CompactTraceMeta(
+        workload_id, "ordered", lr.EMULATOR_TRACE_SOURCE, True, True, True, True, False, (),
+        tuple(selectors), tuple(windows), (), path,
+    )
+
+
+def ring_reference(
+    sizes: dict[str, int], gates: Sequence[Iterable[str]] = (), *, alignment: int = 32,
+) -> SimpleNamespace:
+    """Build an all-hot synthetic ring with explicit per-effect gates."""
+    ref = lref.build_reference_zones({"hot": list(sizes)}, sizes, dict.fromkeys(sizes, alignment))
+    fields = vars(ref).copy()
+    fields["gated_by_effect"] = {
+        str(i): frozenset(ref.key_by_selector[n] for n in group)
+        for i, group in enumerate(gates)
+    }
+    return SimpleNamespace(**fields)
 
 
 def conflict_zones() -> dict[str, Any]:

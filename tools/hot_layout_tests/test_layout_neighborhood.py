@@ -3,6 +3,7 @@
 """Ordered-neighborhood search on traces with known set conflicts."""
 
 from array import array
+from dataclasses import replace
 import os
 from pathlib import Path
 import sys
@@ -11,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fixtures import TempDirCase
+from fixtures import TempDirCase, write_compact_trace
 import layout_compact as compact
 import layout_neighborhood as ln
 import layout_replay
@@ -38,10 +39,7 @@ class ExactNeighborhoodTests(TempDirCase):
         for idx in (1, 2):
             self.placement[names[idx]] = (0x60010000 + idx * 16384 + color * 32, 32)
         runs = array("I", [0, 0, 2, 1, 1, 0, 2, 1, 2, 0, 2, 1] * count)
-        path = self.root / wid
-        path.write_bytes(runs.tobytes())
-        window = compact.CompactWindowMeta(100, peak, 0, len(runs) // 4)
-        self.traces[wid] = SimpleNamespace(selectors=names, runs_bin_path=path, windows=[window])
+        self.traces[wid] = write_compact_trace(self.root / wid, wid, names, {100: (peak, runs)})
         self.workloads[wid] = ls.SearchWorkload(wid, wid, untraced_anchor_peak_us=peak - 1)
         self.anchors[wid, 100] = layout_replay.replay(
             runs, names, self.placement, policy="round_robin"
@@ -85,7 +83,7 @@ class ExactNeighborhoodTests(TempDirCase):
 
     def test_isolated_search_resolves_relinked_veneer(self):
         self.workload("A", 0, 10, 59000)
-        self.traces["A"].selectors = ("a", "veneer:x|call", "cA")
+        self.traces["A"] = replace(self.traces["A"], selectors=("a", "veneer:x|call", "cA"))
         sizes = {"a": 32, "b": 32}
         ref = lref.build_reference_zones(
             {"hot": list(sizes)}, sizes, dict.fromkeys(sizes, 4),
@@ -122,7 +120,8 @@ class ExactNeighborhoodTests(TempDirCase):
 
     def test_overtaking_contender_is_a_risk_but_ties_stay_targets(self):
         self.workload("A", 0, 10, 59000)
-        self.traces["A"].windows.append(compact.CompactWindowMeta(101, 58999, 0, 1))
+        window = self.traces["A"].windows[0]
+        self.traces["A"] = replace(self.traces["A"], windows=(window, compact.CompactWindowMeta(101, 58999, 0, 1)))
         self.anchors["A", 101] = layout_replay.replay(
             array("I", [0, 0, 2, 1]), self.traces["A"].selectors, self.placement, policy="round_robin"
         )[0]
@@ -133,7 +132,7 @@ class ExactNeighborhoodTests(TempDirCase):
         move = "a", 256
         self.assertEqual(workload.score(self.placement, [move])[move], (58973, 58999))
         self.assertEqual(self.proposals()[0]["colors"], {"a": 256})
-        self.traces["A"].windows[1] = compact.CompactWindowMeta(101, 59000, 0, 1)
+        self.traces["A"] = replace(self.traces["A"], windows=(window, compact.CompactWindowMeta(101, 59000, 0, 1)))
         self.assertEqual(self.proposals(), [])
 
     def test_shared_focus_repairs_overruns_before_maximizing_target_gain(self):
@@ -145,8 +144,8 @@ class ExactNeighborhoodTests(TempDirCase):
         self.workload("A", 0, 10, 59000)
         meta = self.traces["A"]
         runs = compact.load_compact_window_runs(meta, meta.windows[0])
-        meta.windows[:] = [compact.CompactWindowMeta(100, 59000, 0, 1),
-                           compact.CompactWindowMeta(101, 58999, 0, len(runs) // 4)]
+        meta = self.traces["A"] = replace(meta, windows=(
+            compact.CompactWindowMeta(100, 59000, 0, 1), compact.CompactWindowMeta(101, 58999, 0, len(runs) // 4)))
         anchor = {**self.placement, "a": (0x60012000, 32)}
         for win in meta.windows:
             self.anchors["A", win.frame] = layout_replay.replay(

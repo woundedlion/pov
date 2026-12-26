@@ -6,13 +6,10 @@ from array import array
 from dataclasses import replace
 from pathlib import Path
 import sys
-import tempfile
-from types import SimpleNamespace
-import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import TempDirCase, write_compact_trace
 import layout_alias as alias
-import layout_compact as compact
 import layout_model as lm
 import layout_replay as replay
 import layout_reference as lref
@@ -24,7 +21,7 @@ def alternating_runs(repeats):
     return array("I", [0, 0, 2, 1, 1, 0, 2, 1] * repeats)
 
 
-class AliasModelTests(unittest.TestCase):
+class AliasModelTests(TempDirCase):
     def test_alternating_tags_distinguish_equal_demand_counts(self):
         """The extra address bit matters even when both lines remain resident."""
         names = ("caller", "shader")
@@ -120,12 +117,7 @@ class AliasModelTests(unittest.TestCase):
 
     def compact_trace(self, names, runs):
         """Write `runs` as a compact trace and pair it with a workload at its peak."""
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        path = Path(directory.name) / "runs"
-        path.write_bytes(runs.tobytes())
-        window = compact.CompactWindowMeta(111, 75000, 0, len(runs) // 4)
-        trace = SimpleNamespace(selectors=names, runs_bin_path=path, windows=[window])
+        trace = write_compact_trace(self.root / "runs", "w", names, {111: (75000, runs)})
         return trace, search.SearchWorkload("w", "test", anchor_peak_us=75000)
 
     def assert_caller_moved(self, plan, candidate, metrics):

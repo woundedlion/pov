@@ -13,18 +13,14 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import ring_reference
 import layout_cpsat as lc
 from layout_polish import retain
 
 
-def _reference(sizes, *, gates=None):
-    """Build a single zone using selector strings as keys."""
-    selectors = {key: key for key in sizes}
-    sections = {key: SimpleNamespace(size=value) for key, value in sizes.items()}
-    return SimpleNamespace(
-        selector_by_key=selectors, key_by_selector=selectors,
-        gated_by_effect=gates or {}, zones={"hot": list(sizes)},
-        program=SimpleNamespace(by_key=sections), alignments=dict.fromkeys(sizes, 64))
+def _reference(sizes, gates=()):
+    """Build a ring whose sections start at even cache sets."""
+    return ring_reference(sizes, gates, alignment=64)
 
 
 def _solve(ref, windows, seed, *, budget=0.9, **kwargs):
@@ -46,7 +42,7 @@ class SolverTests(unittest.TestCase):
 
     def test_gate_peers_and_target_filter(self):
         """Include direct gate peers without unfreezing unrelated workloads."""
-        ref = _reference(dict.fromkeys("abcd", 32), gates={"Knotwork.columns": {"a", "b"}})
+        ref = _reference(dict.fromkeys("abcd", 32), ["ab"])
         windows = [SimpleNamespace(workload_id=wid, lines=((sel, 0), (0, 0), (0, 512)),
                                    clusters={7: 9}) for wid, sel in [("A", "a"), ("B", "c")]]
         self.assertEqual(lc._contested(ref, windows, {"A"}), {"a", "b"})
@@ -84,7 +80,7 @@ class CpSatTests(unittest.TestCase):
 
     def test_gate_wrap_and_alignment(self):
         """A 513-line section hits its base twice and cannot start at an odd set."""
-        ref = _reference({"a": 16_385, "b": 2}, gates={"Knotwork.columns": {"a", "b"}})
+        ref = _reference({"a": 16_385, "b": 2}, ["ab"])
         for c, status in ((0, self.cp.INFEASIBLE), (2, self.cp.OPTIMAL)):
             ring = lc._Ring(self.cp, ref, {"a": 0, "b": 0}, {"a"})
             self.assertNotIn(1, ring.x["a"])
@@ -101,7 +97,7 @@ class CpSatTests(unittest.TestCase):
     def test_conflict_cliff(self):
         """Two lines miss no reuses and a third charges the full cycle."""
         ref = _reference(dict.fromkeys("abc", 32))
-        ref.zones = {"hot": ["a"], "warm": ["b"], "cold": ["c"]}
+        ref.zones = {zone: [ref.key_by_selector[name]] for zone, name in zip(("hot", "warm", "cold"), "abc")}
         for c, expected in [(2, 0), (0, 8)]:
             ring = lc._Ring(self.cp, ref, {"a": 0, "b": 0, "c": 2}, {"c"})
             ring.model.add(ring.x["c"][c] == 1)
@@ -163,7 +159,7 @@ class CpSatTests(unittest.TestCase):
     def test_neighborhood_deltas(self):
         """Frozen neighborhood changes remain relative to the original seed."""
         ref = _reference(dict.fromkeys("abcd", 32))
-        ref.zones = {"hot": ["a"], "cold": ["b", "c", "d"]}
+        ref.zones = {"hot": [ref.key_by_selector["a"]], "cold": [ref.key_by_selector[name] for name in "bcd"]}
         lines = (("a", 0), ("b", 0), ("c", 0), ("d", 0), (1, 512))
         windows = [SimpleNamespace(workload_id="A", frame=1, lines=lines, clusters={31: 2.5})]
         seed = dict(a=2, b=2, c=4, d=4)
@@ -235,7 +231,7 @@ class CpSatTests(unittest.TestCase):
 
     def test_infeasible_model_uses_seed_without_claiming_a_solution(self):
         """An overfull fixed gate makes the model infeasible before coloring."""
-        ref = _reference(dict.fromkeys("abc", 32), gates={"A": {"a", "b", "c"}})
+        ref = _reference(dict.fromkeys("abc", 32), ["abc"])
         window = SimpleNamespace(workload_id="A", frame=1, lines=(), clusters={})
         journal = Mock()
         seed = dict.fromkeys("abc", 0)

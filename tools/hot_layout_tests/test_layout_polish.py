@@ -12,19 +12,8 @@ import unittest
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import ring_reference
 import layout_polish as lp
-import layout_reference as lref
-
-
-def _reference(sizes, gates=(), alignment=32):
-    """Build an all-hot synthetic ring with explicit per-effect gates."""
-    ref = lref.build_reference_zones({"hot": list(sizes)}, sizes, dict.fromkeys(sizes, alignment))
-    fields = vars(ref).copy()
-    fields["gated_by_effect"] = {
-        str(i): frozenset(ref.key_by_selector[n] for n in group)
-        for i, group in enumerate(gates)
-    }
-    return SimpleNamespace(**fields)
 
 
 def _cycle(lines, frame=1, count=100):
@@ -97,7 +86,7 @@ class PolisherTests(unittest.TestCase):
     def test_attribution_and_estimate(self):
         """Every attempted move has one disposition and per-window estimates retain peak anchors."""
         seed = dict(A=0, B=1, C=2)
-        ref = _reference(dict.fromkeys(seed, 32))
+        ref = ring_reference(dict.fromkeys(seed, 32))
         graph = _cycle([("A", 0), (0, 0), (1, 512)])
         anchors = {("loop", 1): 59000}
         limits = {"loop": 59150}
@@ -129,7 +118,7 @@ class PolisherTests(unittest.TestCase):
 
     def test_aligned_wrapped_gate(self):
         """A wrapped line consumes the second gate way, independently of zone depth."""
-        ref = _reference({"A": 16386, "B": 32, "C": 32}, ["AB", "AC"], 64)
+        ref = ring_reference({"A": 16386, "B": 32, "C": 32}, ["AB", "AC"], alignment=64)
         seed = {"A": 0, "B": 2, "C": 4}
         capacity = lp.Capacity(ref, seed)
         self.assertFalse(capacity.try_move(seed, {"B": 0}))
@@ -139,7 +128,7 @@ class PolisherTests(unittest.TestCase):
     def test_zone_repair(self):
         """Active bytes alone determine the page cap even with large fillers."""
         seed = dict.fromkeys("ABCD", 10)
-        ref = _reference({**dict.fromkeys(seed, 32), "filler": 65536})
+        ref = ring_reference({**dict.fromkeys(seed, 32), "filler": 65536})
         cap = lp.Capacity(ref, seed)
         self.assertTrue(cap.repair(seed, random.Random(1)))
         self.assertEqual(max(seed.values()), 11)
@@ -148,7 +137,7 @@ class PolisherTests(unittest.TestCase):
     def test_repair_requires_intermediate_gate_overlap(self):
         """Each section spans more than half the ring, so the first move cannot clear the gate."""
         colors = dict.fromkeys("ABC", 0)
-        ref = _reference(dict.fromkeys(colors, 272 * 32), ["ABC"], 1024)
+        ref = ring_reference(dict.fromkeys(colors, 272 * 32), ["ABC"], alignment=1024)
         cap = lp.Capacity(ref, colors)
         self.assertTrue(cap.repair(colors, random.Random(1)))
         self.assertTrue(all(color % 32 == 0 for color in colors.values()))
@@ -158,13 +147,13 @@ class PolisherTests(unittest.TestCase):
     def test_repair_rejects_impossible_gate(self):
         """Redistributing a third complete revolution can never satisfy a two-way gate."""
         colors = dict.fromkeys("ABC", 0)
-        ref = _reference(dict.fromkeys(colors, 512 * 32), ["ABC"])
+        ref = ring_reference(dict.fromkeys(colors, 512 * 32), ["ABC"])
         self.assertFalse(lp.Capacity(ref, colors).repair(colors, random.Random(1)))
 
     def test_fallback_and_diversity(self):
         """Search without CP-SAT separates a fixed conflict and returns distant legal colors."""
         seed = {str(i): i for i in range(50)}
-        ref = _reference(dict.fromkeys(seed, 32), [list(seed)])
+        ref = ring_reference(dict.fromkeys(seed, 32), [list(seed)])
         graph = _cycle([("0", 0), (0, 0), (1, 512)])
         winners = lp.polish(ref, [graph], seed, {("loop", 1): 59000}, {"loop": 59150},
                             {}, [], cost=1, calibrated=False, objective="headroom_value",
