@@ -82,6 +82,15 @@ def _hot_lines(runs, selectors):
             yield name, offset, length, visits
 
 
+def _overlap(spans, address, traffic):
+    """Estimate how far `spans` placed from `address` contend with the visits in each alias slot."""
+    hits = Counter()
+    for offset, length, visits in spans:
+        for line in hl.lines_of(address + offset, length):
+            hits[line] += visits
+    return sum(min(count, traffic[line % (lm.ALIAS_BYTES // hl.CACHE_LINE_BYTES)]) for line, count in hits.items())
+
+
 def _destinations(ref, plan, name, protected, spans, layout, runs, names, policy):
     """Screen unused space by projected traffic. Prefer short, local exchanges on ties."""
     key = ref.key_by_selector[name]
@@ -96,11 +105,8 @@ def _destinations(ref, plan, name, protected, spans, layout, runs, names, policy
                 traffic[line % (lm.ALIAS_BYTES // hl.CACHE_LINE_BYTES)] += visits
 
     def rank(move):
-        risk = 0
-        for offset, length, visits in local:
-            for line in hl.lines_of(move.address + offset, length):
-                risk += min(visits, traffic[line % (lm.ALIAS_BYTES // hl.CACHE_LINE_BYTES)])
-        return move.count != 1 or move.zone != "hot", risk, move.count, move.zone == "cold"
+        return (move.count != 1 or move.zone != "hot", _overlap(local, move.address, traffic),
+                move.count, move.zone == "cold")
 
     moves = sorted(exchanges(ref, plan, source, protected), key=rank)
     if len(moves) < 2:
@@ -198,11 +204,7 @@ def _gated_moves(ref, plan, pivot, wl, shared, runs, names, layout, spans, polic
         for owner, accesses in local.items():
             addr = positions[owner][0]
             if (owner, addr) not in costs:
-                hits = Counter()
-                for offset, length, visits in accesses:
-                    for line in hl.lines_of(addr + offset, length):
-                        hits[line] += visits
-                costs[owner, addr] = sum(min(count, traffic[line % slots]) for line, count in hits.items())
+                costs[owner, addr] = _overlap(accesses, addr, traffic)
             risk += costs[owner, addr]
         options.append((risk, left, order, positions))
 

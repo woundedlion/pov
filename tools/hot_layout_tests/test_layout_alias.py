@@ -105,6 +105,19 @@ class AliasModelTests(unittest.TestCase):
         self.assertFalse(sources(ref, plan, pairs, {"caller"}, wl))
         self.assertFalse(sources(ref, plan, pairs, set(), replace(wl, anchor_peak_us=59000)))
 
+    def test_destinations_cap_all_visits_of_a_line_by_its_slot_traffic(self):
+        ref, plan = self.make_plan()
+        names = ("caller", "busy", "quiet")
+        layout = {"caller": plan.placement["caller"]}
+        for name, slot in (("busy", "x"), ("quiet", "y")):
+            layout[name] = (plan.placement[slot][0] + 4 * lm.ALIAS_BYTES, 32)
+        runs = array("I", [0, 0, 2, 8, 0, 4, 2, 8, 1, 0, 2, 15, 2, 0, 2, 10])
+        spans = list(alias._hot_lines(runs, names))
+        taken = {ref.key_by_selector[name] for name in ("fixed", "caller", "other")}
+        moves = alias._destinations(ref, plan, "caller", taken, spans, layout, runs, names, "round_robin")
+        self.assertEqual([move.address for move in moves],
+                         [plan.placement["y"][0], plan.placement["x"][0]])
+
     def compact_trace(self, names, runs):
         """Write `runs` as a compact trace and pair it with a workload at its peak."""
         directory = tempfile.TemporaryDirectory()
