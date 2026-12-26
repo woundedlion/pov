@@ -932,6 +932,16 @@ class LinkerScript(unittest.TestCase):
 
 
 class CheckVerdict(unittest.TestCase):
+    def test_commands_refuse_each_others_options(self):
+        image = ["--elf", "unused.elf", "--map", "unused.map"]
+        for argv in (["check", *image, "--fragment", "f.ld"], ["check", *image, "--recipe", "r.json"],
+                     ["plan", *image, "--fragment", "f.ld", "--expect", "playlist"], ["plan", *image]):
+            with self.subTest(argv=argv), mock.patch.object(hl.Toolchain, "beside") as tools, \
+                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as stop:
+                hl.main(argv)
+            self.assertEqual(stop.exception.code, 2)
+            tools.assert_not_called()
+
     def test_unreadable_map_is_a_tooling_error(self):
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.object(hl.Toolchain, "beside", return_value=None), \

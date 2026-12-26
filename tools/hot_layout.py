@@ -2015,29 +2015,30 @@ def phantasm_playlist(root: str) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("check", "plan"))
-    parser.add_argument("--elf", required=True)
-    parser.add_argument("--map", required=True)
-    parser.add_argument("--compiler", default="arm-none-eabi-gcc",
-                        help="gcc whose sibling binutils to run")
-    parser.add_argument("--root", default=str(Path(__file__).resolve().parents[1]))
-    parser.add_argument("--expect", action="append", default=[],
-                        help="effect that must have code in the image; "
-                             "'playlist' expands to the Phantasm playlist")
-    parser.add_argument("--fragment", help="plan: fragment path to write")
-    parser.add_argument("--recipe", type=Path, help="plan: layout recipe JSON path")
+    commands = parser.add_subparsers(dest="command", required=True)
+    check_parser = commands.add_parser("check", help="measure and gate a linked image")
+    plan_parser = commands.add_parser("plan", help="write the layout fragments from a probe link")
+    for command in (check_parser, plan_parser):
+        command.add_argument("--elf", required=True)
+        command.add_argument("--map", required=True)
+        command.add_argument("--compiler", default="arm-none-eabi-gcc",
+                             help="gcc whose sibling binutils to run")
+        command.add_argument("--root", default=str(Path(__file__).resolve().parents[1]))
+    check_parser.add_argument("--expect", action="append", default=[],
+                              help="effect that must have code in the image; "
+                                   "'playlist' expands to the Phantasm playlist")
+    plan_parser.add_argument("--fragment", required=True, help="fragment path to write")
+    plan_parser.add_argument("--recipe", type=Path, help="layout recipe JSON path")
     args = parser.parse_args(argv)
     try:
         tools = Toolchain.beside(args.compiler)
-        expected = []
-        for name in args.expect:
-            expected.extend(phantasm_playlist(args.root) if name == "playlist" else [name])
         if args.command == "plan":
-            if not args.fragment:
-                parser.error("plan needs --fragment")
             write_plan(tools, args.elf, args.map, roster(args.root), args.fragment, args.root,
                        recipe_path=args.recipe)
             return 0
+        expected = []
+        for name in args.expect:
+            expected.extend(phantasm_playlist(args.root) if name == "playlist" else [name])
         lines, passed = check(tools, args.elf, args.map, roster(args.root), expected,
                               Path(args.elf).stem)
     except (LayoutError, OSError) as exc:
