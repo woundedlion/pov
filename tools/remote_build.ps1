@@ -185,6 +185,12 @@ function Save-Run($Record) {
     Write-Json (Join-Path $runDirectory 'request.json') $Record
 }
 
+function Save-Finished($Record, $FinalState) {
+    $Record.state = $FinalState
+    $Record.finishedAt = [DateTime]::UtcNow.ToString('o')
+    Save-Run $Record
+}
+
 function Save-Failure($Record, $Message) {
     if ($Record.state -notin @('remote-unknown', 'remote-failed')) { $Record.state = 'failed' }
     $Record.finishedAt = [DateTime]::UtcNow.ToString('o')
@@ -496,9 +502,7 @@ try {
             $code = Invoke-Logged $ssh @($aliasName, "$worker status $slot") (Join-Path $slotDirectory 'status.log')
             if ($Abandon -and $record.state -eq 'remote-unknown' -and !$code -and !$result) {
                 if ($WorkerRunId) { $record.workerRunId = $null }
-                $record.state = 'abandoned'
-                $record.finishedAt = [DateTime]::UtcNow.ToString('o')
-                Save-Run $record
+                Save-Finished $record 'abandoned'
                 Write-Host "Abandoned local request $($record.id)."
                 exit 0
             }
@@ -526,9 +530,7 @@ try {
             throw
         }
         if ($workerOnly) {
-            $record.state = 'passed'
-            $record.finishedAt = [DateTime]::UtcNow.ToString('o')
-            Save-Run $record
+            Save-Finished $record 'passed'
         }
         if ($Action -eq 'status') {
             Get-Content -LiteralPath (Join-Path $runDirectory 'request.json') -Raw | Write-Host
@@ -543,9 +545,7 @@ try {
         }
         Install-Result $record $pointer $result
         $record.PSObject.Properties.Remove('error')
-        $record.state = 'passed'
-        $record.finishedAt = [DateTime]::UtcNow.ToString('o')
-        Save-Run $record
+        Save-Finished $record 'passed'
         exit 0
     }
 
@@ -641,9 +641,7 @@ try {
     if ($localError) { throw $localError }
     if ($zipUnavailable) { throw "Worker ZIP is unavailable for $($record.workerRunId)." }
     if ($Action -in @('install', 'check')) { Install-Result $record $pointer $result }
-    $record.state = 'passed'
-    $record.finishedAt = [DateTime]::UtcNow.ToString('o')
-    Save-Run $record
+    Save-Finished $record 'passed'
     Write-Host "Passed $Action for $slot. Evidence: $runDirectory"
 } catch {
     if ($record -and $Action -ne 'status') {
