@@ -448,7 +448,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             if spec.get("render_buffer")
             else None
         )
-        capture = emu.capture_workload_trace(
+        trace = emu.capture_workload_trace(
             diagnostic_image_sha256=str(spec["diagnostic_image_sha256"]),
             workload_id=str(spec["workload_id"]),
             entry_pc=_address(spec["entry_pc"]),
@@ -460,15 +460,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
                 spec.get("max_steps_per_frame", at.DEFAULT_MAX_STEPS), "max_steps_per_frame"),
             render_buffer=render_buf,
         )
-        validated = at.validate_ordered_trace_against_device(
-            capture,
-            spec.get("device_observation"),
-            strict=strict,
-        )
-        at.write_trace_json(args.output, validated.trace.to_dict())
-        return 0
-
-    if mode == "unicorn":
+    elif mode == "unicorn":
         check_keys(spec, _TRACE_KEYS | _STEP_COUNT_KEYS | {
             "elf", "manifest", "segment", "rpm", "verify_digests", "frame_numbers", "effect", "workload_id",
             "recorded_branch_counts",
@@ -481,22 +473,12 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             verify_manifest_digests=_flag(spec, "verify_digests", True),
         )
         frames = _integers(spec, "frame_numbers", at.DEFAULT_TRACE_FRAMES)
-        capture = tracer.trace_effect(
+        trace = tracer.trace_effect(
             spec["effect"],
             frames=frames,
             workload_id=spec.get("workload_id"),
         )
-        validated = at.validate_ordered_trace_against_device(
-            capture,
-            spec.get("device_observation"),
-            recorded_branch_counts=spec.get("recorded_branch_counts"),
-            recorded_frame_step_counts=at.read_step_counts(spec, "recorded_"),
-            strict=strict,
-        )
-        at.write_trace_json(args.output, validated.trace.to_dict())
-        return 0
-
-    if mode == "debug_monitor":
+    elif mode == "debug_monitor":
         check_keys(spec, _TRACE_KEYS | _RECORDED_KEYS | {
             "elf", "segments", "frames", "manifest", "itcm_ranges", "diagnostic_image_sha256", "workload_id",
             "symbols", "trace_source", "lost_events",
@@ -513,33 +495,25 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             lost_events=lr.LostEvents.from_dict(spec.get("lost_events", {})),
             itcm_ranges=_parse_itcm_ranges(spec),
         )
-        validated = at.validate_ordered_trace_against_device(
-            trace,
-            spec.get("device_observation"),
-            recorded_branch_counts=spec.get("recorded_branch_counts"),
-            recorded_block_counts=spec.get("recorded_block_counts"),
-            recorded_frame_step_counts=at.read_step_counts(spec, "recorded_"),
-            recorded_render_hashes=spec.get("recorded_render_hashes"),
-            strict=strict,
-        )
-        at.write_trace_json(args.output, validated.trace.to_dict())
-        return 0
-
-    if mode == "validate":
+    elif mode == "validate":
         check_keys(spec, _TRACE_KEYS | _RECORDED_KEYS | {"trace"}, "validate trace keys")
-        validated = at.validate_ordered_trace_against_device(
-            _parse_trace(spec["trace"]),
-            spec.get("device_observation"),
-            recorded_branch_counts=spec.get("recorded_branch_counts"),
-            recorded_block_counts=spec.get("recorded_block_counts"),
-            recorded_frame_step_counts=at.read_step_counts(spec, "recorded_"),
-            recorded_render_hashes=spec.get("recorded_render_hashes"),
-            strict=strict,
-        )
-        at.write_trace_json(args.output, validated.trace.to_dict())
-        return 0
+        trace = _parse_trace(spec["trace"])
+    else:
+        raise ValueError(f"unsupported trace mode: {mode!r}")
 
-    raise ValueError(f"unsupported trace mode: {mode!r}")
+    result = at.validate_ordered_trace_against_device(
+        trace,
+        spec.get("device_observation"),
+        recorded_branch_counts=spec.get("recorded_branch_counts"),
+        recorded_block_counts=spec.get("recorded_block_counts"),
+        recorded_frame_step_counts=at.read_step_counts(spec, "recorded_"),
+        recorded_render_hashes=spec.get("recorded_render_hashes"),
+        strict=strict,
+    )
+    if result.status != "validated":
+        print(f"trace {result.status}: {'; '.join(result.reasons)}", file=sys.stderr)
+    at.write_trace_json(args.output, result.trace.to_dict())
+    return 0
 
 
 def _extract_placement(manifest_or_placement: Mapping[str, Any]) -> lm.Placement:

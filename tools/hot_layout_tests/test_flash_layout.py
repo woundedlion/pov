@@ -104,8 +104,12 @@ class FlashLayoutCliTests(TempDirCase):
                     "mode": "validate", "trace": trace.to_dict(), "device_observation": observation,
                     "recorded_frame_draw_counts": {"2": recorded},
                 }), encoding="utf-8")
-                self.assertEqual(fl_cli.main(["trace", "--input", str(spec), "--output", str(out)]), 0)
+                with redirect_stderr(io.StringIO()) as stderr:
+                    self.assertEqual(fl_cli.main(["trace", "--input", str(spec), "--output", str(out)]), 0)
                 self.assertEqual(at.read_trace_json(out)["device_validated"], validated)
+                self.assertEqual(
+                    stderr.getvalue(),
+                    "" if validated else "trace divergent: frame 2: step count diverged from device\n")
         with self.assertRaisesRegex(ValueError, "not both"):
             at.read_step_counts({"frame_step_counts": {}, "frame_draw_counts": {}})
 
