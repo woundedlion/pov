@@ -211,6 +211,8 @@ def load_backend(
         end = offset + width * height * 6
         if end > len(data):
             raise CaptureError("capture backend stream is truncated")
+        if name == "case:default" and not any(data[offset:end]):
+            raise CaptureError(f"all-black capture backend record {key}")
         offset = end
         records.add(key)
     metrics = {}

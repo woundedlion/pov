@@ -42,7 +42,7 @@ def _backend_stream(programs):
             struct.pack("<HHH", spec["preset"],
                         generator.protocol_definition()[1][spec["mapping"]], len(name))
             + name + struct.pack("<I", selected)
-            + struct.pack("<HHH", spec["preset"], 3, 4) * 256
+            + bytes(255 * 6) + struct.pack("<HHH", 0, 0, int(mapping == "CASE_DEFAULT"))
         )
     metrics = []
     for oracle in ORACLES:
@@ -460,6 +460,9 @@ class CaptureBackend(unittest.TestCase):
         body = b"".join(records)
         tail = b"".join(metrics)
         valid = header + body + tail
+        black = records.copy()
+        default = next(i for i, spec in enumerate(specs) if spec["name"] == "case:default")
+        black[default] = records[default][:-256 * 6] + bytes(256 * 6)
         unknown_oracle = b"unknown"
         cases = {
             "magic": b"FAIL" + valid[4:],
@@ -473,6 +476,7 @@ class CaptureBackend(unittest.TestCase):
             "unknown_record": header + struct.pack("<H", 65535) + body[2:] + tail,
             "operation_code": header + body[:2] + struct.pack("<H", 65535) + body[4:] + tail,
             "truncated_pixels": header + records[0][:-1],
+            "black_default": header + b"".join(black) + tail,
             "missing_record": header + b"".join(records[:-1]) + tail,
             "duplicate_oracle": header + body + metrics[0] + metrics[0] + b"".join(metrics[2:]),
             "unknown_oracle": header + body + struct.pack("<H", len(unknown_oracle)) + unknown_oracle + struct.pack("<HI", 0, 3) + b"".join(metrics[1:]),
@@ -495,6 +499,7 @@ class CaptureBackend(unittest.TestCase):
             "unknown_record": "invalid capture backend record",
             "operation_code": "capture backend operation mismatch",
             "truncated_pixels": "capture backend stream is truncated",
+            "black_default": "all-black capture backend record",
             "missing_record": "capture backend operation name is truncated",
             "duplicate_oracle": "invalid capture backend oracle metric",
             "unknown_oracle": "invalid capture backend oracle metric",
