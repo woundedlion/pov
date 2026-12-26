@@ -27,6 +27,7 @@ from layout_benchmark import gate
 import layout_cache as lc
 import layout_model as lm
 from layout_records import ModelRecord, check_keys, json_digest, workload_id
+from layout_telemetry import journal_rows
 
 
 _FROZEN = {
@@ -245,42 +246,38 @@ def _journal(path, config):
     pending, done, eligible, seen = set(), {}, [], set()
     shortlist = None
     identity = None
-    with Path(path).open("rb") as stream:
-        for line in stream:
-            if not line.endswith(b"\n"):
-                break
-            row = json.loads(line)
-            event = row["event"]
-            stamp = (row["search_key"], row["seed"])
-            if (row["schema"] != 1 or row["coverage_revision"] != config["coverage_revision"]
-                    or row["objective"] != config["objective"] or not stamp[0]):
-                raise ValueError(f"journal identity mismatch in {path}")
-            if event == "start":
-                if identity is not None:
-                    raise ValueError(f"unexpected replacement run in {path}")
-                if "seeds" in config and row["seed"] not in config["seeds"]:
-                    raise ValueError(f"undeclared seed in {path}")
-                identity = stamp
-            if identity != stamp:
-                raise ValueError(f"unexpected search configuration in {path}")
-            if event == "proposal":
-                cid = row["proposal_id"]
-                if cid in pending:
-                    raise ValueError(f"duplicate prediction {cid}")
-                pending.add(cid)
-                key = row["canonical_key"]
-                if key and key not in seen and row.get("estimated") and row.get("sampling"):
-                    eligible.append(row)
-                seen.add(key)
-            elif event in ("complete", "rejected"):
-                cid = row["proposal_id"]
-                if cid in done or (event == "complete" and cid not in pending):
-                    raise ValueError(f"duplicate or unpaired outcome {cid}")
-                done[cid] = row
-            elif event == "shortlist":
-                shortlist = set(row["proposal_ids"])
-                if any(done.get(cid, {}).get("event") != "complete" for cid in shortlist):
-                    raise ValueError("shortlist includes an unchecked proposal")
+    for row in journal_rows(path):
+        event = row["event"]
+        stamp = (row["search_key"], row["seed"])
+        if (row["coverage_revision"] != config["coverage_revision"]
+                or row["objective"] != config["objective"] or not stamp[0]):
+            raise ValueError(f"journal identity mismatch in {path}")
+        if event == "start":
+            if identity is not None:
+                raise ValueError(f"unexpected replacement run in {path}")
+            if "seeds" in config and row["seed"] not in config["seeds"]:
+                raise ValueError(f"undeclared seed in {path}")
+            identity = stamp
+        if identity != stamp:
+            raise ValueError(f"unexpected search configuration in {path}")
+        if event == "proposal":
+            cid = row["proposal_id"]
+            if cid in pending:
+                raise ValueError(f"duplicate prediction {cid}")
+            pending.add(cid)
+            key = row["canonical_key"]
+            if key and key not in seen and row.get("estimated") and row.get("sampling"):
+                eligible.append(row)
+            seen.add(key)
+        elif event in ("complete", "rejected"):
+            cid = row["proposal_id"]
+            if cid in done or (event == "complete" and cid not in pending):
+                raise ValueError(f"duplicate or unpaired outcome {cid}")
+            done[cid] = row
+        elif event == "shortlist":
+            shortlist = set(row["proposal_ids"])
+            if any(done.get(cid, {}).get("event") != "complete" for cid in shortlist):
+                raise ValueError("shortlist includes an unchecked proposal")
     return eligible, done, shortlist
 
 

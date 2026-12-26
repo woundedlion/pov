@@ -4,10 +4,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 import json
 import shutil
 from pathlib import Path
 from time import monotonic, perf_counter
+from typing import Any
 
 from layout_cache import digest
 from layout_model import rank_candidates
@@ -26,19 +28,25 @@ def _resident_bytes():
         return None
 
 
-def read_events(path: Path) -> list[dict]:
-    """Read the most recent run, ignoring an interrupted final append."""
-    rows = []
+def journal_rows(path: Path) -> Iterator[dict[str, Any]]:
+    """Yield the rows of every run, ignoring an interrupted final append."""
     with Path(path).open("rb") as stream:
         for line in stream:
             if not line.endswith(b"\n"):
                 break
             row = json.loads(line)
             if row["schema"] != 1:
-                raise ValueError("unknown candidate journal schema")
-            if row["event"] == "start":
-                rows.clear()
-            rows.append(row)
+                raise ValueError(f"unknown candidate journal schema in {path}")
+            yield row
+
+
+def read_events(path: Path) -> list[dict]:
+    """Read the most recent run."""
+    rows = []
+    for row in journal_rows(path):
+        if row["event"] == "start":
+            rows.clear()
+        rows.append(row)
     return rows
 
 
