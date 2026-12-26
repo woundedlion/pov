@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -98,6 +99,7 @@ class RenderHashCaptureTests(TempDirCase):
         self.restore.mkdir()
         (self.restore / "firmware.hex").touch()
         self.build = self.enterContext(patch.object(trh, "build_render_hash_probe", return_value=self.probe))
+        self.enterContext(patch.dict(sys.modules, serial=SimpleNamespace(Serial=FakeSerial)))
 
     def capture(self, requests=((0, "Test", (2,)),)):
         return trh.capture_device_render_hashes(
@@ -112,6 +114,12 @@ class RenderHashCaptureTests(TempDirCase):
     def test_missing_restore_image_prevents_probe_build(self):
         (self.restore / "firmware.hex").unlink()
         with self.assertRaisesRegex(FileNotFoundError, "firmware.hex"):
+            self.capture()
+        self.build.assert_not_called()
+
+    def test_missing_pyserial_prevents_probe_build(self):
+        self.build.side_effect = AssertionError("unexpected probe build")
+        with patch.dict(sys.modules, serial=None), self.assertRaisesRegex(RuntimeError, "pyserial"):
             self.capture()
         self.build.assert_not_called()
 
@@ -206,7 +214,7 @@ hs_teensy_flash() {
     def test_holds_claim_through_capture_and_restore(self):
         self.write_flash_stubs()
 
-        def open_serial(_port):
+        def open_serial(_port, _serial_class):
             self.assertTrue((self.root / "claimed").exists())
             raise RuntimeError("serial port failed")
 

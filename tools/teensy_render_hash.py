@@ -129,14 +129,20 @@ def build_render_hash_probe(
     return out_dir
 
 
-def _open_serial(port: str, timeout_s: float = 20.0) -> Any:
-    import serial  # optional runtime dependency (pyserial)
+def _require_pyserial() -> type:
+    try:
+        from serial import Serial
+    except ImportError as exc:
+        raise RuntimeError("Render-hash capture requires pyserial") from exc
+    return Serial
 
+
+def _open_serial(port: str, serial_class: type, timeout_s: float = 20.0) -> Any:
     deadline = time.monotonic() + timeout_s
     last_err: Exception | None = None
     while time.monotonic() < deadline:
         try:
-            return serial.Serial(port, baudrate=115200, timeout=1.0)
+            return serial_class(port, baudrate=115200, timeout=1.0)
         except Exception as exc:
             last_err = exc
             time.sleep(0.4)
@@ -213,11 +219,12 @@ def capture_device_render_hashes(
         validated.append((slot, effect, live_frames))
 
     out = stream if stream is not None else sys.stdout
+    serial_class = _require_pyserial()
     probe_dir = build_render_hash_probe(repo_root, probe_build_dir)
     observations: dict[str, dict[str, Any]] = {}
 
     with _flashed_probe(probe_dir, restore_image_dir, port, repo_root):
-        ser = _open_serial(port)
+        ser = _open_serial(port, serial_class)
         try:
             # Wait for RHASH_READY banner (probing with Q\n).
             ready = False
