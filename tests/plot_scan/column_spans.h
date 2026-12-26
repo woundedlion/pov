@@ -391,7 +391,6 @@ inline void test_mesh_edge_gate_pixel_parity() {
         Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> filters{
             Filter::Screen::AntiAlias<W, H>()};
         Canvas c(fx);
-        initialize_parity_frame<W, H>(c);
         if (displace)
           Plot::Mesh::draw<W, H>(filters, c, mesh, edges, shade, rotate);
         else
@@ -560,7 +559,6 @@ inline void test_rasterize_column_cull_pixel_parity() {
       Fragments pts;
       bind_trail(pts, walk);
       Canvas c(fx);
-      initialize_parity_frame<W, H>(c);
       Plot::rasterize<W, H>(
           filters, c, pts, shade,
           {.projection = planar ? Plot::RasterProjection::planar(chart)

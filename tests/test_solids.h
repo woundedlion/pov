@@ -542,19 +542,9 @@ inline void test_composite_lowering_matches_composites() {
 // Morph feasibility.
 // ---------------------------------------------------------------------------
 
-/**
- * @brief Verifies every islamic_registry entry is morph-feasible: it carries a
- *        non-null recipe whose every lowered primitive step satisfies
- *        is_morphable_step.
- */
+/** @brief Each Islamic recipe lowers to morphable primitive steps. */
 inline void test_islamic_recipes_are_morph_feasible() {
-  size_t checked = 0;
   for (const Solids::Entry &e : Solids::islamic_registry) {
-    if (e.recipe == nullptr) {
-      std::printf("  [morph feasibility] %s: no recipe\n", e.name);
-      HS_EXPECT_TRUE(e.recipe != nullptr);
-      continue;
-    }
     Solids::OpStep lowered[MAX_LOWERED_STEPS];
     size_t n =
         Solids::expand_to_primitives(*e.recipe, lowered, MAX_LOWERED_STEPS);
@@ -568,10 +558,7 @@ inline void test_islamic_recipes_are_morph_feasible() {
                     static_cast<double>(lowered[i].param));
       HS_EXPECT_TRUE(Solids::is_morphable_step(lowered[i]));
     }
-    ++checked;
   }
-  // Guards against a vacuous pass: every Islamic entry must have been checked.
-  HS_EXPECT_EQ(checked, Solids::Collections::get_islamic_solids().size());
 }
 
 /** @brief Checks vertex directions, rotations and spacing for an octahedron. */

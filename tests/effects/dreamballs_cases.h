@@ -456,41 +456,6 @@ inline void test_dreamballs_max_edge_solid_render() {
   check_dreamballs_max_edge_solid_render<DEFAULT_W, DEFAULT_H>();
 }
 
-/** @brief Checks the directed degree and start owner at every woven vertex.
- * @param edges Woven edges.
- * @param owners Start edge indices, indexed by vertex.
- * @param vertex_count Expected number of woven vertices. */
-inline void expect_woven_cycle_cover(const ArenaVector<Plot::Mesh::Edge> &edges,
-                                     const std::vector<uint16_t> &owners,
-                                     size_t vertex_count) {
-  HS_EXPECT_EQ(owners.size(), vertex_count);
-  if (owners.size() != vertex_count)
-    return;
-
-  std::vector<int> incoming(vertex_count, 0);
-  std::vector<int> outgoing(vertex_count, 0);
-  std::vector<int> owned_starts(vertex_count, 0);
-  for (size_t edge_index = 0; edge_index < edges.size(); ++edge_index) {
-    const auto &edge = edges[edge_index];
-    HS_EXPECT_LT(edge.u, vertex_count);
-    HS_EXPECT_LT(edge.v, vertex_count);
-    if (edge.u >= vertex_count || edge.v >= vertex_count)
-      continue;
-    ++outgoing[edge.u];
-    ++incoming[edge.v];
-    if (Plot::Mesh::owns_woven_start_sample(edges, owners.data(), edge_index))
-      ++owned_starts[edge.u];
-  }
-  for (size_t vertex = 0; vertex < vertex_count; ++vertex) {
-    HS_EXPECT_EQ(incoming[vertex], 2);
-    HS_EXPECT_EQ(outgoing[vertex], 2);
-    HS_EXPECT_EQ(owned_starts[vertex], 1);
-    HS_EXPECT_LT(owners[vertex], edges.size());
-    if (owners[vertex] < edges.size())
-      HS_EXPECT_EQ(edges[owners[vertex]].u, vertex);
-  }
-}
-
 /** @brief Verifies automatic, forced-medial, and defect weave topology. */
 inline void test_dreamballs_weave_topology() {
   using WB = DreamBallsWhiteBox;

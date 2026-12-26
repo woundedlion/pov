@@ -281,7 +281,7 @@ inline void test_sh_polarity_split_and_ao_shaping() {
             int &split = positive ? pos_split : neg_split;
             if (count++ == 0)
               slot = px;
-            else if (px.r != slot.r || px.g != slot.g || px.b != slot.b)
+            else if (px != slot)
               ++split;
           }
 
@@ -342,13 +342,11 @@ inline void test_sh_polarity_split_and_ao_shaping() {
                 field.sample(math::pixel_to_vector<SMALL_W, SMALL_H>(x, y));
             const float mag = std::fabs(val) * amp;
             const Pixel want = WB::palette(fx).get(std::min(1.0f, mag)).color;
-            const uint32_t want_energy =
-                static_cast<uint32_t>(want.r) + want.g + want.b;
+            const uint32_t want_energy = pixel_energy(want);
             if (want_energy < PALETTE_FLOOR)
               continue;
             const Pixel &px = fx.get_pixel(x, y);
-            const uint32_t got_energy =
-                static_cast<uint32_t>(px.r) + px.g + px.b;
+            const uint32_t got_energy = pixel_energy(px);
             const float occlusion =
                 WB::AO_AMBIENT + WB::AO_RANGE * mag / WB::AO_FALLOFF;
             const float shaped_energy =

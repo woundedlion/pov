@@ -297,7 +297,7 @@ inline void test_pullback_hexagonal_cell_boundaries() {
 /** @brief Hexagonal edge bands agree at corners and shared boundaries. */
 inline void test_pullback_hexagonal_edges() {
   using namespace Pullback::Source;
-  constexpr float CIRCUMRADIUS = 0.5773502692f;
+  constexpr float CIRCUMRADIUS = math::INV_SQRT_3;
   math::Complex vertices[6];
   for (int vertex = 0; vertex < 6; ++vertex) {
     const float angle = math::PI_F / 6.0f + vertex * math::PI_F / 3.0f;

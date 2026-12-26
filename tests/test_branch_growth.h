@@ -1286,9 +1286,8 @@ inline void test_branch_init_caps_active_fade() {
   HS_EXPECT_GT(sim.stats().live_blocks, 0u);
 }
 
-/** @brief BURST and RELAY lifecycle, retirement, and clock rebasing. */
-inline void test_lifecycle_retirement_and_rebase() {
-  // Burst mode waits cleanly then respawns a second wave.
+/** @brief Burst mode retires the first wave and spawns another. */
+inline void test_burst_wave_retirement() {
   OwnedSim<TestSim> burst(sizeof(TestSim) + 262144u, 16.0f);
   BranchingParams bp = branch_configs::CESARO_PARAMS;
   bp.growth_mode = BranchGrowthMode::BURST;
@@ -1309,8 +1308,10 @@ inline void test_lifecycle_retirement_and_rebase() {
     return;
   HS_EXPECT_GT(first->base_time, 0u);
   HS_EXPECT_GT(burst.sim->stats().live_blocks, 0u);
+}
 
-  // Relay mode still has live runs after 64 frames.
+/** @brief Relay mode sustains live runs across waves. */
+inline void test_relay_liveness() {
   OwnedSim<TestSim> relay(sizeof(TestSim) + 262144u, 16.0f);
   BranchingParams rp = branch_configs::RELAY_PARAMS;
   rp.growth_mode = BranchGrowthMode::RELAY;
@@ -1319,7 +1320,10 @@ inline void test_lifecycle_retirement_and_rebase() {
   for (int f = 0; f < 64; ++f)
     relay.sim->advance(1.0f);
   HS_EXPECT_GT(relay.sim->stats().live_runs, 0u);
+}
 
+/** @brief Rebasing preserves live block ages and growing tip clocks. */
+inline void test_clock_rebase() {
   OwnedSim<TestSim> rb(sizeof(TestSim) + 262144u, 16.0f);
   auto &sim = *rb.sim;
   BranchingParams rebase_params{};
@@ -1855,9 +1859,8 @@ inline void test_scan_simplification_and_idle_frame() {
   HS_EXPECT_TRUE(snap_before == snap_after);
 }
 
-/** @brief Relay root spawns stagger across frames and adaptive subdivisions cap short arcs. */
-inline void test_relay_stagger_and_adaptive_subdivisions() {
-  // Relay roots stagger over [0, stagger_sec) while BURST spawns all roots at once.
+/** @brief Relay staggers root spawns while burst spawns them together. */
+inline void test_relay_stagger() {
   OwnedSim<TestSim> relay_sim(sizeof(TestSim) + 262144u, 16.0f);
   BranchingParams rp{};
   rp.growth_mode = BranchGrowthMode::RELAY;
@@ -1894,8 +1897,10 @@ inline void test_relay_stagger_and_adaptive_subdivisions() {
   bp.seeds = 4u;
   relay_sim.sim->regrow(bp);
   HS_EXPECT_EQ(relay_sim.sim->stats().live_blocks, 4u);
+}
 
-  // Adaptive subdivisions keep long arcs at full depth and cap short arcs near 0.05 rad.
+/** @brief Adaptive subdivisions cap short arcs and retain long-arc depth. */
+inline void test_adaptive_subdivisions() {
   auto count_nodes_for_arc = [&](BranchMidpointMode motif, uint8_t subdivs,
                                  float span_arc) -> uint32_t {
     OwnedSim<TestSim> sim(sizeof(TestSim) + 262144u, 16.0f);
@@ -2680,7 +2685,9 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_burst_respawn_uses_packed_fade_limit);
   HS_RUN(test_burst_respawn_tracks_fork_fade);
   HS_RUN(test_branch_init_caps_active_fade);
-  HS_RUN(test_lifecycle_retirement_and_rebase);
+  HS_RUN(test_burst_wave_retirement);
+  HS_RUN(test_relay_liveness);
+  HS_RUN(test_clock_rebase);
   HS_RUN(test_continuous_refill_keeps_spawn_period);
   HS_RUN(test_growing_tip_keeps_run_during_fade_gap);
   HS_RUN(test_structural_commit_preserves_planned_births);
@@ -2692,7 +2699,8 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_steered_scan_limit_change_keeps_layout);
   HS_RUN(test_steered_scan_side_shoots_all_joined);
   HS_RUN(test_steered_scan_capped_joins_keep_apical_slots);
-  HS_RUN(test_relay_stagger_and_adaptive_subdivisions);
+  HS_RUN(test_relay_stagger);
+  HS_RUN(test_adaptive_subdivisions);
   HS_RUN(test_planned_scan_split_keeps_visible_endpoint);
   HS_RUN(test_planned_scan_terminal_continuation_heading);
   HS_RUN(test_fork_count_released_when_root_retires);

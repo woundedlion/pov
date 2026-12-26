@@ -187,7 +187,7 @@ def _live_bash():
     that is an MSYS pid its `kill -0` can resolve, while a native Windows pid
     (os.getpid()) reads back as dead and would fake a stale lock here.
     """
-    p = subprocess.Popen(["bash", "-c", "echo $$; exec sleep 30"],
+    p = subprocess.Popen(["bash", "-c", "echo $$; exec sleep 3600"],
                          stdout=subprocess.PIPE, text=True)
     return p, int(p.stdout.readline())
 

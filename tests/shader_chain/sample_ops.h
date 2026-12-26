@@ -438,23 +438,24 @@ inline void test_shader_chain_noise_operator_domain() {
   const auto ctx = shared_resources().context();
   In::Op::NoisePhaseState state;
   In::Op::init_noise_phase(state, {"noise", "sample.projected-noise.v2", 1337});
-  for (const auto basis : {math::NoiseBasis::SIMPLEX, math::NoiseBasis::FBM3,
-                           math::NoiseBasis::RIDGED3}) {
+  const auto check_basis = [&]<math::NoiseBasis Basis>() {
+    using Composed =
+        PB::Source::ProjectedNoise<ProjectedNoiseSampleMirror, Basis>;
     In::Op::ProjectedNoiseSampleParams sample_params;
     sample_params.noise_scale = 64.0f;
-    sample_params.basis = static_cast<uint8_t>(basis);
+    sample_params.basis = static_cast<uint8_t>(Basis);
     const auto sample_prepared =
         In::Op::SampleProjectedNoise::prepare(ctx, sample_params, state);
     In::Op::VectorNoiseWarpParams vector_params;
     vector_params.scale = 64.0f;
     vector_params.strength = 30.0f;
-    vector_params.basis = static_cast<uint8_t>(basis);
+    vector_params.basis = static_cast<uint8_t>(Basis);
     const auto vector_prepared =
         In::Op::WarpVectorNoise::prepare(ctx, vector_params, state);
     In::Op::CurlFlowWarpParams curl_params;
     curl_params.scale = 4.0f;
     curl_params.strength = 1.0f / 32.0f;
-    curl_params.basis = static_cast<uint8_t>(basis);
+    curl_params.basis = static_cast<uint8_t>(Basis);
     for (int signs = 0; signs < 4; ++signs) {
       PB::PlaneSample input{};
       input.coords = {(signs & 1) ? 0x1p20f : -0x1p20f,
@@ -463,7 +464,7 @@ inline void test_shader_chain_noise_operator_domain() {
           input, ctx, sample_params, sample_prepared);
       const auto coordinate = math::noise_projected_coordinate(
           input.coords, sample_params.noise_scale, sample_prepared.loop_offset);
-      const float raw = Pattern::noise_contour(state.noise, basis, coordinate,
+      const float raw = Pattern::noise_contour(state.noise, Basis, coordinate,
                                                sample_params.noise_contrast);
       const auto expected =
           In::Op::finish_sample(input, raw, sample_params, ctx);
@@ -473,7 +474,9 @@ inline void test_shader_chain_noise_operator_domain() {
           input, ctx, vector_params, vector_prepared);
       HS_EXPECT_TRUE(std::isfinite(vector.coords.re));
       HS_EXPECT_TRUE(std::isfinite(vector.coords.im));
-      for (uint8_t integrator = 0; integrator < 3; ++integrator) {
+      for (uint8_t integrator = 0;
+           integrator < std::size(In::Op::CurlFlowWarpParams::INTEGRATOR_IDS);
+           ++integrator) {
         curl_params.integrator = integrator;
         const auto prepared =
             In::Op::WarpCurlFlow::prepare(ctx, curl_params, state);
@@ -494,8 +497,6 @@ inline void test_shader_chain_noise_operator_domain() {
         const auto sample = In::Op::SampleProjectedNoise::run(
             input, ctx, sample_params, sample_prepared);
         HS_EXPECT_EQ(sample.value, 0.5f);
-        using Composed = PB::Source::ProjectedNoise<ProjectedNoiseSampleMirror,
-                                                    math::NoiseBasis::SIMPLEX>;
         SampleMirrorFrame frame;
         frame.noise = &state.noise;
         frame.projected = sample_params;
@@ -510,7 +511,9 @@ inline void test_shader_chain_noise_operator_domain() {
         HS_EXPECT_TRUE(float_identical(vector.coords.re, input.coords.re));
         HS_EXPECT_TRUE(float_identical(vector.coords.im, input.coords.im));
         HS_EXPECT_EQ(vector.path_length, input.path_length);
-        for (uint8_t integrator = 0; integrator < 3; ++integrator) {
+        for (uint8_t integrator = 0;
+             integrator < std::size(In::Op::CurlFlowWarpParams::INTEGRATOR_IDS);
+             ++integrator) {
           curl_params.integrator = integrator;
           const auto prepared =
               In::Op::WarpCurlFlow::prepare(ctx, curl_params, state);
@@ -522,7 +525,10 @@ inline void test_shader_chain_noise_operator_domain() {
         }
       }
     }
-  }
+  };
+  [&]<size_t... I>(std::index_sequence<I...>) {
+    (check_basis.template operator()<static_cast<math::NoiseBasis>(I)>(), ...);
+  }(std::make_index_sequence<std::size(In::Op::NOISE_BASIS_IDS)>{});
 }
 
 /**
@@ -554,10 +560,8 @@ inline void test_shader_chain_composed_noise_domain() {
   }
   const auto ctx = shared_resources().context();
   const PB::SphereSample sphere{math::Vector(1, 1, 0).normalized(), 0.0f};
-  for (const auto basis : {math::NoiseBasis::SIMPLEX, math::NoiseBasis::FBM3,
-                           math::NoiseBasis::RIDGED3}) {
-    param_as<In::Op::ProjectedNoiseSampleParams>(program, 7).basis =
-        static_cast<uint8_t>(basis);
+  for (uint8_t basis = 0; basis < std::size(In::Op::NOISE_BASIS_IDS); ++basis) {
+    param_as<In::Op::ProjectedNoiseSampleParams>(program, 7).basis = basis;
     program.prepare(ctx);
     const PB::PlaneSample plane = run_to_plane(program, ctx, sphere, 7);
     HS_EXPECT_GT(plane.coords.re, 1e11f);
@@ -920,6 +924,8 @@ inline void test_shader_chain_grid_motion_equivalence() {
   affine.translation_y = 4.0f;
   affine.speed = SPEED / (5.0f * math::TWO_PI_F);
   affine.rotation_rate = ANGLE_RATE / affine.speed;
+  float warp_step = 0.0f;
+  PB::Warp::advance_affine_rotation(warp_step, affine);
   const auto lattice = In::Op::SampleGridV4::translation_lattice(grid);
   for (const float complexity : {0.0f, 1.7f})
     for (const float mix : {0.0f, 0.4f, 1.0f})
@@ -934,7 +940,10 @@ inline void test_shader_chain_grid_motion_equivalence() {
             float(std::fmod(steps * ANGLE_RATE, 2.0 * std::numbers::pi));
         const float phase =
             float(steps * affine.speed - std::floor(steps * affine.speed));
-        const auto prepared = PB::Warp::prepare(affine, phase, angle, lattice);
+        const float warp_angle =
+            float(std::fmod(steps * warp_step, 2.0 * std::numbers::pi));
+        const auto prepared =
+            PB::Warp::prepare(affine, phase, warp_angle, lattice);
         const auto source = Pattern::prepare_phases(
             float(std::fmod(steps * grid.speed, 2.0 * std::numbers::pi)), 0.0f,
             0.0f);
@@ -1062,8 +1071,9 @@ inline void test_shader_chain_planar_matches_single_kind_sources() {
   static_cast<PB::Source::TessellationSourceParams &>(tessellation) =
       planar.tessellation;
   uint8_t option = static_cast<uint8_t>(Kind::TESSELLATION_TRIANGULAR_CELLS);
-  for (uint8_t shape = 0; shape < 3; ++shape)
-    for (uint8_t fill = 0; fill < 2; ++fill) {
+  for (uint8_t shape = 0; shape < std::size(Op::TESSELLATION_KIND_IDS); ++shape)
+    for (uint8_t fill = 0; fill < std::size(Op::TESSELLATION_FILL_IDS);
+         ++fill) {
       tessellation.kind = shape;
       tessellation.fill = fill;
       compare.template operator()<Op::SampleTessellation>(
@@ -1080,11 +1090,12 @@ inline void test_shader_chain_planar_matches_single_kind_sources() {
   for (int frame = 0; frame < 5; ++frame)
     Op::SampleProjectedNoise::advance(single_noise, noise);
   HS_EXPECT_EQ(state.noise.noise_seed, single_noise.noise_seed);
-  for (uint8_t basis = 0; basis < 3; ++basis) {
+  for (uint8_t basis = 0; basis < std::size(Op::NOISE_BASIS_IDS); ++basis) {
     noise.basis = basis;
     compare.template operator()<Op::SampleProjectedNoise>(
         static_cast<Kind>(option++), noise, single_noise);
   }
+  HS_EXPECT_EQ(static_cast<size_t>(option), PB::Source::PLANAR_KIND_COUNT);
 }
 
 /** @brief New and departing source fields use their live endpoint values. */
@@ -1492,14 +1503,12 @@ void check_planar_morph_across_lattices() {
   auto &affine = param_as<Op::AffineWarpParams>(program, 1);
   affine.translation_x = 3.0f;
   affine.translation_y = 5.0f;
-  affine.rotation_rate = 0.3f;
   affine.path_length = 1;
   state_as<Op::AffineClockState>(program, 1) = {0.37f, 0.2f};
   if constexpr (Separation == MorphSeparation::SHEAR_AND_AFFINE) {
     auto &inner = param_as<Op::AffineWarpParams>(program, 3);
     inner.translation_x = -2.0f;
     inner.translation_y = 1.0f;
-    inner.rotation_rate = -0.2f;
     inner.path_length = 1;
     state_as<Op::AffineClockState>(program, 3) = {0.61f, -0.4f};
   }

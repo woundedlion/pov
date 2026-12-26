@@ -9,6 +9,7 @@
 #include "core/color/color.h"
 #include "core/color/baked_palette.h"
 #include "core/render/canvas.h"
+#include "core/render/shading.h"
 #include "core/render/spacetime.h"
 #include "hardware/pov_segment_map.h"
 #include "tests/test_fixture.h"
@@ -36,6 +37,14 @@ template <typename Source> struct PaletteFixture {
 
   PaletteFixture() { palette.bake(arena, Source{}); }
 };
+
+/**
+ * @brief Shades a fragment opaque near-white.
+ * @param fragment Fragment to shade.
+ */
+inline void shade_near_white(const math::Vector &, Fragment &fragment) {
+  fragment.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
+}
 
 /**
  * @brief Tests whether a pixel is fully black (cleared-frame / unwritten).

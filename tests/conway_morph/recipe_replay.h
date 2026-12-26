@@ -10,6 +10,7 @@
 #include <vector>
 #include <array>
 #include <algorithm>
+#include <set>
 #include <span>
 
 namespace hs_test::conway_morph_tests {
@@ -98,21 +99,8 @@ make_replay_leg(const Solids::OpStep &step, const PolyMesh &cur, int frames,
  */
 inline int distinct_class_count(const uint16_t *topology, size_t first,
                                 size_t last) {
-  int classes = 0;
-  int prev_cls = -1;
-  for (;;) {
-    int cls = -1;
-    for (size_t f = first; f < last; ++f) {
-      const int c = topology[f];
-      if (c > prev_cls && (cls < 0 || c < cls))
-        cls = c;
-    }
-    if (cls < 0)
-      break;
-    ++classes;
-    prev_cls = cls;
-  }
-  return classes;
+  return static_cast<int>(
+      std::set<uint16_t>(topology + first, topology + last).size());
 }
 
 /**
@@ -148,6 +136,43 @@ inline void expect_palette_follows_class(const std::vector<int> &full_topo,
           ++asymmetric;
   }
   HS_EXPECT_EQ(asymmetric, 0);
+}
+
+/**
+ * @brief Checks that the target palettes form a permutation of the bank.
+ * @param landing Leg's palette assignment.
+ */
+inline void
+expect_target_permutation(const Animation::OpLeg::Landing &landing) {
+  using Animation::OpLeg;
+  bool seen_to[OpLeg::PALETTES] = {};
+  for (int i = 0; i < OpLeg::PALETTES; ++i) {
+    HS_EXPECT_LE((int)landing.to_palette[i], OpLeg::PALETTES - 1);
+    if (landing.to_palette[i] < OpLeg::PALETTES)
+      seen_to[landing.to_palette[i]] = true;
+  }
+  for (bool s : seen_to)
+    HS_EXPECT_TRUE(s);
+}
+
+/**
+ * @brief Classifies the Hankin endpoint before snorm16 packing.
+ * @param cur Leg's seed mesh.
+ * @param theta Contact angle in radians.
+ * @return Full-precision topology class of each face.
+ */
+inline std::vector<int> hankin_endpoint_classes(const PolyMesh &cur,
+                                                float theta) {
+  Arena pa(morph_target_buf, sizeof(morph_target_buf));
+  Arena pb(morph_temp_buf, sizeof(morph_temp_buf));
+  Arena pc(morph_aux_buf, sizeof(morph_aux_buf));
+  CompiledHankin hk;
+  MeshOps::compile_hankin(cur, hk, pa, pb);
+  PolyMesh full;
+  MeshOps::update_hankin(hk, full, pa,
+                         std::max(theta, Animation::OpLeg::THETA_EPS));
+  MeshOps::classify_faces_by_topology(full, pb, pc, pa);
+  return {full.topology.begin(), full.topology.end()};
 }
 
 /**
@@ -353,23 +378,11 @@ inline ChainPeaks replay_build_chain(const char *name,
           first_broken_carry = (int)f;
       HS_EXPECT_EQ(first_broken_carry, -1);
     }
-    {
-      // The leg's fresh target set is a permutation of the bank.
-      bool seen_to[OpLeg::PALETTES] = {};
-      for (int i = 0; i < OpLeg::PALETTES; ++i) {
-        HS_EXPECT_LE((int)landing.to_palette[i], OpLeg::PALETTES - 1);
-        if (landing.to_palette[i] < OpLeg::PALETTES)
-          seen_to[landing.to_palette[i]] = true;
-      }
-      for (bool s : seen_to)
-        HS_EXPECT_TRUE(s);
-      // Final-leg birth grain: distinct newborn classes (the perceptual
-      // grouping report).
-      if (k + 1 == count) {
-        const size_t births_from = gated[k] ? 0 : prev_faces;
-        peaks.final_classes =
-            distinct_class_count(landing.topology, births_from, landing.faces);
-      }
+    expect_target_permutation(landing);
+    if (k + 1 == count) {
+      const size_t births_from = gated[k] ? 0 : prev_faces;
+      peaks.final_classes =
+          distinct_class_count(landing.topology, births_from, landing.faces);
     }
     peaks.blend_pairs = std::max(peaks.blend_pairs, landing.blend_pairs);
     for (size_t f = 0; f < landing.faces; ++f) {
@@ -387,21 +400,8 @@ inline ChainPeaks replay_build_chain(const char *name,
       OpLeg::arrival_mesh(landing, next, scratch_arena_a);
     }
 
-    // Full-precision final classification for the symmetry pin, rebuilt in
-    // test-local arenas as the leg's constructor builds its arrival (before
-    // the snorm16 pack). A non-hankin final leg lands on the clean endpoint.
-    if (k + 1 == count && hankin_step) {
-      Arena pa(morph_target_buf, sizeof(morph_target_buf));
-      Arena pb(morph_temp_buf, sizeof(morph_temp_buf));
-      Arena pc(morph_aux_buf, sizeof(morph_aux_buf));
-      CompiledHankin hk;
-      MeshOps::compile_hankin(cur, hk, pa, pb);
-      PolyMesh full;
-      MeshOps::update_hankin(hk, full, pa,
-                             std::max(steps[k].param, OpLeg::THETA_EPS));
-      MeshOps::classify_faces_by_topology(full, pb, pc, pa);
-      full_topo.assign(full.topology.begin(), full.topology.end());
-    }
+    if (k + 1 == count && hankin_step)
+      full_topo = hankin_endpoint_classes(cur, steps[k].param);
 
     // Only the next seed survives a reset. The final swap uses the last landing.
     if (k + 1 < count) {

@@ -13,6 +13,7 @@
 #include "core/render/plot.h"
 #include "core/render/scan.h"
 #include "tests/test_fixture.h"
+#include "tests/pixel_test_util.h"
 #include "tests/pole_geometry_test_util.h"
 #include "tests/prepared_face_test_access.h"
 #include "tests/test_harness.h"
@@ -23,13 +24,6 @@ namespace h_offset_renorm {
 
 // With HS_TEST_H_OFFSET=3, H_VIRT = H + 3 and the bottom physical row y=H-1
 // lands SHORT of the south pole (sin(phi) > 0).
-
-/** @brief Writes a constant opaque white to the fragment.
- * @param fragment Fragment to shade.
- */
-inline void face_white(const math::Vector &, Fragment &fragment) {
-  fragment.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-}
 
 /** @brief Verifies Face row bounds and rasterization use the virtual height. */
 template <int W, int H> inline void test_face_bounds_use_virtual_height() {
@@ -60,7 +54,7 @@ template <int W, int H> inline void test_face_bounds_use_virtual_height() {
     HS_EXPECT_EQ(actual.y_max, expected.y_max);
     HS_EXPECT_LT(actual.y_max, H);
     centroid = math::vector_to_pixel<W, H>(face.centroid());
-    Scan::rasterize_face<W, H>(pipeline, canvas, face, face_white);
+    Scan::rasterize_face<W, H>(pipeline, canvas, face, shade_near_white);
   }
   effect.advance_display();
   const int x = static_cast<int>(std::lround(centroid.x)) % W;

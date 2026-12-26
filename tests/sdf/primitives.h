@@ -562,8 +562,7 @@ inline void test_distorted_ring_knot_extrema_tighten_band() {
     float t = static_cast<float>(k % LUT_N) / LUT_N;
     float azimuth = 2.0f * math::PI_F * t;
     float polar = TARGET + knots[k];
-    math::Vector p(cosf(azimuth) * sinf(polar), cosf(polar),
-                   sinf(azimuth) * sinf(polar));
+    const auto p = basis_point(basis, polar, azimuth);
     HS_EXPECT_NEAR(SDF::distance_of(ring, p).raw_dist, 0.0f, 2e-4f);
   }
 
@@ -600,8 +599,7 @@ inline void test_distorted_ring_past_reach_reports_far_sentinel() {
 
   const float AZIMUTH = 2.0f * math::PI_F * 1.5f / LUT_N;
   const float POLAR = TARGET + SPIKE - 0.05f;
-  math::Vector p(cosf(AZIMUTH) * sinf(POLAR), cosf(POLAR),
-                 sinf(AZIMUTH) * sinf(POLAR));
+  const auto p = basis_point(basis, POLAR, AZIMUTH);
   HS_EXPECT_GE(SDF::distance_of(ring, p).dist, SDF::FAR_SENTINEL - THICKNESS);
 
   math::Basis poly_basis = math::make_basis(math::Quaternion(), p);

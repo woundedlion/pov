@@ -7,6 +7,8 @@
 /** @file
  * @brief Lattice trace test cases and fixtures. */
 
+#include <utility>
+
 #include "core/math/spherical.h"
 #include "tests/ray_events/context.h"
 
@@ -406,6 +408,46 @@ inline void test_octet_prepared_projection() {
 }
 
 /**
+ * @brief Draws a random camera center and rotation in the sampling domain.
+ * @param rng Random stream.
+ * @param settings Lattice settings receiving the pose.
+ */
+inline void randomize_pose(hs::Pcg32 &rng,
+                           SDF::LatticeTrace::Settings &settings) {
+  const int dimensions =
+      settings.domain == Raycast::SamplingDomain::SLICE_4D ? 4 : 3;
+  settings.center = {};
+  for (int axis = 0; axis < dimensions; ++axis)
+    settings.center[axis] = rand_uniform(rng, -3.0f, 3.0f);
+  settings.embedding = math::Mat4::identity();
+  for (int a = 0; a < dimensions; ++a)
+    for (int b = a + 1; b < dimensions; ++b)
+      math::rotate_plane(settings.embedding, a, b,
+                         rand_uniform(rng, 0.0f, 6.3f));
+}
+
+/**
+ * @brief Traces one 4D octet ray through both implementations.
+ * @param view Unit view direction.
+ * @param prepared Prepared octet frame.
+ * @return Event reference and canonical trace samples, in that order.
+ */
+inline auto canonical_trace_pair(const math::Vector &view,
+                                 const SDF::LatticeTrace::Prepared &prepared) {
+  const auto &camera = prepared.camera;
+  const SDF::OctetEvents4 events(prepared.octet4, prepared.octet4_projection,
+                                 view, camera.radial_start,
+                                 camera.interval.near, prepared.footprint);
+  const auto expected = SDF::OctetTrace::trace_events(
+      events, camera.interval, prepared.limits, prepared.appearance);
+  const auto actual = SDF::OctetTrace::trace_4d(
+      view, camera, prepared.octet4, prepared.octet4_projection,
+      prepared.footprint, prepared.limits, prepared.appearance,
+      *prepared.crossings);
+  return std::pair{expected, actual};
+}
+
+/**
  * @brief The canonical-frame 4D octet trace against OctetEvents4 over random
  *        flights, including the line-distance bound that skips crossings
  *        before the class search.
@@ -425,28 +467,12 @@ inline void test_octet_4d_canonical_trace() {
     settings.far_distance = rand_uniform(rng, 3.0f, 9.0f);
     settings.aa_strength = rand_uniform(rng, 0.0f, 2.0f);
     settings.radial_start = frame % 3 ? 0.0f : rand_uniform(rng, 0.0f, 1.5f);
-    settings.center = {
-        {rand_uniform(rng, -3.0f, 3.0f), rand_uniform(rng, -3.0f, 3.0f),
-         rand_uniform(rng, -3.0f, 3.0f), rand_uniform(rng, -3.0f, 3.0f)}};
-    settings.embedding = math::Mat4::identity();
-    for (int a = 0; a < 4; ++a)
-      for (int b = a + 1; b < 4; ++b)
-        math::rotate_plane(settings.embedding, a, b,
-                           rand_uniform(rng, 0.0f, 6.3f));
+    randomize_pose(rng, settings);
     const auto prepared = Trace::prepare(settings);
     HS_EXPECT_TRUE(prepared.valid);
-    const auto &camera = prepared.camera;
     for (int ray = 0; ray < 400; ++ray) {
       const math::Vector view = rand_cube_vector(rng).normalized();
-      const SDF::OctetEvents4 events(
-          prepared.octet4, prepared.octet4_projection, view,
-          camera.radial_start, camera.interval.near, prepared.footprint);
-      const auto expected = SDF::OctetTrace::trace_events(
-          events, camera.interval, prepared.limits, prepared.appearance);
-      const auto actual = SDF::OctetTrace::trace_4d(
-          view, camera, prepared.octet4, prepared.octet4_projection,
-          prepared.footprint, prepared.limits, prepared.appearance,
-          *prepared.crossings);
+      const auto [expected, actual] = canonical_trace_pair(view, prepared);
       HS_EXPECT_EQ(actual.status, expected.status);
       const int delta = max_channel_gap(actual.color, expected.color);
       differing += delta > 1;
@@ -489,16 +515,7 @@ inline void test_octet_4d_canonical_boundary_directions() {
     const auto prepared = Trace::prepare(settings);
     HS_EXPECT_TRUE(prepared.valid);
     for (const auto &view : directions) {
-      const auto &camera = prepared.camera;
-      const SDF::OctetEvents4 events(
-          prepared.octet4, prepared.octet4_projection, view,
-          camera.radial_start, camera.interval.near, prepared.footprint);
-      const auto expected = SDF::OctetTrace::trace_events(
-          events, camera.interval, prepared.limits, prepared.appearance);
-      const auto actual = SDF::OctetTrace::trace_4d(
-          view, camera, prepared.octet4, prepared.octet4_projection,
-          prepared.footprint, prepared.limits, prepared.appearance,
-          *prepared.crossings);
+      const auto [expected, actual] = canonical_trace_pair(view, prepared);
       HS_EXPECT_EQ(actual.status, expected.status);
       HS_EXPECT_LE(max_channel_gap(actual.color, expected.color), 2);
       lit += expected.color != Pixel{};
@@ -553,16 +570,7 @@ inline void test_octet_trace_budgets_match_events() {
           rand_uniform(rng, .015f, .09f) * settings.cell_size;
       settings.far_distance = rand_uniform(rng, 3.0f, 9.0f);
       settings.radial_start = frame % 3 ? 0.0f : rand_uniform(rng, 0.0f, 1.5f);
-      settings.center = {
-          {rand_uniform(rng, -3.0f, 3.0f), rand_uniform(rng, -3.0f, 3.0f),
-           rand_uniform(rng, -3.0f, 3.0f),
-           domain == Domain::SLICE_4D ? rand_uniform(rng, -3.0f, 3.0f) : 0.0f}};
-      settings.embedding = math::Mat4::identity();
-      for (int a = 0; a < 4; ++a)
-        for (int b = a + 1; b < 4; ++b)
-          if (domain == Domain::SLICE_4D || b < 3)
-            math::rotate_plane(settings.embedding, a, b,
-                               rand_uniform(rng, 0.0f, 6.3f));
+      randomize_pose(rng, settings);
       auto prepared = Trace::prepare(settings);
       HS_EXPECT_TRUE(prepared.valid);
       const auto &camera = prepared.camera;

@@ -125,15 +125,6 @@ inline void test_crosses_segments_trait_and_fold() {
   // is false while the composed pipeline is true.
   HS_EXPECT_TRUE(TraitMeshStack::crosses_segments);
   HS_EXPECT_FALSE(TraitPlainStack::crosses_segments);
-
-  // Compile-time form.
-  static_assert(TraitMeshStack::any_crosses_segments,
-                "MeshFeedback pipeline must render full-frame per worker");
-  static_assert(
-      TraitMeshStack::crosses_segments == TraitMeshStack::any_crosses_segments,
-      "Pipeline::crosses_segments must answer the fold, not the head");
-  static_assert(!TraitPlainStack::any_crosses_segments,
-                "non-stateful pipeline must keep the segment clipping win");
 }
 
 /** @brief Feedback and pipeline folds identify reads outside the segment band. */

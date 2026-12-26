@@ -72,7 +72,6 @@ inline int run_conway_morph_tests() {
 
   HS_RUN(test_jitterbug_icosa_point_is_regular);
   HS_RUN(test_jitterbug_octa_end_covers_octahedron);
-  HS_RUN(test_jitterbug_sweep_holds_topology);
 
   HS_RUN(test_truncate_near_half_merges_onto_ambo);
   HS_RUN(test_ops_at_t_eps_primary_faces_match_seed);

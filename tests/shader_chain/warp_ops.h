@@ -495,7 +495,6 @@ inline void test_shader_chain_affine_repeat_cells() {
   params.repeat_cells = 2.6f;
   params.translation_x = 2.0f;
   params.translation_y = -1.0f;
-  params.rotation_rate = 0.4f;
   const auto from = Model::prepare(ctx, params, {0.999999f, 0.6f}, downstream);
   const auto to = Model::prepare(ctx, params, {0.0f, 0.6f}, downstream);
   HS_EXPECT_NEAR(to.affine.repeat.a.re, 0.75f, 1e-7f);

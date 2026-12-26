@@ -23,7 +23,8 @@ class Qualification(unittest.TestCase):
         self.write(0)
         self.write(1)
 
-    def write(self, index, draw=59999, segment=0, frame=2, source="c", serial=None, row=None, extra=""):
+    def write(self, index, draw=59999, segment=0, frame=2, source="c", serial=None, row=None,
+              extra="", window=50):
         row = index if row is None else row
         port = f"COM{index + 3}"
         path = self.root / f"full-sweep-{port}.log"
@@ -36,7 +37,7 @@ class Qualification(unittest.TestCase):
         hex_hash = self.build["hex_sha256"]
         code = source * 40
         payload = (f"profile selected index={row} segment={segment} role=standalone rows=2 rpm=480\n"
-                   f"build idx={row} build=50 window=50 budget=100 margin=50 us\n"
+                   f"build idx={row} build=50 window={window} budget=100 margin={100 - window} us\n"
                    f"ft {draw} {frame}\n{extra}"
                    f"build idx={1-row} build=30 window=40 budget=100 margin=60 us\n")
         path.write_text(payload + f"profile provenance: source_sha={code}\n"
@@ -65,6 +66,13 @@ class Qualification(unittest.TestCase):
         self.assertFalse(self.verify()["passed"])
         self.write(0, draw=62501)
         self.assertEqual(self.verify()["spills"], 1)
+
+    def test_requires_positive_setup_margin(self):
+        for window in (100, 101):
+            with self.subTest(window=window):
+                self.write(0, window=window)
+                with self.assertRaisesRegex(ValueError, "setup margin invalid"):
+                    self.verify()
 
     def test_reports_cumulative_dma_overruns_and_rejects_counter_errors(self):
         self.assertEqual(self.verify()["dma_overruns"], 0)

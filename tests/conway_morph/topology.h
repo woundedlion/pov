@@ -8,6 +8,7 @@
 #pragma once
 
 #include "tests/conway_morph/fixture.h"
+#include "tests/mesh_test_util.h"
 
 #include <vector>
 #include <algorithm>
@@ -221,6 +222,14 @@ inline void test_edge_sweeps_hold_topology() {
         continue;
       conway_tests::check_euler_characteristic_two(out);
       HS_EXPECT_EQ(conway_tests::count_inward_winding(out), 0);
+      if (ConwayGraph::is_jitterbug_edge(e)) {
+        float min_edge = 1e9f;
+        for_each_face_edge(
+            out, [&](const math::Vector &a, const math::Vector &b) {
+              min_edge = std::min(min_edge, math::distance_between(a, b));
+            });
+        HS_EXPECT_GE(min_edge, 0.019f);
+      }
     }
 
     if (hs_test::stats().failed != failed_before)

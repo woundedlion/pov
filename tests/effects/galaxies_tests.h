@@ -260,7 +260,7 @@ inline void test_galaxies_black_hole_core_toggle() {
             math::pixel_to_vector<DEFAULT_W, DEFAULT_H>(x, y);
         const float distance = acosf(hs::clamp(position.x, -1.0f, 1.0f));
         const Pixel &pixel = fx.get_pixel(x, y);
-        const uint64_t energy = pixel.r + pixel.g + pixel.b;
+        const uint64_t energy = pixel_energy(pixel);
         if (distance < 0.025f)
           center_energy += energy;
         if (distance > 0.045f && distance < 0.075f)

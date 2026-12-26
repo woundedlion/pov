@@ -14,9 +14,11 @@
 #include <vector>
 
 #include "core/animation/animation.h"
+#include "core/math/rotation_math.h"
 #include "core/mesh/conway.h"
 #include "core/mesh/conway_graph.h"
 #include "core/mesh/hankin.h"
+#include "core/mesh/mesh.h"
 #include "core/mesh/recipe.h"
 #include "core/mesh/solids.h"
 #include "core/render/sdf.h"
@@ -566,28 +568,6 @@ template <typename Fn> inline void for_each_shipping_chain(Fn &&fn) {
 }
 
 /**
- * @brief Finds the point of `pts` nearest to a query.
- * @param c Query point.
- * @param pts Candidate points.
- * @param best Receives the index of the nearest candidate.
- * @return Chord distance to it.
- */
-inline float nearest_point(const math::Vector &c,
-                           const std::vector<math::Vector> &pts, size_t &best) {
-  best = 0;
-  float nearest_sq = 1e9f;
-  for (size_t j = 0; j < pts.size(); ++j) {
-    const math::Vector d = c - pts[j];
-    const float dsq = math::dot(d, d);
-    if (dsq < nearest_sq) {
-      nearest_sq = dsq;
-      best = j;
-    }
-  }
-  return std::sqrt(nearest_sq);
-}
-
-/**
  * @brief Each swept leg's start mesh keeps the departed faces as an identity
  *        prefix and emits newborns by its operator's face-count formula.
  */
@@ -657,14 +637,16 @@ inline void test_build_chain_prefix_provenance() {
       float max_prefix_offset = 0.0f;
       size_t leg_misidentified = 0;
       for (size_t f = 0; f < std::min(prev_faces, total); ++f) {
-        size_t best;
-        max_prefix_offset = std::max(max_prefix_offset,
-                                     nearest_point(start_c[f], prev_c, best));
+        const size_t best =
+            MeshOps::nearest_point(start_c[f], prev_c.data(), prev_faces);
+        max_prefix_offset =
+            fold_worst(max_prefix_offset,
+                       math::distance_between(start_c[f], prev_c[best]));
         if (best != f)
           ++leg_misidentified;
       }
       misidentified += leg_misidentified;
-      worst_prefix_offset = std::max(worst_prefix_offset, max_prefix_offset);
+      worst_prefix_offset = fold_worst(worst_prefix_offset, max_prefix_offset);
 
       std::printf("  [prov] %-46s leg %zu %-8s: prev=%-4zu total=%-4zu %s "
                   "prefix_d=%.4f (%zu misidentified)\n",

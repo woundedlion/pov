@@ -486,26 +486,10 @@ public:
         edges.size() != source.faces.size() || owners.size() != vertices.size())
       return;
 
-    std::array<int, Solids::MAX_SOLID_EDGES> incoming{};
-    std::array<int, Solids::MAX_SOLID_EDGES> outgoing{};
-    HS_EXPECT_LE(vertices.size(), incoming.size());
-    if (vertices.size() > incoming.size())
+    HS_EXPECT_LE(vertices.size(), Solids::MAX_SOLID_EDGES);
+    if (!expect_woven_cycle_cover(edges, {owners.data(), owners.size()},
+                                  vertices.size()))
       return;
-    for (const auto &edge : edges) {
-      HS_EXPECT_LT(edge.u, vertices.size());
-      HS_EXPECT_LT(edge.v, vertices.size());
-      if (edge.u >= vertices.size() || edge.v >= vertices.size())
-        return;
-      ++outgoing[edge.u];
-      ++incoming[edge.v];
-    }
-    for (size_t i = 0; i < vertices.size(); ++i) {
-      HS_EXPECT_EQ(incoming[i], 2);
-      HS_EXPECT_EQ(outgoing[i], 2);
-      HS_EXPECT_LT(owners[i], edges.size());
-      if (owners[i] < edges.size())
-        HS_EXPECT_EQ(edges[owners[i]].u, i);
-    }
 
     const auto midpoint_index = [&](size_t a, size_t b) {
       const auto direction =

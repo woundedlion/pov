@@ -10,7 +10,7 @@
 namespace hs_test::effects_tests {
 
 // ---------------------------------------------------------------------------
-// MeshFeedback: draw ordering, base-mesh selection, export arity and storage
+// MeshFeedback: draw ordering, base-mesh selection, preset flags and storage
 // ---------------------------------------------------------------------------
 
 /** @brief Compares the preset-controlled feedback fields.
@@ -252,14 +252,8 @@ inline void test_meshfeedback_base_mesh_selector() {
   HS_EXPECT_GT(WB::mesh_edges(effect), 0u);
 }
 
-/**
- * @brief Verifies MeshFeedback's preset export covers its Params in member
- *   order.
- * @details A preset export emits one value per preset-flagged param, in
- *   registration order, into a PresetEntry<Params> aggregate. A param backed by
- *   a member outside Params must be marked global.
- */
-inline void test_meshfeedback_preset_export_arity() {
+/** @brief Preset-flagged parameters are exactly those stored in Params. */
+inline void test_meshfeedback_preset_flags_match_params() {
   using WB = MeshFeedbackWhiteBox;
   using MF = WB::MF;
   reset_globals();
@@ -268,15 +262,11 @@ inline void test_meshfeedback_preset_export_arity() {
   effect.init();
 
   int preset_params = 0;
-  const void *previous = nullptr;
   for (const auto &def : effect.getParameters()) {
     HS_CONTEXT(def.name);
     HS_EXPECT_EQ(def.preset, WB::in_params(effect, def.target));
-    if (!def.preset)
-      continue;
-    HS_EXPECT_TRUE(std::less<const void *>{}(previous, def.target));
-    previous = def.target;
-    ++preset_params;
+    if (def.preset)
+      ++preset_params;
   }
   HS_EXPECT_GT(preset_params, 0);
 }

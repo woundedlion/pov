@@ -95,8 +95,8 @@ inline void test_shader_chain_palette_selection() {
   params.palette_lightness_curve = static_cast<uint8_t>(AxisCurve::ASCENDING);
   constexpr float COORDINATE = 73.0f / 255.0f;
   const PB::FieldSample SAMPLE{COORDINATE, .75f, math::X_AXIS, 0};
-  for (uint8_t harmony = 0;
-       harmony <= static_cast<uint8_t>(PaletteHarmony::SQUARE); ++harmony) {
+  for (uint8_t harmony = 0; harmony < std::size(In::Op::PALETTE_HARMONY_IDS);
+       ++harmony) {
     params.palette_harmony = harmony;
     PaletteRecipe recipe;
     recipe.hue.harmony = static_cast<PaletteHarmony>(harmony);

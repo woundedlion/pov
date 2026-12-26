@@ -539,9 +539,8 @@ inline void test_composed_advance_runs_on_dark_fade_frames() {
   int dark = 0;
   for (int tick = 1; tick <= FadeAdvanceProbe::FADE_FRAMES; ++tick) {
     HS_CONTEXT("tick", tick);
-    pin_frame_clock(tick);
     const int advances = effect->advances, draws = effect->draws;
-    run_frames(*effect, 1);
+    draw_pinned_frame(*effect, tick);
     HS_EXPECT_EQ(effect->advances, advances + 1);
     dark += effect->draws == draws;
     HS_EXPECT_VEC(effect->placement.at(1.0f).to_display(p),
@@ -1582,8 +1581,7 @@ inline void test_millefiori_radial_table_framebuffer() {
     if (sampled)
       history.capture(ComposedFrameWhiteBox::current_frame(effect),
                       persistent_arena);
-    pin_frame_clock(frame);
-    run_frames(effect, 1);
+    draw_pinned_frame(effect, frame);
     if (!sampled)
       continue;
     HS_CONTEXT("frame", frame);

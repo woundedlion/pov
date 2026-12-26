@@ -34,7 +34,6 @@ inline void test_polar_stroke_wraps_negative_column_window() {
   hs_test::StubEffect effect(W, H);
   math::TrigLUT<W, H>::init();
   Canvas canvas(effect);
-  initialize_parity_frame<W, H>(canvas);
   for (const auto &edge : {std::array{math::PixelCoords{-8.0f, -0.01f},
                                       math::PixelCoords{8.0f, 0.3f}},
                            std::array{math::PixelCoords{-8.0f, -0.3f},
@@ -65,7 +64,6 @@ inline void test_polar_stroke_mass_matches_sampled_path() {
   hs_test::StubEffect effect(W, H);
   math::TrigLUT<W, H>::init();
   Canvas canvas(effect);
-  initialize_parity_frame<W, H>(canvas);
   const math::PixelCoords from{12.0f, -2.0f}, to{12.0f, 2.0f};
   const auto a = Plot::PolarAnchor::capture(from, from, from);
   const auto b = Plot::PolarAnchor::capture(to, to, to);
@@ -100,7 +98,6 @@ inline void test_polar_stroke_covers_shallow_crossings() {
   hs_test::StubEffect effect(W, H);
   math::TrigLUT<W, H>::init();
   Canvas canvas(effect);
-  initialize_parity_frame<W, H>(canvas);
   constexpr float Y = 1.2f;
   for (const auto &[start, end] :
        {std::array{-3.0f, 3.0f}, std::array{0.1f, 3.0f},
@@ -152,7 +149,6 @@ inline void test_polar_stroke_alpha_is_bounded() {
   hs_test::StubEffect effect(W, H);
   math::TrigLUT<W, H>::init();
   Canvas canvas(effect);
-  initialize_parity_frame<W, H>(canvas);
   for (bool balanced : {false, true}) {
     for (const auto &edge :
          {std::array{math::PixelCoords{8, -2}, math::PixelCoords{8, 2}},
@@ -210,7 +206,7 @@ inline std::vector<Pixel> render_planar_chord_star(hs_test::StubEffect &fx,
     }
     Filter::Screen::DirectAntiAliasSink<W, H> sink;
     Canvas canvas(fx);
-    initialize_parity_frame<W, H>(canvas);
+    canvas.clear_buffer();
     sink.prepare(canvas);
     if (chords) {
       planar_chords.prepare(canvas.clip());
@@ -328,7 +324,7 @@ render_band_split_flower(hs_test::StubEffect &fx, const PlanarShapeCase &flower,
         ring, Render::Flower(basis, flower.radius, flower.sides, flower.phase));
     Filter::Screen::DirectAntiAliasSink<W, H> sink;
     Canvas canvas(fx);
-    initialize_parity_frame<W, H>(canvas);
+    canvas.clear_buffer();
     sink.prepare(canvas);
     if (split) {
       Fragments path;

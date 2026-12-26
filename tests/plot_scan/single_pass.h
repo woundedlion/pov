@@ -771,7 +771,6 @@ inline void test_rasterize_balanced_star_visual_budget() {
           math::get_antipode(basis, state.radius).first.v);
       Filter::Screen::DirectAntiAliasSink<W, H> sink;
       Canvas canvas(fx);
-      initialize_parity_frame<W, H>(canvas);
       sink.prepare(canvas);
       auto shader = white_shader(0.32f);
       Plot::rasterize<W, H,
@@ -964,7 +963,6 @@ inline void test_rasterize_single_pass_geodesic_quadrant_clip_parity() {
     }
 
     Canvas canvas(fx);
-    initialize_parity_frame<W, H>(canvas);
     sink.prepare(canvas);
     const ClipRegion &clip = canvas.clip();
     const ClipRegion::XClip x_clip = clip.x_clip();

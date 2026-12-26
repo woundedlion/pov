@@ -1804,6 +1804,11 @@ inline const Case *all_cases(int &n) {
                "(y0 >= 0 && y0 <= y1 && y1 <= clip_region.h && x0 >= 0 && x0 <= x1 "
                "&& x1 <= clip_region.w) set_clip band must be non-inverted and "
                "within canvas bounds"},
+              {"set_clip_rows_out_of_bounds", case_set_clip_rows_out_of_bounds,
+               "core/render/canvas.h",
+               "(y0 >= 0 && y0 <= y1 && y1 <= clip_region.h && x0 >= 0 && x0 <= x1 "
+               "&& x1 <= clip_region.w) set_clip band must be non-inverted and "
+               "within canvas bounds"},
               {"canvas_nested", case_canvas_nested,
                "core/render/canvas.h",
                "(!effect.canvas_active) Canvas already active for this Effect"},

@@ -1,6 +1,8 @@
 # Required Notice: Copyright 2026 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
 
+cmake_minimum_required(VERSION 3.29)
+
 function(expect_replay_failure name value diagnostic)
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env --unset=HS_FACE_AUDIT_PIX

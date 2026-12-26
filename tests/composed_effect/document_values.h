@@ -686,14 +686,11 @@ inline bool apply_colorize_text(typename FX::Params &built,
     return true;
   }
   if (field_id == "palette-mapping") {
-    for (uint8_t index = 0; index < std::size(ChainOp::PALETTE_MAPPING_IDS);
-         ++index)
-      if (text == ChainOp::PALETTE_MAPPING_IDS[index]) {
-        color.palette_mapping =
-            static_cast<Pullback::Color::PaletteMapping>(index);
-        return true;
-      }
-    return false;
+    uint8_t index = 0;
+    if (!assign(index, ChainOp::PALETTE_MAPPING_IDS))
+      return false;
+    color.palette_mapping = static_cast<Pullback::Color::PaletteMapping>(index);
+    return true;
   }
   if (field_id == "palette-mode") {
     const char *expected = palette_mode_id(Traits::HARMONY);

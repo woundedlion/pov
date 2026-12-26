@@ -399,6 +399,13 @@ inline void case_set_clip_out_of_bounds() {
   fx.set_clip(0, H, 0, opaque(W + 1));
 }
 
+/** @brief Death case: set_clip rejects y_end beyond the canvas height. */
+inline void case_set_clip_rows_out_of_bounds() {
+  constexpr int W = 32, H = 16;
+  DeathEffect fx(W, H);
+  fx.set_clip(0, opaque(H + 1), 0, W);
+}
+
 /** @brief Two canvases cannot share an active frame. */
 inline void case_canvas_nested() {
   DeathEffect fx;

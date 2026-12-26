@@ -129,7 +129,8 @@ inline std::vector<float> surface_kernel_motion(const SurfaceMotionCase &pose,
         effect.advance_display();
         for (int y = 0; y < ORACLE_H; ++y) {
           const auto p = effect.get_pixel(x, y);
-          out[y * ORACLE_W + x] = (float(p.r) + p.g + p.b) / (3 * 65535);
+          out[y * ORACLE_W + x] =
+              static_cast<float>(pixel_energy(p)) / (3 * 65535);
         }
       }
     }
@@ -449,13 +450,13 @@ inline void test_surface_lobe_outliers() {
               for (int x = x0; x < x1; ++x) {
                 const auto a = image.pixels[y * ORACLE_W + x];
                 const auto b = full.pixels[y * ORACLE_W + x];
-                different += a.r != b.r || a.g != b.g || a.b != b.b;
+                different += a != b;
               }
             HS_EXPECT_EQ(different, size_t{0});
           }
           auto energy = [&](int x, int y) {
-            const auto p = image.pixels[y * ORACLE_W + x];
-            return float(p.r) + p.g + p.b;
+            return static_cast<float>(
+                pixel_energy(image.pixels[y * ORACLE_W + x]));
           };
           for (int y = y0 + 1; y < y1 - 1; ++y)
             for (int x = x0 + 1; x < x1 - 1; ++x) {

@@ -12,6 +12,8 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <unordered_map>
+#include <vector>
 #include "core/mesh/mesh.h"
 #include "core/mesh/solids.h"
 #include "core/containers/triangular_bitset.h"
@@ -670,55 +672,8 @@ inline uint64_t topo_key_id(const FaceTopoRecord &rec) {
 
 /** Upper bound on the dense topology ids one roster solid can carry. */
 inline constexpr int MAX_TOPO_CLASSES = 256;
-/** Slots in the collision sweep's hash table; a power of two. */
-inline constexpr int TOPO_HASH_SLOTS = 8192;
 /** Faces the collision sweep holds per mesh. */
 inline constexpr size_t MAX_SWEEP_FACES = 8192;
-
-/**
- * @brief Open-addressed classifier-hash -> reference-key table.
- * @details Every insert expects an earlier entry under the same 32-bit
- *          classifier hash to carry the same reference key; a mismatch is a
- *          collision that merges two distinct topologies into one class.
- */
-struct TopoHashTable {
-  uint32_t hashes[TOPO_HASH_SLOTS] = {}; /**< Classifier hash per slot. */
-  uint64_t keys[TOPO_HASH_SLOTS] = {};   /**< Reference key per slot. */
-  bool used[TOPO_HASH_SLOTS] = {};       /**< Whether a slot is occupied. */
-  int n = 0;                             /**< Occupied slots. */
-
-  /** @brief Empties the table so a repeated module run starts clean. */
-  void clear() {
-    for (int i = 0; i < TOPO_HASH_SLOTS; ++i)
-      used[i] = false;
-    n = 0;
-  }
-
-  /**
-   * @brief Records one (classifier hash, reference key) pair.
-   * @param hash Classifier hash.
-   * @param key Reference key.
-   */
-  void insert(uint32_t hash, uint64_t key) {
-    HS_EXPECT_TRUE(n < TOPO_HASH_SLOTS);
-    if (n >= TOPO_HASH_SLOTS)
-      return;
-    for (int i = static_cast<int>(hash % TOPO_HASH_SLOTS);;
-         i = (i + 1) % TOPO_HASH_SLOTS) {
-      if (!used[i]) {
-        used[i] = true;
-        hashes[i] = hash;
-        keys[i] = key;
-        ++n;
-        return;
-      }
-      if (hashes[i] == hash) {
-        HS_EXPECT_EQ(keys[i], key);
-        return;
-      }
-    }
-  }
-};
 
 /**
  * @brief Verifies both classifier hash stages are collision-free across all
@@ -727,13 +682,15 @@ struct TopoHashTable {
  *          reference keys must induce the same face partition.
  */
 inline void test_classify_faces_roster_hash_collision_free() {
-  static TopoHashTable pre_fold;
-  static TopoHashTable folded;
+  std::unordered_map<uint32_t, uint64_t> pre_fold, folded;
+  const auto record = [](auto &table, uint32_t hash, uint64_t key) {
+    const auto [it, inserted] = table.try_emplace(hash, key);
+    if (!inserted)
+      HS_EXPECT_EQ(it->second, key);
+  };
   static uint32_t face_hashes[MAX_SWEEP_FACES];
   static uint64_t face_keys[MAX_SWEEP_FACES];
   static uint64_t folded_keys[MAX_SWEEP_FACES];
-  pre_fold.clear();
-  folded.clear();
   int swept_meshes = 0;
   int classified_meshes = 0;
 
@@ -775,7 +732,7 @@ inline void test_classify_faces_roster_hash_collision_free() {
         off += count;
         face_hashes[f] = rec.hash;
         face_keys[f] = topo_key_id(rec);
-        pre_fold.insert(rec.hash, face_keys[f]);
+        record(pre_fold, rec.hash, face_keys[f]);
       }
 
       // Neighbour fold: own hash mixed with the sum of the paired faces' mixed
@@ -800,9 +757,9 @@ inline void test_classify_faces_roster_hash_collision_free() {
         folded_keys[f] = hs_test::fnv1a64_bytes(
             neighbor_keys, sizeof(neighbor_keys[0]) * n_neighbors,
             face_keys[f]);
-        folded.insert(
-            MeshOps::fold_face_topology_hash(face_hashes[f], neighbor_acc),
-            folded_keys[f]);
+        record(folded,
+               MeshOps::fold_face_topology_hash(face_hashes[f], neighbor_acc),
+               folded_keys[f]);
         he_off += count;
       }
       ++swept_meshes;
@@ -851,7 +808,7 @@ inline void test_classify_faces_roster_hash_collision_free() {
 
   HS_EXPECT_EQ(swept_meshes, Solids::NUM_ENTRIES);
   HS_EXPECT_EQ(classified_meshes, swept_meshes);
-  HS_EXPECT_TRUE(pre_fold.n > 0 && folded.n > 0);
+  HS_EXPECT_TRUE(!pre_fold.empty() && !folded.empty());
 }
 
 // ---------------------------------------------------------------------------

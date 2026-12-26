@@ -682,64 +682,60 @@ inline void test_opleg_step_leg_overshooting_easing() {
  */
 inline void test_recipe_step_morphable_boundaries() {
   using Solids::is_morphable_step;
-  HS_EXPECT_FALSE(is_morphable_step({Solids::Op::SNUB, 0.01f}));
-  HS_EXPECT_TRUE(is_morphable_step({Solids::Op::SNUB, ConwayGraph::T_EPS}));
-  HS_EXPECT_TRUE(
-      is_morphable_step({Solids::Op::SNUB, std::nextafter(1.0f, 0.0f)}));
-  HS_EXPECT_FALSE(is_morphable_step({Solids::Op::SNUB, 1.0f}));
   using Solids::Op;
   using Solids::IslamicStarPatterns::D2R;
   using ConwayGraph::T_TRUNCATE_ARRIVAL_MIN;
   using ConwayGraph::T_TRUNCATE_FAR_MAX;
   using ConwayGraph::T_TRUNCATE_PINCH_LOWER;
 
-  HS_EXPECT_TRUE(Solids::is_morphable_step({Op::TRUNCATE, 0.33f}));
-  HS_EXPECT_TRUE(Solids::is_morphable_step({Op::TRUNCATE, 0.49f}));
-  HS_EXPECT_TRUE(
-      Solids::is_morphable_step({Op::TRUNCATE, T_TRUNCATE_PINCH_LOWER}));
-  HS_EXPECT_FALSE(Solids::is_morphable_step(
-      {Op::TRUNCATE, std::nextafter(T_TRUNCATE_PINCH_LOWER, 0.5f)}));
-  HS_EXPECT_FALSE(Solids::is_morphable_step({Op::TRUNCATE, 0.5f}));
-  HS_EXPECT_TRUE(
-      Solids::is_morphable_step({Op::TRUNCATE, std::nextafter(0.5f, 1.0f)}));
-  HS_EXPECT_TRUE(Solids::is_morphable_step({Op::TRUNCATE, 0.51f}));
-  HS_EXPECT_TRUE(Solids::is_morphable_step({Op::SNUB, 0.5f}));
-  HS_EXPECT_TRUE(Solids::is_morphable_step({Op::RELAX, 8.0f}));
-  HS_EXPECT_TRUE(Solids::is_morphable_step({Op::HANKIN, 62.0f * D2R}));
-  HS_EXPECT_TRUE(Solids::is_morphable_step({Op::AMBO}));
-  HS_EXPECT_TRUE(
-      Solids::is_morphable_step({Op::TRUNCATE, T_TRUNCATE_ARRIVAL_MIN}));
-  HS_EXPECT_FALSE(Solids::is_morphable_step(
+  HS_EXPECT_FALSE(is_morphable_step({Op::SNUB, 0.0f}));
+  HS_EXPECT_FALSE(is_morphable_step({Op::SNUB, 0.01f}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::SNUB, ConwayGraph::T_EPS}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::SNUB, std::nextafter(1.0f, 0.0f)}));
+  HS_EXPECT_FALSE(is_morphable_step({Op::SNUB, 1.0f}));
+
+  HS_EXPECT_FALSE(is_morphable_step(
       {Op::TRUNCATE, std::nextafter(T_TRUNCATE_ARRIVAL_MIN, 0.0f)}));
-  HS_EXPECT_TRUE(Solids::is_morphable_step({Op::TRUNCATE, T_TRUNCATE_FAR_MAX}));
-  HS_EXPECT_FALSE(Solids::is_morphable_step(
+  HS_EXPECT_TRUE(is_morphable_step({Op::TRUNCATE, T_TRUNCATE_ARRIVAL_MIN}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::TRUNCATE, 0.33f}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::TRUNCATE, 0.49f}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::TRUNCATE, T_TRUNCATE_PINCH_LOWER}));
+  HS_EXPECT_FALSE(is_morphable_step(
+      {Op::TRUNCATE, std::nextafter(T_TRUNCATE_PINCH_LOWER, 0.5f)}));
+  HS_EXPECT_FALSE(is_morphable_step({Op::TRUNCATE, 0.5f}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::TRUNCATE, std::nextafter(0.5f, 1.0f)}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::TRUNCATE, 0.51f}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::TRUNCATE, T_TRUNCATE_FAR_MAX}));
+  HS_EXPECT_FALSE(is_morphable_step(
       {Op::TRUNCATE, std::nextafter(T_TRUNCATE_FAR_MAX, 1.0f)}));
-  HS_EXPECT_TRUE(
-      Solids::is_morphable_step({Op::CHAMFER, Solids::CHAMFER_T_MAX}));
-  HS_EXPECT_FALSE(Solids::is_morphable_step(
+
+  HS_EXPECT_FALSE(is_morphable_step({Op::CHAMFER, 0.001f}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::CHAMFER, Solids::CHAMFER_T_MAX}));
+  HS_EXPECT_FALSE(is_morphable_step(
       {Op::CHAMFER, std::nextafter(Solids::CHAMFER_T_MAX, 1.0f)}));
-  for (Op op : {Op::EXPAND, Op::BEVEL, Op::GYRO, Op::META, Op::NEEDLE, Op::ZIP})
-    HS_EXPECT_FALSE(Solids::is_morphable_step({op}));
-  HS_EXPECT_TRUE(Solids::is_morphable_step({Op::KIS}));
-  HS_EXPECT_TRUE(Solids::is_morphable_step({Op::DUAL}));
-  HS_EXPECT_FALSE(Solids::is_morphable_step({Op::CHAMFER, 0.001f}));
-  // Zero snub inset, zero hankin angle and bake-less relax below one iteration
-  // are not morphable.
-  HS_EXPECT_FALSE(Solids::is_morphable_step({Op::SNUB, 0.0f}));
-  HS_EXPECT_FALSE(Solids::is_morphable_step({Op::HANKIN, 0.0f}));
-  HS_EXPECT_FALSE(Solids::is_morphable_step({Op::RELAX, 0.0f}));
-  HS_EXPECT_FALSE(Solids::is_morphable_step({Op::RELAX, 0.5f}));
-  HS_EXPECT_TRUE(Solids::is_morphable_step({Op::RELAX, 1.0f}));
-  HS_EXPECT_TRUE(
-      Solids::is_morphable_step({Op::RELAX, std::nextafter(0x1p31f, 0.0f)}));
-  HS_EXPECT_FALSE(Solids::is_morphable_step({Op::RELAX, 0x1p31f}));
-  HS_EXPECT_FALSE(Solids::is_morphable_step(
+
+  HS_EXPECT_FALSE(is_morphable_step({Op::HANKIN, 0.0f}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::HANKIN, 62.0f * D2R}));
+
+  HS_EXPECT_FALSE(is_morphable_step({Op::RELAX, 0.0f}));
+  HS_EXPECT_FALSE(is_morphable_step({Op::RELAX, 0.5f}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::RELAX, 1.0f}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::RELAX, 8.0f}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::RELAX, std::nextafter(0x1p31f, 0.0f)}));
+  HS_EXPECT_FALSE(is_morphable_step({Op::RELAX, 0x1p31f}));
+  HS_EXPECT_FALSE(is_morphable_step(
       {.op = Op::RELAX,
        .param = 1.0f,
        .bake = &Solids::RelaxBakes::dodecahedron_bevel20_converged}));
-  HS_EXPECT_TRUE(Solids::is_morphable_step(
+  HS_EXPECT_TRUE(is_morphable_step(
       {.op = Op::RELAX,
        .bake = &Solids::RelaxBakes::dodecahedron_bevel20_converged}));
+
+  HS_EXPECT_TRUE(is_morphable_step({Op::AMBO}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::KIS}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::DUAL}));
+  for (Op op : {Op::EXPAND, Op::BEVEL, Op::GYRO, Op::META, Op::NEEDLE, Op::ZIP})
+    HS_EXPECT_FALSE(is_morphable_step({op}));
 }
 
 } // namespace hs_test::conway_morph_tests

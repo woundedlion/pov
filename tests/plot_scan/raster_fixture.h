@@ -218,13 +218,6 @@ struct RenderBandDiff {
   int first_y = -1;       /**< Row of the first difference, or -1. */
 };
 
-/** @brief Initializes every pixel in the pending frame to black. */
-template <int W, int H> inline void initialize_parity_frame(Canvas &canvas) {
-  for (int y = 0; y < H; ++y)
-    for (int x = 0; x < W; ++x)
-      canvas(x, y) = Pixel{};
-}
-
 /** @brief Compares a frame with its full-canvas reference over the render band. */
 template <int W>
 inline RenderBandDiff render_band_diff(const hs_test::StubEffect &fx,

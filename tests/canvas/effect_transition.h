@@ -315,43 +315,6 @@ inline void test_effect_transition_replacement_pause_and_restore() {
   HS_EXPECT_EQ(adapter.envelopes.back(), 1.0f);
 }
 
-/** @brief Missing restore capability enters failsafe and permits a later retry. */
-inline void test_effect_transition_restore_none_enters_failsafe() {
-  const hs::EffectTransitionRequest REQUEST{
-      "kaleidoscope-hex-bright", "alien-brain",
-      hs::EffectTransitionOrigin::AUTOMATIC, 2};
-  TransitionAdapter none;
-  none.capability = hs::EffectRestoreCapability::NONE;
-  hs::EffectTransitionController failing(none);
-  HS_EXPECT_EQ(failing.request(REQUEST), hs::EffectTransitionStatus::OK);
-  failing.tick();
-  failing.tick();
-  failing.tick();
-  none.fenced = true;
-  failing.tick();
-  none.construct_status = hs::EffectTransitionStatus::RESOURCE_REJECTED;
-  failing.tick();
-  failing.tick();
-  HS_EXPECT_TRUE(none.failsafe);
-  HS_EXPECT_EQ(failing.current_state(),
-               hs::EffectTransitionState::CLEAR_FAILSAFE);
-  HS_EXPECT_MIN_SIZE_OR_RETURN(none.envelopes, 1);
-  HS_EXPECT_EQ(none.envelopes.back(), 0.0f);
-
-  none.construct_status = hs::EffectTransitionStatus::OK;
-  HS_EXPECT_EQ(failing.request(REQUEST), hs::EffectTransitionStatus::OK);
-  HS_EXPECT_EQ(failing.current_state(),
-               hs::EffectTransitionState::CONSTRUCTING);
-  HS_EXPECT_MIN_SIZE_OR_RETURN(none.envelopes, 1);
-  HS_EXPECT_EQ(none.envelopes.back(), 0.0f);
-  for (int i = 0; i < 8; ++i)
-    failing.tick();
-  HS_EXPECT_TRUE(none.committed);
-  HS_EXPECT_EQ(failing.current_state(), hs::EffectTransitionState::STEADY_IN);
-  HS_EXPECT_MIN_SIZE_OR_RETURN(none.envelopes, 1);
-  HS_EXPECT_EQ(none.envelopes.back(), 1.0f);
-}
-
 /** @brief A shorter replacement preserves completed fade progress. */
 inline void test_effect_transition_shorter_replacement_preserves_progress() {
   TransitionAdapter adapter;
@@ -373,7 +336,7 @@ inline void test_effect_transition_shorter_replacement_preserves_progress() {
   HS_EXPECT_EQ(adapter.envelopes.back(), 0.0f);
 }
 
-/** @brief A failed restoration permits a later transition retry. */
+/** @brief A failed transition without a restorable effect allows a failsafe retry. */
 inline void test_effect_transition_failsafe_retry() {
   TransitionAdapter adapter;
   adapter.capability = hs::EffectRestoreCapability::NONE;
@@ -391,6 +354,9 @@ inline void test_effect_transition_failsafe_retry() {
                hs::EffectTransitionStatus::RESTORE_REJECTED);
   HS_EXPECT_EQ(adapter.restores, 0);
   HS_EXPECT_EQ(adapter.discards, 1);
+  HS_EXPECT_TRUE(adapter.failsafe);
+  HS_EXPECT_MIN_SIZE_OR_RETURN(adapter.envelopes, 1);
+  HS_EXPECT_EQ(adapter.envelopes.back(), 0.0f);
 
   // a preflight advertising a restorable outgoing cannot resurrect one
   adapter.capability = hs::EffectRestoreCapability::EXACT_STATE;
@@ -406,6 +372,10 @@ inline void test_effect_transition_failsafe_retry() {
 
   adapter.construct_status = hs::EffectTransitionStatus::OK;
   HS_EXPECT_EQ(controller.request(REQUEST), hs::EffectTransitionStatus::OK);
+  HS_EXPECT_EQ(controller.current_state(),
+               hs::EffectTransitionState::CONSTRUCTING);
+  HS_EXPECT_MIN_SIZE_OR_RETURN(adapter.envelopes, 1);
+  HS_EXPECT_EQ(adapter.envelopes.back(), 0.0f);
   for (int i = 0; i < 7; ++i)
     controller.tick();
   HS_EXPECT_TRUE(adapter.committed);

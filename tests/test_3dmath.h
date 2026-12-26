@@ -255,10 +255,7 @@ inline void test_fast_reciprocal() {
   }
 }
 
-/**
- * @brief Verifies fast_rsqrt against 1/sqrt over a wide sweep at the documented
- *        ~5e-6 peak relative error.
- */
+/** @brief Both reciprocal square root refinements stay low within rounding. */
 inline void test_fast_rsqrt() {
   HS_EXPECT_NEAR(math::fast_rsqrt(1.0f), 1.0f, 5e-6f);
   HS_EXPECT_NEAR(math::fast_rsqrt(4.0f), 0.5f, 5e-6f * 0.5f);
@@ -267,9 +264,14 @@ inline void test_fast_rsqrt() {
   // Both exponent parities across ~12 decades: the bit-hack seed's quality
   // alternates with the low exponent bit.
   for (int i = 0; i <= 512; ++i) {
-    float x = std::pow(10.0f, -6.0f + (12.0f * i) / 512.0f);
-    float ref = 1.0f / std::sqrt(x);
-    HS_EXPECT_LE(std::abs(math::fast_rsqrt(x) - ref) / ref, 5e-6f);
+    const float x = std::pow(10.0f, -6.0f + (12.0f * i) / 512.0f);
+    const double ref = 1.0 / std::sqrt(static_cast<double>(x));
+    const double error = (math::fast_rsqrt(x) - ref) / ref;
+    const double one_step_error = (math::fast_rsqrt<1>(x) - ref) / ref;
+    HS_EXPECT_LE(error, 5e-7);
+    HS_EXPECT_GE(error, -5e-6);
+    HS_EXPECT_LE(one_step_error, 5e-7);
+    HS_EXPECT_GE(one_step_error, -1.8e-3);
   }
 }
 

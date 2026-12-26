@@ -49,16 +49,6 @@ struct MeshRasterArenas {
 };
 
 /**
- * @brief Fragment shader that paints a fixed near-white.
- * @param f Fragment whose color is overwritten; used as the draw color so any
- *          covered pixel becomes non-black and thus detectable.
- * @details The unnamed Vector parameter (surface position) is ignored.
- */
-inline void white(const math::Vector &, Fragment &f) {
-  f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-}
-
-/**
  * @brief Reports whether any lit pixel lies within radius r of (px, py).
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
@@ -114,7 +104,7 @@ inline void test_wireframe_reuses_geodesic_cull_span() {
     frame.pixels = scan_tests::render_stub_frame<W, H>(
         [](StubEffect &fx) { fx.set_clip(1, H - 1, 0, W); },
         [&](auto &pipe, Canvas &canvas) {
-          Plot::Mesh::draw<W, H>(pipe, canvas, mesh, edges, white);
+          Plot::Mesh::draw<W, H>(pipe, canvas, mesh, edges, shade_near_white);
         });
     frame.span_builds = Plot::g_geodesic_edge_span_builds;
     return frame;
@@ -170,7 +160,7 @@ inline void test_wide_face_preserves_near_horizon_interior() {
     HS_EXPECT_LT(fabsf(math::dot(probe, u) / cosine), 200.0f);
     HS_EXPECT_LT(fabsf(math::dot(probe, w) / cosine), 200.0f);
     HS_EXPECT_LT(SDF::distance_of(face, probe).dist, 0.0f);
-    Scan::rasterize_face<W, H>(pipe, canvas, face, white);
+    Scan::rasterize_face<W, H>(pipe, canvas, face, shade_near_white);
   }
   fx.advance_display();
   HS_EXPECT_FALSE(is_black(fx.get_pixel(X, Y)));
@@ -256,7 +246,7 @@ inline void check_wireframe_pixels_on_edges(PolyMesh &mesh) {
   {
     Canvas c(fx);
     Pipeline<W, H> pipe;
-    Plot::Mesh::draw<W, H>(pipe, c, mesh, white);
+    Plot::Mesh::draw<W, H>(pipe, c, mesh, shade_near_white);
   }
   fx.advance_display();
 
@@ -315,7 +305,7 @@ inline void check_solid_fill_tiles(PolyMesh &poly, Arena &geom,
   {
     Canvas c(fx);
     Pipeline<W, H> pipe;
-    Scan::Mesh::draw<W, H>(pipe, c, mesh, white, scratch);
+    Scan::Mesh::draw<W, H>(pipe, c, mesh, shade_near_white, scratch);
   }
   fx.advance_display();
 
@@ -362,7 +352,7 @@ inline void test_clip_band_matches_full() {
 
   const auto ref =
       scan_tests::render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
-        Scan::Mesh::draw<W, H>(pipe, c, mesh, white, arenas.scratch);
+        Scan::Mesh::draw<W, H>(pipe, c, mesh, shade_near_white, arenas.scratch);
       });
 
   struct Band {
@@ -381,7 +371,7 @@ inline void test_clip_band_matches_full() {
     {
       Canvas c(fx);
       Pipeline<W, H> pipe;
-      Scan::Mesh::draw<W, H>(pipe, c, mesh, white, arenas.scratch);
+      Scan::Mesh::draw<W, H>(pipe, c, mesh, shade_near_white, arenas.scratch);
     }
     fx.advance_display();
     std::vector<Pixel> banded;
@@ -1022,15 +1012,15 @@ inline void test_empty_and_single_face_meshes() {
         Canvas canvas(fx);
         Pipeline<W, H> pipe;
         if (mode == 0)
-          Plot::Mesh::draw<W, H>(pipe, canvas, mesh, white);
+          Plot::Mesh::draw<W, H>(pipe, canvas, mesh, shade_near_white);
         else if (mode == 1)
-          Plot::Mesh::draw<W, H>(pipe, canvas, mesh, edges, white);
+          Plot::Mesh::draw<W, H>(pipe, canvas, mesh, edges, shade_near_white);
         else if (mode == 2)
-          Scan::Mesh::draw<W, H>(pipe, canvas, mesh, white, scratch);
+          Scan::Mesh::draw<W, H>(pipe, canvas, mesh, shade_near_white, scratch);
         else {
           auto setup = [](size_t, float) {};
-          Scan::Mesh::draw_specialized<W, H>(pipe, canvas, mesh, white, scratch,
-                                             nullptr, setup);
+          Scan::Mesh::draw_specialized<W, H>(
+              pipe, canvas, mesh, shade_near_white, scratch, nullptr, setup);
         }
       }
       fx.advance_display();

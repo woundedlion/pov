@@ -447,6 +447,8 @@ inline void verify_authored_projection() {
                        expected.provenance.value_weight, 1e-6f);
         HS_EXPECT_NEAR(actual.provenance.fade_edge_distance,
                        expected.provenance.fade_edge_distance, 1e-6f);
+        HS_EXPECT_EQ(actual.provenance.domain_coverage,
+                     expected.provenance.domain_coverage);
         HS_EXPECT_EQ(actual.provenance.region_id,
                      expected.provenance.region_id);
         HS_EXPECT_EQ(actual.provenance.component_id,

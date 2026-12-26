@@ -1,6 +1,8 @@
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
 
+cmake_minimum_required(VERSION 3.29)
+
 set(base "${CAPTURE}.cli")
 set(alias "${base}.link")
 file(COPY_FILE "${CAPTURE}" "${base}")

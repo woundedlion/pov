@@ -6,6 +6,7 @@
  * @brief Palette-cycler test cases. */
 #pragma once
 
+#include <iterator>
 #include <limits>
 
 #include "core/color/color.h"
@@ -1242,6 +1243,53 @@ inline void test_generated_palette_bank_scaled_speed_and_snapshot() {
   auto mismatched = advanced;
   mismatched.cycles[0].sub_frame = 0.25f;
   HS_EXPECT_FALSE(GeneratedPaletteBank::valid_snapshot(mismatched));
+}
+
+/** @brief Snapshot clocks need sequence headroom and matching hues. */
+inline void test_generated_palette_snapshot_sequence() {
+  using Bank = GeneratedPaletteBank;
+  Bank::Snapshot snapshot{};
+  const auto set_sequence = [&](uint32_t sequence) {
+    snapshot.hues.fill((sequence - 1) * Bank::HUE_STEP);
+    for (auto &clock : snapshot.cycles)
+      clock.next_sequence = sequence;
+  };
+  set_sequence(Bank::MAX_SNAPSHOT_SEQUENCE);
+  HS_EXPECT_TRUE(Bank::valid_snapshot(snapshot));
+  snapshot.chroma = 0.75f;
+  for (auto &clock : snapshot.cycles) {
+    clock.fade_active = true;
+    clock.frame = Bank::FADE_FRAMES - 1;
+  }
+  alignas(std::max_align_t) uint8_t buffer[2 * Bank::required_arena_bytes()];
+  Arena arena(buffer, sizeof(buffer));
+  Bank live, restored;
+  live.init(arena, snapshot.chroma, nullptr);
+  restored.init(arena, snapshot.chroma, nullptr);
+  live.restore_snapshot(snapshot);
+  enum class Mode { TRIADIC, COMPLEMENTARY, ANALOGOUS, JOURNEY };
+  live.step(Mode::TRIADIC);
+  const auto capture = live.snapshot();
+  HS_EXPECT_TRUE(Bank::valid_snapshot(capture));
+  restored.restore_snapshot(capture);
+  constexpr Mode MODES[] = {Mode::TRIADIC, Mode::COMPLEMENTARY, Mode::ANALOGOUS,
+                            Mode::JOURNEY};
+  for (size_t i = 0; i < 2 * std::size(MODES); ++i) {
+    const auto mode = MODES[i % std::size(MODES)];
+    live.step(mode);
+    restored.step(mode);
+    for (float t : {0.0f, 0.3f, 0.75f, 1.0f}) {
+      const auto a = live.palette(mode).get_color(t);
+      const auto b = restored.palette(mode).get_color(t);
+      HS_EXPECT_EQ(a.r, b.r);
+      HS_EXPECT_EQ(a.g, b.g);
+      HS_EXPECT_EQ(a.b, b.b);
+    }
+  }
+  ++snapshot.hues.front();
+  HS_EXPECT_FALSE(Bank::valid_snapshot(snapshot));
+  set_sequence(Bank::MAX_SNAPSHOT_SEQUENCE + 1);
+  HS_EXPECT_FALSE(Bank::valid_snapshot(snapshot));
 }
 
 } // namespace hs_test::color_tests

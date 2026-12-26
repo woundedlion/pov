@@ -21,7 +21,6 @@ inline void test_column_splat_sink_respects_world_hole() {
   const ScopedTemporalSampling sampling(false);
   StubEffect effect(W, H);
   Canvas canvas(effect);
-  std::fill_n(canvas.data(), W * H, Pixel{});
   Pipe pipeline{Hole(math::X_AXIS, 1.0f), Filter::Screen::Blur<W, H>()};
   Plot::ColumnSplatSink<W, H, Pipe> sink(pipeline);
   const Pixel white(65535, 65535, 65535);
@@ -104,7 +103,7 @@ std::vector<Pixel> forward_reference(PipelineT &pipeline, Canvas &canvas,
  * @return Row-major pixels. */
 template <int W, int H, typename Draw>
 std::vector<Pixel> forward_frame(Canvas &canvas, Draw &&draw) {
-  std::fill_n(canvas.data(), W * H, Pixel{});
+  canvas.clear_buffer();
   draw();
   return canvas_pixels<W, H>(canvas);
 }

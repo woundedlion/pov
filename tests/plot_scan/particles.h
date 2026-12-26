@@ -483,7 +483,6 @@ inline std::vector<Pixel> particle_reference_frame(StubSystem &sys, Shade shade,
   Pipeline<W, H> filters;
   {
     Canvas c(fx);
-    initialize_parity_frame<W, H>(c);
     Plot::ParticleSystem::draw<W, H>(filters, c, sys, shade, combined);
   }
   fx.advance_display();
@@ -502,7 +501,6 @@ inline RenderBandDiff particle_band_diff(StubSystem &sys, const int (&band)[4],
   Pipeline<W, H> filters;
   {
     Canvas canvas(fx);
-    initialize_parity_frame<W, H>(canvas);
     Plot::ParticleSystem::draw<W, H>(filters, canvas, sys, shade,
                                      std::forward<Shaders>(shaders)...);
   }

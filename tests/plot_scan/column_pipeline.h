@@ -180,6 +180,33 @@ inline void compose_test_poses(Spacetime::PoseTable &out,
   });
 }
 
+/** @return Orientation history for the rigid column walks. */
+inline math::Orientation<> column_walk_orientation() {
+  math::Orientation<> orientation(math::make_rotation(math::X_AXIS, 0.2f));
+  orientation.push(
+      math::make_rotation(math::Vector(0.3f, 1.0f, 0.2f).normalized(), 0.12f) *
+      orientation.get());
+  return orientation;
+}
+
+/** @brief Draws each copy under its composed column poses.
+ * @tparam Draw Per-copy draw callback.
+ * @param copies Number of equally spaced rotations about the Y axis.
+ * @param base Poses before replication.
+ * @param draw Receives the copy's pose table for this call. */
+template <typename Draw>
+void for_each_copy_pose(int copies, const Spacetime::PoseTable &base,
+                        Draw &&draw) {
+  for (int copy = 0; copy < copies; ++copy) {
+    ScratchScope table(plot_arena());
+    Spacetime::PoseTable poses;
+    poses.bind(plot_arena(), 2 * base.times());
+    const float angle = math::TWO_PI_F * copy / copies;
+    compose_test_poses(poses, math::make_rotation(math::Y_AXIS, angle), base);
+    draw(poses);
+  }
+}
+
 /** @brief A ring walk through Orient equals the ring under Orient's poses at
  *  each column, and through Orient and Replicate the union of its copies. */
 inline void test_ring_column_walk_through_rigid_world_stages() {
@@ -190,10 +217,7 @@ inline void test_ring_column_walk_through_rigid_world_stages() {
   const ScopedTemporalSampling sampling(true);
   ScratchScope storage(plot_arena());
   const ColumnPipelineScene<W, H> scene;
-  math::Orientation<> orientation(math::make_rotation(math::X_AXIS, 0.2f));
-  orientation.push(
-      math::make_rotation(math::Vector(0.3f, 1.0f, 0.2f).normalized(), 0.12f) *
-      orientation.get());
+  const auto orientation = column_walk_orientation();
   Pipeline<W, H, Orient, AA> oriented{Orient(orientation), AA()};
   oriented.init_storage(plot_arena());
   Pipeline<W, H, AA> screen;
@@ -206,21 +230,17 @@ inline void test_ring_column_walk_through_rigid_world_stages() {
   HS_EXPECT_GT(count_lit(through_orient), size_t{50});
   HS_EXPECT_TRUE(through_orient == under_poses);
 
+  constexpr int COPIES = 2;
   Pipeline<W, H, Orient, Replicate, AA> replicated{Orient(orientation),
-                                                   Replicate(2), AA()};
+                                                   Replicate(COPIES), AA()};
   replicated.init_storage(plot_arena());
   const auto copies = column_pipeline_frame<W, H>(
       [&](Canvas &canvas) { scene.draw_ring(replicated, canvas); });
   const auto union_of_copies = column_pipeline_frame<W, H>([&](Canvas &canvas) {
     const Spacetime::PoseTable &base = *oriented.pose_table(canvas);
-    for (int copy = 0; copy < 2; ++copy) {
-      ScratchScope table(plot_arena());
-      Spacetime::PoseTable poses;
-      poses.bind(plot_arena(), W);
-      compose_test_poses(
-          poses, math::make_rotation(math::Y_AXIS, math::PI_F * copy), base);
+    for_each_copy_pose(COPIES, base, [&](const auto &poses) {
       scene.draw_ring(screen, canvas, &poses, oriented.sweep_arc());
-    }
+    });
   });
   HS_EXPECT_GT(count_lit(copies), count_lit(through_orient));
   HS_EXPECT_LE(compare_buffers(copies, union_of_copies).max_absolute_error,
@@ -237,10 +257,7 @@ inline void test_mesh_column_walk_draws_every_copy() {
   const ScopedTemporalSampling sampling(true);
   ScratchScope storage(plot_arena());
   const ColumnPipelineScene<W, H> scene;
-  math::Orientation<> orientation(math::make_rotation(math::X_AXIS, 0.2f));
-  orientation.push(
-      math::make_rotation(math::Vector(0.3f, 1.0f, 0.2f).normalized(), 0.12f) *
-      orientation.get());
+  const auto orientation = column_walk_orientation();
   Pipeline<W, H, Orient, AA> oriented{Orient(orientation), AA()};
   oriented.init_storage(plot_arena());
   Pipeline<W, H, AA> screen;
@@ -269,18 +286,10 @@ inline void test_mesh_column_walk_draws_every_copy() {
           }
           const Spacetime::PoseTable &base =
               rotating ? *oriented.pose_table(canvas) : still;
-          for (int copy = 0; copy < COPIES; ++copy) {
-            ScratchScope table(plot_arena());
-            Spacetime::PoseTable poses;
-            poses.bind(plot_arena(), W);
-            compose_test_poses(
-                poses,
-                math::make_rotation(math::Y_AXIS,
-                                    2.0f * math::PI_F * copy / COPIES),
-                base);
+          for_each_copy_pose(COPIES, base, [&](const auto &poses) {
             scene.draw_mesh_edges(screen, canvas, &poses,
                                   rotating ? oriented.sweep_arc() : 0.0f);
-          }
+          });
         });
     size_t single = 0;
     {

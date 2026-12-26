@@ -15,7 +15,7 @@ void run_mesh_feedback_cases() {
   HS_RUN(run_case, test_meshfeedback_temporal_source_oracle);
   HS_RUN(run_case, test_meshfeedback_stationary_timed_source);
   HS_RUN(run_case, test_meshfeedback_base_mesh_selector);
-  HS_RUN(run_case, test_meshfeedback_preset_export_arity);
+  HS_RUN(run_case, test_meshfeedback_preset_flags_match_params);
   HS_RUN(run_case, test_meshfeedback_mesh_rebuild_reuses_storage);
   if (effects_full_suite()) {
     HS_RUN(run_case, test_meshfeedback_flush_precedes_mesh_draw);

@@ -182,7 +182,7 @@ inline std::vector<Pixel> point_route_render(Canvas &canvas,
                                              const PointRoutePath &path,
                                              float motion, bool curved) {
   constexpr int W = 288, H = 144;
-  std::fill_n(canvas.data(), W * H, Pixel{});
+  canvas.clear_buffer();
   Filter::Screen::DirectAntiAliasSink<W, H> sink;
   sink.prepare(canvas);
   Plot::PointRoute<W, H> route;
@@ -543,7 +543,6 @@ inline void test_point_route_gate_keeps_visible_taps() {
     std::vector<Pixel> frame;
     {
       Canvas canvas(effect);
-      std::fill_n(canvas.data(), W * H, Pixel{});
       Filter::Screen::DirectAntiAliasSink<W, H> sink;
       sink.prepare(canvas);
       Plot::PointRoute<W, H> route;
@@ -705,7 +704,6 @@ inline void test_steady_edge_untimed_shading_reuses_color() {
     auto render = [&](auto shade) {
       hs_test::StubEffect effect(W, H);
       Canvas canvas(effect);
-      std::fill_n(canvas.data(), W * H, Pixel{});
       Filter::Screen::DirectAntiAliasSink<W, H> sink;
       sink.prepare(canvas);
       Plot::PointRoute<W, H> route;
@@ -744,7 +742,6 @@ inline void test_point_route_curved_cap_enters_clip() {
     hs_test::StubEffect effect(W, H);
     effect.set_clip(36, 108, 0, W);
     Canvas canvas(effect);
-    std::fill_n(canvas.data(), W * H, Pixel{});
     Filter::Screen::DirectAntiAliasSink<W, H> sink;
     sink.prepare(canvas);
     Plot::PointRoute<W, H> route;
@@ -769,33 +766,29 @@ inline void test_point_route_polar_sweep_support() {
   constexpr int W = 288, H = 144;
   math::TrigLUT<W, H>::ensure();
   const ScopedTemporalSampling sampling(true);
+  const auto render = [](auto draw) {
+    hs_test::StubEffect effect(W, H);
+    Canvas canvas(effect);
+    Filter::Screen::DirectAntiAliasSink<W, H> sink;
+    sink.prepare(canvas);
+    draw(sink, canvas);
+    return canvas_pixels<W, H>(canvas);
+  };
+  const Color4 color(Pixel(65535, 65535, 65535), 0.7f);
   for (float velocity : {72.0f, 120.0f}) {
-    std::vector<Pixel> actual;
-    for (bool reference : {false, true}) {
-      hs_test::StubEffect effect(W, H);
-      Canvas canvas(effect);
-      std::fill_n(canvas.data(), W * H, Pixel{});
-      Filter::Screen::DirectAntiAliasSink<W, H> sink;
-      sink.prepare(canvas);
-      const Color4 color(Pixel(65535, 65535, 65535), 0.7f);
-      if (reference) {
-        for (int column = 0; column < W; ++column) {
-          const float time = Spacetime::SamplingSurface<W>::time(column);
-          sink.plot_column_at(canvas, {72.0f + velocity * (time - 0.5f), 0.0f},
-                              column, color.color, 0.0f, color.alpha, time);
-        }
-        uint64_t energy = 0;
-        for (int i = 0; i < W * H; ++i)
-          energy += canvas.data()[i].r;
-        HS_EXPECT_GT(energy, uint64_t{0});
-        for (int i = 0; i < W * H; ++i)
-          HS_EXPECT_LE(abs(int(actual[i].r) - int(canvas.data()[i].r)), 257);
-      } else {
-        Plot::PointRoute<W, H>::emit(sink, canvas, {{72.0f, 0.0f}, 0.5f}, color,
-                                     velocity, 0.0f);
-        actual = canvas_pixels<W, H>(canvas);
+    const auto actual = render([&](auto &sink, Canvas &canvas) {
+      Plot::PointRoute<W, H>::emit(sink, canvas, {{72.0f, 0.0f}, 0.5f}, color,
+                                   velocity, 0.0f);
+    });
+    const auto reference = render([&](auto &sink, Canvas &canvas) {
+      for (int column = 0; column < W; ++column) {
+        const float time = Spacetime::SamplingSurface<W>::time(column);
+        sink.plot_column_at(canvas, {72.0f + velocity * (time - 0.5f), 0.0f},
+                            column, color.color, 0.0f, color.alpha, time);
       }
-    }
+    });
+    HS_EXPECT_GT(expect_frames_within("polar sweep", actual, reference, 257),
+                 0);
   }
 }
 

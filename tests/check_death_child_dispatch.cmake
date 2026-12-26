@@ -1,6 +1,8 @@
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
 
+cmake_minimum_required(VERSION 3.29)
+
 if(NOT DEFINED TEST_BIN)
   message(FATAL_ERROR "TEST_BIN is required")
 endif()

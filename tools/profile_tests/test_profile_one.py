@@ -214,6 +214,43 @@ class ProfileSweepTests(unittest.TestCase):
                 if args:
                     self.assertIn("unknown group invalid", result.stderr)
 
+    @staticmethod
+    def run_sweep(header, group, **options):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tools = root / "tools"
+            tools.mkdir()
+            for name in ("profile_sweep.sh", "cpp_roster.py", "find_python.sh"):
+                shutil.copyfile(REPO / "tools" / name, tools / name)
+            (tools / "profile_one.sh").write_text('printf "%s\\n" "$@"\n', encoding="utf-8", newline="\n")
+            playlist = root / "targets/Phantasm/phantasm_playlist.def"
+            playlist.parent.mkdir(parents=True)
+            playlist.write_text(header, encoding="utf-8")
+            return subprocess.run(["bash", "tools/profile_sweep.sh", group], cwd=root,
+                                  env=dict(isolated_env(), HS_PROFILE_TREE=root.as_posix(), **options),
+                                  capture_output=True, text=True)
+
+    def test_full_sweeps_cover_one_playlist_cycle(self):
+        roster = ["A", "B", "C", "D", "E"]
+        header = "".join(f"show({name}, 10)\n" for name in roster)
+        for first, split in (("B", "D"), ("D", "B")):
+            with self.subTest(first=first, split=split):
+                covered = []
+                for group, start in (("full-1", first), ("full-2", split)):
+                    result = self.run_sweep(header, group, HS_SWEEP_FIRST=first, HS_SWEEP_SPLIT=split)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    flag, slots, effect = result.stdout.splitlines()
+                    self.assertEqual((flag, effect), ("--slots", start))
+                    offset = roster.index(effect)
+                    covered.extend(roster[(offset + i) % len(roster)] for i in range(int(slots)))
+                index = roster.index(first)
+                self.assertEqual(covered, roster[index:] + roster[:index])
+
+    def test_full_sweep_requires_distinct_starts(self):
+        result = self.run_sweep("show(A, 10)\nshow(B, 10)\n", "full-1", HS_SWEEP_FIRST="A", HS_SWEEP_SPLIT="A")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stdout, "")
+
     def test_playlist_and_sweep_roster_divergence_fails(self):
         source = (REPO / "targets/Phantasm/phantasm_playlist.def").read_text(encoding="utf-8")
         first = re.search(r"(?m)^[ \t]*show\([ \t]*(\w+)[^\n]*\n", source)
@@ -228,17 +265,8 @@ class ProfileSweepTests(unittest.TestCase):
         lengthened = source[:fixed.start(2)] + "9999" + source[fixed.end(2):]
         for header, effect in ((source, None), (commented, None), (extra, "UnscheduledFixture"), (missing, removed),
                                (shortened, None), (lengthened, None)):
-            with self.subTest(effect=effect), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                (root / "tools").mkdir()
-                (root / "targets/Phantasm").mkdir(parents=True)
-                sweep = root / "tools/profile_sweep.sh"
-                shutil.copyfile(REPO / "tools/profile_sweep.sh", sweep)
-                shutil.copyfile(REPO / "tools/cpp_roster.py", root / "tools/cpp_roster.py")
-                shutil.copyfile(REPO / "tools/find_python.sh", root / "tools/find_python.sh")
-                (root / "targets/Phantasm/phantasm_playlist.def").write_text(header, encoding="utf-8")
-                result = subprocess.run(["bash", sweep.as_posix(), "check"],
-                                        capture_output=True, text=True, env=isolated_env())
+            with self.subTest(effect=effect):
+                result = self.run_sweep(header, "check")
                 if effect is None:
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 else:

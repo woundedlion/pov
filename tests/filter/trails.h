@@ -16,6 +16,24 @@ namespace hs_test::filter_tests {
 // World/Screen::Trails: quantization, capacity replacement and ttl lifecycle
 // ============================================================================
 
+/** @brief Owns a trail stage and its storage.
+ * @tparam Stage Screen or world trail filter. */
+template <typename Stage> struct TrailRig {
+  alignas(std::max_align_t)
+      uint8_t buffer[Stage::STORAGE_BYTES]; ///< Stage storage.
+  Arena arena{buffer, sizeof(buffer)}; ///< Allocator for the trail records.
+  Stage trails;                        ///< Filter under test.
+
+  /** @brief Binds the trail records to the arena.
+   * @param lifetime Trail lifetime in frames. */
+  explicit TrailRig(int lifetime) : trails(lifetime) {
+    trails.init_storage(arena);
+  }
+
+  TrailRig(const TrailRig &) = delete;
+  TrailRig &operator=(const TrailRig &) = delete;
+};
+
 /**
  * @brief Verifies plot() passes the frame through and stores it, and flush()
  *        decodes the int16 entry and re-emits it (then ages) within the
@@ -23,11 +41,8 @@ namespace hs_test::filter_tests {
  */
 inline void test_world_trails_int16_quantization_roundtrip() {
   constexpr int CAP = 8;
-  alignas(std::max_align_t) static uint8_t
-      buf[Filter::World::Trails<CAP>::STORAGE_BYTES];
-  Arena arena(buf, sizeof(buf));
-  Filter::World::Trails<CAP> trails(/*lifetime=*/10);
-  trails.init_storage(arena);
+  TrailRig<Filter::World::Trails<CAP>> rig(10);
+  auto &trails = rig.trails;
 
   const math::Vector v0 = math::Vector(0.3f, -0.6f, 0.74f).normalized();
 
@@ -68,11 +83,8 @@ inline void test_world_trails_int16_quantization_roundtrip() {
  */
 inline void test_world_trails_clamps_out_of_range() {
   constexpr int CAP = 4;
-  alignas(std::max_align_t) static uint8_t
-      buf[Filter::World::Trails<CAP>::STORAGE_BYTES];
-  Arena arena(buf, sizeof(buf));
-  Filter::World::Trails<CAP> trails(/*lifetime=*/10);
-  trails.init_storage(arena);
+  TrailRig<Filter::World::Trails<CAP>> rig(10);
+  auto &trails = rig.trails;
 
   // 1.8*32767 and -1.5*32767 overflow int16; both must saturate to +/-1.
   const math::Vector V = math::Vector(1.8f, 0.5f, -1.5f);
@@ -95,11 +107,8 @@ inline void test_world_trails_clamps_out_of_range() {
 inline void test_world_trails_capacity_evicts_one_slot() {
   constexpr int CAP = 4;
   constexpr int OVERFLOW_COUNT = 3;
-  alignas(std::max_align_t) static uint8_t
-      buf[Filter::World::Trails<CAP>::STORAGE_BYTES];
-  Arena arena(buf, sizeof(buf));
-  Filter::World::Trails<CAP> trails(/*lifetime=*/100);
-  trails.init_storage(arena);
+  TrailRig<Filter::World::Trails<CAP>> rig(100);
+  auto &trails = rig.trails;
 
   auto noop = [](const math::Vector &, const Pixel &, float, float) {};
   math::Vector pushed[CAP + OVERFLOW_COUNT];
@@ -139,11 +148,8 @@ inline void test_world_trails_capacity_evicts_one_slot() {
  */
 inline void test_world_trails_ttl_expiry() {
   constexpr int CAP = 4;
-  alignas(std::max_align_t) static uint8_t
-      buf[Filter::World::Trails<CAP>::STORAGE_BYTES];
-  Arena arena(buf, sizeof(buf));
-  Filter::World::Trails<CAP> trails(/*lifetime=*/2);
-  trails.init_storage(arena);
+  TrailRig<Filter::World::Trails<CAP>> rig(2);
+  auto &trails = rig.trails;
 
   auto noop = [](const math::Vector &, const Pixel &, float, float) {};
   trails.plot(math::Vector(0, 1, 0), Pixel(1, 1, 1), 0.0f, 1.0f,
@@ -166,11 +172,8 @@ inline void test_world_trails_ttl_expiry() {
  */
 inline void test_world_trails_set_lifetime_caps_ttl() {
   constexpr int CAP = 8;
-  alignas(std::max_align_t) static uint8_t
-      buf[Filter::World::Trails<CAP>::STORAGE_BYTES];
-  Arena arena(buf, sizeof(buf));
-  Filter::World::Trails<CAP> trails(/*lifetime=*/10);
-  trails.init_storage(arena);
+  TrailRig<Filter::World::Trails<CAP>> rig(10);
+  auto &trails = rig.trails;
 
   const math::Vector v0 = math::Vector(0.3f, -0.6f, 0.74f).normalized();
   trails.plot(
@@ -207,11 +210,8 @@ inline void test_world_trails_set_lifetime_caps_ttl() {
  */
 inline void test_world_trails_midbuffer_expiry_reclaims_slot() {
   constexpr int CAP = 4;
-  alignas(std::max_align_t) static uint8_t
-      buf[Filter::World::Trails<CAP>::STORAGE_BYTES];
-  Arena arena(buf, sizeof(buf));
-  Filter::World::Trails<CAP> trails(/*lifetime=*/100);
-  trails.init_storage(arena);
+  TrailRig<Filter::World::Trails<CAP>> rig(100);
+  auto &trails = rig.trails;
 
   // Orthogonal/antipodal unit vectors so int16-quantized decodes stay trivially
   // identifiable by dot product.
@@ -273,11 +273,8 @@ inline void test_world_trails_midbuffer_expiry_reclaims_slot() {
  */
 inline void test_screen_trails_store_emit_decay() {
   constexpr int W = 32, MAXP = 16;
-  alignas(std::max_align_t) static uint8_t
-      buf[Filter::Screen::Trails<MAXP>::STORAGE_BYTES];
-  Arena arena(buf, sizeof(buf));
-  Filter::Screen::Trails<MAXP> trails(/*lifetime=*/3);
-  trails.init_storage(arena);
+  TrailRig<Filter::Screen::Trails<MAXP>> rig(3);
+  auto &trails = rig.trails;
 
   // Screen::Trails does not use the canvas passed to flush.
   hs_test::StubEffect fx(W, 8);
@@ -316,11 +313,8 @@ inline void test_screen_trails_store_emit_decay() {
  */
 inline void test_screen_trails_negative_age_clamps_t() {
   constexpr int W = 32, MAXP = 8;
-  alignas(std::max_align_t) static uint8_t
-      buf[Filter::Screen::Trails<MAXP>::STORAGE_BYTES];
-  Arena arena(buf, sizeof(buf));
-  Filter::Screen::Trails<MAXP> trails(/*lifetime=*/10);
-  trails.init_storage(arena);
+  TrailRig<Filter::Screen::Trails<MAXP>> rig(10);
+  auto &trails = rig.trails;
 
   hs_test::StubEffect fx(W, 8);
   Canvas c(fx);
@@ -349,11 +343,8 @@ inline void test_screen_trails_negative_age_clamps_t() {
  */
 inline void test_screen_trails_forwards_aged_emission() {
   constexpr int W = 32, MAXP = 16;
-  alignas(std::max_align_t) static uint8_t
-      buf[Filter::Screen::Trails<MAXP>::STORAGE_BYTES];
-  Arena arena(buf, sizeof(buf));
-  Filter::Screen::Trails<MAXP> trails(/*lifetime=*/5);
-  trails.init_storage(arena);
+  TrailRig<Filter::Screen::Trails<MAXP>> rig(5);
+  auto &trails = rig.trails;
 
   hs_test::StubEffect fx(W, 8);
   Canvas c(fx);
@@ -383,11 +374,8 @@ inline void test_screen_trails_forwards_aged_emission() {
  */
 inline void test_screen_trails_at_capacity_replaces_last_slot() {
   constexpr int W = 32, MAXP = 4;
-  alignas(std::max_align_t) static uint8_t
-      buf[Filter::Screen::Trails<MAXP>::STORAGE_BYTES];
-  Arena arena(buf, sizeof(buf));
-  Filter::Screen::Trails<MAXP> trails(/*lifetime=*/100);
-  trails.init_storage(arena);
+  TrailRig<Filter::Screen::Trails<MAXP>> rig(100);
+  auto &trails = rig.trails;
 
   hs_test::StubEffect fx(W, 8);
   Canvas c(fx);
@@ -414,11 +402,8 @@ inline void test_screen_trails_at_capacity_replaces_last_slot() {
 
 /** @brief Shortening screen trails caps remaining lifetime and fade progress. */
 inline void test_screen_trails_set_lifetime_caps_ttl() {
-  alignas(std::max_align_t)
-      uint8_t buf[Filter::Screen::Trails<4>::STORAGE_BYTES];
-  Arena arena(buf, sizeof(buf));
-  Filter::Screen::Trails<4> trails(10);
-  trails.init_storage(arena);
+  TrailRig<Filter::Screen::Trails<4>> rig(10);
+  auto &trails = rig.trails;
   hs_test::StubEffect fx(32, 8);
   Canvas canvas(fx);
   auto pass = [](float, float, const Pixel &, float, float) {};

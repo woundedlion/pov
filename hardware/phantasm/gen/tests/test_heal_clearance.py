@@ -47,7 +47,8 @@ class MainTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             project = self.write_project(Path(directory) / "1.2", text)
             with mock.patch.object(heal_clearance, "PHANTASM_ROOT", directory):
-                self.assertEqual(heal_clearance.main([]), 0)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(heal_clearance.main([]), 0)
             data = json.loads(project.read_text(encoding="utf-8"))
             self.assertEqual(data["board"]["design_settings"]["rules"]["min_clearance"],
                              RULE_MINIMUMS["min_clearance"])

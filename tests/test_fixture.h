@@ -7,7 +7,6 @@
 #pragma once
 
 #include "core/animation/animation.h"
-#include "core/control/choreography_hooks.h"
 #include "core/memory.h"
 #include "core/platform/build_features.h"
 #include "core/platform/platform.h"
