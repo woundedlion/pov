@@ -12,7 +12,6 @@ the new index last. Use a fresh output directory for each expansion.
 from __future__ import annotations
 
 import argparse
-from array import array
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
@@ -175,9 +174,7 @@ class _Spool(at.UnicornPhantasmTracer):
         window, record = super()._compress_blocks_to_window(frame, blocks)
         require(window.phase == "live" and window.runs, "empty or non-live window")
         ids = {}
-        encoded = array("I")
-        for run in window.runs:
-            encoded.extend((ids.setdefault(run.selector, len(ids)), run.offset, run.length, run.repeat))
+        encoded = compact.pack_runs(window.runs, ids)
         blob = self.folder / f"{frame}.bin.gz"
         tmp = blob.with_suffix(".partial")
         with gzip.open(tmp, "wb", compresslevel=2) as stream:
@@ -272,16 +269,14 @@ def _merge(path, meta, binary, additions):
             else:
                 new = additions[frame].windows[0]
                 anchor = new.anchor_us
-                raw = array("I")
+                raw = compact.pack_runs(new.runs, ids).tobytes()
                 last = None
                 for run in new.runs:
-                    raw.extend((ids[run.selector], run.offset, run.length, run.repeat))
                     if run.selector.startswith(compact.NON_SECTION_PREFIXES):
                         continue
                     if last is not None and last != run.selector:
                         edges[last, run.selector] += 1
                     last = run.selector
-                raw = raw.tobytes()
             if windows:
                 trace.write(b",")
             windows.append(dict(frame=frame, anchor_us=anchor, n_runs=len(raw) // 16, byte_offset=packed.tell()))

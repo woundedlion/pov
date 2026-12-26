@@ -733,9 +733,7 @@ def assumption_worker(args):
                 packed = runs if runs is not None else compact.load_compact_window_runs(meta, win)
             else:
                 indices = {}
-                packed = array("I")
-                for r in win.runs:
-                    packed.extend((indices.setdefault(r.selector, len(indices)), r.offset, r.length, r.repeat))
+                packed = compact.pack_runs(win.runs, indices)
                 names = tuple(indices)
             policy = model.replacement_policy
             for length in _FETCH_EXTENSIONS:
@@ -774,11 +772,9 @@ def _compact_raw(wl: SearchWorkload, directory: Path) -> compact.CompactTraceMet
     with path.open("wb") as handle:
         for win in trace.windows:
             windows.append(compact.CompactWindowMeta(win.frame, win.anchor_us, handle.tell(), len(win.runs)))
-            runs = array("I")
             for r in win.runs:
                 lm.check_compact_run(r.selector, r.length, r.repeat)
-                runs.extend((selectors.setdefault(r.selector, len(selectors)), r.offset, r.length, r.repeat))
-            runs.tofile(handle)
+            compact.pack_runs(win.runs, selectors).tofile(handle)
     return compact.CompactTraceMeta(
         wl.workload_id, trace.evidence_level, trace.trace_source, trace.device_validated,
         trace.has_device_observation, trace.control_flow_matched, trace.render_output_matched,

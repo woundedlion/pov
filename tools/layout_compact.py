@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from array import array
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 import gc
@@ -209,6 +209,14 @@ def ensure_compact_trace(trace_path: Path, cache_dir: Path | None = None) -> Com
     gc.collect()
 
     return _compact_meta_from_dict(meta_payload, runs_path)
+
+
+def pack_runs(runs: Iterable[lr.ByteRun], ids: dict[str, int]) -> array:
+    """Pack runs as `(selector ID, offset, length, repeat)` rows, adding unseen selectors to `ids`."""
+    packed = array("I")
+    for run in runs:
+        packed.extend((ids.setdefault(run.selector, len(ids)), run.offset, run.length, run.repeat))
+    return packed
 
 
 def load_compact_window_runs(meta: CompactTraceMeta, win: CompactWindowMeta) -> array:
