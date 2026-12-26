@@ -43,6 +43,16 @@ class JobTable(unittest.TestCase):
         done = self.local_ci("--check")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
+    def test_empty_job_list_reports_a_parse_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workflow = Path(directory) / "ci.yml"
+            for jobs in ("", "  ci-green:\n"):
+                with self.subTest(jobs=jobs):
+                    workflow.write_text("jobs:\n" + jobs, encoding="utf-8")
+                    done = self.local_ci("--check", HS_CI_WORKFLOW=str(workflow))
+                    self.assertNotEqual(done.returncode, 0)
+                    self.assertIn("no jobs parsed", done.stderr)
+
     def test_a_workflow_job_missing_from_the_table_fails_the_check(self):
         with tempfile.TemporaryDirectory() as directory:
             workflow = Path(directory) / "ci.yml"

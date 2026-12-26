@@ -981,7 +981,7 @@ jobs:
           WF=.github/workflows/ci.yml
 
           . tools/ci/common.sh
-          ci_job_keys "$WF" | grep -vx ci-green | sort > /tmp/ci-jobs.txt
+          ci_job_keys "$WF" | sed '/^ci-green$/d' | sort > /tmp/ci-jobs.txt
           # An empty extraction would make the comparison pass vacuously.
           [ -s /tmp/ci-jobs.txt ] || {
             echo "::error file=$WF::no top-level job keys parsed, so the needs check proves nothing"

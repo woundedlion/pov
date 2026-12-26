@@ -285,7 +285,7 @@ check_table() {
   local workflow="${HS_CI_WORKFLOW:-.github/workflows/ci.yml}" missing extra
   # shellcheck source=tools/ci/common.sh
   . tools/ci/common.sh
-  ci_job_keys "$workflow" | grep -vx ci-green | sort > "$scratch/workflow-jobs"
+  ci_job_keys "$workflow" | sed '/^ci-green$/d' | sort > "$scratch/workflow-jobs"
   [ -s "$scratch/workflow-jobs" ] || { echo "local_ci: no jobs parsed from $workflow" >&2; return 1; }
   table | cut -d'|' -f1 | sort > "$scratch/table-jobs"
   missing="$(comm -23 "$scratch/workflow-jobs" "$scratch/table-jobs")"
