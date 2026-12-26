@@ -7,6 +7,7 @@
 /** @file sphere_animation.h
  * @brief Ripple burst scheduling and grouped, radial-table evaluation. */
 
+#include "core/math/scalar_noise.h"
 #include "core/memory.h"
 #include "core/render/pullback/surface.h"
 #include "core/render/pullback/runtime_seeds.h"
@@ -135,10 +136,7 @@ HS_FLASH_MEMBER inline void advance_ripple(RippleState &state,
  * @return Unit center direction. */
 HS_HOT_FLASH_MEMBER inline math::Vector ripple_center(uint32_t seed,
                                                       uint32_t burst) {
-  uint32_t hash = seed ^ (burst * 0x9e3779b9U);
-  hash = (hash ^ (hash >> 16)) * 0x7feb352dU;
-  hash = (hash ^ (hash >> 15)) * 0x846ca68bU;
-  hash ^= hash >> 16;
+  const uint32_t hash = math::lowbias32(seed ^ (burst * 0x9e3779b9U));
   const float y = 2.0f * static_cast<float>(hash & 0xffffU) / 65535.0f - 1.0f;
   const float azimuth =
       static_cast<float>(hash >> 16) * (math::TWO_PI_F / 65536.0f);

@@ -13,6 +13,15 @@
 
 namespace math {
 
+/** @brief Lowbias32 finalizer for deterministic seed mixing.
+ * @param h Seed to mix.
+ * @return The mixed 32-bit word. */
+inline uint32_t lowbias32(uint32_t h) {
+  h = (h ^ (h >> 16)) * 0x7feb352dU;
+  h = (h ^ (h >> 15)) * 0x846ca68bU;
+  return h ^ (h >> 16);
+}
+
 /**
  * @brief MurmurHash3 32-bit finalizer: avalanches the bits of an accumulated
  * hash so small input differences spread across the whole word.
