@@ -35,6 +35,12 @@ import layout_search as ls  # noqa: E402
 import qualify_phantasm as qp  # noqa: E402
 
 
+def broken_sweep(directory, *args, **kwargs):
+    """Stand in for `run_pair` with a sweep that has one empty log."""
+    directory.mkdir()
+    (directory / "full-sweep-com3.log").touch()
+
+
 def _make_conflict_zones_and_workloads() -> tuple[
     lref.ReferenceState,
     dict[str, Any],
@@ -641,13 +647,9 @@ class LayoutPipelineTests(TempDirCase):
         challenge = lq.FrozenChallenge(winner, {}, self.tree_sha, self.commit_sha, self.ref_image.hex_sha256, "c" * 64)
         build = lp.BuildAuditResult(self.tmp, self.ref_image, self.manifest)
 
-        def capture(directory, *args, **kwargs):
-            directory.mkdir()
-            (directory / "full-sweep-com3.log").touch()
-
         candidate = lq.HardwareRun(self.commit_sha, winner, ())
         with (
-            mock.patch.object(qp, "run_pair", side_effect=capture) as pair,
+            mock.patch.object(qp, "run_pair", side_effect=broken_sweep) as pair,
             mock.patch.object(lq, "parse_hardware_capture", side_effect=[ValueError("bad receipt"), candidate, candidate]),
         ):
             with self.assertRaisesRegex(RuntimeError, "full-sweep-com3.log.*bad receipt"):
@@ -1747,12 +1749,8 @@ class LayoutPipelineTests(TempDirCase):
         build = hooks.build_and_audit_fn(cfg, cfg.state_dir)
         roster = build.image_record.playlist
 
-        def broken_pair(attempt, *args, **kwargs):
-            attempt.mkdir()
-            (attempt / "full-sweep-com3.log").touch()
-
         with (
-            mock.patch.object(qp, "run_pair", side_effect=broken_pair) as sweep,
+            mock.patch.object(qp, "run_pair", side_effect=broken_sweep) as sweep,
             mock.patch.object(lq, "parse_hardware_capture", side_effect=ValueError("bad receipt")),
         ):
             with self.assertRaisesRegex(RuntimeError, "attempt_01.*bad receipt"):
