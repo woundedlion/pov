@@ -493,23 +493,16 @@ hs_teensy_flash "$1"
             )
 
 
-def _collect_object_digests(
-    pio_build: Path,
-    manifest: Mapping[str, Any],
-) -> dict[str, str]:
+def _collect_object_digests(pio_build: Path) -> dict[str, str]:
     """Hash pre-link `.o` object files so relinking does not churn on ELF relocations or `.a` timestamps."""
-    if pio_build.is_dir():
-        digests: dict[str, str] = {}
-        for obj in sorted(pio_build.rglob("*.o")):
-            if obj.is_file():
-                rel = obj.relative_to(pio_build).as_posix()
-                digests[rel] = lc.file_digest(obj)
-        if digests:
-            return digests
-    return {
-        sel: str(ent.get("size", 0))
-        for sel, ent in manifest.get("inputs", {}).items()
+    digests = {
+        obj.relative_to(pio_build).as_posix(): lc.file_digest(obj)
+        for obj in sorted(pio_build.rglob("*.o"))
+        if obj.is_file()
     }
+    if not digests:
+        raise RuntimeError(f"no object files in {pio_build} to identify the build")
+    return digests
 
 
 def _ensure_probe(config: PipelineConfig, hex_sha256: str) -> tuple[Path, Path]:
@@ -601,7 +594,7 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
         source_commit=image_fields["commit"],
         toolchain=compiler,
         flags=flags,
-        object_digests=_collect_object_digests(pio_build, manifest),
+        object_digests=_collect_object_digests(pio_build),
         playlist=tuple(str(e) for e in manifest["playlist"]),
         recipe=recipe_data,
         recipe_status=recipe_status,
@@ -892,7 +885,7 @@ def _default_relink_finalist(
         source_commit=source_commit,
         toolchain=resolved_compiler,
         flags=flags,
-        object_digests=_collect_object_digests(iso_env_dir, finalist_manifest),
+        object_digests=_collect_object_digests(iso_env_dir),
         playlist=tuple(str(e) for e in finalist_manifest["playlist"]),
         recipe=dict(recipe),
         recipe_status=recipe_status,

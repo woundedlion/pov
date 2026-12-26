@@ -2465,6 +2465,13 @@ class LayoutPipelineTests(TempDirCase):
             with self.assertRaisesRegex(RuntimeError, "build lock"):
                 lp._ensure_probe(lp.PipelineConfig(fake_repo), "0" * 64)
 
+    def test_a_build_without_object_files_has_no_identity(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "no object files"):
+            lp._collect_object_digests(self.tmp)
+        (self.tmp / "src").mkdir()
+        (self.tmp / "src" / "main.o").write_bytes(b"OBJ")
+        self.assertEqual(lp._collect_object_digests(self.tmp), {"src/main.o": hashlib.sha256(b"OBJ").hexdigest()})
+
     def test_relink_of_a_moved_checkout_fails_verification_and_runs_again(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "moved", dry_run=True, shortlist_size=1)
         hooks, _ = self._build_hooks()
