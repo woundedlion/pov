@@ -744,6 +744,16 @@ class LayoutPipelineTests(TempDirCase):
         self.assertFalse(policy.target_min_gains_us)
         protected, _ = lp._protected_search_inputs(cfg, policy, workloads, None, ["0", "1", "2"])
         self.assertEqual(dict(protected.target_min_gains_us), {"3": 250, "4": 250})
+        protected, _ = lp._protected_search_inputs(cfg, policy, workloads, None, ["1"], ["0"])
+        self.assertEqual(dict(protected.target_min_gains_us), {"2": 250, "3": 250, "4": 250})
+        self.assertEqual(protected.workloads, policy.workloads)
+        self.assertIsNotNone(protected.allowance_for("0", "reference"))
+
+        explicit = replace(policy, target_min_gains_us={"0": 100})
+        protected, _ = lp._protected_search_inputs(
+            replace(cfg, policy_path=self.policy_path), explicit, workloads, None, ["1"], ["0"]
+        )
+        self.assertEqual(protected.target_min_gains_us, explicit.target_min_gains_us)
 
     def test_failed_relinks_report_gate_reasons_and_run_again(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "failed_relinks")

@@ -1291,6 +1291,7 @@ def _protected_search_inputs(
     workloads: Sequence[ls.SearchWorkload],
     ledger: lq.BaselineLedger | None,
     skipped: Sequence[str],
+    missing_workloads: Sequence[str] = (),
 ) -> tuple[lq.EvaluationPolicy, list[ls.SearchWorkload]]:
     """Apply per-control allowances and remove infeasible gains without dropping protection."""
     by_id = {w.workload_id: w for w in policy.workloads}
@@ -1328,7 +1329,8 @@ def _protected_search_inputs(
                 limits[name] = limit
         updated.append(replace(wl, control_peaks_us=peaks, allowances_us=limits or wl.allowances_us))
     if config.policy_path is None:
-        ranked = sorted((wl for wl in workloads if wl.workload_id not in skipped),
+        excluded = set(skipped).union(missing_workloads)
+        ranked = sorted((wl for wl in workloads if wl.workload_id not in excluded),
                         key=lambda wl: float(wl.anchor_peak_us or 0.0), reverse=True)
         targets = {wl.workload_id: max(1, int(round(config.min_gain_us))) for wl in ranked[:3]}
     else:
@@ -3286,7 +3288,7 @@ def _run_pipeline_pass(
     if fixed is not None:
         control_runs["fixed_baseline"] = list(fixed.fixed_baseline_runs())
     policy, workloads = _protected_search_inputs(
-        config, policy, workloads, fixed, st3["skipped_below_floor_workloads"]
+        config, policy, workloads, fixed, st3["skipped_below_floor_workloads"], st3["missing_workloads"]
     )
 
     # Stage 4: search
