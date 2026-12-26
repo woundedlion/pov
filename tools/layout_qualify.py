@@ -436,10 +436,9 @@ def verified_sweep(
     logs = sweep_logs(directory)
     require(len(logs) == 2, "expected two board sweeps")
     runs = [parse_hardware_capture(log, roster) for log in logs]
-    image = logs[0].with_name(logs[0].stem + "_image")
+    image = qualify_phantasm.archive_digests(logs[0])
     build = dict(commit=runs[0].source_sha, hex_sha256=expected_hex,
-                 elf_sha256=qualify_phantasm.digest(image / "firmware.elf"),
-                 map_sha256=qualify_phantasm.digest(image / "firmware.map"))
+                 elf_sha256=image["elf"], map_sha256=image["map"])
     certificate = qualify_phantasm.certificate(directory, roster, build, runs[0].source_sha)
     for board, run in zip(certificate["boards"], runs):
         require(board["image"] == certificate["image"] and board["log_sha256"] == run.log_sha256

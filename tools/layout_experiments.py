@@ -110,13 +110,9 @@ def _groups(roots):
             yield logs
 
 
-def _archive(log):
-    return log.with_name(log.stem + "_image")
-
-
 def _hashes(log):
     return dict(log_sha256=qp.digest(log), receipt_sha256=qp.digest(log.with_suffix(".run.log")),
-                image={ext: qp.digest(_archive(log) / f"firmware.{ext}") for ext in qp.ARTIFACTS})
+                image=qp.archive_digests(log))
 
 
 def _placement(directory, compiler, effects, playlist, expected):
@@ -173,7 +169,7 @@ def _import(db, logs, compiler, effects, playlist, groups):
     verified = list(_verify(logs, playlist, image))
     for (board, _), proof in zip(verified, hashes, strict=True):
         require(all(board[k] == v for k, v in proof.items()), f"{logs}: changed during verification")
-    placement = _placement(_archive(logs[0]), compiler, effects, playlist, image)
+    placement = _placement(qp.archive_dir(logs[0]), compiler, effects, playlist, image)
     require(hashes == [_hashes(log) for log in logs], f"{logs}: changed during audit")
     encoded = json.dumps(placement, sort_keys=True)
     db.execute("INSERT INTO image VALUES (?,?,?) ON CONFLICT(hex) DO NOTHING",

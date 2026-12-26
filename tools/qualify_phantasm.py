@@ -25,6 +25,16 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def archive_dir(log):
+    """Return the folder that holds the firmware image captured with `log`."""
+    return log.with_name(log.stem + "_image")
+
+
+def archive_digests(log):
+    """Return the SHA-256 of each firmware artifact archived with `log`, keyed by extension."""
+    return {ext: digest(archive_dir(log) / f"firmware.{ext}") for ext in ARTIFACTS}
+
+
 def require(ok, message):
     if not ok:
         raise ValueError(message)
@@ -55,8 +65,7 @@ def verify_upload(path, body, source, image):
     payload = body.partition("profile provenance:")[0]
     port, serial, receipt_sha = verify_receipt(path, payload, source, image)
     require(port == fields["port"], f"{path}: port mismatch against receipt")
-    archive = path.with_name(path.stem + "_image")
-    hashes = {ext: digest(archive / f"firmware.{ext}") for ext in ARTIFACTS}
+    hashes = archive_digests(path)
     require(hashes["hex"] == image, f"{path}: captured firmware differs")
     return dict(source=source, port=port, serial=serial, image=hashes,
                 log_sha256=digest(path), receipt_sha256=receipt_sha)

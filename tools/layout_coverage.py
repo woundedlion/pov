@@ -482,8 +482,7 @@ def main() -> None:
     logs = sweep_logs(args.profile)
     if len(logs) != 2:
         parser.error("expected two full-sweep logs")
-    image = logs[0].with_name(logs[0].stem + "_image")
-    build = {ext + "_sha256": qp.digest(image / f"firmware.{ext}") for ext in qp.ARTIFACTS}
+    build = {ext + "_sha256": sha for ext, sha in qp.archive_digests(logs[0]).items()}
     certificate = qp.certificate(args.profile, roster, dict(build, commit=""), "")
     timings = authored_timings(root, roster)
     rows = []

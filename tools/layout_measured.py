@@ -116,8 +116,7 @@ def verified_controls(spec, tools, baseline, baseline_hex):
     manifest = spec["manifest"]
     cert, controls = lq.verified_sweep(baseline, manifest["playlist"], baseline_hex)
     require(cert["passed"], "control sweep failed")
-    first = sweep_logs(baseline)[0]
-    folder = first.with_name(first.stem + "_image")
+    folder = qp.archive_dir(sweep_logs(baseline)[0])
     linked = linked_manifest(folder, tools, spec["effects"], manifest["playlist"])
     require(linked == manifest, "baseline manifest mismatch")
     return controls
