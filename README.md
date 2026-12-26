@@ -1525,8 +1525,9 @@ For modeled workloads, supply `anchor_us` on each frame or `anchor_peak_us`
 on the workload as a fallback.
 
 For `recommend`, `evidence_dir` supplies the segment 0 sweep. For each nonzero
-segment in `challenge.required_segments`, supply fresh capture logs in the
-top-level `segment_logs` map, e.g. `"segment_logs": {"1": ["segment1.log"]}`.
+segment in `challenge.required_segments`, supply fresh capture logs covering
+the whole roster in the top-level `segment_logs` map, e.g.
+`"segment_logs": {"1": ["segment1.log"]}`.
 
 The `bench` environment runs the stationary colour diagnostic. `just bench` builds
 and uploads it under the per-board device lock; set `HS_TEENSY_PORT=COMn` to

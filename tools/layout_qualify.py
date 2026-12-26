@@ -1832,6 +1832,12 @@ def verify_acceptance_challenge(
                     cert=cert,
                     verified_segments=verified_segments,
                 )
+        if {slot.slot_index for run in runs for slot in run.slots} != set(range(len(roster))):
+            return retain(
+                f"segment {seg} acceptance evidence does not cover the roster",
+                cert=cert,
+                verified_segments=verified_segments,
+            )
         verified_segments.append(seg)
 
     if regression_report is None:

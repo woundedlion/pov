@@ -1181,12 +1181,16 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
                 self.assertFalse(decision.recommend)
                 self.assertIn("segment 1", decision.reason)
 
-        valid_seg1_run = replace(
-            make_run([make_slot("ForkFest", 0, "boot", segment=1, default_us=51_000)]),
-            hex_sha256=challenge.winner_hex_sha256,
+        partial = self.verify(
+            challenge, fresh_dir, ledger, reg_report, segment_captures={1: [segment_run({})]},
         )
+        self.assertFalse(partial.recommend)
+        self.assertEqual(partial.verified_segments, (0,))
+        self.assertIn("segment 1 acceptance evidence does not cover the roster", partial.reason)
+
+        ash_run = segment_run({"effect": "AshCloud", "slot_index": 1, "observed_predecessor": "ForkFest"})
         passed_seg1 = self.verify(
-            challenge, fresh_dir, ledger, reg_report, segment_captures={1: [valid_seg1_run]},
+            challenge, fresh_dir, ledger, reg_report, segment_captures={1: [segment_run({}), ash_run]},
         )
         self.assertTrue(passed_seg1.recommend)
         self.assertEqual(passed_seg1.verified_segments, (0, 1))
