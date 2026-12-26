@@ -279,8 +279,8 @@ private:
   /** @brief A timed trail vertex's source motion and shading inputs. */
   struct TrailVertex {
     math::Vector origin; /**< Pre-warp position at the frame end. */
-    math::Vector back;   /**< Unit tangent of the head's last step, pointing
-                            forward; zero at rest. */
+    math::Vector back;   /**< Unit velocity direction, zero at rest. Capture
+                            follows a chord and can have a radial component. */
     float turn;          /**< Head turn over the frame, radians; 0 at rest. */
     float progress; /**< Trail progress, 0 at the tail and 1 at the head. */
     float fade;     /**< Life times the event-horizon falloff. */
@@ -645,7 +645,7 @@ private:
       return vertex.origin;
     float sine, cosine;
     math::poly_sincosf_0_pi(vertex.turn * remaining, sine, cosine);
-    return vertex.origin * cosine - vertex.back * sine;
+    return (vertex.origin * cosine - vertex.back * sine).normalized();
   }
 
   /** @brief Places a trail's source and warped endpoint samples.

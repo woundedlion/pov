@@ -257,6 +257,27 @@ inline void test_mindsplatter_base_mesh_selector() {
   select(MS::BaseMesh::ICOSAHEDRON, 12, 20);
 }
 
+/** @brief A captured head stays within its warped motion bound at the pole. */
+inline void test_mindsplatter_captured_head_motion() {
+  using WB = MindSplatterWhiteBox;
+  reset_globals();
+  WB::MS effect;
+  effect.init();
+  const auto source = WB::captured_head_path(effect);
+  HS_EXPECT_GT(source(1.0f).x, 0.0f);
+  HS_EXPECT_LT(source(0.0f).x, 0.0f);
+  math::MobiusParams warp;
+  warp.b = math::Complex(math::INV_SQRT_2, 0.0f);
+  // A translation by 1/sqrt(2) stretches spherical distances by at most two.
+  constexpr float MOTION = 2.0f * Animation::MAX_ROTATION_STEP<288>;
+  const auto end = math::mobius_transform(source(0.0f), warp);
+  for (int i = 1; i <= 100; ++i) {
+    HS_CONTEXT("sample", i);
+    const auto point = math::mobius_transform(source(i / 100.0f), warp);
+    HS_EXPECT_LE(math::distance_between(point, end), MOTION);
+  }
+}
+
 /** @brief A particle inside an event horizon dies on reaching the attractor,
  *         whatever its arrival distance. */
 inline void test_mindsplatter_captured_particles_die() {
@@ -997,6 +1018,7 @@ inline int run_mindsplatter_tests() {
   HS_RUN(test_mindsplatter_whitebox_geometry_replay);
   HS_RUN(test_mindsplatter_replay_snapshot_exact);
   HS_RUN(test_mindsplatter_captured_particles_die);
+  HS_RUN(test_mindsplatter_captured_head_motion);
   HS_RUN(test_mindsplatter_saturated_quadrant_sink_parity);
   HS_RUN(test_mindsplatter_octahedral_hole_alpha_equivalence);
   HS_RUN(test_mindsplatter_attractor_hole_alpha_equivalence);

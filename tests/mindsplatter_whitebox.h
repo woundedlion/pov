@@ -282,6 +282,27 @@ struct MindSplatterWhiteBox {
     ms.params.active_count = static_cast<float>(ms.particle_system.active());
   }
 
+  /** @brief Captures a moving trail head as it crosses the north pole.
+   * @param ms Freshly initialized effect.
+   * @return Source position as a function of the remaining frame fraction. */
+  static auto captured_head_path(MS &ms) {
+    auto &system = ms.particle_system;
+    system.emitters.clear();
+    const float distance = 1.625f * system.motion_cap;
+    system.spawn(math::Y_AXIS * cosf(distance) + math::X_AXIS * sinf(distance),
+                 {}, 0);
+    Canvas canvas(ms);
+    system.step(canvas);
+    system.step(canvas);
+    HS_CHECK(system.active() == 1);
+    const auto &p = system.pool[0];
+    MS::TrailVertex head{};
+    head.origin = p.position;
+    head.back = p.velocity.normalized();
+    head.turn = fminf(p.velocity.magnitude(), system.motion_cap);
+    return [head](float remaining) { return MS::source_at(head, remaining); };
+  }
+
   /** @brief Steps a lone particle released at rest near the first attractor.
    * @param ms Configured effect; loses its emitters and particles.
    * @param distance Release distance from the attractor, in radians.
