@@ -1921,6 +1921,128 @@ def _unicorn_identity() -> str:
         return "unicorn"
 
 
+def _model_stage(
+    config: PipelineConfig,
+    state_dir: Path,
+    checkpoint: dict[str, Any],
+    save_cp: Callable[[], None],
+) -> tuple[PipelineConfig, lr.ModelRecord]:
+    """Restore or load the cache model and apply its calibrated coverage error to `config`."""
+    st1 = checkpoint["stages"]["model_params"]
+    model_sha256 = lc.file_digest(config.model_path)
+    if (
+        st1.get("status") == "done"
+        and st1.get("model_sha256") == model_sha256
+        and (state_dir / "model.json").is_file()
+    ):
+        model = lr.ModelRecord.from_dict(load_json(state_dir / "model.json"))
+    else:
+        st1["status"] = "in_progress"
+        save_cp()
+        model = lr.ModelRecord.from_dict(load_json(config.model_path))
+        fl.write_json(state_dir / "model.json", model.to_dict())
+        st1.update(
+            {
+                "status": "done",
+                "model_path": str(config.model_path.resolve()),
+                "model_sha256": model_sha256,
+                "replacement_policy": model.replacement_policy,
+                "policy_measured": model.policy_measured,
+                "refill_cost_measured": model.refill_cost_measured,
+                "seq_us": model.sequential_refill_cost_us[0],
+                "nonseq_us": model.nonsequential_refill_cost_us[0],
+            }
+        )
+        save_cp()
+    if model.calibrated:
+        if model.calibration_report["f_cpu_hz"] != 600_000_000:
+            raise ValueError("calibration clock does not match the 600 MHz Phantasm build")
+        if model.calibration_report["objective"] != config.objective:
+            raise ValueError("calibration objective does not match the pipeline objective")
+        config = replace(config, coverage_error_us=max(
+            config.coverage_error_us, model.calibration_report["positive_error_p95_us"]
+        ))
+    return config, model
+
+
+def _build_stage(
+    config: PipelineConfig,
+    state_dir: Path,
+    checkpoint: dict[str, Any],
+    save_cp: Callable[[], None],
+    hooks: PipelineHooks,
+) -> BuildAuditResult:
+    """Restore or run the image build and manifest audit."""
+    if config.image_dir is not None and not config.dry_run and not all(
+        (config.image_dir / name).is_file() for name in ("meta", "build.log")
+    ):
+        raise ValueError(f"{config.image_dir}: live runs need a firmware cache entry with meta and build.log")
+    st2 = checkpoint["stages"]["build_and_audit"]
+    audit_diff_path = state_dir / "audit_diff.json"
+    build_inputs = lc.digest(
+        {
+            "image_dir": config.image_dir.resolve() if config.image_dir is not None else None,
+            "image_files": {
+                name: lc.file_digest(path) if (path := config.image_dir / name).is_file() else None
+                for name in ("firmware.elf", "firmware.hex", "firmware.map", "manifest.json", "meta",
+                             *RECIPE_STATUS_FILES)
+            } if config.image_dir is not None else None,
+            "baseline_manifest": (
+                lc.file_digest(config.baseline_manifest) if config.baseline_manifest is not None else None
+            ),
+            "shipping_recipe": (
+                lc.file_digest(SHIPPING_BASELINE_RECIPE) if SHIPPING_BASELINE_RECIPE.is_file() else None
+            ),
+            "compiler": config.compiler,
+        }
+    )
+    if (
+        st2.get("status") == "done"
+        and st2.get("inputs") == build_inputs
+        and (state_dir / "manifest.json").is_file()
+        and (state_dir / "image_record.json").is_file()
+        and (Path(st2["image_dir"]) / "firmware.hex").is_file()
+    ):
+        manifest = load_json(state_dir / "manifest.json")
+        image_record = lr.ImageRecord.from_dict(load_json(state_dir / "image_record.json"))
+        audit_diff = load_json(audit_diff_path) if audit_diff_path.is_file() else None
+        build_audit = BuildAuditResult(
+            image_dir=Path(str(st2["image_dir"])),
+            image_record=image_record,
+            manifest=manifest,
+            affected=tuple(str(x) for x in st2.get("affected", ())),
+            audit_diff=audit_diff,
+        )
+    else:
+        st2["status"] = "in_progress"
+        save_cp()
+        build_fn = hooks.build_and_audit_fn or _default_build_and_audit
+        build_audit = build_fn(config, state_dir)
+        fl.write_json(state_dir / "manifest.json", build_audit.manifest)
+        fl.write_json(state_dir / "image_record.json", build_audit.image_record.to_dict())
+        if build_audit.audit_diff is not None:
+            fl.write_json(audit_diff_path, build_audit.audit_diff)
+        else:
+            audit_diff_path.unlink(missing_ok=True)
+        st2.update(
+            {
+                "status": "done",
+                "inputs": build_inputs,
+                "image_dir": str(build_audit.image_dir),
+                "source_commit": build_audit.image_record.source_commit,
+                "source_tree": build_audit.image_record.source_tree,
+                "hex_sha256": build_audit.image_record.hex_sha256,
+                "elf_sha256": build_audit.image_record.elf_sha256,
+                "map_sha256": build_audit.image_record.map_sha256,
+                "recipe_status": build_audit.image_record.recipe_status,
+                "affected": list(build_audit.affected),
+                "roster": list(build_audit.image_record.playlist),
+            }
+        )
+        save_cp()
+    return build_audit
+
+
 def _auto_trace_workloads(
     config: PipelineConfig,
     build_audit: BuildAuditResult,
@@ -2988,114 +3110,15 @@ def _run_pipeline_pass(
         save_cp()
 
     # Stage 1: model_params
-    st1 = checkpoint["stages"]["model_params"]
-    model_sha256 = lc.file_digest(config.model_path)
-    if (
-        st1.get("status") == "done"
-        and st1.get("model_sha256") == model_sha256
-        and (state_dir / "model.json").is_file()
-    ):
-        model = lr.ModelRecord.from_dict(load_json(state_dir / "model.json"))
-    else:
-        st1["status"] = "in_progress"
-        save_cp()
-        model = lr.ModelRecord.from_dict(load_json(config.model_path))
-        fl.write_json(state_dir / "model.json", model.to_dict())
-        st1.update(
-            {
-                "status": "done",
-                "model_path": str(config.model_path.resolve()),
-                "model_sha256": model_sha256,
-                "replacement_policy": model.replacement_policy,
-                "policy_measured": model.policy_measured,
-                "refill_cost_measured": model.refill_cost_measured,
-                "seq_us": model.sequential_refill_cost_us[0],
-                "nonseq_us": model.nonsequential_refill_cost_us[0],
-            }
-        )
-        save_cp()
+    config, model = _model_stage(config, state_dir, checkpoint, save_cp)
     model_digest = lr.record_digest(model)
     margin = ls.effective_margin(model, config.minimum_margin_us)
-    if model.calibrated:
-        if model.calibration_report["f_cpu_hz"] != 600_000_000:
-            raise ValueError("calibration clock does not match the 600 MHz Phantasm build")
-        if model.calibration_report["objective"] != config.objective:
-            raise ValueError("calibration objective does not match the pipeline objective")
-        config = replace(config, coverage_error_us=max(
-            config.coverage_error_us, model.calibration_report["positive_error_p95_us"]
-        ))
     calibration_digests = layout_calibration.evidence_digests(model)
     report = model.calibration_report or {}
     eligible_boards = frozenset(report.get("boards", ())) if model.calibrated else frozenset()
 
     # Stage 2: build_and_audit (fw_cache reuses the image; only its inputs are compared here)
-    if config.image_dir is not None and not config.dry_run and not all(
-        (config.image_dir / name).is_file() for name in ("meta", "build.log")
-    ):
-        raise ValueError(f"{config.image_dir}: live runs need a firmware cache entry with meta and build.log")
-    st2 = checkpoint["stages"]["build_and_audit"]
-    audit_diff_path = state_dir / "audit_diff.json"
-    build_inputs = lc.digest(
-        {
-            "image_dir": config.image_dir.resolve() if config.image_dir is not None else None,
-            "image_files": {
-                name: lc.file_digest(path) if (path := config.image_dir / name).is_file() else None
-                for name in ("firmware.elf", "firmware.hex", "firmware.map", "manifest.json", "meta",
-                             *RECIPE_STATUS_FILES)
-            } if config.image_dir is not None else None,
-            "baseline_manifest": (
-                lc.file_digest(config.baseline_manifest) if config.baseline_manifest is not None else None
-            ),
-            "shipping_recipe": (
-                lc.file_digest(SHIPPING_BASELINE_RECIPE) if SHIPPING_BASELINE_RECIPE.is_file() else None
-            ),
-            "compiler": config.compiler,
-        }
-    )
-    if (
-        st2.get("status") == "done"
-        and st2.get("inputs") == build_inputs
-        and (state_dir / "manifest.json").is_file()
-        and (state_dir / "image_record.json").is_file()
-        and (Path(st2["image_dir"]) / "firmware.hex").is_file()
-    ):
-        manifest = load_json(state_dir / "manifest.json")
-        image_record = lr.ImageRecord.from_dict(load_json(state_dir / "image_record.json"))
-        audit_diff = load_json(audit_diff_path) if audit_diff_path.is_file() else None
-        build_audit = BuildAuditResult(
-            image_dir=Path(str(st2["image_dir"])),
-            image_record=image_record,
-            manifest=manifest,
-            affected=tuple(str(x) for x in st2.get("affected", ())),
-            audit_diff=audit_diff,
-        )
-    else:
-        st2["status"] = "in_progress"
-        save_cp()
-        build_fn = active_hooks.build_and_audit_fn or _default_build_and_audit
-        build_audit = build_fn(config, state_dir)
-        fl.write_json(state_dir / "manifest.json", build_audit.manifest)
-        fl.write_json(state_dir / "image_record.json", build_audit.image_record.to_dict())
-        if build_audit.audit_diff is not None:
-            fl.write_json(audit_diff_path, build_audit.audit_diff)
-        else:
-            audit_diff_path.unlink(missing_ok=True)
-        st2.update(
-            {
-                "status": "done",
-                "inputs": build_inputs,
-                "image_dir": str(build_audit.image_dir),
-                "source_commit": build_audit.image_record.source_commit,
-                "source_tree": build_audit.image_record.source_tree,
-                "hex_sha256": build_audit.image_record.hex_sha256,
-                "elf_sha256": build_audit.image_record.elf_sha256,
-                "map_sha256": build_audit.image_record.map_sha256,
-                "recipe_status": build_audit.image_record.recipe_status,
-                "affected": list(build_audit.affected),
-                "roster": list(build_audit.image_record.playlist),
-            }
-        )
-        save_cp()
+    build_audit = _build_stage(config, state_dir, checkpoint, save_cp, active_hooks)
 
     roster = tuple(build_audit.image_record.playlist)
     image_digest = _image_digest(build_audit)
