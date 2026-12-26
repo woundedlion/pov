@@ -300,8 +300,7 @@ class ReplayIndex:
             first_touches=sum(touches), refills=len(misses), sequential_refills=seq,
             nonsequential_refills=len(misses) - seq, first_touches_by_set=tuple(touches),
             refills_by_set=tuple(counts), refill_events_by_set=tuple(events),
-            replayed_sets=frozenset(dirty), reused_set_count=lm.CACHE_SETS - len(dirty),
-            placement=dict(new_placement), warmup_lines=warm,
+            replayed_sets=frozenset(dirty), placement=dict(new_placement), warmup_lines=warm,
         )
         self._pending = _Snapshot(
             bases, tuple(sections), tuple(streams), misses, (result, crossings, distance)

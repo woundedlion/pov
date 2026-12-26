@@ -145,9 +145,7 @@ def _audit(windows, changes, native):
             start = perf_counter()
             reference = layout_replay.replay_python(index.runs, index.selectors, candidate, **kwargs)
             durations["python_ms"] += (perf_counter() - start) * 1000
-            normalized = replace(
-                state, replayed_sets=reference[0].replayed_sets, reused_set_count=0,
-            )
+            normalized = replace(state, replayed_sets=reference[0].replayed_sets)
             if (normalized, crossings, distance) != reference:
                 raise ValueError(f"indexed replay mismatch at {wid}/{window.frame}")
             if native:

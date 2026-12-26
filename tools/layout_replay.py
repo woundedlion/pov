@@ -131,8 +131,7 @@ def replay_python(
     adversarial_counts: list[tuple[int, int]] | None = None,
 ) -> tuple[lm.TwoWayReplayState, int, int]:
     """Replay one window and optionally append adversarial sequential and nonsequential counts."""
-    if policy not in lm.PER_SET_POLICIES:
-        raise ValueError(f"unsupported per-set cache policy {policy!r}")
+    lm.require_per_set_policy(policy)
     warm = tuple(int(line) for line in warmup_lines)
     state = lm.normalize_initial_state(initial_state, warm)
     # Two-way tree PLRU and LRU have the same victim bit.
@@ -236,7 +235,6 @@ def replay_python(
         refills_by_set=misses,
         refill_events_by_set=tuple(map(tuple, events)),
         replayed_sets=frozenset(range(lm.CACHE_SETS)),
-        reused_set_count=0,
         placement=dict(placement),
         warmup_lines=warm,
     )

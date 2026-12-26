@@ -95,8 +95,7 @@ def _words(values):
 
 def _options(policy, initial_state, warm):
     """Encode the hit policy and initial state for the C ABI."""
-    if policy not in lm.PER_SET_POLICIES:
-        raise ValueError(f"unsupported per-set cache policy {policy!r}")
+    lm.require_per_set_policy(policy)
     state = lm.normalize_initial_state(initial_state, warm)
     flags = (PROMOTE if policy in ("lru", "plru") else 0) | (ADVERSE if state == "adversarial" else 0)
     return state, flags, _words(warm if state == "warmup" else ())
@@ -171,7 +170,7 @@ def replay_batch(
                 refills_by_set=tuple(map(len, buckets)),
                 refill_events_by_set=tuple(map(tuple, buckets)),
                 replayed_sets=frozenset(range(lm.CACHE_SETS)),
-                reused_set_count=0, placement=dict(placement), warmup_lines=full_warm,
+                placement=dict(placement), warmup_lines=full_warm,
             )
             results.append((result, counts.crossings, counts.distance))
         return results

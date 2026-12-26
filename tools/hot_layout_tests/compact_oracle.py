@@ -66,7 +66,6 @@ def full_replay_compact_two_way(
         refills_by_set=tuple(refills_list),
         refill_events_by_set=tuple(events_list),
         replayed_sets=frozenset(range(lm.CACHE_SETS)),
-        reused_set_count=0,
         placement=dict(placement),
         warmup_lines=warm_tuple,
     )

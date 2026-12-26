@@ -904,42 +904,7 @@ def _incremental_replay_compact_two_way(
         compute_locality=compute_locality,
     )
 
-    warm_by_set: list[list[int]] = [[] for _ in range(lm.CACHE_SETS)]
-    for line in previous_state.warmup_lines:
-        warm_by_set[line % lm.CACHE_SETS].append(line)
-
-    first_touches_list = list(previous_state.first_touches_by_set)
-    refills_list = list(previous_state.refills_by_set)
-    events_list = list(previous_state.refill_events_by_set)
-
-    for s in dirty_sets:
-        ft, rf, evs = lm._replay_single_two_way_set(
-            dirty_buckets[s],
-            policy=previous_state.policy,
-            initial_state=previous_state.initial_state,
-            set_warmup=warm_by_set[s],
-        )
-        first_touches_list[s] = ft
-        refills_list[s] = rf
-        events_list[s] = evs
-
-    seq_refills, nonseq_refills = lm._classify_merged_refills(events_list)
-    state = lm.TwoWayReplayState(
-        policy=previous_state.policy,
-        initial_state=previous_state.initial_state,
-        accesses=total_accesses,
-        first_touches=sum(first_touches_list),
-        refills=sum(refills_list),
-        sequential_refills=seq_refills,
-        nonsequential_refills=nonseq_refills,
-        first_touches_by_set=tuple(first_touches_list),
-        refills_by_set=tuple(refills_list),
-        refill_events_by_set=tuple(events_list),
-        replayed_sets=dirty_sets,
-        reused_set_count=lm.CACHE_SETS - len(dirty_sets),
-        placement=dict(new_placement),
-        warmup_lines=previous_state.warmup_lines,
-    )
+    state = lm.replay_dirty_sets(previous_state, dirty_buckets, total_accesses, new_placement)
     return state, line_crossings, jump_distance
 
 
@@ -1320,13 +1285,7 @@ def _optimal_counts(args):
         if len(distinct) <= lm.FULL_CACHE_LINES:
             counts[win.frame] = len(distinct.difference(warm))
             continue
-        incoming = lm.ideal_incoming_lines(warm, lines)
-        if layout_native.enabled():
-            counts[win.frame] = layout_native.belady(lines, incoming)
-        else:
-            counts[win.frame] = lm._replay_belady_single_set(
-                lm.FULL_CACHE_LINES, incoming, lines
-            ).count(False)
+        counts[win.frame] = lm.optimal_replay(warm, lines, count_only=True)
     return counts
 
 
@@ -1649,8 +1608,8 @@ def _candidate_from_checkpoint(
 
 def _trace_locality(trace: lr.TraceRecord, placement: lm.Placement) -> tuple[int, int]:
     """Sum line crossings and jump distance over independently replayed windows."""
-    scores = [lm.score_ordered_workload(window, placement) for window in trace.windows]
-    return sum(s.line_crossings for s in scores), sum(s.jump_distance for s in scores)
+    scores = [lm.run_locality(window, placement) for window in trace.windows]
+    return sum(crossings for crossings, _ in scores), sum(distance for _, distance in scores)
 
 
 @dataclass(frozen=True)

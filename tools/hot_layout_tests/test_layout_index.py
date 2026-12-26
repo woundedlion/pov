@@ -26,8 +26,7 @@ class ReplayIndexTests(unittest.TestCase):
         """Exclude only incremental bookkeeping from a full-state comparison."""
         state, lc, jd = index.result
         expected = full_replay_compact_two_way(runs, selectors, placement, **kwargs)
-        self.assertEqual(lm.CACHE_SETS - len(state.replayed_sets), state.reused_set_count)
-        normalized = replace(state, replayed_sets=expected[0].replayed_sets, reused_set_count=0)
+        normalized = replace(state, replayed_sets=expected[0].replayed_sets)
         self.assertEqual((normalized, lc, jd), expected)
 
     def test_tag_move_changes_clean_successor(self):

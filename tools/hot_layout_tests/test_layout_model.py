@@ -48,10 +48,6 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
             lr.ByteRun("sec_b", 4, 4),
             lr.ByteRun("sec_comp", 0, 4),
         ]
-        ordered = lm.score_ordered_workload(runs, placement)
-        self.assertEqual(ordered.first_touches, 2)
-        self.assertEqual(ordered.recurrent_conflicts, 0)
-
         replay = lm.full_replay_two_way(runs, placement, policy="lru")
         self.assertEqual(replay.first_touches, 2)
         self.assertEqual(replay.refills, 2)
@@ -180,15 +176,15 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
         consumer_one = [lr.ByteRun("a", 0, 4), lr.ByteRun("b", 0, 4), lr.ByteRun("c", 0, 4)] * 20
         consumer_two = [lr.ByteRun("c", 0, 4), lr.ByteRun("a", 0, 4), lr.ByteRun("b", 0, 4)] * 10
 
-        for stream in (consumer_one, consumer_two):
-            self.assertEqual(lm.score_ordered_workload(stream, reference).recurrent_conflicts, 0)
-            self.assertEqual(lm.score_ordered_workload(stream, move_one).recurrent_conflicts, 0)
-            self.assertEqual(lm.score_ordered_workload(stream, move_two).recurrent_conflicts, 0)
+        def conflicts(stream, placement):
+            replay = lm.full_replay_two_way(stream, placement, policy="lru")
+            return replay.refills - replay.first_touches
 
-        joint_one = lm.score_ordered_workload(consumer_one, joint)
-        joint_two = lm.score_ordered_workload(consumer_two, joint)
-        self.assertEqual(joint_one.recurrent_conflicts, 3 * 19)
-        self.assertEqual(joint_two.recurrent_conflicts, 3 * 9)
+        for stream in (consumer_one, consumer_two):
+            for placement in (reference, move_one, move_two):
+                self.assertEqual(conflicts(stream, placement), 0)
+        self.assertEqual(conflicts(consumer_one, joint), 3 * 19)
+        self.assertEqual(conflicts(consumer_two, joint), 3 * 9)
 
     def test_adversarial_incremental_replay_matches_full_replay_across_every_set(self) -> None:
         placement_before = {
@@ -240,10 +236,6 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
                     initial_state=state,
                 )
                 self.assertLess(len(inc_state.replayed_sets), 10)
-                self.assertEqual(
-                    inc_state.reused_set_count,
-                    lm.CACHE_SETS - len(inc_state.replayed_sets),
-                )
                 self.assertEqual(inc_state.accesses, full_state.accesses)
                 self.assertEqual(inc_state.first_touches, full_state.first_touches)
                 self.assertEqual(inc_state.refills, full_state.refills)
@@ -255,7 +247,7 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
                     full_state.nonsequential_refills,
                 )
 
-    def test_fast_tracker_counts_recurrent_conflicts_and_matches_cold_lru_refills(self) -> None:
+    def test_cold_lru_replay_counts_recurrent_conflicts(self) -> None:
         placement = {
             "a0": (FLASH_BASE, 32),
             "b0": (FLASH_BASE + hl.CACHE_WAY_BYTES, 32),
@@ -274,10 +266,8 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
             ("a0", 0, 4),
             ("b0", 0, 4),
         ] * 15
-        ordered = lm.score_ordered_workload(pattern, placement)
         two_way = lm.full_replay_two_way(pattern, placement, policy="lru")
-        self.assertEqual(ordered.recurrent_conflicts, 2 + 14 * 3)
-        self.assertEqual(ordered.lru_refills, two_way.refills)
+        self.assertEqual(two_way.refills - two_way.first_touches, 2 + 14 * 3)
 
     def test_warmed_floor_bounds_every_incoming_state(self) -> None:
         rng = random.Random(17)

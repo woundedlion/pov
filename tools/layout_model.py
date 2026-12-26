@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from collections import Counter, OrderedDict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 import heapq
 import math
@@ -202,51 +202,32 @@ def _resolve_single_span(
     return address, lines
 
 
+def _iter_run_lines(
+    runs: object, placement: Mapping[str, tuple[int, int]],
+) -> Iterator[tuple[int, tuple[int, ...]]]:
+    """Yield each run's repeat count and flash lines, which are empty for a run in ITCM."""
+    for item in _iter_run_items(runs):
+        selector, offset, length, repeat = _unpack_run(item)
+        if repeat <= 0:
+            raise ValueError(f"run repeat must be positive, got {repeat} for {selector!r}")
+        mapped = _resolve_single_span(selector, offset, length, placement)
+        yield repeat, () if mapped is None else mapped[1]
+
+
 def resolve_run_lines(
     runs: object,
     placement: Mapping[str, tuple[int, int]],
 ) -> list[int]:
     """Derive physical flash lines in execution order from contiguous byte `runs`."""
     resolved: list[int] = []
-    for item in _iter_run_items(runs):
-        selector, offset, length, repeat = _unpack_run(item)
-        if repeat <= 0:
-            raise ValueError(f"run repeat must be positive, got {repeat} for {selector!r}")
-        mapped = _resolve_single_span(selector, offset, length, placement)
-        if mapped is None:
-            continue
-        _, run_lines = mapped
-        if repeat == 1:
-            resolved.extend(run_lines)
-        else:
-            resolved.extend(run_lines * repeat)
+    for repeat, run_lines in _iter_run_lines(runs, placement):
+        resolved.extend(run_lines if repeat == 1 else run_lines * repeat)
     return resolved
 
 
 # ---------------------------------------------------------------------------
 # Ordered replay, incremental per-set rescoring, and floors
 # ---------------------------------------------------------------------------
-@dataclass(frozen=True)
-class OrderedScore:
-    """LRU reuse refills, first touches and locality.
-
-    `line_crossings` counts line changes within runs. `jump_distance` sums the
-    line distance from the end of each flash pass to the start of the next.
-    """
-
-    total_accesses: int
-    first_touches: int
-    total_reuses: int
-    recurrent_conflicts: int
-    line_crossings: int
-    jump_distance: int
-
-    @property
-    def lru_refills(self) -> int:
-        """Total cold-start 2-way LRU refills (`first_touches + recurrent_conflicts`)."""
-        return self.first_touches + self.recurrent_conflicts
-
-
 @dataclass(frozen=True)
 class TwoWayReplayState:
     """512-set two-way cache replay state supporting exact incremental rescoring."""
@@ -262,7 +243,6 @@ class TwoWayReplayState:
     refills_by_set: tuple[int, ...]
     refill_events_by_set: tuple[tuple[tuple[int, int], ...], ...]
     replayed_sets: frozenset[int]
-    reused_set_count: int
     placement: Mapping[str, tuple[int, int]] | None = None
     warmup_lines: tuple[int, ...] = ()
 
@@ -305,63 +285,21 @@ class WorkloadFloor:
         return self.recoverable_us < min_gain_us
 
 
-def score_ordered_workload(
-    spans: object,
-    placement: Mapping[str, tuple[int, int]],
-) -> OrderedScore:
-    """Recompute physical flash lines after `placement` and score 2-way LRU conflicts."""
-    lines: list[int] = []
+def run_locality(runs: object, placement: Mapping[str, tuple[int, int]]) -> tuple[int, int]:
+    """Return line changes within runs and the line distance between successive flash passes."""
     crossings = 0
     jumps = 0
     prev_last_line: int | None = None
-
-    for item in _iter_run_items(spans):
-        selector, offset, size, repeat = _unpack_run(item)
-        if repeat <= 0:
-            raise ValueError(f"run repeat must be positive, got {repeat} for {selector!r}")
-        mapped = _resolve_single_span(selector, offset, size, placement)
-        if mapped is None:
+    for repeat, lines in _iter_run_lines(runs, placement):
+        if not lines:
             continue
-        _, span_lines = mapped
-        lines.extend(span_lines * repeat)
-        first, last = span_lines[0], span_lines[-1]
+        first, last = lines[0], lines[-1]
         crossings += (last - first) * repeat
         if prev_last_line is not None:
             jumps += abs(first - prev_last_line)
         jumps += (last - first) * (repeat - 1)
         prev_last_line = last
-
-    # In each set, a previously seen line has >= 2 distinct intervening same-set
-    # competitors iff it is neither of that set's two most recently touched lines.
-    seen: set[int] = set()
-    mru0 = [-1] * CACHE_SETS
-    mru1 = [-1] * CACHE_SETS
-    first_touches = 0
-    recurrent_conflicts = 0
-
-    for line in lines:
-        cache_set = line % CACHE_SETS
-        if line not in seen:
-            seen.add(line)
-            first_touches += 1
-            mru1[cache_set] = mru0[cache_set]
-            mru0[cache_set] = line
-            continue
-        if line == mru0[cache_set]:
-            continue
-        if line != mru1[cache_set]:
-            recurrent_conflicts += 1
-        mru1[cache_set] = mru0[cache_set]
-        mru0[cache_set] = line
-
-    return OrderedScore(
-        total_accesses=len(lines),
-        first_touches=first_touches,
-        total_reuses=len(lines) - first_touches,
-        recurrent_conflicts=recurrent_conflicts,
-        line_crossings=crossings,
-        jump_distance=jumps,
-    )
+    return crossings, jumps
 
 
 class _OrderSetBucket:
@@ -431,16 +369,21 @@ class _TreePlruSet:
         return False
 
 
+def require_per_set_policy(policy: str) -> None:
+    """Reject a replacement policy that the two-way replays do not implement."""
+    if policy not in PER_SET_POLICIES:
+        raise ValueError(
+            f"unsupported per-set cache policy {policy!r}; expected one of {PER_SET_POLICIES}"
+        )
+
+
 def _make_set_bucket(num_ways: int, policy: str) -> _OrderSetBucket | _TreePlruSet:
     if policy == "lru":
         return _OrderSetBucket(num_ways, update_on_hit=True)
     if policy in ("round_robin", "fifo"):
         return _OrderSetBucket(num_ways, update_on_hit=False)
-    if policy == "plru":
-        return _TreePlruSet(num_ways)
-    raise ValueError(
-        f"unsupported per-set cache policy {policy!r}; expected one of {PER_SET_POLICIES}"
-    )
+    require_per_set_policy(policy)
+    return _TreePlruSet(num_ways)
 
 
 def _replay_belady_single_set(
@@ -613,15 +556,7 @@ def _bucket_events_from_runs(
     total_accesses = 0
     base_rep = 0
 
-    for item in _iter_run_items(runs):
-        selector, offset, length, repeat = _unpack_run(item)
-        if repeat <= 0:
-            raise ValueError(f"run repeat must be positive, got {repeat} for {selector!r}")
-        mapped = _resolve_single_span(selector, offset, length, placement)
-        if mapped is None:
-            base_rep += repeat
-            continue
-        _, run_lines = mapped
+    for repeat, run_lines in _iter_run_lines(runs, placement):
         line_count = len(run_lines)
         if line_count >= _MAX_INTRA_RUN_LINES:
             raise ValueError(f"run touches {line_count} lines, exceeding step key capacity")
@@ -667,10 +602,7 @@ def full_replay_two_way(
     initial_state: str | None = None,
 ) -> TwoWayReplayState:
     """Replay a 512-set two-way cache from scratch and classify merged refills."""
-    if policy not in PER_SET_POLICIES:
-        raise ValueError(
-            f"unsupported per-set cache policy {policy!r}; expected one of {PER_SET_POLICIES}"
-        )
+    require_per_set_policy(policy)
     warm_tuple = tuple(int(line) for line in warmup_lines)
     for line in warm_tuple:
         if line < 0:
@@ -722,7 +654,6 @@ def full_replay_two_way(
         refills_by_set=tuple(refills_list),
         refill_events_by_set=tuple(events_list),
         replayed_sets=frozenset(range(CACHE_SETS)),
-        reused_set_count=0,
         placement=saved_placement,
         warmup_lines=warm_tuple,
     )
@@ -771,7 +702,6 @@ def incremental_replay_two_way(
         return replace(
             previous_state,
             replayed_sets=frozenset(),
-            reused_set_count=CACHE_SETS,
             placement=dict(new_placement),
         )
 
@@ -780,6 +710,17 @@ def incremental_replay_two_way(
         new_placement,
         target_sets=dirty_sets,
     )
+    return replay_dirty_sets(previous_state, dirty_buckets, total_accesses, new_placement)
+
+
+def replay_dirty_sets(
+    previous_state: TwoWayReplayState,
+    dirty_buckets: Mapping[int, Sequence[tuple[int, int]]],
+    accesses: int,
+    new_placement: Mapping[str, tuple[int, int]],
+) -> TwoWayReplayState:
+    """Replay the bucketed sets under `new_placement` and merge them with the unchanged ones."""
+    dirty_sets = frozenset(dirty_buckets)
     warm_by_set: dict[int, list[int]] = {s: [] for s in dirty_sets}
     for line in previous_state.warmup_lines:
         s = line % CACHE_SETS
@@ -805,7 +746,7 @@ def incremental_replay_two_way(
     return TwoWayReplayState(
         policy=previous_state.policy,
         initial_state=previous_state.initial_state,
-        accesses=total_accesses,
+        accesses=accesses,
         first_touches=sum(first_touches_list),
         refills=sum(refills_list),
         sequential_refills=seq_refills,
@@ -814,7 +755,6 @@ def incremental_replay_two_way(
         refills_by_set=tuple(refills_list),
         refill_events_by_set=tuple(events_list),
         replayed_sets=dirty_sets,
-        reused_set_count=CACHE_SETS - len(dirty_sets),
         placement=dict(new_placement),
         warmup_lines=previous_state.warmup_lines,
     )
@@ -832,6 +772,24 @@ def ideal_incoming_lines(
     if not warmed:
         return []
     return [line for line in dict.fromkeys(lines) if line in warmed][:capacity_lines]
+
+
+def optimal_replay(
+    warmup_lines: Iterable[int],
+    lines: Sequence[int],
+    capacity_lines: int = FULL_CACHE_LINES,
+    *,
+    count_only: bool = False,
+) -> list[bool] | int:
+    """Return the Belady hit vector of `lines` from their best warmed state, or its refill count."""
+    import layout_native
+
+    incoming = ideal_incoming_lines(warmup_lines, lines, capacity_lines)
+    if layout_native.enabled():
+        replay = layout_native.belady if count_only else layout_native.belady_hits
+        return replay(lines, incoming, capacity_lines)
+    hits = _replay_belady_single_set(capacity_lines, incoming, lines)
+    return hits.count(False) if count_only else hits
 
 
 def compute_workload_floor(
@@ -861,14 +819,7 @@ def compute_workload_floor(
         warmup_lines,
         lines,
     )
-    import layout_native
-
-    incoming = ideal_incoming_lines(warmup_lines, lines, capacity_lines)
-    optimal_hits = (
-        layout_native.belady_hits(lines, incoming, capacity_lines)
-        if layout_native.enabled()
-        else _replay_belady_single_set(capacity_lines, incoming, lines)
-    )
+    optimal_hits = optimal_replay(warmup_lines, lines, capacity_lines)
     fa_lru_hits = _replay_online_stream(1, capacity_lines, "lru", warmup_lines, lines)
 
     vs_optimal = _compare_hit_vectors("optimal", len(warmup_lines), two_way_hits, optimal_hits)
