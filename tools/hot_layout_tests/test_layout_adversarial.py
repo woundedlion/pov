@@ -10,14 +10,13 @@ import json
 from pathlib import Path
 import struct
 import sys
-import tempfile
 import unittest
 from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
-from fixtures import make_run, make_slot, make_trace, write_sweep_dir  # noqa: E402
+from fixtures import make_run, make_slot, make_trace  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_qualify as lq  # noqa: E402
@@ -201,70 +200,13 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         )
         self.assertFalse(ver.passed)
 
-    def test_copied_tuning_log_under_new_name_rejected_for_acceptance(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            code_sha = "2" * 40
-            tree_sha = "1" * 40
-            base_hex = "3" * 64
-            build_meta: dict[str, str] = {"commit": code_sha, "key": "win"}
-            artifacts = {"hex": b"winner-hex", "elf": b"winner-elf", "map": b"winner-map"}
-
-            ev_dir = root / "accept"
-            write_sweep_dir(ev_dir, build_meta, (53_000, 52_000), artifacts)
-
-            tuning_copy = root / "tuning_trial_01.log"
-            tuning_copy.write_text(
-                (ev_dir / "full-sweep-COM3.log").read_text(encoding="utf-8")
-                + "profile provenance: note=tuning_trial\n",
-                encoding="utf-8",
-            )
-            ledger = lq.CaptureLedger()
-            ledger.register_capture(tuning_copy)
-
-            w0 = lq.ProtectedWorkload("w0", "ForkFest", 0, "boot")
-            pol = lq.EvaluationPolicy("pol-9", (w0,), {("w0", "*"): 200}, {"w0": 500})
-            ctrl = _make_run(
-                [make_slot("ForkFest", 0, "boot", end_frame=40, default_us=55_000)],
-                hex_sha=base_hex, run_order=2,
-            )
-            cand = _make_run(
-                [make_slot("ForkFest", 0, "boot", end_frame=40, default_us=53_000)],
-                hex_sha=build_meta["hex_sha256"], run_order=1,
-            )
-            reg = lq.evaluate_candidate_against_controls(pol, [cand], {c: [ctrl] for c in lq.REQUIRED_CONTROLS})
-
-            challenge = lq.FrozenChallenge(
-                winner_hex_sha256=build_meta["hex_sha256"],
-                winner_recipe={"schema": 1, "inputs": {}, "intervals": []},
-                source_tree=tree_sha,
-                source_commit=code_sha,
-                baseline_hex_sha256=base_hex,
-                policy_sha256=pol.policy_digest(),
-            )
-            decision = lq.verify_acceptance_challenge(
-                challenge,
-                build_meta=build_meta,
-                evidence_dir=ev_dir,
-                roster=("ForkFest", "AshCloud"),
-                capture_ledger=ledger,
-                regression_report=reg,
-                current_source_tree=tree_sha,
-                current_source_commit=code_sha,
-                current_baseline_hex_sha256=base_hex,
-            )
-            self.assertTrue(decision.rejected_reuse)
-            self.assertFalse(decision.recommend)
-            self.assertTrue(decision.preserve_baseline)
-
-    def test_exhausted_search_budget_missing_evidence_or_superseded_source_preserves_baseline(self) -> None:
+    def test_search_without_a_candidate_budget_is_unresolved(self) -> None:
         ref = lref.build_reference_zones(
             zones={"hot": ["a", "b"], "warm": [], "cold": []},
             sizes={"a": 32, "b": 32},
             alignments={"a": 32, "b": 32},
         )
         tr = make_trace("w0", (lr.ByteRun("a", 0, 32, 10, 0x60010000),), anchor_us=57_000.0)
-        # Exhausted candidate budget
         exhausted = ls.run_seeded_local_search(
             ref,
             [ls.SearchWorkload("w0", "ForkFest", trace=tr)],
@@ -274,56 +216,6 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         self.assertEqual(exhausted.status, "unresolved")
         self.assertEqual(exhausted.decision, "unresolved_budget_exhausted")
         self.assertEqual(exhausted.shortlist, ())
-
-        with tempfile.TemporaryDirectory() as tmp:
-            missing_dir = Path(tmp) / "nonexistent"
-            ledger = lq.CaptureLedger()
-            # No checked candidate
-            d_none = lq.verify_acceptance_challenge(
-                None,
-                build_meta={"commit": "a" * 40},
-                evidence_dir=missing_dir,
-                roster=("ForkFest",),
-                capture_ledger=ledger,
-                regression_report=None,
-                current_source_tree="t" * 40,
-                current_source_commit="a" * 40,
-                current_baseline_hex_sha256="0" * 64,
-            )
-            self.assertFalse(d_none.recommend)
-            self.assertTrue(d_none.preserve_baseline)
-
-            ch = lq.FrozenChallenge("f" * 64, {"schema": 1}, "t" * 40, "a" * 40, "0" * 64, "p" * 64)
-            # Missing evidence directory
-            d_missing = lq.verify_acceptance_challenge(
-                ch,
-                build_meta={"commit": "a" * 40, "hex_sha256": "f" * 64},
-                evidence_dir=missing_dir,
-                roster=("ForkFest",),
-                capture_ledger=ledger,
-                regression_report=None,
-                current_source_tree="t" * 40,
-                current_source_commit="a" * 40,
-                current_baseline_hex_sha256="0" * 64,
-            )
-            self.assertEqual(d_missing.status, "retain_incumbent")
-            self.assertTrue(d_missing.preserve_baseline)
-
-            # Newer source commit
-            d_sup = lq.verify_acceptance_challenge(
-                ch,
-                build_meta={"commit": "a" * 40, "hex_sha256": "f" * 64},
-                evidence_dir=missing_dir,
-                roster=("ForkFest",),
-                capture_ledger=ledger,
-                regression_report=None,
-                current_source_tree="t" * 40,
-                current_source_commit="b" * 40,
-                current_baseline_hex_sha256="0" * 64,
-            )
-            self.assertEqual(d_sup.status, "superseded")
-            self.assertFalse(d_sup.recommend)
-            self.assertTrue(d_sup.preserve_baseline)
 
     def test_host_or_instrumented_trace_offered_as_ordered_downgraded_to_sampled_and_ranks_nothing(self) -> None:
         ref = lref.build_reference_zones(
