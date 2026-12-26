@@ -19,8 +19,9 @@ from typing import Any
 import armv7m_trace as at
 import layout_cache as lc
 import layout_model as lm
+import layout_records as lr
 
-COMPACT_TRACE_SCHEMA = 3
+COMPACT_TRACE_SCHEMA = 4
 NON_SECTION_PREFIXES = ("veneer:", "itcm:")
 
 
@@ -108,6 +109,10 @@ def ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta:
             return _compact_meta_from_dict(meta, runs_path)
 
     raw = at.read_trace_json(trace_path)
+    header = lr.TraceRecord.header_from_dict(raw)
+    frames = [int(win["frame"]) for win in raw.get("windows", ())]
+    if len(set(frames)) != len(frames):
+        raise ValueError(f"{trace_path}: windows must have distinct frame numbers")
     sel_to_id: dict[str, int] = {}
     selectors: list[str] = []
 
@@ -185,15 +190,15 @@ def ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta:
         "schema": COMPACT_TRACE_SCHEMA,
         "source_size": st.st_size,
         "source_mtime_ns": st.st_mtime_ns,
-        "workload_id": str(raw["workload_id"]),
-        "evidence_level": str(raw.get("evidence_level", "ordered")),
-        "trace_source": str(raw.get("trace_source", "armv7em_emulator")),
-        "device_validated": bool(raw.get("device_validated", False)),
-        "has_device_observation": bool(raw.get("has_device_observation", False)),
-        "control_flow_matched": bool(raw.get("control_flow_matched", False)),
-        "render_output_matched": bool(raw.get("render_output_matched", False)),
-        "simulator_self_check_only": bool(raw.get("simulator_self_check_only", False)),
-        "unknowns": [str(u) for u in raw.get("unknowns", ())],
+        "workload_id": header.workload_id,
+        "evidence_level": header.evidence_level,
+        "trace_source": header.trace_source,
+        "device_validated": header.device_validated,
+        "has_device_observation": header.has_device_observation,
+        "control_flow_matched": header.control_flow_matched,
+        "render_output_matched": header.render_output_matched,
+        "simulator_self_check_only": header.simulator_self_check_only,
+        "unknowns": list(header.unknowns),
         "selectors": selectors,
         "windows": win_metas,
         "edges": edges_list,

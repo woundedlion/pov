@@ -562,7 +562,8 @@ class TraceRecord:
         }
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> TraceRecord:
+    def header_from_dict(cls, data: Mapping[str, Any]) -> TraceRecord:
+        """Parse every field except `spans`, `sampled_paths` and `windows`, which stay empty."""
         return cls(
             diagnostic_image_sha256=data["diagnostic_image_sha256"],
             workload_id=data["workload_id"],
@@ -571,20 +572,27 @@ class TraceRecord:
             rate_hz=data.get("rate_hz"),
             lost_events=LostEvents.from_dict(data["lost_events"]),
             symbols=tuple(data["symbols"]),
-            spans=tuple(InstructionSpan.from_dict(item) for item in data["spans"]),
-            sampled_paths=tuple(
-                SampledPath.from_dict(item) for item in data.get("sampled_paths", ())),
+            spans=(),
             device_validated=data.get("device_validated", False),
             has_device_observation=data.get("has_device_observation", False),
             simulator_self_check_only=data.get("simulator_self_check_only", False),
-            control_flow_matched=data.get("control_flow_matched", True),
-            render_output_matched=data.get("render_output_matched", True),
+            control_flow_matched=data.get("control_flow_matched", False),
+            render_output_matched=data.get("render_output_matched", False),
             unknowns=tuple(data.get("unknowns", ())),
-            windows=tuple(
-                FrameTraceWindow.from_dict(item) for item in data.get("windows", ())),
-            trace_source=data.get("trace_source", "armv7em_emulator"),
+            trace_source=data["trace_source"],
             offered_evidence_level=data.get("offered_evidence_level"),
             schema=data.get("schema", SCHEMA_VERSION),
+        )
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> TraceRecord:
+        return replace(
+            cls.header_from_dict(data),
+            spans=tuple(InstructionSpan.from_dict(item) for item in data["spans"]),
+            sampled_paths=tuple(
+                SampledPath.from_dict(item) for item in data.get("sampled_paths", ())),
+            windows=tuple(
+                FrameTraceWindow.from_dict(item) for item in data.get("windows", ())),
         )
 
 

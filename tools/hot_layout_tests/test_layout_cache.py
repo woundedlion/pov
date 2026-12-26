@@ -18,6 +18,7 @@ sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
 import layout_cache as lc  # noqa: E402
 import layout_compact as compact  # noqa: E402
+import layout_records as lr  # noqa: E402
 import layout_trace_expand as expand  # noqa: E402
 
 
@@ -25,6 +26,16 @@ import layout_trace_expand as expand  # noqa: E402
 class _Workload:
     workload_id: str
     frame_range: tuple[int, int]
+
+
+def _trace_payload(**changes) -> dict:
+    record = lr.TraceRecord(
+        diagnostic_image_sha256="d" * 64, workload_id="w", evidence_level="ordered",
+        sampling_method="armv7em_emulator", rate_hz=None, lost_events=lr.LostEvents(),
+        symbols=("section",), spans=(), device_validated=True, has_device_observation=True,
+        windows=(lr.FrameTraceWindow(frame=2, runs=(lr.ByteRun("section", 0, 2),)),),
+    )
+    return {**record.to_dict(), **changes}
 
 
 class LayoutCacheTests(unittest.TestCase):
@@ -52,12 +63,47 @@ class LayoutCacheTests(unittest.TestCase):
             ("malformed", [window, {"frame": 3, "runs": [["section", -1, 2]]}], {}, OverflowError),
         ):
             source, cache_dir = self.tmp / f"{name}.json", self.tmp / name
-            at.write_trace_json(source, {"workload_id": "w", "windows": windows})
+            at.write_trace_json(source, _trace_payload(windows=windows))
             with self.subTest(name), patch.object(compact.os, "replace", **patched) as publish:
                 with self.assertRaises(error):
                     compact.ensure_compact_trace(source, cache_dir)
                 self.assertEqual(publish.called, name == "interrupted")
                 self.assertEqual(list(cache_dir.iterdir()), [])
+
+    def test_compact_and_full_loaders_read_the_same_header(self) -> None:
+        fields = ("workload_id", "evidence_level", "trace_source", "device_validated", "has_device_observation",
+                  "control_flow_matched", "render_output_matched", "simulator_self_check_only", "unknowns")
+        unvalidated = _trace_payload(device_validated=False)
+        del unvalidated["control_flow_matched"], unvalidated["render_output_matched"]
+        for name, payload in (("full", _trace_payload()), ("no-flags", unvalidated),
+                              ("host", _trace_payload(trace_source="host_build"))):
+            source = self.tmp / f"{name}.json"
+            at.write_trace_json(source, payload)
+            with self.subTest(name):
+                record = lr.TraceRecord.from_dict(payload)
+                meta = compact.ensure_compact_trace(source, self.tmp / "compact")
+                self.assertEqual([getattr(meta, f) for f in fields], [getattr(record, f) for f in fields])
+                self.assertEqual(record.device_validated, name == "full")
+                self.assertEqual(record.control_flow_matched, name != "no-flags")
+
+    def test_both_loaders_reject_the_same_invalid_traces(self) -> None:
+        unmatched = _trace_payload()
+        del unmatched["control_flow_matched"]
+        cases = {"unmatched": (unmatched, ValueError),
+                 "lossy": (_trace_payload(lost_events={"dropped": 1}), ValueError),
+                 "repeated": (_trace_payload(windows=_trace_payload()["windows"] * 2), ValueError)}
+        for field in ("trace_source", "evidence_level"):
+            payload = _trace_payload()
+            del payload[field]
+            cases[field] = (payload, KeyError)
+        for name, (payload, error) in cases.items():
+            source = self.tmp / f"{name}.json"
+            at.write_trace_json(source, payload)
+            with self.subTest(name):
+                with self.assertRaises(error):
+                    lr.TraceRecord.from_dict(payload)
+                with self.assertRaises(error):
+                    compact.ensure_compact_trace(source, self.tmp / "compact")
 
     def test_digest_ignores_mapping_and_set_order(self) -> None:
         a = {"b": [1, 2], "a": {"y": frozenset({3, 1}), "x": 0.5}, ("k", 1): "tuple-key"}
