@@ -253,7 +253,7 @@ def benchmark(live, moves, *, crossover=lm.CACHE_SETS, audit_stride=1):
         "schema": 1, "index_version": li.INDEX_VERSION, "policy": policy, "initial_state": "cold",
         "inputs": {
             name: lc.file_digest(live / name)
-            for name in ("manifest.json", "model.json", "traces_index.json") if (live / name).is_file()
+            for name in ("manifest.json", "model.json", lc.TRACES_INDEX) if (live / name).is_file()
         },
         "backend": layout_native.build_digest() if native else "python",
         "trace_digest": digest, "workloads": len(specs), "windows": count,

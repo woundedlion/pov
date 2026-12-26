@@ -758,7 +758,7 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None)
         best = best or candidate
         selected.append(path.name)
     _write_recipe_out(args.recipe_out, best)
-    write_json(out / "search_report.json", {
+    write_json(out / lc.SEARCH_REPORT, {
         "effect": args.isolate_effect, "shortlist": selected, "trials": trials,
         "timing_sweep_hex": args.baseline_hex,
         "requires_hardware": True, "stub_group_bytes": group_bytes,
@@ -801,7 +801,7 @@ def _search_private(
             minimum=args.min_gain_us if args.min_gain_us is not None else spec.get("min_gain_us", 0),
             margin=margin,
         )
-        write_json(out_dir / "search_report.json", report)
+        write_json(out_dir / lc.SEARCH_REPORT, report)
         _write_recipe_out(args.recipe_out or out_dir / "measured.json", selected)
         return int(selected is None)
     measured_frames = None
@@ -954,7 +954,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         else float(spec.get("min_gain_us", lr.SearchDefaults.min_gain_us))
     )
 
-    log_path = args.candidate_log or out_dir / "candidates.jsonl"
+    log_path = args.candidate_log or out_dir / lc.CANDIDATE_LOG
     guard_output_path(log_path)
     cache = lc.StageCache(out_dir / "cache")
     result = ls.run_seeded_local_search(
@@ -984,7 +984,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         workers=args.workers,
         cache=cache,
         trace_cache_dir=cache.compact_traces,
-        checkpoint_path=out_dir / "search_checkpoint.json",
+        checkpoint_path=out_dir / lc.SEARCH_CHECKPOINT,
         progress_stream=sys.stderr,
         hex_sha256=str(spec.get("hex_sha256", "")),
         manifest_sha256=lr.record_digest(manifest) if manifest else "",
@@ -992,7 +992,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
     )
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    write_json(out_dir / "trial_record.json", result.trial_record.to_dict())
+    write_json(out_dir / lc.TRIAL_RECORD, result.trial_record.to_dict())
 
     shortlist_paths: list[str] = []
     for idx, cand in enumerate(result.shortlist):
@@ -1025,7 +1025,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         "frontier": result.frontier,
         "candidate_log": result.trial_record.candidate_log,
     }
-    write_json(out_dir / "search_report.json", summary)
+    write_json(out_dir / lc.SEARCH_REPORT, summary)
     return 0
 
 

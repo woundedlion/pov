@@ -91,12 +91,10 @@ RECIPE_STATUS_FILES: tuple[str, ...] = (
 )
 
 # Reports that the stages write to the state directory.
-TRACES_INDEX_FILE = "traces_index.json"
 COVERAGE_FILE = "coverage.json"
 FLOORS_FILE = "floors.json"
 OBSERVATIONS_FILE = "device_observations.json"
 SHORTLIST_FILE = "shortlist.json"
-TRIAL_RECORD_FILE = "trial_record.json"
 SCHEDULE_FILE = "schedule.json"
 SELECTION_REPORT_FILE = "selection_report.json"
 RECOMMENDATION_FILE = "recommendation.json"
@@ -104,7 +102,7 @@ WINNER_RECIPE_FILE = "winner_recipe.json"
 DECISION_FILES: tuple[str, ...] = (RECOMMENDATION_FILE, WINNER_RECIPE_FILE)
 #: Reports that describe one checkpoint and are deleted when another starts.
 RESET_FILES: tuple[str, ...] = (
-    TRACES_INDEX_FILE, COVERAGE_FILE, FLOORS_FILE, OBSERVATIONS_FILE, SHORTLIST_FILE, TRIAL_RECORD_FILE,
+    lc.TRACES_INDEX, COVERAGE_FILE, FLOORS_FILE, OBSERVATIONS_FILE, SHORTLIST_FILE, lc.TRIAL_RECORD,
     SCHEDULE_FILE, SELECTION_REPORT_FILE, *DECISION_FILES,
 )
 
@@ -904,7 +902,7 @@ def _default_relink_finalist(
 
 def _write_search_outputs(state_dir: Path, payload: Mapping[str, Any]) -> dict[str, Any]:
     """Write `trial_record.json`, candidate recipes and `shortlist.json`; return the shortlist."""
-    fl.write_json(state_dir / TRIAL_RECORD_FILE, payload["trial_record"])
+    fl.write_json(state_dir / lc.TRIAL_RECORD, payload["trial_record"])
     cand_dir = state_dir / "candidates"
     cand_dir.mkdir(parents=True, exist_ok=True)
     entries: list[dict[str, Any]] = []
@@ -1160,7 +1158,7 @@ def load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
         return [_trace_workload(data)]
 
     if traces_path.is_dir():
-        index_path = traces_path.parent / TRACES_INDEX_FILE
+        index_path = traces_path.parent / lc.TRACES_INDEX
         if index_path.is_file():
             idx_data = load_json(index_path)
             if "workloads" in idx_data:
@@ -2430,7 +2428,7 @@ def _auto_trace_workloads(
             }
         )
 
-    fl.write_json(state_dir / TRACES_INDEX_FILE, {"workloads": index_entries})
+    fl.write_json(state_dir / lc.TRACES_INDEX, {"workloads": index_entries})
     return collected_workloads, _write_floors(state_dir, floors_out, config.min_gain_us)
 
 
@@ -2455,7 +2453,7 @@ def _search_stage(
     st3 = checkpoint["stages"]["traces_and_floors"]
     base_rec = build_audit.image_record
     incumbent = dict(base_rec.recipe) if base_rec.recipe else None
-    candidate_log = guard_output_path(config.candidate_log_path or state_dir / "candidates.jsonl")
+    candidate_log = guard_output_path(config.candidate_log_path or state_dir / lc.CANDIDATE_LOG)
     search_material: dict[str, Any] = {
         "coverage_revision": st3.get("coverage_revision", ""),
         "coverage_elites": st3.get("coverage_elites", []),
@@ -2480,7 +2478,7 @@ def _search_stage(
             "search", {**search_material, "reference_state": lref.reference_state_material(ref_state)}
         )
         search_payload = cache.get("search", search_key) if "trg" not in cache.bypass else None
-        cached_log = cache.entry_dir("search", search_key) / "candidates.jsonl"
+        cached_log = cache.entry_dir("search", search_key) / lc.CANDIDATE_LOG
         if search_payload is not None and cached_log.is_file():
             telemetry.restore_journal(cached_log, candidate_log)
             search_payload["trial_record"]["candidate_log"] = str(candidate_log)
@@ -2506,7 +2504,7 @@ def _search_stage(
                 objective=config.objective,
                 manifest=build_audit.manifest,
                 incumbent_recipe=incumbent,
-                checkpoint_path=state_dir / "search_checkpoint.json",
+                checkpoint_path=state_dir / lc.SEARCH_CHECKPOINT,
                 trace_cache_dir=cache.compact_traces,
                 progress_stream=out,
                 precomputed_floors=pre_floors,
@@ -2531,7 +2529,7 @@ def _search_stage(
             )
             search_payload = payloads.search_payload(search_res, ref_state)
             cache.put(
-                "search", search_key, search_payload, files={"candidates.jsonl": candidate_log},
+                "search", search_key, search_payload, files={lc.CANDIDATE_LOG: candidate_log},
                 replace=replace_entry,
             )
         sl_meta = _write_search_outputs(state_dir, search_payload)
@@ -2540,7 +2538,7 @@ def _search_stage(
                 "status": "done",
                 "decision": sl_meta["decision"],
                 "shortlist_ids": [e["candidate_id"] for e in sl_meta["candidates"]],
-                "trial_record_path": str(state_dir / TRIAL_RECORD_FILE),
+                "trial_record_path": str(state_dir / lc.TRIAL_RECORD),
                 "search_key": search_key,
             }
         )
@@ -3110,7 +3108,7 @@ def _run_pipeline_pass(
     st3 = checkpoint["stages"]["traces_and_floors"]
     traced_effects = st3.get("traced_effects", {})
     if traced_effects and (
-        not (state_dir / TRACES_INDEX_FILE).is_file()
+        not (state_dir / lc.TRACES_INDEX).is_file()
         or any(not Path(meta["trace_path"]).is_file() for meta in traced_effects.values())
     ):
         st3["status"] = "pending"

@@ -344,8 +344,8 @@ def measure(command: list[str], path: Path) -> Record:
 
 def result(directory: Path, data: Record, workloads: list[Record], spec: Record) -> None:
     """Accept only a checked, admissible shortlist winner on the frozen roster."""
-    report = lc.read_json(directory / "search_report.json")
-    trial = lc.read_json(directory / "trial_record.json")
+    report = lc.read_json(directory / lc.SEARCH_REPORT)
+    trial = lc.read_json(directory / lc.TRIAL_RECORD)
     checks = trial["static_checks"]
     data["shortlist"] = report["shortlist_ids"]
     data["shortlist_gate"] = gate(len(data["shortlist"]) == SHORTLIST_SIZE)
@@ -398,7 +398,7 @@ def run(args: argparse.Namespace, manifest: Record, workloads: list[Record],
     graph = out / "cold-1-seed" / "cache" / "trg"
     if cache == "warm" and graph.is_dir():
         shutil.copytree(graph, directory / "cache" / "trg", copy_function=os.link)
-    log = directory / "candidates.jsonl"
+    log = directory / lc.CANDIDATE_LOG
     command = [
         sys.executable, str(lc.TOOLS_DIR / "flash_layout.py"), "search",
         "--input", str(out / "input.json"), "--output-dir", str(directory),

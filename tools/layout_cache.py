@@ -21,6 +21,13 @@ TOOLS_DIR = Path(__file__).resolve().parent
 
 CACHE_SCHEMA = 1
 
+#: Files that one layout tool writes and another reads.
+SEARCH_REPORT = "search_report.json"
+TRIAL_RECORD = "trial_record.json"
+SEARCH_CHECKPOINT = "search_checkpoint.json"
+CANDIDATE_LOG = "candidates.jsonl"
+TRACES_INDEX = "traces_index.json"
+
 CACHED_STAGES: tuple[str, ...] = ("traces", "render_hashes", "trg", "search", "relink", "baseline", "captures")
 
 

@@ -80,15 +80,15 @@ def _library(root, *, full):
     files = {name: v["sha256"] for name, v in stamps.items()}
     small = {k.replace("\\", "/"): v for k, v in stamp["inputs"].items()}
     for name, digest in {**small, **files}.items():
-        if full or name in ("traces_index.json", FIRMWARE, MANIFEST):
+        if full or name in (lc.TRACES_INDEX, FIRMWARE, MANIFEST):
             path = root / name
             require(path.resolve().is_relative_to(root), f"invalid audit path {name}")
             if name in stamps and stamps[name].get("version") == file_version(path):
                 continue
             require(file_digest(path) == digest, f"changed audit input {name}")
-    rows = lc.read_json(root / "traces_index.json")["workloads"]
+    rows = lc.read_json(root / lc.TRACES_INDEX)["workloads"]
     roster = lc.read_json(root / MANIFEST)["playlist"]
-    require("traces_index.json" in small and len(rows) == stamp["effects"]
+    require(lc.TRACES_INDEX in small and len(rows) == stamp["effects"]
             and sum(len(r["certified_frames"]) for r in rows) == stamp["windows"]
             and len(set(roster)) == len(roster) and [r["effect"] for r in rows] == roster,
             "inconsistent library roster or index")
@@ -369,7 +369,7 @@ def _ready_effects(rows, missing, out, wait_seconds):
 
 def publish(root, out, rows, elf, report, observations, wait_seconds=0):
     """Publish an independent corpus. A failed check leaves no usable index."""
-    require(not (out / "traces_index.json").exists(), "use fresh output for a new expansion")
+    require(not (out / lc.TRACES_INDEX).exists(), "use fresh output for a new expansion")
     for folder in ("inputs", "traces", "compact"):
         (out / folder).mkdir(parents=True, exist_ok=True)
     for name in (FIRMWARE, MANIFEST):
@@ -392,11 +392,11 @@ def publish(root, out, rows, elf, report, observations, wait_seconds=0):
     _write(out / "coverage.json", dict(report, summary=summary, parent=file_digest(root / AUDIT_STAMP)))
     small.append(out / "coverage.json")
     inputs = {p.relative_to(out).as_posix(): file_digest(p) for p in small}
-    inputs["traces_index.json"] = hashlib.sha256(_encode(dict(workloads=index))).hexdigest()
+    inputs[lc.TRACES_INDEX] = hashlib.sha256(_encode(dict(workloads=index))).hexdigest()
     files = {p.relative_to(out).as_posix(): _stamp(p) for p in large}
     require(files[FIRMWARE]["sha256"] == elf, "different output ELF")
     _write(out / AUDIT_STAMP, dict(schema=1, inputs=inputs, files=files, report=summary, **summary))
-    _write(out / "traces_index.json", dict(workloads=index))
+    _write(out / lc.TRACES_INDEX, dict(workloads=index))
     return summary
 
 
