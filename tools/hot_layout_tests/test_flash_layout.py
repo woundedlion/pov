@@ -872,6 +872,9 @@ class FlashLayoutCliTests(TempDirCase):
             reports.append(json.loads(out.read_bytes()))
         self.assertEqual(*reports)
 
+    def test_schedule_rejects_an_empty_roster(self) -> None:
+        self.assertIn("empty roster", self.run_failing("schedule", {**self.SCHEDULE, "roster": []}))
+
     def test_schedule_rejects_unknown_names(self) -> None:
         for key in ("high_risk_workloads", "displaced_effects", "unknown_static_workloads", "stable_controls"):
             with self.subTest(key=key):
@@ -893,6 +896,13 @@ class FlashLayoutCliTests(TempDirCase):
                     "finalists": [{"candidate_id": "c", "hex_sha256": "1" * 64}],
                     "candidate_logs_by_workload": {key: []},
                 }))
+
+    def test_select_rejects_two_log_lists_for_one_finalist_and_workload(self) -> None:
+        self.assertIn("repeats a finalist and workload", self.run_failing("select", {
+            "policy": self.SCHEDULE["policy"], "roster": self.SCHEDULE["roster"],
+            "finalists": [{"candidate_id": "c", "hex_sha256": "1" * 64}],
+            "candidate_logs_by_workload": {"c:w": [], "c::w": []},
+        }))
 
     def test_commands_reject_a_ledger_path_that_holds_another_report(self) -> None:
         path = self.root / "not_ledger.json"

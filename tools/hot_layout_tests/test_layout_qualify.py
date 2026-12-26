@@ -1313,6 +1313,42 @@ class DeviceShortlistSelectionTests(TempDirCase):
         self.assertEqual(result.winner_min_headroom_us, 3_200)
         self.assertFalse(result.retain_incumbent)
 
+    def test_supplied_capture_of_an_unlisted_workload_is_judged_and_every_supplied_run_is_registered(self) -> None:
+        finalist = lq.ShortlistFinalist("a", "a" * 64, ("w_tight",), {"w_tight": 1_000})
+
+        def capture(workload: lq.ProtectedWorkload, peak_us: int) -> lq.HardwareRun:
+            slot = make_slot(workload.effect, workload.slot_index, workload.required_predecessor,
+                             end_frame=967, default_us=peak_us)
+            return replace(make_run([slot], hex_char="a"), log_sha256=lq.json_digest(workload.workload_id))
+
+        tight, loose = capture(self.w_tight, 57_000), capture(self.w_loose, 48_000)
+        for mid_peak, winner in ((55_000, "a"), (55_201, None)):
+            with self.subTest(mid_peak=mid_peak):
+                supplied = [tight, capture(self.w_mid, mid_peak), loose]
+                ledger = lq.CaptureLedger()
+                result = lq.evaluate_device_shortlist(
+                    self.policy, [finalist], control_runs=self.controls, capture_ledger=ledger,
+                    candidate_runs_by_workload={
+                        ("a", wid): [run] for wid, run in zip(("w_tight", "w_mid", "w_loose"), supplied)
+                    } | {("a", "w_unknown"): []},
+                    objective="max_min",
+                )
+                self.assertEqual(result.winner_id, winner)
+                trial = trial_of(result, "a")
+                self.assertEqual(set(trial.evaluation_order), {"w_tight", "w_mid", "w_loose"})
+                self.assertEqual(trial.dropped_at_workload, None if winner else "w_mid")
+                self.assertLessEqual({run.log_sha256 for run in supplied}, ledger.log_sha256s)
+
+    def test_shortlist_holds_a_finalist_with_an_unpaired_board(self) -> None:
+        finalist = lq.ShortlistFinalist("a", "a" * 64, ("w_tight",))
+        slot = make_slot("ForkFest", 0, "boot", end_frame=967, default_us=57_000)
+        runs = [make_run([slot], hex_char="a", board_serial=board) for board in ("BOARD-1", "BOARD-2")]
+        result = lq.evaluate_device_shortlist(
+            self.policy, [finalist], control_runs=self.controls, capture_ledger=lq.CaptureLedger(),
+            candidate_runs_by_workload={("a", "w_tight"): runs}, objective="max_min",
+        )
+        self.assertEqual(trial_of(result, "a").status, "held_pending_measurement")
+
     def test_shortlist_requires_paired_evidence_to_fail_a_target_gain(self) -> None:
         finalist = lq.ShortlistFinalist("a", "a" * 64, ("w_tight",))
         candidate = make_run(

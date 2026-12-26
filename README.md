@@ -1574,7 +1574,9 @@ error. `select` and `recommend` also accept
 `minimum_margin_us`, `eligible_boards` (board serials) and `calibration_digests`
 (SHA-256 digests of captures already spent on calibration). Every candidate
 capture must pass them, including `regression.candidate_logs` outside the sweep.
-`select` accepts the measured `repeatability_us`.
+`select` accepts the measured `repeatability_us`. It also judges a finalist on
+each supplied workload that the finalist does not list, and records every
+supplied capture in `ledger_out`, including those it did not reach.
 
 The `bench` environment runs the stationary colour diagnostic. `just bench` builds
 and uploads it under the per-board device lock; set `HS_TEENSY_PORT=COMn` to

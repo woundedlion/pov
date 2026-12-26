@@ -1051,6 +1051,8 @@ def _cmd_select(args: argparse.Namespace) -> int:
             cand_id, _, wl_id = key_str.partition(":")
         if cand_id not in finalist_ids or wl_id not in workload_ids:
             raise ValueError(f"candidate_logs_by_workload: {key_str!r} names an unknown finalist or workload")
+        if (cand_id, wl_id) in cand_runs_by_wl:
+            raise ValueError(f"candidate_logs_by_workload: {key_str!r} repeats a finalist and workload")
         cand_runs_by_wl[(cand_id, wl_id)] = _parse_hardware_runs(paths, roster)
 
     ledger_path = guard_output_path(Path(spec["ledger_out"])) if spec.get("ledger_out") else None

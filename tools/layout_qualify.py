@@ -884,6 +884,7 @@ def plan_measurements(
     control_name: str = "reference",
 ) -> list[ScheduledMeasurement]:
     """Schedule prioritized candidate/control measurements with alternating AB/BA repeat order."""
+    qualify_phantasm.require(len(roster) > 0, "empty roster")
     qualify_phantasm.require(len(boards) > 0 and all(boards), "at least one board_serial is required")
     by_id = {workload.workload_id: workload for workload in policy.workloads}
     by_effect: dict[str, list[ProtectedWorkload]] = {}
@@ -2048,7 +2049,11 @@ def evaluate_device_shortlist(
     repeatability_us: float = 0.0,
     minimum_margin_us: float | None = None,
 ) -> DeviceSelectionReport:
-    """Measure shortlist finalists least-headroom-first, dropping on first violation and registering captures."""
+    """Measure shortlist finalists least-headroom-first, dropping on first violation and registering captures.
+
+    A finalist is also judged on every workload that `candidate_runs_by_workload` holds runs for, and
+    every supplied run is registered in `capture_ledger`, whether or not it is reached.
+    """
     require_objective(objective)
     require_nonnegative(repeatability_us, "repeatability bound")
     if minimum_margin_us is not None:
@@ -2058,7 +2063,8 @@ def evaluate_device_shortlist(
     candidate_ids = [finalist.candidate_id for finalist in finalists]
     qualify_phantasm.require(len(candidate_ids) == len(set(candidate_ids)), "duplicate finalist candidate_id")
 
-    capture_ledger.register_runs((), control_runs)
+    supplied_runs = {key: runs for key, runs in (candidate_runs_by_workload or {}).items() if runs}
+    capture_ledger.register_runs((run for runs in supplied_runs.values() for run in runs), control_runs)
 
     workloads_by_id = {workload.workload_id: workload for workload in policy.workloads}
     anchored_headroom: dict[str, int] = {}
@@ -2172,7 +2178,9 @@ def evaluate_device_shortlist(
         return sub_report, None
 
     for finalist in finalists:
-        ordered_ids = finalist.ordered_workloads((*policy.target_min_gains_us, *sorted(quarantined)))
+        supplied_ids = [wid for cand_id, wid in supplied_runs if cand_id == finalist.candidate_id]
+        ordered_ids = finalist.ordered_workloads(
+            (*policy.target_min_gains_us, *sorted(quarantined), *supplied_ids))
         finalist_minutes = 0.0
         measured_ids: list[str] = []
         dropped_at: str | None = None
@@ -2213,6 +2221,7 @@ def evaluate_device_shortlist(
                 cand_runs = tuple(pre_runs)
             elif measurement_provider is not None:
                 cand_runs, extra_controls = unpack_measurement(measurement_provider(finalist, workload))
+                capture_ledger.register_runs(cand_runs, extra_controls)
                 for ctrl_key, extra_runs in extra_controls.items():
                     step_controls.setdefault(ctrl_key, []).extend(extra_runs)
             else:
@@ -2222,7 +2231,6 @@ def evaluate_device_shortlist(
                 status = "held_pending_measurement"
                 break
 
-            capture_ledger.register_runs(cand_runs, extra_controls)
             live_extra_ctrl = [run for runs in extra_controls.values() for run in runs]
             step_minutes = charge_runs((*cand_runs, *live_extra_ctrl), workload.rpm, charged_logs)
             total_board_minutes += step_minutes
