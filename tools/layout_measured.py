@@ -12,6 +12,7 @@ import layout_model as lm
 import layout_moves
 import layout_qualify as lq
 from layout_records import require_nonnegative
+from parse_phantasm_profile import sweep_logs
 import qualify_phantasm as qp
 from qualify_phantasm import require
 
@@ -115,7 +116,7 @@ def verified_controls(spec, tools, baseline, baseline_hex):
     manifest = spec["manifest"]
     cert, controls = lq.verified_sweep(baseline, manifest["playlist"], baseline_hex)
     require(cert["passed"], "control sweep failed")
-    first = min(p for p in baseline.glob("full-sweep-*.log") if not p.name.endswith(".run.log"))
+    first = sweep_logs(baseline)[0]
     folder = first.with_name(first.stem + "_image")
     linked = linked_manifest(folder, tools, spec["effects"], manifest["playlist"])
     require(linked == manifest, "baseline manifest mismatch")

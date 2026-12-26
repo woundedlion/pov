@@ -25,6 +25,7 @@ import layout_qualify as lq
 import layout_records as lr
 import layout_reference as lref
 import layout_search as ls
+from parse_phantasm_profile import sweep_logs
 
 SHIPPING_BASELINE_RECIPE = hl.SHIPPING_RECIPE
 
@@ -1131,8 +1132,8 @@ def _require_challenge_evidence(
             if run.hex_sha256 != challenge.baseline_hex_sha256:
                 raise ValueError(f"{run.log_path}: {name} capture is not of the challenge baseline HEX")
     compared = {run.log_sha256 for run in candidate_runs}
-    for path in sorted(evidence_dir.glob("full-sweep-*.log")):
-        if not path.name.endswith(".run.log") and lc.file_digest(path) not in compared:
+    for path in sweep_logs(evidence_dir):
+        if lc.file_digest(path) not in compared:
             raise ValueError(f"{path}: acceptance sweep is missing from regression.candidate_logs")
 
 

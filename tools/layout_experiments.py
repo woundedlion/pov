@@ -19,6 +19,7 @@ import layout_measured
 import layout_model as lm
 import layout_qualify
 from layout_records import is_sha256, json_digest
+from parse_phantasm_profile import sweep_logs
 import qualify_phantasm as qp
 from qualify_phantasm import require
 from teensy_gate import sibling_tool
@@ -104,7 +105,7 @@ def _groups(roots):
         if directory in profiles:
             yield [directory / "profile.log"]
         if directory in sweeps:
-            logs = sorted(p for p in directory.glob("full-sweep-*.log") if not p.name.endswith(".run.log"))
+            logs = sweep_logs(directory)
             require(len(logs) == 2, f"{directory}: expected paired sweeps")
             yield logs
 

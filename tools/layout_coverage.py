@@ -23,6 +23,7 @@ import layout_cache as lc
 import layout_model as lm
 import layout_records as lr
 import layout_search as ls
+from parse_phantasm_profile import sweep_logs
 
 _BUILD_IDX_RE = re.compile(r"build idx=(\d+)\b")
 
@@ -102,9 +103,7 @@ def load_peak_frames_from_profile(
 
     if path.is_dir():
         merged: dict[str, tuple[int, ...]] = {}
-        for log_file in sorted(path.glob("full-sweep-*.log")):
-            if log_file.name.endswith(".run.log"):
-                continue
+        for log_file in sweep_logs(path):
             merged.update(load_peak_frames_from_profile(log_file, roster=roster))
         return merged
 
@@ -488,7 +487,7 @@ def main() -> None:
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     roster = hot_layout.phantasm_playlist(str(root))
-    logs = sorted(p for p in args.profile.glob("full-sweep-*.log") if not p.name.endswith(".run.log"))
+    logs = sweep_logs(args.profile)
     if len(logs) != 2:
         parser.error("expected two full-sweep logs")
     image = logs[0].with_name(logs[0].stem + "_image")

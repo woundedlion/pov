@@ -17,7 +17,9 @@ from typing import Any
 from hot_layout import FLASH_OUTPUT
 from layout_model import OBJECTIVES, objective_statistics
 from layout_records import SHIPPING_RPM, is_commit, is_sha256, json_digest, require_nonnegative
-from parse_phantasm_profile import DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION, require_continuous_capture
+from parse_phantasm_profile import (
+    DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION, require_continuous_capture, sweep_logs,
+)
 import qualify_phantasm
 
 PEAK_LIMIT_EXCLUSIVE_US = qualify_phantasm.LIMIT_US
@@ -427,7 +429,7 @@ def verified_sweep(
 ) -> tuple[dict[str, Any], dict[str, SlotCapture]]:
     """Read a complete historical sweep, including live failures, with verified image and receipts."""
     require = qualify_phantasm.require
-    logs = sorted(p for p in directory.glob("full-sweep-*.log") if not p.name.endswith(".run.log"))
+    logs = sweep_logs(directory)
     require(len(logs) == 2, "expected two board sweeps")
     runs = [parse_hardware_capture(log, roster) for log in logs]
     image = logs[0].with_name(logs[0].stem + "_image")
@@ -1691,8 +1693,7 @@ def verify_acceptance_challenge(
     if not evidence_dir.is_dir():
         return retain("missing acceptance evidence directory")
 
-    files = sorted(evidence_dir.glob("full-sweep-*.log"))
-    logs = [path for path in files if not path.name.endswith(".run.log")]
+    logs = sweep_logs(evidence_dir)
     if not logs:
         return retain("missing acceptance sweep logs")
 

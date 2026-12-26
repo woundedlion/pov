@@ -38,6 +38,7 @@ import layout_relink
 import layout_reference as lref
 import layout_search as ls
 import layout_telemetry as telemetry
+from parse_phantasm_profile import sweep_logs
 import qualify_phantasm as qp
 from teensy_gate import arm_tool
 from teensy_memory import CPU_HZ
@@ -662,9 +663,7 @@ def _find_matching_sweep_logs(
         return []
     runs: list[lq.HardwareRun] = []
     now = time.time()
-    for log_path in sorted(directory.glob("full-sweep-*.log")):
-        if log_path.name.endswith(".run.log"):
-            continue
+    for log_path in sweep_logs(directory):
         if max_age_s is not None and now - log_path.stat().st_mtime > max_age_s:
             continue
         try:

@@ -17,7 +17,7 @@ import subprocess
 import sys
 import tarfile
 
-from parse_phantasm_profile import capture, PROVENANCE
+from parse_phantasm_profile import capture, PROVENANCE, sweep_logs
 from parse_profile import marker_group_key, parse_capture
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,8 +33,7 @@ def load_sweep(directory, result=None):
     if (result["schema"] != 1 or [i for i, _ in entries] != list(range(result["effects"]))
             or len(set(roster)) != len(entries) or not entries):
         raise ValueError(f"{directory}: invalid qualification roster")
-    logs = {hashlib.sha256(path.read_bytes()).hexdigest(): path
-            for path in directory.glob("full-sweep-*.log") if not path.name.endswith(".run.log")}
+    logs = {hashlib.sha256(path.read_bytes()).hexdigest(): path for path in sweep_logs(directory)}
     effects = {}
     for board in result["boards"]:
         log = logs.get(board["log_sha256"])

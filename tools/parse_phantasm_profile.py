@@ -25,6 +25,11 @@ PREVIOUS_COLUMNS = {
 }
 
 
+def sweep_logs(directory: Path) -> list[Path]:
+    """Return the serial logs of a full sweep in name order, without their upload receipts."""
+    return sorted(p for p in directory.glob("full-sweep-*.log") if not p.name.endswith(".run.log"))
+
+
 def require_continuous_capture(body, log):
     """Reject prefix captures even if a later handoff was appended."""
     if SCREEN_MARKER in body:

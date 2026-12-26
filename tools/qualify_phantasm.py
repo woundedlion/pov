@@ -13,7 +13,7 @@ import sys
 from hot_layout import phantasm_playlist
 from layout_audit import cached_image
 from layout_records import LIVE_PEAK_LIMIT_US, SHIPPING_RPM
-from parse_phantasm_profile import PROVENANCE, SELECTION, capture
+from parse_phantasm_profile import PROVENANCE, SELECTION, capture, sweep_logs
 
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT_US = LIVE_PEAK_LIMIT_US
@@ -102,9 +102,9 @@ def inspect_log(path, roster, expected):
 
 
 def certificate(directory, roster, build, revision, fresh=False):
-    files = sorted(directory.glob("full-sweep-*.log"))
-    logs = [p for p in files if not p.name.endswith(".run.log")]
-    require(len(logs) == 2 and len(files) == 4, "expected two full sweeps with upload receipts")
+    logs = sweep_logs(directory)
+    require(len(logs) == 2 and len(list(directory.glob("full-sweep-*.log"))) == 4,
+            "expected two full sweeps with upload receipts")
     boards = [inspect_log(path, roster, build["hex_sha256"]) for path in logs]
     first, second = boards
     require(first["port"].upper() != second["port"].upper() and first["serial"] != second["serial"],
