@@ -17,8 +17,10 @@ import armv7m_trace as at
 import hot_layout as hl
 import layout_audit
 import layout_cache as lc
+import layout_measured
 import layout_model as lm
 import layout_moves
+import layout_neighborhood
 import layout_qualify as lq
 import layout_records as lr
 import layout_search as ls
@@ -49,6 +51,12 @@ def load_json(path: Path) -> dict[str, Any]:
     return data
 
 
+def _frame_range(item: Mapping[str, Any]) -> tuple[int, int | None]:
+    """Read a workload's first and last frame. A null last frame is unbounded."""
+    first, last = item.get("frame_range", (2, None))
+    return int(first), None if last is None else int(last)
+
+
 def parse_policy(raw: Mapping[str, Any]) -> lq.EvaluationPolicy:
     workloads = tuple(
         lq.ProtectedWorkload(
@@ -60,12 +68,7 @@ def parse_policy(raw: Mapping[str, Any]) -> lq.EvaluationPolicy:
             rpm=int(item.get("rpm", 480)),
             mode=str(item.get("mode", "standalone")),
             seed=int(item["seed"]) if item.get("seed") is not None else None,
-            frame_range=(
-                int(item.get("frame_range", [2, None])[0]),
-                int(item["frame_range"][1])
-                if item.get("frame_range", [2, None])[1] is not None
-                else None,
-            ),
+            frame_range=_frame_range(item),
         )
         for item in raw.get("workloads", ())
     )
@@ -696,8 +699,6 @@ def _search_private(
     tools: hl.Toolchain | None,
 ) -> int:
     """Search one effect's private sections, or select measured private moves."""
-    import layout_neighborhood
-
     if not incumbent or "zones" in spec or not spec.get("incumbent_recipe"):
         raise ValueError("isolated search needs a probe, measured manifest and incumbent recipe")
     if spec.get("quarantined_workloads"):
@@ -709,8 +710,6 @@ def _search_private(
         raise ValueError("isolated effect missing from playlist")
     recipe = spec["incumbent_recipe"]
     if args.measured_private:
-        import layout_measured
-
         if not args.baseline_sweep or not args.baseline_hex:
             raise ValueError("measured search needs --baseline-sweep and --baseline-hex")
         _, users = layout_neighborhood.private_evidence(workloads, out_dir / "cache" / "compact_traces")
@@ -727,8 +726,6 @@ def _search_private(
     cache = out_dir / "cache" / "compact_traces"
     evidence = layout_neighborhood.private_evidence(workloads, cache)
     if args.baseline_sweep or args.baseline_hex:
-        import layout_measured
-
         if not args.baseline_sweep or not args.baseline_hex:
             raise ValueError("isolated timing anchors need --baseline-sweep and --baseline-hex")
         if spec.get("hex_sha256") and spec["hex_sha256"] != args.baseline_hex:
@@ -915,7 +912,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
             for w in result.wider_moves_candidates
         ],
         "ranking": _serialize_ranking(result.ranking),
-        "frontier": result.trial_record.static_checks.get("frontier", {}),
+        "frontier": result.frontier,
         "candidate_log": result.trial_record.candidate_log,
     }
     write_json(out_dir / "search_report.json", summary)
