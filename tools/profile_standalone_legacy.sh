@@ -29,19 +29,6 @@ usage() {
   exit 1
 }
 
-artifacts_keep() {
-  local keep=${HS_PROFILE_ARTIFACTS_KEEP:-100}
-  case $keep in
-    *[!0-9]*) echo "HS_PROFILE_ARTIFACTS_KEEP must be a positive integer" >&2; return 2;;
-  esac
-  keep=${keep#"${keep%%[!0]*}"}
-  if ! [ "$keep" -gt 0 ] 2>/dev/null; then
-    echo "HS_PROFILE_ARTIFACTS_KEEP must be a positive integer within the supported range" >&2
-    return 2
-  fi
-  printf '%s\n' "$keep"
-}
-
 MODE=""
 PREBUILT=""
 while [ $# -gt 0 ]; do
@@ -149,7 +136,7 @@ case "${HS_PROFILE_MINDSPLATTER:-}" in
     exit 1
     ;;
 esac
-ARTIFACTS_KEEP=$(artifacts_keep) || exit 2
+ARTIFACTS_KEEP=$(hs_fw_keep HS_PROFILE_ARTIFACTS_KEEP 100) || exit 2
 MODE_SUFFIX="${MSP_SUFFIX}${PC_SUFFIX}"
 cd "$TREE" || { echo "no such tree: $TREE" >&2; exit 1; }
 TREE=$PWD

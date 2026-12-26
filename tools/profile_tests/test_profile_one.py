@@ -92,7 +92,7 @@ class ProfileArguments(unittest.TestCase):
                     self.assertIn(f"Pinned {name} changed", result.stderr)
 
     def test_dry_run_rejects_invalid_artifact_retention(self):
-        for keep in ("0", "abc", "18446744073709551617"):
+        for keep in ("", "0", "abc", "1000000000", "18446744073709551617"):
             with self.subTest(keep=keep):
                 result = subprocess.run(
                     ["bash", STANDALONE.as_posix(), "--dry-run", "HankinSolids",
@@ -615,7 +615,7 @@ class NativePath(unittest.TestCase):
 
 class ArtifactRetention(unittest.TestCase):
     def test_default_override_and_invalid_limits(self):
-        for keep, expected in ((None, 100), ("2", 2), ("0", None)):
+        for keep, expected in ((None, 100), ("002", 2), ("0", None)):
             with self.subTest(keep=keep), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 current = root / "current"
@@ -636,10 +636,10 @@ class ArtifactRetention(unittest.TestCase):
                 if keep is not None:
                     env["HS_PROFILE_ARTIFACTS_KEEP"] = keep
                 result = subprocess.run(
-                    ["bash", "-c", "set -euo pipefail\n" + shell_function("artifacts_keep")
-                     + "\n" + shell_function("prune_artifacts")
-                     + '\nARTIFACTS_KEEP=$(artifacts_keep) || exit 2\nprune_artifacts "$1"\n',
-                     "retention-test", current.as_posix()],
+                    ["bash", "-c", 'set -euo pipefail\n. "$1"\n' + shell_function("prune_artifacts")
+                     + '\nARTIFACTS_KEEP=$(hs_fw_keep HS_PROFILE_ARTIFACTS_KEEP 100) || exit 2\n'
+                     + 'prune_artifacts "$2"\n',
+                     "retention-test", (REPO / "tools/fw_cache.sh").as_posix(), current.as_posix()],
                     env=env, capture_output=True, text=True)
                 directories = {path.name for path in root.iterdir() if path.is_dir()}
                 self.assertTrue((unrelated / "output").is_file())
