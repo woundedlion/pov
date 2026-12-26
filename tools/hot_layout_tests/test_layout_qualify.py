@@ -1179,6 +1179,12 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
         self.assertTrue(hex_drift.preserve_baseline)
 
 
+def trial_of(report: lq.DeviceSelectionReport, candidate_id: str) -> lq.FinalistDeviceTrial:
+    """Return the only trial of `candidate_id`."""
+    trial, = (trial for trial in report.trials if trial.candidate_id == candidate_id)
+    return trial
+
+
 class DeviceShortlistSelectionTests(TempDirCase):
     def setUp(self) -> None:
         super().setUp()
@@ -1212,9 +1218,9 @@ class DeviceShortlistSelectionTests(TempDirCase):
         self.assertAlmostEqual(lq.estimate_board_minutes(966), 966 / 960.0, places=6)
         self.assertAlmostEqual(lq.estimate_board_minutes(75_812), 75_812 / 960.0, places=6)
         self.assertEqual(lq.estimate_board_minutes(0), 0.0)
-        with self.assertRaisesRegex(ValueError, "non-negative"):
+        with self.assertRaisesRegex(ValueError, "draw_count must be >= 0"):
             lq.estimate_board_minutes(-1)
-        with self.assertRaisesRegex(ValueError, "positive"):
+        with self.assertRaisesRegex(ValueError, "rpm must be >= 1"):
             lq.estimate_board_minutes(100, rpm=0)
 
     def test_shortlist_orders_least_headroom_first_drops_early_and_maximizes_min_headroom(self) -> None:
@@ -1278,7 +1284,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
             measurement_provider=provider,
         )
 
-        dropped_trial = result.trials_by_id["cand-regress"]
+        dropped_trial = trial_of(result, "cand-regress")
         self.assertEqual(dropped_trial.status, "dropped")
         self.assertEqual(dropped_trial.evaluation_order, ("w_tight", "w_mid", "w_loose"))
         self.assertEqual(dropped_trial.dropped_at_workload, "w_tight")
@@ -1305,7 +1311,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
                 self.policy, [finalist], control_runs=self.controls, capture_ledger=lq.CaptureLedger(),
                 candidate_runs_by_workload={("a", "w_tight"): [candidate]},
             )
-            return result.trials_by_id["a"]
+            return trial_of(result, "a")
 
         held = screen()
         self.assertEqual(held.status, "held_pending_measurement")
@@ -1347,7 +1353,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
             self.policy, [earlier, finalist], control_runs=self.controls, capture_ledger=lq.CaptureLedger(),
             candidate_runs_by_workload=captures, repeatability_us=100,
         )
-        held = checked.trials_by_id["earlier"]
+        held = trial_of(checked, "earlier")
         self.assertEqual(held.status, "held_pending_measurement")
         self.assertEqual(held.missing_workloads, ("w_mid",))
         self.assertEqual(checked.winner_id, "a")
@@ -1390,7 +1396,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
         self.assertFalse(result.budget_exhausted)
         self.assertEqual(result.winner_id, "a")
         self.assertAlmostEqual(result.board_minutes_spent, minutes)
-        self.assertAlmostEqual(result.trials_by_id["a"].board_minutes_spent, minutes)
+        self.assertAlmostEqual(trial_of(result, "a").board_minutes_spent, minutes)
 
     def test_shortlist_budget_uses_a_control_slot_in_the_workload_segment(self) -> None:
         finalist = lq.ShortlistFinalist("a", "a" * 64, ("w_tight",))
@@ -1444,7 +1450,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
             capture_ledger=lq.CaptureLedger(),
             candidate_runs_by_workload={("cand-unknown", "w_tight"): [tight_run]},
         )
-        trial_held = held.trials_by_id["cand-unknown"]
+        trial_held = trial_of(held, "cand-unknown")
         self.assertEqual(trial_held.evaluation_order, ("w_unknown", "w_tight"))
         self.assertEqual(trial_held.status, "held_pending_measurement")
         self.assertEqual(trial_held.missing_workloads, ("w_unknown",))
@@ -1467,7 +1473,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
             device_budget_minutes=1.5,
         )
         self.assertTrue(budget_blocked.budget_exhausted)
-        self.assertEqual(budget_blocked.trials_by_id["cand-unknown"].status, "budget_exhausted")
+        self.assertEqual(trial_of(budget_blocked, "cand-unknown").status, "budget_exhausted")
         self.assertIsNone(budget_blocked.winner_id)
 
         qualified = lq.evaluate_device_shortlist(

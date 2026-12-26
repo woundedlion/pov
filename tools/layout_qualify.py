@@ -18,8 +18,8 @@ from hot_layout import FLASH_OUTPUT
 import layout_cache as lc
 from layout_model import OBJECTIVES, objective_statistics
 from layout_records import (
-    ALL_LIVE_FRAMES, FIRST_LIVE_FRAME, SHIPPING_RPM, check_keys, is_commit, is_sha256, json_digest,
-    require_nonnegative,
+    ALL_LIVE_FRAMES, FIRST_LIVE_FRAME, SHIPPING_RPM, check_keys, frame_period_us, is_commit, is_sha256,
+    json_digest, require_int, require_nonnegative,
 )
 from parse_phantasm_profile import (
     DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION, require_continuous_capture, sweep_logs,
@@ -556,20 +556,12 @@ class EvaluationPolicy:
                 "allowance key must be (workload_id, control_name)",
             )
             qualify_phantasm.require(key[1] in valid_controls, f"unknown control {key[1]!r}")
-            qualify_phantasm.require(
-                isinstance(value, int) and not isinstance(value, bool) and value >= 0,
-                "allowance must be a non-negative integer",
-            )
-            copied_allowances[key] = value
+            copied_allowances[key] = require_int(value, "allowance", minimum=0)
         object.__setattr__(self, "allowances_us", MappingProxyType(copied_allowances))
 
         copied_targets: dict[str, int] = {}
         for target_id, gain in self.target_min_gains_us.items():
-            qualify_phantasm.require(
-                isinstance(gain, int) and not isinstance(gain, bool),
-                "target min_gain_us must be an integer",
-            )
-            copied_targets[str(target_id)] = gain
+            copied_targets[str(target_id)] = require_int(gain, "target min_gain_us")
         object.__setattr__(self, "target_min_gains_us", MappingProxyType(copied_targets))
 
     @property
@@ -1527,12 +1519,17 @@ class CaptureLedger:
         merged.update_from_dict(self.to_dict())
         lc.write_json_atomic(path, merged.to_dict())
 
+    def _add_digests(self, log: str, payload: str, receipt: str | None) -> None:
+        """Record the digests of one capture, skipping empty ones."""
+        for values, digest in (
+            (self.log_sha256s, log), (self.raw_payload_sha256s, payload), (self.receipt_sha256s, receipt),
+        ):
+            if digest:
+                values.add(digest)
+
     def _add(self, identity: CaptureIdentity) -> None:
         self.capture_names |= identity.names
-        self.log_sha256s.add(identity.log_sha256)
-        self.raw_payload_sha256s.add(identity.raw_payload_sha256)
-        if identity.receipt_sha256 is not None:
-            self.receipt_sha256s.add(identity.receipt_sha256)
+        self._add_digests(identity.log_sha256, identity.raw_payload_sha256, identity.receipt_sha256)
 
     def _holds(self, identity: CaptureIdentity) -> bool:
         return (
@@ -1553,12 +1550,7 @@ class CaptureLedger:
                 self.register_capture(run.log_path)
             else:
                 self.capture_names.add(run.log_path.resolve().as_posix())
-        if run.log_sha256:
-            self.log_sha256s.add(run.log_sha256)
-        if run.raw_payload_sha256:
-            self.raw_payload_sha256s.add(run.raw_payload_sha256)
-        if run.receipt_sha256:
-            self.receipt_sha256s.add(run.receipt_sha256)
+        self._add_digests(run.log_sha256, run.raw_payload_sha256, run.receipt_sha256)
 
     def register_runs(
         self,
@@ -1886,16 +1878,10 @@ def verify_acceptance_challenge(
 
 
 def estimate_board_minutes(draw_count: int, *, rpm: int = SHIPPING_RPM) -> float:
-    """Return board time in minutes for `draw_count` draws at two draws per revolution."""
-    qualify_phantasm.require(
-        isinstance(draw_count, int) and not isinstance(draw_count, bool) and draw_count >= 0,
-        "draw_count must be a non-negative integer",
-    )
-    qualify_phantasm.require(
-        isinstance(rpm, int) and not isinstance(rpm, bool) and rpm > 0,
-        "rpm must be a positive integer",
-    )
-    return draw_count / (2.0 * rpm)
+    """Return board time in minutes for `draw_count` draws."""
+    require_int(draw_count, "draw_count", minimum=0)
+    require_int(rpm, "rpm", minimum=1)
+    return draw_count * frame_period_us(rpm) / 60_000_000
 
 
 @dataclass(frozen=True)
@@ -2020,13 +2006,11 @@ class DeviceSelectionReport:
     board_minutes_spent: float
     budget_exhausted: bool
     trials: tuple[FinalistDeviceTrial, ...]
-    trials_by_id: Mapping[str, FinalistDeviceTrial]
     policy_issues: tuple[str, ...]
     quarantined_workloads: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "trials", tuple(self.trials))
-        object.__setattr__(self, "trials_by_id", MappingProxyType(dict(self.trials_by_id)))
 
     def to_dict(self) -> dict[str, Any]:
         """Return the verdict and trials written to a selection report."""
@@ -2334,7 +2318,6 @@ def evaluate_device_shortlist(
 
             _, winner = max(survivors, key=survivor_key)
 
-    trials_by_id = {trial.candidate_id: trial for trial in trials}
     return DeviceSelectionReport(
         policy_id=policy.policy_id,
         policy_sha256=policy.policy_digest(),
@@ -2345,7 +2328,6 @@ def evaluate_device_shortlist(
         board_minutes_spent=total_board_minutes,
         budget_exhausted=budget_exhausted,
         trials=tuple(trials),
-        trials_by_id=trials_by_id,
         policy_issues=policy_issues,
         quarantined_workloads=tuple(sorted(quarantined)),
     )

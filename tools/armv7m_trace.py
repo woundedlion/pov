@@ -26,6 +26,8 @@ from teensy_memory import CPU_CYCLES_PER_US, CPU_HZ, REGION_BOUNDS
 WRITABLE_RANGES = (REGION_BOUNDS["DTCM"], REGION_BOUNDS["OCRAM"])
 
 MASK32 = 0xFFFFFFFF
+# Page size of the emulated memory.
+PAGE_BYTES = 0x1000
 # Instructions one emulated call may execute.
 DEFAULT_MAX_STEPS = 250_000
 SENTINEL_LR = 0xFFFFFFFE
@@ -138,14 +140,19 @@ class SelectorAddressMap:
                 )
 
 
+def align_page(address: int) -> int:
+    """Return the start of the memory page that holds `address`."""
+    return address & -PAGE_BYTES
+
+
 def _page_chunks(address: int, size: int) -> Iterator[tuple[int, int, int, int]]:
-    """Split a range at 4 KiB pages into (page id, page offset, position in the range, length)."""
+    """Split a range at memory pages into (page id, page offset, position in the range, length)."""
     pos = 0
     while pos < size:
         cur = address + pos
-        page_off = cur & 0xFFF
-        chunk = min(size - pos, 0x1000 - page_off)
-        yield cur >> 12, page_off, pos, chunk
+        page_off = cur % PAGE_BYTES
+        chunk = min(size - pos, PAGE_BYTES - page_off)
+        yield cur // PAGE_BYTES, page_off, pos, chunk
         pos += chunk
 
 
@@ -187,7 +194,7 @@ class MemoryHarness:
             return
         self._mapped_spans.append((address, address + len(data)))
         for page_id, page_off, pos, chunk in _page_chunks(address, len(data)):
-            page = self._pages.setdefault(page_id, bytearray(0x1000))
+            page = self._pages.setdefault(page_id, bytearray(PAGE_BYTES))
             page[page_off : page_off + chunk] = data[pos : pos + chunk]
 
     def _is_writable(self, address: int, size: int) -> bool:
@@ -229,7 +236,7 @@ class MemoryHarness:
         if not self._is_writable(address, size):
             raise TraceCaptureError(f"write to non-writable address 0x{address:08x} ({size} B)")
         for page_id, page_off, pos, chunk in _page_chunks(address, size):
-            page = self._pages.setdefault(page_id, bytearray(0x1000))
+            page = self._pages.setdefault(page_id, bytearray(PAGE_BYTES))
             page[page_off : page_off + chunk] = payload[pos : pos + chunk]
 
     def read_u8(self, address: int) -> int:
@@ -1981,7 +1988,7 @@ class UnicornPhantasmTracer:
         self.elf_path = Path(elf_path)
         self.segment = int(segment)
         self.rpm = int(rpm)
-        self._frame_us = 30_000_000 // max(1, self.rpm)
+        self._frame_us = lr.frame_period_us(max(1, self.rpm))
 
         elf_bytes = self.elf_path.read_bytes()
         self.elf_sha256 = hashlib.sha256(elf_bytes).hexdigest()
@@ -1997,7 +2004,7 @@ class UnicornPhantasmTracer:
         flash_end = _FLASH_END
         for _name, addr, payload in alloc_sections:
             if addr >= _FLASH_BASE:
-                end = (addr + len(payload) + 0xFFF) & ~0xFFF
+                end = align_page(addr + len(payload) + PAGE_BYTES - 1)
                 if end > flash_end:
                     flash_end = end
         self._flash_end = flash_end
@@ -2130,8 +2137,7 @@ class UnicornPhantasmTracer:
         # Map peripheral pages in 0x40000000..0x40500000 on demand as zero-filled memory.
         def _on_unmapped(u: Any, access: int, address: int, size: int, value: int, _ud: Any) -> bool:
             if _MMIO_BASE <= address < _MMIO_END:
-                page = address & ~0xFFF
-                u.mem_map(page, 0x1000)
+                u.mem_map(align_page(address), PAGE_BYTES)
                 return True
             self._fatal_error = (
                 f"unmapped memory access={access} addr=0x{address:08x} size={size} "

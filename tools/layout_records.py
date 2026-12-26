@@ -19,6 +19,7 @@ from teensy_memory import ITCM_REGION
 SCHEMA_VERSION = 1
 LIVE_PEAK_LIMIT_US = 60_000
 SHIPPING_RPM = 480
+
 #: Frame number of a slot's first live draw; frame 1 is its setup draw.
 FIRST_LIVE_FRAME = 2
 #: Frame range of a whole slot; a null last frame is unbounded.
@@ -34,6 +35,11 @@ REPLACEMENT_POLICIES = ("lru", "round_robin", "plru", "unmeasured")
 DOWNGRADED_TRACE_UNKNOWN = "non_shipping_trace_downgraded_to_sampled"
 #: `unknowns` marker of a trace that no device observation has validated.
 HYPOTHETICAL_STREAM_UNKNOWN = "hypothetical_stream"
+
+
+def frame_period_us(rpm: int) -> int:
+    """Return the display time of one frame, which spans half a revolution."""
+    return 30_000_000 // rpm
 
 
 def check_keys(raw: Iterable[object], allowed: Collection[str], what: str) -> None:
