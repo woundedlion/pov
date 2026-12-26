@@ -1043,6 +1043,28 @@ class FlashLayoutCliTests(TempDirCase):
             with self.subTest(command="recommend", gates=gates):
                 self.assertFalse(rerun("recommend", rec_spec, **gates)["recommend"])
 
+        repeat, base_repeat = self.root / "repeat_sweep", self.root / "base_repeat"
+        winner_files = {"hex": winner_hex, "elf": b"win-elf", "map": b"win-map"}
+        base_files = {"hex": b"base-hex", "elf": b"base-elf", "map": b"base-map"}
+        for directory, draws, files in ((repeat, (53_600, 51_750), winner_files),
+                                        (base_repeat, (56_100, 52_050), base_files)):
+            write_sweep_dir(directory, {"commit": "a" * 40}, draws, files, serial_prefix="SER-B")
+        regression = json.loads(rec_spec.read_bytes())["regression"]
+        regression["candidate_logs"] += sweep_logs(repeat, 1)
+        for logs in regression["control_logs"].values():
+            logs += sweep_logs(base_repeat, 2)
+        self.assertTrue(rerun("recommend", rec_spec, regression=regression)["recommend"])
+        for gates, reason in (
+            ({"minimum_margin_us": 6_500}, "below the minimum margin"),
+            ({"eligible_boards": ["SER-A1", "SER-A2"]}, "outside the calibration boards"),
+            ({"calibration_digests": [hashlib.sha256((repeat / "full-sweep-COM3.log").read_bytes()).hexdigest()]},
+             "reuses a calibration capture"),
+        ):
+            with self.subTest(command="recommend", regression_gates=gates):
+                decision = rerun("recommend", rec_spec, regression=regression, **gates)
+                self.assertFalse(decision["recommend"])
+                self.assertIn(reason, decision["reason"])
+
         old_dir = self.root / "old_sweep"
         write_sweep_dir(
             old_dir,

@@ -1624,6 +1624,18 @@ def _validate_fresh_pair(
     return sorted(control_paths)
 
 
+def _meets_gates(
+    run: HardwareRun, eligible_boards: frozenset[str], minimum_margin_us: float | None,
+) -> bool:
+    """Whether `run` is from an eligible board, if any are named, and keeps the margin in every slot."""
+    return (not eligible_boards or run.board_serial in eligible_boards) and (
+        minimum_margin_us is None or all(
+            max(slot.frames_by_number.values()) <= PEAK_LIMIT_EXCLUSIVE_US - minimum_margin_us
+            for slot in run.slots
+        )
+    )
+
+
 def verify_acceptance_challenge(
     challenge: FrozenChallenge | None,
     *,
@@ -1640,11 +1652,16 @@ def verify_acceptance_challenge(
     job_reconciled: bool = False,
     candidate_runs: Sequence[HardwareRun] | None = None,
     fresh_controls: Mapping[str, Sequence[HardwareRun]] | None = None,
+    regression_runs: Sequence[HardwareRun] = (),
     calibration_digests: frozenset[str] = frozenset(),
     eligible_boards: frozenset[str] = frozenset(),
     minimum_margin_us: float | None = None,
 ) -> AcceptanceDecision:
-    """Verify fresh acceptance evidence, extra segments, and three-control regression gates."""
+    """Verify fresh acceptance evidence, extra segments, and three-control regression gates.
+
+    `regression_runs` are candidate captures of `regression_report` that may lie outside
+    `evidence_dir`. They must meet the same calibration, board and margin gates.
+    """
     build_source = build_meta.get("commit")
 
     def retain(
@@ -1760,11 +1777,7 @@ def verify_acceptance_challenge(
                 and not _absolute_limit_violations(run)
                 and all(slot.segment == seg for slot in run.slots)
                 and (not bound_pair or (run.log_path is not None and bool(run.receipt_sha256)))
-                and (not eligible_boards or run.board_serial in eligible_boards)
-                and (minimum_margin_us is None or all(
-                    max(slot.frames_by_number.values()) <= PEAK_LIMIT_EXCLUSIVE_US - minimum_margin_us
-                    for slot in run.slots
-                ))
+                and _meets_gates(run, eligible_boards, minimum_margin_us)
             )
             if not seg_ok:
                 return retain(
@@ -1800,6 +1813,21 @@ def verify_acceptance_challenge(
             cert=cert,
             verified_segments=verified_segments,
         )
+
+    for run in regression_runs:
+        if calibration_digests.intersection((run.log_sha256, run.raw_payload_sha256, run.receipt_sha256)):
+            return retain(
+                "regression comparison reuses a calibration capture or receipt",
+                cert=cert,
+                rejected_reuse=True,
+                verified_segments=verified_segments,
+            )
+        if not _meets_gates(run, eligible_boards, minimum_margin_us):
+            return retain(
+                "regression capture outside the calibration boards or below the minimum margin",
+                cert=cert,
+                verified_segments=verified_segments,
+            )
 
     return AcceptanceDecision(
         status="recommend",

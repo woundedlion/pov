@@ -1164,6 +1164,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         ledger.update_from_dict(load_json(Path(spec["ledger_file"])))
 
     reg_report: lq.RegressionReport | None = None
+    cand_runs: Sequence[lq.HardwareRun] = ()
     if spec.get("regression") is not None:
         reg_spec = spec["regression"]
         check_keys(reg_spec, _COMPARISON_KEYS, "regression keys")
@@ -1199,6 +1200,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         current_baseline_hex_sha256=str(spec["current_baseline_hex_sha256"]),
         job_interrupted=bool(spec.get("job_interrupted", False)),
         job_reconciled=bool(spec.get("job_reconciled", False)),
+        regression_runs=cand_runs,
         **_acceptance_gates(spec),
     )
     write_json(args.output, decision.to_dict())
