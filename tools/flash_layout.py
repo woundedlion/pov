@@ -898,6 +898,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
     summary = {
         "status": result.status,
         "decision": result.decision,
+        "incumbent_status": result.incumbent_check.status if result.incumbent_check else None,
         "preserve_baseline": True,
         "shortlist_ids": [c.candidate_id for c in result.shortlist],
         "shortlist_files": shortlist_paths,

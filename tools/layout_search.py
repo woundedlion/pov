@@ -2708,8 +2708,10 @@ class _SearchSession:
             )
 
     def replay_incumbent(self) -> None:
-        """Score a compatible incumbent that differs from the reference."""
-        plan = self.incumbent.resolved if self.incumbent and self.incumbent.compatible else None
+        """Score an incumbent that differs from the reference, or log why it no longer fits."""
+        if self.incumbent and not self.incumbent.compatible:
+            self.log(f"[search] incumbent recipe not scored: {self.incumbent.status}")
+        plan = self.incumbent.resolved if self.incumbent else None
         if (plan is None or plan.canonical_key == self.scorer.reference.resolved.canonical_key
                 or plan.canonical_key in self.evaluated or self.expired()):
             return

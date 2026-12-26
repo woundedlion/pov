@@ -620,15 +620,17 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         runs = tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0])
                      for name in ("s1", "g1", "g2") * 30)
         trace = make_trace("w_fork", runs, anchor_us=58_000.0)
+        log = io.StringIO()
         with tempfile.TemporaryDirectory() as tmp:
             result = ls.run_seeded_local_search(
-                ref, [ls.SearchWorkload("w_fork", "ForkFest", trace=trace)],
+                ref, [ls.SearchWorkload("w_fork", "ForkFest", trace=trace)], progress_stream=log,
                 model=model, incumbent_recipe=incumbent, checkpoint_path=Path(tmp) / "search.json",
                 budgets=ls.SearchBudgets(max_candidates=2, max_steps_per_seed=4),
             )
         self.assertEqual(result.status, "shortlisted")
         self.assertFalse(result.incumbent_check.compatible)
         self.assertIn("requalify", result.incumbent_check.status)
+        self.assertIn(f"incumbent recipe not scored: {result.incumbent_check.status}", log.getvalue())
         self.assertNotIn("incumbent", [candidate.candidate_id for candidate in result.evaluated_candidates])
 
     def test_ordered_trace_without_windows_requires_measurement(self):

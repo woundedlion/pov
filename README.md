@@ -1402,6 +1402,8 @@ per-workload excess refills and estimated peak opportunity for the finalists.
 Its margin sweep compares the same pool at 25, 50, 100 and 150 µs.
 `--minimum-margin-us` filters layouts across required cache assumptions.
 Validated calibration can increase this margin.
+`incumbent_status` in `search_report.json` says whether the incumbent recipe
+was applied or why it no longer fits the build.
 
 **Learning from focused hardware runs**
 

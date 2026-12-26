@@ -434,6 +434,23 @@ class FlashLayoutCliTests(unittest.TestCase):
             fl_cli._write_isolated_trials(args, {"incumbent_recipe": {}}, None, None, []), 1)
         self.assertFalse(recipe.exists())
 
+    def test_search_report_says_why_an_incumbent_was_not_scored(self) -> None:
+        spec = self._search_spec()
+        ref = ls.build_reference_zones(spec["zones"], spec["sizes"], spec["alignments"], gated=spec["gated"])
+        swapped = (ref.key_by_selector["s2"], ref.key_by_selector["s1"])
+        recipe = ls.build_recipe_from_intervals(ref, {("hot", 0, 2): (swapped, "previous_end")})
+        recipe["inputs"]["s1"][1] = 64
+        spec_path = self.root / "spec.json"
+        spec_path.write_text(json.dumps(spec | {
+            "incumbent_recipe": recipe, "budgets": {"max_candidates": 0},
+        }), encoding="utf-8")
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(fl_cli.main([
+                "search", "--input", str(spec_path), "--output-dir", str(self.root / "out"), "--solver", "local",
+            ]), 0)
+        report = json.loads((self.root / "out" / "search_report.json").read_text(encoding="utf-8"))
+        self.assertIn("requalify", report["incumbent_status"])
+
     def test_measured_search_leaves_no_recipe_from_an_earlier_run(self) -> None:
         spec_path = self.root / "spec.json"
         spec_path.write_text(json.dumps({
