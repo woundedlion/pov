@@ -64,7 +64,7 @@ from cpp_roster import (PHANTASM_PLAYLIST_SOURCE, macro_body, named_rows,
                         playlist_shows)
 from elf32 import ElfFormatError, SHT_PROGBITS, read_sections
 from teensy_gate import parse_readelf_symbols, region_for_address, sibling_tool
-from teensy_memory import ITCM_REGION, REGION_BOUNDS
+from teensy_memory import FLASH_PROGRAM_BYTES, ITCM_REGION, REGION_BOUNDS
 
 #: Instruction-cache line size in bytes.
 CACHE_LINE_BYTES = 32
@@ -109,7 +109,7 @@ COLUMN_CALLEES = {
 PLAN_ROUNDS = 32
 
 #: Default and maximum linker stub group size in bytes.
-STUB_GROUP_BYTES = 2_031_616
+STUB_GROUP_BYTES = FLASH_PROGRAM_BYTES
 
 #: File name of the generated hot fragment that tools/phantasm.ld INCLUDEs.
 FRAGMENT_NAME = "phantasm_hot_layout.ld"
@@ -442,6 +442,11 @@ def gate_effect(name: str) -> str:
     return name.partition(".")[0]
 
 
+def gate_names(gates, key) -> list[str]:
+    """Sorted names of the gates that hold `key`, as recipes store them."""
+    return sorted(name for name, group in gates.items() if key in group)
+
+
 def parse_effect_list(text: str, macro: str) -> list[str]:
     """Class names in the body of `#define <macro>(X)`."""
     body = macro_body(text, macro)
@@ -605,7 +610,7 @@ class Program:
 
     def veneer_sets(self, addresses) -> set[int]:
         """Cache sets of the flash veneers called directly from `addresses`."""
-        return {a // CACHE_LINE_BYTES % CACHE_SETS for caller in addresses
+        return {cache_set(a) for caller in addresses
                 for a in self.calls.get(caller, ())
                 if self.kind[a] == VENEER and region_for_address(a) == "FLASH"}
 
@@ -764,6 +769,11 @@ def lines_of(address: int, size: int) -> range:
     """Cache-line indices a byte range touches."""
     return range(address // CACHE_LINE_BYTES,
                  (address + max(size, 1) - 1) // CACHE_LINE_BYTES + 1)
+
+
+def cache_set(address):
+    """Cache set of an address, or of each address in a NumPy array."""
+    return address // CACHE_LINE_BYTES % CACHE_SETS
 
 
 def occupancy(sections: list[Section]) -> dict[int, list[int]]:
@@ -1514,6 +1524,15 @@ def stub_group_bytes(recipe, spec=None) -> int:
     return group
 
 
+def phase_locks(start: int, warm_end: int, cold_end: int) -> dict[str, int]:
+    """Cache phases of the zone boundaries that a Schema 2 recipe fixes."""
+    return {
+        "hot_start_mod_16k": start % CACHE_WAY_BYTES,
+        "warm_end_mod_16k": warm_end % CACHE_WAY_BYTES,
+        "cold_end_mod_16k": cold_end % CACHE_WAY_BYTES,
+    }
+
+
 def _validate_complete_recipe(recipe):
     """Validate Schema 2 syntax independently of the current probe."""
     zones = recipe.get("zones")
@@ -1522,7 +1541,9 @@ def _validate_complete_recipe(recipe):
     if (not isinstance(inputs, dict) or not isinstance(zones, dict)
             or set(zones) != set(ZONES) or not isinstance(locks, dict)):
         raise LayoutError("Schema 2 requires inputs, hot/warm/cold zones and phase_locks")
-    for name in ("hot_start_mod_16k", "warm_end_mod_16k", "cold_end_mod_16k"):
+    names = phase_locks(0, 0, 0)
+    _check_keys(locks, names.keys(), "phase lock")
+    for name in names:
         if type(locks.get(name)) is not int or not 0 <= locks[name] < CACHE_WAY_BYTES:
             raise LayoutError(f"invalid phase lock {name}")
     labels = []
@@ -1637,11 +1658,8 @@ def complete_order(recipe, keys, program, alignments, reference, start, gated_by
     previous = set(reference["hot"]) | set(reference["warm"])
     if (used ^ previous).intersection(probe_inter):
         raise RecipeDrift("intermediate input membership changed")
-    locks = recipe["phase_locks"]
     warm_end, _, cold_end = layout_bounds(program, zones, alignments, start, probe_inter, cold_offset)
-    if (start % CACHE_WAY_BYTES != locks["hot_start_mod_16k"]
-            or warm_end % CACHE_WAY_BYTES != locks["warm_end_mod_16k"]
-            or cold_end % CACHE_WAY_BYTES != locks["cold_end_mod_16k"]):
+    if recipe["phase_locks"] != phase_locks(start, warm_end, cold_end):
         raise RecipeDrift("cache phase changed")
     addresses = section_addresses(program, zones["hot"], alignments, start)
     check_gate_lines(gated_by_effect, addresses, program)
@@ -1750,6 +1768,7 @@ def apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, st
 
 def phase_intervals(program, groups, order, alignments, start, intervals):
     """Replay private render permutations with fixed extents and unchanged ownership."""
+    gates = {name: group.gated for name, group in groups.items()}
     for block in intervals:
         effect = block["effect"]
         roles = block["roles"]
@@ -1776,7 +1795,7 @@ def phase_intervals(program, groups, order, alignments, start, intervals):
             key = order[pos]
             if pos != left + i or program.by_key[key].size != size:
                 raise RecipeDrift(f"{effect}: changed render interval")
-            if sorted(name for name, g in groups.items() if key in g.gated) != gated:
+            if gate_names(gates, key) != gated:
                 raise RecipeDrift(f"{effect}: changed render membership")
             if any(gate_effect(name) != effect and any(k == key for _, k in group.ranked)
                    for name, group in groups.items()):
@@ -1815,8 +1834,7 @@ def phase_relocations(program, owners, gates, hot, warm, alignments, start, relo
             if sorted(names) != sorted(inputs):
                 raise LayoutError("relocation must use every input exactly once")
         keys = _input_keys(inputs, indexed, program, alignments, owners, ())
-        if move["gates"] != {label: sorted(n for n, g in gates.items() if k in g)
-                             for label, k in keys.items()}:
+        if move["gates"] != {label: gate_names(gates, k) for label, k in keys.items()}:
             raise RecipeDrift("relocation gate membership changed")
         changes = []
         for slot in slots:

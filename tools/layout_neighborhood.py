@@ -376,8 +376,7 @@ def _private_orders(ref, hot, placement, effect, executed, shared, seed):
             labels = ref.label_by_key
             yield moved, {
                 "effect": effect,
-                "roles": {labels[k]: [ref.digest_by_key[k], ref.program.by_key[k].size,
-                                      sorted(name for name, group in gates.items() if k in group)]
+                "roles": {labels[k]: [ref.digest_by_key[k], ref.program.by_key[k].size, hl.gate_names(gates, k)]
                           for k in before},
                 "before": [labels[k] for k in before],
                 "after": [labels[k] for k in after],

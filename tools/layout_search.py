@@ -2610,7 +2610,7 @@ class _PopulationSearch:
         colors = {}
         for name in self.ring.active:
             stride = layout_polish.color_stride(ref_state, name)
-            colors[name] = placement[name][0] // hl.CACHE_LINE_BYTES // stride * stride % hl.CACHE_SETS
+            colors[name] = hl.cache_set(placement[name][0]) // stride * stride
         return colors
 
     def save(self) -> None:

@@ -79,7 +79,7 @@ def seed_colors(ref_state: lref.ReferenceState, active: set[str]) -> dict[str, i
     for key, address in addresses.items():
         sel = ref_state.selector_by_key.get(key)
         if sel in active:
-            colors[sel] = address // hl.CACHE_LINE_BYTES % hl.CACHE_SETS
+            colors[sel] = hl.cache_set(address)
     for name, gate in ref_state.gated_by_effect.items():
         if not active.issuperset(map(ref_state.selector_by_key.get, gate)):
             continue

@@ -128,8 +128,7 @@ def _record(ref, edits):
     keys = {ref.label_by_key[k]: k for slot, _ in edits for k in slot.before if not isinstance(k, int)}
     return dict(
         inputs={label: ref.input_record(k) for label, k in keys.items()},
-        gates={label: sorted(n for n, group in ref.gated_by_effect.items() if k in group)
-               for label, k in keys.items()},
+        gates={label: hl.gate_names(ref.gated_by_effect, k) for label, k in keys.items()},
         slots=[dict(zone=slot.zone, before=labels(slot.before), after=labels(after))
                for slot, after in edits],
     )

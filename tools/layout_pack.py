@@ -95,7 +95,7 @@ class _Packer:
     def _nearest(self, zone: str, occupied: list[int]) -> tuple[int, int, list[SectionKey]] | None:
         """Return the next color whose inputs fit before a pinned section, its address and those inputs."""
         cursor = hl.align_up(self.at, hl.CACHE_LINE_BYTES)
-        current = cursor // hl.CACHE_LINE_BYTES % hl.CACHE_SETS
+        current = hl.cache_set(cursor)
         first = bisect_left(occupied, current)
         limit = self.pins[-1][0] if zone == "hot" and self.pins else math.inf
         for color in occupied[first:] + occupied[:first]:
@@ -126,8 +126,7 @@ class _Packer:
             def priority(key: SectionKey) -> tuple[int, float, int]:
                 """Prefer immediate access to deep buckets, then hot edges and large inputs."""
                 size = self.ref.program.by_key[key].size
-                following = hl.align_up(target + size, hl.CACHE_LINE_BYTES)
-                next_color = following // hl.CACHE_LINE_BYTES % hl.CACHE_SETS
+                next_color = hl.cache_set(hl.align_up(target + size, hl.CACHE_LINE_BYTES))
                 depth = len(buckets.get(next_color, ())) - int(color == next_color)
                 edge = self.adjacency.get((previous, self.ref.selector_by_key[key]), 0.0)
                 return depth, edge, size
@@ -200,11 +199,7 @@ def pack_colored_zones(
         "solver_version": lref.SCHEMA2_SOLVER_VERSION,
         "inputs": {label: ref.input_record(key) for key, label in ref.label_by_key.items()},
         "zones": packer.zones,
-        "phase_locks": {
-            "hot_start_mod_16k": ref.start % hl.CACHE_WAY_BYTES,
-            "warm_end_mod_16k": ref.ref_warm_end % hl.CACHE_WAY_BYTES,
-            "cold_end_mod_16k": ref.ref_cold_end % hl.CACHE_WAY_BYTES,
-        },
+        "phase_locks": hl.phase_locks(ref.start, ref.ref_warm_end, ref.ref_cold_end),
     }
     try:
         resolved = lref.resolve_recipe_against_reference(ref, recipe)

@@ -336,6 +336,9 @@ class CompleteRecipe(unittest.TestCase):
         for override in ({"schema": 3}, {"schema": True}):
             with self.subTest(override=override), self.assertRaises(hl.LayoutError):
                 lref.resolve_recipe_against_reference(self.ref, self.recipe | override)
+        misspelled = {**self.recipe["phase_locks"], "warm_start_mod_16k": 0}
+        with self.assertRaisesRegex(hl.LayoutError, "unknown phase lock keys: warm_start_mod_16k"):
+            lref.resolve_recipe_against_reference(self.ref, self.recipe | {"phase_locks": misspelled})
         for bad in (0, True, -8, "a", "missing"):
             with self.subTest(bad=bad), self.assertRaises(hl.LayoutError):
                 self.recipe["zones"]["cold"] = [bad]

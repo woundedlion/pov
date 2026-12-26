@@ -142,7 +142,7 @@ class Geometry:
         anchors = locations[self.anchor]
         gap = anchors[self.left] - anchors[self.right]
         jumps = locations[self.source] - locations[self.dest]
-        sets = ((pc[self.section] + self.offset) // lm.CACHE_LINE_BYTES) % lm.CACHE_SETS
+        sets = hl.cache_set(pc[self.section] + self.offset)
 
         def mass(labels, count):
             return np.bincount(labels * lm.CACHE_SETS + sets, weights=self.hits,
