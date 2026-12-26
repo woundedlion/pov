@@ -535,13 +535,11 @@ peirce_projection_fast_square(const math::Vector &v) {
     peirce_fold_south(sector, x, projected_y);
   }
   peirce_rotate_square(x, projected_y);
-  float edge =
-      math::fast_acos(hs::clamp(fmaxf(fabsf(cos_a), fabsf(cos_b)), 0.0f, 1.0f));
+  float edge = math::fast_acos(fmaxf(fabsf(cos_a), fabsf(cos_b)));
   if (v.y < 0.0f) {
     const float fold_sine =
         fabsf(fabsf(v.z) - fabsf(v.x)) * PEIRCE_INV_SQRT_TWO;
-    edge = fminf(edge, 0.5f * math::PI_F -
-                           math::fast_acos(hs::clamp(fold_sine, 0.0f, 1.0f)));
+    edge = fminf(edge, 0.5f * math::PI_F - math::fast_acos(fold_sine));
   }
   if (fabsf(v.y) >= 1.0f)
     edge_class = 0;

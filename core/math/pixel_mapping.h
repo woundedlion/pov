@@ -318,7 +318,7 @@ __attribute__((always_inline)) inline float vector_to_column(const Vector &v) {
  */
 template <int W, int H> HS_O3_FN PixelCoords vector_to_pixel(const Vector &v) {
   HS_AUDIT_CHECK(std::fabs(dot(v, v) - 1.0f) < EPS_UNIT_VEC_SQ);
-  float phi = fast_acos(hs::clamp(v.y, -1.0f, 1.0f));
+  float phi = fast_acos(v.y);
   PixelCoords p({vector_to_column<W>(v), phi_to_y<H>(phi)});
   return p;
 }

@@ -159,7 +159,7 @@ HS_HOT_INLINE inline math::Vector transform(const math::Vector &v,
   float cos_d = math::dot(v, wave.center);
   if (!contains(wave, cos_d))
     return v;
-  float d = math::fast_acos(hs::clamp(cos_d, -1.0f, 1.0f));
+  float d = math::fast_acos(cos_d);
   return transform_at_distance(v, wave, d, wave.phase);
 }
 
@@ -456,8 +456,7 @@ sequential_groups(math::Vector v, const EndpointGroup<Params> *waves, int count,
         on_wave();
         if (!contains(p, c))
           continue;
-        v = transform_at_distance(
-            v, p, math::fast_acos(hs::clamp(c, -1.0f, 1.0f)), p.phase);
+        v = transform_at_distance(v, p, math::fast_acos(c), p.phase);
       }
     }
     first = group.end;

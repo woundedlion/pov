@@ -468,7 +468,7 @@ inline Spherical::Spherical(const Vector &v) {
   n.normalize();
   // theta is in [-π, π], not [0, 2π), and arbitrary at the poles.
   theta = fast_atan2(n.z, n.x);
-  phi = fast_acos(hs::clamp(n.y, -1.0f, 1.0f));
+  phi = fast_acos(n.y);
 }
 
 } // namespace math

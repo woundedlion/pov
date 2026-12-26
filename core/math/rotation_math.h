@@ -184,7 +184,7 @@ inline float angle_between(const Vector &v1, const Vector &v2) {
   } else {
     d = dot(v1, v2) / sqrtf(product);
   }
-  return fast_acos(hs::clamp(d, -1.0f, 1.0f));
+  return fast_acos(d);
 }
 
 /**
