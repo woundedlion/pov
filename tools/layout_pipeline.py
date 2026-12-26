@@ -2152,6 +2152,7 @@ def _auto_trace_workloads(
             "traces",
             {
                 "schema": 2,
+                "elf": base_rec.elf_sha256,
                 "hex": base_rec.hex_sha256,
                 "manifest": base_rec.manifest_sha256,
                 "effect": eff,

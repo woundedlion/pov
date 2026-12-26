@@ -1359,7 +1359,7 @@ per-effect measurements. Invalid or incomplete evidence returns 2.
 Stage results are also cached in `build/layout_opt/cache/` under a digest of
 each stage's inputs and the tool sources it runs, so a new commit reuses
 everything its inputs leave unchanged. Unicorn traces are keyed by the shipping
-HEX, manifest, effect, slot, frames, tracer and tracer code. Render hashes depend
+ELF, HEX, manifest, effect, slot, frames, tracer and tracer code. Render hashes depend
 on the HEX and the probe code. A live run compares a validated trace again when
 the probe code has changed. A baseline sweep is reused for the same HEX when it was captured on
 the configured ports and, for a cached sweep, within `--capture-max-age-days`.

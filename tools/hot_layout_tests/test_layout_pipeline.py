@@ -2689,6 +2689,16 @@ class LayoutPipelineTests(TempDirCase):
         index = json.loads((state_dir / "traces_index.json").read_text(encoding="utf-8"))
         self.assertEqual(len(index["workloads"]), 2)
 
+    def test_another_elf_of_the_same_hex_is_traced_again(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "elf", dry_run=True, seeds=(1,), max_candidates=12)
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        calls: dict[str, int] = {}
+        hooks.trace_effect_fn, _ = self._unvalidated_trace_hooks(calls)
+        for elf, traced in ((b"baseline-elf", 2), (b"debug-paths-elf", 4), (b"debug-paths-elf", 4)):
+            self.ref_image = replace(self.ref_image, elf_sha256=hashlib.sha256(elf).hexdigest())
+            lp.run_pipeline(replace(cfg, reset=True), hooks=hooks, stream=io.StringIO())
+            self.assertEqual(calls["trace"], traced)
+
     def test_edited_probe_code_compares_validated_traces_again(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "probe_edit", seeds=(1,), max_candidates=12, shortlist_size=1)
         hooks, _ = self._build_hooks(supply_workloads=False)
