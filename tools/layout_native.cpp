@@ -28,6 +28,7 @@
 
 namespace {
 constexpr size_t SETS = 512;            ///< Physical instruction cache sets.
+constexpr uint32_t LINE_BYTES = 32;     ///< Instruction cache line size.
 constexpr uint64_t EMPTY = UINT64_MAX;  ///< Unoccupied way.
 constexpr uint64_t FOREIGN = EMPTY - 1; ///< Unreachable adversarial tag.
 constexpr uint32_t SKIP = UINT32_MAX;   ///< Non-flash selector.
@@ -115,8 +116,8 @@ bool replay(const uint32_t *runs, size_t count, const uint32_t *bases,
       return false;
     uint64_t base = bases[run[0]];
     if (base != SKIP) {
-      uint64_t first = (base + run[1]) >> 5;
-      uint64_t last = (base + run[1] + run[2] - 1) >> 5;
+      uint64_t first = (base + run[1]) / LINE_BYTES;
+      uint64_t last = (base + run[1] + run[2] - 1) / LINE_BYTES;
       uint64_t span = last - first;
       if (span >= 65536)
         return false;
@@ -410,7 +411,7 @@ struct Fetch {
 
   /// @param cfg Validated predictor and timing parameters.
   explicit Fetch(const uint32_t *cfg)
-      : predictor(cfg, cfg[13]), lines(std::max(1u, cfg[6] / 32)),
+      : predictor(cfg, cfg[13]), lines(std::max(1u, cfg[6] / LINE_BYTES)),
         dynamic(cfg[7] != 0), startup(cfg[8]), transfer(cfg[9]), abort(cfg[10]),
         recovery(cfg[11]), issue(cfg[12]) {}
 
@@ -465,8 +466,8 @@ struct Fetch {
   /// @param dispatch Reserve the final issue cycle for branch prediction.
   void execute(uint32_t pc, uint32_t limit, bool dispatch = false) {
     while (pc < limit) {
-      request(pc >> 5, false);
-      const auto bytes = std::min(limit - pc, 32 - (pc & 31u));
+      request(pc / LINE_BYTES, false);
+      const auto bytes = std::min(limit - pc, LINE_BYTES - pc % LINE_BYTES);
       pc += bytes;
       now += (bytes + issue - 1) / issue - (dispatch && pc == limit);
     }
@@ -489,7 +490,7 @@ struct Fetch {
       predicted = predictor.predict(pc, taken ? next : 0, kind, predicted);
     if (!predicted)
       predicted = fallthrough;
-    request(predicted >> 5, true);
+    request(predicted / LINE_BYTES, true);
     ++now;
     if (predicted != next) {
       ++wrong;
@@ -513,8 +514,9 @@ LAYOUT_API int layout_fetch_v1(const uint32_t *runs, size_t count,
                                const uint32_t *bases, size_t selectors,
                                const uint32_t *sites, size_t n_sites,
                                const uint32_t *cfg, uint64_t *out) noexcept {
-  if (!Predictor::valid(cfg) || cfg[6] > 4096 || cfg[6] % 32 || cfg[7] > 1 ||
-      !cfg[9] || !cfg[12] || cfg[12] > 32 || !cfg[13] || cfg[13] > 32)
+  if (!Predictor::valid(cfg) || cfg[6] > 4096 || cfg[6] % LINE_BYTES ||
+      cfg[7] > 1 || !cfg[9] || !cfg[12] || cfg[12] > 32 || !cfg[13] ||
+      cfg[13] > 32)
     return 1;
   for (size_t i = 8; i < 12; ++i)
     if (cfg[i] > 1000000)

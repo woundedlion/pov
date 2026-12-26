@@ -253,16 +253,28 @@ class BranchStats:
         return self.misses + self.direction_errors + self.target_errors + self.long_taken
 
 
-def predict_branches(events, config=Predictor()):
-    """Run a cold predictor over (source, taken destination or zero, kind) rows."""
+def _check_words(data, columns=None):
+    """Reject anything but a contiguous uint32 vector, or matrix of `columns` columns."""
     import numpy as np
 
-    if (events.dtype != np.uint32 or events.ndim != 2 or events.shape[1] != 3
-            or not events.flags.c_contiguous or not events.flags.aligned):
-        raise ValueError("expected contiguous triples of uint32")
-    args = (config.sets, config.ways, config.shift, config.fold, config.kinds, config.reach)
+    shape = () if columns is None else (columns,)
+    if (not isinstance(data, np.ndarray) or data.dtype != np.uint32 or data.ndim != 1 + len(shape)
+            or data.shape[1:] != shape or not data.flags.c_contiguous or not data.flags.aligned):
+        raise ValueError(f"expected contiguous uint32 {f'rows of {columns}' if shape else 'values'}")
+
+
+def _predictor_args(config, *others):
+    """Return a predictor's parameters, then `others`, checked to fit an unsigned word each."""
+    args = (config.sets, config.ways, config.shift, config.fold, config.kinds, config.reach, *others)
     if any(type(v) is not int or not 0 <= v < 2**32 for v in args):
-        raise ValueError("invalid predictor parameter")
+        raise ValueError("invalid predictor or fetch parameter")
+    return args
+
+
+def predict_branches(events, config=Predictor()):
+    """Run a cold predictor over (source, taken destination or zero, kind) rows."""
+    _check_words(events, 3)
+    args = _predictor_args(config)
     try:
         fn = _backend().layout_predict_v1
     except AttributeError as exc:
@@ -322,20 +334,14 @@ def fetch_replay(runs, bases, sites, config=FetchConfig()):
     Sites are sorted (selector, offset, width, kind, target) rows. Addresses
     are byte PCs with zero for an unknown target. All arrays are native uint32.
     """
-    import numpy as np
-
-    for data, shape in ((runs, (4,)), (bases, ()), (sites, (5,))):
-        if (not isinstance(data, np.ndarray) or data.dtype != np.uint32 or data.ndim != 1 + len(shape)
-                or data.shape[1:] != shape or not data.flags.c_contiguous or not data.flags.aligned):
-            raise ValueError("expected contiguous uint32 runs, bases and sites")
+    _check_words(runs, 4)
+    _check_words(bases)
+    _check_words(sites, 5)
     if type(config.dynamic) is not bool:
         raise ValueError("dynamic must be boolean")
-    pred = config.predictor
-    args = (pred.sets, pred.ways, pred.shift, pred.fold, pred.kinds, pred.reach, config.prefetch_bytes,
-            int(config.dynamic), config.startup_cycles, config.line_cycles, config.abort_cycles,
-            config.branch_cycles, config.issue_bytes, config.tag_bits)
-    if any(type(v) is not int or not 0 <= v < 2**32 for v in args):
-        raise ValueError("invalid fetch parameter")
+    args = _predictor_args(
+        config.predictor, config.prefetch_bytes, int(config.dynamic), config.startup_cycles, config.line_cycles,
+        config.abort_cycles, config.branch_cycles, config.issue_bytes, config.tag_bits)
     try:
         fn = _backend().layout_fetch_v1
     except AttributeError as exc:
