@@ -1516,8 +1516,6 @@ def stub_group_bytes(recipe, spec=None) -> int:
 
 def _validate_complete_recipe(recipe):
     """Validate Schema 2 syntax independently of the current probe."""
-    if "departure" in recipe:
-        raise LayoutError("Schema 2 forbids departure")
     zones = recipe.get("zones")
     inputs = recipe.get("inputs")
     locks = recipe.get("phase_locks")
@@ -1544,27 +1542,36 @@ def _validate_complete_recipe(recipe):
             raise LayoutError(f"invalid fingerprint for {label}")
 
 
-#: Top-level recipe keys, including the metadata that search and qualification write.
-RECIPE_KEYS = frozenset({
-    "schema", "inputs", "intervals", "allow_gated", "departure", "zones", "phase_locks",
-    "solver_version", "stub_group_bytes", "stub_order", "placement_sha256",
+_COMMON_RECIPE_KEYS = frozenset({
+    "schema", "inputs", "solver_version", "stub_group_bytes", "stub_order", "placement_sha256",
 })
+#: Top-level recipe keys by schema, including the metadata that search and qualification write.
+RECIPE_KEYS = {
+    1: _COMMON_RECIPE_KEYS | {"intervals", "allow_gated", "departure"},
+    2: _COMMON_RECIPE_KEYS | {"zones", "phase_locks"},
+}
 DEPARTURE_KEYS = frozenset({
     "effect", "shared_shader", "inputs", "bundle", "tail", "steady", "intervals", "relocations",
 })
 STEADY_KEYS = frozenset({"inputs", "blocks", "order"})
 
 
-def check_recipe_keys(recipe, known=RECIPE_KEYS, name="recipe") -> None:
-    """Raise unless every key of `recipe`, or of its section called `name`, is in `known`."""
-    unknown = sorted(recipe.keys() - known)
+def _check_keys(section, known, name) -> None:
+    """Raise unless every key of the recipe section called `name` is in `known`."""
+    unknown = sorted(section.keys() - known)
     if unknown:
         raise LayoutError(f"unknown {name} keys: {', '.join(unknown)}")
 
 
-def recipe_inputs(recipe, program, alignments, owners, gated):
-    if type(recipe.get("schema")) is not int or recipe["schema"] not in (1, 2):
+def check_recipe_keys(recipe) -> None:
+    """Raise unless the schema of `recipe` is supported and defines every top-level key."""
+    schema = recipe.get("schema")
+    if type(schema) is not int or schema not in RECIPE_KEYS:
         raise LayoutError("unsupported Phantasm recipe schema")
+    _check_keys(recipe, RECIPE_KEYS[schema], "recipe")
+
+
+def recipe_inputs(recipe, program, alignments, owners, gated):
     check_recipe_keys(recipe)
     if recipe["schema"] == 2:
         _validate_complete_recipe(recipe)
@@ -1890,9 +1897,9 @@ def order_steady_peers(group, policy, keys):
 
 def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *, recipe_path=None, recipe=None):
     """Plan a steady path first and pack measured departure blocks separately."""
-    check_recipe_keys(phase, DEPARTURE_KEYS, "departure")
+    _check_keys(phase, DEPARTURE_KEYS, "departure")
     steady = phase.get("steady", {})
-    check_recipe_keys(steady, STEADY_KEYS, "steady")
+    _check_keys(steady, STEADY_KEYS, "steady")
     owners = section_owners(hot_sets, warm_sets)
 
     indexed = input_index(program, alignments)

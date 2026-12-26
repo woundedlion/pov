@@ -542,7 +542,7 @@ class TestHotLayoutLink(unittest.TestCase):
     def test_recipe_override_sets_stub_group_and_reaches_planner(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "recipe.json"
-            path.write_text('{"stub_group_bytes":1500000}', encoding="utf-8-sig")
+            path.write_text('{"schema":1,"stub_group_bytes":1500000}', encoding="utf-8-sig")
             with mock.patch.dict(os.environ, HS_HOT_LAYOUT_RECIPE=str(path)):
                 hook, env = _hot_layout_hook()
                 self.assertIn("-Wl,--stub-group-size=-1500000", env["HS_HOT_LAYOUT_FINAL_FLAGS"])
@@ -556,7 +556,7 @@ class TestHotLayoutLink(unittest.TestCase):
 
     def _stub_order_hook(self, directory, **recipe):
         path = Path(directory) / "recipe.json"
-        path.write_text(json.dumps({"stub_group_bytes": 1500000, **recipe}), encoding="utf-8")
+        path.write_text(json.dumps({"schema": 1, "stub_group_bytes": 1500000, **recipe}), encoding="utf-8")
         with mock.patch.dict(os.environ, HS_HOT_LAYOUT_RECIPE=str(path)):
             return _hot_layout_hook()
 

@@ -71,11 +71,17 @@ class Recipe(unittest.TestCase):
             self.resolve()
 
     def test_unknown_top_level_key_is_refused(self):
-        self.policy.update(dict.fromkeys(hl.RECIPE_KEYS - self.policy.keys() - {"allow_gated"}))
+        self.policy.update(dict.fromkeys(hl.RECIPE_KEYS[1] - self.policy.keys() - {"allow_gated"}))
         self.resolve()
         self.policy["stub_ordr"] = []
         with self.assertRaisesRegex(hl.LayoutError, "unknown recipe keys: stub_ordr"):
             self.resolve()
+
+    def test_schema_1_refuses_schema_2_keys(self):
+        for key in ("zones", "phase_locks"):
+            with self.subTest(key), mock.patch.dict(self.policy, {key: {}}), \
+                    self.assertRaisesRegex(hl.LayoutError, f"unknown recipe keys: {key}"):
+                self.resolve()
 
     def test_neighbor_interruption_is_atomic(self):
         self.zones["hot"].insert(2, 4)
@@ -327,13 +333,18 @@ class CompleteRecipe(unittest.TestCase):
         for name in ("inputs", "zones", "phase_locks"):
             with self.subTest(name=name), self.assertRaises(hl.LayoutError):
                 lref.resolve_recipe_against_reference(self.ref, {k: v for k, v in self.recipe.items() if k != name})
-        for override in ({"schema": 3}, {"departure": None}, {"schema": True}):
+        for override in ({"schema": 3}, {"schema": True}):
             with self.subTest(override=override), self.assertRaises(hl.LayoutError):
                 lref.resolve_recipe_against_reference(self.ref, self.recipe | override)
         for bad in (0, True, -8, "a", "missing"):
             with self.subTest(bad=bad), self.assertRaises(hl.LayoutError):
                 self.recipe["zones"]["cold"] = [bad]
                 lref.resolve_recipe_against_reference(self.ref, self.recipe)
+
+    def test_schema_2_refuses_schema_1_keys(self):
+        for key, value in (("intervals", []), ("allow_gated", True), ("departure", None)):
+            with self.subTest(key), self.assertRaisesRegex(hl.LayoutError, f"unknown recipe keys: {key}"):
+                lref.resolve_recipe_against_reference(self.ref, self.recipe | {key: value})
 
     def test_source_drift_and_bad_partition(self):
         with self.assertRaises(hl.RecipeDrift):
