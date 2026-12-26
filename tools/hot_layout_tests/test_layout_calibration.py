@@ -171,8 +171,13 @@ class CalibrationTests(unittest.TestCase):
     def test_malformed_evidence(self):
         """Reject missing, reused, mismatched and uncertified captures."""
         manifest, evidence = self.experiment()
-        for case in ("reused", "wrong_board", "missing", "order", "wrong_clock",
-                     "manifest", "missing_warmup", "wrong_output"):
+        wrong_context = "wrong board, order, clock or firmware"
+        for case, message in (
+            ("reused", "missing or reused receipt or capture"), ("wrong_board", wrong_context),
+            ("missing", "missing or extra captures"), ("order", wrong_context), ("wrong_clock", wrong_context),
+            ("manifest", "manifest drift"), ("missing_warmup", "missing warm predecessor capture"),
+            ("wrong_output", "missing or divergent replay window"),
+        ):
             with self.subTest(case=case):
                 data = copy.deepcopy(evidence)
                 records = data["captures"]
@@ -193,7 +198,7 @@ class CalibrationTests(unittest.TestCase):
                     del cert["warmup_sha256"]
                 elif case == "wrong_output":
                     cert["output_sha256"] = "0"*64
-                with self.assertRaisesRegex(ValueError, "wrong board" if case == "wrong_board" else ""):
+                with self.assertRaisesRegex(ValueError, message):
                     lc.fit_model(manifest, data, self.model, self.base)
 
     def test_empty_predecessor_warmup_is_rejected_at_planning(self):
