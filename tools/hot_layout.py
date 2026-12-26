@@ -2007,8 +2007,8 @@ def measured_order(program, hot_sets, warm_sets, warm, alignments, start, *, rec
 
 
 def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
-               fragment: str, root: str, recipe_path: str | Path | None = None) -> None:
-    """Plan from a probe link and write the hot, warm and cold fragments and `RECIPE_STATUS_NAME`."""
+               fragment: str, root: str, recipe_path: str | Path | None = None) -> str:
+    """Write the hot, warm and cold fragments and `RECIPE_STATUS_NAME` from a probe link. Return the status."""
     program, symbols = load_program(tools, elf, map_path)
     if START_SYMBOL not in symbols:
         raise LayoutError(f"probe map defines no {START_SYMBOL}")
@@ -2030,6 +2030,7 @@ def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
         render_fragment(program, warm_order, warm_end, "warm code layout"), encoding="utf-8")
     Path(fragment).with_name(COLD_FRAGMENT_NAME).write_text(
         render_fragment(program, cold, cold_end, "cold code layout"), encoding="utf-8")
+    return status
 
 
 def check(tools: Toolchain, elf: str, map_path: str, effects: list[str],

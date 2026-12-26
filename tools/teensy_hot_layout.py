@@ -96,9 +96,15 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
         try:
             recipe_override = hot_layout.recipe_override()
             kwargs = {"recipe_path": recipe_override} if recipe_override else {}
-            hot_layout.write_plan(
+            status = hot_layout.write_plan(
                 _toolchain(env), _PROBE_ELF, _PROBE_MAP, hot_layout.roster(_ROOT),
                 os.path.join(_FINAL_DIR, hot_layout.FRAGMENT_NAME), _ROOT, **kwargs)
+            if env["PIOENV"] != "phantasm" and status.startswith("applied"):
+                note = (f"{env['PIOENV']} takes only the section order of the recipe; "
+                        "stub_group_bytes, stub_order and placement_sha256 are not applied")
+                with open(os.path.join(_FINAL_DIR, hot_layout.RECIPE_STATUS_NAME), "a", encoding="utf-8") as handle:
+                    handle.write(note + "\n")
+                print(f"[hot-layout] {note}")
         except (hot_layout.LayoutError, OSError) as exc:
             print(f"::error::hot-layout: {exc}")
             return 2

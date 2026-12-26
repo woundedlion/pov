@@ -1301,6 +1301,9 @@ unrelated source changes alter. The recipe's `stub_order` lists the stubs of
 each group, and `tools/stub_order.py` moves them into that order after the final
 link; stubs it does not list fill the slots left over. Run
 `python tools/stub_order.py firmware.elf` to print an image's order.
+Only `env:phantasm` applies `stub_group_bytes`, `stub_order` and
+`placement_sha256`; another environment that links the Phantasm sketch takes the
+section order alone, and says so in its `recipe.txt`.
 Malformed policies and failed memory or cache gates stop the build. Keep
 new effects in reference order until an exact full image has been measured.
 Check proposed exchanges against a separate clean build and compare final

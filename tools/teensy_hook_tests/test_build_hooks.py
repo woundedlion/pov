@@ -64,8 +64,8 @@ COMPILE_COMMANDS = {"CCCOM": "$CC -c", "CXXCOM": "$CXX -c", "ASPPCOM": "$CC -x"}
 
 
 def _hot_layout_hook(**kw):
-    kw.setdefault("BUILD_DIR", os.path.join(".pio", "build", "phantasm"))
-    env = FakeEnv(PIOENV="phantasm", PROJECT_DIR=str(REPO),
+    kw = {"BUILD_DIR": os.path.join(".pio", "build", "phantasm"), "PIOENV": "phantasm", **kw}
+    env = FakeEnv(PROJECT_DIR=str(REPO),
                   LDSCRIPT_PATH="tools/phantasm.ld", **kw)
     return load_hook("teensy_hot_layout.py", env=env), env
 
@@ -598,6 +598,24 @@ class TestHotLayoutLink(unittest.TestCase):
         load_hook("teensy_hot_layout.py", env=env)
         self.assertEqual(env["HS_HOT_LAYOUT_FINAL_FLAGS"],
                          [f"-L{Path('.pio/build/profile/hot_layout/final')}"])
+
+    def test_other_phantasm_images_report_the_recipe_parts_they_skip(self):
+        for pioenv, status, noted in (("phantasm_rev12", "applied", True), ("phantasm", "applied", False),
+                                      ("phantasm_rev12", "reference layout, requalify: sentinel", False)):
+            with self.subTest(pioenv=pioenv, status=status), tempfile.TemporaryDirectory() as directory:
+                hook, env = _hot_layout_hook(BUILD_DIR=directory, PIOENV=pioenv)
+                hook._write_probe_fragment([], [], env)
+                recorded = Path(directory, "hot_layout", "final", "recipe.txt")
+                recorded.write_text(status + "\n", encoding="utf-8")
+                with mock.patch.object(hook, "_toolchain"), mock.patch.object(hook.hot_layout, "roster"), \
+                        mock.patch.object(hook.hot_layout, "write_plan", return_value=status), \
+                        contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(hook._plan([], [], env), 0)
+                lines = recorded.read_text(encoding="utf-8").splitlines()
+                self.assertEqual(lines[0], status)
+                for part in ("stub_group_bytes", "stub_order", "placement_sha256"):
+                    self.assertEqual(any(part in line for line in lines[1:]), noted)
+                    self.assertEqual(part in output.getvalue(), noted)
 
     def test_other_linker_scripts_keep_their_link(self):
         env = FakeEnv(PIOENV="holosphere", PROJECT_DIR=str(REPO),
