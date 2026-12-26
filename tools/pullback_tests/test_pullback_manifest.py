@@ -123,6 +123,14 @@ class ManifestValidation(unittest.TestCase):
             "--manifest-dir", str(MANIFEST_DIR), "--validate-only"
         ]), 0)
 
+    def test_output_and_validate_only_are_mutually_exclusive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "header.h"
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+                generator.main(["--validate-only", "--output", str(output)])
+            self.assertEqual(caught.exception.code, 2)
+            self.assertFalse(output.exists())
+
     def test_validate_only_runs_header_generation(self):
         programs, oracles = generator.load_and_validate(MANIFEST_DIR)
         broken = copy.deepcopy(oracles)

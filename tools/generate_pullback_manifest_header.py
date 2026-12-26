@@ -377,23 +377,20 @@ def main(argv=None) -> int:
     parser.add_argument("--manifest-dir", type=Path,
                         default=Path(__file__).resolve().parents[1] /
                         "tests/data/pullback")
-    parser.add_argument("--output", type=Path)
-    parser.add_argument("--validate-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--output", type=Path)
+    mode.add_argument("--validate-only", action="store_true")
     args = parser.parse_args(argv)
     try:
         _, oracles = load_and_validate(args.manifest_dir)
     except ManifestError as error:
         parser.error(str(error))
-    header = None
-    if args.validate_only or args.output is not None:
-        try:
-            header = generate_header(oracles)
-        except (KeyError, TypeError) as error:
-            parser.error(f"header generation failed: {error}")
+    try:
+        header = generate_header(oracles)
+    except (KeyError, TypeError) as error:
+        parser.error(f"header generation failed: {error}")
     if args.validate_only:
         return 0
-    if args.output is None:
-        parser.error("--output is required")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(header, encoding="utf-8", newline="\n")
     return 0
