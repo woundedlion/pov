@@ -22,6 +22,7 @@ import qualify_phantasm
 PEAK_LIMIT_EXCLUSIVE_US = qualify_phantasm.LIMIT_US
 SPILL_WINDOW_US = DISPLAY_WINDOW_US
 REQUIRED_CONTROLS = ("reference", "last_qualified", "fixed_baseline")
+REPEATED_CAPTURE_ISSUE = "repeated capture"
 OVERRUN = re.compile(r"^overrun (\d+)$")
 
 
@@ -1061,6 +1062,24 @@ def _group_by_context(
     return by_context, missing_board
 
 
+def _repeats_a_capture(runs: Sequence[HardwareRun], workloads: Sequence[ProtectedWorkload]) -> bool:
+    """Whether two `runs` present the same capture as evidence for one workload."""
+    every_id = frozenset(workload.workload_id for workload in workloads)
+    seen: set[tuple[str, str]] = set()
+    for run in runs:
+        scope = every_id if run.scoped_workload_ids is None else run.scoped_workload_ids
+        evidence = {
+            (workload_id, digest)
+            for workload_id in scope
+            for digest in (run.log_sha256, run.raw_payload_sha256)
+            if digest
+        }
+        if not seen.isdisjoint(evidence):
+            return True
+        seen |= evidence
+    return False
+
+
 def evaluate_candidate_against_controls(
     policy: EvaluationPolicy,
     candidate_runs: Sequence[HardwareRun],
@@ -1075,6 +1094,9 @@ def evaluate_candidate_against_controls(
     if len(candidate_hexes) > 1:
         issues.append("mixed candidate hex_sha256 digests across candidate_runs")
     candidate_hex = next(iter(candidate_hexes)) if len(candidate_hexes) == 1 else None
+    for source, runs in (("candidate", candidate_runs), *control_runs.items()):
+        if _repeats_a_capture(runs, policy.workloads):
+            issues.append(f"{REPEATED_CAPTURE_ISSUE} in {source} runs")
 
     limit_violations: list[LimitViolation] = []
     if not candidate_runs:
@@ -2135,7 +2157,7 @@ def evaluate_device_shortlist(
                 f"({policy.target_min_gains_us[workload_id]} us)"
             )
         for issue in sub_report.policy_issues:
-            if issue.startswith("missing allowance"):
+            if issue.startswith(("missing allowance", REPEATED_CAPTURE_ISSUE)):
                 return sub_report, issue
         return sub_report, None
 

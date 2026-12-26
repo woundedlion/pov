@@ -715,6 +715,52 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         self.assertFalse(weak_second_repeat.target_gains_met)
         self.assertFalse(weak_second_repeat.recommend)
 
+    def test_one_capture_cannot_stand_for_two_repeats(self) -> None:
+        workload = lq.ProtectedWorkload("w", "ForkFest", 0, "boot")
+        policy = self.make_policy([workload], {("w", "*"): 200}, {"w": 1_000}, repeat_count=2)
+
+        def capture(name: str, us: int, hex_char: str, order: int) -> lq.HardwareRun:
+            run = make_run([make_slot(default_us=us)], hex_char=hex_char, run_order=order)
+            return replace(run, log_sha256=f"log-{name}", raw_payload_sha256=f"payload-{name}")
+
+        candidates = [capture("c1", 53_000, "2", 1), capture("c2", 53_000, "2", 4)]
+        controls = [capture("r1", 55_000, "1", 2), capture("r2", 55_000, "1", 3)]
+        table = {name: controls for name in lq.REQUIRED_CONTROLS}
+        self.assertTrue(lq.evaluate_candidate_against_controls(policy, candidates, table).recommend)
+
+        finalist = lq.ShortlistFinalist("c", "2" * 64, ("w",))
+        for field in ("log_sha256", "raw_payload_sha256"):
+            def copied(runs: list[lq.HardwareRun]) -> list[lq.HardwareRun]:
+                return [runs[0], replace(runs[1], **{field: getattr(runs[0], field)})]
+
+            for runs, control_runs in (
+                (copied(candidates), table), (candidates, dict(table, fixed_baseline=copied(controls))),
+            ):
+                with self.subTest(field=field, candidate=runs is not candidates):
+                    report = lq.evaluate_candidate_against_controls(policy, runs, control_runs)
+                    self.assertFalse(report.recommend)
+                    selection = lq.evaluate_device_shortlist(
+                        policy, [finalist], control_runs=control_runs, capture_ledger=lq.CaptureLedger(),
+                        candidate_runs_by_workload={("c", "w"): runs},
+                    )
+                    self.assertIsNone(selection.winner_id)
+                    self.assertIn("repeated capture", selection.trials[0].drop_reason)
+
+    def test_one_capture_may_supply_fixed_baselines_for_several_workloads(self) -> None:
+        workloads = [
+            lq.ProtectedWorkload("w_fork", "ForkFest", 0, "boot"),
+            lq.ProtectedWorkload("w_ash", "AshCloud", 1, "ForkFest"),
+        ]
+        policy = self.make_policy(workloads, {(w.workload_id, "*"): 200 for w in workloads}, {"w_fork": 500})
+        slots = [make_slot(default_us=55_000), make_slot("AshCloud", 1, "ForkFest")]
+        control = replace(make_run(slots, hex_char="1"), log_sha256="log", raw_payload_sha256="payload")
+        ledger = lq.BaselineLedger()
+        for workload in workloads:
+            ledger.record_initial_acceptance(lq.BaselineEntry.from_runs(workload, [control]))
+        table = {"reference": [control], "last_qualified": [control], "fixed_baseline": ledger.fixed_baseline_runs()}
+        candidate = make_run([make_slot(default_us=53_000), slots[1]], hex_char="2")
+        self.assertTrue(lq.evaluate_candidate_against_controls(policy, [candidate], table).recommend)
+
     def test_missing_policy_allowance_or_non_positive_min_gain_blocks_recommendation(self) -> None:
         w1 = lq.ProtectedWorkload("w1", "ForkFest", 0, "boot")
         missing_allowance = lq.EvaluationPolicy(
