@@ -2155,7 +2155,7 @@ class UnicornPhantasmTracer:
         unicorn = self._unicorn
         arm = self._arm
 
-        # Allow peripheral MMIO reads/writes in 0x40000000..0x40500000 to return 0.
+        # Map peripheral pages in 0x40000000..0x40500000 on demand as zero-filled memory.
         def _on_unmapped(u: Any, access: int, address: int, size: int, value: int, _ud: Any) -> bool:
             if _MMIO_BASE <= address < _MMIO_END:
                 page = address & ~0xFFF
