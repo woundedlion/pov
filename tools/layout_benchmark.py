@@ -469,6 +469,8 @@ def main(argv: list[str] | None = None) -> int:
     if isinstance(spec.get("manifest"), str):
         spec["manifest"] = lc.read_json(Path(spec["manifest"]))
     budgets = spec.get("budgets", {})
+    if "max_steps_per_seed" in budgets:
+        parser.error("the cold seed search does not support budgets.max_steps_per_seed")
     for name, given, fixed in (("shortlist_size", spec.get("shortlist_size"), SHORTLIST_SIZE),
                                ("budgets.time_limit_s", budgets.get("time_limit_s"), SEARCH_TIME_LIMIT),
                                ("seeds", spec.get("seeds"), list(SEEDS))):

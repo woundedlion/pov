@@ -160,6 +160,14 @@ class PairedBenchmarkTests(TempDirCase):
             self.assertIn(f"the campaign sets {name} to", err.getvalue())
             self.assertFalse(out.exists())
 
+    def test_cold_search_refuses_a_step_budget_before_freezing_inputs(self):
+        source, out = self.root / "search.json", self.root / "campaign"
+        bench.write(source, {"workloads": [{"workload_id": "w"}], "budgets": {"max_steps_per_seed": 3}})
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+            bench.main(["--input", str(source), "--output-dir", str(out)])
+        self.assertIn("budgets.max_steps_per_seed", err.getvalue())
+        self.assertFalse(out.exists())
+
     def test_unusable_native_library_is_refused(self):
         source, out = self.root / "search.json", self.root / "campaign"
         bench.write(source, {"workloads": [{"workload_id": "w"}]})
