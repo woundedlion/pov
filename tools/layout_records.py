@@ -897,6 +897,17 @@ class ModelRecord:
 
 
 @dataclass(frozen=True)
+class SearchDefaults:
+    """Budgets and thresholds that each search front end uses for omitted options."""
+
+    min_gain_us: float = 250.0
+    shortlist_size: int = 4
+    max_added_padding_bytes: int = 65_536
+    cpsat_time_limit_s: float = 120.0
+    max_episodes_per_window: int = 50_000
+
+
+@dataclass(frozen=True)
 class TrialRecord:
     """Bounded search trial audit record."""
 

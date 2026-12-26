@@ -211,8 +211,8 @@ class PipelineConfig:
     seeds: tuple[int, ...] = (1, 2, 3)
     max_candidates: int = 192
     time_limit_s: float | None = None
-    min_gain_us: float = 250.0
-    shortlist_size: int = 4
+    min_gain_us: float = lr.SearchDefaults.min_gain_us
+    shortlist_size: int = lr.SearchDefaults.shortlist_size
     objective: str = "headroom_value"
     solver: str = "cpsat"
     search_variant: str = "legacy"
@@ -220,9 +220,9 @@ class PipelineConfig:
     elite_recipes: tuple[Mapping[str, Any], ...] = ()
     indexed_replay: bool = False
     minimum_margin_us: float | None = None
-    max_added_padding_bytes: int = 65_536
-    cpsat_time_limit_s: float = 120.0
-    max_episodes_per_window: int = 50_000
+    max_added_padding_bytes: int = lr.SearchDefaults.max_added_padding_bytes
+    cpsat_time_limit_s: float = lr.SearchDefaults.cpsat_time_limit_s
+    max_episodes_per_window: int = lr.SearchDefaults.max_episodes_per_window
     allow_gated: bool = True
     device_budget_minutes: float | None = None
     workers: int = 1
@@ -3644,7 +3644,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--coverage-bins", type=int,
-        help="Enable adaptive coverage and sample each interval's peak (default 8, 0 disables interval sampling)",
+        help=("Enable adaptive coverage and sample each interval's peak "
+              f"(default {PipelineConfig.coverage_bins}, 0 disables interval sampling)"),
     )
     parser.add_argument(
         "--coverage-rounds", type=int,
@@ -3661,16 +3662,16 @@ def build_parser() -> argparse.ArgumentParser:
               f"(default {PipelineConfig.coverage_error_us:g}, a calibrated model can raise it)"),
     )
     parser.add_argument("--policy", type=Path, default=None)
-    parser.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
-    parser.add_argument("--max-candidates", type=int, default=192)
+    parser.add_argument("--seeds", type=int, nargs="+", default=PipelineConfig.seeds)
+    parser.add_argument("--max-candidates", type=int, default=PipelineConfig.max_candidates)
     parser.add_argument("--time-limit", type=float, default=None)
-    parser.add_argument("--min-gain-us", type=float, default=250.0)
+    parser.add_argument("--min-gain-us", type=float, default=PipelineConfig.min_gain_us)
     fl.add_solver_options(parser)
-    parser.add_argument("--shortlist-size", type=int, default=4)
+    parser.add_argument("--shortlist-size", type=int, default=PipelineConfig.shortlist_size)
     parser.add_argument(
         "--objective",
         choices=lm.OBJECTIVES,
-        default="headroom_value",
+        default=PipelineConfig.objective,
         help="Candidate ranking objective (default: headroom_value = sum ln(headroom))",
     )
     parser.add_argument(
@@ -3729,7 +3730,7 @@ def _pipeline_config(args: argparse.Namespace) -> PipelineConfig:
         adaptive_coverage=args.adaptive_coverage or args.coverage_bins is not None,
         coverage_phases=args.coverage_phases,
         coverage_failures=args.coverage_failures,
-        coverage_bins=8 if args.coverage_bins is None else args.coverage_bins,
+        coverage_bins=PipelineConfig.coverage_bins if args.coverage_bins is None else args.coverage_bins,
         **{name: value for name in COVERAGE_BUDGETS if (value := getattr(args, name)) is not None},
         image_dir=args.image,
         baseline_manifest=args.baseline_manifest,

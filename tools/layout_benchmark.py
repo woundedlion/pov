@@ -30,6 +30,7 @@ import layout_cache as lc
 import layout_compact
 import layout_model as lm
 import layout_native
+from layout_records import SearchDefaults
 import layout_search as ls
 
 CAMPAIGN_CODE = sorted({
@@ -264,7 +265,8 @@ def freeze(spec: Record, args: argparse.Namespace, variants: tuple[str, ...]) ->
         "workloads_digest": lc.digest(workloads), "variants": variants, "seeds": SEEDS,
         "workers": 8, "cp_s": 120, "cp_solver_s": 115,  # leaves room for the solver to stop
         "time_s": TIME_LIMIT, "search_time_s": SEARCH_TIME_LIMIT, "rss_bytes": RSS_LIMIT,
-        "cold_graph_limit_s": 15, "episodes": 50_000, "padding": 65_536, "target_score": args.target_score,
+        "cold_graph_limit_s": 15, "target_score": args.target_score,
+        "episodes": SearchDefaults.max_episodes_per_window, "padding": SearchDefaults.max_added_padding_bytes,
         "cache": "cold seed then paired warm graphs", "indexed": args.indexed_replay,
         "python": platform.python_version(), "machine": platform.node(),
         "platform": platform.platform(), "ortools": package_version("ortools"),

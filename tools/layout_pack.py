@@ -12,6 +12,7 @@ from typing import Any
 
 import hot_layout as hl
 from layout_intervals import SectionKey, ZONE_NAMES
+from layout_records import SearchDefaults
 import layout_reference as lref
 from teensy_budget_schema import load_budgets
 
@@ -131,7 +132,7 @@ def pack_colored_zones(
     ref_state: lref.ReferenceState,
     colors: Mapping[str, int],
     *,
-    max_added_padding_bytes: int = 65_536,
+    max_added_padding_bytes: int = SearchDefaults.max_added_padding_bytes,
     flash_bytes: int = 0,
     edges: Iterable[tuple[str, str, float]] = (),
 ) -> dict[str, Any]:

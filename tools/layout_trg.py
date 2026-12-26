@@ -18,6 +18,7 @@ import hot_layout as hl
 import layout_cache as lc
 import layout_compact as compact
 import layout_model as lm
+from layout_records import SearchDefaults
 import layout_reference as lref
 from teensy_memory import REGION_BOUNDS, region_for_address
 
@@ -310,7 +311,7 @@ def build_trg(
     compact_traces: Mapping[str, compact.CompactTraceMeta],
     *,
     workers: int,
-    max_episodes_per_window: int = 50000,
+    max_episodes_per_window: int = SearchDefaults.max_episodes_per_window,
     cache: lc.StageCache | None = None,
     hex_sha256: str = "",
     manifest_sha256: str = "",

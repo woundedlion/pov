@@ -1388,9 +1388,9 @@ ordered windows against the measured incumbent. If the default search cannot
 produce a global candidate for replay, it spends the remaining search budget
 on Schema 1 interval exchanges. Use `--solver local` to start with those
 exchanges. Both search commands accept
-`--max-added-padding-bytes` (65536), `--cpsat-time-limit-s` (120) and
-`--max-episodes-per-window` (50000). The time limit covers CP-SAT and its
-neighborhood searches. Exact replay runs separately. `--solver local` uses
+`--max-added-padding-bytes`, `--cpsat-time-limit-s` and
+`--max-episodes-per-window`; `--help` lists their defaults. The time limit
+covers CP-SAT and its neighborhood searches. Exact replay runs separately. `--solver local` uses
 none of the three. The `seed`, `lahc`, `population` and `population-exact`
 variants run without CP-SAT and ignore the time limit.
 

@@ -655,13 +655,16 @@ def add_solver_options(parser: argparse.ArgumentParser) -> None:
     """Add shared solver and packing budgets to a search command."""
     parser.add_argument("--solver", choices=("cpsat", "local"), default="cpsat",
                         help="Use global coloring (stdlib fallback) or Schema 1 local search")
-    parser.add_argument("--max-added-padding-bytes", type=int, default=65_536,
-                        help="Padding a packed layout may add. Not used by --solver local")
-    parser.add_argument("--cpsat-time-limit-s", type=float, default=120.0,
-                        help="Time for CP-SAT and its neighborhood searches. Used by the legacy, global, "
+    parser.add_argument("--max-added-padding-bytes", type=int, default=lr.SearchDefaults.max_added_padding_bytes,
+                        help="Padding a packed layout may add "
+                             f"(default {lr.SearchDefaults.max_added_padding_bytes}). Not used by --solver local")
+    parser.add_argument("--cpsat-time-limit-s", type=float, default=lr.SearchDefaults.cpsat_time_limit_s,
+                        help="Time for CP-SAT and its neighborhood searches "
+                             f"(default {lr.SearchDefaults.cpsat_time_limit_s:g}). Used by the legacy, global, "
                              "global-lahc, lns-lahc, population-global and population-global-exact variants")
-    parser.add_argument("--max-episodes-per-window", type=int, default=50_000,
-                        help="Most frequent reuse episodes kept per trace window. Not used by --solver local")
+    parser.add_argument("--max-episodes-per-window", type=int, default=lr.SearchDefaults.max_episodes_per_window,
+                        help="Most frequent reuse episodes kept per trace window "
+                             f"(default {lr.SearchDefaults.max_episodes_per_window}). Not used by --solver local")
     parser.add_argument("--search-variant", choices=ls.SEARCH_VARIANTS, default="legacy",
                         help="population-exact refines packed elites without CP-SAT. "
                              "population-global-exact also replays joint CP-SAT and LNS solutions")
@@ -710,7 +713,7 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None)
     best = None
     minimum = args.min_gain_us if args.min_gain_us is not None else spec.get("min_gain_us", 0)
     for trial in trials:
-        if len(selected) >= int(spec.get("shortlist_size", 4)):
+        if len(selected) >= int(spec.get("shortlist_size", lr.SearchDefaults.shortlist_size)):
             break
         if (not trial["eligible"] or trial["target_gain_us"] < minimum
                 or trial["corrected_gain_us"] < minimum):
@@ -895,13 +898,14 @@ def _cmd_search(args: argparse.Namespace) -> int:
     model = lr.ModelRecord.from_dict(spec.get("model", {}))
     if args.max_candidates is not None:
         raw_budgets["max_candidates"] = args.max_candidates
+    defaults = ls.SearchBudgets()
     budgets = ls.SearchBudgets(
-        max_candidates=int(raw_budgets.get("max_candidates", 64)),
-        max_steps_per_seed=int(raw_budgets.get("max_steps_per_seed", 32)),
+        max_candidates=int(raw_budgets.get("max_candidates", defaults.max_candidates)),
+        max_steps_per_seed=int(raw_budgets.get("max_steps_per_seed", defaults.max_steps_per_seed)),
         time_limit_s=(
             float(raw_budgets["time_limit_s"])
             if raw_budgets.get("time_limit_s") is not None
-            else None
+            else defaults.time_limit_s
         ),
     )
     seeds = (
@@ -915,7 +919,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
     min_gain = (
         float(args.min_gain_us)
         if args.min_gain_us is not None
-        else float(spec.get("min_gain_us", 250.0))
+        else float(spec.get("min_gain_us", lr.SearchDefaults.min_gain_us))
     )
 
     log_path = args.candidate_log or out_dir / "candidates.jsonl"
@@ -929,7 +933,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         budgets=budgets,
         incumbent_recipe=spec.get("incumbent_recipe"),
         quarantined_workloads=spec.get("quarantined_workloads", ()),
-        shortlist_size=int(spec.get("shortlist_size", 4)),
+        shortlist_size=int(spec.get("shortlist_size", lr.SearchDefaults.shortlist_size)),
         policy_version=str(spec.get("policy_version", ls.DEFAULT_POLICY_VERSION)),
         manifest=manifest,
         incumbent_placement=incumbent,
