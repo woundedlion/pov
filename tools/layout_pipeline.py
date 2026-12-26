@@ -1309,6 +1309,19 @@ def _protected_search_inputs(
     """Apply per-control allowances and remove infeasible gains without dropping protection."""
     by_id = {w.workload_id: w for w in policy.workloads}
     allowances = dict(policy.allowances_us)
+    fixed_peaks = {
+        wid: max(
+            lq.slice_interval(slot, by_id[wid].frame_range).peak_us
+            for run in entry.runs
+            for slot in run.slots
+        )
+        for wid, entry in (ledger.fixed_baseline.items() if ledger is not None else ())
+    }
+    if config.policy_path is None:
+        for wid in fixed_peaks.keys() - {wl.workload_id for wl in workloads}:
+            allowances[wid, "fixed_baseline"] = lm.default_allowance_us(
+                fixed_peaks[wid], objective=config.objective
+            )
     updated = []
     for wl in workloads:
         wid = wl.workload_id
@@ -1316,12 +1329,8 @@ def _protected_search_inputs(
         if wl.anchor_peak_us is not None:
             peaks.setdefault("reference", wl.anchor_peak_us)
             peaks.setdefault("last_qualified", wl.anchor_peak_us)
-        if ledger is not None and wid in ledger.fixed_baseline:
-            peaks["fixed_baseline"] = max(
-                lq.slice_interval(slot, by_id[wid].frame_range).peak_us
-                for run in ledger.fixed_baseline[wid].runs
-                for slot in run.slots
-            )
+        if wid in fixed_peaks:
+            peaks["fixed_baseline"] = fixed_peaks[wid]
         limits = {}
         for name, peak in peaks.items():
             if config.policy_path is None:
@@ -1372,6 +1381,34 @@ def _build_default_policy(
         repeat_count=1,
         require_placement_reference=True,
     )
+
+
+def _protect_untraced_effects(
+    policy: lq.EvaluationPolicy,
+    roster: Sequence[str],
+    reference_runs: Sequence[lq.HardwareRun],
+    objective: str,
+) -> lq.EvaluationPolicy:
+    """Protect each effect that has no workload, using its slot in the full-roster control sweep."""
+    covered = {w.effect for w in policy.workloads}
+    slots = {slot.effect: slot for run in reference_runs for slot in run.slots}
+    protected = list(policy.workloads)
+    allowances = dict(policy.allowances_us)
+    for slot_idx, effect in enumerate(roster):
+        if effect in covered:
+            continue
+        if effect not in slots:
+            raise ValueError(f"control sweep has no {effect} slot to protect it without a trace")
+        workload = lq.ProtectedWorkload(
+            workload_id=f"{effect}:s0",
+            effect=effect,
+            slot_index=slot_idx,
+            required_predecessor=slots[effect].observed_predecessor,
+        )
+        peak = lq.slice_interval(slots[effect], workload.frame_range).peak_us
+        protected.append(workload)
+        allowances[workload.workload_id, "*"] = lm.default_allowance_us(peak, objective=objective)
+    return replace(policy, workloads=tuple(protected), allowances_us=allowances)
 
 
 def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
@@ -3239,6 +3276,10 @@ def _run_pipeline_pass(
         else:
             baseline_runs = shipping_baseline_runs()
             control_runs = {"reference": baseline_runs, "last_qualified": baseline_runs}
+        if config.policy_path is None:
+            policy = _protect_untraced_effects(
+                policy, roster, control_runs.get("reference", ()), config.objective
+            )
     fixed = None if st3.get("baseline_deferred") else _fixed_ledger(
         baseline_path, policy, control_runs.get("fixed_baseline", control_runs.get("reference", ()))
     )
@@ -3664,7 +3705,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--effects",
         nargs="+",
         default=(),
-        help="Optional subset of playlist effects to trace (defaults to all effects)",
+        help=("Optional subset of playlist effects to trace and optimize (defaults to all effects). "
+              "The default policy protects the other effects using the full control sweeps."),
     )
     parser.add_argument(
         "--trace-frames",

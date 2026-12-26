@@ -775,6 +775,53 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertIn("missing predeclared target_min_gains_us", selection["policy_issues"])
         self.assertFalse(winner.exists())
 
+    def test_default_policy_protects_effects_without_a_trace(self) -> None:
+        for ash_us, status in ((51_900, "recommend"), (59_500, "retain_incumbent")):
+            with self.subTest(ash_us=ash_us):
+                hooks, counts = self._build_hooks()
+                hooks.workloads_override = self.workloads[:1]
+                qualify = hooks.qualify_fn
+
+                def qualify_with_ash_timing(*args: Any, ash_us: int = ash_us) -> lp.QualificationArtifact:
+                    artifact = qualify(*args)
+                    run = artifact.candidate_runs[0]
+                    ash = make_slot("AshCloud", 1, "ForkFest", end_frame=3, default_us=ash_us)
+                    return replace(artifact, candidate_runs=(replace(run, slots=(run.slots[0], ash)),))
+
+                hooks.qualify_fn = qualify_with_ash_timing
+                cfg = self._full_config(self.tmp / str(ash_us) / "run", policy_path=None)
+                outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+                self.assertEqual(counts["qualify"], 1)
+                self.assertEqual(json.loads(outcome.recommendation_path.read_bytes())["status"], status)
+                ledger = json.loads((cfg.state_dir / "baseline_ledger.json").read_bytes())
+                self.assertEqual(set(ledger["fixed_baseline"]), {"w_fork", "AshCloud:s0"})
+
+    def test_untraced_effect_allowances_follow_each_control(self) -> None:
+        cfg = lp.PipelineConfig(self.tmp)
+        traced = [ls.SearchWorkload("target", "ForkFest", anchor_peak_us=59_000)]
+        roster = ("ForkFest", "AshCloud")
+        path = self.tmp / "baseline_ledger.json"
+        for ash_us in (50_000, 40_000):
+            control = lq.HardwareRun(source_sha=str(ash_us), hex_sha256=str(ash_us), board_serial="A", slots=(
+                make_slot("ForkFest", 0, "boot", end_frame=3, default_us=59_000),
+                make_slot("AshCloud", 1, "boot", end_frame=3, default_us=ash_us),
+            ))
+            policy = lp._protect_untraced_effects(
+                lp._build_default_policy(cfg, roster, traced), roster, [control], cfg.objective,
+            )
+            fixed = lp._fixed_ledger(path, policy, [control])
+        self.assertEqual(policy.workloads[1].required_predecessor, "boot")
+        protected, modeled = lp._protected_search_inputs(cfg, policy, traced, fixed, ())
+        self.assertEqual(protected.allowance_for("AshCloud:s0", "reference"), 15_000)
+        self.assertEqual(protected.allowance_for("AshCloud:s0", "fixed_baseline"), 5_000)
+        self.assertEqual(set(protected.target_min_gains_us), {"target"})
+        self.assertEqual([wl.workload_id for wl in modeled], ["target"])
+        with self.assertRaisesRegex(ValueError, "no AshCloud slot"):
+            lp._protect_untraced_effects(
+                lp._build_default_policy(cfg, roster, traced), roster,
+                [replace(control, slots=control.slots[:1])], cfg.objective,
+            )
+
     def test_blocked_reset_discards_previous_recommendation_artifacts(self) -> None:
         state_dir = self.tmp / "opt" / "reset"
         state_dir.mkdir(parents=True)
