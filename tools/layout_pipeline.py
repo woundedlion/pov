@@ -1970,8 +1970,7 @@ def _auto_trace_workloads(
             baseline_runs_s3 = shipping_baseline_runs()
         if baseline_runs_s3:
             s3_ledger = _load_capture_ledger(ledger_path)
-            for run in baseline_runs_s3:
-                s3_ledger.register_run(run)
+            s3_ledger.register_runs(baseline_runs_s3)
             _save_capture_ledger(ledger_path, s3_ledger)
         hw_obs, hw_peaks = _observations_and_peaks_from_runs(baseline_runs_s3)
         device_obs_map = _merge_device_observations(device_obs_map, hw_obs)
@@ -2700,9 +2699,7 @@ def _select_on_device(
     ledger = _load_capture_ledger(ledger_path)
     port_by_effect: dict[str, str] = {}
     used_real_boards = False
-    for runs in control_runs.values():
-        for run in runs:
-            ledger.register_run(run)
+    ledger.register_runs((), control_runs)
     _save_capture_ledger(ledger_path, ledger)
     for run in control_runs.get("reference", ()):
         if run.port:
@@ -2750,8 +2747,7 @@ def _select_on_device(
             }
             save_cp()
             reused_cand, reused_ctrl = _deserialize_capture(reused)
-            for run in [*reused_cand, *(r for v in reused_ctrl.values() for r in v)]:
-                ledger.register_run(run)
+            ledger.register_runs(reused_cand, reused_ctrl)
             _save_capture_ledger(ledger_path, ledger)
             print(f"device_select: reused cached capture for {cap_key}", file=out)
             return reused_cand, reused_ctrl
@@ -2775,18 +2771,8 @@ def _select_on_device(
                 roster=roster,
                 run_order=measure_seq + 10,
             )
-        if isinstance(provided, tuple) and len(provided) == 2 and isinstance(provided[1], Mapping):
-            cand_runs = list(provided[0])
-            extra_ctrl = {str(k): list(v) for k, v in provided[1].items()}
-        else:
-            cand_runs = list(provided)
-            extra_ctrl = {}
-
-        for run in cand_runs:
-            ledger.register_run(run)
-        for runs in extra_ctrl.values():
-            for run in runs:
-                ledger.register_run(run)
+        cand_runs, extra_ctrl = lq.unpack_measurement(provided)
+        ledger.register_runs(cand_runs, extra_ctrl)
         _save_capture_ledger(ledger_path, ledger)
 
         saved_captures[cap_key] = {
@@ -3628,11 +3614,7 @@ def _qualify_and_recommend(
             fresh_controls=qual_art.control_runs if used_real_boards else None,
         )
         # Record acceptance captures as consumed.
-        for run in qual_art.candidate_runs:
-            ledger.register_run(run)
-        for runs in qual_art.control_runs.values():
-            for run in runs:
-                ledger.register_run(run)
+        ledger.register_runs(qual_art.candidate_runs, qual_art.control_runs)
         _save_capture_ledger(ledger_path, ledger)
 
         fl.write_json(recommendation_path, {**decision.to_dict(), "winner_id": winner_finalist.candidate_id})

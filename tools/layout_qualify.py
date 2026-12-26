@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 import hashlib
 import json
@@ -1521,6 +1521,18 @@ class CaptureLedger:
         if run.receipt_sha256:
             self.receipt_sha256s.add(run.receipt_sha256)
 
+    def register_runs(
+        self,
+        candidates: Iterable[HardwareRun],
+        controls: Mapping[str, Iterable[HardwareRun]] = MappingProxyType({}),
+    ) -> None:
+        """Register candidate captures together with every control capture."""
+        for run in candidates:
+            self.register_run(run)
+        for runs in controls.values():
+            for run in runs:
+                self.register_run(run)
+
     def check_fresh_acceptance_logs(
         self, logs: Sequence[Path], *, calibration_digests: frozenset[str] = frozenset(),
     ) -> None:
@@ -1967,6 +1979,17 @@ class DeviceSelectionReport:
         }
 
 
+def unpack_measurement(
+    provided: Sequence[HardwareRun] | tuple[Sequence[HardwareRun], Mapping[str, Sequence[HardwareRun]]] | None,
+) -> tuple[list[HardwareRun], dict[str, list[HardwareRun]]]:
+    """Split a measurement provider's result into candidate runs and fresh control runs."""
+    if provided is None:
+        return [], {}
+    if isinstance(provided, tuple) and len(provided) == 2 and isinstance(provided[1], Mapping):
+        return list(provided[0]), {str(name): list(runs) for name, runs in provided[1].items()}
+    return list(provided), {}
+
+
 def evaluate_device_shortlist(
     policy: EvaluationPolicy,
     finalists: Sequence[ShortlistFinalist],
@@ -1998,9 +2021,7 @@ def evaluate_device_shortlist(
     candidate_ids = [finalist.candidate_id for finalist in finalists]
     qualify_phantasm.require(len(candidate_ids) == len(set(candidate_ids)), "duplicate finalist candidate_id")
 
-    for runs in control_runs.values():
-        for ctrl_run in runs:
-            capture_ledger.register_run(ctrl_run)
+    capture_ledger.register_runs((), control_runs)
 
     workloads_by_id = {workload.workload_id: workload for workload in policy.workloads}
     anchored_headroom: dict[str, int] = {}
@@ -2150,20 +2171,13 @@ def evaluate_device_shortlist(
             step_controls: dict[str, list[HardwareRun]] = {
                 ctrl_name: list(runs) for ctrl_name, runs in control_runs.items()
             }
-            live_extra_ctrl: list[HardwareRun] = []
+            extra_controls: dict[str, list[HardwareRun]] = {}
             if pre_runs is not None:
                 cand_runs = tuple(pre_runs)
             elif measurement_provider is not None:
-                provided = measurement_provider(finalist, workload)
-                if provided is None:
-                    cand_runs = ()
-                elif isinstance(provided, tuple) and len(provided) == 2 and isinstance(provided[1], Mapping):
-                    cand_runs = tuple(provided[0])
-                    for ctrl_key, extra_runs in provided[1].items():
-                        step_controls.setdefault(ctrl_key, []).extend(extra_runs)
-                        live_extra_ctrl.extend(extra_runs)
-                else:
-                    cand_runs = tuple(provided)
+                cand_runs, extra_controls = unpack_measurement(measurement_provider(finalist, workload))
+                for ctrl_key, extra_runs in extra_controls.items():
+                    step_controls.setdefault(ctrl_key, []).extend(extra_runs)
             else:
                 cand_runs = ()
 
@@ -2171,11 +2185,8 @@ def evaluate_device_shortlist(
                 status = "held_pending_measurement"
                 break
 
-            for run in cand_runs:
-                capture_ledger.register_run(run)
-            for run in live_extra_ctrl:
-                capture_ledger.register_run(run)
-
+            capture_ledger.register_runs(cand_runs, extra_controls)
+            live_extra_ctrl = [run for runs in extra_controls.values() for run in runs]
             step_minutes = charge_runs((*cand_runs, *live_extra_ctrl), workload.rpm, charged_logs)
             total_board_minutes += step_minutes
             finalist_minutes += step_minutes
