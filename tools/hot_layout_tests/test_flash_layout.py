@@ -671,7 +671,10 @@ class FlashLayoutCliTests(TempDirCase):
     def test_strict_compare_reports_short_policy_rows_as_input_errors(self) -> None:
         spec = self.root / "cmp.json"
         workload = {"workload_id": "w", "effect": "ForkFest", "slot_index": 0, "frame_range": [2]}
-        for field, rows in (("allowances_us", [["w", "reference"]]), ("workloads", [workload])):
+        for field, rows in (
+            ("allowances_us", [["w", "reference"]]), ("allowances_us", [["w", "reference", 100, 5]]),
+            ("workloads", [workload]),
+        ):
             with self.subTest(field=field), redirect_stderr(io.StringIO()) as stderr:
                 spec.write_text(json.dumps({
                     "policy": {"policy_id": "p", field: rows}, "roster": ["ForkFest"],
@@ -680,6 +683,18 @@ class FlashLayoutCliTests(TempDirCase):
                     "compare", "--input", str(spec), "--output", str(self.root / "out.json"), "--strict",
                 ]), 2)
                 self.assertIn("flash_layout compare failed", stderr.getvalue())
+
+    def test_policy_integers_are_not_converted(self) -> None:
+        workload = {"workload_id": "w", "effect": "ForkFest", "slot_index": 0}
+        for value in (99.9, True, "99"):
+            for change in (
+                {"allowances_us": [["w", "*", value]]}, {"allowances_us": {"w": value}},
+                {"allowances_us": {"w": {"reference": value}}}, {"target_min_gains_us": {"w": value}},
+                {"repeat_count": value}, {"workloads": [workload | {"frame_range": [2, value]}]},
+                *({"workloads": [workload | {key: value}]} for key in ("slot_index", "segment", "rpm", "seed")),
+            ):
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, "integer"):
+                    fl_cli.parse_policy({"policy_id": "p", **change})
 
     def test_cli_refuses_overwriting_shipping_phantasm_layout_json(self) -> None:
         shipping = TOOLS / "phantasm_layout.json"

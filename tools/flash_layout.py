@@ -107,7 +107,8 @@ def _load_manifest(value: str | Mapping[str, Any]) -> dict[str, Any]:
 def _frame_range(item: Mapping[str, Any]) -> tuple[int, int | None]:
     """Read a workload's first and last frame. A null last frame is unbounded."""
     first, last = item.get("frame_range", (2, None))
-    return int(first), None if last is None else int(last)
+    return (lr.require_int(first, "frame_range"),
+            None if last is None else lr.require_int(last, "frame_range"))
 
 
 def parse_policy(raw: Mapping[str, Any]) -> lq.EvaluationPolicy:
@@ -118,12 +119,12 @@ def parse_policy(raw: Mapping[str, Any]) -> lq.EvaluationPolicy:
         lq.ProtectedWorkload(
             workload_id=str(item["workload_id"]),
             effect=str(item["effect"]),
-            slot_index=int(item["slot_index"]),
+            slot_index=lr.require_int(item["slot_index"], "slot_index"),
             required_predecessor=str(item.get("required_predecessor", "boot")),
-            segment=int(item.get("segment", 0)),
-            rpm=int(item.get("rpm", lr.SHIPPING_RPM)),
+            segment=lr.require_int(item.get("segment", 0), "segment"),
+            rpm=lr.require_int(item.get("rpm", lr.SHIPPING_RPM), "rpm"),
             mode=str(item.get("mode", "standalone")),
-            seed=int(item["seed"]) if item.get("seed") is not None else None,
+            seed=lr.require_int(item["seed"], "seed") if item.get("seed") is not None else None,
             frame_range=_frame_range(item),
         )
         for item in raw.get("workloads", ())
@@ -134,22 +135,21 @@ def parse_policy(raw: Mapping[str, Any]) -> lq.EvaluationPolicy:
         for w_id, sub in raw_allow.items():
             if isinstance(sub, Mapping):
                 for ctrl, val in sub.items():
-                    allowances[(str(w_id), str(ctrl))] = int(val)
+                    allowances[(str(w_id), str(ctrl))] = val
             else:
-                allowances[(str(w_id), "*")] = int(sub)
+                allowances[(str(w_id), "*")] = sub
     else:
         for row in raw_allow:
-            allowances[(str(row[0]), str(row[1]))] = int(row[2])
+            if len(row) != 3:
+                raise ValueError(f"allowances_us row must be [workload, control, allowance], got {row!r}")
+            allowances[(str(row[0]), str(row[1]))] = row[2]
 
-    targets = {
-        str(k): int(v) for k, v in dict(raw.get("target_min_gains_us", {})).items()
-    }
     return lq.EvaluationPolicy(
         policy_id=str(raw["policy_id"]),
         workloads=workloads,
         allowances_us=allowances,
-        target_min_gains_us=targets,
-        repeat_count=int(raw.get("repeat_count", 1)),
+        target_min_gains_us=dict(raw.get("target_min_gains_us", {})),
+        repeat_count=lr.require_int(raw.get("repeat_count", 1), "repeat_count"),
         require_placement_reference=bool(raw.get("require_placement_reference", True)),
     )
 
