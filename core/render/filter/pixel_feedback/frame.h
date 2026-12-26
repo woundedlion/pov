@@ -40,20 +40,26 @@ inline HS_HOT_INLINE void Feedback<W, H>::plot(float x, float y,
 }
 
 template <int W, int H>
-inline size_t Feedback<W, H>::uncached_scratch_bytes(int ds) {
+inline __attribute__((always_inline)) typename Feedback<W, H>::CoarseGrid
+Feedback<W, H>::coarse_grid_for(int ds) {
   HS_CHECK(ds > 0 && W % ds == 0,
            "feedback downsample %d must be > 0 and divide width %d", ds, W);
-  const int columns = W / ds;
   const SphereField field = field_for(ds);
   const int rings = field.ring_count();
-  const PolarRings polar = polar_rings(field, rings);
-  const size_t field_bytes = 2 * rings * columns * sizeof(int16_t) +
-                             polar.rows() * columns * sizeof(CapOffset);
+  return {ds, field, W / ds, rings, polar_rings(field, rings)};
+}
+
+template <int W, int H>
+inline size_t Feedback<W, H>::uncached_scratch_bytes(int ds) {
+  const CoarseGrid grid = coarse_grid_for(ds);
+  const size_t field_bytes =
+      2 * grid.field_rows * grid.columns * sizeof(int16_t) +
+      grid.polar.rows() * grid.columns * sizeof(CapOffset);
   const size_t retained = field_bytes +
                           H * (sizeof(RowGeometry) + sizeof(int16_t)) +
                           (keeps_filtered_row(ds) ? W * sizeof(::Pixel) : 0);
-  const size_t populate = field.sample_count() * sizeof(WarpControl) +
-                          polar.samples * sizeof(CapOffset);
+  const size_t populate = grid.field.sample_count() * sizeof(WarpControl) +
+                          grid.polar.samples * sizeof(CapOffset);
   ArenaFootprint composite{retained};
   composite.add<SweepRow>(H);
   return std::max(field_bytes + populate, composite.bytes);
@@ -138,19 +144,13 @@ HS_O3_BEGIN
 template <int W, int H>
 inline __attribute__((always_inline)) typename Feedback<W, H>::CoarseGrid
 Feedback<W, H>::make_coarse_grid(const Canvas &cv) const {
-  const int downsample = feedback_style->downsample;
-  HS_CHECK(downsample > 0 && W % downsample == 0,
-           "feedback downsample %d must be > 0 and divide width %d", downsample,
-           W);
+  const CoarseGrid grid = coarse_grid_for(feedback_style->downsample);
   HS_CHECK(cv.width() == W, "feedback canvas width %d must equal template W %d",
            cv.width(), W);
   HS_CHECK(cv.height() == H,
            "feedback canvas height %d must equal template H %d", cv.height(),
            H);
-  const int columns = W / downsample;
-  const SphereField field = field_for(downsample);
-  const int rings = field.ring_count();
-  return {downsample, field, columns, rings, polar_rings(field, rings)};
+  return grid;
 }
 
 template <int W, int H>

@@ -2249,7 +2249,7 @@ inline const Case *all_cases(int &n) {
               {"feedback_downsample_indivisible",
                case_feedback_downsample_indivisible,
                "core/render/filter/pixel_feedback/frame.h",
-               "(downsample > 0 && W % downsample == 0) feedback downsample 5 must "
+               "(ds > 0 && W % ds == 0) feedback downsample 5 must "
                "be > 0 and divide width 32"},
               {"feedback_canvas_width", case_feedback_canvas_width,
                "core/render/filter/pixel_feedback/frame.h",

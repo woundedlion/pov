@@ -421,6 +421,11 @@ private:
     ColorTransform color{};
   };
 
+  /** @brief Builds the warp field layout for a valid downsample factor.
+   * @param ds Positive divisor of W.
+   * @return Coarse grid with compact polar rows. */
+  static __attribute__((always_inline)) CoarseGrid coarse_grid_for(int ds);
+
   __attribute__((always_inline)) CoarseGrid
   make_coarse_grid(const Canvas &cv) const;
 
