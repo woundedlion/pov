@@ -103,6 +103,19 @@ class FalsificationEvaluationTests(unittest.TestCase):
         self.assertEqual(report.summaries["static_occupancy"].missing_measurements, 1)
         self.assertEqual(report.verdict, "inconclusive")
 
+    def test_strategy_names_outside_the_comparison_are_rejected(self) -> None:
+        case = self._build_case("heldout", "ashcloud_sampler")
+        layout = case.layouts[0]
+        for changed in (
+            replace(case, unknown_for=("planer",)),
+            replace(case, strategy_rankings={"planer": ("win",)}),
+            replace(case, layouts=(replace(layout, strategy_scores={"planer": 1}),)),
+            replace(case, layouts=(replace(layout, predicted_peaks_us={"planer": 1.0}),)),
+        ):
+            with self.subTest(case=changed), self.assertRaisesRegex(ValueError, "'heldout': planer"):
+                lf.evaluate_falsification([changed])
+        self.assertEqual(lf.evaluate_falsification([case], strategies=("temporal", "planner")).verdict, "advance")
+
     def test_baseline_without_a_ranking_is_inconclusive(self) -> None:
         case = replace(self._build_case("heldout", "ashcloud_sampler"), unknown_for=("planner",))
         report = lf.evaluate_falsification([case], shortlist_size=1)

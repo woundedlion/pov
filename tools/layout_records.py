@@ -30,7 +30,7 @@ DOWNGRADED_TRACE_UNKNOWN = "non_shipping_trace_downgraded_to_sampled"
 HYPOTHETICAL_STREAM_UNKNOWN = "hypothetical_stream"
 
 
-def check_keys(raw: Mapping[str, Any], allowed: Collection[str], what: str) -> None:
+def check_keys(raw: Iterable[object], allowed: Collection[str], what: str) -> None:
     """Reject input keys that `what` does not read."""
     unknown = set(raw).difference(allowed)
     if unknown:
@@ -61,13 +61,6 @@ def require_bool(value: object, field_name: str) -> None:
     """Reject a value that is not a bool."""
     if not isinstance(value, bool):
         raise ValueError(f"{field_name} must be a bool")
-
-
-def check_keys(raw: Mapping[str, Any], allowed: Collection[str], what: str) -> None:
-    """Reject input keys that `what` does not read."""
-    unknown = set(raw).difference(allowed)
-    if unknown:
-        raise ValueError(f"unsupported {what}: {', '.join(sorted(map(str, unknown)))}")
 
 
 def require_nonnegative(value: float, field_name: str) -> None:

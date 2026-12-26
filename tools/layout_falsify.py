@@ -10,7 +10,7 @@ import math
 from typing import Any
 
 from layout_model import QUALIFICATION_LIMIT_US
-from layout_records import require_nonnegative
+from layout_records import check_keys, require_nonnegative
 
 FALSIFICATION_STRATEGIES = ("temporal", "planner", "locality", "static_occupancy")
 
@@ -136,6 +136,12 @@ def evaluate_falsification(
     strategy_tuple = tuple(dict.fromkeys(strategies))
     if "temporal" not in strategy_tuple or len(strategy_tuple) < 2:
         raise ValueError("strategies must include 'temporal' and at least one baseline")
+    known = {*FALSIFICATION_STRATEGIES, *strategy_tuple}
+    for case in cases:
+        named = {*case.unknown_for, *case.strategy_rankings}
+        for layout in case.layouts:
+            named.update(layout.strategy_scores, layout.predicted_peaks_us)
+        check_keys(named, known, f"strategies in case {case.case_id!r}")
 
     if held_out_families is not None:
         family_filter = set(held_out_families)
