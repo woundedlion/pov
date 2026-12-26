@@ -114,6 +114,13 @@ class FullPlaylistReportTests(unittest.TestCase):
                 self.assertIn(message, result.stderr)
                 self.assertFalse((self.directory / 'report.csv').exists())
 
+    def test_rejects_a_malformed_final_draw(self):
+        log = self.make_log(0, 1, 41000)
+        log.write_text(log.read_text(encoding='utf-8').replace(
+            'ft 41000 2', 'ft 41000 2\nft 42000 3\nft 61000 ?'), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'malformed draw'):
+            profile.capture(log, ['A', 'B'])
+
     def test_rejects_a_different_firmware(self):
         first = self.make_log(0, 1, 50000)
         second = self.make_log(1, 0, 63500, image='c')

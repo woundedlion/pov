@@ -107,7 +107,9 @@ def capture(log, roster):
                 completed.append(current)
             current = Slot(roster[index], build_us, segment, role, source_dirty=source_dirty)
             index = (index + 1) % len(roster)
-        elif found := FRAME.fullmatch(line):
+        elif line.startswith('ft '):
+            if not (found := FRAME.fullmatch(line)):
+                raise ValueError(f'{log}: malformed draw')
             if current is None:
                 raise ValueError(f'{log}: frame before effect construction')
             current.add(*map(int, found.groups()))

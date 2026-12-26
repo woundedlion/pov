@@ -99,7 +99,6 @@ def inspect_log(path, roster, expected):
             require(counter is not None, f"{path}: malformed DMA counter")
             overruns = max(overruns, int(counter[1]))
         if line.startswith("ft "):
-            require(re.fullmatch(r"ft \d+ \d+", line), f"{path}: malformed draw")
             draws += 1
     require(len(builds) == len(slots) + 1 and draws == sum(len(s.frames) for s in slots),
             f"{path}: incomplete closing row")
