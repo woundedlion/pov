@@ -1178,6 +1178,11 @@ def _load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
             idx_data = load_json(index_path)
             if "workloads" in idx_data:
                 indexed = fl.parse_search_workloads(idx_data["workloads"])
+                directory = traces_path.resolve()
+                if not any(w.trace_path and w.trace_path.resolve().parent == directory for w in indexed):
+                    raise ValueError(
+                        f"{index_path} indexes no trace in {traces_path}. Pass the index file itself to use it."
+                    )
                 for workload in indexed:
                     if workload.trace_path is not None and not workload.trace_path.is_file():
                         raise FileNotFoundError(f"missing indexed trace: {workload.trace_path}")
