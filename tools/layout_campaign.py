@@ -99,7 +99,7 @@ def measurements(captures, controls, metas, users, cache):
         control = controls.get(slot["effect"])
         if control is None or slot["log_sha256"] == control["log_sha256"]:
             continue
-        if any(control[k] != slot[k] for k in ("compatibility", "slot_index", "segment", "mode", "rpm")):
+        if any(control[k] != slot[k] for k in peaks.WORKLOAD_KEYS):
             diagnostics["condition_mismatch"] += 1
             continue
         groups[slot["effect"]].append(slot)
@@ -164,7 +164,7 @@ def refine(spec, captures, directory, control_dirs=()):
     after = reference_slots(captures, candidate, placement, base["playlist"], control_dirs, refining=True)
     score = 0.0
     for effect in before:
-        if any(before[effect][k] != after[effect][k] for k in ("slot_index", "segment", "mode", "rpm", "serial")):
+        if any(before[effect][k] != after[effect][k] for k in (*peaks.SLOT_KEYS, "serial")):
             raise ValueError(f"refinement conditions changed on {effect}")
         a = max(before[effect]["frames"].values())
         b = max(after[effect]["frames"].values())

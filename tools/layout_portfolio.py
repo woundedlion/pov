@@ -171,18 +171,8 @@ def audit_capture(digest, slots, controls, users, metas, cache):
     screen([trial], incumbent, controls, metas, cache, learning.fit([]), False, full=True)
     observed = []
     for slot in captured:
-        effect = slot["effect"]
-        base = controls[effect]
-        peak = max(base["frames"].values())
-        goal = peaks.targets(base["frames"])
-        matched = goal <= slot["frames"].keys() and all(
-            base[k] == slot[k] for k in ("segment", "slot_index", "rpm", "mode"))
-        after = max(slot["frames"].values())
-        observed.append(dict(effect=effect, serial=slot["serial"], log_sha256=slot["log_sha256"],
-                             matched=matched, target_delta_us=max(slot["frames"][f] for f in goal) - peak
-                             if matched else None, peak_delta_us=after - peak, observed_peak_us=after,
-                             allowance_us=lm.default_allowance_us(peak),
-                             within_allowance=after - peak <= lm.default_allowance_us(peak),
+        observed.append(dict(effect=slot["effect"], serial=slot["serial"], log_sha256=slot["log_sha256"],
+                             **peaks.compare_slot(controls[slot["effect"]], slot),
                              spills=slot["spills"], dma_overruns=slot["dma_overruns"]))
     trial.update(observed=observed, unmeasured=sorted(set(effects) - {r["effect"] for r in observed
                                                                   if r["matched"]}), requires_qualification=True)
@@ -505,17 +495,11 @@ def _component(directory, captures, incumbent, controls, users, *, require_gain=
     observations = []
     for slot in slots:
         effect = slot["effect"]
-        base = controls[effect]
-        goal = peaks.targets(base["frames"])
-        if not goal <= slot["frames"].keys() or any(
-                slot[k] != base[k] for k in ("mode", "segment", "slot_index", "rpm")):
+        result = peaks.compare_slot(controls[effect], slot)
+        if not result["matched"]:
             continue
-        before = max(base["frames"].values())
-        peak = max(slot["frames"].values())
-        safe = peaks.healthy(slot) and peak <= before + lm.default_allowance_us(before)
-        observations.append(dict(effect=effect, log_sha256=slot["log_sha256"], safe=safe,
-                                 peak_delta_us=peak - before, affected=effect in affected,
-                                 target_delta_us=max(slot["frames"][f] for f in goal) - before))
+        observations.append(dict(effect=effect, log_sha256=slot["log_sha256"], affected=effect in affected,
+                                 **{k: result[k] for k in ("safe", "peak_delta_us", "target_delta_us")}))
     if require_gain and not any(r["affected"] and r["safe"] and r["target_delta_us"] < 0 for r in observations):
         raise ValueError(f"{directory}: no verified improvement on an affected target")
     return (dict(recipe=recipe, moved=moved, effects=affected),

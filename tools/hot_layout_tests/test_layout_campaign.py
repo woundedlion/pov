@@ -323,6 +323,12 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(result["observed"][0]["target_delta_us"], -10000)
         self.assertEqual(result["observed"][0]["peak_delta_us"], -500)
         self.assertTrue(result["requires_qualification"])
+        self.assertTrue(result["observed"][0]["safe"])
+        for change in (dict(spills=1), dict(board_dma_overruns=1), dict(frames={100: 48000, 101: 58201})):
+            with self.subTest(change=change):
+                result = portfolio.audit_capture("alt", [dict(self.after, **change)], controls, {"A": {"E", "F"}},
+                                                 dict(E=self.meta, F=self.meta), cache)
+                self.assertFalse(result["observed"][0]["safe"])
         with self.assertRaises(ValueError):
             portfolio.audit_capture("unverified", [], controls, {}, {}, cache)
 

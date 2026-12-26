@@ -10,8 +10,9 @@ import layout_features as features
 import layout_model as lm
 
 
-_WORKLOAD = ("compatibility", "slot_index", "segment", "rpm", "mode")
-_CONDITIONS = (*_WORKLOAD, "serial", "predecessor", "kind")
+SLOT_KEYS = ("slot_index", "segment", "rpm", "mode")
+WORKLOAD_KEYS = ("compatibility", *SLOT_KEYS)
+_CONDITIONS = (*WORKLOAD_KEYS, "serial", "predecessor", "kind")
 
 
 def targets(frames, within_us=0):
@@ -103,6 +104,21 @@ def estimate(captures, controls, metas, holdout=()):
 def rechecks(forecasts, affected):
     """Identify unchanged projections with prior violations or sparse tight-margin evidence."""
     return {e: row for e, row in forecasts.items() if e not in affected and row["recheck"]}
+
+
+def compare_slot(base, slot):
+    """Compare a slot's peak and target frames with its control.
+
+    `matched` requires equal slot conditions and every target frame. The target
+    delta is None without it.
+    """
+    before, after = max(base["frames"].values()), max(slot["frames"].values())
+    goal = targets(base["frames"])
+    allowance = lm.default_allowance_us(before)
+    matched = goal <= slot["frames"].keys() and all(base[k] == slot[k] for k in SLOT_KEYS)
+    return dict(matched=matched, peak_delta_us=after - before, observed_peak_us=after,
+                target_delta_us=max(slot["frames"][f] for f in goal) - before if matched else None,
+                allowance_us=allowance, safe=healthy(slot) and after <= before + allowance)
 
 
 def healthy(slot):
@@ -227,7 +243,7 @@ def repeat_plan(captures, controls, candidate_hex, *, min_pairs=3, forecasts=Non
         for effect, slot in slots.items():
             if slot["hex"] != candidate_hex:
                 continue
-            if any(slot[k] != controls[effect][k] for k in _WORKLOAD):
+            if any(slot[k] != controls[effect][k] for k in WORKLOAD_KEYS):
                 raise ValueError(f"{effect}: incompatible trial")
             groups[effect][_context(slot)].append(slot)
     if not groups:
