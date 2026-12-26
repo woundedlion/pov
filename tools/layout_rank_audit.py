@@ -22,6 +22,7 @@ import math
 from pathlib import Path
 import statistics
 
+from layout_benchmark import gate
 import layout_model as lm
 from layout_records import ModelRecord
 
@@ -49,8 +50,7 @@ def _digest(obj):
 
 
 def _gate(thresholds, observed, passed):
-    return dict(thresholds=thresholds, observed=observed,
-                status="unverified" if passed is None else "pass" if passed else "fail")
+    return dict(thresholds=thresholds, observed=observed, status=gate(passed))
 
 
 def _ranks(scores):
@@ -238,7 +238,7 @@ def plan(path: Path, manifest: Path, logs: list[Path], count: int = 100):
     if any(file.exists() or file == path.resolve() for file in paths):
         raise ValueError("audit journals must be fresh")
     config = json.loads(manifest.read_bytes())
-    if config["objective"] not in ("headroom_value", "max_min") or not config["coverage_revision"]:
+    if config["objective"] not in lm.OBJECTIVES or not config["coverage_revision"]:
         raise ValueError("invalid objective or coverage revision")
     _freeze(path, dict(schema=1, kind="plan", count=count, config=config,
                        manifest=str(manifest.resolve()), logs=list(map(str, paths))))
