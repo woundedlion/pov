@@ -703,9 +703,11 @@ def transfer_trace(
         if diag_kind == "itcm":
             before = diag_regions.get(ITCM_REGION)
             after = targ_regions.get(ITCM_REGION)
+            if before is None or after is None:
+                raise TraceTransferError(f"{selector!r} needs {ITCM_REGION} in both manifests")
             # A flash relink can update address literals in ITCM.
             if before != after and not (
-                relinked_finalist and before and after and len(before) == len(after) == 3
+                relinked_finalist and len(before) == len(after) == 3
                 and before[:2] == after[:2] and before[2] and after[2]
             ):
                 raise TraceTransferError("ITCM region changed between diagnostic and target images")
@@ -742,14 +744,13 @@ def transfer_trace(
     ) -> None:
         kind, diag_entry, targ_entry = verify_selector(selector)
         if kind == "itcm":
-            if ITCM_REGION in targ_regions:
-                itcm_addr, itcm_size, _ = targ_regions[ITCM_REGION]
-                if offset < 0 or width > itcm_size:
-                    raise TraceTransferError(f"ITCM range out of bounds for {selector!r}")
-                if diag_address is not None and not (
-                    itcm_addr <= diag_address and diag_address + width <= itcm_addr + itcm_size
-                ):
-                    raise TraceTransferError(f"ITCM diagnostic_address outside {ITCM_REGION}")
+            itcm_addr, itcm_size, _ = targ_regions[ITCM_REGION]
+            if offset < 0 or width > itcm_size:
+                raise TraceTransferError(f"ITCM range out of bounds for {selector!r}")
+            if diag_address is not None and not (
+                itcm_addr <= diag_address and diag_address + width <= itcm_addr + itcm_size
+            ):
+                raise TraceTransferError(f"ITCM diagnostic_address outside {ITCM_REGION}")
             effective_diag = diag_address
             shipping_addr = diag_address
         else:

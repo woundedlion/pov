@@ -460,6 +460,14 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             lr.transfer_trace(itcm_trace, diag, itcm_drifted)
         transfer = lr.transfer_trace(itcm_trace, diag, itcm_drifted, relinked_finalist=True)
         self.assertEqual(transfer.shipping_addresses[("itcm:fast_fn", 0)], 0x10)
+        for lacking in ((diag,), (targ,), (diag, targ)):
+            manifests = copy.deepcopy((diag, targ))
+            for manifest, original in zip(manifests, (diag, targ)):
+                if any(original is item for item in lacking):
+                    del manifest["regions"][".text.itcm"]
+            for relinked in (False, True):
+                with self.assertRaisesRegex(lr.TraceTransferError, "in both manifests"):
+                    lr.transfer_trace(itcm_trace, *manifests, relinked_finalist=relinked)
         for field in (0, 1):
             moved = copy.deepcopy(itcm_drifted)
             moved["regions"][".text.itcm"][field] += 4
