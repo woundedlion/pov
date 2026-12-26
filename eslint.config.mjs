@@ -6,7 +6,7 @@ import globals from 'globals';
 export default [
   // eslint reads no .gitignore: skip build trees (emitted emscripten glue) and
   // nested checkouts.
-  { ignores: ['build*/**', '.worktrees/**', '.hs-pre-commit.*/**', '.doxygen-awesome/**'] },
+  { ignores: ['build*/**', '.worktrees/**', '.claude/worktrees/**', '.hs-pre-commit.*/**', '.doxygen-awesome/**'] },
   js.configs.recommended,
   {
     files: ['**/*.mjs'],
