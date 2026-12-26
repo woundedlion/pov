@@ -3699,12 +3699,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--status", action="store_true", help="Print checkpoint status table and exit")
     parser.add_argument("--dry-run", action="store_true", help="Run offline stages and dry-run hardware staging")
-    parser.add_argument("--ports", type=qp.normalize_port, nargs=2, metavar=("P1", "P2"), default=list(DEFAULT_PORTS))
-    parser.add_argument("--from-stage", choices=PIPELINE_STAGES, default=None)
+    parser.add_argument("--ports", type=qp.normalize_port, nargs=2, metavar=("P1", "P2"), default=list(DEFAULT_PORTS),
+                        help=f"Board serial ports for paired sweeps (default {' '.join(DEFAULT_PORTS)})")
+    parser.add_argument("--from-stage", choices=PIPELINE_STAGES, default=None,
+                        help="Restart at this stage (default resume from checkpoint)")
     parser.add_argument("--reset", action="store_true",
                         help=f"Reset per-run checkpoint (preserves {CAPTURE_LEDGER_FILE})")
-    parser.add_argument("--state-dir", type=Path, default=None)
-    parser.add_argument("--image", type=Path, default=None)
+    parser.add_argument("--state-dir", type=Path, default=None,
+                        help="Checkpoint and report directory (default build/layout_opt/<12-character tree prefix>)")
+    parser.add_argument("--image", type=Path, default=None,
+                        help="Phantasm firmware directory (default build or reuse the shipping cache entry)")
     parser.add_argument(
         "--baseline-manifest",
         type=Path,
@@ -3747,7 +3751,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=list(at.DEFAULT_TRACE_FRAMES),
         help="Fallback 1-based frames to trace for effects without peaks from --profile or the live baseline sweep",
     )
-    parser.add_argument("--model", type=Path, default=layout_calibration.DEFAULT_MODEL)
+    parser.add_argument("--model", type=Path, default=layout_calibration.DEFAULT_MODEL,
+                        help=f"Instruction cache model JSON (default tools/{layout_calibration.DEFAULT_MODEL.name})")
     parser.add_argument("--adaptive-coverage", action="store_true", help="Expand certified live peak traces")
     parser.add_argument(
         "--coverage-phases", type=Path,
@@ -3776,14 +3781,19 @@ def build_parser() -> argparse.ArgumentParser:
         help=("Model error allowed for untraced peaks with adaptive coverage "
               f"(default {PipelineConfig.coverage_error_us:g}, a calibrated model can raise it)"),
     )
-    parser.add_argument("--policy", type=Path, default=None)
+    parser.add_argument("--policy", type=Path, default=None,
+                        help="Workload protection and gain targets JSON (default derive from the playlist and traces)")
     parser.add_argument("--seeds", type=int, nargs="+",
                         help=fl.SEEDS_HELP + " (default 1 2 3, or 1 for the other variants)")
-    parser.add_argument("--max-candidates", type=int, default=PipelineConfig.max_candidates)
-    parser.add_argument("--time-limit", type=float, default=None)
-    parser.add_argument("--min-gain-us", type=float, default=PipelineConfig.min_gain_us)
+    parser.add_argument("--max-candidates", type=int, default=PipelineConfig.max_candidates,
+                        help="Maximum candidate layouts to evaluate per search (default %(default)s)")
+    parser.add_argument("--time-limit", type=float, default=None,
+                        help="Search time budget in seconds (default no overall limit)")
+    parser.add_argument("--min-gain-us", type=float, default=PipelineConfig.min_gain_us,
+                        help="Minimum recoverable gain in microseconds for a target (default %(default)g)")
     fl.add_solver_options(parser)
-    parser.add_argument("--shortlist-size", type=int, default=PipelineConfig.shortlist_size)
+    parser.add_argument("--shortlist-size", type=int, default=PipelineConfig.shortlist_size,
+                        help="Maximum finalists to relink (default %(default)s)")
     parser.add_argument(
         "--objective",
         choices=lm.OBJECTIVES,
@@ -3795,14 +3805,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Keep hot-layout gated sections at their reference addresses during Stage 4 search",
     )
-    parser.add_argument("--device-budget-minutes", type=float, default=None)
+    parser.add_argument("--device-budget-minutes", type=float, default=None,
+                        help="Board minutes available for finalist selection (default unlimited)")
     parser.add_argument(
         "--workers",
         type=int,
         default=min(8, os.cpu_count() or 1),
         help="Parallel CPU workers for tracing and search (default: up to 8)",
     )
-    parser.add_argument("--compiler", default=PipelineConfig.compiler)
+    parser.add_argument("--compiler", default=PipelineConfig.compiler,
+                        help="ARM compiler for layout tools (default %(default)s from PATH or PlatformIO)")
     parser.add_argument(
         "--cache-dir",
         type=Path,

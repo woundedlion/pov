@@ -313,19 +313,42 @@ _PORTFOLIO_DEFAULTS = dict(budget=8, max_effects=4, finalists=4, allocation="ben
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for option in ("input", "db", "output-dir"):
-        parser.add_argument("--" + option, type=Path, required=True)
-    for option in ("trace-cache", "cache", "refine", "traces", "trace-elf", "trace-manifest"):
-        parser.add_argument("--" + option, type=Path)
-    for option in ("scan", "records", "control-dir"):
-        parser.add_argument("--" + option, type=Path, action="append", default=[])
-    for option, default in (("seed", 7), ("workers", 3), ("within-us", 0), ("batch", 1), ("limit", 0)):
-        parser.add_argument("--" + option, type=int, default=default)
-    for option in ("budget", "max-effects", "finalists"):
-        parser.add_argument("--" + option, type=int, help="Requires --limit")
+    parser.add_argument("--input", type=Path, required=True, help="Shipping search input JSON")
+    parser.add_argument("--db", type=Path, required=True, help="SQLite database of verified captures")
+    parser.add_argument("--output-dir", type=Path, required=True, help="Directory for reports and trial recipes")
+    parser.add_argument("--trace-cache", type=Path, help="Compact traces (default <output-dir>/compact)")
+    parser.add_argument("--cache", type=Path, help="Feature database (default <output-dir>/features.sqlite)")
+    parser.add_argument("--refine", type=Path,
+                        help="Use an improved recipe and manifest directory as control (default input image)")
+    parser.add_argument("--traces", type=Path, help="Trace index JSON (default workloads from --input)")
+    parser.add_argument("--trace-elf", type=Path, help="Original trace ELF for optional branch predictions")
+    parser.add_argument("--trace-manifest", type=Path, help="Manifest JSON paired with --trace-elf")
+    for option, description in (
+        ("scan", "Import archived captures from this directory"),
+        ("records", "Import trusted image records from this JSON file"),
+        ("control-dir", "Select full control sweeps from this directory (default archived sweeps)"),
+    ):
+        parser.add_argument("--" + option, type=Path, action="append", default=[], help=f"{description} (repeatable)")
+    for option, default, description in (
+        ("seed", 7, "Random seed for validation and proposals"),
+        ("workers", 3, "Parallel replay workers"),
+        ("within-us", 0, "Queue untraced frames within this many microseconds of each measured peak"),
+        ("batch", 1, "Placements each selector may choose per comparison group"),
+        ("limit", 0, "Proposals per effect for exact screening, 0 disables search"),
+    ):
+        parser.add_argument("--" + option, type=int, default=default, help=f"{description} (default %(default)s)")
+    for option, description in (
+        ("budget", "Target replays per effect in each allocation schedule"),
+        ("max-effects", "Maximum effects touched by one proposed move"),
+        ("finalists", "Maximum trial recipes in the shortlist"),
+    ):
+        default = _PORTFOLIO_DEFAULTS[option.replace("-", "_")]
+        parser.add_argument("--" + option, type=int, help=f"{description} (default {default}, requires --limit)")
     parser.add_argument("--repeats", type=int,
-                        help="Schedules averaged by --allocation benchmark (requires --limit)")
-    parser.add_argument("--effect", action="append")
+                        help="Schedules averaged by --allocation benchmark "
+                             f"(default {_PORTFOLIO_DEFAULTS['repeats']}, requires --limit)")
+    parser.add_argument("--effect", action="append",
+                        help="Target effect (repeatable, defaults to all effects, requires --limit)")
     parser.add_argument("--bundle", type=int, default=0,
                         help="Combine up to N disjoint finalists, in addition to pair trials")
     parser.add_argument("--scout", type=int, default=0,
@@ -359,7 +382,8 @@ def main():
                         help="Recombine disjoint improvements from the supplied measured siblings")
     parser.add_argument("--combine", type=Path, action="append",
                         help="Measured sibling recipe directory with a linked HEX and manifest")
-    parser.add_argument("--allocation", choices=("benchmark", "adaptive", "fixed"), help="Requires --limit")
+    parser.add_argument("--allocation", choices=("benchmark", "adaptive", "fixed"),
+                        help=f"Target replay allocation (default {_PORTFOLIO_DEFAULTS['allocation']}, requires --limit)")
     parser.add_argument("--history", type=Path, action="append",
                         help="Prior portfolio.json with the same control "
                              "(repeatable, requires --limit, not used with --allocation fixed)")
