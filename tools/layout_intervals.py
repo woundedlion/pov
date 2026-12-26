@@ -449,7 +449,7 @@ class _MoveProposals:
     def donors(
         self, spans: Sequence[MovableSpan], targets: Sequence[_HoleTarget], max_block: int,
     ) -> Iterator[tuple[IntervalSlot, tuple[SectionKey, ...]]]:
-        """Yield disjoint blocks of 2 to `max_block` sections about as large as `targets` together."""
+        """Yield blocks of 2 to `max_block` sections, disjoint from `targets` and about as large as them together."""
         size = sum(target.size for target in targets)
         for span in spans:
             taken = [target.slot for target in targets if target.slot[0] == span.zone]

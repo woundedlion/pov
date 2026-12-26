@@ -349,7 +349,7 @@ def repair_seed(ref_state: ReferenceState, seed: dict[str, int], random_seed: in
 
 
 def _conflicts(evaluator, capacity):
-    """Sample movable participants in costly sets, favoring shorter relocations."""
+    """Weigh movable participants in costly sets, favoring shorter relocations."""
     weights = defaultdict(float)
     for state, pressure in evaluator.pressure():
         for s, count in enumerate(state.misses):
