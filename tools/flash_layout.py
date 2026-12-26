@@ -62,6 +62,13 @@ _FALSIFY_KEYS = {"cases", "shortlist_size", "device_budget_minutes", "held_out_f
 PROBE_SEARCH_KEYS = _SEARCH_KEYS | {"elf", "map", "root", "compiler", "effects"}
 
 
+def _spec_quarantine(spec: Mapping[str, Any], workloads: Sequence[ls.SearchWorkload]) -> set[str]:
+    """Read the workloads that the input quarantines, each of which it must also define."""
+    quarantined = set(spec.get("quarantined_workloads", ()))
+    check_keys(quarantined, {wl.workload_id for wl in workloads}, "quarantined_workloads IDs")
+    return quarantined
+
+
 def require_no_quarantine(spec: Mapping[str, Any], action: str) -> None:
     """Refuse `action` while the input or its model's calibration quarantines a workload."""
     report = spec.get("model", {}).get("calibration_report") or {}
@@ -537,7 +544,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
     for wl in workloads:
         if wl.trace_path is not None or wl.warmup_runs or wl.warmup_path is not None or wl.is_transition:
             raise ValueError(f"{wl.workload_id}: replay does not support trace_path, warmup_runs, warmup_path, or transitions")
-    quarantined = {str(w) for w in spec.get("quarantined_workloads", ())}
+    quarantined = _spec_quarantine(spec, workloads)
 
     raw_candidates: dict[str, Mapping[str, Any]] = {"reference": ref_raw}
     if "reference" in spec.get("candidates", {}):
@@ -949,7 +956,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         seeds=seeds,
         budgets=budgets,
         incumbent_recipe=spec.get("incumbent_recipe"),
-        quarantined_workloads=spec.get("quarantined_workloads", ()),
+        quarantined_workloads=_spec_quarantine(spec, workloads),
         shortlist_size=int(spec.get("shortlist_size", lr.SearchDefaults.shortlist_size)),
         policy_version=str(spec.get("policy_version", ls.DEFAULT_POLICY_VERSION)),
         manifest=manifest,

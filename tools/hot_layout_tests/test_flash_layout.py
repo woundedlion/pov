@@ -385,6 +385,9 @@ class FlashLayoutCliTests(TempDirCase):
             ("replay", {"reference": {}, "quarantined": []}, "replay keys: quarantined"),
             ("replay", {"reference": {}, "workloads": [{"workload_id": "A", "warmup": []}]},
              "workload keys: warmup"),
+            *((command, spec | {"quarantined_workloads": ["W"]}, "quarantined_workloads IDs: W")
+              for command, spec in (("replay", {"reference": {}, "workloads": [{"workload_id": "w"}]}),
+                                    ("search", search))),
             ("search", search | {"min_gain": 1}, "search keys: min_gain"),
             ("search", search | {"elf": "probe.elf"}, "search keys: elf"),
             ("search", {"elf": "probe.elf", "owners": {}, "gated": []}, "search keys: gated, owners"),
