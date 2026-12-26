@@ -41,24 +41,22 @@ def _encode_bl(pc: int, target: int) -> bytes:
     return struct.pack("<HH", hw1, hw2)
 
 
-def _encode_movw(rd: int, imm16: int) -> bytes:
+def _encode_mov16(opcode: int, rd: int, imm16: int) -> bytes:
     imm4 = (imm16 >> 12) & 0xF
     i_bit = (imm16 >> 11) & 1
     imm3 = (imm16 >> 8) & 0x7
     imm8 = imm16 & 0xFF
-    hw1 = 0xF240 | (i_bit << 10) | imm4
+    hw1 = opcode | (i_bit << 10) | imm4
     hw2 = (imm3 << 12) | ((rd & 0xF) << 8) | imm8
     return struct.pack("<HH", hw1, hw2)
+
+
+def _encode_movw(rd: int, imm16: int) -> bytes:
+    return _encode_mov16(0xF240, rd, imm16)
 
 
 def _encode_movt(rd: int, imm16: int) -> bytes:
-    imm4 = (imm16 >> 12) & 0xF
-    i_bit = (imm16 >> 11) & 1
-    imm3 = (imm16 >> 8) & 0x7
-    imm8 = imm16 & 0xFF
-    hw1 = 0xF2C0 | (i_bit << 10) | imm4
-    hw2 = (imm3 << 12) | ((rd & 0xF) << 8) | imm8
-    return struct.pack("<HH", hw1, hw2)
+    return _encode_mov16(0xF2C0, rd, imm16)
 
 
 class Armv7mTraceHarnessTests(unittest.TestCase):
