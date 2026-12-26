@@ -154,14 +154,15 @@ def compare(before, after):
     report["same_set_neighbors"] = sorted(same_set_neighbors)
     report["same_set_effects"] = sorted(same_set_effects)
     roster_changed = before["playlist"] != after["playlist"]
-    if (roster_changed or report.get("unknown_owners") or
-            (report["regions"] and not (report["inputs"] or report["veneers"])) or
-            any(k != hl.FLASH_OUTPUT for k in report["regions"])):
+    full_roster = bool(roster_changed or report.get("unknown_owners") or
+                       (report["regions"] and not (report["inputs"] or report["veneers"])) or
+                       any(k != hl.FLASH_OUTPUT for k in report["regions"]))
+    if full_roster:
         affected.update(before["playlist"] + after["playlist"])
     changed = (roster_changed or
                any(report[g] for g in ("inputs", "veneers", "gates", "regions")) or
                bool(report.get("unknown_owners")))
-    return dict(changed=changed, playlist_changed=roster_changed,
+    return dict(changed=changed, playlist_changed=roster_changed, full_roster=full_roster,
                 affected=sorted(affected), **report)
 
 

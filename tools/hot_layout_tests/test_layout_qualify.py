@@ -728,8 +728,8 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         diff = compare_manifests(before, after)
         self.assertEqual(diff["affected"], ["AshCloud", "ForkFest", "Knotwork"])
         self.assertTrue(diff.get("unknown_owners", False))
-        legacy_diff = dict(diff, affected=["ForkFest"], unknown_owners=False)
-        self.assertTrue(lq.audit_requires_full_roster(legacy_diff))
+        with self.assertRaisesRegex(ValueError, "full_roster of the layout audit"):
+            lq.audit_requires_full_roster({"affected": ["ForkFest"]})
 
         schedule = lq.plan_measurements(
             policy,

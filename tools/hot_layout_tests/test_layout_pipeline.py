@@ -281,7 +281,7 @@ class LayoutPipelineTests(TempDirCase):
                 image_dir=image_dir,
                 image_record=replace(self.ref_image, source_tree=self.tree_sha, source_commit=self.commit_sha),
                 manifest=dict(self.manifest),
-                audit_diff={"affected": ["ForkFest"]} if _cfg.baseline_manifest else None,
+                audit_diff={"full_roster": False, "affected": ["ForkFest"]} if _cfg.baseline_manifest else None,
                 affected=("ForkFest", "AshCloud"),
             )
 

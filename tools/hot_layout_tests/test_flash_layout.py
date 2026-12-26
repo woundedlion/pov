@@ -851,7 +851,7 @@ class FlashLayoutCliTests(TempDirCase):
                               (("before_manifest", "after_manifest"), "not both")):
             with self.subTest(keys=keys):
                 self.assertIn(message, self.run_failing("schedule", {
-                    **self.SCHEDULE, "audit_diff": {"affected": []}, **dict.fromkeys(keys, {}),
+                    **self.SCHEDULE, "audit_diff": {"full_roster": False, "affected": []}, **dict.fromkeys(keys, {}),
                 }))
 
     def test_schedule_reads_manifests_from_paths_or_objects(self) -> None:
@@ -863,7 +863,8 @@ class FlashLayoutCliTests(TempDirCase):
             spec, out = self.root / "spec.json", self.root / "schedule.json"
             spec.write_text(json.dumps({**self.SCHEDULE, "before_manifest": value, "after_manifest": value}),
                             encoding="utf-8")
-            with patch.object(fl_cli.layout_audit, "compare", return_value={"affected": ["AshCloud"]}) as compare:
+            audit = {"full_roster": False, "affected": ["AshCloud"]}
+            with patch.object(fl_cli.layout_audit, "compare", return_value=audit) as compare:
                 self.assertEqual(fl_cli.main(["schedule", "--input", str(spec), "--output", str(out)]), 0)
             compare.assert_called_once_with(manifest, manifest)
             reports.append(json.loads(out.read_bytes()))
@@ -876,7 +877,8 @@ class FlashLayoutCliTests(TempDirCase):
 
     def test_schedule_skips_audited_effects_that_left_the_playlist(self) -> None:
         spec, out = self.root / "spec.json", self.root / "schedule.json"
-        spec.write_text(json.dumps({**self.SCHEDULE, "audit_diff": {"affected": ["Retired", "AshCloud"]}}),
+        spec.write_text(json.dumps({**self.SCHEDULE, "audit_diff": {
+            "full_roster": False, "affected": ["Retired", "AshCloud"]}}),
                         encoding="utf-8")
         self.assertEqual(fl_cli.main(["schedule", "--input", str(spec), "--output", str(out)]), 0)
         self.assertEqual([row["effect"] for row in json.loads(out.read_bytes())["schedule"]], ["AshCloud"])

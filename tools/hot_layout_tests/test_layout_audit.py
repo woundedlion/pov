@@ -99,17 +99,23 @@ class LayoutAudit(unittest.TestCase):
 
     def test_removed_gate(self):
         self.new["gates"].clear()
-        self.assertEqual(compare(self.old, self.new)["affected"], ["A"])
+        delta = compare(self.old, self.new)
+        self.assertEqual(delta["affected"], ["A"])
+        self.assertFalse(delta["full_roster"])
 
     def test_unknown_owner_and_roster(self):
         self.new["inputs"]["new"] = dict(owners=[])
-        self.assertEqual(compare(self.old, self.new)["affected"], ["A", "B", "C"])
+        delta = compare(self.old, self.new)
+        self.assertEqual(delta["affected"], ["A", "B", "C"])
+        self.assertTrue(delta["full_roster"])
         self.new["playlist"].append("D")
         self.assertEqual(compare(self.old, self.new)["affected"], ["A", "B", "C", "D"])
 
     def test_unattributed_or_itcm_change(self):
         self.new["regions"][".text.itcm"] = [0, 8, "abc"]
-        self.assertEqual(compare(self.old, self.new)["affected"], ["A", "B", "C"])
+        delta = compare(self.old, self.new)
+        self.assertEqual(delta["affected"], ["A", "B", "C"])
+        self.assertTrue(delta["full_roster"])
 
     def test_unknown_schema(self):
         self.new["schema"] = 2

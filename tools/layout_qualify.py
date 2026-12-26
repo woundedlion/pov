@@ -14,12 +14,11 @@ import re
 from types import MappingProxyType
 from typing import Any
 
-from hot_layout import FLASH_OUTPUT
 import layout_cache as lc
 from layout_model import OBJECTIVES, objective_statistics
 from layout_records import (
     ALL_LIVE_FRAMES, FIRST_LIVE_FRAME, SHIPPING_RPM, check_keys, frame_period_us, is_commit, is_sha256,
-    json_digest, require_int, require_nonnegative,
+    json_digest, require_bool, require_int, require_nonnegative,
 )
 from parse_phantasm_profile import (
     DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION, require_continuous_capture, sweep_logs,
@@ -865,20 +864,9 @@ def entry_slot_for_workload(workload: ProtectedWorkload, roster: Sequence[str] |
 
 def audit_requires_full_roster(audit_diff: Mapping[str, Any]) -> bool:
     """Whether `layout_audit.compare` output requires widening coverage to the entire roster."""
-    if audit_diff.get("unknown_owners") or audit_diff.get("playlist_changed"):
-        return True
-    for group in ("inputs", "veneers"):
-        for pair in audit_diff.get(group, {}).values():
-            if isinstance(pair, Sequence) and len(pair) == 2:
-                old, new = pair
-                if (old is not None and not old.get("owners")) or (new is not None and not new.get("owners")):
-                    return True
-    regions = audit_diff.get("regions", {})
-    if regions and not (audit_diff.get("inputs") or audit_diff.get("veneers")):
-        return True
-    if any(region_name != FLASH_OUTPUT for region_name in regions):
-        return True
-    return False
+    full_roster = audit_diff.get("full_roster")
+    require_bool(full_roster, "full_roster of the layout audit")
+    return full_roster
 
 
 def plan_measurements(
