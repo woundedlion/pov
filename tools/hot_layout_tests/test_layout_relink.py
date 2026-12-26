@@ -200,6 +200,9 @@ class FinalistRelinkTests(unittest.TestCase):
             itcm = replace(workload.trace, windows=(
                 replace(window, runs=(*window.runs, lr.ByteRun("itcm:f", 0, 4))),))
             itcm_path.write_text(json.dumps(itcm.to_dict()))
+            unvalidated = replace(itcm, device_validated=False, control_flow_matched=False, render_output_matched=False)
+            unvalidated_path = Path(tmp) / "unvalidated.json"
+            unvalidated_path.write_text(json.dumps(unvalidated.to_dict()))
             inputs, veneer = manifest["inputs"], manifest["veneers"]["v_stub"]
             cases = (
                 ("unchanged", workload.trace, path, {}, None),
@@ -209,6 +212,7 @@ class FinalistRelinkTests(unittest.TestCase):
                 ("missing digest", workload.trace, path,
                  {"inputs": {**inputs, "a": {**inputs["a"], "sha256": ""}}}, "instruction sha256 changed"),
                 ("missing ITCM region", itcm, itcm_path, {}, "in both manifests"),
+                ("unvalidated", unvalidated, unvalidated_path, {}, None),
             )
             for name, trace, trace_path, changes, reason in cases:
                 for source in ({"trace": trace}, {"trace": None, "trace_path": trace_path}):
@@ -221,6 +225,13 @@ class FinalistRelinkTests(unittest.TestCase):
                         if reason is not None:
                             self.assertTrue(any("trace transfer failed" in r and reason in r
                                                 for r in checked.reasons), checked.reasons)
+                        elif trace is unvalidated:
+                            self.assertEqual(checked.shortlist_finalist.required_unknown_workloads, ("w_fork",))
+                            self.assertFalse(checked.recomputed_floors)
+                            duplicate = layout_relink.verify_relinked_finalist(**{
+                                **args, "workloads": [replace(workload, **source), workload],
+                            })
+                            self.assertIn("w_fork: duplicate trace identity", duplicate.reasons)
             absent = replace(workload, trace=None, trace_path=Path(tmp) / "absent.json")
             checked = layout_relink.verify_relinked_finalist(**{**args, "workloads": [absent]})
             self.assertFalse(checked.passed)

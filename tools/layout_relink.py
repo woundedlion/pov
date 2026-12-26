@@ -207,9 +207,9 @@ def _relink_fidelity(
                 )
 
     compact: dict[str, layout_compact.CompactTraceMeta] = {}
-    transferred: set[str] = set()
+    inline_ids: set[str] = set()
     for wl in workloads:
-        if wl.workload_id in compact or wl.workload_id in transferred:
+        if wl.workload_id in compact or wl.workload_id in inline_ids:
             reasons.append(f"{wl.workload_id}: duplicate trace identity")
             continue
         if wl.is_transition and not wl.warmup_runs and wl.warmup_path is None:
@@ -229,9 +229,14 @@ def _relink_fidelity(
                 continue
             meta = layout_compact.ensure_compact_trace(wl.trace_path, trace_cache_dir)
             compact[wl.workload_id] = meta
+            if not lr.trace_device_validated(meta):
+                continue
             issues = _compact_transfer_issues(
                 meta, reference_manifest, finalist_manifest, ref_placement, fin_placement)
             reasons.extend(f"{wl.workload_id}: trace transfer failed ({issue})" for issue in issues)
+            continue
+        inline_ids.add(wl.workload_id)
+        if not lr.trace_device_validated(wl.trace):
             continue
         try:
             lr.transfer_trace(
@@ -243,8 +248,6 @@ def _relink_fidelity(
             )
         except lr.TraceTransferError as exc:
             reasons.append(f"{wl.workload_id}: trace transfer failed ({exc})")
-        else:
-            transferred.add(wl.workload_id)
 
     return reasons, compact
 
