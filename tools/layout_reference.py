@@ -398,10 +398,7 @@ def build_reference_zones(
         align_dict[key] = int(align_val)
 
     # Ensure Phantasm marker section exists if callers run hl.apply_recipe directly.
-    has_phantasm_obj = any(
-        s.origin.path.replace("\\", "/").endswith(hl.PHANTASM_OBJECT) for s in sections
-    )
-    if not has_phantasm_obj:
+    if not hl.is_phantasm(sections):
         marker = hl.Section(
             ".data",
             ".data.phantasm_marker",

@@ -369,6 +369,11 @@ class CompleteRecipe(unittest.TestCase):
         with self.assertRaisesRegex(hl.RecipeDrift, "non-cold section"):
             lref.resolve_recipe_against_reference(self.ref, policy)
 
+    def test_a_similarly_named_object_is_not_the_phantasm_image(self):
+        name = "src/OtherPhantasm.ino.cpp.o||.text.a"
+        ref = lref.build_reference_zones({"hot": [name]}, {name: 8}, {name: 4})
+        self.assertTrue(hl.is_phantasm(ref.program.sections))
+
     def test_shared_lines_and_column_gate(self):
         ref = lref.build_reference_zones(
             {"hot": ["a", "b", 16376, "c", 16380, "d"]},

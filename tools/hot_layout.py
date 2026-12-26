@@ -1725,8 +1725,9 @@ def recipe_order(recipe, keys, program, alignments, zones, start):
     return result
 
 
-def _is_phantasm(program) -> bool:
-    return any(_basename(s.origin.path) == PHANTASM_OBJECT for s in program.sections)
+def is_phantasm(sections) -> bool:
+    """Whether `sections` include code of the Phantasm sketch."""
+    return any(_basename(s.origin.path) == PHANTASM_OBJECT for s in sections)
 
 
 def recipe_override() -> str | None:
@@ -1742,7 +1743,7 @@ def _read_recipe(recipe_path: str | Path | None):
 
 def apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, start,
                  recipe_path: str | Path | None = None, *, recipe=None):
-    if not _is_phantasm(program):
+    if not is_phantasm(program.sections):
         return order, warm_order, [], "not applicable"
     owners = section_owners(hot_sets, warm_sets)
     gated = {key for group in hot_sets.values() for key in group.gated}
@@ -2011,7 +2012,7 @@ def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *,
 def measured_order(program, hot_sets, warm_sets, warm, alignments, start, *, recipe_path=None):
     reason = ""
     policy = None
-    if _is_phantasm(program):
+    if is_phantasm(program.sections):
         try:
             policy = _read_recipe(recipe_path)
             phase = policy.get("departure") if policy.get("schema") == 1 else None
