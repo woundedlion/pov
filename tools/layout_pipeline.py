@@ -52,7 +52,7 @@ PIPELINE_STAGES: tuple[str, ...] = (
     "qualify_and_recommend",
 )
 
-DEFAULT_MODEL_PATH = TOOLS_DIR / "phantasm_icache_model.json"
+DEFAULT_MODEL_PATH = layout_calibration.DEFAULT_MODEL
 DEFAULT_PORTS: tuple[str, str] = ("COM3", "COM4")
 
 TRACE_CODE: tuple[str, ...] = ("armv7m_trace.py", "elf32.py", "layout_records.py", "teensy_memory.py")

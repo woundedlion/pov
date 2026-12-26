@@ -192,6 +192,11 @@ def read_capture(plan, item, image, capture, base, digests):
     return observations
 
 
+def is_false_safe(predicted, actual):
+    """Whether a time predicted under the deadline was measured at or past it."""
+    return predicted < QUALIFICATION_LIMIT_US <= actual
+
+
 def paired_peak(w, anchor, trial, reference, layout, costs, provisional):
     """Predict maxima across matched intervals, keeping untraced controls intact."""
     require(anchor.resolved_range == trial.resolved_range, "unmatched frame ranges")
@@ -222,11 +227,11 @@ def metrics(rows, margin, variation):
     absolute = list(map(abs, errors))
     baseline = [abs(r["actual"] - r["provisional"]) for r in rows]
     false_control = sum(r["predicted"] <= r["limit"] < r["actual"] for r in rows)
-    false_live = sum(r["predicted"] < QUALIFICATION_LIMIT_US <= r["actual"]
+    false_live = sum(is_false_safe(r["predicted"], r["actual"])
                      and QUALIFICATION_LIMIT_US - r["predicted"] >= margin for r in rows)
     false_gain = sum(r["predicted"] < r["anchor"] and r["actual"] > r["anchor"] + variation
                      for r in rows)
-    false_live_raw = sum(r["predicted"] < QUALIFICATION_LIMIT_US <= r["actual"] for r in rows)
+    false_live_raw = sum(is_false_safe(r["predicted"], r["actual"]) for r in rows)
     return dict(samples=len(rows), signed_mean_us=sum(errors)/len(errors),
                 absolute_p50_us=percentile(absolute, .5), absolute_p95_us=percentile(absolute, .95),
                 absolute_max_us=max(absolute), provisional_p95_us=percentile(baseline, .95),
@@ -241,7 +246,7 @@ def safe(stats):
                                        "false_safe_before_margin", "gain_sign_errors"))
 
 
-def fit_model(manifest, evidence, provisional, base=Path(".")):
+def fit_model(manifest, evidence, provisional, base):
     """Validate raw captures and return a calibrated model or a provisional quarantine."""
     plan = manifest["plan"]
     require(prepare_manifest(plan, provisional) == manifest
@@ -293,8 +298,7 @@ def fit_model(manifest, evidence, provisional, base=Path(".")):
         subset = [r for r in results if r["layout"] == layout]
         held_out_safety[layout] = dict(
             samples=len(subset),
-            false_safe_before_margin=sum(r["predicted"] < QUALIFICATION_LIMIT_US <= r["actual"]
-                                         for r in subset),
+            false_safe_before_margin=sum(is_false_safe(r["predicted"], r["actual"]) for r in subset),
         )
     boards = {}
     workloads = {}
@@ -430,7 +434,7 @@ def _effect_audit(name, before, after, predictions, objective):
     regression = max(sorted(shared), key=lambda f: candidate[f] - baseline[f])
     worst_error = max(sorted(matched), key=lambda f: candidate[f] - predictions[f], default=None)
     target_gain = baseline[target] - candidate[target] if target in candidate else None
-    false_safe = forecast < QUALIFICATION_LIMIT_US <= actual
+    false_safe = is_false_safe(forecast, actual)
     false_control = forecast <= limit < actual
     retrace = set()
     if baseline.keys() != candidate.keys() or actual >= QUALIFICATION_LIMIT_US or actual > limit or (
