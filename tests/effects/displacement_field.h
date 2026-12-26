@@ -885,6 +885,21 @@ inline void test_displacement_field_automatic_cycle() {
   HS_EXPECT_TRUE(WB::run_until(effect, [&] { return WB::in_noise(effect); }));
 }
 
+/** @brief A live edit holds the tuned preset through a full cycle. */
+inline void test_displacement_field_edit_pauses_playback() {
+  using FX = DisplacementField<SMALL_W, SMALL_H>;
+  reset_globals();
+  FX effect;
+  effect.init();
+  hs_test::run_frames(effect, 1);
+  HS_EXPECT_FALSE(effect.animations_paused());
+  HS_EXPECT_EQ(effect.updateParameter("Rings", 8.0f), ParamSetResult::APPLIED);
+  HS_EXPECT_TRUE(effect.animations_paused());
+  hs_test::run_frames(effect, FX::cycle_frames());
+  HS_EXPECT_EQ(effect.getPresetIndex(), size_t{0});
+  HS_EXPECT_EQ(required_param_value(effect, "Rings"), 8.0f);
+}
+
 /** @brief Editing a departing noise preset restores its tuned field and dwell. */
 inline void test_displacement_field_edit_cancels_departure() {
   using WB = DisplacementFieldWhiteBox;

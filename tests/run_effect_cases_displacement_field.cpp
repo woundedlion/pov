@@ -22,6 +22,7 @@ void run_displacement_field_cases() {
   HS_RUN(run_case, test_displacement_field_manual_navigation);
   HS_RUN(run_case, test_displacement_field_ball_tuning);
   HS_RUN(run_case, test_displacement_field_automatic_cycle);
+  HS_RUN(run_case, test_displacement_field_edit_pauses_playback);
   HS_RUN(run_case, test_displacement_field_edit_cancels_departure);
   HS_RUN(run_case, test_displacement_field_startup_writes_preserve_entry);
   HS_RUN(run_case, test_displacement_field_paused_balls_deform_render);

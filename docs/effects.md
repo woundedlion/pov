@@ -731,7 +731,7 @@ Raymarches twisted tori at the vertices of a selectable placement solid. The sel
 
 ### DisplacementField
 
-A stack of rings (`Scan::DistortedRingStack`) bows along a shared axis. The **Noise** preset displaces the rings with a world-space noise field. In **Balls**, falling bumps bow the rings as they pass. Colors can shift with the local displacement. Manual selection restores the saved values and holds advancement. Editing parameters restarts the dwell and cancels an in-flight departure fade.
+A stack of rings (`Scan::DistortedRingStack`) bows along a shared axis. The **Noise** preset displaces the rings with a world-space noise field. In **Balls**, falling bumps bow the rings as they pass. Colors can shift with the local displacement. Manual selection restores the saved values and holds advancement. Editing a parameter pauses preset advancement, restarts the dwell and cancels an in-flight departure fade.
 
 **Parameters**: Alpha, Rings, Thickness, Ball Amp, Noise Amp, Scale 1, Scale 2, Hue Rotate, Flow Speed, Ball Min, Ball Max, Ball Rate, Speed Min, Speed Max
 
