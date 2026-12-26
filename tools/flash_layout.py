@@ -307,26 +307,6 @@ def _serialize_ranking(report: lm.RankingReport) -> dict[str, Any]:
     }
 
 
-def _serialize_measurement(item: lq.ScheduledMeasurement) -> dict[str, Any]:
-    return {
-        "workload_id": item.workload_id,
-        "effect": item.effect,
-        "slot_index": item.slot_index,
-        "entry_slot_index": item.entry_slot_index,
-        "reason": item.reason,
-        "repeat_index": item.repeat_index,
-        "image_order": list(item.image_order),
-        "control_name": item.control_name,
-        "board_serial": item.board_serial,
-        "segment": item.segment,
-        "required_predecessor": item.required_predecessor,
-        "frame_range": list(item.frame_range),
-        "seed": item.seed,
-        "mode": item.mode,
-        "rpm": item.rpm,
-    }
-
-
 def _serialize_regression(report: lq.RegressionReport) -> dict[str, Any]:
     return {
         "policy_id": report.policy_id,
@@ -350,7 +330,7 @@ def _serialize_regression(report: lq.RegressionReport) -> dict[str, Any]:
             }
             for c in report.missing_contexts
         ],
-        "scheduled_followups": [_serialize_measurement(item) for item in report.scheduled_followups],
+        "scheduled_followups": [item.to_dict() for item in report.scheduled_followups],
         "pending_subgroups": list(report.pending_subgroups),
         "incomplete_pairs": [list(p) for p in report.incomplete_pairs],
         "order_violations": [list(p) for p in report.order_violations],
@@ -1046,7 +1026,7 @@ def _cmd_schedule(args: argparse.Namespace) -> int:
         {
             "policy_id": policy.policy_id,
             "count": len(scheduled),
-            "schedule": [_serialize_measurement(item) for item in scheduled],
+            "schedule": [item.to_dict() for item in scheduled],
         },
     )
     return 0

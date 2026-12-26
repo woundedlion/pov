@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 import hashlib
 import json
 import math
@@ -816,6 +816,9 @@ class ScheduledMeasurement:
     seed: int | None
     mode: str
     rpm: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**asdict(self), "image_order": list(self.image_order), "frame_range": list(self.frame_range)}
 
 
 @dataclass(frozen=True)

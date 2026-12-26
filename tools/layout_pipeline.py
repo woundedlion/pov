@@ -2726,18 +2726,11 @@ def _planned_captures(
         ):
             if item.workload_id not in ordered:
                 continue
-            row = {
-                "candidate_id": finalist.candidate_id,
-                "workload_id": item.workload_id,
-                "effect": item.effect,
-                "slot_index": item.slot_index,
-                "entry_slot_index": item.entry_slot_index,
-                "reason": item.reason,
-                "repeat_index": item.repeat_index,
-                "control_name": item.control_name,
-            }
-            if policy.repeat_count > 1:
-                row["image_order"] = list(item.image_order)
+            row = {"candidate_id": finalist.candidate_id, **item.to_dict()}
+            # The control sweep decides which board measures an effect.
+            del row["board_serial"]
+            if policy.repeat_count == 1:
+                del row["image_order"]
             rows.append(row)
     return rows
 

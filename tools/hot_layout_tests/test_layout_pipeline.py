@@ -2096,10 +2096,13 @@ class LayoutPipelineTests(TempDirCase):
         schedule = json.loads((state_dir / "schedule.json").read_bytes())
         rows = schedule["schedule"]
         self.assertEqual(schedule["count"], len(rows))
+        predecessors = {wl["workload_id"]: wl["required_predecessor"] for wl in self.policy_dict["workloads"]}
         for row in rows:
             self.assertNotIn("port", row)
             self.assertNotIn("board_serial", row)
             self.assertNotIn("image_order", row)
+            self.assertEqual((row["required_predecessor"], row["segment"], row["frame_range"]),
+                             (predecessors[row["workload_id"]], 0, [2, None]))
         stages = json.loads(dry_out.checkpoint_path.read_bytes())["stages"]
         relinks = stages["relink_finalists"]["relinked_finalists"]
         verified = [lq.ShortlistFinalist.from_dict(rec["shortlist_finalist"]) for rec in relinks.values() if rec["passed"]]
