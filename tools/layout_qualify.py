@@ -15,7 +15,7 @@ from types import MappingProxyType
 from typing import Any
 
 from hot_layout import FLASH_OUTPUT
-from layout_model import OBJECTIVES, compute_headroom_value
+from layout_model import OBJECTIVES, objective_statistics
 from parse_phantasm_profile import DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION, require_continuous_capture
 import qualify_phantasm
 
@@ -44,11 +44,14 @@ def thaw_json_value(value: Any) -> Any:
     return value
 
 
+def raw_payload(body: str) -> str:
+    """Return normalized serial output prior to provenance lines."""
+    return body.replace("\r", "").partition("profile provenance:")[0]
+
+
 def raw_payload_digest(body: str) -> str:
-    """Return SHA-256 over normalized serial output prior to provenance lines."""
-    normalized = body.replace("\r", "")
-    payload = normalized.partition("profile provenance:")[0]
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    """Return SHA-256 over `raw_payload`."""
+    return hashlib.sha256(raw_payload(body).encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -285,7 +288,7 @@ def parse_hardware_capture(
     port = fields.get("port")
     board_serial = fields.get("board_serial") or fields.get("serial")
     receipt_sha: str | None = None
-    payload = body.replace("\r", "").partition("profile provenance:")[0]
+    payload = raw_payload(body)
 
     if log_path.with_suffix(".run.log").is_file():
         receipt_port, receipt_serial, receipt_sha = qualify_phantasm.verify_receipt(
@@ -823,6 +826,11 @@ class RegressionReport:
         object.__setattr__(self, "controls", MappingProxyType(dict(self.controls)))
 
 
+def slot_predecessor(roster: Sequence[str], index: int) -> str:
+    """Return the predecessor of roster slot `index` in a show that starts at slot 0."""
+    return "boot" if index == 0 else roster[index - 1]
+
+
 def entry_slot_for_workload(workload: ProtectedWorkload, roster: Sequence[str] | None) -> int:
     """Return the selection slot index needed to enter `workload` with `required_predecessor`."""
     if workload.required_predecessor in ("boot", "any") or not roster:
@@ -874,6 +882,10 @@ def plan_measurements(
     for workload in policy.workloads:
         by_effect.setdefault(workload.effect, []).append(workload)
 
+    def slot_workload(idx: int) -> ProtectedWorkload:
+        effect = roster[idx]
+        return ProtectedWorkload(f"slot-{idx}-{effect}", effect, idx, slot_predecessor(roster, idx))
+
     def resolve_names(items: Sequence[str]) -> list[ProtectedWorkload]:
         found: list[ProtectedWorkload] = []
         for item in items:
@@ -882,9 +894,7 @@ def plan_measurements(
             elif item in by_effect:
                 found.extend(by_effect[item])
             elif item in roster:
-                idx = list(roster).index(item)
-                pred = "boot" if idx == 0 else roster[idx - 1]
-                found.append(ProtectedWorkload(f"slot-{idx}-{item}", item, idx, pred))
+                found.append(slot_workload(list(roster).index(item)))
             else:
                 raise ValueError(f"{item!r} is not a policy workload, policy effect or roster effect")
         return found
@@ -896,13 +906,11 @@ def plan_measurements(
                 if effect in by_effect:
                     displaced_names.append(effect)
                 else:
-                    pred = "boot" if idx == 0 else roster[idx - 1]
-                    synthetic_id = f"slot-{idx}-{effect}"
-                    if synthetic_id not in by_id:
-                        synthetic = ProtectedWorkload(synthetic_id, effect, idx, pred)
-                        by_id[synthetic_id] = synthetic
+                    synthetic = slot_workload(idx)
+                    if synthetic.workload_id not in by_id:
+                        by_id[synthetic.workload_id] = synthetic
                         by_effect.setdefault(effect, []).append(synthetic)
-                    displaced_names.append(synthetic_id)
+                    displaced_names.append(synthetic.workload_id)
             for workload in policy.workloads:
                 displaced_names.append(workload.workload_id)
         else:
@@ -991,14 +999,24 @@ def plan_measurements(
     return schedule
 
 
+def _acceptance_roles(
+    candidate_runs: Sequence[HardwareRun], control_runs: Mapping[str, Sequence[HardwareRun]],
+) -> tuple[tuple[str, Sequence[HardwareRun]], ...]:
+    """Pair each freshly captured acceptance role with its runs."""
+    return (
+        ("winner", candidate_runs),
+        ("reference", control_runs.get("reference", ())),
+        ("last_qualified", control_runs.get("last_qualified", ())),
+    )
+
+
 def _paired_evidence_digest(
     candidate_runs: Sequence[HardwareRun], control_runs: Mapping[str, Sequence[HardwareRun]],
 ) -> str:
     """Identify the ordered fresh regression inputs independently of file names."""
     evidence = [
         (role, run.log_sha256, run.receipt_sha256, run.run_order, run.seed)
-        for role, runs in (("winner", candidate_runs), ("reference", control_runs.get("reference", ())),
-                           ("last_qualified", control_runs.get("last_qualified", ())))
+        for role, runs in _acceptance_roles(candidate_runs, control_runs)
         for run in runs
     ]
     return hashlib.sha256(json.dumps(evidence).encode("utf-8")).hexdigest()
@@ -1026,6 +1044,68 @@ def _group_by_context(
         )
         by_context.setdefault(ctx, []).append((run, obs))
     return by_context, missing_board
+
+
+def _workload_observations(
+    runs: Sequence[HardwareRun], workload: ProtectedWorkload,
+) -> tuple[list[tuple[HardwareRun, IntervalObservation]], set[str], list[tuple[HardwareRun, SlotCapture]]]:
+    """Return complete intervals in run order, wrong predecessors and slots with an incomplete interval."""
+    matched: list[tuple[HardwareRun, IntervalObservation]] = []
+    wrong_predecessors: set[str] = set()
+    incomplete: list[tuple[HardwareRun, SlotCapture]] = []
+    for run in runs:
+        if run.scoped_workload_ids is not None and workload.workload_id not in run.scoped_workload_ids:
+            continue
+        if workload.seed is not None and run.seed != workload.seed:
+            continue
+        if not run.complete:
+            continue
+        for slot in run.slots:
+            if not workload.matches_slot(slot, check_predecessor=False):
+                continue
+            if not workload.matches_predecessor(slot.observed_predecessor):
+                wrong_predecessors.add(slot.observed_predecessor)
+                continue
+            obs = slice_interval(slot, workload.frame_range, strict=False)
+            if obs.complete:
+                matched.append((run, obs))
+            else:
+                incomplete.append((run, slot))
+    matched.sort(key=lambda item: item[0].run_order)
+    return matched, wrong_predecessors, incomplete
+
+
+def _absolute_limit_violations(run: HardwareRun) -> list[LimitViolation]:
+    """Return every completeness, overrun, setup, spill and peak limit that candidate `run` fails."""
+    violations: list[LimitViolation] = []
+
+    def fail(reason: str, slot: SlotCapture | None = None) -> None:
+        violations.append(LimitViolation(
+            run_order=run.run_order,
+            board_serial=run.board_serial,
+            slot_index=slot.slot_index if slot is not None else None,
+            effect=slot.effect if slot is not None else None,
+            reason=reason,
+        ))
+
+    if not run.complete or not run.slots:
+        fail("incomplete candidate capture")
+    if run.dma_overruns > 0:
+        fail(f"reported DMA overruns ({run.dma_overruns})")
+    for slot in run.slots:
+        if not slot.has_contiguous_live_frames():
+            fail("incomplete or non-contiguous slot frames", slot)
+            continue
+        if slot.setup_us <= 0 or slot.margin_us <= 0:
+            fail(f"non-positive setup time or margin (setup {slot.setup_us} us, margin {slot.margin_us} us)", slot)
+        if slot.dma_overruns > 0:
+            fail(f"slot DMA overruns ({slot.dma_overruns})", slot)
+        peak_us = max(slot.frames_by_number.values())
+        if slot.spills > 0 or peak_us > SPILL_WINDOW_US:
+            fail(f"frame spill over {SPILL_WINDOW_US} us", slot)
+        if peak_us >= PEAK_LIMIT_EXCLUSIVE_US:
+            fail(f"peak {peak_us} us fails strict < {PEAK_LIMIT_EXCLUSIVE_US} us limit", slot)
+    return violations
 
 
 def _repeats_a_capture(runs: Sequence[HardwareRun], workloads: Sequence[ProtectedWorkload]) -> bool:
@@ -1069,115 +1149,11 @@ def evaluate_candidate_against_controls(
         limit_violations.append(LimitViolation(0, None, None, None, "no candidate runs supplied"))
 
     for run in candidate_runs:
-        if not run.complete or not run.slots:
-            limit_violations.append(
-                LimitViolation(run.run_order, run.board_serial, None, None, "incomplete candidate capture")
-            )
-        if run.dma_overruns > 0:
-            limit_violations.append(
-                LimitViolation(
-                    run.run_order,
-                    run.board_serial,
-                    None,
-                    None,
-                    f"reported DMA overruns ({run.dma_overruns})",
-                )
-            )
-        for slot in run.slots:
-            if not slot.has_contiguous_live_frames():
-                limit_violations.append(
-                    LimitViolation(
-                        run.run_order,
-                        run.board_serial,
-                        slot.slot_index,
-                        slot.effect,
-                        "incomplete or non-contiguous slot frames",
-                    )
-                )
-                continue
-            if slot.setup_us <= 0 or slot.margin_us <= 0:
-                limit_violations.append(
-                    LimitViolation(
-                        run.run_order,
-                        run.board_serial,
-                        slot.slot_index,
-                        slot.effect,
-                        f"non-positive setup time or margin (setup {slot.setup_us} us, margin {slot.margin_us} us)",
-                    )
-                )
-            if slot.dma_overruns > 0:
-                limit_violations.append(
-                    LimitViolation(
-                        run.run_order,
-                        run.board_serial,
-                        slot.slot_index,
-                        slot.effect,
-                        f"slot DMA overruns ({slot.dma_overruns})",
-                    )
-                )
-            if slot.spills > 0 or any(d > SPILL_WINDOW_US for d in slot.frames_by_number.values()):
-                limit_violations.append(
-                    LimitViolation(
-                        run.run_order,
-                        run.board_serial,
-                        slot.slot_index,
-                        slot.effect,
-                        f"frame spill over {SPILL_WINDOW_US} us",
-                    )
-                )
-            peak_us = max(slot.frames_by_number.values())
-            if peak_us >= PEAK_LIMIT_EXCLUSIVE_US:
-                limit_violations.append(
-                    LimitViolation(
-                        run.run_order,
-                        run.board_serial,
-                        slot.slot_index,
-                        slot.effect,
-                        f"peak {peak_us} us fails strict < {PEAK_LIMIT_EXCLUSIVE_US} us limit",
-                    )
-                )
+        limit_violations.extend(_absolute_limit_violations(run))
 
     slot_workloads_by_key: dict[tuple[int, str], list[ProtectedWorkload]] = {}
     for workload in policy.workloads:
         slot_workloads_by_key.setdefault((workload.slot_index, workload.effect), []).append(workload)
-
-    def collect_observations(
-        runs: Sequence[HardwareRun],
-        workload: ProtectedWorkload,
-        *,
-        record_candidate_limits: bool,
-    ) -> tuple[list[tuple[HardwareRun, IntervalObservation]], set[str]]:
-        matched: list[tuple[HardwareRun, IntervalObservation]] = []
-        wrong_predecessors: set[str] = set()
-        for run in runs:
-            if run.scoped_workload_ids is not None and workload.workload_id not in run.scoped_workload_ids:
-                continue
-            if workload.seed is not None and run.seed != workload.seed:
-                continue
-            if not run.complete:
-                continue
-            for slot in run.slots:
-                if not workload.matches_slot(slot, check_predecessor=False):
-                    continue
-                if not workload.matches_predecessor(slot.observed_predecessor):
-                    wrong_predecessors.add(slot.observed_predecessor)
-                    continue
-                obs = slice_interval(slot, workload.frame_range, strict=False)
-                if not obs.complete:
-                    if record_candidate_limits:
-                        limit_violations.append(
-                            LimitViolation(
-                                run.run_order,
-                                run.board_serial,
-                                slot.slot_index,
-                                slot.effect,
-                                f"incomplete interval {workload.frame_range} for {workload.workload_id}",
-                            )
-                        )
-                    continue
-                matched.append((run, obs))
-        matched.sort(key=lambda item: item[0].run_order)
-        return matched, wrong_predecessors
 
     required_set = set(policy.required_controls)
     controls_table: dict[str, ControlComparison] = {}
@@ -1191,10 +1167,17 @@ def evaluate_candidate_against_controls(
 
     candidate_obs_cache: dict[str, tuple[list[tuple[HardwareRun, IntervalObservation]], set[str]]] = {}
     for workload in policy.workloads:
-        candidate_obs_cache[workload.workload_id] = collect_observations(
-            candidate_runs,
-            workload,
-            record_candidate_limits=True,
+        matched, wrong_predecessors, incomplete = _workload_observations(candidate_runs, workload)
+        candidate_obs_cache[workload.workload_id] = matched, wrong_predecessors
+        limit_violations.extend(
+            LimitViolation(
+                run.run_order,
+                run.board_serial,
+                slot.slot_index,
+                slot.effect,
+                f"incomplete interval {workload.frame_range} for {workload.workload_id}",
+            )
+            for run, slot in incomplete
         )
 
     for control_name in REQUIRED_CONTROLS:
@@ -1205,11 +1188,7 @@ def evaluate_candidate_against_controls(
         for workload in policy.workloads:
             allowance = policy.allowance_for(workload.workload_id, control_name)
             cand_matches, cand_wrong_preds = candidate_obs_cache[workload.workload_id]
-            ctrl_matches, ctrl_wrong_preds = collect_observations(
-                ctrl_runs,
-                workload,
-                record_candidate_limits=False,
-            )
+            ctrl_matches, ctrl_wrong_preds, _ = _workload_observations(ctrl_runs, workload)
 
             has_sibling_workload = len(slot_workloads_by_key[(workload.slot_index, workload.effect)]) > 1
             is_subgroup = workload.is_subgroup or has_sibling_workload
@@ -1460,6 +1439,29 @@ class ReusedCaptureError(ValueError):
     """A capture, payload or receipt already informed an earlier decision."""
 
 
+@dataclass(frozen=True)
+class CaptureIdentity:
+    """Names and digests that mark one capture as already used."""
+
+    names: frozenset[str]
+    log_sha256: str
+    raw_payload_sha256: str
+    receipt_sha256: str | None
+
+
+def capture_identity(log_path: Path) -> CaptureIdentity:
+    """Read the path, capture id and log, payload and upload receipt digests of one capture."""
+    body = log_path.read_text(encoding="utf-8")
+    capture_id = dict(PROVENANCE.findall(body)).get("capture_id")
+    receipt_path = log_path.with_suffix(".run.log")
+    return CaptureIdentity(
+        names=frozenset(name for name in (log_path.resolve().as_posix(), capture_id) if name is not None),
+        log_sha256=qualify_phantasm.digest(log_path),
+        raw_payload_sha256=raw_payload_digest(body),
+        receipt_sha256=qualify_phantasm.digest(receipt_path) if receipt_path.is_file() else None,
+    )
+
+
 class CaptureLedger:
     """Anti-reuse ledger of tuning, selection, and search-informing prior captures."""
 
@@ -1486,19 +1488,24 @@ class CaptureLedger:
         """Return the ledger with stable ordering for JSON storage."""
         return {"schema": 1, **{key: sorted(values) for key, values in self._sets().items()}}
 
+    def _add(self, identity: CaptureIdentity) -> None:
+        self.capture_names |= identity.names
+        self.log_sha256s.add(identity.log_sha256)
+        self.raw_payload_sha256s.add(identity.raw_payload_sha256)
+        if identity.receipt_sha256 is not None:
+            self.receipt_sha256s.add(identity.receipt_sha256)
+
+    def _holds(self, identity: CaptureIdentity) -> bool:
+        return (
+            not self.capture_names.isdisjoint(identity.names)
+            or identity.log_sha256 in self.log_sha256s
+            or identity.raw_payload_sha256 in self.raw_payload_sha256s
+            or identity.receipt_sha256 in self.receipt_sha256s
+        )
+
     def register_capture(self, log_path: Path) -> None:
         """Record capture path/identity, raw serial payload digest, log hash, and upload receipt hash."""
-        resolved = log_path.resolve().as_posix()
-        body = log_path.read_text(encoding="utf-8")
-        self.capture_names.add(resolved)
-        provenance = dict(PROVENANCE.findall(body))
-        if capture_id := provenance.get("capture_id"):
-            self.capture_names.add(capture_id)
-        self.log_sha256s.add(qualify_phantasm.digest(log_path))
-        self.raw_payload_sha256s.add(raw_payload_digest(body))
-        receipt_path = log_path.with_suffix(".run.log")
-        if receipt_path.is_file():
-            self.receipt_sha256s.add(qualify_phantasm.digest(receipt_path))
+        self._add(capture_identity(log_path))
 
     def register_run(self, run: HardwareRun) -> None:
         """Register a selection or tuning `HardwareRun` so it can never serve as acceptance evidence."""
@@ -1518,46 +1525,16 @@ class CaptureLedger:
         self, logs: Sequence[Path], *, calibration_digests: frozenset[str] = frozenset(),
     ) -> None:
         """Reject any acceptance log matching a recorded or duplicated capture, payload, or receipt."""
-        seen_names: set[str] = set()
-        seen_logs: set[str] = set()
-        seen_payloads: set[str] = set()
-        seen_receipts: set[str] = set()
-
+        seen = CaptureLedger()
         for path in logs:
-            resolved = path.resolve().as_posix()
-            body = path.read_text(encoding="utf-8")
-            provenance = dict(PROVENANCE.findall(body))
-            capture_id = provenance.get("capture_id")
-            log_sha = qualify_phantasm.digest(path)
-            payload_sha = raw_payload_digest(body)
-            receipt_path = path.with_suffix(".run.log")
-            receipt_sha = qualify_phantasm.digest(receipt_path) if receipt_path.is_file() else None
-
-            if calibration_digests.intersection((log_sha, payload_sha, receipt_sha)):
+            identity = capture_identity(path)
+            if calibration_digests.intersection(
+                (identity.log_sha256, identity.raw_payload_sha256, identity.receipt_sha256)
+            ):
                 raise ReusedCaptureError("reused calibration capture or receipt")
-            reused = (
-                resolved in self.capture_names
-                or resolved in seen_names
-                or (capture_id is not None and (capture_id in self.capture_names or capture_id in seen_names))
-                or log_sha in self.log_sha256s
-                or log_sha in seen_logs
-                or payload_sha in self.raw_payload_sha256s
-                or payload_sha in seen_payloads
-                or (
-                    receipt_sha is not None
-                    and (receipt_sha in self.receipt_sha256s or receipt_sha in seen_receipts)
-                )
-            )
-            if reused:
+            if self._holds(identity) or seen._holds(identity):
                 raise ReusedCaptureError("reused or copied tuning/prior capture")
-
-            seen_names.add(resolved)
-            if capture_id is not None:
-                seen_names.add(capture_id)
-            seen_logs.add(log_sha)
-            seen_payloads.add(payload_sha)
-            if receipt_sha is not None:
-                seen_receipts.add(receipt_sha)
+            seen._add(identity)
 
 
 @dataclass(frozen=True)
@@ -1614,11 +1591,7 @@ def _validate_fresh_pair(
     candidate_paths = {path.resolve() for path in logs}
     control_paths: set[Path] = set()
     schedules = {}
-    for role, runs in (
-        ("winner", candidate_runs),
-        ("reference", fresh_controls.get("reference", ())),
-        ("last_qualified", fresh_controls.get("last_qualified", ())),
-    ):
+    for role, runs in _acceptance_roles(candidate_runs, fresh_controls):
         require(len(runs) == 2, f"missing {role} board sweep")
         expected_hex = challenge.winner_hex_sha256 if role == "winner" else challenge.baseline_hex_sha256
         for run in runs:
@@ -1773,27 +1746,16 @@ def verify_acceptance_challenge(
             )
         for run in runs:
             seg_ok = (
-                run.complete
-                and run.hex_sha256 == challenge.winner_hex_sha256
-                and run.dma_overruns == 0
-                and bool(run.slots)
+                run.hex_sha256 == challenge.winner_hex_sha256
+                and not _absolute_limit_violations(run)
+                and all(slot.segment == seg for slot in run.slots)
                 and (not bound_pair or (run.log_path is not None and bool(run.receipt_sha256)))
                 and (not eligible_boards or run.board_serial in eligible_boards)
+                and (minimum_margin_us is None or all(
+                    max(slot.frames_by_number.values()) <= PEAK_LIMIT_EXCLUSIVE_US - minimum_margin_us
+                    for slot in run.slots
+                ))
             )
-            if seg_ok:
-                for slot in run.slots:
-                    if (
-                        slot.segment != seg
-                        or not slot.has_contiguous_live_frames()
-                        or slot.margin_us <= 0
-                        or slot.spills != 0
-                        or slot.dma_overruns != 0
-                        or max(slot.frames_by_number.values()) >= PEAK_LIMIT_EXCLUSIVE_US
-                        or (minimum_margin_us is not None and
-                            max(slot.frames_by_number.values()) > PEAK_LIMIT_EXCLUSIVE_US - minimum_margin_us)
-                    ):
-                        seg_ok = False
-                        break
             if not seg_ok:
                 return retain(
                     f"segment {seg} acceptance evidence failed limits or identity",
@@ -2044,21 +2006,11 @@ def evaluate_device_shortlist(
     anchored_headroom: dict[str, int] = {}
     for workload in policy.workloads:
         for anchor_ctrl in REQUIRED_CONTROLS:
-            peaks: list[int] = []
-            for ctrl_run in control_runs.get(anchor_ctrl, ()):
-                if ctrl_run.scoped_workload_ids is not None and workload.workload_id not in ctrl_run.scoped_workload_ids:
-                    continue
-                if workload.seed is not None and ctrl_run.seed != workload.seed:
-                    continue
-                if not ctrl_run.complete:
-                    continue
-                for slot in ctrl_run.slots:
-                    if workload.matches_slot(slot):
-                        obs = slice_interval(slot, workload.frame_range, strict=False)
-                        if obs.complete:
-                            peaks.append(obs.peak_us)
-            if peaks:
-                anchored_headroom[workload.workload_id] = PEAK_LIMIT_EXCLUSIVE_US - max(peaks)
+            matched, _, _ = _workload_observations(control_runs.get(anchor_ctrl, ()), workload)
+            if matched:
+                anchored_headroom[workload.workload_id] = (
+                    PEAK_LIMIT_EXCLUSIVE_US - max(obs.peak_us for _, obs in matched)
+                )
                 break
 
     def charge_runs(runs: Sequence[HardwareRun], default_rpm: int, charged: set[str]) -> float:
@@ -2303,10 +2255,7 @@ def evaluate_device_shortlist(
             def survivor_key(item: tuple[int, FinalistDeviceTrial]) -> tuple[float, float, int]:
                 idx, trial = item
                 headrooms = sorted(trial.effective_headroom_us.values())
-                if objective == "headroom_value":
-                    return (compute_headroom_value(headrooms), headrooms[0], -idx)
-                worst_three = headrooms[:3]
-                return (headrooms[0], sum(worst_three) / len(worst_three), -idx)
+                return (*objective_statistics(headrooms, objective), -idx)
 
             _, winner = max(survivors, key=survivor_key)
 

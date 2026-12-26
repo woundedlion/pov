@@ -2232,7 +2232,7 @@ def _auto_trace_workloads(
         anchor_peak_us: float | None = None
         untraced_peak_us: float | None = None
         ctrl_peaks: dict[str, float] = {}
-        pred_name = "boot" if slot_idx == 0 else roster[slot_idx - 1]
+        pred_name = lq.slot_predecessor(roster, slot_idx)
         if sl_cap is not None and sl_cap.frames_by_number:
             pred_name = sl_cap.observed_predecessor
             anchor_peak_us = float(max(sl_cap.frames_by_number.values()))
