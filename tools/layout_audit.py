@@ -160,8 +160,11 @@ def compare(before, after):
 
 
 def write(path, value):
-    Path(path).write_text(json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n",
-                          encoding="utf-8")
+    """Write compact JSON through a temporary sibling so that `path` is never truncated."""
+    partial = Path(f"{path}.partial")
+    partial.write_text(json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n",
+                       encoding="utf-8")
+    partial.replace(path)
 
 
 def record_at(path):

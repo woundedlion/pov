@@ -376,7 +376,7 @@ def main():
         args.live_run, json.loads(moves), crossover=args.crossover, audit_stride=args.audit_stride,
     )
     report["moves_sha256"] = hashlib.sha256(moves).hexdigest()
-    args.report.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    lc.write_json_atomic(args.report, report, allow_nan=False)
     print(json.dumps(report["summary"]))
 
 
