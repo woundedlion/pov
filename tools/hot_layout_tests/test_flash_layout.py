@@ -766,6 +766,32 @@ class FlashLayoutCliTests(TempDirCase):
                 with self.subTest(change=change), self.assertRaisesRegex(ValueError, "integer"):
                     fl_cli.parse_policy({"policy_id": "p", **change})
 
+    def test_command_integers_are_not_converted(self) -> None:
+        roster = {"roster": []}
+        policy = roster | {"policy": {"policy_id": "p"}}
+        challenge = {"winner_hex_sha256": "", "source_tree": "", "source_commit": "", "baseline_hex_sha256": "",
+                     "policy_sha256": ""}
+        unicorn = {"mode": "unicorn", "elf": "a.elf", "manifest": {}}
+        emulator = {"segments": {}, "manifest": {"inputs": {}, "regions": {}, "veneers": {}}}
+        for value in (2.9, True, "2"):
+            for command, name, spec in (
+                ("compare", "seed", policy | {"candidate_logs": [{"path": "a", "seed": value}]}),
+                ("compare", "run_order", policy | {"candidate_logs": [{"path": "a", "run_order": value}]}),
+                ("recommend", "required_segments", roster | {
+                    "challenge": challenge | {"required_segments": [value]}}),
+                ("falsify", "shortlist_size", {"shortlist_size": value}),
+                ("trace", "frame_numbers", emulator | {"frame_numbers": [value]}),
+                *(("trace", name, unicorn | {name: value}) for name in ("segment", "rpm")),
+                *(("search", name, self._search_spec() | {name: value}) for name in ("shortlist_size", "cold_offset")),
+                ("search", "seeds", self._search_spec() | {"seeds": [value]}),
+                *(("search", name, self._search_spec() | {"budgets": {name: value}})
+                  for name in ("max_candidates", "max_steps_per_seed")),
+            ):
+                with self.subTest(command=command, name=name, value=value):
+                    self.assertIn(f"{name} must be an integer", self.run_failing(command, spec))
+            with self.subTest(name="warmup_frame", value=value), self.assertRaisesRegex(ValueError, "warmup_frame"):
+                fl_cli.parse_search_workloads([{"workload_id": "w", "warmup_path": "a.json", "warmup_frame": value}])
+
     def test_cli_refuses_overwriting_shipping_phantasm_layout_json(self) -> None:
         shipping = TOOLS / "phantasm_layout.json"
         before = shipping.read_bytes()
@@ -784,9 +810,10 @@ class FlashLayoutCliTests(TempDirCase):
         """Run `command` on a rejected `spec` and return its error output."""
         spec_path = self.root / "rejected.json"
         spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        output = "--output-dir" if command == "search" else "--output"
         with redirect_stderr(io.StringIO()) as stderr:
             self.assertEqual(
-                fl_cli.main([command, "--input", str(spec_path), "--output", str(self.root / "out.json")]), 2)
+                fl_cli.main([command, "--input", str(spec_path), output, str(self.root / "out.json")]), 2)
         self.assertFalse((self.root / "out.json").exists())
         return stderr.getvalue()
 

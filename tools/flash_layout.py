@@ -116,6 +116,11 @@ def _flag(raw: Mapping[str, Any], name: str, default: bool | None = False) -> bo
     return value
 
 
+def _integers(raw: Mapping[str, Any], name: str, default: Sequence[int]) -> list[int]:
+    """Read a list of integers, rejecting any other type."""
+    return [lr.require_int(value, name) for value in raw.get(name, default)]
+
+
 def _frame_range(item: Mapping[str, Any]) -> tuple[int, int | None]:
     """Read a workload's first and last frame. A null last frame is unbounded."""
     first, last = item.get("frame_range", lr.ALL_LIVE_FRAMES)
@@ -180,8 +185,8 @@ def _parse_hardware_runs(
                 lq.parse_hardware_capture(
                     Path(entry["path"]),
                     roster,
-                    seed=int(entry["seed"]) if entry.get("seed") is not None else None,
-                    run_order=int(entry.get("run_order", idx + 1)),
+                    seed=lr.require_int(entry["seed"], "seed") if entry.get("seed") is not None else None,
+                    run_order=lr.require_int(entry.get("run_order", idx + 1), "run_order"),
                 )
             )
         else:
@@ -203,7 +208,7 @@ def _parse_trace(raw: str | Mapping[str, Any]) -> lr.TraceRecord:
 
 def _address(value: Any) -> int:
     """Read an address given as an integer or a base-prefixed string."""
-    return int(value, 0) if isinstance(value, str) else int(value)
+    return int(value, 0) if isinstance(value, str) else lr.require_int(value, "address")
 
 
 def parse_search_workloads(items: Sequence[Mapping[str, Any]]) -> list[ls.SearchWorkload]:
@@ -237,10 +242,14 @@ def parse_search_workloads(items: Sequence[Mapping[str, Any]]) -> list[ls.Search
                     str(k): float(v)
                     for k, v in dict(raw.get("control_peaks_us", {})).items()
                 },
-                warmup_lines=tuple(int(x) for x in raw.get("warmup_lines", ())),
+                warmup_lines=tuple(_integers(raw, "warmup_lines", ())),
                 warmup_runs=tuple(lr.ByteRun.from_dict(run) for run in raw.get("warmup_runs", ())),
                 warmup_path=Path(raw["warmup_path"]) if raw.get("warmup_path") else None,
-                warmup_frame=raw.get("warmup_frame"),
+                warmup_frame=(
+                    lr.require_int(raw["warmup_frame"], "warmup_frame")
+                    if raw.get("warmup_frame") is not None
+                    else None
+                ),
                 calibrated=_flag(raw, "calibrated") if raw.get("calibrated") is not None else None,
                 predecessor=str(raw.get("predecessor", "boot")),
                 is_transition=_flag(raw, "is_transition"),
@@ -415,7 +424,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             sel_map,
             verify_digests=_flag(spec, "verify_digests", True),
         )
-        frames = [int(f) for f in spec.get("frame_numbers", [2])]
+        frames = _integers(spec, "frame_numbers", [2])
         frame_args = {
             int(k): [_address(a) for a in v]
             for k, v in dict(spec.get("frame_args", {})).items()
@@ -439,7 +448,8 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             frame_args=frame_args,
             anchor_us_by_frame=anchors,
             symbols=tuple(spec.get("symbols", ())),
-            max_steps_per_frame=int(spec.get("max_steps_per_frame", at.DEFAULT_MAX_STEPS)),
+            max_steps_per_frame=lr.require_int(
+                spec.get("max_steps_per_frame", at.DEFAULT_MAX_STEPS), "max_steps_per_frame"),
             render_buffer=render_buf,
         )
         validated = at.validate_ordered_trace_against_device(
@@ -458,11 +468,11 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         tracer = at.UnicornPhantasmTracer(
             Path(spec["elf"]),
             load_manifest(spec["manifest"]),
-            segment=int(spec.get("segment", 0)),
-            rpm=int(spec.get("rpm", lr.SHIPPING_RPM)),
+            segment=lr.require_int(spec.get("segment", 0), "segment"),
+            rpm=lr.require_int(spec.get("rpm", lr.SHIPPING_RPM), "rpm"),
             verify_manifest_digests=_flag(spec, "verify_digests", True),
         )
-        frames = [int(f) for f in spec.get("frame_numbers", at.DEFAULT_TRACE_FRAMES)]
+        frames = _integers(spec, "frame_numbers", at.DEFAULT_TRACE_FRAMES)
         capture = tracer.trace_effect(
             spec["effect"],
             frames=frames,
@@ -737,7 +747,7 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None)
     best = None
     minimum = args.min_gain_us if args.min_gain_us is not None else spec.get("min_gain_us", 0)
     for trial in trials:
-        if len(selected) >= int(spec.get("shortlist_size", lr.SearchDefaults.shortlist_size)):
+        if len(selected) >= spec["shortlist_size"]:
             break
         if (not trial["eligible"] or trial["target_gain_us"] < minimum
                 or trial["corrected_gain_us"] < minimum):
@@ -901,6 +911,8 @@ def _cmd_search(args: argparse.Namespace) -> int:
             raise ValueError(f"--search-variant {args.search_variant} has no max_steps_per_seed budget")
     if spec.get("manifest"):
         spec["manifest"] = load_manifest(spec["manifest"])
+    spec["shortlist_size"] = lr.require_int(
+        spec.get("shortlist_size", lr.SearchDefaults.shortlist_size), "shortlist_size")
     manifest = spec.get("manifest")
     incumbent = lm.incumbent_placement(manifest) if manifest else None
     tools = None
@@ -917,7 +929,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
             gated=list(spec.get("gated", ())),
             gated_by_effect=spec.get("gated_by_effect"),
             start=_address(spec.get("start", lref.DEFAULT_HOT_START)),
-            cold_offset=int(spec.get("cold_offset", 0)),
+            cold_offset=lr.require_int(spec.get("cold_offset", 0), "cold_offset"),
             extra_placement=extra_pl,
         )
     else:
@@ -930,19 +942,16 @@ def _cmd_search(args: argparse.Namespace) -> int:
         raw_budgets["max_candidates"] = args.max_candidates
     defaults = ls.SearchBudgets()
     budgets = ls.SearchBudgets(
-        max_candidates=int(raw_budgets.get("max_candidates", defaults.max_candidates)),
-        max_steps_per_seed=int(raw_budgets.get("max_steps_per_seed", defaults.max_steps_per_seed)),
+        max_candidates=lr.require_int(raw_budgets.get("max_candidates", defaults.max_candidates), "max_candidates"),
+        max_steps_per_seed=lr.require_int(
+            raw_budgets.get("max_steps_per_seed", defaults.max_steps_per_seed), "max_steps_per_seed"),
         time_limit_s=(
             float(raw_budgets["time_limit_s"])
             if raw_budgets.get("time_limit_s") is not None
             else defaults.time_limit_s
         ),
     )
-    seeds = (
-        tuple(args.seeds)
-        if args.seeds
-        else tuple(int(s) for s in spec.get("seeds", [1]))
-    )
+    seeds = tuple(args.seeds or _integers(spec, "seeds", [1]))
     if private:
         return _search_private(args, spec, ref_state, incumbent, workloads, model, budgets, seeds, tools)
 
@@ -964,7 +973,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         budgets=budgets,
         incumbent_recipe=spec.get("incumbent_recipe"),
         quarantined_workloads=_spec_quarantine(spec, workloads),
-        shortlist_size=int(spec.get("shortlist_size", lr.SearchDefaults.shortlist_size)),
+        shortlist_size=spec["shortlist_size"],
         policy_version=str(spec.get("policy_version", ls.DEFAULT_POLICY_VERSION)),
         manifest=manifest,
         incumbent_placement=incumbent,
@@ -1179,7 +1188,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
             source_commit=str(ch["source_commit"]),
             baseline_hex_sha256=str(ch["baseline_hex_sha256"]),
             policy_sha256=str(ch["policy_sha256"]),
-            required_segments=tuple(int(s) for s in ch.get("required_segments", [0])),
+            required_segments=tuple(_integers(ch, "required_segments", [0])),
         )
         check_keys(spec.get("segment_logs", {}), {str(seg) for seg in challenge.required_segments if seg != 0},
                    "segment_logs segments")
@@ -1287,7 +1296,7 @@ def _cmd_falsify(args: argparse.Namespace) -> int:
         raise ValueError(f"held_out_families without a case: {', '.join(sorted(unknown))}")
     report = lf.evaluate_falsification(
         cases,
-        shortlist_size=int(spec.get("shortlist_size", 1)),
+        shortlist_size=lr.require_int(spec.get("shortlist_size", 1), "shortlist_size"),
         device_budget_minutes=(
             float(spec["device_budget_minutes"])
             if spec.get("device_budget_minutes") is not None
