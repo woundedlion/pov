@@ -58,7 +58,7 @@ class ActiveSelection(unittest.TestCase):
         self.assertEqual(job["other_effects"], ["F"])
         self.assertEqual(job["predecessor"], "boot")
         self.assertTrue(schedule["requires_qualification"])
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "control of the baseline image"):
             active.plan(portfolio, {"E": dict(control, hex="different")}, 1)
         with self.assertRaises(ValueError):
             active.plan(dict(portfolio, experiments=[item, item]), {"E": control}, 1)

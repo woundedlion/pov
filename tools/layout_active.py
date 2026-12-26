@@ -83,7 +83,7 @@ def plan(result, controls, seed):
         control = controls[effect]
         if (control["hex"] != result["baseline_hex"] or control["mode"] != "standalone"
                 or control["segment"] != 0 or not control["serial"]):
-            raise ValueError("expected a standalone segment 0 control on a known board")
+            raise ValueError("expected a standalone segment 0 control of the baseline image on a known board")
         jobs[control["serial"]].append(dict(
             effect=effect, port=control["port"], serial=control["serial"], slot=control["slot_index"],
             segment=0, rpm=control["rpm"], kind="focused", predecessor="boot",

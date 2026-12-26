@@ -2049,7 +2049,7 @@ def evaluate_device_shortlist(
     repeatability_us: float = 0.0,
     minimum_margin_us: float | None = None,
 ) -> DeviceSelectionReport:
-    """Measure shortlist finalists least-headroom-first, dropping on first violation and registering captures.
+    """Measure finalists in order, each on its least-headroom workloads first, dropping on first violation.
 
     A finalist is also judged on every workload that `candidate_runs_by_workload` holds runs for, and
     every supplied run is registered in `capture_ledger`, whether or not it is reached.
