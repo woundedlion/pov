@@ -205,7 +205,7 @@ if(EMSCRIPTEN)
     install(CODE "
       execute_process(COMMAND node
         \"${CMAKE_CURRENT_SOURCE_DIR}/scripts/export_engine_contract.mjs\"
-        \"${DAYDREAM_DIR}/generated/holosphere_wasm.js\"
+        \"${DAYDREAM_DIR}/generated/${TARGET_NAME}.js\"
         RESULT_VARIABLE HS_CONTRACT_RC)
       if(NOT HS_CONTRACT_RC EQUAL 0)
         message(FATAL_ERROR \"Failed to generate the installed browser contract\")
