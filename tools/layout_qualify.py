@@ -603,20 +603,7 @@ class EvaluationPolicy:
             "policy_id": self.policy_id,
             "repeat_count": self.repeat_count,
             "require_placement_reference": self.require_placement_reference,
-            "workloads": [
-                {
-                    "workload_id": w.workload_id,
-                    "effect": w.effect,
-                    "slot_index": w.slot_index,
-                    "required_predecessor": w.required_predecessor,
-                    "segment": w.segment,
-                    "rpm": w.rpm,
-                    "mode": w.mode,
-                    "seed": w.seed,
-                    "frame_range": list(w.frame_range),
-                }
-                for w in self.workloads
-            ],
+            "workloads": [asdict(w) for w in self.workloads],
             "allowances_us": [
                 [workload_id, control, allowance]
                 for (workload_id, control), allowance in sorted(self.allowances_us.items())
