@@ -20,6 +20,7 @@ from connectivity import footprint_reference  # noqa: E402
 import kicad_common  # noqa: E402
 from kicad_common import F, footprint_pose, kicad_cli, rotate_point  # noqa: E402
 from kicad_environment import generation_blockers  # noqa: E402
+from revision_policy import DEFAULT_REVISION  # noqa: E402
 from committed_boards import ROUTED_REVISION, committed_board  # noqa: E402
 
 STOCK_SYMBOLS = os.path.isdir(sexp.KICAD_SHARE)
@@ -47,14 +48,14 @@ def expected_nodes():
     return nets
 
 
-def generate_schematic(out, revision=board.B.REVISION):
+def generate_schematic(out, revision=DEFAULT_REVISION):
     """Generate a schematic into `out`; return its path."""
     with contextlib.redirect_stdout(io.StringIO()):
         board.main(force=True, revision=revision, output_dir=str(out))
     return os.path.join(out, "phantasm.kicad_sch")
 
 
-def generate(out, unplaced=False, revision=board.B.REVISION):
+def generate(out, unplaced=False, revision=DEFAULT_REVISION):
     """Generate a schematic and board into `out`; return the board path."""
     generate_schematic(out, revision=revision)
     with contextlib.redirect_stdout(io.StringIO()):

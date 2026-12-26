@@ -22,8 +22,8 @@ from constraints import (DEFAULT_CLASS_MINIMUMS, LAYOUT_VARIABLE, NEW_LAYOUT_RUL
                          apply_project_floors, project_floors, project_text_variables)
 from kicad_common import F, atomic_write_text
 from kicad_common import require_writable, reset_uid_sequence
-from revision_policy import (DEFAULT_OUT, DEFAULT_SCH, GENERATION_REVISIONS,
-                             REV12_BUFFER_DATASHEET,
+from revision_policy import (DEFAULT_OUT, DEFAULT_REVISION, DEFAULT_SCH,
+                             GENERATION_REVISIONS, REV12_BUFFER_DATASHEET,
                              circuit_policy, revision_paths as resolve_revision_paths)
 
 OUT = DEFAULT_OUT
@@ -37,7 +37,7 @@ SCH_REASON = (
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--revision", choices=GENERATION_REVISIONS, default=B.REVISION)
+    parser.add_argument("--revision", choices=GENERATION_REVISIONS, default=DEFAULT_REVISION)
     parser.add_argument("--force", action="store_true",
                         help="overwrite the committed phantasm.kicad_sch")
     return parser.parse_args(argv)
@@ -654,7 +654,7 @@ def write_outputs(b, out, sch):
           "labels:", len(b.labels), "texts:", len(b.texts))
 
 
-def main(force=False, revision=B.REVISION, output_dir=None):
+def main(force=False, revision=DEFAULT_REVISION, output_dir=None):
     out, sch = revision_paths(revision, output_dir)
     reset_uid_sequence()
     require_writable(sch, force, SCH_REASON)

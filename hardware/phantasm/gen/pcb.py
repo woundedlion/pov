@@ -17,7 +17,6 @@ import sys
 import pcb_model
 import pcb_layouts
 import board as schematic_generator
-import builder
 import check
 import sexp
 from kicad_common import (atomic_write_text, reset_uid_sequence, fmt, export_netlist,
@@ -31,6 +30,7 @@ from pcb_model import (COURTYARD_LAYERS, DRAFT_FILE, PCB_W, PCB_W_MAX, QUILTER_L
                        TEENSY_LIBRARY_REASON, UNPLACED_FILE, UNPLACED_REASON,
                        Boxes, Netlist, Placement, build_paths)
 from pcb_pack import keepout_clashes, outline_overflows, pack, unplaced_layout
+from revision_policy import DEFAULT_REVISION, GENERATION_REVISIONS
 
 
 def place_components(ctx, netlist):
@@ -148,7 +148,7 @@ def write_footprint_library(ctx, pretty, mod_path, mod_text, existing_mod_text):
 
 
 def main(unplaced=False, force=False, force_teensy_library=False,
-         revision=builder.REVISION, output_dir=None):
+         revision=DEFAULT_REVISION, output_dir=None):
     """Generate the selected revision's draft or fixed-placement project."""
     out, sch = schematic_generator.revision_paths(revision, output_dir)
     ctx = generation_context(revision, unplaced, out)
@@ -190,7 +190,7 @@ def main(unplaced=False, force=False, force_teensy_library=False,
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--revision", choices=schematic_generator.GENERATION_REVISIONS, default=builder.REVISION)
+    parser.add_argument("--revision", choices=GENERATION_REVISIONS, default=DEFAULT_REVISION)
     parser.add_argument("--unplaced", action="store_true",
                         help="write the revisioned unplaced project for "
                              "the autoplacer instead")

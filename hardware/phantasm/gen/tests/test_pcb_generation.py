@@ -23,7 +23,6 @@ GEN = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(GEN))
 
 import board_metadata   # noqa: E402
-import builder          # noqa: E402
 import check            # noqa: E402
 import fab              # noqa: E402
 import connectivity     # noqa: E402
@@ -33,6 +32,7 @@ import pcb_layouts  # noqa: E402
 import pcb_model  # noqa: E402
 import pcb_pack  # noqa: E402
 import pcb              # noqa: E402
+from revision_policy import DEFAULT_REVISION  # noqa: E402
 from rev11_placements import QUILTER_FIXED, QUILTER_FIXED_FOOTPRINTS  # noqa: E402
 import sexp             # noqa: E402
 from committed_boards import committed_board  # noqa: E402
@@ -384,7 +384,7 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
         components = fab.parse_components(root)
         fab.validate_assembled_refs(
             [ref for ref, component in components.items() if fab.is_assembled(component)],
-            builder.REVISION)
+            DEFAULT_REVISION)
 
     def test_old_schematic_cannot_be_stamped_with_the_new_revision(self):
         with tempfile.TemporaryDirectory() as directory, \
@@ -451,7 +451,7 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
     def test_stamps_the_revision_on_the_back_silkscreen(self):
         texts = [str(node[1]) for node in F(self.root, "gr_text")
                  if str(sexp.val(node, "layer")[0]) == "B.SilkS"]
-        self.assertIn(pcb_model.silk_revision(builder.REVISION), texts)
+        self.assertIn(pcb_model.silk_revision(DEFAULT_REVISION), texts)
 
     def test_board_id_has_large_legible_digits(self):
         assert_board_id_label(self, self.root, (None, 14.8))
@@ -464,7 +464,7 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
     def test_stamps_the_revision_in_the_title_block(self):
         blocks = F(self.root, "title_block")
         self.assertEqual(len(blocks), 1)
-        self.assertEqual(str(sexp.val(blocks[0], "rev")[0]), builder.REVISION)
+        self.assertEqual(str(sexp.val(blocks[0], "rev")[0]), DEFAULT_REVISION)
 
     def test_no_two_courtyards_overlap(self):
         boxes = {}

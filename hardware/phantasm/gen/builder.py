@@ -4,7 +4,7 @@ import math
 import sexp
 from kicad_common import uid, fmt, rotate_point
 
-from revision_policy import DEFAULT_REVISION as REVISION
+from revision_policy import DEFAULT_REVISION
 
 
 # ---------- transform: library local coords -> schematic screen coords ----------
@@ -55,7 +55,7 @@ class Symbol:
 
 
 class Builder:
-    def __init__(self, title, paper="A3", revision=REVISION):
+    def __init__(self, title, paper="A3", revision=DEFAULT_REVISION):
         self.title = title
         self.paper = paper
         self.revision = revision
