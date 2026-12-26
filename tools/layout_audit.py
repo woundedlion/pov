@@ -185,10 +185,10 @@ def git(root, *args):
     return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
 
 
-def cached_image(image, root):
-    """Verify a shipping cache entry against the clean source tree and all three files."""
+def read_cache_meta(path):
+    """Read the identity fields of a firmware cache `meta` file, refusing repeats and custom flags."""
     fields = {}
-    for line in (image / "meta").read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith("PLATFORMIO_") and line.partition("=")[2]:
             raise ValueError("custom PlatformIO flags in shipping cache")
         key, _, value = line.partition(" ")
@@ -196,6 +196,12 @@ def cached_image(image, root):
             if key in fields:
                 raise ValueError(f"duplicate cache field {key}")
             fields[key] = value
+    return fields
+
+
+def cached_image(image, root):
+    """Verify a shipping cache entry against the clean source tree and all three files."""
+    fields = read_cache_meta(image / "meta")
     if (fields["env"] != "phantasm" or fields["tree"] != git(root, "rev-parse", "HEAD^{tree}") or
             git(root, "status", "--porcelain")):
         raise ValueError("Phantasm cache requires the corresponding clean checkout")

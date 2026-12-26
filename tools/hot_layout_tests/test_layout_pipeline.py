@@ -2468,6 +2468,15 @@ class LayoutPipelineTests(TempDirCase):
             with self.assertRaisesRegex(RuntimeError, "build lock"):
                 lp._ensure_probe(lp.PipelineConfig(fake_repo), "0" * 64)
 
+    def test_cache_key_comes_from_an_undamaged_meta_file(self) -> None:
+        meta = self.tmp / "meta"
+        self.assertEqual(lp._read_fw_cache_key(self.tmp, "a" * 64), "cand-" + "a" * 12)
+        meta.write_text("key phantasm-1\nfw-cache 2\nenv phantasm\n", encoding="utf-8")
+        self.assertEqual(lp._read_fw_cache_key(self.tmp, "a" * 64), "phantasm-1")
+        meta.write_text("key phantasm-1\nkey phantasm-2\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "duplicate cache field key"):
+            lp._read_fw_cache_key(self.tmp, "a" * 64)
+
     def test_a_build_without_object_files_has_no_identity(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "no object files"):
             lp._collect_object_digests(self.tmp)

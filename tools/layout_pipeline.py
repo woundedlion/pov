@@ -422,11 +422,8 @@ def _read_recipe_status(*directories: Path) -> str:
 
 def _read_fw_cache_key(image_dir: Path, fallback_hex: str) -> str:
     meta = image_dir / "meta"
-    if meta.is_file():
-        for line in meta.read_text(encoding="utf-8", errors="replace").splitlines():
-            if line.startswith("key "):
-                return line.partition(" ")[2].strip()
-    return _candidate_key(fallback_hex)
+    key = layout_audit.read_cache_meta(meta).get("key") if meta.is_file() else None
+    return key or _candidate_key(fallback_hex)
 
 
 def _write_candidate_fw_meta(
