@@ -19,11 +19,16 @@ import layout_reference as lref
 import layout_search as search
 
 
+def alternating_runs(repeats):
+    """Alternate one-instruction runs of the first two selectors."""
+    return array("I", [0, 0, 2, 1, 1, 0, 2, 1] * repeats)
+
+
 class AliasModelTests(unittest.TestCase):
     def test_alternating_tags_distinguish_equal_demand_counts(self):
         """The extra address bit matters even when both lines remain resident."""
         names = ("caller", "shader")
-        runs = array("I", [0, 0, 2, 1, 1, 0, 2, 1] * 5)
+        runs = alternating_runs(5)
         base = 0x60010000
         for step, expected in ((0x4000, {}), (0x8000, {names: 8})):
             placement = dict(zip(names, [(base, 32), (base + step, 32)]))
@@ -110,6 +115,12 @@ class AliasModelTests(unittest.TestCase):
         trace = SimpleNamespace(selectors=names, runs_bin_path=path, windows=[window])
         return trace, search.SearchWorkload("w", "test", anchor_peak_us=75000)
 
+    def assert_caller_moved(self, plan, candidate, metrics):
+        """Check that moving `caller`, not `fixed`, removes every alias switch."""
+        self.assertEqual(metrics["switches_after"], 0)
+        self.assertEqual(candidate.placement["fixed"], plan.placement["fixed"])
+        self.assertNotEqual(candidate.placement["caller"], plan.placement["caller"])
+
     def test_gated_orders_stop_at_padding_or_a_shared_input(self):
         ref, plan = self.make_plan(gated=True)
         caller = ref.key_by_selector["caller"]
@@ -124,18 +135,15 @@ class AliasModelTests(unittest.TestCase):
     def test_gated_repair_requires_opt_in_and_reduces_pressure(self):
         ref, plan = self.make_plan(gated=True)
         names = ("fixed", "caller")
-        runs = array("I", [0, 0, 2, 1, 1, 0, 2, 1] * 3000)
         attempts = []
 
         def check(candidate, **metrics):
             self.assertTrue(metrics["gated"])
-            self.assertEqual(metrics["switches_after"], 0)
-            self.assertEqual(candidate.placement["fixed"], plan.placement["fixed"])
-            self.assertNotEqual(candidate.placement["caller"], plan.placement["caller"])
+            self.assert_caller_moved(plan, candidate, metrics)
             attempts.append(candidate)
             return True
 
-        trace, wl = self.compact_trace(names, runs)
+        trace, wl = self.compact_trace(names, alternating_runs(3000))
         for enabled in (False, True):
             alias.repair(ref, plan, {"w": trace}, {"w": wl}, set(names),
                          lambda: False, check, allow_gated=enabled)
@@ -173,18 +181,16 @@ class AliasModelTests(unittest.TestCase):
     def test_search_tries_another_donor_after_rejection(self):
         ref, plan = self.make_plan()
         names = ("fixed", "caller")
-        runs = array("I", [0, 0, 2, 1, 1, 0, 2, 1] * 3000)
         attempts = []
 
         def check(candidate, **metrics):
-            self.assertEqual(candidate.placement["fixed"], plan.placement["fixed"])
+            self.assert_caller_moved(plan, candidate, metrics)
             self.assertEqual(candidate.placement["other"], plan.placement["other"])
             self.assertEqual(metrics["switches_before"], 5998)
-            self.assertEqual(metrics["switches_after"], 0)
             attempts.append(candidate.placement["caller"])
             return len(attempts) == 2
 
-        trace, wl = self.compact_trace(names, runs)
+        trace, wl = self.compact_trace(names, alternating_runs(3000))
         for stopped in (True, False):
             alias.repair(ref, plan, {"w": trace}, {"w": wl}, {*names, "other"}, lambda: stopped, check)
             self.assertEqual(len(set(attempts)), 0 if stopped else 2)
