@@ -1001,7 +1001,7 @@ class SearchResult:
 
     @property
     def frontier(self) -> dict[str, Any]:
-        """Return the measured trade-offs and fixed-mapping opportunities."""
+        """Return the predicted trade-offs and fixed-mapping opportunities."""
         return self.trial_record.static_checks.get("frontier", {})
 
 
@@ -3283,7 +3283,11 @@ class _PopulationSearch:
         return False
 
     def run(self) -> None:
-        """Improve until the budget runs out or two consecutive batches gain nothing."""
+        """Improve until the budget runs out or the search stalls.
+
+        Two consecutive batches without a gain stall the evolving variants. The
+        exact variants stall after two without a replayable proposal.
+        """
         finished = (self.replay_starts() and self.improve_exactly()
                     if self.options.variant in ("population-exact", "population-global-exact")
                     else self.evolve())
