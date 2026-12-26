@@ -9,6 +9,7 @@ import argparse
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field, fields, replace
+from functools import partial
 from importlib import metadata
 import os
 from pathlib import Path
@@ -2085,6 +2086,51 @@ def _build_stage(
     return build_audit
 
 
+def _certify_trace(
+    trace: lr.TraceRecord,
+    meta: dict[str, Any],
+    observation: Mapping[str, Any] | None,
+    placement: lm.Placement,
+    model: lr.ModelRecord,
+    *,
+    recheck: bool,
+    render_hash_code: str | None,
+    store: Callable[[dict[str, Any], str], None],
+) -> tuple[lr.TraceRecord, dict[str, Any]]:
+    """Return the local trace and its checkpoint record, including the floor of the retained windows."""
+    if observation is None:
+        if recheck:
+            raise RuntimeError(f"missing fresh render hashes for {trace.workload_id}")
+        return trace, meta
+
+    path = Path(meta["trace_path"])
+    hashes = {int(k): str(v) for k, v in dict(meta.get("render_hashes", {})).items()}
+    result = at.validate_ordered_trace_against_device(
+        trace, observation,
+        recorded_block_counts=at.read_trace_json(payloads.block_counts_path(path)),
+        recorded_render_hashes=hashes or None,
+    )
+    narrowed = len(result.trace.windows) < len(trace.windows)
+    key = str(meta.get("trace_key") or "")
+    if recheck and narrowed and key:
+        # Withdraw certification of the complete cache entry before narrowing the local copy.
+        uncertified = at.validate_ordered_trace_against_device(trace, None).trace
+        at.write_trace_json(path, uncertified.to_dict())
+        store({**meta, "validated": False}, key)
+
+    floor = dict(meta.get("floor", {}))
+    if narrowed and result.trace.windows:
+        floor = lm.trace_floor(result.trace, placement, model.active_policy, model.upper_refill_cost_us())
+    at.write_trace_json(path, result.trace.to_dict())
+    updated = {
+        **payloads.validated_trace_payload(meta, result.trace, floor),
+        "render_hash_code": render_hash_code,
+        "validation_reasons": list(result.reasons),
+    }
+    store(updated, key if updated["validated"] and not narrowed else "")
+    return result.trace, updated
+
+
 def _auto_trace_workloads(
     config: PipelineConfig,
     build_audit: BuildAuditResult,
@@ -2170,8 +2216,11 @@ def _auto_trace_workloads(
         }
     )
 
-    def store_trace(eff: str, tkey: str) -> None:
-        meta = traced_effects[eff]
+    def store_trace(eff: str, meta: dict[str, Any], tkey: str) -> None:
+        traced_effects[eff] = meta
+        if not tkey:
+            save_cp()
+            return
         trace_file = Path(meta["trace_path"])
         meta.update({"trace_key": tkey, "floor_key": floor_key})
         save_cp()
@@ -2236,8 +2285,7 @@ def _auto_trace_workloads(
         print(f"[{pos}/{len(target_effects)}] {eff} frames={list(frames)} cached", file=out)
 
     def finish_trace(pos: int, eff: str, tkey: str, meta: dict[str, Any]) -> None:
-        traced_effects[eff] = {**meta, "render_hash_code": render_hash_code}
-        store_trace(eff, tkey)
+        store_trace(eff, {**meta, "render_hash_code": render_hash_code}, tkey)
         floor = meta["floor"]
         print(
             f"[{pos}/{len(target_effects)}] {eff} frames={meta['traced_frames']} "
@@ -2371,15 +2419,14 @@ def _auto_trace_workloads(
     for eff in target_effects:
         meta = traced_effects[eff]
         recheck = needs_comparison(eff, meta)
+        reuse_validation = meta.get("validated") and not recheck
         slot_idx = int(meta["slot_index"])
         trace_file = Path(meta["trace_path"])
-        fl_dict = dict(meta.get("floor", {}))
         sl_cap = slot_by_effect.get(eff)
 
         # Fast path: trace was already certified against hardware render_hashes and cached.
         if (
-            meta.get("validated")
-            and not recheck
+            reuse_validation
             and meta.get("workload_id")
             and meta.get("traced_frames")
             and (sl_cap is not None or meta.get("anchor_peak_us") is not None)
@@ -2390,58 +2437,25 @@ def _auto_trace_workloads(
         else:
             trace_obj = at.read_trace_record(trace_file)
             wl_id = trace_obj.workload_id
-            traced_set = {w.frame for w in trace_obj.windows}
             if recheck or (trace_obj.windows and not payloads.is_valid_ordered_trace(trace_obj)):
-                obs = _observation(device_obs_map, wl_id, eff)
-                if recheck and obs is None:
-                    raise RuntimeError(f"missing fresh render hashes for {wl_id}")
-                if obs is not None:
-                    rec_rhashes_int = {
-                        int(k): str(v)
-                        for k, v in dict(meta.get("render_hashes", {})).items()
-                    }
-                    validated_res = at.validate_ordered_trace_against_device(
-                        trace_obj,
-                        obs,
-                        recorded_block_counts=at.read_trace_json(payloads.block_counts_path(trace_file)),
-                        recorded_render_hashes=rec_rhashes_int or None,
-                    )
-                    narrowed = len(validated_res.trace.windows) < len(trace_obj.windows)
-                    tkey_eff = str(meta.get("trace_key") or "")
-                    if recheck and narrowed and tkey_eff:
-                        # Withdraw the certification that the cache holds for every frame.
-                        uncertified = at.validate_ordered_trace_against_device(trace_obj, None).trace
-                        at.write_trace_json(trace_file, uncertified.to_dict())
-                        traced_effects[eff] = {**meta, "validated": False}
-                        store_trace(eff, tkey_eff)
-                    if narrowed and validated_res.trace.windows:
-                        fl_dict = lm.trace_floor(
-                            validated_res.trace, ref_placement, active_policy, upper_cost,
-                        )
-                    trace_obj = validated_res.trace
-                    traced_set = {w.frame for w in trace_obj.windows}
-                    at.write_trace_json(trace_file, trace_obj.to_dict())
-                    traced_effects[eff] = {
-                        **payloads.validated_trace_payload(meta, trace_obj, fl_dict),
-                        "render_hash_code": None if supplied_check(eff, meta) else render_hash_code,
-                        "validation_reasons": list(validated_res.reasons),
-                    }
-                    if traced_effects[eff]["validated"] and tkey_eff and not narrowed:
-                        store_trace(eff, tkey_eff)
-                    else:
-                        save_cp()
+                trace_obj, meta = _certify_trace(
+                    trace_obj, meta, _observation(device_obs_map, wl_id, eff), ref_placement, model,
+                    recheck=recheck, render_hash_code=None if supplied_check(eff, meta) else render_hash_code,
+                    store=partial(store_trace, eff),
+                )
+            traced_set = {w.frame for w in trace_obj.windows}
 
         obs = _observation(device_obs_map, wl_id, eff) or {}
         pred_name = lq.slot_predecessor(roster, slot_idx)
         context = _coverage_slot(sl_cap) if sl_cap else _external_slot(obs, slot_idx, pred_name)
         timings = context["timings"]
-        if meta.get("validated") and not recheck:
+        if reuse_validation:
             if sl_cap is not None:
                 _refresh_trace_anchors(meta, {str(f): sl_cap.frames_by_number.get(f) for f in traced_set})
             elif timings:
                 _refresh_trace_anchors(meta, timings)
 
-        floors_out[wl_id] = fl_dict
+        floors_out[wl_id] = dict(meta.get("floor", {}))
 
         anchor_peak_us: float | None = None
         untraced_peak_us: float | None = None
@@ -2451,8 +2465,8 @@ def _auto_trace_workloads(
             anchor_peak_us = float(max(sl_cap.frames_by_number.values()))
             untraced_peak_us = cov.untraced_peak(sl_cap.frames_by_number, traced_set)
             ctrl_peaks = dict.fromkeys(lq.PLACEMENT_CONTROLS, anchor_peak_us)
-        elif traced_effects[eff].get("anchor_peak_us") is not None:
-            anchor_peak_us = float(traced_effects[eff]["anchor_peak_us"])
+        elif meta.get("anchor_peak_us") is not None:
+            anchor_peak_us = float(meta["anchor_peak_us"])
         elif trace_obj is not None:
             anchor_peak_us = payloads.anchor_peak(payloads.frame_anchors(trace_obj))
 
@@ -2482,7 +2496,7 @@ def _auto_trace_workloads(
                 "trace_path": str(trace_file),
                 "predecessor": pred_name,
                 "live_frames": timings,
-                "certified_frames": sorted(traced_set) if traced_effects[eff].get("validated") else [],
+                "certified_frames": sorted(traced_set) if meta.get("validated") else [],
                 "anchor_peak_us": anchor_peak_us,
                 "untraced_anchor_peak_us": untraced_peak_us,
                 "control_peaks_us": ctrl_peaks,
