@@ -685,6 +685,10 @@ def _cmd_replay(args: argparse.Namespace) -> int:
     return 0
 
 
+SEEDS_HELP = ("Random seeds. Only the legacy variant accepts more than one. It walks local moves once per seed, "
+              "which the default solver does only when no global candidate reaches replay")
+
+
 def add_solver_options(parser: argparse.ArgumentParser) -> None:
     """Add shared solver and packing budgets to a search command."""
     parser.add_argument("--solver", choices=("cpsat", "local"), default="cpsat",
@@ -710,6 +714,12 @@ def add_solver_options(parser: argparse.ArgumentParser) -> None:
                         help="Require this worst predicted margin across protected assumptions")
     parser.add_argument("--indexed-replay", action="store_true",
                         help="Reuse ordered set indexes across compact replay moves")
+
+
+def check_variant_seeds(variant: str, seeds: Sequence[int]) -> None:
+    """Reject more than one seed for a variant that never walks local moves."""
+    if variant != "legacy" and len(seeds) > 1:
+        raise ValueError(f"--search-variant {variant} uses a single seed")
 
 
 def solver_defaults() -> dict[str, Any]:
@@ -906,6 +916,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
             setattr(args, name, value)
     if not private:
         require_recipe_stub_group(spec)
+        check_variant_seeds(args.search_variant, args.seeds or spec.get("seeds", ()))
     if spec.get("manifest"):
         spec["manifest"] = load_manifest(spec["manifest"])
     manifest = spec.get("manifest")
@@ -1354,7 +1365,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--input", type=Path, required=True)
     p_search.add_argument("--output-dir", type=Path, required=True)
     p_search.add_argument("--recipe-out", type=Path, default=None)
-    p_search.add_argument("--seeds", type=int, nargs="+", default=None)
+    p_search.add_argument("--seeds", type=int, nargs="+", default=None,
+                          help=SEEDS_HELP + " (default from the input, or 1)")
     p_search.add_argument("--max-candidates", type=int, default=None)
     p_search.add_argument("--min-gain-us", type=float, default=None)
     private = p_search.add_mutually_exclusive_group()

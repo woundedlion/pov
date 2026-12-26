@@ -587,6 +587,16 @@ class LayoutPipelineTests(TempDirCase):
             self.assertEqual(custom.cpsat_time_limit_s, 1.25)
             self.assertEqual(custom.max_episodes_per_window, 250)
 
+    def test_extra_seeds_need_a_variant_with_local_moves(self) -> None:
+        def seeds(*options: str) -> tuple[int, ...]:
+            return lp._pipeline_config(lp.build_parser().parse_args(options)).seeds
+
+        self.assertEqual(seeds(), (1, 2, 3))
+        self.assertEqual(seeds("--search-variant", "population"), (1,))
+        self.assertEqual(seeds("--search-variant", "population", "--seeds", "7"), (7,))
+        with self.assertRaisesRegex(ValueError, "single seed"):
+            seeds("--search-variant", "population", "--seeds", "1", "2")
+
     def test_missing_and_stale_probes_force_a_fresh_link(self) -> None:
         """Post-link output cannot substitute for a probe linked against the measured image."""
         cfg = lp.PipelineConfig(self.tmp)

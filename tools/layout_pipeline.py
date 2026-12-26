@@ -3659,7 +3659,8 @@ def build_parser() -> argparse.ArgumentParser:
               f"(default {PipelineConfig.coverage_error_us:g}, a calibrated model can raise it)"),
     )
     parser.add_argument("--policy", type=Path, default=None)
-    parser.add_argument("--seeds", type=int, nargs="+", default=PipelineConfig.seeds)
+    parser.add_argument("--seeds", type=int, nargs="+",
+                        help=fl.SEEDS_HELP + " (default 1 2 3, or 1 for the other variants)")
     parser.add_argument("--max-candidates", type=int, default=PipelineConfig.max_candidates)
     parser.add_argument("--time-limit", type=float, default=None)
     parser.add_argument("--min-gain-us", type=float, default=PipelineConfig.min_gain_us)
@@ -3720,6 +3721,8 @@ def _check_coverage_options(parser: argparse.ArgumentParser, args: argparse.Name
 
 
 def _pipeline_config(args: argparse.Namespace) -> PipelineConfig:
+    seeds = args.seeds or (PipelineConfig.seeds if args.search_variant == "legacy" else PipelineConfig.seeds[:1])
+    fl.check_variant_seeds(args.search_variant, seeds)
     return PipelineConfig(
         repo_root=TOOLS_DIR.parent,
         state_dir=args.state_dir,
@@ -3742,7 +3745,7 @@ def _pipeline_config(args: argparse.Namespace) -> PipelineConfig:
         reset=bool(args.reset),
         dry_run=bool(args.dry_run),
         status_only=bool(args.status),
-        seeds=tuple(int(s) for s in args.seeds),
+        seeds=tuple(seeds),
         max_candidates=int(args.max_candidates),
         time_limit_s=args.time_limit,
         min_gain_us=float(args.min_gain_us),
