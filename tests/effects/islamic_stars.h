@@ -492,7 +492,7 @@ inline void test_islamicstars_whole_solid_spawn_drops_departed_mesh() {
   }
 }
 
-/** @brief A Burst edit takes effect at the next spawn. */
+/** @brief A scheduled burst keeps the shape's initial timing. */
 inline void test_islamicstars_burst_size_is_snapshotted_per_spawn() {
   reset_globals();
   IslamicBuildProbe::IS effect;
@@ -656,10 +656,7 @@ inline void test_islamicstars_manual_select_cuts_build() {
   HS_EXPECT_GT((frame_energy<SMALL_W, SMALL_H>(effect)), uint64_t(0));
 }
 
-/**
- * @brief Pause holds the built preset with moving, repeating ripples;
- *        unpausing resumes advances.
- */
+/** @brief A held preset repeats editable bursts until playback resumes. */
 inline void test_islamicstars_pause_holds_shape() {
   reset_globals();
   IslamicBuildProbe::IS effect;
@@ -698,6 +695,21 @@ inline void test_islamicstars_pause_holds_shape() {
   }
   HS_EXPECT_GT(moving_frames, window);
   HS_EXPECT_GE(repeated_bursts, 2);
+
+  HS_EXPECT_EQ(effect.updateParameter("Burst", 4.0f), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.updateParameter("Ripp Dur", 140.0f),
+               ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.updateParameter("Trans Speed", 4.0f),
+               ParamSetResult::APPLIED);
+  for (int frame = 0; frame <= window; ++frame) {
+    effect.draw_frame();
+    effect.advance_display();
+    if (IslamicBuildProbe::active_ripples(effect) == 4)
+      break;
+  }
+  HS_EXPECT_EQ(effect.getPresetIndex(), held);
+  HS_EXPECT_EQ(IslamicBuildProbe::active_ripples(effect), 4);
+  HS_EXPECT_EQ(IslamicBuildProbe::cached_burst_window(effect), 35 + 3 * 4);
 
   effect.setAnimationsPaused(false);
   int frames = 0;

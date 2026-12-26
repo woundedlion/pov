@@ -167,8 +167,10 @@ public:
   HS_FLASH_MEMBER void draw_frame() override {
     Canvas canvas(*this);
     plateau_hold.step(anims_paused);
-    if (plateau_hold.held() && ripple_gen.active_count() == 0)
+    if (plateau_hold.held() && ripple_gen.active_count() == 0) {
+      latch_ripple_timing(std::max(1.0f, params.trans_speed));
       ripple(canvas);
+    }
     {
       HS_PROFILE(is_ripple_prepare);
       ripple_gen.prepare_frame();
@@ -237,7 +239,7 @@ private:
   FastNoiseLite noise;
   Pipeline<W, H> filters;
   RippleTransformer<RIPPLE_POOL_SIZE> ripple_gen;
-  // Effective per-shape stage lengths after the Trans Speed divisor.
+  // Snapshot for the scheduled burst or the latest held repeat.
   int ripple_dur_eff = 80;
   int ripple_stagger_eff = RIPPLE_STAGGER_FRAMES;
   int burst_size_eff = 4;
@@ -329,11 +331,18 @@ private:
     endpoint_history.release();
   }
 
-  /**
-   * @brief Spawns one burst of burst_size ripples from a random origin,
-   *        staggered ripple_stagger_eff frames apart, each expanding over
-   *        ripple_dur_eff frames.
+  /** @brief Captures the count and timing of one burst.
+   * @param speed Transition speed divisor.
    */
+  HS_FLASH_MEMBER void latch_ripple_timing(float speed) {
+    ripple_dur_eff =
+        std::max(8, static_cast<int>(params.ripple_duration / speed));
+    ripple_stagger_eff =
+        std::max(1, static_cast<int>(RIPPLE_STAGGER_FRAMES / speed));
+    burst_size_eff = params.burst_size;
+  }
+
+  /** @brief Spawns the latched burst from a random origin. */
   void ripple(Canvas &) {
     math::Vector origin = math::random_vector();
     for (int i = 0; i < burst_size_eff; i++) {
@@ -808,10 +817,7 @@ private:
     const float sp = std::max(1.0f, params.trans_speed);
     int fade = std::max(1, static_cast<int>(SPRITE_FADE_FRAMES / sp));
     int still = std::max(1, static_cast<int>(STILL_FRAMES / sp));
-    ripple_dur_eff = std::max(8, static_cast<int>(params.ripple_duration / sp));
-    ripple_stagger_eff =
-        std::max(1, static_cast<int>(RIPPLE_STAGGER_FRAMES / sp));
-    burst_size_eff = params.burst_size;
+    latch_ripple_timing(sp);
     int burst_span = (burst_size_eff - 1) * ripple_stagger_eff + ripple_dur_eff;
 
     // Recipe entries insert a build phase on the segue's phase-1 plateau.
