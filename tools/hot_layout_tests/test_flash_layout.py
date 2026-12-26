@@ -414,6 +414,23 @@ class FlashLayoutCliTests(unittest.TestCase):
                 ]), 2)
                 self.assertIn("require --isolate-effect or --measured-private", stderr.getvalue())
 
+    def test_private_search_requires_the_baseline_pair_before_reading_inputs(self) -> None:
+        sweep = ["--baseline-sweep", str(self.root)]
+        digest = ["--baseline-hex", "a" * 64]
+        for private, options, message in (
+            (["--isolate-effect", "ForkFest"], sweep, "must be given together"),
+            (["--isolate-effect", "ForkFest"], digest, "must be given together"),
+            (["--measured-private", "trials"], [], "--measured-private and --feedback-private need"),
+            (["--measured-private", "trials"], sweep, "--measured-private and --feedback-private need"),
+            (["--measured-private", "trials"], digest, "--measured-private and --feedback-private need"),
+        ):
+            with self.subTest(private=private, options=options), redirect_stderr(io.StringIO()) as stderr:
+                self.assertEqual(fl_cli.main([
+                    "search", "--input", str(self.root / "absent.json"),
+                    "--output-dir", str(self.root / "out"), *private, *options,
+                ]), 2)
+                self.assertIn(message, stderr.getvalue())
+
     def test_private_search_rejects_global_options(self) -> None:
         for private in (["--isolate-effect", "ForkFest"], ["--measured-private", "report.json"]):
             for options in (["--objective", "max_min"], ["--candidate-log", "events.jsonl"],

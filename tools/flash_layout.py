@@ -710,8 +710,6 @@ def _search_private(
         raise ValueError("isolated effect missing from playlist")
     recipe = spec["incumbent_recipe"]
     if args.measured_private:
-        if not args.baseline_sweep or not args.baseline_hex:
-            raise ValueError("measured search needs --baseline-sweep and --baseline-hex")
         _, users = layout_neighborhood.private_evidence(workloads, out_dir / "cache" / "compact_traces")
         selected, report = layout_measured.select(
             ref_state, spec, tools, users, args.measured_private, args.baseline_sweep, args.baseline_hex,
@@ -725,9 +723,7 @@ def _search_private(
     feedback, diagnostics = [], {}
     cache = out_dir / "cache" / "compact_traces"
     evidence = layout_neighborhood.private_evidence(workloads, cache)
-    if args.baseline_sweep or args.baseline_hex:
-        if not args.baseline_sweep or not args.baseline_hex:
-            raise ValueError("isolated timing anchors need --baseline-sweep and --baseline-hex")
+    if args.baseline_sweep:
         if spec.get("hex_sha256") and spec["hex_sha256"] != args.baseline_hex:
             raise ValueError("timing sweep does not match incumbent HEX")
         controls = layout_measured.verified_controls(spec, tools, args.baseline_sweep, args.baseline_hex)
@@ -783,8 +779,10 @@ def _cmd_search(args: argparse.Namespace) -> int:
     ):
         raise ValueError("--objective, --candidate-log, --elite-recipe and --indexed-replay "
                          "do not apply to --isolate-effect or --measured-private")
-    if args.feedback_private and not (args.baseline_sweep and args.baseline_hex):
-        raise ValueError("private feedback needs --baseline-sweep and --baseline-hex")
+    if (args.measured_private or args.feedback_private) and not (args.baseline_sweep and args.baseline_hex):
+        raise ValueError("--measured-private and --feedback-private need --baseline-sweep and --baseline-hex")
+    if bool(args.baseline_sweep) != bool(args.baseline_hex):
+        raise ValueError("--baseline-sweep and --baseline-hex must be given together")
     out_dir: Path = args.output_dir
     guard_output_path(out_dir)
     if args.recipe_out is not None:
