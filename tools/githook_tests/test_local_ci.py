@@ -191,9 +191,9 @@ class CommitJobs(unittest.TestCase):
                               cwd=self.repo, env=env, capture_output=True,
                               text=True, check=False)
 
-    def job_output(self, job, default):
+    def job_output(self, job, default, status=0):
         done = self.run_job(job, default)
-        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(done.returncode, status, done.stdout + done.stderr)
         return done.stdout
 
     def test_failed_install_invalidates_the_previous_lock_stamp(self):
@@ -287,7 +287,7 @@ class CommitJobs(unittest.TestCase):
         (self.repo / "tools/run_python_tests.py").write_text(
             'import sys\nprint("ran PCB tests", *sys.argv[1:])\n', encoding="utf-8")
 
-        self.assertIn("skipping the PCB suite", self.job_output("job_pcb_tests", 1))
+        self.assertIn("No PCB inputs changed", self.job_output("job_pcb_tests", 1, status=77))
         remote_check = self.job_output("job_pcb_tests", 0)
         self.assertIn("ran PCB tests", remote_check)
         self.assertNotIn("--only", remote_check)
@@ -346,8 +346,8 @@ class CommitJobs(unittest.TestCase):
         unrelated.parent.mkdir(parents=True, exist_ok=True)
         unrelated.write_text("note\n", encoding="utf-8")
         self.commit("unrelated change", "docs/note.md")
-        skipped = self.job_output("job_code_coverage", 1)
-        self.assertIn("skipping", skipped)
+        skipped = self.job_output("job_code_coverage", 1, status=77)
+        self.assertIn("inputs are unchanged", skipped)
         self.assertNotIn("checked", skipped)
         self.assertIn("checked --check", self.job_output("job_code_coverage", 0))
 
@@ -501,6 +501,25 @@ class CommitJobs(unittest.TestCase):
                 self.assertFalse((self.tree / ".profile-lock").exists())
                 self.assertEqual(
                     (self.tree / "build/teensy-size-args").read_text().strip(), variant_args)
+
+    def test_unchanged_jobs_report_skips_and_continue_the_lane(self):
+        git_run(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD", env=self.env)
+        self.env["HS_LOCAL_CI_DEFAULT"] = "1"
+        jobs = ("python-tests", "pcb-tests", "code-coverage")
+        done = self.run_ci(self.sha, "--", *jobs, "lint")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        for job in jobs:
+            self.assertRegex(done.stdout, rf"SKIP {job}: .*since origin/master")
+            self.assertNotIn(f"PASS {job}", done.stdout)
+        self.assertIn("PASS lint", done.stdout)
+
+    def test_tool_failure_with_skip_status_still_fails_the_lane(self):
+        script = self.repo / "tools/ci/python_tests.sh"
+        script.write_text("exit 77\n", encoding="utf-8", newline="\n")
+        self.commit("suite failure", "tools/ci/python_tests.sh")
+        done = self.run_ci("HEAD", "--", "python-tests")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("FAIL python-tests", done.stdout)
 
     def test_named_suites_run_with_no_changed_inputs(self):
         (self.repo / "tools/ci/python_tests.sh").write_text("echo ran\n", encoding="utf-8")

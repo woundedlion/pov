@@ -117,11 +117,14 @@ PY
 }
 job_patterns_provenance() { bash tools/ci/patterns_provenance.sh; }
 job_screenshot_gallery() { bash tools/ci/screenshot_gallery.sh; }
+skip_job() {
+  echo "SKIP $1"
+  exit 77
+}
 job_python_tests() {
   if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ] &&
     unchanged_since_origin "$PYTHON_INPUTS"; then
-    echo "No Python suite inputs changed since origin/master; skipping."
-    return 0
+    skip_job "No Python suite inputs changed since origin/master."
   fi
   # The PCB suite runs as its own job.
   bash tools/ci/python_tests.sh --exclude hardware/phantasm/gen/tests
@@ -140,8 +143,7 @@ job_thread_sanitizer() { bash tools/ci/p1_plot_scan.sh; }
 job_code_coverage() {
   if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ] &&
     unchanged_since_origin '^(tools/gen_tangent_field_constants[.]py|core/math/tangent_field_constants[.]h|requirements/numpy[.]txt)$'; then
-    echo "Tangent-field constant inputs are unchanged since origin/master; skipping."
-    return 0
+    skip_job "Tangent-field constant inputs are unchanged since origin/master."
   fi
   python tools/gen_tangent_field_constants.py --check
 }
@@ -209,8 +211,7 @@ job_pcb_tests() {
   fi
   if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ] &&
     unchanged_since_origin "$PCB_INPUTS" "${paths[@]}"; then
-    echo "No PCB inputs changed since origin/master; skipping the PCB suite."
-    return 0
+    skip_job "No PCB inputs changed since origin/master."
   fi
   if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ] &&
     unchanged_since_origin "$PCB_INPUTS" "${paths[@]}" ":(exclude)$suite"; then
@@ -355,7 +356,7 @@ run_jobs() {
 
 # Runs jobs in order, stopping at the first failure.
 run_lane() {
-  local logs=$1 job runner start
+  local logs=$1 job runner start reason
   shift
   for job in "$@"; do
     runner="$(runner_of "$job")"
@@ -363,6 +364,8 @@ run_lane() {
     # A separate process keeps errexit live inside the job function.
     if bash "$self" --run-one "$runner" > "$logs/$job.log" 2>&1; then
       echo "PASS $job ($((SECONDS - start)) s)"
+    elif [ "$?" = 77 ] && reason="$(tail -n 1 "$logs/$job.log")" && [[ "$reason" == "SKIP "* ]]; then
+      echo "SKIP $job: ${reason#SKIP }"
     else
       echo "FAIL $job ($((SECONDS - start)) s); log: $PWD/$logs/$job.log"
       tail -n 60 "$logs/$job.log"
