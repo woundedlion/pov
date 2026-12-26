@@ -1145,6 +1145,16 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(fork["warm_predecessor_id"], "w_ash")
         self.assertEqual(fork["timings"], {"2": 56000, "3": 56000})
 
+    def test_coverage_checks_the_playlist_slot_of_loaded_traces(self) -> None:
+        cfg, _, _ = self._adaptive_fixture()
+        build = lp.BuildAuditResult(self.tmp, self.ref_image, self.manifest)
+        policy = lp._build_default_policy(cfg, self.ref_image.playlist, self.workloads)
+        moved = replace(policy, workloads=tuple(replace(w, slot_index=w.slot_index + 1) for w in policy.workloads))
+        for spec, incomplete in ((policy, False), (moved, True)):
+            state, _ = lp._start_coverage(cfg, {"key": "test", "base_floors": {}}, spec, self.workloads, build,
+                                          lr.ModelRecord(), self.tmp)
+            self.assertEqual(bool(state["contexts"]["w_fork"].get("incomplete")), incomplete)
+
     def test_adaptive_capture_resumes_without_repeating_completed_windows(self) -> None:
         cfg, hooks, calls = self._adaptive_fixture()
         capture = hooks.trace_effect_fn

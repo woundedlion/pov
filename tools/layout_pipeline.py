@@ -1508,6 +1508,19 @@ def _coverage_slot(slot: lq.SlotCapture) -> dict[str, Any]:
     }
 
 
+def _external_slot(obs: Mapping[str, Any], slot_index: int, predecessor: str) -> dict[str, Any]:
+    """Coverage context of a supplied observation, defaulting to `predecessor` when it names none."""
+    return {
+        "slot": slot_index, "predecessor": obs.get("predecessor", predecessor),
+        "timings": {
+            str(f): float(data["anchor_us"]) for f, data in obs.get("frames", {}).items()
+            if int(f) >= 2 and data.get("anchor_us") is not None
+        },
+        "observed": bool(obs.get("predecessor")), "setup_us": obs.get("setup_us"),
+        "incomplete": not obs.get("complete", False),
+    }
+
+
 def _start_coverage(
     config: PipelineConfig,
     st3: dict[str, Any],
@@ -1570,14 +1583,7 @@ def _start_coverage(
                 context = _coverage_slot(saved)
             external = obs.get(wid) or obs.get(wl.effect)
             if not context and external:
-                context = {
-                    "timings": {k: v["anchor_us"] for k, v in external.get("frames", {}).items()
-                                if int(k) >= 2 and v.get("anchor_us") is not None},
-                    "observed": bool(external.get("predecessor")),
-                    "predecessor": external.get("predecessor", wl.predecessor),
-                    "setup_us": external.get("setup_us"),
-                    "incomplete": not external.get("complete", False),
-                }
+                context = _external_slot(external, roster.index(wl.effect), wl.predecessor)
             trace = cov.read_trace(wl)
             timings = context.get("timings", {})
             if not timings:
@@ -2241,13 +2247,9 @@ def _auto_trace_workloads(
                         save_cp()
 
         obs = device_obs_map.get(wl_id) or device_obs_map.get(eff, {})
-        timings = (
-            {str(f): t for f, t in sl_cap.frames_by_number.items() if f >= 2}
-            if sl_cap else {
-                str(f): float(data["anchor_us"]) for f, data in obs.get("frames", {}).items()
-                if int(f) >= 2 and data.get("anchor_us") is not None
-            }
-        )
+        pred_name = lq.slot_predecessor(roster, slot_idx)
+        context = _coverage_slot(sl_cap) if sl_cap else _external_slot(obs, slot_idx, pred_name)
+        timings = context["timings"]
         if meta.get("validated") and not refresh_hashes:
             if sl_cap is not None:
                 _refresh_trace_anchors(meta, {str(f): sl_cap.frames_by_number.get(f) for f in traced_set})
@@ -2261,7 +2263,6 @@ def _auto_trace_workloads(
         anchor_peak_us: float | None = None
         untraced_peak_us: float | None = None
         ctrl_peaks: dict[str, float] = {}
-        pred_name = lq.slot_predecessor(roster, slot_idx)
         if sl_cap is not None and sl_cap.frames_by_number:
             pred_name = sl_cap.observed_predecessor
             anchor_peak_us = float(max(sl_cap.frames_by_number.values()))
@@ -2282,14 +2283,10 @@ def _auto_trace_workloads(
                 anchor_peak_us = float(max(win_anchors))
 
         if not sl_cap and timings:
-            pred_name = obs.get("predecessor", pred_name)
+            pred_name = context["predecessor"]
             anchor_peak_us = max(timings.values())
             untraced_peak_us = max((v for k, v in timings.items() if int(k) not in traced_set), default=None)
-        stage.setdefault("slots", {})[wl_id] = _coverage_slot(sl_cap) if sl_cap else {
-            "slot": slot_idx, "predecessor": pred_name, "timings": timings,
-            "observed": bool(obs.get("predecessor")), "setup_us": obs.get("setup_us"),
-            "incomplete": not obs.get("complete", False),
-        }
+        stage.setdefault("slots", {})[wl_id] = context
         collected_workloads.append(
             ls.SearchWorkload(
                 workload_id=wl_id,
