@@ -347,7 +347,7 @@ def parse_hardware_capture(
                 qualify_phantasm.require(bool(active_frames), f"{log_path}: {prev_effect} has no live draws")
                 expected_frames = list(range(2, len(active_frames) + 2))
                 qualify_phantasm.require(
-                     list(active_frames.keys()) == expected_frames,
+                    list(active_frames.keys()) == expected_frames,
                     f"{prev_effect}: missing live frame",
                 )
                 qualify_phantasm.require(

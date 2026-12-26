@@ -445,6 +445,7 @@ def verify_relinked_finalist(
         for sel in fin_inputs
         if fin_inputs[sel].get("address") != ref_inputs[sel].get("address")
     )
+
     def relink_ranking() -> lm.RankingReport:
         return lm.rank_candidates(
             [

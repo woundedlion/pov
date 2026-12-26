@@ -64,6 +64,7 @@ def effective_margin(model: lr.ModelRecord, requested: float | None) -> float | 
         return requested
     return max(requested or 0.0, layout_calibration.proposed_margin_us(model))
 
+
 def solver_identity(solver: str) -> dict[str, str | None]:
     """Keep stage and candidate caches separate across code and optional solver changes."""
     try:
@@ -133,19 +134,21 @@ class ReferenceState:
         return {name: group for name, group in self.gated_by_effect.items()
                 if hl.gate_effect(name) == effect}
 
+    def changes(self, placement: lm.Placement) -> tuple[frozenset[str], int]:
+        """Return the selectors that `placement` moves from the reference and their total bytes."""
+        changed = frozenset(
+            sel for sel, span in placement.items() if self.reference_placement.get(sel) != span
+        )
+        return changed, sum(placement[sel][1] for sel in changed)
 
-def _assign_unique_labels(
-    keys: Sequence[SectionKey],
-    selector_by_key: Mapping[SectionKey, str],
-    preferred_labels: Mapping[SectionKey, str] | None = None,
-) -> dict[SectionKey, str]:
+
+def _assign_unique_labels(selector_by_key: Mapping[SectionKey, str]) -> dict[SectionKey, str]:
     used: set[str] = set()
     labels: dict[SectionKey, str] = {}
-    for key in keys:
-        if preferred_labels and key in preferred_labels:
-            base = preferred_labels[key]
+    for key, sel in selector_by_key.items():
+        if re.fullmatch(r"[A-Za-z0-9_]+", sel):
+            base = sel
         else:
-            sel = selector_by_key[key]
             raw_tail = sel.rpartition("|")[2] or sel
             cleaned = re.sub(r"^\.text\.(?:hot|unlikely)\.", "", raw_tail)
             cleaned = re.sub(r"[^A-Za-z0-9_]+", "_", cleaned).strip("_")
@@ -179,8 +182,9 @@ def compute_zones_placement(
     padding_bytes = 0
     cursor = start
 
-    for zone_name in ("hot", "warm"):
-        for entry in zones.get(zone_name, ()):
+    def place(entries: Iterable[ZoneEntry]) -> None:
+        nonlocal cursor, padding_bytes
+        for entry in entries:
             if isinstance(entry, int):
                 padding_bytes += entry
                 cursor += entry
@@ -194,25 +198,13 @@ def compute_zones_placement(
             placement[sel] = (aligned, size)
             cursor = aligned + size
 
+    place(zones.get("hot", ()))
+    place(zones.get("warm", ()))
     warm_end = cursor
     cursor += cold_offset
-    cold_entries = list(zones.get("cold", ()))
+    place(zones.get("cold", ()))
     if reference_cold is not None and cold_consumed_in_ref is not None:
-        cold_entries = cold_entries + list(reference_cold[cold_consumed_in_ref:])
-
-    for entry in cold_entries:
-        if isinstance(entry, int):
-            padding_bytes += entry
-            cursor += entry
-            continue
-        aligned = hl.align_up(cursor, alignments[entry])
-        padding_bytes += aligned - cursor
-        size = int(program.by_key[entry].size)
-        sel = selector_by_key[entry]
-        if sel in placement:
-            raise hl.LayoutError(f"duplicate physical placement for {sel!r}")
-        placement[sel] = (aligned, size)
-        cursor = aligned + size
+        place(reference_cold[cold_consumed_in_ref:])
 
     if ref_warm_end is not None and ref_cold_end is not None:
         for sel, (addr, size) in (extra_placement or {}).items():
@@ -279,13 +271,73 @@ def _reference_extras(program, incumbent, movable, alignments, start, probe_inte
     return extras
 
 
+def _assemble_reference_state(
+    program: Any,
+    zones: dict[str, list[ZoneEntry]],
+    alignments: dict[SectionKey, int],
+    start: int,
+    *,
+    selector_by_key: dict[SectionKey, str],
+    owners: dict[SectionKey, set[str]],
+    gated_by_effect: dict[str, frozenset[SectionKey]],
+    probe_inter: tuple[SectionKey, ...] = (),
+    cold_offset: int | None = None,
+    extra_placement: Mapping[str, tuple[int, int]] | None = None,
+    incumbent_placement: lm.Placement | None = None,
+    **probe_sets: Any,
+) -> ReferenceState:
+    """Derive the names, digests, bounds and placement of ordered `zones`.
+
+    An `incumbent_placement` supplies the fixed blocks in place of `extra_placement`.
+    `probe_sets` fills the hot and warm set fields of the state.
+    """
+    key_by_selector = {sel: key for key, sel in selector_by_key.items()}
+    for key in selector_by_key:
+        key_by_selector.setdefault(hl.input_name(key), key)
+    warm_end, cold_start, cold_end = hl.layout_bounds(
+        program, zones, alignments, start, probe_inter, cold_offset)
+    placement, _ = compute_zones_placement(
+        program, zones, alignments, start, selector_by_key=selector_by_key,
+        cold_offset=cold_start - warm_end, extra_placement=extra_placement,
+    )
+    if incumbent_placement is not None:
+        extra_placement = _reference_extras(
+            program, incumbent_placement, key_by_selector, alignments, start, probe_inter, warm_end, cold_end,
+            reference=placement,
+        )
+        placement.update(extra_placement)
+    return ReferenceState(
+        program=program,
+        zones=zones,
+        alignments=alignments,
+        owners=owners,
+        gated=frozenset(key for group in gated_by_effect.values() for key in group),
+        gated_by_effect=gated_by_effect,
+        ref_warm_end=warm_end,
+        ref_cold_end=cold_end,
+        probe_inter=probe_inter,
+        start=start,
+        cold_offset=cold_start - warm_end,
+        selector_by_key=selector_by_key,
+        key_by_selector=key_by_selector,
+        label_by_key=_assign_unique_labels(selector_by_key),
+        digest_by_key={
+            key: hashlib.sha256(hl.input_name(key).encode("utf-8")).hexdigest()
+            for key in selector_by_key
+        },
+        extra_placement=dict(extra_placement or {}),
+        reference_placement=placement,
+        parent_layout_sha256=_placement_digest(zones, placement, selector_by_key),
+        **probe_sets,
+    )
+
+
 def build_reference_state(
     program: hl.Program,
     symbols: Mapping[str, int],
     effects: list[str],
     alignments: Mapping[SectionKey, int],
     *,
-    extra_placement: Mapping[str, tuple[int, int]] | None = None,
     incumbent_placement: lm.Placement | None = None,
 ) -> ReferenceState:
     """Compute post-grouping reference zones (`hot`, `warm`, `cold`) and placement."""
@@ -300,71 +352,23 @@ def build_reference_state(
     hl.group_sampling_callbacks(program, hot_sets, order, align_dict, start)
     hl.group_shared_shaders(program, hot_sets, order, align_dict, start)
 
-    owners = hl.section_owners(hot_sets, warm_sets)
-    gated = frozenset(key for group in hot_sets.values() for key in group.gated)
-    used = {entry for entry in order if not isinstance(entry, int)} | {
-        entry for entry in warm_order if not isinstance(entry, int)
-    }
-    cold = hl.cold_sections(program, used)
-    probe_inter = hl.probe_intermediate(program, start)
+    used = {entry for entry in (*order, *warm_order) if not isinstance(entry, int)}
     zones: dict[str, list[ZoneEntry]] = {
         "hot": list(order),
         "warm": list(warm_order),
-        "cold": cold,
+        "cold": hl.cold_sections(program, used),
     }
-    all_keys = [
-        entry
-        for zone_name in ZONE_NAMES
-        for entry in zones[zone_name]
-        if not isinstance(entry, int)
-    ]
-    selector_by_key = {key: hl.input_name(key) for key in all_keys}
-    key_by_selector = {sel: key for key, sel in selector_by_key.items()}
-    digest_by_key = {
-        key: hashlib.sha256(hl.input_name(key).encode("utf-8")).hexdigest()
-        for key in all_keys
-    }
-    label_by_key = _assign_unique_labels(all_keys, selector_by_key)
-    warm_end, cold_start, cold_end = hl.layout_bounds(program, zones, align_dict, start, probe_inter)
-    cold_offset = cold_start - warm_end
-    placement, _ = compute_zones_placement(
-        program,
-        zones,
-        align_dict,
-        start,
-        selector_by_key=selector_by_key,
-        cold_offset=cold_offset,
-        extra_placement=extra_placement if incumbent_placement is None else None,
-    )
-    if incumbent_placement is not None:
-        extra_placement = _reference_extras(
-            program, incumbent_placement, key_by_selector, align_dict, start, probe_inter, warm_end, cold_end,
-            reference=placement,
-        )
-        placement.update(extra_placement)
-    digest = _placement_digest(zones, placement, selector_by_key)
-    return ReferenceState(
-        program=program,
-        zones=zones,
-        alignments=align_dict,
-        owners=owners,
-        gated=gated,
+    return _assemble_reference_state(
+        program, zones, align_dict, start,
+        selector_by_key={
+            entry: hl.input_name(entry)
+            for zone_name in ZONE_NAMES for entry in zones[zone_name] if not isinstance(entry, int)
+        },
+        owners=hl.section_owners(hot_sets, warm_sets),
         gated_by_effect={name: frozenset(hs.gated) for name, hs in hot_sets.items()},
-        hot_sets=hot_sets,
-        warm=warm,
-        warm_sets=warm_sets,
-        ref_warm_end=warm_end,
-        ref_cold_end=cold_end,
-        probe_inter=probe_inter,
-        start=start,
-        cold_offset=cold_offset,
-        selector_by_key=selector_by_key,
-        key_by_selector=key_by_selector,
-        label_by_key=label_by_key,
-        digest_by_key=digest_by_key,
-        extra_placement=dict(extra_placement or {}),
-        reference_placement=placement,
-        parent_layout_sha256=digest,
+        probe_inter=hl.probe_intermediate(program, start),
+        incumbent_placement=incumbent_placement,
+        hot_sets=hot_sets, warm=warm, warm_sets=warm_sets,
     )
 
 
@@ -386,7 +390,6 @@ def build_reference_zones(
     start: int = 0x60010000,
     cold_offset: int = 0,
     extra_placement: Mapping[str, tuple[int, int]] | None = None,
-    preferred_labels: Mapping[str | SectionKey, str] | None = None,
 ) -> ReferenceState:
     """Construct a `ReferenceState` directly from zone lists without invoking binutils."""
     norm_zones: dict[str, list[ZoneEntry]] = {"hot": [], "warm": [], "cold": []}
@@ -461,63 +464,19 @@ def build_reference_zones(
         for raw_k, effs in owners.items():
             owners_dict[resolve_key(raw_k)] = {str(e) for e in effs}
 
-    gated_set = frozenset(resolve_key(raw_g) for raw_g in gated)
+    gated_keys = {resolve_key(raw_g) for raw_g in gated}
     if gated_by_effect is not None:
         gates = {name: frozenset(map(resolve_key, keys)) for name, keys in gated_by_effect.items()}
-        gated_set = frozenset(key for group in gates.values() for key in group)
     else:
         grouped = defaultdict(set)
-        for key in gated_set:
+        for key in gated_keys:
             for name in owners_dict.get(key) or ("unowned",):
                 grouped[name].add(key)
         gates = {name: frozenset(group) for name, group in grouped.items()}
-    warm_end, _, cold_end = hl.layout_bounds(program, norm_zones, align_dict, start, (), cold_offset)
-    pref_labels: dict[SectionKey, str] = {}
-    if preferred_labels:
-        for raw_k, lbl in preferred_labels.items():
-            pref_labels[resolve_key(raw_k)] = str(lbl)
-    else:
-        for key, sel in selector_by_key.items():
-            if "|" not in sel and re.fullmatch(r"[A-Za-z0-9_]+", sel):
-                pref_labels[key] = sel
-
-    label_by_key = _assign_unique_labels(ordered_keys, selector_by_key, pref_labels)
-    digest_by_key = {
-        key: hashlib.sha256(hl.input_name(key).encode("utf-8")).hexdigest()
-        for key in ordered_keys
-    }
-    key_by_selector = {sel: key for key, sel in selector_by_key.items()}
-    for key in ordered_keys:
-        key_by_selector.setdefault(hl.input_name(key), key)
-
-    placement, _ = compute_zones_placement(
-        program,
-        norm_zones,
-        align_dict,
-        start,
-        selector_by_key=selector_by_key,
-        cold_offset=cold_offset,
+    return _assemble_reference_state(
+        program, norm_zones, align_dict, start, selector_by_key=selector_by_key,
+        owners=owners_dict, gated_by_effect=gates, cold_offset=cold_offset,
         extra_placement=extra_placement,
-    )
-    digest = _placement_digest(norm_zones, placement, selector_by_key)
-    return ReferenceState(
-        program=program,
-        zones=norm_zones,
-        alignments=align_dict,
-        owners=owners_dict,
-        gated=gated_set,
-        gated_by_effect=gates,
-        ref_warm_end=warm_end,
-        ref_cold_end=cold_end,
-        start=start,
-        cold_offset=cold_offset,
-        selector_by_key=selector_by_key,
-        key_by_selector=key_by_selector,
-        label_by_key=label_by_key,
-        digest_by_key=digest_by_key,
-        extra_placement=dict(extra_placement or {}),
-        reference_placement=placement,
-        parent_layout_sha256=digest,
     )
 
 
@@ -657,18 +616,13 @@ def resolve_recipe_against_reference(
             and hl.layout_bounds(ref_state.program, resolved_zones, ref_state.alignments,
                                  ref_state.start, ref_state.probe_inter) == linked.bounds):
         placement.update(linked.extras)
-    changed = frozenset(
-        sel
-        for sel, span in placement.items()
-        if ref_state.reference_placement.get(sel) != span
-    )
+    changed, moved_bytes = ref_state.changes(placement)
     if recipe["schema"] == 1 and recipe.get("allow_gated") and ref_state.gated:
         moved = {ref_state.key_by_selector.get(sel) for sel in changed}
         affected = {name: gate for name, gate in ref_state.gated_by_effect.items()
                     if not moved.isdisjoint(gate)}
         addresses = {k: placement[ref_state.selector_by_key[k]][0] for k in ref_state.gated}
         hl.check_gate_lines(affected, addresses, ref_state.program)
-    moved_bytes = sum(placement[sel][1] for sel in changed)
     return ResolvedRecipe(
         recipe=copy.deepcopy(dict(recipe)),
         zones=resolved_zones,
@@ -717,11 +671,10 @@ def check_incumbent_recipe(
                 ref_state.program, zones, ref_state.alignments, ref_state.start,
                 selector_by_key=ref_state.selector_by_key, cold_offset=start - end, extra_placement=extras,
             )
-            changed = frozenset(s for s, span in placement.items()
-                                if ref_state.reference_placement.get(s) != span)
+            changed, moved_bytes = ref_state.changes(placement)
             resolved = ResolvedRecipe(
-                dict(recipe), zones, placement, padding, sum(placement[s][1] for s in changed),
-                changed, (1, ("departure", lc.digest(recipe))),
+                dict(recipe), zones, placement, padding, moved_bytes, changed,
+                (1, ("departure", lc.digest(recipe))),
             )
         else:
             resolved = resolve_recipe_against_reference(ref_state, recipe)
@@ -1696,11 +1649,6 @@ def _prepare_search_baseline(
             result.ref_total_refills[wl.workload_id] = tot_refills
             result.ref_locality[wl.workload_id] = (tot_lc, tot_jd)
             result.anchor_locality[wl.workload_id] = (anchor_lc, anchor_jd)
-            if pre_fl is not None:
-                result.floors[wl.workload_id] = _floor_from_precomputed_dict(
-                    pre_fl, upper_cost=upper_cost
-                )
-                continue
         else:
             assert wl.trace is not None
             result.trace_selectors_by_wl[wl.workload_id] = frozenset(
@@ -1739,13 +1687,11 @@ def _prepare_search_baseline(
                     )
             result.ref_total_refills[wl.workload_id] = tot_refills
             result.ref_locality[wl.workload_id] = _trace_locality(wl.trace, ref_state.reference_placement)
-            if pre_fl is not None:
-                result.floors[wl.workload_id] = _floor_from_precomputed_dict(
-                    pre_fl, upper_cost=upper_cost
-                )
-                continue
 
-        result.floors[wl.workload_id] = lm.combine_floors(win_floors, len(distinct_all))
+        result.floors[wl.workload_id] = (
+            lm.combine_floors(win_floors, len(distinct_all)) if pre_fl is None
+            else _floor_from_precomputed_dict(pre_fl, upper_cost=upper_cost)
+        )
 
     for wl in modeled_wls:
         max_ft = [0] * lm.CACHE_SETS
@@ -2045,12 +1991,9 @@ def _measured_anchor(
         anchor = plan.placement
     if plan and incumbent_placement:
         ref_state = _with_linked_blocks(ref_state, plan, incumbent_placement)
-        changed = frozenset(
-            sel for sel, span in anchor.items() if ref_state.reference_placement.get(sel) != span
-        )
+        changed, moved_bytes = ref_state.changes(anchor)
         incumbent = replace(incumbent, resolved=replace(
-            plan, placement=anchor, changed_selectors=changed,
-            moved_bytes=sum(anchor[sel][1] for sel in changed),
+            plan, placement=anchor, changed_selectors=changed, moved_bytes=moved_bytes,
             canonical_key=(0, plan.canonical_key),
         ))
     return ref_state, incumbent, anchor
@@ -3802,7 +3745,7 @@ def run_seeded_local_search(
         if not modeled:
             return _insufficient_evidence_result(session, record_trial)
 
-        edges = dict(_extract_trace_edges(ref_state, modeled, compact_meta_by_id=compact_traces))
+        edges = _extract_trace_edges(ref_state, modeled, compact_meta_by_id=compact_traces)
         skipped = {wid for wid, fl in scorer.baseline.floors.items() if fl.skip_below_min_gain(min_gain_us)}
         eligible = [wl.workload_id for wl in modeled if wl.workload_id not in skipped]
         if resumable:
