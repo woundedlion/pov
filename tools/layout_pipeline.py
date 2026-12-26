@@ -92,6 +92,29 @@ EXIT_USAGE = 2
 EXIT_BLOCKED = 3
 
 
+def _phantasm_build(repo_root: Path) -> Path:
+    """PlatformIO output directory of the shipping image."""
+    return repo_root / ".pio" / "build" / "phantasm"
+
+
+def _relink_image(state_dir: Path, candidate_id: str) -> Path:
+    """Directory holding the relinked image of one finalist."""
+    return state_dir / "relinks" / candidate_id / "image"
+
+
+def _next_attempt(root: Path, first: int = 1) -> tuple[int, Path]:
+    """Number and path of the first unused `attempt_NN` directory, which has no `attempt_NN_build` either."""
+    attempt = first
+    while any((root / f"attempt_{attempt:02d}{suffix}").exists() for suffix in ("", "_build")):
+        attempt += 1
+    return attempt, root / f"attempt_{attempt:02d}"
+
+
+def _candidate_key(hex_sha256: str, candidate_id: str = "") -> str:
+    """Firmware cache key of an image built outside `fw_cache.sh`."""
+    return "-".join(filter(None, ("cand", candidate_id, hex_sha256[:12])))
+
+
 def _default_git_state(repo_root: Path) -> tuple[str, str]:
     tree = subprocess.check_output(
         ["git", "-C", str(repo_root), "rev-parse", "HEAD^{tree}"],
@@ -387,7 +410,7 @@ def _read_fw_cache_key(image_dir: Path, fallback_hex: str) -> str:
         for line in meta.read_text(encoding="utf-8", errors="replace").splitlines():
             if line.startswith("key "):
                 return line.partition(" ")[2].strip()
-    return f"cand-{fallback_hex[:12]}"
+    return _candidate_key(fallback_hex)
 
 
 def _write_candidate_fw_meta(
@@ -475,7 +498,7 @@ def _collect_object_digests(
 
 def _ensure_probe(config: PipelineConfig, hex_sha256: str) -> tuple[Path, Path]:
     """Materialize the two-pass linker inputs on a firmware cache hit."""
-    build_dir = config.repo_root / ".pio" / "build" / "phantasm"
+    build_dir = _phantasm_build(config.repo_root)
     probe_dir = build_dir / "hot_layout" / "probe"
     elf, link_map = probe_dir / "probe.elf", probe_dir / "probe.map"
     firmware = build_dir / "firmware.hex"
@@ -557,7 +580,7 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
     if SHIPPING_BASELINE_RECIPE.is_file():
         recipe_data = load_json(SHIPPING_BASELINE_RECIPE)
 
-    pio_build = config.repo_root / ".pio" / "build" / "phantasm"
+    pio_build = _phantasm_build(config.repo_root)
     _ensure_probe(config, image_fields["hex_sha256"])
     recipe_status = _read_recipe_status(image_dir, pio_build)
 
@@ -609,17 +632,15 @@ def _default_load_reference_state(
 def _build_meta_from_image(
     image_dir: Path,
     image_record: lr.ImageRecord,
-    *,
-    key: str,
 ) -> dict[str, str]:
+    """Describe a pinned image for `qualify_phantasm`."""
     return {
-        "key": key,
+        "key": _read_fw_cache_key(image_dir, image_record.hex_sha256),
         "commit": image_record.source_commit,
         "tree": image_record.source_tree,
         "hex_sha256": image_record.hex_sha256,
         "elf_sha256": image_record.elf_sha256,
         "map_sha256": image_record.map_sha256,
-        "image_dir": str(image_dir),
     }
 
 
@@ -760,22 +781,12 @@ def _default_baseline_runs(
 
     # 3. Capture a fresh paired baseline sweep in a new attempt directory using the real fw_cache key.
     baseline_root.mkdir(parents=True, exist_ok=True)
-    attempt = 1
-    while (baseline_root / f"attempt_{attempt:02d}").exists():
-        attempt += 1
-    attempt_dir = baseline_root / f"attempt_{attempt:02d}"
-
-    real_key = _read_fw_cache_key(build_audit.image_dir, expected_hex)
-    build_meta = _build_meta_from_image(
-        build_audit.image_dir,
-        build_audit.image_record,
-        key=real_key,
-    )
+    _, attempt_dir = _next_attempt(baseline_root)
     qp.run_pair(
         attempt_dir,
         list(ports),
         build_audit.image_dir,
-        build_meta,
+        _build_meta_from_image(build_audit.image_dir, build_audit.image_record),
         build_audit.image_record.source_commit,
         dry_run=False,
     )
@@ -797,7 +808,7 @@ def _default_relink_finalist(
 ) -> RelinkArtifact:
     resolved_compiler = _resolve_arm_compiler(compiler)
     relink_dir = state_dir / "relinks" / candidate_id
-    image_out = relink_dir / "image"
+    image_out = _relink_image(state_dir, candidate_id)
     iso_build = relink_dir / "pio_build"
     relink_dir.mkdir(parents=True, exist_ok=True)
     image_out.mkdir(parents=True, exist_ok=True)
@@ -809,13 +820,12 @@ def _default_relink_finalist(
     if clean and iso_build.exists():
         raise RuntimeError(f"acceptance build directory already exists: {iso_build}")
     manifest_src = iso_env_dir / "hot_layout" / "manifest.json"
-    recipe_txt_src = iso_env_dir / "hot_layout" / "final" / "recipe.txt"
     outputs = (
         iso_env_dir / "firmware.elf",
         iso_env_dir / "firmware.hex",
         iso_env_dir / "firmware.map",
         manifest_src,
-        recipe_txt_src,
+        iso_env_dir / RECIPE_STATUS_FILES[0],
     )
     for stale in outputs:
         stale.unlink(missing_ok=True)
@@ -849,7 +859,7 @@ def _default_relink_finalist(
     hex_sha = lc.file_digest(image_out / "firmware.hex")
     _write_candidate_fw_meta(
         image_out,
-        key=f"cand-{candidate_id}-{hex_sha[:12]}",
+        key=_candidate_key(hex_sha, candidate_id),
         source_tree=build_audit.image_record.source_tree,
         source_commit=build_audit.image_record.source_commit,
         hex_sha256=hex_sha,
@@ -924,14 +934,14 @@ def _restore_relink(
     )
     image_dir: Path | None = None
     if payload.get("has_image"):
-        image_dir = state_dir / "relinks" / candidate_id / "image"
+        image_dir = _relink_image(state_dir, candidate_id)
         if image_dir.exists():
             shutil.rmtree(image_dir)
         shutil.copytree(entry_dir / "image", image_dir)
         build_log = image_dir / "build.log"
         _write_candidate_fw_meta(
             image_dir,
-            key=f"cand-{candidate_id}-{finalist_image.hex_sha256[:12]}",
+            key=_candidate_key(finalist_image.hex_sha256, candidate_id),
             source_tree=base.source_tree,
             source_commit=base.source_commit,
             hex_sha256=finalist_image.hex_sha256,
@@ -975,7 +985,7 @@ def _default_measure_workload(
     run_order: int = 2,
 ) -> tuple[lq.HardwareRun, ...]:
     """Capture a pinned-image workload and its required entry slot via `profile_one.sh`."""
-    image_dir = state_dir / "relinks" / finalist.candidate_id / "image"
+    image_dir = _relink_image(state_dir, finalist.candidate_id)
     if not (image_dir / "firmware.hex").is_file():
         raise RuntimeError(f"missing relinked image for {finalist.candidate_id} at {image_dir}")
 
@@ -1032,14 +1042,14 @@ def _default_qualify(
     winner_hex = lc.file_digest(winner_image_dir / "firmware.hex")
     if winner_hex != challenge.winner_hex_sha256:
         raise RuntimeError("clean qualification build changed the selected HEX")
-    winner_meta = {
-        "key": _read_fw_cache_key(winner_image_dir, winner_hex),
-        "commit": challenge.source_commit,
-        "tree": challenge.source_tree,
-        "hex_sha256": winner_hex,
-        "elf_sha256": lc.file_digest(winner_image_dir / "firmware.elf"),
-        "map_sha256": lc.file_digest(winner_image_dir / "firmware.map"),
-    }
+    winner_meta = _build_meta_from_image(winner_image_dir, replace(
+        build_audit.image_record,
+        source_commit=challenge.source_commit,
+        source_tree=challenge.source_tree,
+        hex_sha256=winner_hex,
+        elf_sha256=lc.file_digest(winner_image_dir / "firmware.elf"),
+        map_sha256=lc.file_digest(winner_image_dir / "firmware.map"),
+    ))
     qp.run_pair(
         evidence_dir,
         list(ports),
@@ -1052,17 +1062,11 @@ def _default_qualify(
 
     # Capture a fresh paired baseline sweep for acceptance (distinct run_order from candidate).
     ctrl_dir = evidence_dir.parent / f"{evidence_dir.name}_control"
-    base_key = _read_fw_cache_key(build_audit.image_dir, build_audit.image_record.hex_sha256)
-    base_meta = _build_meta_from_image(
-        build_audit.image_dir,
-        build_audit.image_record,
-        key=base_key,
-    )
     qp.run_pair(
         ctrl_dir,
         list(ports),
         build_audit.image_dir,
-        base_meta,
+        _build_meta_from_image(build_audit.image_dir, build_audit.image_record),
         challenge.source_commit,
         dry_run=False,
     )
@@ -3569,13 +3573,10 @@ def _qualify_and_recommend(
             policy_sha256=policy.policy_digest(),
             required_segments=(0,),
         )
-        attempt_num = int(st7.get("attempt_count", 0)) + 1
-        while True:
-            evidence_dir = state_dir / "acceptance" / f"attempt_{attempt_num:02d}"
-            build_dir = evidence_dir.with_name(f"{evidence_dir.name}_build")
-            if not evidence_dir.exists() and not build_dir.exists():
-                break
-            attempt_num += 1
+        attempt_num, evidence_dir = _next_attempt(
+            state_dir / "acceptance", int(st7.get("attempt_count", 0)) + 1
+        )
+        build_dir = evidence_dir.with_name(f"{evidence_dir.name}_build")
         st7["attempt_count"] = attempt_num
         evidence_dir.parent.mkdir(parents=True, exist_ok=True)
         save_cp()
