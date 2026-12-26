@@ -1061,6 +1061,10 @@ class LayoutPipelineTests(TempDirCase):
         )
         return cfg, hooks, calls
 
+    def _coverage(self, cfg: lp.PipelineConfig) -> dict[str, Any]:
+        """Read the coverage state that a run of `cfg` saved."""
+        return json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8"))
+
     def test_preset_guard_budget_resume_and_failure_replanning(self):
         cfg, hooks, calls = self._adaptive_fixture()
         path = self.tmp / "phases.csv"
@@ -1077,8 +1081,7 @@ class LayoutPipelineTests(TempDirCase):
                       coverage_bins=0, coverage_frames=1, coverage_rounds=1)
         result = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(result.status, "blocked")
-        state_path = cfg.state_dir / "coverage.json"
-        state = json.loads(state_path.read_text())
+        state = self._coverage(cfg)
         self.assertEqual(state["status"], "incomplete")
         self.assertEqual({r["trigger"] for r in state["requests"]}, {"transition:1", "measured_regression"})
         self.assertEqual(len(calls), 4)
@@ -1089,7 +1092,7 @@ class LayoutPipelineTests(TempDirCase):
         report["retrace_frames"]["AshCloud"].append(4)
         audit.write_text(json.dumps(dict(report, report_sha256=lr.record_digest(report))))
         lp.run_pipeline(replace(cfg, coverage_rounds=0), hooks=hooks, stream=io.StringIO())
-        updated = json.loads(state_path.read_text())
+        updated = self._coverage(cfg)
         self.assertNotEqual(updated["identity"], state["identity"])
         self.assertIn([4, "measured_regression"], updated["contexts"]["w_ash"]["required_frames"])
 
@@ -1098,7 +1101,7 @@ class LayoutPipelineTests(TempDirCase):
         states = []
         for allow_gated in (cfg.allow_gated, not cfg.allow_gated):
             lp.run_pipeline(replace(cfg, allow_gated=allow_gated), hooks=hooks, stream=io.StringIO())
-            states.append(json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8")))
+            states.append(self._coverage(cfg))
         self.assertNotEqual(states[0]["identity"], states[1]["identity"])
         self.assertEqual([state["rounds"] for state in states], [states[0]["rounds"]] * 2)
 
@@ -1149,7 +1152,7 @@ class LayoutPipelineTests(TempDirCase):
             lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         hooks.trace_effect_fn = capture
         resumed = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
-        state = json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8"))
+        state = self._coverage(cfg)
         self.assertEqual(resumed.status, "dry_run_ready", state)
         self.assertEqual(state["status"], "converged")
         self.assertTrue(all(r["status"] == "certified" for r in state["requests"]))
@@ -1197,7 +1200,7 @@ class LayoutPipelineTests(TempDirCase):
     def test_adaptive_cap_reports_open_peaks_before_device_selection(self) -> None:
         cfg, hooks, calls = self._adaptive_fixture()
         outcome = lp.run_pipeline(replace(cfg, coverage_rounds=0), hooks=hooks, stream=io.StringIO())
-        state = json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8"))
+        state = self._coverage(cfg)
         self.assertEqual(outcome.status, "blocked")
         self.assertEqual(state["status"], "incomplete")
         self.assertIn("w_fork", state["unresolved"])
@@ -1213,7 +1216,7 @@ class LayoutPipelineTests(TempDirCase):
     def test_adaptive_coverage_converges_on_its_last_allowed_round(self) -> None:
         cfg, hooks, _ = self._adaptive_fixture()
         outcome = lp.run_pipeline(replace(cfg, coverage_rounds=1), hooks=hooks, stream=io.StringIO())
-        state = json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8"))
+        state = self._coverage(cfg)
         self.assertEqual(outcome.status, "dry_run_ready", state)
         self.assertEqual((state["status"], state["rounds"]), ("converged", 1))
 
@@ -1224,7 +1227,7 @@ class LayoutPipelineTests(TempDirCase):
         del observations["w_ash"]["predecessor"]
         path.write_text(json.dumps(observations), encoding="utf-8")
         outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
-        state = json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8"))
+        state = self._coverage(cfg)
         self.assertEqual(outcome.status, "blocked")
         self.assertIn("w_ash", state["missing"])
 
@@ -1232,7 +1235,7 @@ class LayoutPipelineTests(TempDirCase):
         cfg, hooks, calls = self._adaptive_fixture()
         cfg = replace(cfg, coverage_frames=1, coverage_rounds=6)
         outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
-        state = json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8"))
+        state = self._coverage(cfg)
         self.assertEqual(outcome.status, "dry_run_ready", state)
         self.assertTrue(all(len(frames) == 1 for _, frames in calls))
         for effect in ("ForkFest", "AshCloud"):
@@ -1267,7 +1270,7 @@ class LayoutPipelineTests(TempDirCase):
             with self.subTest(rounds=rounds):
                 run = replace(cfg, coverage_rounds=rounds, state_dir=self.tmp / "opt" / f"rejected{rounds}")
                 outcome = lp.run_pipeline(run, hooks=hooks, stream=io.StringIO())
-                state = json.loads((run.state_dir / "coverage.json").read_text(encoding="utf-8"))
+                state = self._coverage(run)
                 self.assertEqual(outcome.status, "blocked")
                 self.assertTrue(all(r["status"] == "rejected" for r in state["requests"]))
                 frames = [(r["workload_id"], r["frame"]) for r in state["requests"]]
