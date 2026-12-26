@@ -9,7 +9,6 @@ import csv
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 import json
-import math
 from pathlib import Path
 import re
 import struct
@@ -269,8 +268,7 @@ def plan(
     objective: str,
 ) -> tuple[dict[str, dict[int, str]], list[str]]:
     """Order peak, tied, neighboring and predecessor requests by control risk."""
-    if not math.isfinite(error_us) or error_us < 0:
-        raise ValueError("coverage error must be finite and nonnegative")
+    lr.require_nonnegative(error_us, "coverage error")
     requests: dict[str, dict[int, str]] = {}
     risk = {}
     missing = []

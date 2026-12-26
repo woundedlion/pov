@@ -16,7 +16,7 @@ from typing import Any
 
 from hot_layout import FLASH_OUTPUT
 from layout_model import OBJECTIVES, objective_statistics
-from layout_records import SHIPPING_RPM, is_commit, is_sha256, json_digest
+from layout_records import SHIPPING_RPM, is_commit, is_sha256, json_digest, require_nonnegative
 from parse_phantasm_profile import DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION, require_continuous_capture
 import qualify_phantasm
 
@@ -2011,11 +2011,9 @@ def evaluate_device_shortlist(
 ) -> DeviceSelectionReport:
     """Measure shortlist finalists least-headroom-first, dropping on first violation and registering captures."""
     qualify_phantasm.require(objective in OBJECTIVES, f"unsupported objective {objective!r}")
-    qualify_phantasm.require(math.isfinite(repeatability_us) and repeatability_us >= 0,
-                             "invalid repeatability bound")
+    require_nonnegative(repeatability_us, "repeatability bound")
     if minimum_margin_us is not None:
-        qualify_phantasm.require(math.isfinite(minimum_margin_us) and minimum_margin_us >= 0,
-                                 "invalid minimum margin")
+        require_nonnegative(minimum_margin_us, "minimum margin")
     if device_budget_minutes is not None:
         qualify_phantasm.require(device_budget_minutes >= 0.0, "device_budget_minutes must be non-negative")
     candidate_ids = [finalist.candidate_id for finalist in finalists]

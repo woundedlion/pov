@@ -63,8 +63,8 @@ SEARCH_CODE: tuple[str, ...] = (
 
 def effective_margin(model: lr.ModelRecord, requested: float | None) -> float | None:
     """Keep an explicitly requested margin at least as tight as the validated margin."""
-    if requested is not None and (not math.isfinite(requested) or requested < 0):
-        raise ValueError("minimum margin must be finite and non-negative")
+    if requested is not None:
+        lr.require_nonnegative(requested, "minimum margin")
     if not model.calibrated:
         return requested
     return max(requested or 0.0, layout_calibration.proposed_margin_us(model))
@@ -332,10 +332,8 @@ class SearchBudgets:
     def __post_init__(self) -> None:
         if self.max_candidates < 0 or self.max_steps_per_seed < 0:
             raise ValueError("search integer budgets must be non-negative")
-        if self.time_limit_s is not None and (
-            not math.isfinite(self.time_limit_s) or self.time_limit_s < 0
-        ):
-            raise ValueError("time_limit_s must be finite and non-negative")
+        if self.time_limit_s is not None:
+            lr.require_nonnegative(self.time_limit_s, "time_limit_s")
 
     def to_dict(self) -> dict[str, int | float]:
         out: dict[str, int | float] = {
@@ -1263,8 +1261,7 @@ class _SearchOptions:
 
     def validated(self) -> _SearchOptions:
         """Reject unusable options and tighten the margin to the calibrated one."""
-        if not math.isfinite(self.min_gain_us) or self.min_gain_us < 0:
-            raise ValueError("min_gain_us must be finite and non-negative")
+        lr.require_nonnegative(self.min_gain_us, "min_gain_us")
         if self.shortlist_size <= 0:
             raise ValueError("shortlist_size must be positive")
         if self.objective not in lm.OBJECTIVES:
@@ -1280,9 +1277,9 @@ class _SearchOptions:
         margin = effective_margin(self.model, self.minimum_margin_us)
         if self.model.calibrated and (self.model.calibration_report or {}).get("objective") != self.objective:
             raise ValueError("calibration objective does not match search objective")
-        if (self.max_added_padding_bytes < 0 or self.max_episodes_per_window <= 0
-                or not math.isfinite(self.cpsat_time_limit_s) or self.cpsat_time_limit_s < 0):
+        if self.max_added_padding_bytes < 0 or self.max_episodes_per_window <= 0:
             raise ValueError("invalid global solver budget")
+        lr.require_nonnegative(self.cpsat_time_limit_s, "cpsat_time_limit_s")
         return replace(self, minimum_margin_us=margin)
 
     def identity(self) -> dict[str, Any]:

@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import math
 
 import hot_layout as hl
 import layout_audit
@@ -12,6 +11,7 @@ import layout_cache as lc
 import layout_model as lm
 import layout_moves
 import layout_qualify as lq
+from layout_records import require_nonnegative
 import qualify_phantasm as qp
 from qualify_phantasm import require
 
@@ -125,7 +125,8 @@ def verified_controls(spec, tools, baseline, baseline_hex):
 def verified_trials(ref, spec, tools, users, directories, controls, *, minimum=0, margin=0,
                     effect_filter=None, target_frames=None):
     """Bind focused measurements to private moves and optionally to the replay targets."""
-    require(all(math.isfinite(x) and x >= 0 for x in (minimum, margin)), "invalid gain or margin")
+    require_nonnegative(minimum, "minimum gain")
+    require_nonnegative(margin, "margin")
     manifest, recipe = spec["manifest"], spec["incumbent_recipe"]
     layout_moves.require_departure(recipe)
     playlist = manifest["playlist"]

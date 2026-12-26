@@ -23,8 +23,8 @@ def opportunity(
     if not gaps or len(peaks) != len(gaps) or any(not math.isfinite(p) for p in peaks):
         raise ValueError("each traced window needs an exact gap and finite peak")
     anchors = [] if untraced_anchor_peak_us is None else [untraced_anchor_peak_us]
-    if anchors and (not math.isfinite(anchors[0]) or anchors[0] < 0):
-        raise ValueError("invalid untraced peak")
+    if anchors:
+        lr.require_nonnegative(anchors[0], "untraced peak")
     deltas = evaluation.window_deltas
     if deltas and len(deltas) != len(peaks):
         raise ValueError("each targeted window needs a measured anchor")
@@ -55,10 +55,8 @@ def frontier_report(
     ranking: lm.RankingReport, *, minimum_margin_us: float | None = None
 ) -> dict[str, Any]:
     """Sweep a single unconstrained pool and retain one witness per nondominated pair."""
-    if minimum_margin_us is not None and (
-        not math.isfinite(minimum_margin_us) or minimum_margin_us < 0
-    ):
-        raise ValueError("minimum_margin_us must be finite and non-negative")
+    if minimum_margin_us is not None:
+        lr.require_nonnegative(minimum_margin_us, "minimum_margin_us")
     if any(not entry.meets_margin for entry in ranking.ranked):
         raise ValueError("frontier requires the unconstrained ranking")
     objective = "headroom_value" if ranking.mode == "headroom_value" else "max_min"

@@ -10,6 +10,7 @@ import math
 from typing import Any
 
 from layout_model import QUALIFICATION_LIMIT_US
+from layout_records import require_nonnegative
 
 FALSIFICATION_STRATEGIES = ("temporal", "planner", "locality", "static_occupancy")
 
@@ -31,21 +32,13 @@ class FalsificationLayout:
     def __post_init__(self) -> None:
         if not self.layout_id:
             raise ValueError("layout_id must be non-empty")
-        if self.worst_peak_us is not None and (
-            not math.isfinite(self.worst_peak_us) or self.worst_peak_us < 0
-        ):
-            raise ValueError("worst_peak_us must be finite and non-negative")
-        if self.predicted_peak_us is not None and (
-            not math.isfinite(self.predicted_peak_us) or self.predicted_peak_us < 0
-        ):
-            raise ValueError("predicted_peak_us must be finite and non-negative")
+        if self.worst_peak_us is not None:
+            require_nonnegative(self.worst_peak_us, "worst_peak_us")
+        if self.predicted_peak_us is not None:
+            require_nonnegative(self.predicted_peak_us, "predicted_peak_us")
         for strat, pred in self.predicted_peaks_us.items():
-            if not math.isfinite(pred) or pred < 0:
-                raise ValueError(
-                    f"predicted_peaks_us[{strat!r}] must be finite and non-negative"
-                )
-        if not math.isfinite(self.device_minutes) or self.device_minutes < 0:
-            raise ValueError("device_minutes must be finite and non-negative")
+            require_nonnegative(pred, f"predicted_peaks_us[{strat!r}]")
+        require_nonnegative(self.device_minutes, "device_minutes")
 
 
 @dataclass(frozen=True)
@@ -63,11 +56,7 @@ class FalsificationCase:
     def __post_init__(self) -> None:
         if not self.case_id or not self.family:
             raise ValueError("case_id and family must be non-empty")
-        if (
-            not math.isfinite(self.device_minutes_per_shortlisted)
-            or self.device_minutes_per_shortlisted < 0
-        ):
-            raise ValueError("device_minutes_per_shortlisted must be finite and non-negative")
+        require_nonnegative(self.device_minutes_per_shortlisted, "device_minutes_per_shortlisted")
 
 
 @dataclass(frozen=True)

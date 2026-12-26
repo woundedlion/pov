@@ -19,7 +19,6 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass, replace
 import hashlib
 import json
-import math
 from pathlib import Path
 import sys
 from statistics import median
@@ -83,8 +82,7 @@ def _validate_move(move, placement):
     changes = {key: tuple(pair) for key, pair in move["changes"].items()}
     if move.get("certified") is not True or kind not in ("single", "swap", "cascade"):
         raise ValueError("expected a certified single, swap or cascade")
-    if not math.isfinite(move["packing_ms"]) or move["packing_ms"] < 0:
-        raise ValueError("invalid packing time")
+    lr.require_nonnegative(move["packing_ms"], "packing time")
     if not changes or (kind == "single") != (len(changes) == 1):
         raise ValueError("move kind does not match its changed selectors")
     if kind == "swap" and (

@@ -16,6 +16,7 @@ import layout_model as lm
 import layout_moves
 import layout_native
 from layout_polish import Capacity
+import layout_records as lr
 import layout_replay
 import layout_reference as lref
 import layout_search as ls
@@ -593,10 +594,10 @@ def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
     layout_moves.require_departure(recipe)
     if limit < 1 or workers < 1:
         raise ValueError("positive search budget and worker count required")
-    if hill_steps < 0 or not math.isfinite(exploration) or exploration < 0:
-        raise ValueError("invalid hill steps or exploration weight")
-    if not math.isfinite(margin) or margin < 0:
-        raise ValueError("invalid minimum margin")
+    if hill_steps < 0:
+        raise ValueError("invalid hill steps")
+    lr.require_nonnegative(exploration, "exploration weight")
+    lr.require_nonnegative(margin, "minimum margin")
     incumbent = lref.check_incumbent_recipe(ref, recipe).resolved
     if incumbent is None or any(placement.get(s) != incumbent.placement.get(s)
                                 for s in ref.key_by_selector):

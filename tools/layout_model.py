@@ -13,7 +13,9 @@ import struct
 from typing import TYPE_CHECKING, Any
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAYS
-from layout_records import LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES, refill_cost_bounds
+from layout_records import (
+    LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES, refill_cost_bounds, require_cost_interval, require_nonnegative,
+)
 from teensy_memory import MEMORY_MAP, region_for_address
 
 if TYPE_CHECKING:
@@ -279,8 +281,7 @@ class WorkloadFloor:
 
     def skip_below_min_gain(self, min_gain_us: float) -> bool:
         """True when `recoverable_us` above the optimal floor is below `min_gain_us`."""
-        if not math.isfinite(min_gain_us) or min_gain_us < 0:
-            raise ValueError("min_gain_us must be finite and non-negative")
+        require_nonnegative(min_gain_us, "min_gain_us")
         return self.recoverable_us < min_gain_us
 
 
@@ -802,8 +803,7 @@ def compute_workload_floor(
     """Compute the Belady floor over reachable incoming states, FA-LRU target, and recoverable µs."""
     if capacity_lines <= 0:
         raise ValueError(f"capacity_lines must be positive, got {capacity_lines}")
-    if not math.isfinite(upper_refill_cost_us) or upper_refill_cost_us < 0:
-        raise ValueError("upper_refill_cost_us must be finite and non-negative")
+    require_nonnegative(upper_refill_cost_us, "upper_refill_cost_us")
     for line in warmup_lines:
         if line < 0:
             raise ValueError(f"negative warmup cache line {line}")
@@ -912,8 +912,7 @@ _POLICY_TOLERANCE_REFILLS = 0.1
 
 def identify_replacement_policy_abac(refills_per_period: float) -> str:
     """Identify cache replacement policy from steady-state `A-B-A-C` refills/period."""
-    if not math.isfinite(refills_per_period) or refills_per_period < 0:
-        raise ValueError("refills_per_period must be finite and non-negative")
+    require_nonnegative(refills_per_period, "refills_per_period")
     if abs(refills_per_period - 2.0) <= _POLICY_TOLERANCE_REFILLS:
         return "lru"
     if abs(refills_per_period - 3.0) <= _POLICY_TOLERANCE_REFILLS:
@@ -979,8 +978,7 @@ def _normalize_cost_bounds(
         low, high = float(cost_us[0]), float(cost_us[1])
     else:
         low = high = float(cost_us)
-    if not math.isfinite(low) or not math.isfinite(high) or low < 0 or high < low:
-        raise ValueError(f"invalid refill cost bounds ({low!r}, {high!r})")
+    require_cost_interval(low, high, "refill cost bounds")
     if calibrated and low != high:
         raise ValueError("calibrated refill cost must be a single point value")
     return refill_cost_bounds(low, high, calibrated=calibrated)
@@ -998,10 +996,8 @@ def predict_workload_headroom(
     """Predict headroom in µs, retaining the untraced bound unless scoring targeted frames."""
     seq_low, seq_high = _normalize_cost_bounds(seq_cost_us, calibrated=calibrated)
     nonseq_low, nonseq_high = _normalize_cost_bounds(nonseq_cost_us, calibrated=calibrated)
-    if untraced_anchor_peak_us is not None and (
-        not math.isfinite(untraced_anchor_peak_us) or untraced_anchor_peak_us < 0
-    ):
-        raise ValueError("untraced_anchor_peak_us must be finite and non-negative")
+    if untraced_anchor_peak_us is not None:
+        require_nonnegative(untraced_anchor_peak_us, "untraced_anchor_peak_us")
 
     frame_anchors: list[float] = []
     frame_preds: list[float] = []
@@ -1009,8 +1005,7 @@ def predict_workload_headroom(
         anchor_us = float(item.anchor_us)
         a_seq, a_nonseq = item.anchor_seq_refills, item.anchor_nonseq_refills
         c_seq, c_nonseq = item.candidate_seq_refills, item.candidate_nonseq_refills
-        if not math.isfinite(anchor_us) or anchor_us < 0:
-            raise ValueError(f"invalid frame anchor_us {anchor_us!r}")
+        require_nonnegative(anchor_us, "frame anchor_us")
         if min(a_seq, a_nonseq, c_seq, c_nonseq) < 0:
             raise ValueError("refill counts must be non-negative")
         d_seq = c_seq - a_seq
@@ -1206,8 +1201,8 @@ class WorkloadEvaluation:
     frame_predictions_us: tuple[float, ...] = ()
 
     def __post_init__(self) -> None:
-        if any(not math.isfinite(v) or v < 0 for v in self.assumption_peaks_us.values()):
-            raise ValueError("assumption peaks must be finite and non-negative")
+        for peak in self.assumption_peaks_us.values():
+            require_nonnegative(peak, "assumption peaks")
         if any(not isinstance(g, int) or g < 0 for g in self.window_refill_gaps):
             raise ValueError("window gaps must be non-negative refill counts")
         if self.window_refill_gaps and self.window_deltas and (
@@ -1218,26 +1213,17 @@ class WorkloadEvaluation:
             raise ValueError(
                 f"invalid evidence_level {self.evidence_level!r}; expected one of {EVIDENCE_LEVELS}"
             )
-        if self.predicted_peak_u_us is not None and (
-            not math.isfinite(self.predicted_peak_u_us) or self.predicted_peak_u_us < 0
-        ):
-            raise ValueError("predicted_peak_u_us must be finite and non-negative")
-        if self.anchor_peak_us is not None and (
-            not math.isfinite(self.anchor_peak_us) or self.anchor_peak_us < 0
-        ):
-            raise ValueError("anchor_peak_us must be finite and non-negative")
+        if self.predicted_peak_u_us is not None:
+            require_nonnegative(self.predicted_peak_u_us, "predicted_peak_u_us")
+        if self.anchor_peak_us is not None:
+            require_nonnegative(self.anchor_peak_us, "anchor_peak_us")
         if isinstance(self.allowances_us, (int, float)):
-            if not math.isfinite(self.allowances_us) or self.allowances_us < 0:
-                raise ValueError("allowance in microseconds must be finite and non-negative")
+            require_nonnegative(self.allowances_us, "allowance in microseconds")
         elif isinstance(self.allowances_us, Mapping):
             for ctrl, val in self.allowances_us.items():
-                if not math.isfinite(val) or val < 0:
-                    raise ValueError(
-                        f"allowance for control {ctrl!r} must be finite and non-negative"
-                    )
+                require_nonnegative(val, f"allowance for control {ctrl!r}")
         for ctrl, peak in self.control_peaks_us.items():
-            if not math.isfinite(peak) or peak < 0:
-                raise ValueError(f"control peak for {ctrl!r} must be finite and non-negative")
+            require_nonnegative(peak, f"control peak for {ctrl!r}")
         if not math.isfinite(self.line_crossings) or not math.isfinite(self.jump_distance):
             raise ValueError("locality metrics must be finite")
 
@@ -1563,10 +1549,8 @@ def rank_candidates(
     required_assumptions: Iterable[str] = (),
 ) -> RankingReport:
     """Rank comparable candidates by admissibility and predicted headroom objective."""
-    if minimum_margin_us is not None and (
-        not math.isfinite(minimum_margin_us) or minimum_margin_us < 0
-    ):
-        raise ValueError("minimum_margin_us must be finite and non-negative")
+    if minimum_margin_us is not None:
+        require_nonnegative(minimum_margin_us, "minimum_margin_us")
     required = set(required_assumptions)
     if objective not in OBJECTIVES:
         raise ValueError(f"unsupported objective {objective!r}; expected one of {OBJECTIVES}")

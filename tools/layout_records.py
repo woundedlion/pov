@@ -50,6 +50,12 @@ def _require_bool(value: object, field_name: str) -> bool:
     return value
 
 
+def require_nonnegative(value: float, field_name: str) -> None:
+    """Reject a number that is infinite, NaN or negative."""
+    if not math.isfinite(value) or value < 0:
+        raise ValueError(f"{field_name} must be finite and non-negative, got {value!r}")
+
+
 def _str_tuple(values: object, field_name: str, *, allow_empty: bool = True,
                require_non_empty_items: bool = True) -> tuple[str, ...]:
     if isinstance(values, (str, bytes)) or not isinstance(values, Iterable):
@@ -63,6 +69,12 @@ def _str_tuple(values: object, field_name: str, *, allow_empty: bool = True,
     return items
 
 
+def require_cost_interval(low: float, high: float, field_name: str) -> None:
+    """Reject refill cost bounds that are infinite, negative or out of order."""
+    if not (math.isfinite(low) and math.isfinite(high)) or low < 0.0 or high < low:
+        raise ValueError(f"{field_name} requires finite bounds with 0 <= low_us <= high_us, got ({low!r}, {high!r})")
+
+
 def _normalize_cost_interval(interval: object, field_name: str) -> tuple[float, float]:
     if isinstance(interval, (str, bytes)) or not isinstance(interval, Sequence) or len(interval) != 2:
         raise ValueError(f"{field_name} must be a (low_us, high_us) pair")
@@ -71,8 +83,7 @@ def _normalize_cost_interval(interval: object, field_name: str) -> tuple[float, 
             or isinstance(raw_high, bool) or not isinstance(raw_high, (int, float))):
         raise ValueError(f"{field_name} bounds must be numeric")
     low, high = float(raw_low), float(raw_high)
-    if not (math.isfinite(low) and math.isfinite(high)) or low < 0.0 or high < low:
-        raise ValueError(f"{field_name} requires finite bounds with 0 <= low_us <= high_us")
+    require_cost_interval(low, high, field_name)
     return (low, high)
 
 
@@ -255,8 +266,7 @@ class SampledPath:
         if isinstance(self.weight, bool) or not isinstance(self.weight, (int, float)):
             raise ValueError("weight must be numeric")
         weight_f = float(self.weight)
-        if not math.isfinite(weight_f) or weight_f < 0.0:
-            raise ValueError("weight must be finite and >= 0")
+        require_nonnegative(weight_f, "weight")
         object.__setattr__(self, "weight", weight_f)
         _require_str(self.provenance, "provenance")
         object.__setattr__(self, "spans", tuple(self.spans))
@@ -396,8 +406,7 @@ class FrameTraceWindow:
             if isinstance(self.anchor_us, bool) or not isinstance(self.anchor_us, (int, float)):
                 raise ValueError("anchor_us must be numeric")
             anchor = float(self.anchor_us)
-            if not math.isfinite(anchor) or anchor < 0.0:
-                raise ValueError("anchor_us must be finite and >= 0")
+            require_nonnegative(anchor, "anchor_us")
             object.__setattr__(self, "anchor_us", anchor)
         if self.phase is not None:
             _require_str(self.phase, "phase")
@@ -902,8 +911,7 @@ class TrialRecord:
             name = _require_str(key, "budgets key")
             if isinstance(limit, bool) or not isinstance(limit, (int, float)):
                 raise ValueError(f"budgets[{name!r}] must be numeric")
-            if not math.isfinite(float(limit)) or limit < 0:
-                raise ValueError(f"budgets[{name!r}] must be finite and >= 0")
+            require_nonnegative(limit, f"budgets[{name!r}]")
             budgets[name] = limit
         object.__setattr__(self, "budgets", budgets)
         if isinstance(self.proposed_intervals, (str, bytes)) or not isinstance(
