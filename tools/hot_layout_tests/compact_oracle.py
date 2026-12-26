@@ -43,7 +43,7 @@ def full_replay_compact_two_way(
     events_list: list[tuple[tuple[int, int], ...]] = [()] * lm.CACHE_SETS
 
     for s in range(lm.CACHE_SETS):
-        ft, rf, evs = lm._replay_single_two_way_set(
+        ft, rf, evs = lm.replay_single_two_way_set(
             buckets[s],
             policy=policy,
             initial_state=effective_state,
@@ -53,7 +53,7 @@ def full_replay_compact_two_way(
         refills_list[s] = rf
         events_list[s] = evs
 
-    seq_refills, nonseq_refills = lm._classify_merged_refills(events_list)
+    seq_refills, nonseq_refills = lm.classify_merged_refills(events_list)
     state = lm.TwoWayReplayState(
         policy=policy,
         initial_state=effective_state,

@@ -115,7 +115,7 @@ class MoveTests(unittest.TestCase):
 
     def test_composition_reuses_index_only_within_one_reference(self):
         row = self.generate()[0]
-        with patch.object(hl, "_input_index", wraps=hl._input_index) as index:
+        with patch.object(hl, "input_index", wraps=hl.input_index) as index:
             moves.compose(self.ref, self.recipe, [row], self.base)
             stale = deepcopy(row)
             inputs = stale["recipe"]["departure"]["relocations"][-1]["inputs"]

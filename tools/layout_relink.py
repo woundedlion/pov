@@ -418,7 +418,7 @@ def verify_relinked_finalist(
                     for pl, warmup in ((ref_placement, ref_warmup), (fin_placement, fin_warmup))
                 )
                 del runs
-                lines = ls._compact_lines(cmeta, win, fin_placement)
+                lines = ls.compact_lines(cmeta, win, fin_placement)
             else:
                 r_st = lm.full_replay_two_way(win.runs, ref_placement, policy=active_policy, warmup_lines=ref_warmup)
                 f_st = lm.full_replay_two_way(win.runs, fin_placement, policy=active_policy, warmup_lines=fin_warmup)
@@ -444,14 +444,14 @@ def verify_relinked_finalist(
         qualification_headrooms[wl.workload_id] = f_pred.predicted_headroom_us
         protected[wl.workload_id] = wl
         reference_jobs[wl.workload_id] = (wl, cmeta, ref_placement, trace_cache_dir)
-        alternatives, _ = ls._assumption_worker((
+        alternatives, _ = ls.assumption_worker((
             wl, cmeta, ref_placement, fin_placement, model, f_pred, {}, {}, trace_cache_dir,
         ))
         for key, pred in alternatives.items():
             alternative_predictions[key][wl.workload_id] = pred
         ref_evals[wl.workload_id] = replace(
             ref_eval,
-            assumption_peaks_us=dict.fromkeys(ls._required_assumptions(model), r_pred.anchor_peak_us),
+            assumption_peaks_us=dict.fromkeys(ls.required_assumptions(model), r_pred.anchor_peak_us),
         )
         fin_evals[wl.workload_id] = replace(
             fin_eval,
@@ -489,7 +489,7 @@ def verify_relinked_finalist(
             quarantined_workloads=quarantine_set,
             objective=objective,
             minimum_margin_us=minimum_margin_us,
-            required_assumptions=ls._required_assumptions(model),
+            required_assumptions=ls.required_assumptions(model),
         )
 
     ranking = relink_ranking()
@@ -497,7 +497,7 @@ def verify_relinked_finalist(
             and all(r.admissible and not r.held_for_direct_measurement for r in ranking.ranked)
             and len({r.objective_pair(objective) for r in ranking.ranked}) == 1):
         for wid, job in reference_jobs.items():
-            counts = ls._optimal_counts(job)
+            counts = ls.optimal_counts(job)
             ev = ref_evals[wid]
             ref_evals[wid] = replace(ev, window_refill_gaps=tuple(
                 max(0, d.anchor_seq_refills + d.anchor_nonseq_refills - counts[d.frame])

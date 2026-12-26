@@ -1135,7 +1135,7 @@ def _merge_device_observations(
     return merged
 
 
-def _load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
+def load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
     if traces_path.is_file():
         data = at.read_trace_json(traces_path)
         if "workloads" in data:
@@ -1784,7 +1784,7 @@ def _advance_coverage(
                     "ordered", predicted_peak_u_us=measured[wid], anchor_peak_us=base[wid],
                     allowances_us=wl.allowances_us, control_peaks_us=wl.control_peaks_us,
                 )
-                violations.extend(lm._check_control_allowances(wid, ev, base[wid], config.objective))
+                violations.extend(lm.check_control_allowances(wid, ev, base[wid], config.objective))
                 reference = wl.control_peaks_us.get("reference", base[wid])
                 if base[wid] < lm.QUALIFICATION_LIMIT_US <= min(reference, measured[wid]):
                     violations.append(f"{wid}: live limit")
@@ -3054,7 +3054,7 @@ def _run_pipeline_pass(
     if supplied_workloads is None and config.traces_path is not None:
         if not config.traces_path.exists():
             raise FileNotFoundError(f"--traces path not found: {config.traces_path}")
-        supplied_workloads = _load_workloads_from_path(config.traces_path)
+        supplied_workloads = load_workloads_from_path(config.traces_path)
         _require_trace_image(supplied_workloads, build_audit.image_record.elf_sha256)
     reset_stages_if_changed(
         "traces_and_floors",
@@ -3115,7 +3115,7 @@ def _run_pipeline_pass(
     elif supplied_workloads is not None:
         workloads = list(supplied_workloads)
     else:
-        workloads = _load_workloads_from_path(state_dir / "traces")
+        workloads = load_workloads_from_path(state_dir / "traces")
 
     if run_stage3:
         compact_traces_dir = cache.root / "compact_traces"

@@ -276,7 +276,7 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
             lines = [rng.randrange(6) for _ in range(rng.randrange(1, 9))]
             reachable = sorted(set(warm))
             best = min(
-                lm._replay_belady_single_set(capacity, state, lines).count(False)
+                lm.replay_belady_single_set(capacity, state, lines).count(False)
                 for size in range(min(capacity, len(reachable)) + 1)
                 for state in combinations(reachable, size)
             )

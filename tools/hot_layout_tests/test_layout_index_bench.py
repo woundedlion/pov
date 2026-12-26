@@ -111,7 +111,7 @@ class IndexBenchmarkTests(unittest.TestCase):
             for move in moves:
                 move.update(certified=True, packing_ms=3)
             with (
-                patch.object(bench.lp, "_load_workloads_from_path", return_value=[workload]),
+                patch.object(bench.lp, "load_workloads_from_path", return_value=[workload]),
                 patch.object(compact, "ensure_compact_trace", return_value=meta),
             ):
                 report = bench.benchmark(live, moves)

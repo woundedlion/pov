@@ -27,15 +27,15 @@ def acquisition(gain_us, uncertainty_us, best_us=0):
     return max(0.0, delta * cdf + uncertainty_us * density)
 
 
-def _placement(row):
+def row_placement(row):
     return row["effect"], row.get("placement") or row["hex"]
 
 
-def _validate(rows):
+def validate_rows(rows):
     placements = {}
     for row in rows:
         key = row["hex"], row["effect"]
-        if not all(key) or placements.setdefault(key, _placement(row)) != _placement(row):
+        if not all(key) or placements.setdefault(key, row_placement(row)) != row_placement(row):
             raise ValueError("expected one placement per image and effect")
         if {"actual_gain_us", "eligible", "measured_gain_us"}.intersection(row["features"]):
             raise ValueError("measurement used as a prediction feature")
@@ -46,7 +46,7 @@ def _validate(rows):
 
 def _weights(rows):
     # One unit per executed placement, split between frames then repeats.
-    keys = [(_placement(row), row["frame"]) for row in rows]
+    keys = [(row_placement(row), row["frame"]) for row in rows]
     repeats = Counter(keys)
     frames = Counter(placement for placement, _ in repeats)
     return np.array([1.0 / (frames[key[0]] * repeats[key]) for key in keys])
@@ -55,7 +55,7 @@ def _weights(rows):
 _FETCH = ("replay_gain_us", "fetch16_gain_us", "stress64_gain_us")
 
 
-def _fetch_correction(features):
+def fetch_correction(features):
     # Average demand, half-line (double weight) and two-line replay. Return
     # the difference from demand since callers add the demand gain back.
     if not all(key in features for key in _FETCH):
@@ -75,14 +75,14 @@ class _Samples:
         if any(len(row["features"]) != len(self.names) for row in rows):
             self.present = np.array([[k in row["features"] for k in self.names] for row in rows])
         self.y = np.array([row["actual_gain_us"] - row["replay_gain_us"] for row in rows], dtype=float)
-        self.fetch = np.array([_fetch_correction(row["features"]) for row in rows])
+        self.fetch = np.array([fetch_correction(row["features"]) for row in rows])
         self.has_fetch = np.array([all(k in row["features"] for k in _FETCH) for row in rows])
         self.w = _weights(rows)
         self.images = defaultdict(set)
         placements = {}
         groups = []
         for row in rows:
-            index = placements.setdefault(_placement(row), len(placements))
+            index = placements.setdefault(row_placement(row), len(placements))
             self.images[row["hex"]].add(index)
             groups.append(index)
         self.placement = np.asarray(groups, dtype=int)
@@ -139,7 +139,7 @@ class ResidualModel:
         if self.weights is None:
             return 0.0, 0.0
         x = np.array([features.get(k, 0.0) for k in self.names])
-        correction, sigma = self.predict_batch(x[None, :], _fetch_correction(features))
+        correction, sigma = self.predict_batch(x[None, :], fetch_correction(features))
         return float(correction[0]), float(sigma[0])
 
     def predict_batch(self, x, fetch):
@@ -161,7 +161,7 @@ class ResidualModel:
 def fit(rows):
     """Include unsafe outcomes so that training retains expensive regressions."""
     rows = list(rows)
-    _validate(rows)
+    validate_rows(rows)
     return ResidualModel(_Samples(rows))
 
 
@@ -193,7 +193,7 @@ def _fold(samples, train, test):
 def evaluate_batch(rows, images):
     """Withhold the entire hardware round, including all aliases on older images."""
     rows, images = list(rows), set(images)
-    _validate(rows)
+    validate_rows(rows)
     samples = _Samples(rows)
     train = samples.excluding(images)
     test = [i for i, row in enumerate(rows) if row["hex"] in images]
@@ -202,7 +202,7 @@ def evaluate_batch(rows, images):
     for (row, _), delta in zip(errors, correction, strict=True):
         if row["target"]:
             details.append(dict(hex=row["hex"], effect=row["effect"], frame=row["frame"],
-                                placement=_placement(row)[1], eligible=row["eligible"],
+                                placement=row_placement(row)[1], eligible=row["eligible"],
                                 replay_gain_us=row["replay_gain_us"], actual_gain_us=row["actual_gain_us"],
                                 corrected_gain_us=row["replay_gain_us"] + float(delta)))
     return dict(images=sorted(images), train_rows=int(train.sum()), rows=len(test),
@@ -250,7 +250,7 @@ def contested_pools(rows, pool_of, budget):
     pools = defaultdict(lambda: defaultdict(list))
     unsafe = set()
     for row in rows:
-        pool, placement = pool_of(row), _placement(row)
+        pool, placement = pool_of(row), row_placement(row)
         if not row["eligible"]:
             unsafe.add((pool, placement))
         if row["target"]:
@@ -315,7 +315,7 @@ def evaluate(rows, seed=1, budget=1):
     """
     check_budget(budget)
     rows = list(rows)
-    _validate(rows)
+    validate_rows(rows)
     if any(type(row[key]) is not bool for row in rows for key in ("target", "eligible")):
         raise ValueError("target and eligible must be booleans")
 

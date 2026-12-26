@@ -43,7 +43,7 @@ def _measurement(before, after, minimum, margin):
                 eligible=not reasons, reasons=reasons)
 
 
-def _linked_manifest(directory, tools, effects, playlist):
+def linked_manifest(directory, tools, effects, playlist):
     """Rebuild placement evidence from the archived ELF and link map."""
     image = {}
 
@@ -117,7 +117,7 @@ def verified_controls(spec, tools, baseline, baseline_hex):
     require(cert["passed"], "control sweep failed")
     first = min(p for p in baseline.glob("full-sweep-*.log") if not p.name.endswith(".run.log"))
     folder = first.with_name(first.stem + "_image")
-    linked = _linked_manifest(folder, tools, spec["effects"], manifest["playlist"])
+    linked = linked_manifest(folder, tools, spec["effects"], manifest["playlist"])
     require(linked == manifest, "baseline manifest mismatch")
     return controls
 
@@ -149,7 +149,7 @@ def verified_trials(ref, spec, tools, users, directories, controls, *, minimum=0
         if run.dma_overruns:
             row["eligible"] = False
             row["reasons"].append("DMA overrun")
-        actual = _linked_manifest(directory / "profile_image", tools, spec["effects"], playlist)
+        actual = linked_manifest(directory / "profile_image", tools, spec["effects"], playlist)
         trial = json.loads((directory / "recipe.json").read_text(encoding="utf-8"))
         require(trial.get("stub_group_bytes") == group, "different linker stub setting")
         moved, added = _verify_move(ref, recipe, trial, effect, expected,

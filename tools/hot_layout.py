@@ -1545,11 +1545,11 @@ def recipe_inputs(recipe, program, alignments, owners, gated):
             if sorted(items) != sorted(recipe["inputs"]):
                 raise LayoutError(f"recipe {side} must contain every input exactly once")
     allow_gated = recipe["schema"] == 2 or bool(recipe.get("allow_gated", False))
-    return _input_keys(recipe["inputs"], _input_index(program, alignments), program, alignments,
+    return _input_keys(recipe["inputs"], input_index(program, alignments), program, alignments,
                        owners, () if allow_gated else gated)
 
 
-def _input_index(program, alignments):
+def input_index(program, alignments):
     found = {}
     for s in program.sections:
         if s.output != FLASH_OUTPUT or s.key not in alignments:
@@ -1744,7 +1744,7 @@ def phase_relocations(program, owners, gates, hot, warm, alignments, start, relo
     bases = {"hot": start, "warm": planned_end(program, hot, alignments, start)}
     gated = {key for group in gates.values() for key in group}
     if indexed is None:
-        indexed = _input_index(program, alignments)
+        indexed = input_index(program, alignments)
     for move in relocations:
         inputs = move["inputs"]
         slots = move["slots"]
@@ -1847,7 +1847,7 @@ def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *,
     """Plan a steady path first and pack measured departure blocks separately."""
     owners = section_owners(hot_sets, warm_sets)
 
-    indexed = _input_index(program, alignments)
+    indexed = input_index(program, alignments)
     steady = phase.get("steady", {})
     inputs = steady.get("inputs", {})
     if inputs.keys() & phase["inputs"].keys():

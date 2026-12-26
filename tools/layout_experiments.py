@@ -123,7 +123,7 @@ def _placement(directory, compiler, effects, playlist, expected):
         subprocess.run([hl.sibling_tool(compiler, "objcopy"), "-O", "ihex", "-R", ".eeprom",
                         str(directory / "firmware.elf"), str(output)], check=True)
         require(qp.digest(output) == expected, f"{directory}: ELF does not reproduce captured HEX")
-    manifest = layout_measured._linked_manifest(directory, hl.Toolchain.beside(compiler), effects, playlist)
+    manifest = layout_measured.linked_manifest(directory, hl.Toolchain.beside(compiler), effects, playlist)
     return flash_layout.incumbent_placement(manifest)
 
 

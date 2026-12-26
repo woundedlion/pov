@@ -385,7 +385,7 @@ def _make_set_bucket(num_ways: int, policy: str) -> _OrderSetBucket | _TreePlruS
     return _TreePlruSet(num_ways)
 
 
-def _replay_belady_single_set(
+def replay_belady_single_set(
     num_ways: int,
     warmup_lines: Sequence[int],
     measured_lines: Sequence[int],
@@ -489,7 +489,7 @@ def _compare_hit_vectors(
     )
 
 
-def _classify_merged_refills(
+def classify_merged_refills(
     refill_events_by_set: Sequence[Sequence[tuple[int, int]]],
 ) -> tuple[int, int]:
     """Classify time-ordered refills into `(sequential_refills, nonsequential_refills)`."""
@@ -508,7 +508,7 @@ def _classify_merged_refills(
     return sequential, nonsequential
 
 
-def _replay_single_two_way_set(
+def replay_single_two_way_set(
     events: Sequence[tuple[int, int]],
     *,
     policy: str,
@@ -630,7 +630,7 @@ def full_replay_two_way(
     events_list: list[tuple[tuple[int, int], ...]] = [()] * CACHE_SETS
 
     for s in range(CACHE_SETS):
-        ft, rf, evs = _replay_single_two_way_set(
+        ft, rf, evs = replay_single_two_way_set(
             buckets[s],
             policy=policy,
             initial_state=effective_state,
@@ -640,7 +640,7 @@ def full_replay_two_way(
         refills_list[s] = rf
         events_list[s] = evs
 
-    seq_refills, nonseq_refills = _classify_merged_refills(events_list)
+    seq_refills, nonseq_refills = classify_merged_refills(events_list)
     return TwoWayReplayState(
         policy=policy,
         initial_state=effective_state,
@@ -658,7 +658,7 @@ def full_replay_two_way(
     )
 
 
-def _selector_sets(
+def selector_sets(
     selector: str,
     placement: Mapping[str, tuple[int, int]] | None,
 ) -> set[int]:
@@ -693,8 +693,8 @@ def incremental_replay_two_way(
 
     dirty_sets_mut: set[int] = set()
     for sel in dirty_selectors:
-        dirty_sets_mut.update(_selector_sets(sel, old_placement))
-        dirty_sets_mut.update(_selector_sets(sel, new_placement))
+        dirty_sets_mut.update(selector_sets(sel, old_placement))
+        dirty_sets_mut.update(selector_sets(sel, new_placement))
     dirty_sets = frozenset(dirty_sets_mut)
 
     if not dirty_sets:
@@ -731,7 +731,7 @@ def replay_dirty_sets(
     events_list = list(previous_state.refill_events_by_set)
 
     for s in dirty_sets:
-        ft, rf, evs = _replay_single_two_way_set(
+        ft, rf, evs = replay_single_two_way_set(
             dirty_buckets[s],
             policy=previous_state.policy,
             initial_state=previous_state.initial_state,
@@ -741,7 +741,7 @@ def replay_dirty_sets(
         refills_list[s] = rf
         events_list[s] = evs
 
-    seq_refills, nonseq_refills = _classify_merged_refills(events_list)
+    seq_refills, nonseq_refills = classify_merged_refills(events_list)
     return TwoWayReplayState(
         policy=previous_state.policy,
         initial_state=previous_state.initial_state,
@@ -787,7 +787,7 @@ def optimal_replay(
     if layout_native.enabled():
         replay = layout_native.belady if count_only else layout_native.belady_hits
         return replay(lines, incoming, capacity_lines)
-    hits = _replay_belady_single_set(capacity_lines, incoming, lines)
+    hits = replay_belady_single_set(capacity_lines, incoming, lines)
     return hits.count(False) if count_only else hits
 
 
@@ -1121,7 +1121,7 @@ def check_assumption_predictions(
                 allowances_us=spec.allowances_us,
                 control_peaks_us=spec.control_peaks_us,
             )
-            for violation in _check_control_allowances(workload_id, ev, pred.anchor_peak_us, objective):
+            for violation in check_control_allowances(workload_id, ev, pred.anchor_peak_us, objective):
                 failures.append(f"{policy}/{state}:{violation}")
             ref_headrooms.append(QUALIFICATION_LIMIT_US - pred.anchor_peak_us)
             cand_headrooms.append(pred.predicted_headroom_us)
@@ -1369,7 +1369,7 @@ def objective_statistics(headrooms_us: Sequence[float], objective: str) -> tuple
     return minimum, sum(sorted(headrooms_us)[:3])
 
 
-def _check_control_allowances(
+def check_control_allowances(
     workload: str,
     cand_ev: WorkloadEvaluation,
     ref_peak_us: float,
@@ -1497,7 +1497,7 @@ def _rank_candidate(
             residuals.append(weights[workload] * (sum(gaps) / len(gaps)))
         if ev.provisional:
             cand_provisional.append(workload)
-        violations.extend(_check_control_allowances(workload, ev, ref_peaks[workload], objective))
+        violations.extend(check_control_allowances(workload, ev, ref_peaks[workload], objective))
 
     headroom_vals = list(headroom_by_w.values())
     min_headroom = min(headroom_vals)

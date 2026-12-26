@@ -249,7 +249,7 @@ def benchmark(live, moves, *, crossover=512, audit_stride=1):
         raise ValueError("benchmark requires a per-set policy")
     manifest = _read(live / "manifest.json")
     placement = lm.placement_from_manifest(manifest)
-    specs = {s.workload_id: s for s in lp._load_workloads_from_path(live / "traces")}
+    specs = {s.workload_id: s for s in lp.load_workloads_from_path(live / "traces")}
     if not specs:
         raise ValueError("no workloads found")
     complete_corpus = {workload.effect for workload in specs.values()} == set(manifest.get("playlist", ()))
@@ -311,7 +311,7 @@ def benchmark_branches(elf, manifest, candidates, tools, trace_index, cache, con
         candidate = at.read_trace_json(path)
         at.SelectorAddressMap.from_manifest(candidate)
         placements.append(lm.placement_from_manifest(candidate))
-    workloads = lp._load_workloads_from_path(trace_index)
+    workloads = lp.load_workloads_from_path(trace_index)
     if effects:
         workloads = [w for w in workloads if w.effect in effects]
         if set(effects) != {w.effect for w in workloads}:

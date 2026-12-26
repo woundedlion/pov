@@ -14,7 +14,7 @@ import layout_learning as learning
 
 
 def mixed_gain(features):
-    return features["replay_gain_us"] + learning._fetch_correction(features)
+    return features["replay_gain_us"] + learning.fetch_correction(features)
 
 
 # Fixed soft limits keep outlier swaps from dominating preference differences.
@@ -64,7 +64,7 @@ def _outcome(repeats):
 
 
 def _validate(rows):
-    learning._validate(rows)
+    learning.validate_rows(rows)
     features = {}
     for row in rows:
         if not row.get("campaign") or not row.get("serial") or not row.get("placement"):
@@ -184,7 +184,7 @@ def evaluate(rows, seed=1, budget=1, holdout=()):
         methods += ("flash",)
     complete = bool(test) and all(type(r.get("allowance_failure")) is bool for r in test)
     pools, unsafe = learning.contested_pools(test, _pool, budget)
-    failures = {(_pool(row), learning._placement(row)) for row in test if row.get("allowance_failure")}
+    failures = {(_pool(row), learning.row_placement(row)) for row in test if row.get("allowance_failure")}
 
     rng = random.Random(seed)
     details = []
@@ -193,8 +193,8 @@ def evaluate(rows, seed=1, budget=1, holdout=()):
         effect, campaign, serial = pool
         images = holdout or frozenset(r["hex"] for group in rivals.values() for r in group)
         if images not in folds:
-            aliases = {learning._placement(r) for r in rows if r["hex"] in images}
-            train = [r for r in rows if learning._placement(r) not in aliases]
+            aliases = {learning.row_placement(r) for r in rows if r["hex"] in images}
+            train = [r for r in rows if learning.row_placement(r) not in aliases]
             folds[images] = fit(train), len(train)
         model, train_rows = folds[images]
         frames = {row["frame"] for group in rivals.values() for row in group}

@@ -83,13 +83,13 @@ class AliasModelTests(unittest.TestCase):
         ref = replace(ref, extra_placement={name: probe})
         measured = {**plan.placement, name: linked}
         candidate = alias.Exchange(2, "hot", 4, 1, 0).apply(plan.recipe)
-        fixed = lref._with_linked_blocks(ref, plan, measured)
+        fixed = lref.with_linked_blocks(ref, plan, measured)
         resolve = lref.resolve_recipe_against_reference
         self.assertEqual(resolve(fixed, candidate).placement[name], linked)
         different = {**candidate, "stub_group_bytes": 256}
         self.assertEqual(resolve(fixed, different).placement[name], probe)
         measured["fixed"] = (0x60002000, 32)
-        self.assertIs(lref._with_linked_blocks(ref, plan, measured), ref)
+        self.assertIs(lref.with_linked_blocks(ref, plan, measured), ref)
 
     def test_pinned_pair_can_only_redirect_to_a_private_section_above_the_limit(self):
         ref, plan = self.make_plan()

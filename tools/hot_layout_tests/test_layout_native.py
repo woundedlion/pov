@@ -109,7 +109,7 @@ class ReplayParity(unittest.TestCase):
                            set_warmup=[512 * rng.randrange(4) for _ in range(4)])
             events = [((1 << 35) + i, 512 * rng.randrange(5)) for i in range(rng.randrange(32))]
             self.assertEqual(native.replay_set(events, **options),
-                             lm._replay_single_two_way_set(events, **options))
+                             lm.replay_single_two_way_set(events, **options))
 
     def test_belady(self):
         rng = random.Random(23)
@@ -117,7 +117,7 @@ class ReplayParity(unittest.TestCase):
             for length in (0, 1, 256, 5000):
                 lines = array("I", (rng.randrange(2 * capacity + 1) for _ in range(length)))
                 for warm in ([], [0, 1, 2, 0]):
-                    expected = lm._replay_belady_single_set(capacity, warm, lines)
+                    expected = lm.replay_belady_single_set(capacity, warm, lines)
                     self.assertEqual(native.belady_hits(lines, warm, capacity), expected)
                     self.assertEqual(native.belady(lines, warm, capacity), expected.count(False))
                     if capacity:
@@ -125,7 +125,7 @@ class ReplayParity(unittest.TestCase):
                             lines, capacity_lines=capacity, warmup_lines=warm
                         )
                         incoming = lm.ideal_incoming_lines(warm, lines, capacity)
-                        self.assertEqual(result.optimal_refills, lm._replay_belady_single_set(
+                        self.assertEqual(result.optimal_refills, lm.replay_belady_single_set(
                             capacity, incoming, lines
                         ).count(False))
 

@@ -37,7 +37,7 @@ class RankTests(unittest.TestCase):
                                sequential_refill_cost_us=(1, 1), nonsequential_refill_cost_us=(1, 1))
         anchor = {"a": (0x60010000, 4), "b": (0x60014020, 4), "c": (0x60018080, 4)}
         candidate = {**anchor, "c": (0x60018020, 4)}
-        predictions, _ = ls._assumption_worker((
+        predictions, _ = ls.assumption_worker((
             workload, None, anchor, candidate, model, None, {}, {},
         ))
         self.assertEqual(predictions["round_robin", "cold"].predicted_peak_u_us, 59958)
@@ -46,7 +46,7 @@ class RankTests(unittest.TestCase):
             {k: {"x": v} for k, v in predictions.items()}, {"x": workload}, objective="headroom_value",
         )
         self.assertFalse(checked.holds)
-        self.assertIn("round_robin/fetch+64", ls._required_assumptions(model))
+        self.assertIn("round_robin/fetch+64", ls.required_assumptions(model))
 
     def test_ties_use_frozen_means_across_schemas_and_objectives(self):
         reference = lm.CandidateLayout("reference", {
@@ -116,21 +116,21 @@ class RankTests(unittest.TestCase):
         runs = tuple(lr.ByteRun(sel, 0, 4, 1, 0x60010000) for sel in "ab")
         wl = ls.SearchWorkload("x", "x", trace=make_trace("x", runs, anchor_us=59_958))
         placement = {"a": (0x60010000, 4), "b": (0x60010004, 4)}
-        self.assertEqual(ls._optimal_counts((wl, None, placement)), {2: 1})
+        self.assertEqual(ls.optimal_counts((wl, None, placement)), {2: 1})
         placement["b"] = (0x60010020, 4)
-        self.assertEqual(ls._optimal_counts((wl, None, placement)), {2: 2})
+        self.assertEqual(ls.optimal_counts((wl, None, placement)), {2: 2})
         warm = replace(wl, warmup_lines=(0x60010000 >> 5,))
-        self.assertEqual(ls._optimal_counts((warm, None, placement)), {2: 1})
+        self.assertEqual(ls.optimal_counts((warm, None, placement)), {2: 1})
         # The incoming cache can keep `a` although as many other lines as it holds follow it.
         line = 0x60010000 >> 5
         others = range(line + 1, line + 1 + lm.FULL_CACHE_LINES)
         crowded = replace(wl, warmup_lines=(line, *others, *others))
         single = replace(crowded, trace=make_trace("x", runs[:1], anchor_us=59_958))
-        self.assertEqual(ls._optimal_counts((single, None, placement)), {2: 0})
+        self.assertEqual(ls.optimal_counts((single, None, placement)), {2: 0})
         size = 32 * lm.FULL_CACHE_LINES
         wide = replace(crowded, trace=make_trace("x", (
             runs[0], lr.ByteRun("wide", 0, size, 1, 0x60100000)), anchor_us=59_958))
-        self.assertEqual(ls._optimal_counts((wide, None, {**placement, "wide": (0x60100000, size)})),
+        self.assertEqual(ls.optimal_counts((wide, None, {**placement, "wide": (0x60100000, size)})),
                          {2: lm.FULL_CACHE_LINES})
         ref = lref.build_reference_zones(
             {"hot": ["a", "b"], "warm": [], "cold": []}, {"a": 4, "b": 4}, {"a": 4, "b": 4}

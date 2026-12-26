@@ -155,7 +155,7 @@ class SearchPhaseTests(unittest.TestCase):
         modeled, unknown = ls._split_by_evidence(workloads, traces, ())
         corpus = ls._SearchCorpus(modeled, unknown, traces, ls.build_dependencies(
             self.ref, workloads=workloads, compact_meta_by_id=traces))
-        rules = ls._RankingRules(options.objective, (), None, ls._required_assumptions(options.model))
+        rules = ls._RankingRules(options.objective, (), None, ls.required_assumptions(options.model))
         scorer = ls._CandidateScorer(self.ref, corpus, options, rules, self.ref.reference_placement)
         self.addCleanup(scorer.close)
         return scorer
@@ -569,12 +569,12 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
             self.assertEqual(ls.peak_limit(wl, 56_100, "max_min"), limit)
             ev = lm.WorkloadEvaluation("ordered", predicted_peak_u_us=limit,
                                        control_peaks_us=controls, allowances_us=overrides)
-            self.assertEqual(lm._check_control_allowances("w", ev, 56_100, "max_min"), [])
+            self.assertEqual(lm.check_control_allowances("w", ev, 56_100, "max_min"), [])
             over = replace(ev, predicted_peak_u_us=limit + 1)
-            self.assertIn("vs fixed", lm._check_control_allowances("w", over, 56_100, "max_min")[0])
+            self.assertIn("vs fixed", lm.check_control_allowances("w", over, 56_100, "max_min")[0])
         missing = lm.WorkloadEvaluation("ordered", predicted_peak_u_us=56_000,
                                         allowances_us={"*": 200, "absent": 100})
-        self.assertEqual(lm._check_control_allowances("w", missing, 56_100, "max_min"),
+        self.assertEqual(lm.check_control_allowances("w", missing, 56_100, "max_min"),
                          ["w: missing control peak for 'absent'"])
 
     def test_alignment_hole_fill_requires_first_input_anchor_and_excludes_gated(self) -> None:

@@ -70,7 +70,7 @@ class ReferenceState:
 
     @cached_property
     def relocation_index(self) -> dict[str, SectionKey | None]:
-        return hl._input_index(self.program, self.alignments)
+        return hl.input_index(self.program, self.alignments)
 
     def input_record(self, key: SectionKey) -> list[Any]:
         """Digest, size, alignment and owners a recipe stores to recognize `key`."""
@@ -469,7 +469,7 @@ class ResolvedRecipe:
     canonical_key: tuple[Any, ...]
 
 
-def _with_linked_blocks(ref: ReferenceState, plan: ResolvedRecipe, measured: lm.Placement) -> ReferenceState:
+def with_linked_blocks(ref: ReferenceState, plan: ResolvedRecipe, measured: lm.Placement) -> ReferenceState:
     """Only trust the partition when the recipe reproduces every ordered input."""
     if plan.recipe.get("schema") != 2 or any(
         measured.get(name) != plan.placement[name] for name in ref.selector_by_key.values()

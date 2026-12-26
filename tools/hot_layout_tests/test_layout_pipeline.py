@@ -459,10 +459,10 @@ class LayoutPipelineTests(unittest.TestCase):
             "warmup_runs": [{"selector": "hot", "offset": 0, "length": 32, "repeat": 1}],
             "calibrated": True, "is_transition": True, "allowances_us": {"*": 200},
         }]}), encoding="utf-8")
-        self.assertEqual(lp._load_workloads_from_path(traces), lp._load_workloads_from_path(index))
+        self.assertEqual(lp.load_workloads_from_path(traces), lp.load_workloads_from_path(index))
         path.unlink()
         with self.assertRaisesRegex(FileNotFoundError, "missing indexed trace"):
-            lp._load_workloads_from_path(traces)
+            lp.load_workloads_from_path(traces)
 
     def test_trace_directory_rejects_the_index_of_a_sibling(self) -> None:
         traces, coverage = self.tmp / "traces", self.tmp / "coverage"
@@ -474,9 +474,9 @@ class LayoutPipelineTests(unittest.TestCase):
             "workload_id": "w_ash", "effect": "AshCloud", "trace_path": str(traces / "w_ash.json"),
         }]}), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "traces_index.json.*coverage"):
-            lp._load_workloads_from_path(coverage)
+            lp.load_workloads_from_path(coverage)
         for path in (traces, index):
-            self.assertEqual([w.workload_id for w in lp._load_workloads_from_path(path)], ["w_ash"])
+            self.assertEqual([w.workload_id for w in lp.load_workloads_from_path(path)], ["w_ash"])
 
     def _stamp_traces(self, elf_sha256: str) -> None:
         self.workloads = [
@@ -1465,7 +1465,7 @@ class LayoutPipelineTests(unittest.TestCase):
         path.write_text(json.dumps(observations), encoding="utf-8")
         outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(outcome.status, "dry_run_ready")
-        workloads = lp._load_workloads_from_path(cfg.state_dir / "traces_index.json")
+        workloads = lp.load_workloads_from_path(cfg.state_dir / "traces_index.json")
         fork = next(wl for wl in workloads if wl.workload_id == "w_fork")
         self.assertEqual(fork.anchor_peak_us, 58_000)
         self.assertEqual(fork.untraced_anchor_peak_us, 58_000)
@@ -2076,14 +2076,14 @@ class LayoutPipelineTests(unittest.TestCase):
         missing = state_dir / "traces" / "ForkFest.json.gz"
         missing.unlink()
         with self.assertRaisesRegex(FileNotFoundError, "ForkFest"):
-            lp._load_workloads_from_path(missing.parent)
+            lp.load_workloads_from_path(missing.parent)
 
         trace.reset_mock()
         resumed = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(resumed.exit_code, lp.EXIT_OK)
         trace.assert_not_called()
         self.assertTrue(missing.is_file())
-        restored = lp._load_workloads_from_path(missing.parent)
+        restored = lp.load_workloads_from_path(missing.parent)
         self.assertCountEqual([wl.workload_id for wl in restored], [wl.workload_id for wl in self.workloads])
 
     def test_stage3_profile_csv_guides_peak_frames(self) -> None:

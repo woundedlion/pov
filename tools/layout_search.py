@@ -36,8 +36,8 @@ import layout_polish
 import layout_population
 from layout_population import VARIANTS as SEARCH_VARIANTS
 from layout_reference import (
-    IncumbentCheckResult, ReferenceState, ResolvedRecipe, SCHEMA2_SOLVER_VERSION, _with_linked_blocks,
-    check_incumbent_recipe, reference_state_material, resolve_recipe_against_reference,
+    IncumbentCheckResult, ReferenceState, ResolvedRecipe, SCHEMA2_SOLVER_VERSION, check_incumbent_recipe,
+    reference_state_material, resolve_recipe_against_reference, with_linked_blocks,
 )
 import layout_replay
 import layout_model as lm
@@ -222,8 +222,8 @@ def _incremental_replay_compact_two_way(
     dirty_sels = sel_set & set(changed_selectors)
     dirty_sets_mut: set[int] = set()
     for sel in dirty_sels:
-        dirty_sets_mut.update(lm._selector_sets(sel, old_placement))
-        dirty_sets_mut.update(lm._selector_sets(sel, new_placement))
+        dirty_sets_mut.update(lm.selector_sets(sel, old_placement))
+        dirty_sets_mut.update(lm.selector_sets(sel, new_placement))
     dirty_sets = frozenset(dirty_sets_mut)
 
     if not dirty_sets and not compute_locality:
@@ -585,7 +585,7 @@ def _score_compact_wl_worker(
     return wl_id, win_results, frozenset(conflicts), tot_lc, tot_jd, alternates
 
 
-def _compact_lines(
+def compact_lines(
     meta: compact.CompactTraceMeta, window: compact.CompactWindowMeta, placement: lm.Placement,
 ) -> array:
     """Expand compact byte runs to physical line numbers for Belady replay."""
@@ -613,13 +613,13 @@ def _compact_lines(
     return lines
 
 
-def _optimal_counts(args):
+def optimal_counts(args):
     """Compute per-frame Belady floors over reachable incoming states for one placement."""
     wl, meta, placement, *cache = args
     warm = physical_warmup(wl, placement, *cache)
     counts = {}
     for win in (meta or wl.trace).windows:
-        lines = (_compact_lines(meta, win, placement) if meta
+        lines = (compact_lines(meta, win, placement) if meta
                  else lm.resolve_run_lines(win.runs, placement))
         distinct = set(lines)
         if len(distinct) <= lm.FULL_CACHE_LINES:
@@ -636,7 +636,7 @@ def _protected_policies(model: lr.ModelRecord) -> tuple[str, ...]:
     return (model.replacement_policy,) if model.policy_measured else ("lru", "round_robin", "plru")
 
 
-def _required_assumptions(model: lr.ModelRecord) -> tuple[str, ...]:
+def required_assumptions(model: lr.ModelRecord) -> tuple[str, ...]:
     """Enumerate every protected policy and incoming cache state."""
     states = tuple(f"{p}/{s}" for p in _protected_policies(model) for s in lm.INITIAL_CACHE_STATES)
     if model.policy_measured:
@@ -684,7 +684,7 @@ def _baseline_worker(args):
     return results
 
 
-def _assumption_worker(args):
+def assumption_worker(args):
     """Compare all windows under each replacement policy and initial state."""
     wl, meta, anchor, candidate, model, primary, cached, alternates, *cache = args
     anchor_warm = physical_warmup(wl, anchor, *cache)
@@ -1022,7 +1022,7 @@ def _prepare_search_baseline(
                 tot_lc += w_lc
                 tot_jd += w_jd
                 if pre_fl is None:
-                    win_lines = _compact_lines(cmeta, cwin, anchor_placement)
+                    win_lines = compact_lines(cmeta, cwin, anchor_placement)
                     distinct_all.update(win_lines)
                     win_floors.append(
                         lm.compute_workload_floor(
@@ -1377,7 +1377,7 @@ def _measured_anchor(
     elif plan:
         anchor = plan.placement
     if plan and incumbent_placement:
-        ref_state = _with_linked_blocks(ref_state, plan, incumbent_placement)
+        ref_state = with_linked_blocks(ref_state, plan, incumbent_placement)
         changed, moved_bytes = ref_state.changes(anchor)
         incumbent = replace(incumbent, resolved=replace(
             plan, placement=anchor, changed_selectors=changed, moved_bytes=moved_bytes,
@@ -1695,7 +1695,7 @@ class _CandidateScorer:
         objective = self.rules.objective
         is_ref = candidate_id == "reference"
         if not self.corpus.modeled or not (is_ref or all(
-            not lm._check_control_allowances(wid, ev, ev.anchor_peak_us, objective)
+            not lm.check_control_allowances(wid, ev, ev.anchor_peak_us, objective)
             for wid, ev in evaluations.items()
         )):
             return
@@ -1707,7 +1707,7 @@ class _CandidateScorer:
             for wl in touched
         ]
         by_workload = dict(self._reference_assumptions)
-        for wl, (predicted, cached) in zip(touched, self.run_jobs(_assumption_worker, jobs), strict=True):
+        for wl, (predicted, cached) in zip(touched, self.run_jobs(assumption_worker, jobs), strict=True):
             self._assumption_anchors[wl.workload_id] = cached
             by_workload[wl.workload_id] = predicted
         if is_ref:
@@ -1769,7 +1769,7 @@ class _CandidateScorer:
             if key not in self._refill_floors:
                 jobs.append((wl, self.corpus.compact_traces.get(wid), subset, self.trace_cache_dir))
                 missing.append(key)
-        self._refill_floors.update(zip(missing, self.run_jobs(_optimal_counts, jobs), strict=True))
+        self._refill_floors.update(zip(missing, self.run_jobs(optimal_counts, jobs), strict=True))
         evaluations = dict(scored.layout.workload_evaluations)
         for wid, key in keys.items():
             ev = evaluations[wid]
@@ -3088,7 +3088,7 @@ def run_seeded_local_search(
         ref_state, incumbent, incumbent_placement, manifest)
     modeled, unknown = _split_by_evidence(workloads, compact_traces, quarantined)
     corpus = _SearchCorpus(modeled, unknown, compact_traces, dependencies)
-    rules = _RankingRules(objective, quarantined, options.minimum_margin_us, _required_assumptions(model))
+    rules = _RankingRules(objective, quarantined, options.minimum_margin_us, required_assumptions(model))
     ref_resolved = resolve_recipe_against_reference(ref_state, {"schema": 1, "inputs": {}, "intervals": []})
     scorer = _CandidateScorer(
         ref_state, corpus, options, rules, anchor_placement,
@@ -3160,7 +3160,7 @@ def physical_warmup(
                 or lm.classify_trace_evidence(meta.evidence_level, trace_source=meta.trace_source,
                                               validated=True) != "ordered"):
             raise ValueError(f"{wl.workload_id}: invalid predecessor trace")
-        lines = tuple(_compact_lines(meta, windows[0], placement))
+        lines = tuple(compact_lines(meta, windows[0], placement))
     elif wl.warmup_runs:
         lines = tuple(lm.resolve_run_lines(wl.warmup_runs, placement))
     else:

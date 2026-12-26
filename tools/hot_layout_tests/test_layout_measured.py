@@ -34,7 +34,7 @@ class MeasuredTests(unittest.TestCase):
     def test_verified_control_requires_passing_sweep_and_matching_image(self):
         spec = {"manifest": {"playlist": ["A"]}, "effects": ["A"]}
         with TemporaryDirectory() as d, patch.object(measured.lq, "verified_sweep") as sweep, \
-                patch.object(measured, "_linked_manifest") as linked:
+                patch.object(measured, "linked_manifest") as linked:
             path = Path(d)
             (path / "full-sweep-com3.log").touch()
             sweep.return_value = ({"passed": False}, {"A": self.base})

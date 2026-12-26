@@ -283,7 +283,7 @@ class ReplayIndex:
         inserted: set[_Event] = set()
         replay = (
             layout_native.replay_set if layout_native.enabled()
-            else lm._replay_single_two_way_set
+            else lm.replay_single_two_way_set
         )
         for s in dirty:
             sources = [_ACCESS.iter_unpack(stream) for stream in streams[s].values()]
