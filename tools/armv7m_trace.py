@@ -1735,6 +1735,26 @@ def validate_ordered_trace_against_device(
             reasons=("simulator_self_check_rejected",),
         )
 
+    if not trace.windows:
+        if strict:
+            raise TraceValidationError("trace has no windows")
+        empty = replace(
+            trace,
+            device_validated=False,
+            has_device_observation=True,
+            simulator_self_check_only=False,
+            control_flow_matched=False,
+            render_output_matched=False,
+            unknowns=tuple(dict.fromkeys((*trace.unknowns, "divergent_stream"))),
+        )
+        return TraceValidationResult(
+            trace=empty,
+            status="divergent",
+            kept_windows=(),
+            divergent_windows=(),
+            reasons=("trace has no windows",),
+        )
+
     reasons: list[str] = []
     divergent_frames: set[int] = set()
     cf_ok_global = True

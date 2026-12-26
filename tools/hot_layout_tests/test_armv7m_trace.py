@@ -462,6 +462,18 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                     lr.TraceRecord.from_dict({**lossy.to_dict(), "device_validated": True,
                                               "has_device_observation": True})
 
+    def test_trace_without_windows_is_divergent(self) -> None:
+        trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
+        trace = replace(trace, windows=())
+        kwargs = {"recorded_branch_counts": {"loop": 1}}
+        for obs in ({"branch_counts": {"loop": 1}}, {"frames": {2: {"anchor_us": 1.0}}}):
+            with self.subTest(obs=obs):
+                result = at.validate_ordered_trace_against_device(trace, obs, **kwargs)
+                self.assertEqual((result.status, result.reasons), ("divergent", ("trace has no windows",)))
+                self.assertFalse(result.trace.device_validated)
+                with self.assertRaisesRegex(at.TraceValidationError, "trace has no windows"):
+                    at.validate_ordered_trace_against_device(trace, obs, strict=True, **kwargs)
+
     def test_recorded_frame_hash_stands_for_the_workload_only_when_it_covers_the_whole_trace(self) -> None:
         single = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
         window = single.windows[0]
