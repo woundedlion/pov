@@ -143,7 +143,7 @@ def _audit(windows, changes, native):
                 policy=state.policy, warmup_lines=state.warmup_lines, initial_state=state.initial_state
             )
             start = perf_counter()
-            reference = layout_replay.replay_python(index._runs, index._selectors, candidate, **kwargs)
+            reference = layout_replay.replay_python(index.runs, index.selectors, candidate, **kwargs)
             durations["python_ms"] += (perf_counter() - start) * 1000
             normalized = replace(
                 state, replayed_sets=reference[0].replayed_sets, reused_set_count=0,
@@ -152,7 +152,7 @@ def _audit(windows, changes, native):
                 raise ValueError(f"indexed replay mismatch at {wid}/{window.frame}")
             if native:
                 start = perf_counter()
-                actual = layout_native.replay(index._runs, index._selectors, candidate, **kwargs)
+                actual = layout_native.replay(index.runs, index.selectors, candidate, **kwargs)
                 durations["native_ms"] += (perf_counter() - start) * 1000
                 if actual != reference:
                     raise ValueError(f"native replay mismatch at {wid}/{window.frame}")

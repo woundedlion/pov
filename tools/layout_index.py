@@ -166,6 +166,16 @@ class ReplayIndex:
         return _Snapshot(bases, sections, streams, misses, result, reason, changed_sets)
 
     @property
+    def runs(self) -> array:
+        """Return the indexed compact runs, which callers must not modify."""
+        return self._runs
+
+    @property
+    def selectors(self) -> tuple[str, ...]:
+        """Return the selector names that the runs index."""
+        return self._selectors
+
+    @property
     def result(self) -> _Result:
         """Return the visible replay, crossing count and jump distance."""
         return (self._pending or self._current).result
@@ -197,7 +207,7 @@ class ReplayIndex:
         self._current, self._pending = self._pending, None
 
     def undo(self) -> None:
-        """Discard the staged change, including locality and warmup updates."""
+        """Discard the staged change, including locality updates."""
         if self._pending is None:
             raise RuntimeError("no placement staged")
         self._pending = None
@@ -226,34 +236,21 @@ class ReplayIndex:
                     delta -= abs(((old[a] + end) >> 5) - ((old[b] + start) >> 5))
         return delta
 
-    def apply(
-        self, new_placement: _Placement, *,
-        warmup_lines: Sequence[int] | None = None, initial_state: str | None = None,
-    ) -> _Result:
-        """Stage the complete packed placement and optional replacement incoming history."""
+    def apply(self, new_placement: _Placement) -> _Result:
+        """Stage the complete packed placement."""
         if self._pending is not None:
             raise RuntimeError("commit or undo the current placement first")
         current = self._current
         old, crossings, distance = current.result
         bases = lm.flash_bases(self._selectors, new_placement)
         changed = {i for i, base in enumerate(bases) if base != current.bases[i]}
-        warm = old.warmup_lines if warmup_lines is None else tuple(map(int, warmup_lines))
-        state = (
-            old.initial_state if initial_state is None and warmup_lines is None
-            else lm.normalize_initial_state(initial_state, warm)
-        )
+        warm, state = old.warmup_lines, old.initial_state
         if any(bases[i] is None or current.bases[i] is None for i in changed):
             self._pending = self._build(new_placement, bases, warm, state, "flash membership changed")
-            return self.result
-        if state != old.initial_state:
-            self._pending = self._build(new_placement, bases, warm, state, "initial state changed")
             return self.result
         streams = list(current.streams)
         dirty: set[int] = set()
         by_set = _warm_sets(warm) if state == "warmup" else {}
-        if state == "warmup" and warm != old.warmup_lines:
-            previous = _warm_sets(old.warmup_lines)
-            dirty.update(s for s in previous.keys() | by_set.keys() if previous.get(s) != by_set.get(s))
         sections = list(current.sections)
         accesses = old.accesses
         for i in changed:

@@ -62,34 +62,32 @@ class ReplayIndexTests(unittest.TestCase):
         index.undo()
         self.assert_replay(index, runs, selectors, moved)
 
-    def test_mutable_source_and_history(self):
-        """Capture the source once and replay only sets with changed incoming lines."""
+    def test_mutable_source_and_transaction_order(self):
+        """Capture the source once and keep forks and rejected transactions apart."""
         runs = array("I", (0, 0, 4, 1, 1, 0, 8, 3))
         selectors = ("a", "b")
         place = {"a": (FLASH, 4), "b": (FLASH + 32, 8)}
-        index = ReplayIndex(runs, selectors, place, warmup_lines=[FLASH >> 5])
+        warm = [FLASH >> 5]
+        index = ReplayIndex(runs, selectors, place, warmup_lines=warm)
         original = runs[:]
         runs[0] = 1
-        warm = [(FLASH >> 5) + 1]
-        state, _, _ = index.apply(place, warmup_lines=warm)
+        moved = dict(place, a=(FLASH + 32, 4))
+        state, _, _ = index.apply(moved)
         self.assertEqual(state.replayed_sets, {0, 1})
-        self.assert_replay(index, original, selectors, place, warmup_lines=warm)
+        self.assert_replay(index, original, selectors, moved, warmup_lines=warm)
         other = index.fork()
         with self.assertRaises(RuntimeError):
             index.apply(place)
         index.undo()
-        self.assert_replay(index, original, selectors, place, warmup_lines=[FLASH >> 5])
-        self.assert_replay(other, original, selectors, place, warmup_lines=warm)
-        other.apply(place, initial_state="adversarial", warmup_lines=())
-        self.assertEqual(other.fallback_reason, "initial state changed")
-        self.assert_replay(other, original, selectors, place, initial_state="adversarial")
+        self.assert_replay(index, original, selectors, place, warmup_lines=warm)
+        self.assert_replay(other, original, selectors, moved, warmup_lines=warm)
         with self.assertRaises(RuntimeError):
             index.commit()
         with self.assertRaises(RuntimeError):
             index.undo()
         with self.assertRaises(KeyError):
             index.apply({})
-        self.assert_replay(index, original, selectors, place, warmup_lines=[FLASH >> 5])
+        self.assert_replay(index, original, selectors, place, warmup_lines=warm)
 
     def test_changed_flash_membership(self):
         """Changing residency invalidates the inter-run edge index."""
@@ -132,7 +130,9 @@ class ReplayIndexTests(unittest.TestCase):
                         size = place[selectors[sid]][1]
                         start = rng.randrange(size)
                         runs.extend((sid, start, rng.randint(1, size - start), rng.randint(1, 3)))
-                    index = ReplayIndex(runs, selectors, place, policy=policy, initial_state=state)
+                    warm = [rng.choice(tuple(place.values())[:5])[0] >> 5 for _ in range(6)]
+                    options = dict(policy=policy, initial_state=state, warmup_lines=warm)
+                    index = ReplayIndex(runs, selectors, place, **options)
                     for _ in range(56):
                         old = index.result
                         moved = dict(old[0].placement)
@@ -144,12 +144,8 @@ class ReplayIndexTests(unittest.TestCase):
                             for name in names:
                                 offset = 16384 * rng.randrange(5) + 2 * rng.randrange(32)
                                 moved[name] = FLASH + offset, moved[name][1]
-                        warm = [rng.choice(tuple(moved.values())[:5])[0] >> 5 for _ in range(6)]
-                        index.apply(moved, warmup_lines=warm, initial_state=state)
-                        self.assert_replay(
-                            index, runs, selectors, moved,
-                            policy=policy, initial_state=state, warmup_lines=warm,
-                        )
+                        index.apply(moved)
+                        self.assert_replay(index, runs, selectors, moved, **options)
                         if rng.getrandbits(1):
                             index.undo()
                             self.assertIs(index.result, old)
