@@ -2812,31 +2812,7 @@ def _select_on_device(
             _restore_baseline_boards(build_audit, config.ports, config.repo_root)
     _save_capture_ledger(ledger_path, ledger)
 
-    selection_payload = {
-        "policy_id": selection.policy_id,
-        "policy_sha256": selection.policy_sha256,
-        "winner_id": selection.winner_id,
-        "policy_issues": list(selection.policy_issues),
-        "quarantined_workloads": list(selection.quarantined_workloads),
-        "winner_hex_sha256": selection.winner_hex_sha256,
-        "winner_min_headroom_us": selection.winner_min_headroom_us,
-        "retain_incumbent": selection.retain_incumbent,
-        "board_minutes_spent": selection.board_minutes_spent,
-        "budget_exhausted": selection.budget_exhausted,
-        "trials": [
-            {
-                "candidate_id": t.candidate_id,
-                "hex_sha256": t.hex_sha256,
-                "status": t.status,
-                "measured_workloads": list(t.measured_workloads),
-                "skipped_workloads": list(t.skipped_workloads),
-                "dropped_at_workload": t.dropped_at_workload,
-                "drop_reason": t.drop_reason,
-                "min_headroom_us": t.min_headroom_us,
-            }
-            for t in selection.trials
-        ],
-    }
+    selection_payload = selection.to_dict()
     if not policy.target_min_gains_us:
         selection_payload["reason"] = "no gain target remains after applying workload floors"
     fl.write_json(state_dir / "selection_report.json", selection_payload)
@@ -3648,21 +3624,7 @@ def _qualify_and_recommend(
                 ledger.register_run(run)
         _save_capture_ledger(ledger_path, ledger)
 
-        rec_payload = {
-            "status": decision.status,
-            "recommend": decision.recommend,
-            "preserve_baseline": decision.preserve_baseline,
-            "reason": decision.reason,
-            "winner_id": winner_finalist.candidate_id,
-            "winner_hex_sha256": decision.winner_hex_sha256,
-            "qualification_source": decision.qualification_source,
-            "build_source": decision.build_source,
-            "capture_source": decision.capture_source,
-            "policy_sha256": decision.policy_sha256,
-            "rejected_reuse": decision.rejected_reuse,
-            "verified_segments": list(decision.verified_segments),
-        }
-        fl.write_json(recommendation_path, rec_payload)
+        fl.write_json(recommendation_path, {**decision.to_dict(), "winner_id": winner_finalist.candidate_id})
 
         if decision.recommend and decision.winner_recipe is not None:
             winner_recipe_path = state_dir / "winner_recipe.json"

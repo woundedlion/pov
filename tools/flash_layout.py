@@ -981,17 +981,7 @@ def _cmd_select(args: argparse.Namespace) -> int:
     spec = load_json(args.input)
     policy = parse_policy(spec["policy"])
     roster = tuple(spec["roster"])
-    finalists = [
-        lq.ShortlistFinalist(
-            candidate_id=str(f["candidate_id"]),
-            hex_sha256=str(f["hex_sha256"]),
-            affected_workloads=tuple(f.get("affected_workloads", ())),
-            predicted_headroom_us=dict(f.get("predicted_headroom_us", {})),
-            required_unknown_workloads=tuple(f.get("required_unknown_workloads", ())),
-            recipe=f.get("recipe"),
-        )
-        for f in spec.get("finalists", ())
-    ]
+    finalists = [lq.ShortlistFinalist.from_dict(f) for f in spec.get("finalists", ())]
     control_runs = {
         str(ctrl): _parse_hardware_runs(paths, roster)
         for ctrl, paths in dict(spec.get("control_logs", {})).items()
@@ -1033,37 +1023,7 @@ def _cmd_select(args: argparse.Namespace) -> int:
     if ledger_path is not None:
         write_json(ledger_path, ledger.to_dict())
 
-    write_json(
-        args.output,
-        {
-            "policy_id": report.policy_id,
-            "policy_sha256": report.policy_sha256,
-            "policy_issues": list(report.policy_issues),
-            "quarantined_workloads": list(report.quarantined_workloads),
-            "winner_id": report.winner_id,
-            "winner_hex_sha256": report.winner_hex_sha256,
-            "winner_min_headroom_us": report.winner_min_headroom_us,
-            "retain_incumbent": report.retain_incumbent,
-            "board_minutes_spent": report.board_minutes_spent,
-            "budget_exhausted": report.budget_exhausted,
-            "trials": [
-                {
-                    "candidate_id": t.candidate_id,
-                    "hex_sha256": t.hex_sha256,
-                    "status": t.status,
-                    "evaluation_order": list(t.evaluation_order),
-                    "measured_workloads": list(t.measured_workloads),
-                    "skipped_workloads": list(t.skipped_workloads),
-                    "missing_workloads": list(t.missing_workloads),
-                    "dropped_at_workload": t.dropped_at_workload,
-                    "drop_reason": t.drop_reason,
-                    "board_minutes_spent": t.board_minutes_spent,
-                    "min_headroom_us": t.min_headroom_us,
-                }
-                for t in report.trials
-            ],
-        },
-    )
+    write_json(args.output, report.to_dict())
     return 0
 
 
@@ -1165,22 +1125,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         job_reconciled=bool(spec.get("job_reconciled", False)),
         **_acceptance_gates(spec),
     )
-    write_json(
-        args.output,
-        {
-            "status": decision.status,
-            "recommend": decision.recommend,
-            "preserve_baseline": decision.preserve_baseline,
-            "reason": decision.reason,
-            "winner_hex_sha256": decision.winner_hex_sha256,
-            "qualification_source": decision.qualification_source,
-            "build_source": decision.build_source,
-            "capture_source": decision.capture_source,
-            "policy_sha256": decision.policy_sha256,
-            "rejected_reuse": decision.rejected_reuse,
-            "verified_segments": list(decision.verified_segments),
-        },
-    )
+    write_json(args.output, decision.to_dict())
     return 1 if (args.strict and not decision.recommend) else 0
 
 

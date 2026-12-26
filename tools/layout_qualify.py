@@ -1632,6 +1632,22 @@ class AcceptanceDecision:
         if self.certificate is not None:
             object.__setattr__(self, "certificate", freeze_json_value(self.certificate))
 
+    def to_dict(self) -> dict[str, Any]:
+        """Return the verdict written to a recommendation report."""
+        return {
+            "status": self.status,
+            "recommend": self.recommend,
+            "preserve_baseline": self.preserve_baseline,
+            "reason": self.reason,
+            "winner_hex_sha256": self.winner_hex_sha256,
+            "qualification_source": self.qualification_source,
+            "build_source": self.build_source,
+            "capture_source": self.capture_source,
+            "policy_sha256": self.policy_sha256,
+            "rejected_reuse": self.rejected_reuse,
+            "verified_segments": list(self.verified_segments),
+        }
+
 
 def _validate_fresh_pair(
     candidate_runs: Sequence[HardwareRun],
@@ -1988,6 +2004,22 @@ class FinalistDeviceTrial:
         object.__setattr__(self, "effective_headroom_us", MappingProxyType(dict(self.effective_headroom_us)))
         object.__setattr__(self, "workload_reports", MappingProxyType(dict(self.workload_reports)))
 
+    def to_dict(self) -> dict[str, Any]:
+        """Return the outcome written to a selection report."""
+        return {
+            "candidate_id": self.candidate_id,
+            "hex_sha256": self.hex_sha256,
+            "status": self.status,
+            "evaluation_order": list(self.evaluation_order),
+            "measured_workloads": list(self.measured_workloads),
+            "skipped_workloads": list(self.skipped_workloads),
+            "missing_workloads": list(self.missing_workloads),
+            "dropped_at_workload": self.dropped_at_workload,
+            "drop_reason": self.drop_reason,
+            "board_minutes_spent": self.board_minutes_spent,
+            "min_headroom_us": self.min_headroom_us,
+        }
+
 
 @dataclass(frozen=True)
 class DeviceSelectionReport:
@@ -2010,6 +2042,22 @@ class DeviceSelectionReport:
     def __post_init__(self) -> None:
         object.__setattr__(self, "trials", tuple(self.trials))
         object.__setattr__(self, "trials_by_id", MappingProxyType(dict(self.trials_by_id)))
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the verdict and trials written to a selection report."""
+        return {
+            "policy_id": self.policy_id,
+            "policy_sha256": self.policy_sha256,
+            "policy_issues": list(self.policy_issues),
+            "quarantined_workloads": list(self.quarantined_workloads),
+            "winner_id": self.winner_id,
+            "winner_hex_sha256": self.winner_hex_sha256,
+            "winner_min_headroom_us": self.winner_min_headroom_us,
+            "retain_incumbent": self.retain_incumbent,
+            "board_minutes_spent": self.board_minutes_spent,
+            "budget_exhausted": self.budget_exhausted,
+            "trials": [trial.to_dict() for trial in self.trials],
+        }
 
 
 def evaluate_device_shortlist(
