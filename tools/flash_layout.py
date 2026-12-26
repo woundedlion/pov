@@ -330,7 +330,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         )
         frames = [int(f) for f in spec.get("frame_numbers", [2])]
         frame_args = {
-            int(k): [int(a) for a in v]
+            int(k): [_address(a) for a in v]
             for k, v in dict(spec.get("frame_args", {})).items()
         }
         anchors = {
@@ -430,7 +430,7 @@ def _extract_placement(manifest_or_placement: Mapping[str, Any]) -> lm.Placement
     if "inputs" in manifest_or_placement or "veneers" in manifest_or_placement:
         return lm.placement_from_manifest(manifest_or_placement)
     return {
-        str(sel): (int(span[0]), int(span[1]))
+        str(sel): (_address(span[0]), int(span[1]))
         for sel, span in manifest_or_placement.items()
     }
 

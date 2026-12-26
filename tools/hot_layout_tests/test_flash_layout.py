@@ -333,6 +333,7 @@ class FlashLayoutCliTests(unittest.TestCase):
                     "diagnostic_image_sha256": "1" * 64,
                     "workload_id": "w",
                     "entry_pc": address,
+                    "frame_args": {"2": [address]},
                     "render_buffer": [address, 4],
                     "device_observation": {"frames": {"2": {
                         "render_hash": at.MemoryHarness({base: code}).render_hash(base, 4),
@@ -340,6 +341,16 @@ class FlashLayoutCliTests(unittest.TestCase):
                 }), encoding="utf-8")
                 self.assertEqual(fl_cli.main(["trace", "--input", str(spec), "--output", str(out)]), 0)
                 self.assertTrue(at.read_trace_json(out)["render_output_matched"])
+
+    def test_replay_addresses_may_be_integers_or_hex_strings(self) -> None:
+        base, moved = 0x60010000, 0x60010020
+        trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, base),), anchor_us=55_000.0)
+        reports = [self.replay({
+            "reference": {"a": [read(base), 32]},
+            "candidates": {"moved": {"a": [read(moved), 32]}},
+            "workloads": [{"workload_id": trace.workload_id, "trace": trace.to_dict()}],
+        }) for read in (int, hex)]
+        self.assertEqual(reports[0], reports[1])
 
     def test_trace_manifests_may_be_paths_or_inline_objects(self) -> None:
         base = 0x60010000
