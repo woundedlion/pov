@@ -255,7 +255,7 @@ def fit_model(manifest, evidence, provisional, base=Path(".")):
     periods = evidence["abac_refills_per_period"]
     require(set(periods) == set(plan["boards"]) and all(finite(v) for v in periods.values()),
             "missing ABAC measurement")
-    policies = {s: identify_replacement_policy_abac(v, tolerance=.1) for s, v in periods.items()}
+    policies = {s: identify_replacement_policy_abac(v) for s, v in periods.items()}
     policy_ok = provisional.policy_measured and set(policies.values()) == {provisional.replacement_policy}
     digests = set()
     training, pairs = [], []

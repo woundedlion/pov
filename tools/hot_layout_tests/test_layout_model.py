@@ -152,6 +152,7 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
         self.assertEqual(rr.refills, 3 * periods)
         self.assertEqual(lm.identify_replacement_policy_abac(lru.refills / periods), "lru")
         self.assertEqual(lm.identify_replacement_policy_abac(rr.refills / periods), "round_robin")
+        self.assertEqual(lm.identify_replacement_policy_abac(2.92), "round_robin")
         self.assertEqual(lm.identify_replacement_policy_abac(2.5), "other")
 
     def test_adversarial_initial_state_exposes_round_robin_phase_loss(self) -> None:

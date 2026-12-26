@@ -957,19 +957,16 @@ def trace_floor(
 # ---------------------------------------------------------------------------
 # Model parameter experiments and multi-assumption validation
 # ---------------------------------------------------------------------------
-def identify_replacement_policy_abac(
-    refills_per_period: float,
-    *,
-    tolerance: float = 0.05,
-) -> str:
+_POLICY_TOLERANCE_REFILLS = 0.1
+
+
+def identify_replacement_policy_abac(refills_per_period: float) -> str:
     """Identify cache replacement policy from steady-state `A-B-A-C` refills/period."""
     if not math.isfinite(refills_per_period) or refills_per_period < 0:
         raise ValueError("refills_per_period must be finite and non-negative")
-    if not math.isfinite(tolerance) or tolerance < 0:
-        raise ValueError("tolerance must be finite and non-negative")
-    if abs(refills_per_period - 2.0) <= tolerance:
+    if abs(refills_per_period - 2.0) <= _POLICY_TOLERANCE_REFILLS:
         return "lru"
-    if abs(refills_per_period - 3.0) <= tolerance:
+    if abs(refills_per_period - 3.0) <= _POLICY_TOLERANCE_REFILLS:
         return "round_robin"
     return "other"
 
