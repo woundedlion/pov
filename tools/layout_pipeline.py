@@ -1500,6 +1500,18 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
     return "\n".join(lines)
 
 
+def _write_floors(
+    state_dir: Path, floors: Mapping[str, Mapping[str, Any]], min_gain_us: float, revision: str = "",
+) -> list[str]:
+    """Write `floors.json` and return the workloads whose recoverable time is below `min_gain_us`."""
+    skipped = sorted(wid for wid, floor in floors.items() if floor["recoverable_us"] < min_gain_us)
+    payload: dict[str, Any] = {"floors": floors, "skipped_below_floor_workloads": skipped}
+    if revision:
+        payload["coverage_revision"] = revision
+    fl.write_json(state_dir / "floors.json", payload)
+    return skipped
+
+
 def _coverage_slot(slot: lq.SlotCapture) -> dict[str, Any]:
     return {
         "slot": slot.slot_index, "predecessor": slot.observed_predecessor,
@@ -1681,13 +1693,9 @@ def _start_coverage(
         fl.write_json(path, state)
     st3["coverage_revision"] = state["revision"]
     st3["coverage_elites"] = state.get("elites", [])
-    st3["skipped_below_floor_workloads"] = sorted(
-        wid for wid, floor in floors.items() if floor["recoverable_us"] < config.min_gain_us
+    st3["skipped_below_floor_workloads"] = _write_floors(
+        state_dir, floors, config.min_gain_us, state["revision"]
     )
-    fl.write_json(state_dir / "floors.json", {
-        "floors": floors, "skipped_below_floor_workloads": st3["skipped_below_floor_workloads"],
-        "coverage_revision": state["revision"],
-    })
     return state, updated
 
 
@@ -2177,7 +2185,6 @@ def _auto_trace_workloads(
     collected_workloads: list[ls.SearchWorkload] = []
     index_entries: list[dict[str, Any]] = []
     floors_out: dict[str, dict[str, Any]] = {}
-    skipped_below_floor: list[str] = []
 
     for eff in target_effects:
         meta = traced_effects[eff]
@@ -2257,8 +2264,6 @@ def _auto_trace_workloads(
                 _refresh_trace_anchors(meta, timings)
 
         floors_out[wl_id] = fl_dict
-        if float(fl_dict.get("recoverable_us", 0.0)) < config.min_gain_us:
-            skipped_below_floor.append(wl_id)
 
         anchor_peak_us: float | None = None
         untraced_peak_us: float | None = None
@@ -2316,14 +2321,7 @@ def _auto_trace_workloads(
         )
 
     fl.write_json(state_dir / "traces_index.json", {"workloads": index_entries})
-    fl.write_json(
-        state_dir / "floors.json",
-        {
-            "floors": floors_out,
-            "skipped_below_floor_workloads": skipped_below_floor,
-        },
-    )
-    return collected_workloads, skipped_below_floor
+    return collected_workloads, _write_floors(state_dir, floors_out, config.min_gain_us)
 
 
 def _search_stage(
@@ -2867,7 +2865,6 @@ def _supplied_trace_floors(
     active_policy = model.active_policy
     upper_cost = model.upper_refill_cost_us()
     floors_out = {}
-    skipped_below_floor = []
 
     for wl in workloads:
         trace_for_floor = (
@@ -2889,17 +2886,7 @@ def _supplied_trace_floors(
             warmup_lines=ls.physical_warmup(wl, ref_placement, compact_dir),
         )
         del trace_for_floor
-        if floors_out[wl.workload_id]["recoverable_us"] < config.min_gain_us:
-            skipped_below_floor.append(wl.workload_id)
-
-    fl.write_json(
-        state_dir / "floors.json",
-        {
-            "floors": floors_out,
-            "skipped_below_floor_workloads": skipped_below_floor,
-        },
-    )
-    return skipped_below_floor
+    return _write_floors(state_dir, floors_out, config.min_gain_us)
 
 
 def _run_pipeline_pass(
