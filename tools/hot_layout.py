@@ -1915,7 +1915,7 @@ def order_steady_peers(group, policy, keys):
             group.order[key] = rank
 
 
-def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *, recipe_path=None, recipe=None):
+def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *, recipe=None):
     """Plan a steady path first and pack measured departure blocks separately."""
     _check_keys(phase, DEPARTURE_KEYS, "departure")
     steady = phase.get("steady", {})
@@ -1977,9 +1977,8 @@ def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *,
                                     timed, align, start)
     group_sampling_callbacks(planning, hot, order, align, start, trailing=phase["effect"])
     group_shared_shaders(planning, hot, order, align, start, measured=phase["shared_shader"])
-    source = {"recipe_path": recipe_path} if recipe is None else {"recipe": recipe}
     order, warm_order, cold, status = apply_recipe(
-        planning, hot, timed, order, warm_order, align, start, **source)
+        planning, hot, timed, order, warm_order, align, start, recipe=recipe)
     if status != "applied" or order.count(head) != 1:
         raise RecipeDrift(f"departure placement unavailable: {status}")
     i = order.index(head)
@@ -2026,7 +2025,7 @@ def measured_order(program, hot_sets, warm_sets, warm, alignments, start, *, rec
                 if phase["effect"] not in hot_sets:
                     raise RecipeDrift("departure effect unavailable")
                 return phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase,
-                                   recipe_path=recipe_path)
+                                   recipe=policy)
         except RecipeDrift as exc:
             reason = f", departure not applied, requalify: {exc}"
         except (OSError, AttributeError, KeyError, TypeError, IndexError, ValueError) as exc:
@@ -2035,8 +2034,7 @@ def measured_order(program, hot_sets, warm_sets, warm, alignments, start, *, rec
     group_sampling_callbacks(program, hot_sets, order, alignments, start)
     group_shared_shaders(program, hot_sets, order, alignments, start)
     hot, timed, cold, status = apply_recipe(
-        program, hot_sets, warm_sets, order, warm_order, alignments, start,
-        recipe_path=recipe_path, recipe=policy)
+        program, hot_sets, warm_sets, order, warm_order, alignments, start, recipe=policy)
     return hot, timed, cold, status + reason
 
 

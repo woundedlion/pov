@@ -264,7 +264,7 @@ class Recipe(unittest.TestCase):
                 result = hl.measured_order(self.program, {"Alpha": group}, {}, [], self.align, 4,
                                            recipe_path=trial)
         self.assertEqual(result[:3], ([4, b, a], [c], []))
-        self.assertEqual(apply.call_args.kwargs, {"recipe_path": trial})
+        self.assertEqual(apply.call_args.kwargs, {"recipe": self.policy})
 
     def test_departure_of_an_absent_effect_is_not_reported_as_applied(self):
         self.phase()["effect"] = "Alhpa"
