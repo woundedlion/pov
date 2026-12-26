@@ -342,10 +342,14 @@ prune_artifacts() {
 
 build_and_attest() {
   local phantasm_source prebuilt_dir prebuilt_source
+  local source_sha built_sha built_status
+  source_sha=$(git -C "$PWD" rev-parse HEAD)
+  mkdir -p "$ATTEST_DIR"
+  git -C "$PWD" status --porcelain --untracked-files=normal >"$ATTEST_DIR/source_status.txt"
+  git -C "$PWD" diff --binary "$source_sha" >"$ATTEST_DIR/source.diff"
   if [ -d "$TOOLCHAIN" ] || [ -n "${HS_ARM_READELF:-}" ]; then
     resolve_readelf
   fi
-  mkdir -p "$ATTEST_DIR"
   _hs_resolve_python
   if [ -n "$PREBUILT" ]; then
     prebuilt_image
@@ -368,8 +372,10 @@ build_and_attest() {
   PROFILE_MAP=$IMAGE_DIR/firmware.map
   assert_matching_toolchains
 
-  local source_sha profile_sha phantasm_sha artifact_dir
-  source_sha=$(git rev-parse HEAD)
+  built_sha=$(git -C "$PWD" rev-parse HEAD)
+  built_status=$(git -C "$PWD" status --porcelain --untracked-files=normal)
+
+  local profile_sha phantasm_sha artifact_dir
   profile_sha=$(file_sha256 "$PROFILE_ELF")
   phantasm_sha=$(file_sha256 "$PHANTASM_ELF")
   artifact_dir=${ARTIFACT_BASE}_${source_sha:0:12}_${profile_sha:0:12}
@@ -382,8 +388,7 @@ build_and_attest() {
   cp "$PHANTASM_BUILD_LOG" "$artifact_dir/phantasm_build.log"
   cp "$PROFILE_ENVDUMP" "$artifact_dir/profile_envdump.txt"
   cp "$PHANTASM_ENVDUMP" "$artifact_dir/phantasm_envdump.txt"
-  git status --porcelain >"$artifact_dir/source_status.txt"
-  git diff --binary HEAD >"$artifact_dir/source.diff"
+  mv "$ATTEST_DIR/source_status.txt" "$ATTEST_DIR/source.diff" "$artifact_dir/"
 
   if [[ -f $OUT && -f $PROVENANCE_OUT ]] && ! grep -q '^profile provenance: ' "$OUT"; then
     cat "$PROVENANCE_OUT" >>"$OUT"
@@ -391,7 +396,9 @@ build_and_attest() {
   {
     echo "profile provenance: version=1"
     echo "profile provenance: source_sha=$source_sha"
-    if [[ -s $artifact_dir/source_status.txt ]]; then echo "profile provenance: source_dirty=1"; fi
+    if [[ -s $artifact_dir/source_status.txt || -n $built_status || $built_sha != "$source_sha" ]]; then
+      echo "profile provenance: source_dirty=1"
+    fi
     echo "profile provenance: compiler=$ATTESTED_COMPILER"
     echo "profile provenance: profile_elf_sha256=$profile_sha"
     echo "profile provenance: phantasm_elf_sha256=$phantasm_sha"

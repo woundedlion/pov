@@ -725,11 +725,21 @@ class ProfileBuild(unittest.TestCase):
                 self.assertIn("pio-called", log.read_text(encoding="utf-8"))
 
 
-def build_and_attest_calls():
-    """Run build_and_attest with stubbed tools; returns (env, step) per call."""
+def build_and_attest_calls(edit=":", untracked=False):
+    """Return build steps, initial revision and provenance from a stubbed build."""
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         calls = root / "calls"
+        tree = root / "tree"
+        tree.mkdir()
+        git_run(tree, "init", "--quiet")
+        git_run(tree, "config", "status.showUntrackedFiles", "no")
+        (tree / "source.txt").write_bytes(b"source\n")
+        git_run(tree, "add", "source.txt")
+        git_run(tree, "commit", "--quiet", "-m", "base")
+        revision = git_run(tree, "rev-parse", "HEAD").stdout.strip()
+        if untracked:
+            (tree / "input.txt").touch()
         script = (
             "set -e\n"
             f"{shell_function('prune_artifacts')}\n"
@@ -740,50 +750,58 @@ def build_and_attest_calls():
             'hs_fw_pio() { local env=$1; shift; pio run -e "$env" "$@"; }\n'
             "hs_fw_build_dir() { echo .pio/build; }\n"
             "PREBUILT=\n"
-            f'pio() {{ echo "pio $*" >> {shlex.quote(calls.as_posix())}; }}\n'
-            f'build_image() {{ echo "build $1" >> {shlex.quote(calls.as_posix())}; }}\n'
+            f"{shell_function('build_image')}\n"
+            f'pio() {{ echo "pio $*" >> {shlex.quote(calls.as_posix())}; '
+            f'if [[ $* == "run -e phantasm" ]]; then {edit}; fi; }}\n'
             "resolve_readelf() { ARM_READELF=readelf; }\n"
             "assert_matching_toolchains() { :; }\n"
             f"_HS_TOOLS_DIR={shlex.quote((REPO / 'tools').as_posix())}\n"
             "_hs_resolve_python() { _HS_LOCK_PYTHON=envdump_filter; }\n"
             'envdump_filter() { [ "$1" = "$_HS_TOOLS_DIR/profile_envdump.py" ] && cat >/dev/null; }\n'
             "cp() { :; }\n"
-            "git() { echo 0000000000000000000000000000000000000000; }\n"
             "file_sha256() { echo abc; }\n"
             "ENV=profile\nARTIFACTS_KEEP=100\n"
-            f"cd {shlex.quote(root.as_posix())}\n"
-            "ATTEST_DIR=attest\n"
+            "ATTEST_DIR=../attest\n"
             "for name in PHANTASM_ENVDUMP PROFILE_ENVDUMP PHANTASM_BUILD_LOG "
             "PROFILE_BUILD_LOG PHANTASM_ELF PHANTASM_MAP PROFILE_ELF PROFILE_MAP "
-            "PROVENANCE_OUT; do printf -v \"$name\" 'attest/%s' \"$name\"; done\n"
-            "ARTIFACT_BASE=artifacts/run\n"
+            "PROVENANCE_OUT; do printf -v \"$name\" '../attest/%s' \"$name\"; done\n"
+            "ARTIFACT_BASE=../artifacts/run\n"
             "build_and_attest\n"
         )
-        result = subprocess.run(["bash", "-c", script], capture_output=True,
-                                text=True, encoding="utf-8")
+        result = subprocess.run(["bash", "-c", script], cwd=tree, env=isolated_env(),
+                                capture_output=True, text=True, encoding="utf-8", timeout=30)
         if result.returncode != 0:
             raise AssertionError(result.stdout + result.stderr)
         lines = calls.read_text(encoding="utf-8").splitlines()
+        provenance = (root / "attest/PROVENANCE_OUT").read_text(encoding="utf-8").splitlines()
     steps = []
     for line in lines:
         words = line.split()
-        if words[0] == "build":
-            steps.append((words[1], "build"))
-            continue
         target = words[words.index("-t") + 1] if "-t" in words else "build"
         steps.append((words[words.index("-e") + 1], target))
-    return steps
+    return steps, revision, provenance
 
 
 class ToolchainAttestation(unittest.TestCase):
     def test_envdump_precedes_each_attested_build(self):
-        steps = build_and_attest_calls()
+        steps, _, provenance = build_and_attest_calls()
+        self.assertNotIn("profile provenance: source_dirty=1", provenance)
         for env in ("phantasm", "profile"):
             with self.subTest(env=env):
                 self.assertIn((env, "envdump"), steps)
                 self.assertIn((env, "build"), steps)
                 self.assertLess(steps.index((env, "envdump")),
                                 steps.index((env, "build")))
+
+    def test_standalone_preserves_dirty_build_provenance(self):
+        for edit, untracked in (
+                ('echo edit >> source.txt && git -C "$PWD" commit --quiet -am edit', False),
+                ("touch input.txt", False),
+                ("rm input.txt", True)):
+            with self.subTest(edit=edit):
+                _, revision, provenance = build_and_attest_calls(edit, untracked)
+                self.assertIn(f"profile provenance: source_sha={revision}", provenance)
+                self.assertIn("profile provenance: source_dirty=1", provenance)
 
     def test_matching_compiler_passes(self):
         result = attest_toolchains("GCC 15.2.1", "GCC 15.2.1")
