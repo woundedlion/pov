@@ -255,19 +255,11 @@ template <typename Chart> struct ChamberChartPatch : ChamberSamples {
            exact_same(projection, orientation);
   }
 
-  /** @brief Bakes an endpoint without changing its direct source policy.
+  /** @brief Samples an endpoint into the chart and records its identity.
    * @param source Immutable prepared noise.
    * @param orientation Endpoint projection orientation. */
   HS_FLASH_MEMBER void bake(const Prepared &source,
                             const math::Quaternion &orientation) {
-    fill(source, orientation);
-  }
-
-  /** @brief Samples an endpoint into the chart and records its identity.
-   * @param source Immutable prepared noise.
-   * @param orientation Endpoint projection orientation. */
-  __attribute__((always_inline)) void
-  fill(const Prepared &source, const math::Quaternion &orientation) {
     if constexpr (Chart::ROTATED)
       sample_chart(source, orientation * Chart::FRAME);
     else
