@@ -7,15 +7,12 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import ranking_row
 import layout_rank as rank
 
 
 def row(placement, gain, replay=0, pressure=0, **kwargs):
-    result = dict(hex=placement, effect="E", campaign="full/A/boot", serial="A", frame=10,
-                  placement=placement, actual_gain_us=gain, replay_gain_us=replay, target=True,
-                  eligible=True, allowance_failure=False,
-                  features=dict(replay_gain_us=replay, conflict_pressure=pressure))
-    return result | kwargs
+    return ranking_row(placement, gain, dict(replay_gain_us=replay, conflict_pressure=pressure), **kwargs)
 
 
 class RankTests(unittest.TestCase):

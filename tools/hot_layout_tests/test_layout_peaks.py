@@ -13,11 +13,8 @@ import layout_peaks as peaks
 
 
 def slot(log, us, digest="B", **changes):
-    row = dict(hex=digest, log_sha256=log, effect="E", frames={1: us, 2: 57000}, placement={"x": (0, 32)},
-               compatibility="objects", serial="a", port="COM3", predecessor="boot", kind="focused",
-               slot_index=2, rpm=480, mode="standalone", segment=0, spills=0,
-               dma_overruns=0, board_dma_overruns=0, margin_us=10)
-    return row | changes
+    fields = dict(log_sha256=log, placement={"x": (0, 32)}, port="COM3", kind="focused")
+    return campaign_slot(digest, changes.pop("frames", {1: us, 2: 57000}), **(fields | changes))
 
 
 class RepeatTests(unittest.TestCase):

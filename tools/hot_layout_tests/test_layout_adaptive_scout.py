@@ -10,15 +10,14 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fixtures import scout_runs
+from fixtures import cost_model, scout_runs
 import layout_compact as compact
 import layout_portfolio as portfolio
 
 
 class AdaptiveScoutTests(unittest.TestCase):
     def setUp(self):
-        self.model = SimpleNamespace(active_policy="round_robin",
-                                     sequential_refill_cost_us=(0.5, 0.5), nonsequential_refill_cost_us=(0.8, 0.8))
+        self.model = cost_model()
         self.base = {name: (i * 32, 32) for i, name in enumerate("ABCDE")}
         self.pool = [dict(moved={name: (address + 1024, size)}, operator="single",
                           placement=name, effect="E", effects=["E"])

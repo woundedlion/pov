@@ -14,6 +14,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import ranking_row
 import layout_active as active
 import layout_campaign as campaign
 import layout_compact as compact
@@ -25,10 +26,8 @@ import layout_replay as replay
 
 
 def measured(name, actual, demand, stall, frame=10):
-    return dict(hex=name, effect="E", campaign="full/A/boot", serial="A", frame=frame,
-                placement=name, actual_gain_us=actual, replay_gain_us=demand, target=True,
-                eligible=True, allowance_failure=False,
-                features=dict(replay_gain_us=demand, flash_stall_us_saved=stall, flash_busy_us_saved=-stall))
+    features = dict(replay_gain_us=demand, flash_stall_us_saved=stall, flash_busy_us_saved=-stall)
+    return ranking_row(name, actual, features, frame=frame)
 
 
 class FetchCampaignTests(unittest.TestCase):

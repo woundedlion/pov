@@ -326,6 +326,14 @@ def build_minimal_elf32(
     return bytes(ehdr + body + shdrs)
 
 
+def cost_model(**changes: Any) -> lr.ModelRecord:
+    """Build a measured round-robin model whose refill classes cost different amounts."""
+    return lr.ModelRecord(**(dict(
+        replacement_policy="round_robin", policy_measured=True, sequential_refill_cost_us=(0.5, 0.5),
+        nonsequential_refill_cost_us=(0.8, 0.8), refill_cost_measured=True,
+    ) | changes))
+
+
 def scout_runs(count: int) -> array:
     """Compact stream of `count` single-instruction runs at increasing offsets of selector 0."""
     return array("I", (x for i in range(count) for x in (0, i, 2, 1)))
@@ -335,12 +343,21 @@ def _campaign_placement(at):
     return {"A": (at, 32), "B": (0x60008000, 32)}
 
 
-def campaign_slot(digest, frames, moved=False):
+def campaign_slot(digest, frames, moved=False, **changes):
     """Build a complete profile row; `moved` shifts section `A` by one cache line."""
-    return dict(hex=digest, log_sha256=digest, placement=_campaign_placement(0x60000020 if moved else 0x60000000),
-                effect="E", compatibility="source", frames=frames, serial="a", predecessor="boot",
-                kind="full", segment=0, slot_index=0, mode="standalone", rpm=480, spills=0,
-                board_dma_overruns=0, dma_overruns=0, margin_us=100)
+    row = dict(hex=digest, log_sha256=digest, placement=_campaign_placement(0x60000020 if moved else 0x60000000),
+               effect="E", compatibility="source", frames=frames, serial="a", predecessor="boot",
+               kind="full", segment=0, slot_index=0, mode="standalone", rpm=480, spills=0,
+               board_dma_overruns=0, dma_overruns=0, margin_us=100)
+    return row | changes
+
+
+def ranking_row(name, actual, features, **changes):
+    """Build a measured target row of image and placement `name` for the ranking models."""
+    row = dict(hex=name, effect="E", campaign="full/A/boot", serial="A", frame=10, placement=name,
+               actual_gain_us=actual, replay_gain_us=features["replay_gain_us"], target=True,
+               eligible=True, allowance_failure=False, features=features)
+    return row | changes
 
 
 def campaign_pair():
