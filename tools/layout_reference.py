@@ -186,7 +186,7 @@ def _placement_digest(
 
 def _reference_extras(program, incumbent, movable, alignments, start, probe_inter, warm_end, cold_end,
                       *, reference=None):
-    """Rebase the incumbent's fixed blocks to un-reciped boundaries, honoring input alignment."""
+    """Rebase the fixed blocks to the given zone boundaries, honoring input alignment."""
     extras = {sel: span for sel, span in incumbent.items() if sel not in movable}
     # The linker can split stubs across islands. Keep the measured locations when
     # the entire ordered input placement already matches the linked image.

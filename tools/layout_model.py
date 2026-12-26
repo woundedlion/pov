@@ -726,7 +726,7 @@ def trace_floor(
 
 
 # ---------------------------------------------------------------------------
-# Model parameter experiments and multi-assumption validation
+# Replacement policy identification
 # ---------------------------------------------------------------------------
 _POLICY_TOLERANCE_REFILLS = 0.1
 
@@ -890,7 +890,7 @@ def replay_gain_us(model: ModelRecord, base: Sequence[int], candidate: Sequence[
 
 @dataclass(frozen=True)
 class AssumptionHoldReport:
-    """Multi-policy and initial-state hold evaluation for an uncalibrated model."""
+    """Multi-policy and initial-state hold evaluation."""
 
     holds: bool
     failing_assumptions: tuple[str, ...]
