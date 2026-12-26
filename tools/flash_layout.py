@@ -1004,6 +1004,8 @@ def _acceptance_gates(spec: Mapping[str, Any]) -> dict[str, Any]:
             if isinstance(spec[key], str):
                 raise ValueError(f"{key} must be a list")
             gates[key] = frozenset(str(item) for item in spec[key])
+    if gates.get("eligible_boards") == frozenset():
+        raise ValueError("eligible_boards names no board")
     if spec.get("minimum_margin_us") is not None:
         gates["minimum_margin_us"] = float(spec["minimum_margin_us"])
     return gates

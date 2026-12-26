@@ -401,6 +401,7 @@ class FlashLayoutCliTests(TempDirCase):
             ("schedule", {"board": []}, "schedule keys: board"),
             ("select", {"min_margin_us": 5}, "select keys: min_margin_us"),
             ("select", {"policy": {"policy_id": "p"}, "roster": [], "finalists": [{"id": "c"}]}, "finalist keys: id"),
+            ("select", {"policy": {"policy_id": "p"}, "roster": [], "eligible_boards": []}, "names no board"),
             ("recommend", {"margin": 5}, "recommend keys: margin"),
             ("recommend", {"roster": [], "challenge": {"segments": [0]}}, "challenge keys: segments"),
             ("recommend", {"roster": [], "regression": {"roster": []}}, "regression keys: roster"),
