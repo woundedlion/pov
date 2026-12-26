@@ -1449,6 +1449,12 @@ class DeviceShortlistSelectionTests(TempDirCase):
                 objective=objective,
             )
             self.assertEqual(result.winner_id, winner)
+            scores = {}
+            for trial in json.loads(json.dumps(result.to_dict()))["trials"]:
+                headrooms = trial["effective_headroom_us"]
+                self.assertEqual(set(headrooms), {w.workload_id for w in self.policy.workloads})
+                scores[trial["candidate_id"]] = lq.objective_statistics(sorted(headrooms.values()), objective)
+            self.assertEqual(max(scores, key=scores.get), winner)
 
     def test_shortlist_charges_a_shared_capture_once_across_workloads(self) -> None:
         finalist = lq.ShortlistFinalist("a", "a" * 64, ("w_tight", "w_mid"))

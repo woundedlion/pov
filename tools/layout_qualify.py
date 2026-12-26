@@ -1957,6 +1957,7 @@ class FinalistDeviceTrial:
             "dropped_at_workload": self.dropped_at_workload,
             "drop_reason": self.drop_reason,
             "board_minutes_spent": self.board_minutes_spent,
+            "effective_headroom_us": dict(self.effective_headroom_us),
             "min_headroom_us": self.min_headroom_us,
         }
 
