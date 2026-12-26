@@ -104,6 +104,13 @@ def _load_manifest(value: str | Mapping[str, Any]) -> dict[str, Any]:
     return load_json(Path(value)) if isinstance(value, str) else dict(value)
 
 
+def _flag(raw: Mapping[str, Any], name: str, default: bool | None = False) -> bool:
+    """Read a boolean input key, rejecting any other type. A None default makes the key required."""
+    value = raw.get(name, default)
+    lr.require_bool(value, name)
+    return value
+
+
 def _frame_range(item: Mapping[str, Any]) -> tuple[int, int | None]:
     """Read a workload's first and last frame. A null last frame is unbounded."""
     first, last = item.get("frame_range", (2, None))
@@ -150,7 +157,7 @@ def parse_policy(raw: Mapping[str, Any]) -> lq.EvaluationPolicy:
         allowances_us=allowances,
         target_min_gains_us=dict(raw.get("target_min_gains_us", {})),
         repeat_count=lr.require_int(raw.get("repeat_count", 1), "repeat_count"),
-        require_placement_reference=bool(raw.get("require_placement_reference", True)),
+        require_placement_reference=_flag(raw, "require_placement_reference", True),
     )
 
 
@@ -223,9 +230,9 @@ def parse_search_workloads(items: Sequence[Mapping[str, Any]]) -> list[ls.Search
                 warmup_runs=tuple(lr.ByteRun.from_dict(run) for run in raw.get("warmup_runs", ())),
                 warmup_path=Path(raw["warmup_path"]) if raw.get("warmup_path") else None,
                 warmup_frame=raw.get("warmup_frame"),
-                calibrated=raw.get("calibrated"),
+                calibrated=_flag(raw, "calibrated") if raw.get("calibrated") is not None else None,
                 predecessor=str(raw.get("predecessor", "boot")),
-                is_transition=bool(raw.get("is_transition", False)),
+                is_transition=_flag(raw, "is_transition"),
             )
         )
     return out
@@ -381,6 +388,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
     guard_output_path(args.output)
     spec = load_json(args.input)
     mode = str(spec.get("mode", "emulator"))
+    strict = _flag(spec, "strict_validation")
 
     if mode == "emulator":
         check_keys(spec, _TRACE_KEYS | {
@@ -394,7 +402,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         emu = at.Armv7mEmulator(
             memory,
             sel_map,
-            verify_digests=bool(spec.get("verify_digests", True)),
+            verify_digests=_flag(spec, "verify_digests", True),
         )
         frames = [int(f) for f in spec.get("frame_numbers", [2])]
         frame_args = {
@@ -424,7 +432,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         validated = at.validate_ordered_trace_against_device(
             capture,
             spec.get("device_observation"),
-            strict=bool(spec.get("strict_validation", False)),
+            strict=strict,
         )
         at.write_trace_json(args.output, validated.trace.to_dict())
         return 0
@@ -439,7 +447,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             _load_manifest(spec["manifest"]),
             segment=int(spec.get("segment", 0)),
             rpm=int(spec.get("rpm", lr.SHIPPING_RPM)),
-            verify_manifest_digests=bool(spec.get("verify_digests", True)),
+            verify_manifest_digests=_flag(spec, "verify_digests", True),
         )
         frames = [int(f) for f in spec.get("frame_numbers", at.DEFAULT_TRACE_FRAMES)]
         capture = tracer.trace_effect(
@@ -452,7 +460,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             spec.get("device_observation"),
             recorded_branch_counts=spec.get("recorded_branch_counts"),
             recorded_frame_step_counts=at.read_step_counts(spec, "recorded_"),
-            strict=bool(spec.get("strict_validation", False)),
+            strict=strict,
         )
         at.write_trace_json(args.output, validated.trace.to_dict())
         return 0
@@ -481,7 +489,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             recorded_block_counts=spec.get("recorded_block_counts"),
             recorded_frame_step_counts=at.read_step_counts(spec, "recorded_"),
             recorded_render_hashes=spec.get("recorded_render_hashes"),
-            strict=bool(spec.get("strict_validation", False)),
+            strict=strict,
         )
         at.write_trace_json(args.output, validated.trace.to_dict())
         return 0
@@ -495,7 +503,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             recorded_block_counts=spec.get("recorded_block_counts"),
             recorded_frame_step_counts=at.read_step_counts(spec, "recorded_"),
             recorded_render_hashes=spec.get("recorded_render_hashes"),
-            strict=bool(spec.get("strict_validation", False)),
+            strict=strict,
         )
         at.write_trace_json(args.output, validated.trace.to_dict())
         return 0
@@ -519,6 +527,8 @@ def _cmd_replay(args: argparse.Namespace) -> int:
     model = lr.ModelRecord.from_dict(spec.get("model", {}))
     active_policy = model.active_policy
     upper_cost = model.upper_refill_cost_us()
+
+    relinked_finalist = _flag(spec, "relinked_finalist")
 
     ref_raw = spec["reference"]
     ref_is_manifest = "inputs" in ref_raw
@@ -572,7 +582,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
                         wl.trace,
                         dict(ref_raw),
                         dict(cand_raw),
-                        relinked_finalist=bool(spec.get("relinked_finalist", False)),
+                        relinked_finalist=relinked_finalist,
                     )
 
         evals: dict[str, lm.WorkloadEvaluation] = {}
@@ -1196,8 +1206,8 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         current_source_tree=str(spec["current_source_tree"]),
         current_source_commit=str(spec["current_source_commit"]),
         current_baseline_hex_sha256=str(spec["current_baseline_hex_sha256"]),
-        job_interrupted=bool(spec.get("job_interrupted", False)),
-        job_reconciled=bool(spec.get("job_reconciled", False)),
+        job_interrupted=_flag(spec, "job_interrupted"),
+        job_reconciled=_flag(spec, "job_reconciled"),
         regression_runs=cand_runs,
         **_acceptance_gates(spec),
     )
@@ -1231,9 +1241,9 @@ def _cmd_falsify(args: argparse.Namespace) -> int:
                     str(k): float(v)
                     for k, v in dict(lay.get("predicted_peaks_us", {})).items()
                 },
-                safe_gain=bool(lay.get("safe_gain", False)),
-                independently_qualified=bool(lay.get("independently_qualified", False)),
-                allowance_violated=bool(lay.get("allowance_violated", False)),
+                safe_gain=_flag(lay, "safe_gain"),
+                independently_qualified=_flag(lay, "independently_qualified"),
+                allowance_violated=_flag(lay, "allowance_violated"),
                 device_minutes=float(lay.get("device_minutes", 0.0)),
                 strategy_scores=dict(lay.get("strategy_scores", {})),
             )
@@ -1249,7 +1259,7 @@ def _cmd_falsify(args: argparse.Namespace) -> int:
                     for k, v in dict(raw_case.get("strategy_rankings", {})).items()
                 },
                 unknown_for=tuple(str(x) for x in raw_case.get("unknown_for", ())),
-                held_out=bool(raw_case["held_out"]),
+                held_out=_flag(raw_case, "held_out", None),
                 device_minutes_per_shortlisted=float(
                     raw_case.get("device_minutes_per_shortlisted", 0.0)
                 ),

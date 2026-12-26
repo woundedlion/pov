@@ -767,6 +767,30 @@ class FlashLayoutCliTests(TempDirCase):
                     "candidate_logs_by_workload": {key: []},
                 }))
 
+    def test_spec_flags_must_be_booleans(self) -> None:
+        recommend = {
+            "roster": [], "build_meta": {}, "evidence_dir": ".", "current_source_tree": "",
+            "current_source_commit": "", "current_baseline_hex_sha256": "",
+        }
+        image = {"segments": {}, "manifest": {"inputs": {}, "regions": {}, "veneers": {}}}
+        for command, flag, wrap in (
+            ("trace", "strict_validation", dict),
+            ("trace", "verify_digests", lambda flags: image | flags),
+            ("replay", "relinked_finalist", dict),
+            ("replay", "is_transition", lambda flags: {
+                "reference": {}, "workloads": [{"workload_id": "w"} | flags]}),
+            ("replay", "calibrated", lambda flags: {
+                "reference": {}, "workloads": [{"workload_id": "w"} | flags]}),
+            ("compare", "require_placement_reference", lambda flags: {"policy": {"policy_id": "p"} | flags}),
+            ("recommend", "job_interrupted", lambda flags: recommend | flags),
+            ("recommend", "job_reconciled", lambda flags: recommend | flags),
+            ("falsify", "held_out", lambda flags: {"cases": [{"case_id": "c", "family": "f"} | flags]}),
+            *(("falsify", name, lambda flags: {"cases": [{"layouts": [{"layout_id": "l"} | flags]}]})
+              for name in ("safe_gain", "independently_qualified", "allowance_violated")),
+        ):
+            with self.subTest(command=command, flag=flag):
+                self.assertIn(f"{flag} must be a bool", self.run_failing(command, wrap({flag: "false"})))
+
     def test_falsify_requires_each_case_to_say_whether_it_is_held_out(self) -> None:
         self.assertIn("held_out", self.run_failing("falsify", {"cases": [{"case_id": "c", "family": "fam"}]}))
 
