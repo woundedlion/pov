@@ -183,8 +183,8 @@ class PowerInletTests(unittest.TestCase):
                  "phantasm:TerminalBlock_GCT_TBC05-03-1-G-G")
 
     def test_schematic_ships_the_unkeyed_header(self):
-        with unittest.mock.patch.object(pcb_model, "SCH", str(ROUTED.with_suffix(".kicad_sch"))):
-            footprints = {ref: fp for ref, fp, _, _ in pcb_model.schematic_components()}
+        components = pcb_model.schematic_components(ROUTED.with_suffix(".kicad_sch"))
+        footprints = {ref: fp for ref, fp, _, _ in components}
         self.assertEqual(footprints["J1"], self.SHIPPED)
 
     def test_routed_board_ships_the_unkeyed_header(self):
@@ -231,8 +231,7 @@ class SchematicFootprintTests(unittest.TestCase):
     def components(self, text):
         path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "s.kicad_sch"
         path.write_text(text, encoding="utf-8")
-        self.enterContext(unittest.mock.patch.object(pcb_model, "SCH", str(path)))
-        return pcb_model.schematic_components()
+        return pcb_model.schematic_components(path)
 
     def test_blank_teensy_footprint_is_rejected(self):
         with self.assertRaisesRegex(SystemExit, "U_MCU.*empty Footprint"):
@@ -245,7 +244,7 @@ class SchematicFootprintTests(unittest.TestCase):
         self.assertIn("Device:R", str(caught.exception))
 
     def test_committed_schematic_names_every_footprint(self):
-        for ref, fp, _, _ in pcb_model.schematic_components():
+        for ref, fp, _, _ in pcb_model.schematic_components(UNPLACED.with_suffix(".kicad_sch")):
             self.assertTrue(fp, ref)
 
 

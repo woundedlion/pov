@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import os
 import sys
-from revision_policy import DEFAULT_SCH, RevisionLayout
+from revision_policy import RevisionLayout
 import sexp
 from constraints import MAX_BOARD_WIDTH_MM
 from kicad_common import F, fmt, iter_netlist_nets, property_value
@@ -13,9 +13,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 TERMINAL_LIBIDS = tuple(
     f"phantasm:TerminalBlock_GCT_TBC05-0{pins}-1-G-G" for pins in (2, 3, 4))
-
-
-SCH = DEFAULT_SCH
 
 
 PCB_FILE = "phantasm.kicad_pcb"
@@ -156,9 +153,9 @@ def build_paths(nlroot):
     return out
 
 
-def schematic_components(path=None):
+def schematic_components(path):
     """Return ordered unique component records, skipping power and flag symbols."""
-    root = sexp.load_one(path or SCH)
+    root = sexp.load_one(path)
     seen = {}
     order = []
     for c in root:

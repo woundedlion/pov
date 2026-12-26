@@ -205,7 +205,8 @@ class RotationPolicyTests(unittest.TestCase):
 
     def test_every_connector_is_pinned_to_a_board_end(self):
         pinned = set(pcb_model.HUB_CONNS) | set(pcb_model.FAR_CONNS)
-        connectors = {ref for ref, _, _, _ in pcb_model.schematic_components()
+        components = pcb_model.schematic_components(UNPLACED.with_suffix(".kicad_sch"))
+        connectors = {ref for ref, _, _, _ in components
                       if ref.startswith("J") and not ref.startswith("JP")}
         self.assertTrue(connectors)
         self.assertEqual(connectors - pinned, set())
