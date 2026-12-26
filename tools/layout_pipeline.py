@@ -547,12 +547,12 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
         image_dir = Path(out).resolve()
 
     flags: tuple[str, ...] = ()
+    tree, commit = _default_git_state(config.repo_root)
     if (image_dir / "meta").is_file():
         image_fields = layout_audit.cached_image(image_dir, config.repo_root)
     else:
         flags = _build_flags()
-        tree, commit = _default_git_state(config.repo_root)
-        image_fields = {"tree": tree, "commit": commit, **qp.image_digests(image_dir)}
+        image_fields = {"tree": tree, **qp.image_digests(image_dir)}
 
     manifest_src = image_dir / lc.MANIFEST_FILE
     manifest_dst = state_dir / lc.MANIFEST_FILE
@@ -594,7 +594,7 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
 
     image_record = lr.ImageRecord(
         source_tree=image_fields["tree"],
-        source_commit=image_fields["commit"],
+        source_commit=commit,
         toolchain=compiler,
         flags=flags,
         object_digests=_collect_object_digests(pio_build),

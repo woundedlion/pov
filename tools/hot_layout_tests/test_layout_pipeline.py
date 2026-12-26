@@ -634,6 +634,30 @@ class LayoutPipelineTests(TempDirCase):
         with self.assertRaisesRegex(ValueError, "single seed"):
             seeds("--search-variant", "population", "--seeds", "1", "2")
 
+    def test_cached_image_of_same_tree_pins_captures_to_head(self) -> None:
+        image = self.tmp / "image"
+        image.mkdir()
+        for ext in ("elf", "map", "hex"):
+            (image / f"firmware.{ext}").write_bytes(ext.encode())
+        lp._write_candidate_fw_meta(
+            image, key="baseline", source_tree=self.tree_sha, source_commit="d" * 40,
+            build_log_text="", **qp.image_digests(image),
+        )
+        (image / lp.lc.MANIFEST_FILE).write_text(json.dumps(self.manifest), encoding="utf-8")
+        (image / hl.RECIPE_STATUS_NAME).write_text("applied", encoding="utf-8")
+        build = lp._phantasm_build(self.tmp)
+        build.mkdir(parents=True)
+        (build / "main.o").write_bytes(b"OBJ")
+        cfg = lp.PipelineConfig(self.tmp, image_dir=image)
+        with (
+            mock.patch.object(lp, "_default_git_state", return_value=(self.tree_sha, self.commit_sha)),
+            mock.patch.object(lp.layout_audit, "git", side_effect=[self.tree_sha, ""]),
+            mock.patch.object(lp, "_ensure_probe"),
+        ):
+            record = lp._default_build_and_audit(cfg, self.tmp).image_record
+        self.assertEqual(record.source_commit, self.commit_sha)
+        self.assertEqual(record.source_tree, self.tree_sha)
+
     def test_missing_and_stale_probes_force_a_fresh_link(self) -> None:
         """Post-link output cannot substitute for a probe linked against the measured image."""
         cfg = lp.PipelineConfig(self.tmp)
