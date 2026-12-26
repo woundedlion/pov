@@ -154,7 +154,7 @@ def find_valid_anchor(
 
 def find_aligned_hole_fill(
     pool_keys: Sequence[SectionKey],
-    sizes: Mapping[SectionKey, int],
+    program: Any,
     alignments: Mapping[SectionKey, int],
     start_cursor: int,
     target_end: int,
@@ -169,30 +169,23 @@ def find_aligned_hole_fill(
     if n == 0 or target_end <= start_cursor:
         return None
 
-    def sim_end(seq: Sequence[SectionKey], at: int) -> int:
-        cur = at
-        for k in seq:
-            cur = hl.align_up(cur, alignments[k]) + sizes[k]
-        return cur
-
+    raw_sizes = [program.by_key[k].size for k in keys]
+    total_all = sum(raw_sizes)
     if require_all:
-        total_raw = sum(sizes[k] for k in keys)
-        if start_cursor + total_raw > target_end:
+        if start_cursor + total_all > target_end:
             return None
         for candidate_order in (
             keys,
-            sorted(keys, key=lambda k: (-alignments[k], -sizes[k])),
+            sorted(keys, key=lambda k: (-alignments[k], -program.by_key[k].size)),
             list(reversed(keys)),
         ):
-            if sim_end(candidate_order, start_cursor) == target_end:
+            if hl.planned_end(program, candidate_order, alignments, start_cursor) == target_end:
                 return tuple(candidate_order)
         if n > 10:
             return None
 
     full_mask = (1 << n) - 1
-    raw_sizes = [sizes[k] for k in keys]
     raw_aligns = [alignments[k] for k in keys]
-    total_all = sum(raw_sizes)
     visited: set[tuple[int, int]] = set()
     states = 0
 
@@ -208,7 +201,7 @@ def find_aligned_hole_fill(
                     return None
                 comp_fit = find_aligned_hole_fill(
                     comp_keys,
-                    sizes,
+                    program,
                     alignments,
                     comp_start,
                     comp_end,
@@ -629,14 +622,14 @@ def _propose_exchanges(
 
 def _fill_one_hole(moves: _MoveProposals, spans: Sequence[MovableSpan], target: _HoleTarget) -> bool:
     """Exchange `target` with contiguous blocks that fill its place, returning True at the cap."""
-    aligns = moves.ref_state.alignments
+    program, aligns = moves.ref_state.program, moves.ref_state.alignments
     for donor_slot, donor_keys in moves.donors(spans, (target,), 14):
         donor_anchor = moves.anchor(donor_slot, (target.key,))
         if donor_anchor is None:
             continue
         for anchor, start in target.starts:
             fill = find_aligned_hole_fill(
-                donor_keys, moves.sizes, aligns, start, target.end, require_all=True)
+                donor_keys, program, aligns, start, target.end, require_all=True)
             if fill is not None and moves.fits(target, fill, anchor):
                 moves.record({target.slot: (fill, anchor), donor_slot: ((target.key,), donor_anchor)})
                 if moves.full():
@@ -649,7 +642,7 @@ def _fill_two_holes(
     moves: _MoveProposals, spans: Sequence[MovableSpan], first: _HoleTarget, second: _HoleTarget,
 ) -> bool:
     """Exchange two targets with blocks partitioned between their places, returning True at the cap."""
-    aligns = moves.ref_state.alignments
+    program, aligns = moves.ref_state.program, moves.ref_state.alignments
     for donor_slot, donor_keys in moves.donors(spans, (first, second), 16):
         for pair in ((first.key, second.key), (second.key, first.key)):
             donor_anchor = moves.anchor(donor_slot, pair)
@@ -660,7 +653,7 @@ def _fill_two_holes(
         for anchor1, start1 in first.starts:
             for anchor2, start2 in second.starts:
                 fill1 = find_aligned_hole_fill(
-                    donor_keys, moves.sizes, aligns, start1, first.end, require_all=False,
+                    donor_keys, program, aligns, start1, first.end, require_all=False,
                     complement_check=(start2, second.end),
                 )
                 if fill1 is None:
@@ -668,7 +661,7 @@ def _fill_two_holes(
                 filled = set(fill1)
                 rest = [k for k in donor_keys if k not in filled]
                 fill2 = find_aligned_hole_fill(
-                    rest, moves.sizes, aligns, start2, second.end, require_all=True)
+                    rest, program, aligns, start2, second.end, require_all=True)
                 if (fill2 is None or not moves.fits(first, fill1, anchor1)
                         or not moves.fits(second, fill2, anchor2)):
                     continue
