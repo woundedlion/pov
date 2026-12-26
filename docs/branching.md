@@ -66,7 +66,7 @@ Golden Lichen. **Color Mapping** (`color_mode`) chooses a position on that ramp.
 |---|---|
 | **Continuous Roots** | Adds a root at each spawn interval and starts one immediately if growth runs out. Cycles through the root layout. |
 | **Relay Graft (Tip-to-Root)** | Staggers the initial roots. A designated leader starts a new growth cycle from its final tip while the old path fades. |
-| **Wave Burst** | Starts a wave of roots together. Once growth ends, the next wave is scheduled relative to the trunk fade time. |
+| **Wave Burst** | Starts a wave of roots together. Once growth ends, the next wave starts just before the last remaining branch fades out, or immediately if all branches have faded. |
 
 | Control | Field | Range | Effect |
 |---|---|---|---|

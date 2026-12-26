@@ -999,6 +999,23 @@ private:
     return seconds_to_q8(1.0f / fmaxf(0.1f, params.spawn_rate));
   }
 
+  /** @param frame_start First idle frame's start in Q8 ticks.
+   * @return Delay until the last surviving run is nearly faded, in Q8 ticks. */
+  HS_FLASH_MEMBER uint32_t burst_wait_q8(uint32_t frame_start) const {
+    uint32_t latest_death = frame_start;
+    for (const auto *b = first_block(); b; b = next_block(b)) {
+      if (!b->is_live())
+        continue;
+      for (uint8_t r = b->retired_count; r < b->run_count; ++r) {
+        const auto &run = run_header(*b, r);
+        if (!run.is_dead() && run.node_count > 0u)
+          latest_death = std::max(latest_death, compute_run_death(*b, r, run));
+      }
+    }
+    return static_cast<uint32_t>(
+        lroundf(0.92f * static_cast<float>(latest_death - frame_start)));
+  }
+
   HS_FLASH_MEMBER void ensure_lifecycle_event(uint32_t frame_start) {
     if (params.growth_mode == BranchGrowthMode::CONTINUOUS) {
       if (!events.contains(BranchEventKind::SIM_SPAWN)) {
@@ -1013,9 +1030,9 @@ private:
                !events.contains(BranchEventKind::FORK_START,
                                 BranchEventKind::FORK_END,
                                 BranchEventKind::BURST_RESPAWN)) {
-      const uint32_t wait_q8 = params.growth_mode == BranchGrowthMode::RELAY
-                                   ? 0u
-                                   : seconds_to_q8(0.92f * params.fade_seconds);
+      const uint32_t wait_q8 = params.growth_mode == BranchGrowthMode::BURST
+                                   ? burst_wait_q8(frame_start)
+                                   : 0u;
       push_event({frame_start + wait_q8, next_serial++, 0xFFFFu,
                   static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN), 0u});
     }

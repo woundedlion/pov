@@ -1219,6 +1219,49 @@ inline void test_burst_respawn_uses_packed_fade_limit() {
   }
 }
 
+/** @brief BURST starts the next wave just before the last fork fades. */
+inline void test_burst_respawn_tracks_fork_fade() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  BranchingParams p{.growth_mode = BranchGrowthMode::BURST,
+                    .root_layout = BranchRootLayout::SINGLE,
+                    .seeds = 1u,
+                    .max_depth = 2u,
+                    .span_arc = 1.0f,
+                    .interval_jitter = 0.0f,
+                    .termination_chance = 0.0f,
+                    .subdivisions = 1u,
+                    .fork_depth = 0u,
+                    .growth_speed = 1.0f,
+                    .fade_seconds = 0.75f,
+                    .fork_ttl = 0.5f};
+  sim.regrow(p);
+  for (int frame = 0; frame < 64 && sim.stats().active_tips; ++frame)
+    sim.advance(1.0f);
+  HS_EXPECT_EQ(sim.stats().active_tips, 0u);
+  const uint32_t idle = sim.frame_end_q8();
+  uint32_t death = 0;
+  for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
+    if (!b->is_live())
+      continue;
+    const auto &run = sim.run_header(*b, 0);
+    if (run.generation() != 1u || run.node_count == 0u)
+      continue;
+    std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
+    sim.decode_run_births(*b, 0, births.data());
+    death = std::max(death, births[run.node_count - 1u] +
+                                sim.run_life_q8(*b, run.generation()));
+  }
+  HS_EXPECT_GT(death, idle);
+  while (sim.frame_end_q8() < death)
+    sim.advance(1.0f);
+  uint32_t respawn = 0;
+  for (const auto *b = sim.first_block(); b; b = sim.next_block(b))
+    if (b->base_time >= idle)
+      respawn = b->base_time;
+  HS_EXPECT_NEAR(respawn, idle + 0.92 * (death - idle), 1.0);
+}
+
 /** @brief Initialization caps preconfigured BURST timing before the first advance. */
 inline void test_branch_init_caps_active_fade() {
   std::vector<uint8_t> backing(sizeof(TestSim) + 262144u);
@@ -2635,6 +2678,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_modulated_fork_chance);
   HS_RUN(test_branch_fade_curves);
   HS_RUN(test_burst_respawn_uses_packed_fade_limit);
+  HS_RUN(test_burst_respawn_tracks_fork_fade);
   HS_RUN(test_branch_init_caps_active_fade);
   HS_RUN(test_lifecycle_retirement_and_rebase);
   HS_RUN(test_continuous_refill_keeps_spawn_period);
