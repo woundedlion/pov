@@ -271,7 +271,7 @@ def freeze(spec: Record, args: argparse.Namespace, variants: tuple[str, ...]) ->
         for name in {s.origin.path for s in hl.flash_sections(sections)}:
             path = Path(spec["root"], name).resolve()
             inputs[str(path)] = lc.file_digest(path)
-    if native and Path(native).is_file():
+    if native:
         inputs[str(Path(native).resolve())] = lc.file_digest(Path(native))
     if args.pilot and inputs[str(args.pilot.resolve())] != PILOT_FILE:
         raise ValueError("pilot must be the frozen test0 recipe")
@@ -461,6 +461,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("duplicate search arm")
     if args.target_score is not None and not math.isfinite(args.target_score):
         parser.error("target must be finite")
+    if layout_native.library_path() and not layout_native.enabled():
+        parser.error(f"{layout_native.LIBRARY_ENV} does not name a compatible library")
     spec = lc.read_json(args.input)
     if not spec.get("workloads") or spec.get("objective", SearchDefaults.objective) != "headroom_value":
         parser.error("paired campaign requires workloads and the log-headroom objective")

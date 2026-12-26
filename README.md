@@ -1479,7 +1479,8 @@ Run paired experiments on a frozen search input with
 `python tools/layout_benchmark.py --input problem.json --output-dir experiment`.
 Use a new output directory and install `psutil` to measure aggregate memory.
 The campaign sets the seeds, shortlist size and time limit itself. An input
-with another `seeds`, `shortlist_size` or `budgets.time_limit_s` is refused.
+with another `seeds`, `shortlist_size` or `budgets.time_limit_s` is refused, and so
+is an `HS_LAYOUT_NATIVE` library that does not load.
 `--variants` accepts every search variant, and the exact population variants
 run only when named.
 For an independent ranking audit, run `tools/layout_rank_audit.py plan`

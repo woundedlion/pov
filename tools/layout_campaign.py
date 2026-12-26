@@ -361,7 +361,8 @@ def main():
                         help="Measured sibling recipe directory with a linked HEX and manifest")
     parser.add_argument("--allocation", choices=("benchmark", "adaptive", "fixed"), help="Requires --limit")
     parser.add_argument("--history", type=Path, action="append",
-                        help="Prior portfolio.json with the same control (repeatable, requires --limit)")
+                        help="Prior portfolio.json with the same control "
+                             "(repeatable, requires --limit, not used with --allocation fixed)")
     args = parser.parse_args()
     unused = ["--" + name.replace("_", "-") for name in ("effect", *_PORTFOLIO_DEFAULTS)
               if getattr(args, name) is not None]
@@ -369,6 +370,8 @@ def main():
         parser.error(f"{', '.join(unused)} requires --limit")
     if args.repeats is not None and args.allocation not in (None, "benchmark"):
         parser.error("--repeats requires --allocation benchmark")
+    if args.history and args.allocation == "fixed":
+        parser.error("--history requires --allocation benchmark or adaptive")
     if args.min_pairs is not None and not args.audit_hex:
         parser.error("--min-pairs requires --audit-hex")
     if args.scout_parts is not None and (args.adaptive_scout or not args.scout):

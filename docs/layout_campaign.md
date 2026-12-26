@@ -75,7 +75,7 @@ and the average of `--repeats` paired schedules (32 by default).
 `--allocation fixed` actually restrict target replay to the budget. Adaptive
 allocation rewards gain per affected effect, explores previously unseen move
 types and can use measured outcomes from earlier `--history portfolio.json`
-files. Keep the same control when loading history. `--refine` points to a
+files, which `--allocation fixed` refuses. Keep the same control when loading history. `--refine` points to a
 linked recipe and manifest whose complete, compatible sweep beat the seed.
 The proposal options (`--effect`, `--budget`, `--max-effects`, `--finalists`,
 `--allocation`, `--history` and `--repeats`) require `--limit`.

@@ -88,6 +88,7 @@ class ActiveSelection(unittest.TestCase):
         base = ["campaign", "--input", "input", "--db", "db", "--output-dir", "out"]
         for args in ("--effect A", "--budget 8", "--max-effects 4", "--finalists 4", "--allocation fixed",
                      "--history prior.json", "--repeats 32", "--limit 2 --allocation fixed --repeats 32",
+                     "--limit 2 --allocation fixed --history prior.json",
                      "--min-pairs 3", "--limit 2 --scout-parts 4",
                      "--limit 2 --scout 4 --adaptive-scout --scout-parts 16"):
             with (

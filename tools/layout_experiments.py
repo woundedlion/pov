@@ -28,6 +28,8 @@ from teensy_gate import sibling_tool
 
 #: Sources under `tools/` that determine the placement stored with an image.
 PLACEMENT_CODE = (*layout_audit.MANIFEST_CODE, "layout_measured.py", "layout_model.py")
+#: Sources under `tools/` that parse a capture into its stored slots and frames.
+CAPTURE_CODE = ("layout_qualify.py", "parse_phantasm_profile.py", "qualify_phantasm.py")
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS image (
@@ -37,7 +39,8 @@ CREATE TABLE IF NOT EXISTS capture (
     log_sha256 TEXT PRIMARY KEY, receipt_sha256 TEXT NOT NULL, evidence TEXT NOT NULL,
     hex TEXT NOT NULL REFERENCES image, elf_sha256 TEXT NOT NULL, map_sha256 TEXT NOT NULL,
     log_path TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL,
-    port TEXT NOT NULL, serial TEXT NOT NULL, board_dma_overruns INTEGER NOT NULL
+    port TEXT NOT NULL, serial TEXT NOT NULL, board_dma_overruns INTEGER NOT NULL,
+    parser TEXT
 );
 CREATE TABLE IF NOT EXISTS slot (
     id INTEGER PRIMARY KEY, log_sha256 TEXT NOT NULL REFERENCES capture,
@@ -51,7 +54,7 @@ CREATE TABLE IF NOT EXISTS frame (
     slot_id INTEGER NOT NULL REFERENCES slot, number INTEGER NOT NULL,
     us INTEGER NOT NULL, PRIMARY KEY (slot_id, number)
 ) WITHOUT ROWID;
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 """
 
 
@@ -141,12 +144,26 @@ def _verify(logs, playlist, expected):
         yield board, run.slots
 
 
-def _insert(db, log, kind, evidence, board, slots):
+def _insert(db, log, kind, evidence, parser, board, slots):
     image = board["image"]
-    db.execute("INSERT INTO capture VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+    db.execute("INSERT INTO capture VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                (board["log_sha256"], board["receipt_sha256"], evidence, image["hex"],
                 image["elf"], image["map"], str(log), kind, board["source"], board["port"],
-                board["serial"], board["dma_overruns"]))
+                board["serial"], board["dma_overruns"], parser))
+    _insert_slots(db, log, board, slots)
+
+
+def _refresh(db, log, parser, board, slots):
+    """Replace what an earlier parser stored for an archived capture."""
+    digest = board["log_sha256"]
+    db.execute("DELETE FROM frame WHERE slot_id IN (SELECT id FROM slot WHERE log_sha256=?)", (digest,))
+    db.execute("DELETE FROM slot WHERE log_sha256=?", (digest,))
+    db.execute("UPDATE capture SET source=?, port=?, serial=?, board_dma_overruns=?, parser=? WHERE log_sha256=?",
+               (board["source"], board["port"], board["serial"], board["dma_overruns"], parser, digest))
+    _insert_slots(db, log, board, slots)
+
+
+def _insert_slots(db, log, board, slots):
     for slot in slots:
         require(slot.has_contiguous_live_frames(), f"{log}: incomplete live frames")
         row = db.execute("INSERT INTO slot VALUES (NULL,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -161,12 +178,12 @@ def _import(db, logs, compiler, effects, playlist, groups):
     hashes = [_hashes(log) for log in logs]
     image = hashes[0]["image"]["hex"]
     evidence = json_digest([effects, playlist, hashes])
-    previous = db.execute("SELECT count(*) FROM capture WHERE evidence=?", (evidence,)).fetchone()[0]
-    require(previous in (0, len(logs)), f"{logs}: incomplete cached group")
-    code = lc.code_digest(PLACEMENT_CODE)
+    parsers = [value for value, in db.execute("SELECT parser FROM capture WHERE evidence=?", (evidence,))]
+    require(len(parsers) in (0, len(logs)), f"{logs}: incomplete cached group")
+    parser, code = lc.code_digest(CAPTURE_CODE), lc.code_digest(PLACEMENT_CODE)
     stored = db.execute("SELECT placement, code FROM image WHERE hex=?", (image,)).fetchone()
     current = stored is not None and stored[1] == code
-    if previous and current:
+    if set(parsers) == {parser} and current:
         return False
 
     verified = list(_verify(logs, playlist, image))
@@ -182,14 +199,15 @@ def _import(db, logs, compiler, effects, playlist, groups):
     kind = "full" if len(logs) == 2 else "focused"
     log_hashes = [proof["log_sha256"] for proof in hashes]
     placeholders = ",".join("?" for _ in log_hashes)
-    existing = dict(db.execute(
-        f"SELECT log_sha256, evidence FROM capture WHERE log_sha256 IN ({placeholders})",
+    existing = {log: (group, stored_parser) for log, group, stored_parser in db.execute(
+        f"SELECT log_sha256, evidence, parser FROM capture WHERE log_sha256 IN ({placeholders})",
         log_hashes,
-    ))
+    )}
     if existing:
-        require(len(existing) == len(logs) and len(set(existing.values())) == 1,
+        archived = {group for group, _ in existing.values()}
+        require(len(existing) == len(logs) and len(archived) == 1,
                 f"{logs}: partial match to an archived capture group")
-        group = next(iter(existing.values()))
+        group, = archived
         size = db.execute("SELECT count(*) FROM capture WHERE evidence=?", (group,)).fetchone()[0]
         require(size == len(logs), f"{logs}: partial match to an archived capture group")
         db.executemany(
@@ -197,9 +215,12 @@ def _import(db, logs, compiler, effects, playlist, groups):
             ((evidence, proof["receipt_sha256"], proof["image"]["elf"], proof["image"]["map"], proof["log_sha256"])
              for proof in hashes),
         )
+        for log, (board, slots) in zip(logs, verified):
+            if existing[board["log_sha256"]][1] != parser:
+                _refresh(db, log, parser, board, slots)
         return False
     for log, (board, slots) in zip(logs, verified):
-        _insert(db, log, kind, evidence, board, slots)
+        _insert(db, log, kind, evidence, parser, board, slots)
     return True
 
 
@@ -211,9 +232,11 @@ def scan(db_path, roots, compiler, records=()):
     added = reused = 0
     with closing(sqlite3.connect(db_path)) as db, db:
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        require(version in (0, 1, 2), "unknown experiment schema")
+        require(version in (0, 1, 2, 3), "unknown experiment schema")
         if version == 1:
             db.execute("ALTER TABLE image ADD COLUMN code TEXT")
+        if version in (1, 2):
+            db.execute("ALTER TABLE capture ADD COLUMN parser TEXT")
         db.execute("PRAGMA foreign_keys = ON")
         db.executescript(_SCHEMA)
         for image, key in groups.items():

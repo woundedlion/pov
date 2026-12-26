@@ -165,6 +165,17 @@ class PairedBenchmarkTests(unittest.TestCase):
                 self.assertIn(f"the campaign sets {name} to", err.getvalue())
                 self.assertFalse(out.exists())
 
+    def test_unusable_native_library_is_refused(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source, out = Path(temp) / "search.json", Path(temp) / "campaign"
+            bench.write(source, {"workloads": [{"workload_id": "w"}]})
+            library = {bench.layout_native.LIBRARY_ENV: str(Path(temp) / "absent.dll")}
+            with mock.patch.dict(os.environ, library), contextlib.redirect_stderr(io.StringIO()) as err, \
+                    self.assertRaises(SystemExit):
+                bench.main(["--input", str(source), "--output-dir", str(out)])
+            self.assertIn("does not name a compatible library", err.getvalue())
+            self.assertFalse(out.exists())
+
     def test_campaign_freezes_search_dependencies(self):
         """Editing the flash ceiling during a trial invalidates the frozen search."""
         with tempfile.TemporaryDirectory() as temp:
