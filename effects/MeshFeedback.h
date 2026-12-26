@@ -371,6 +371,13 @@ private:
       sizeof(TriangularBitset<Plot::Mesh::DEDUP_CAPACITY>) <=
           DEFAULT_SCRATCH_B_SIZE,
       "MeshFeedback edge extraction exceeds the default scratch_b budget");
+  static_assert(
+      Plot::Mesh::column_scratch_a_bytes() <= DEFAULT_SCRATCH_A_SIZE,
+      "MeshFeedback column draw exceeds the default scratch_a budget");
+  static_assert(
+      Plot::Mesh::column_scratch_b_bytes(Solids::MAX_SOLID_VERTICES) <=
+          DEFAULT_SCRATCH_B_SIZE,
+      "MeshFeedback column draw exceeds the default scratch_b budget");
 
   static constexpr size_t MESH_STORAGE_BYTES =
       Solids::MAX_SOLID_VERTICES * sizeof(math::Vector) +
