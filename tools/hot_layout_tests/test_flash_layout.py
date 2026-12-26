@@ -534,6 +534,32 @@ class FlashLayoutCliTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertIn("needs both", self.run_failing("schedule", {**self.SCHEDULE, key: {}}))
 
+    def test_schedule_rejects_unknown_names(self) -> None:
+        for key in ("high_risk_workloads", "displaced_effects", "unknown_static_workloads", "stable_controls"):
+            with self.subTest(key=key):
+                self.assertIn("'Forkfest'", self.run_failing("schedule", {**self.SCHEDULE, key: ["Forkfest"]}))
+
+    def test_schedule_skips_audited_effects_that_left_the_playlist(self) -> None:
+        spec, out = self.root / "spec.json", self.root / "schedule.json"
+        spec.write_text(json.dumps({**self.SCHEDULE, "audit_diff": {"affected": ["Retired", "AshCloud"]}}),
+                        encoding="utf-8")
+        self.assertEqual(fl_cli.main(["schedule", "--input", str(spec), "--output", str(out)]), 0)
+        self.assertEqual([row["effect"] for row in json.loads(out.read_bytes())["schedule"]], ["AshCloud"])
+
+    def test_select_rejects_logs_for_an_unknown_finalist_or_workload(self) -> None:
+        for key in ("typo:w", "c::typo"):
+            with self.subTest(key=key):
+                self.assertIn(repr(key), self.run_failing("select", {
+                    "policy": self.SCHEDULE["policy"], "roster": self.SCHEDULE["roster"],
+                    "finalists": [{"candidate_id": "c", "hex_sha256": "1" * 64}],
+                    "candidate_logs_by_workload": {key: []},
+                }))
+
+    def test_falsify_rejects_an_unknown_held_out_family(self) -> None:
+        self.assertIn("typo", self.run_failing("falsify", {
+            "cases": [{"case_id": "c", "family": "fam", "held_out": True}], "held_out_families": ["fam", "typo"],
+        }))
+
     def test_compare_reports_the_missing_predecessor_and_its_follow_up(self) -> None:
         def capture(name: str, digit: str) -> dict:
             payload = (

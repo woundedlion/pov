@@ -2620,9 +2620,10 @@ def _planned_captures(
 ) -> list[dict[str, Any]]:
     """List the captures device selection requests when every finalist passes each workload."""
     targets = tuple(policy.target_min_gains_us)
+    declared = {workload.workload_id for workload in policy.workloads}
     rows: list[dict[str, Any]] = []
     for finalist in finalists:
-        ordered = finalist.ordered_workloads(targets)
+        ordered = [wid for wid in finalist.ordered_workloads(targets) if wid in declared]
         for item in lq.plan_measurements(
             policy, roster=roster, boards=ports, high_risk_workloads=ordered,
         ):

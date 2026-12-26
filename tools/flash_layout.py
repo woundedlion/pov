@@ -983,6 +983,8 @@ def _cmd_select(args: argparse.Namespace) -> int:
         str(ctrl): _parse_hardware_runs(paths, roster)
         for ctrl, paths in dict(spec.get("control_logs", {})).items()
     }
+    finalist_ids = {finalist.candidate_id for finalist in finalists}
+    workload_ids = {workload.workload_id for workload in policy.workloads}
     cand_runs_by_wl: dict[tuple[str, str], list[lq.HardwareRun]] = {}
     for raw_key, paths in dict(spec.get("candidate_logs_by_workload", {})).items():
         key_str = str(raw_key)
@@ -990,6 +992,8 @@ def _cmd_select(args: argparse.Namespace) -> int:
             cand_id, _, wl_id = key_str.partition("::")
         else:
             cand_id, _, wl_id = key_str.partition(":")
+        if cand_id not in finalist_ids or wl_id not in workload_ids:
+            raise ValueError(f"candidate_logs_by_workload: {key_str!r} names an unknown finalist or workload")
         cand_runs_by_wl[(cand_id, wl_id)] = _parse_hardware_runs(paths, roster)
 
     ledger = lq.CaptureLedger()
@@ -1211,6 +1215,9 @@ def _cmd_falsify(args: argparse.Namespace) -> int:
             )
         )
 
+    unknown = set(map(str, spec.get("held_out_families") or ())) - {case.family for case in cases}
+    if unknown:
+        raise ValueError(f"held_out_families without a case: {', '.join(sorted(unknown))}")
     report = lm.evaluate_falsification(
         cases,
         shortlist_size=int(spec.get("shortlist_size", 1)),

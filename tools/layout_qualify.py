@@ -923,6 +923,8 @@ def plan_measurements(
                 idx = list(roster).index(item)
                 pred = "boot" if idx == 0 else roster[idx - 1]
                 found.append(ProtectedWorkload(f"slot-{idx}-{item}", item, idx, pred))
+            else:
+                raise ValueError(f"{item!r} is not a policy workload, policy effect or roster effect")
         return found
 
     displaced_names = list(displaced_effects)
@@ -942,7 +944,9 @@ def plan_measurements(
             for workload in policy.workloads:
                 displaced_names.append(workload.workload_id)
         else:
-            displaced_names.extend(audit_diff.get("affected", ()))
+            displaced_names.extend(
+                effect for effect in audit_diff.get("affected", ()) if effect in by_effect or effect in roster
+            )
 
     resolved_missing: list[ProtectedWorkload] = []
     for item in missing_contexts:
