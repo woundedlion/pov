@@ -81,6 +81,9 @@ RENDER_HASH_CODE: tuple[str, ...] = (
 
 RECIPE_STATUS_FILES: tuple[str, ...] = ("hot_layout/final/recipe.txt", "recipe.txt")
 
+# `PipelineConfig` budgets that take effect only with adaptive coverage.
+COVERAGE_BUDGETS: tuple[str, ...] = ("coverage_rounds", "coverage_frames", "coverage_error_us")
+
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
@@ -3753,9 +3756,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--coverage-bins", type=int,
         help="Enable adaptive coverage and sample each interval's peak (default 8, 0 disables interval sampling)",
     )
-    parser.add_argument("--coverage-rounds", type=int, default=4)
-    parser.add_argument("--coverage-frames", type=int, default=8)
-    parser.add_argument("--coverage-error-us", type=float, default=0.0)
+    parser.add_argument(
+        "--coverage-rounds", type=int,
+        help=f"Expansion rounds allowed with adaptive coverage (default {PipelineConfig.coverage_rounds})",
+    )
+    parser.add_argument(
+        "--coverage-frames", type=int,
+        help=("Additional frames per workload and round with adaptive coverage "
+              f"(default {PipelineConfig.coverage_frames})"),
+    )
+    parser.add_argument(
+        "--coverage-error-us", type=float,
+        help=("Model error allowed for untraced peaks with adaptive coverage "
+              f"(default {PipelineConfig.coverage_error_us:g}, a calibrated model can raise it)"),
+    )
     parser.add_argument("--policy", type=Path, default=None)
     parser.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
     parser.add_argument("--max-candidates", type=int, default=192)
@@ -3805,6 +3819,18 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _check_coverage_options(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Reject a coverage budget when no option enables adaptive coverage."""
+    if args.adaptive_coverage or args.coverage_phases or args.coverage_failures or args.coverage_bins is not None:
+        return
+    for name in COVERAGE_BUDGETS:
+        if getattr(args, name) is not None:
+            parser.error(
+                f"--{name.replace('_', '-')} requires --adaptive-coverage, --coverage-bins, "
+                "--coverage-phases or --coverage-failures"
+            )
+
+
 def _pipeline_config(args: argparse.Namespace) -> PipelineConfig:
     return PipelineConfig(
         repo_root=TOOLS_DIR.parent,
@@ -3814,9 +3840,7 @@ def _pipeline_config(args: argparse.Namespace) -> PipelineConfig:
         coverage_phases=args.coverage_phases,
         coverage_failures=args.coverage_failures,
         coverage_bins=8 if args.coverage_bins is None else args.coverage_bins,
-        coverage_rounds=args.coverage_rounds,
-        coverage_frames=args.coverage_frames,
-        coverage_error_us=args.coverage_error_us,
+        **{name: value for name in COVERAGE_BUDGETS if (value := getattr(args, name)) is not None},
         image_dir=args.image,
         baseline_manifest=args.baseline_manifest,
         traces_path=args.traces,
@@ -3859,6 +3883,7 @@ def _pipeline_config(args: argparse.Namespace) -> PipelineConfig:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    _check_coverage_options(parser, args)
     try:
         config = _pipeline_config(args)
         outcome = run_pipeline(config)

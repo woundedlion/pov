@@ -1911,6 +1911,25 @@ class LayoutPipelineTests(unittest.TestCase):
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO), self.assertRaises(SystemExit):
             parser.parse_args(["--repo-root", str(self.tmp)])
 
+    def test_cli_coverage_budgets_require_adaptive_coverage(self) -> None:
+        budgets = (("coverage_rounds", 8), ("coverage_frames", 3), ("coverage_error_us", 1.5))
+        enablers = (["--adaptive-coverage"], ["--coverage-bins", "0"], ["--coverage-phases", "p.csv"],
+                    ["--coverage-failures", "f.json"])
+        for name, value in budgets:
+            flags = [f"--{name.replace('_', '-')}", str(value)]
+            with (
+                self.subTest(name),
+                mock.patch.object(lp, "run_pipeline", return_value=mock.Mock(exit_code=0)) as run,
+                mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+            ):
+                with self.assertRaises(SystemExit):
+                    lp.main(flags)
+                self.assertIn(f"{flags[0]} requires --adaptive-coverage", stderr.getvalue())
+                run.assert_not_called()
+                for enabler in enablers:
+                    self.assertEqual(lp.main([*flags, *enabler]), 0)
+                    self.assertEqual(getattr(run.call_args.args[0], name), value)
+
     def test_cli_reports_missing_or_malformed_elite_recipe(self) -> None:
         recipe = self.tmp / "elite.json"
         for expected in (lp.EXIT_FAILED, lp.EXIT_USAGE):

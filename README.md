@@ -1462,7 +1462,8 @@ for how to use `just layout-campaign` to learn from full and focused hardware ru
 
 Use `--adaptive-coverage` in the pipeline to request untraced peak contenders,
 neighbors and protected predecessor frames. By default it allows four rounds
-of eight additional frames per workload. Inspect `coverage.json` for rejected
+of eight additional frames per workload. `--coverage-rounds`,
+`--coverage-frames` and `--coverage-error-us` require adaptive coverage. Inspect `coverage.json` for rejected
 or pending frames. A capped run requires direct measurement. Empty warmups
 cannot certify a protected transition.
 
@@ -1502,6 +1503,7 @@ measured peak frames from `--profile` or, on a live run, the baseline sweep.
 `--effects` traces and optimizes only the named effects. The default policy also
 protects the effects without a trace, which it compares with the full control
 sweeps before a recommendation.
+`--traces` replaces this tracing and rejects `--effects` and `--trace-frames`.
 
 For individual offline stages, `tools/flash_layout.py` drives candidate
 exploration and qualification comparisons directly without modifying
