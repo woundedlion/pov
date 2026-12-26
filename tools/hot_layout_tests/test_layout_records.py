@@ -202,7 +202,7 @@ class RecordIdentityTests(unittest.TestCase):
         self.assertAlmostEqual(held_out_only.cost_for_delta(-10, sequential=False), -6)
         self.assertFalse(lr.ModelRecord(refill_cost_measured=True).calibrated)
 
-    def test_trial_record_roundtrip_and_validation(self):
+    def test_trial_record_serialization_and_validation(self):
         model = lr.ModelRecord(
             replacement_policy="lru",
             policy_measured=True,
@@ -229,18 +229,20 @@ class RecordIdentityTests(unittest.TestCase):
                 "slot:0:ForkFest#0:boot": {"optimal_refills": 2949, "recoverable_us": 1800.0}
             },
         )
-        reloaded = lr.TrialRecord.from_dict(json.loads(json.dumps(trial.to_dict())))
-        self.assertEqual(reloaded, trial)
-        self.assertEqual(reloaded.model, model)
-        self.assertEqual(
-            reloaded.workload_floors["slot:0:ForkFest#0:boot"]["optimal_refills"], 2949
-        )
+        stored = json.loads(json.dumps(trial.to_dict()))
+        self.assertEqual(lr.ModelRecord.from_dict(stored.pop("model")), model)
+        self.assertEqual(stored["seeds"], [7, 11])
+        self.assertEqual(stored["proposed_intervals"], list(trial.proposed_intervals))
+        self.assertEqual(stored["search_order"], ["ForkFest", "AshCloud"])
+        self.assertEqual(stored["unknowns"], ["absent_owners:stub"])
+        for name in ("budgets", "static_checks", "workload_scores", "workload_floors", "timings"):
+            self.assertEqual(stored[name], getattr(trial, name))
         self.assertEqual(len(lr.record_digest(trial)), 64)
 
-        bad = trial.to_dict()
-        bad["budgets"] = {"candidates": -1}
-        with self.assertRaises(ValueError):
-            lr.TrialRecord.from_dict(bad)
+        for change, message in (({"budgets": {"candidates": -1}}, "budgets"),
+                                ({"model": model.to_dict()}, "model must be a ModelRecord")):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                replace(trial, **change)
 
 
 class ManifestSpanTests(unittest.TestCase):
@@ -308,40 +310,37 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         valid = _trace(device_validated=True, has_device_observation=True)
         self.assertTrue(lr.trace_device_validated(valid))
 
-    def test_transfer_trace_checks_sampled_paths_callees_and_addresses(self):
+    def test_transfer_trace_checks_selectors_and_addresses(self):
         diag, targ = _sample_manifests()
+        leaf = "src/ForkFest.cpp.o||.text.hot.leaf"
         span_main = lr.InstructionSpan(
             selector="src/ForkFest.cpp.o||.text.hot.step",
             offset=8,
             size=4,
             diagnostic_address=0x60001008,
-            call_targets=("veneer:__leaf_veneer",),
-            indirect_targets=("lib/shared.a|math.o|.text.helper",),
         )
-        path_span = lr.InstructionSpan(
+        veneer_span = lr.InstructionSpan(
             selector="veneer:__leaf_veneer",
             offset=0,
             size=4,
             diagnostic_address=0x60001100,
-            call_targets=("src/ForkFest.cpp.o||.text.hot.leaf",),
         )
         trace = _trace(
             rate_hz=2000,
             lost_events=lr.LostEvents(deferred=1, truncated=True),
-            spans=(span_main,),
-            sampled_paths=(lr.SampledPath("hot_branch", 0.75, "pc_2khz", (path_span,)),),
+            spans=(span_main, veneer_span),
+            windows=(lr.FrameTraceWindow(frame=2, runs=(lr.ByteRun(leaf, 0, 4),)),),
             unknowns=("unsampled_tail",),
         )
         self.assertEqual(lr.TraceRecord.from_dict(trace.to_dict()), trace)
         stored = trace.to_dict()
-        for span in (*stored["spans"], *stored["sampled_paths"][0]["spans"]):
-            span["unresolved_call"] = False
+        stored["sampled_paths"] = [{"name": "branch", "weight": 1.0, "provenance": "pc", "spans": stored["spans"]}]
+        for item in (*stored["spans"], *stored["windows"][0]["runs"]):
+            item.update(call_targets=["veneer:gone"], indirect_targets=[])
         self.assertEqual(lr.TraceRecord.from_dict(stored), trace)
 
         lr.transfer_trace(trace, diag, targ)
-        for table, name in (("inputs", "lib/shared.a|math.o|.text.helper"),
-                            ("inputs", "src/ForkFest.cpp.o||.text.hot.leaf"),
-                            ("veneers", "__leaf_veneer")):
+        for table, name in (("inputs", leaf), ("veneers", "__leaf_veneer")):
             missing = copy.deepcopy(targ)
             del missing[table][name]
             with self.subTest(name), self.assertRaisesRegex(lr.TraceTransferError, "missing .*target manifest"):
@@ -404,8 +403,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
     def test_transfer_trace_rejects_missing_or_ambiguous_veneers_and_itcm_drift(self):
         diag, targ = _sample_manifests()
         sel = "src/ForkFest.cpp.o||.text.hot.step"
-        leaf = "src/ForkFest.cpp.o||.text.hot.leaf"
-        span = lr.InstructionSpan(sel, 0, 4, 0x60001000, call_targets=(leaf,))
+        span = lr.InstructionSpan(sel, 0, 4, 0x60001000)
         trace = _trace(
             evidence_level="sampled",
             sampling_method="pc_sampler",
@@ -413,8 +411,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             spans=(span,),
         )
 
-        veneer_span = lr.InstructionSpan(sel, 0, 4, 0x60001000,
-                                         call_targets=("veneer:__leaf_veneer",))
+        veneer_span = lr.InstructionSpan("veneer:__leaf_veneer", 0, 4, 0x60001100)
         veneer_trace = _trace(
             evidence_level="sampled",
             sampling_method="pc_sampler",
@@ -569,7 +566,6 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
 
     def test_relinked_finalist_accepts_a_moved_veneer(self):
         diag, targ = _sample_manifests()
-        leaf = "src/ForkFest.cpp.o||.text.hot.leaf"
         # Relinked finalist relocates __leaf_veneer and updates its encoded branch literal.
         targ["veneers"]["__leaf_veneer"]["address"] = 0x60003400
         targ["veneers"]["__leaf_veneer"]["sha256"] = "relinked_stub_bytes"
@@ -580,7 +576,6 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             length=8,
             repeat=4,
             diagnostic_address=0x60001100,
-            call_targets=(leaf,),
         )
         trace = _trace(
             sampling_method="armv7em_emulator",

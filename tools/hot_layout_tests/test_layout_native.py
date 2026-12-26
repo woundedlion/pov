@@ -118,7 +118,6 @@ class ReplayParity(unittest.TestCase):
                 lines = array("I", (rng.randrange(2 * capacity + 1) for _ in range(length)))
                 for warm in ([], [0, 1, 2, 0]):
                     expected = lm.replay_belady_single_set(capacity, warm, lines)
-                    self.assertEqual(native.belady_hits(lines, warm, capacity), expected)
                     self.assertEqual(native.belady(lines, warm, capacity), expected.count(False))
                     if capacity:
                         result = lm.compute_workload_floor(

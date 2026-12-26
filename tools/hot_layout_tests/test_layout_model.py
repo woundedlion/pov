@@ -62,19 +62,19 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
         aligned = {"loop_body": (FLASH_BASE, 32)}
         shifted_two_bytes = {"loop_body": (FLASH_BASE + 2, 32)}
 
-        aligned_lines = lm.resolve_run_lines(window, aligned)
+        aligned_lines = lm.resolve_run_lines(window.runs, aligned)
         self.assertEqual(len(aligned_lines), 40)
         self.assertEqual(len(set(aligned_lines)), 1)
-        aligned_replay = lm.full_replay_two_way(window, aligned)
+        aligned_replay = lm.full_replay_two_way(window.runs, aligned)
         self.assertEqual(sum(aligned_replay.first_touches_by_set), 1)
         self.assertEqual(aligned_replay.refills, 1)
 
-        shifted_lines = lm.resolve_run_lines(window, shifted_two_bytes)
+        shifted_lines = lm.resolve_run_lines(window.runs, shifted_two_bytes)
         self.assertEqual(len(shifted_lines), 80)
         self.assertEqual(set(shifted_lines), {FLASH_BASE // 32, (FLASH_BASE + 32) // 32})
         shifted_replay = lm.incremental_replay_two_way(
             aligned_replay,
-            window,
+            window.runs,
             shifted_two_bytes,
         )
         self.assertEqual(sum(shifted_replay.first_touches_by_set), 2)
@@ -128,9 +128,7 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
             lm.instruction_flash_lines(0x0007FFFE, 4)
         placement = {"sec": (FLASH_BASE, 16)}
         with self.assertRaises(ValueError):
-            lm.resolve_run_lines([("sec", 14, 4)], placement)
-        with self.assertRaises(ValueError):
-            lm.resolve_run_lines([("sec", -2, 4)], placement)
+            lm.resolve_run_lines([lr.ByteRun("sec", 14, 4)], placement)
 
 
 class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
@@ -253,15 +251,15 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
             "y1": (FLASH_BASE + hl.CACHE_WAY_BYTES + 32, 32),
         }
         pattern = [
-            ("a0", 0, 4),
-            ("a0", 8, 4),
-            ("x1", 0, 4),
-            ("b0", 0, 4),
-            ("y1", 0, 4),
-            ("c0", 0, 4),
-            ("x1", 0, 4),
-            ("a0", 0, 4),
-            ("b0", 0, 4),
+            lr.ByteRun("a0", 0, 4),
+            lr.ByteRun("a0", 8, 4),
+            lr.ByteRun("x1", 0, 4),
+            lr.ByteRun("b0", 0, 4),
+            lr.ByteRun("y1", 0, 4),
+            lr.ByteRun("c0", 0, 4),
+            lr.ByteRun("x1", 0, 4),
+            lr.ByteRun("a0", 0, 4),
+            lr.ByteRun("b0", 0, 4),
         ] * 15
         two_way = lm.full_replay_two_way(pattern, placement, policy="lru")
         self.assertEqual(two_way.refills - sum(two_way.first_touches_by_set), 2 + 14 * 3)
@@ -312,14 +310,6 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
         self.assertAlmostEqual(floor.recoverable_us, 0.5)
         self.assertTrue(floor.skip_below_min_gain(1.0))
         self.assertFalse(floor.skip_below_min_gain(0.25))
-
-        self.assertEqual(floor.vs_optimal.two_way_miss_fa_hit, 3)
-        self.assertEqual(floor.vs_optimal.two_way_hit_fa_miss, 1)
-        self.assertLess(
-            floor.vs_fa_lru.two_way_misses,
-            floor.vs_fa_lru.fully_associative_misses,
-        )
-        self.assertGreater(floor.vs_fa_lru.two_way_hit_fa_miss, 0)
 
 
 class ModelParametersAndHeadroomRankingTests(unittest.TestCase):

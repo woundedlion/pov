@@ -191,8 +191,8 @@ def replay(runs_arr, selectors, placement, **options):
     return replay_batch(runs_arr, selectors, [placement], **options)[0]
 
 
-def _optimal(lines, warmup_lines, capacity):
-    """Return one byte per measured access after the shared warm prefix."""
+def belady(lines, warmup_lines, capacity):
+    """Return the measured fully associative optimal refill count."""
     if capacity < 0:
         raise ValueError("capacity must be nonnegative")
     if warmup_lines:
@@ -204,17 +204,7 @@ def _optimal(lines, warmup_lines, capacity):
     hits = (ct.c_uint8 * (len(words) - len(warmup_lines)))()
     if _backend().layout_belady(words, len(words), len(warmup_lines), capacity, hits):
         raise MemoryError("native Belady replay failed")
-    return bytes(hits)
-
-
-def belady_hits(lines, warmup_lines=(), capacity=lm.FULL_CACHE_LINES):
-    """Return the measured optimal hit vector for per-access comparisons."""
-    return list(map(bool, _optimal(lines, warmup_lines, capacity)))
-
-
-def belady(lines, warmup_lines=(), capacity=lm.FULL_CACHE_LINES):
-    """Return the measured fully associative optimal refill count."""
-    return _optimal(lines, warmup_lines, capacity).count(0)
+    return bytes(hits).count(0)
 
 
 @dataclass(frozen=True)

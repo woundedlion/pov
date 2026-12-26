@@ -98,9 +98,7 @@ def manifest(program, hot, symbols, elf, playlist):
 
 
 def _item_lines(item) -> set[int]:
-    if isinstance(item, dict) and "address" in item and "size" in item and item["size"] > 0:
-        return set(hl.lines_of(item["address"], item["size"]))
-    return set()
+    return set() if item is None else set(hl.lines_of(item["address"], item["size"]))
 
 
 def compare(before, after):
@@ -140,8 +138,6 @@ def compare(before, after):
                 if old != new:
                     continue
                 lines = _item_lines(old)
-                if not lines:
-                    continue
                 owners = old.get("owners") or ()
                 if lines & changed_lines:
                     shared_line_neighbors.add(key)
@@ -160,9 +156,7 @@ def compare(before, after):
                        any(k != hl.FLASH_OUTPUT for k in report["regions"]))
     if full_roster:
         affected.update(before["playlist"] + after["playlist"])
-    changed = (roster_changed or
-               any(report[g] for g in ("inputs", "veneers", "gates", "regions")) or
-               bool(report.get("unknown_owners")))
+    changed = roster_changed or any(report[g] for g in ("inputs", "veneers", "gates", "regions"))
     return dict(changed=changed, playlist_changed=roster_changed, full_roster=full_roster,
                 affected=sorted(affected), **report)
 

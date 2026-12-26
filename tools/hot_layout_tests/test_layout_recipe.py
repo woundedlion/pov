@@ -375,9 +375,10 @@ class CompleteRecipe(unittest.TestCase):
         self.assertEqual(self.ref.changes(placement), ({"a", "inter"}, 8))
 
     def test_a_similarly_named_object_is_not_the_phantasm_image(self):
-        name = "src/OtherPhantasm.ino.cpp.o||.text.a"
-        ref = lref.build_reference_zones({"hot": [name]}, {name: 8}, {name: 4})
-        self.assertTrue(hl.is_phantasm(ref.program.sections))
+        for path, expected in (("src/OtherPhantasm.ino.cpp.o", False), ("src/Phantasm.ino.cpp.o", True)):
+            section = hl.Section(hl.FLASH_OUTPUT, ".text.a", hl.Origin(path), 0, 8)
+            with self.subTest(path):
+                self.assertIs(hl.is_phantasm([section]), expected)
 
     def test_shared_lines_and_column_gate(self):
         ref = lref.build_reference_zones(

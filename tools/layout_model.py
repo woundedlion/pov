@@ -22,7 +22,7 @@ from teensy_memory import REGION_BOUNDS, region_for_address
 
 if TYPE_CHECKING:
     from layout_compact import CompactTraceMeta
-    from layout_records import ModelRecord, TraceRecord
+    from layout_records import ByteRun, ModelRecord, TraceRecord
     from layout_search import SearchWorkload
 
 # A 32 KiB separation produced more interference than 16 KiB on the board.
@@ -42,7 +42,7 @@ TARGET_PEAK_US = 55_000
 #: Least regression allowed to any control.
 MIN_ALLOWANCE_US = 150
 EVIDENCE_LEVELS = (*RECORDED_EVIDENCE_LEVELS, "missing")
-PER_SET_POLICIES = ("lru", "round_robin", "fifo", "plru")
+PER_SET_POLICIES = ("lru", "round_robin", "plru")
 # Two-way tree PLRU and LRU have the same victim bit.
 PROMOTING_POLICIES = ("lru", "plru")
 INITIAL_CACHE_STATES = ("cold", "warmup", "adversarial")
@@ -142,36 +142,6 @@ def check_compact_run(selector: str, length: int, repeat: int) -> None:
         raise ValueError(f"run of {length} bytes in {selector!r} exceeds step key capacity")
 
 
-def _iter_run_items(runs: object) -> Iterable[object]:
-    if hasattr(runs, "runs") and not hasattr(runs, "selector"):
-        source = runs.runs
-    else:
-        source = runs
-    out: list[object] = []
-    for item in source:  # type: ignore[union-attr]
-        if hasattr(item, "runs") and not hasattr(item, "selector"):
-            out.extend(_iter_run_items(item.runs))
-        else:
-            out.append(item)
-    return out
-
-
-def _unpack_run(item: object) -> tuple[str, int, int, int]:
-    if isinstance(item, tuple):
-        if len(item) == 3:
-            selector, offset, length = item
-            return str(selector), int(offset), int(length), 1
-        if len(item) == 4:
-            selector, offset, length, repeat = item
-            return str(selector), int(offset), int(length), int(repeat)
-        raise ValueError(f"expected 3- or 4-tuple byte run, got length {len(item)}")
-    selector = str(getattr(item, "selector"))
-    offset = int(getattr(item, "offset"))
-    length = int(getattr(item, "length"))
-    repeat = int(getattr(item, "repeat", 1))
-    return selector, offset, length, repeat
-
-
 def _resolve_single_span(
     selector: str,
     offset: int,
@@ -202,19 +172,16 @@ def _resolve_single_span(
 
 
 def _iter_run_lines(
-    runs: object, placement: Mapping[str, tuple[int, int]],
+    runs: Iterable[ByteRun], placement: Mapping[str, tuple[int, int]],
 ) -> Iterator[tuple[int, tuple[int, ...]]]:
     """Yield each run's repeat count and flash lines, which are empty for a run in ITCM."""
-    for item in _iter_run_items(runs):
-        selector, offset, length, repeat = _unpack_run(item)
-        if repeat <= 0:
-            raise ValueError(f"run repeat must be positive, got {repeat} for {selector!r}")
-        mapped = _resolve_single_span(selector, offset, length, placement)
-        yield repeat, () if mapped is None else mapped[1]
+    for run in runs:
+        mapped = _resolve_single_span(run.selector, run.offset, run.length, placement)
+        yield run.repeat, () if mapped is None else mapped[1]
 
 
 def resolve_run_lines(
-    runs: object,
+    runs: Iterable[ByteRun],
     placement: Mapping[str, tuple[int, int]],
 ) -> list[int]:
     """Derive physical flash lines in execution order from contiguous byte `runs`."""
@@ -241,8 +208,8 @@ class TwoWayReplayState:
     refills_by_set: tuple[int, ...]
     refill_events_by_set: tuple[tuple[tuple[int, int], ...], ...]
     replayed_sets: frozenset[int]
+    warmup_lines: tuple[int, ...]
     placement: Mapping[str, tuple[int, int]] | None = None
-    warmup_lines: tuple[int, ...] = ()
 
     @property
     def refill_counts(self) -> tuple[int, int]:
@@ -251,35 +218,16 @@ class TwoWayReplayState:
 
 
 @dataclass(frozen=True)
-class CacheReplayComparison:
-    """Per-access comparison of 2-way set-associative and 1,024-line FA replay."""
-
-    policy: str
-    accesses: int
-    warmed_lines: int
-    two_way_misses: int
-    fully_associative_misses: int
-    both_miss: int
-    both_hit: int
-    two_way_miss_fa_hit: int
-    two_way_hit_fa_miss: int
-
-
-@dataclass(frozen=True)
 class WorkloadFloor:
     """Equal-capacity unrestricted Belady-optimal floor and FA-LRU reference target."""
 
-    capacity_lines: int
     accesses: int
-    distinct_lines: int
     two_way_refills: int
     optimal_refills: int
     fa_lru_refills: int
     beats_fa_lru: bool
     refills_above_floor: int
     recoverable_us: float
-    vs_optimal: CacheReplayComparison
-    vs_fa_lru: CacheReplayComparison
 
     #: Fields that replay reports and trial records publish.
     PUBLISHED: ClassVar[tuple[str, ...]] = (
@@ -293,7 +241,7 @@ class WorkloadFloor:
         return self.recoverable_us < min_gain_us
 
 
-def run_locality(runs: object, placement: Mapping[str, tuple[int, int]]) -> tuple[int, int]:
+def run_locality(runs: Iterable[ByteRun], placement: Mapping[str, tuple[int, int]]) -> tuple[int, int]:
     """Return line changes within runs and the line distance between successive flash passes."""
     crossings = 0
     jump_distance = 0
@@ -329,54 +277,6 @@ class _OrderSetBucket:
         return False
 
 
-class _TreePlruSet:
-    """Power-of-two associative set with binary-tree pseudo-LRU replacement."""
-
-    def __init__(self, num_ways: int) -> None:
-        if num_ways < 2 or (num_ways & (num_ways - 1)) != 0:
-            raise ValueError(f"tree-PLRU requires power-of-two ways >= 2, got {num_ways}")
-        self.num_ways = num_ways
-        self.depth = num_ways.bit_length() - 1
-        self.ways: list[int | None] = [None] * num_ways
-        self.index_of: dict[int, int] = {}
-        self.next_free = 0
-        self.tree = [0] * num_ways
-
-    def _point_away(self, way: int) -> None:
-        node = 1
-        for shift in range(self.depth - 1, -1, -1):
-            direction = (way >> shift) & 1
-            self.tree[node] = 1 - direction
-            node = (node << 1) | direction
-
-    def _victim_way(self) -> int:
-        node = 1
-        way = 0
-        for _ in range(self.depth):
-            direction = self.tree[node]
-            way = (way << 1) | direction
-            node = (node << 1) | direction
-        return way
-
-    def access(self, line: int) -> bool:
-        way = self.index_of.get(line)
-        if way is not None:
-            self._point_away(way)
-            return True
-        if self.next_free < self.num_ways:
-            way = self.next_free
-            self.next_free += 1
-        else:
-            way = self._victim_way()
-            evicted = self.ways[way]
-            assert evicted is not None
-            del self.index_of[evicted]
-        self.ways[way] = line
-        self.index_of[line] = way
-        self._point_away(way)
-        return False
-
-
 def require_per_set_policy(policy: str) -> None:
     """Reject a replacement policy that the two-way replays do not implement."""
     if policy not in PER_SET_POLICIES:
@@ -385,13 +285,9 @@ def require_per_set_policy(policy: str) -> None:
         )
 
 
-def _make_set_bucket(num_ways: int, policy: str) -> _OrderSetBucket | _TreePlruSet:
-    if policy == "lru":
-        return _OrderSetBucket(num_ways, update_on_hit=True)
-    if policy in ("round_robin", "fifo"):
-        return _OrderSetBucket(num_ways, update_on_hit=False)
+def _make_set_bucket(num_ways: int, policy: str) -> _OrderSetBucket:
     require_per_set_policy(policy)
-    return _TreePlruSet(num_ways)
+    return _OrderSetBucket(num_ways, update_on_hit=policy in PROMOTING_POLICIES)
 
 
 def replay_belady_single_set(
@@ -451,51 +347,12 @@ def _replay_online_stream(
     policy: str,
     warmup_lines: Sequence[int],
     measured_lines: Sequence[int],
-) -> list[bool]:
+) -> int:
+    """Return the refills of `measured_lines` after `warmup_lines`."""
     buckets = [_make_set_bucket(num_ways, policy) for _ in range(num_sets)]
     for line in warmup_lines:
         buckets[line % num_sets].access(line)
-    return [buckets[line % num_sets].access(line) for line in measured_lines]
-
-
-def _compare_hit_vectors(
-    policy: str,
-    warmed_lines: int,
-    two_way_hits: Sequence[bool],
-    fa_hits: Sequence[bool],
-) -> CacheReplayComparison:
-    two_way_misses = 0
-    fa_misses = 0
-    both_miss = 0
-    both_hit = 0
-    two_way_miss_fa_hit = 0
-    two_way_hit_fa_miss = 0
-
-    for hit_two, hit_fa in zip(two_way_hits, fa_hits):
-        if not hit_two:
-            two_way_misses += 1
-        if not hit_fa:
-            fa_misses += 1
-        if hit_two and hit_fa:
-            both_hit += 1
-        elif not hit_two and not hit_fa:
-            both_miss += 1
-        elif not hit_two and hit_fa:
-            two_way_miss_fa_hit += 1
-        else:
-            two_way_hit_fa_miss += 1
-
-    return CacheReplayComparison(
-        policy=policy,
-        accesses=len(two_way_hits),
-        warmed_lines=warmed_lines,
-        two_way_misses=two_way_misses,
-        fully_associative_misses=fa_misses,
-        both_miss=both_miss,
-        both_hit=both_hit,
-        two_way_miss_fa_hit=two_way_miss_fa_hit,
-        two_way_hit_fa_miss=two_way_hit_fa_miss,
-    )
+    return [buckets[line % num_sets].access(line) for line in measured_lines].count(False)
 
 
 def classify_merged_refills(
@@ -550,7 +407,7 @@ def replay_single_two_way_set(
 
 
 def _bucket_events_from_runs(
-    runs: object,
+    runs: Iterable[ByteRun],
     placement: Mapping[str, tuple[int, int]],
     *,
     target_sets: frozenset[int] | None = None,
@@ -674,7 +531,7 @@ def moved_bytes(changed: Iterable[str], after: Mapping[str, tuple[int, int]]) ->
 
 def incremental_replay_two_way(
     previous_state: TwoWayReplayState,
-    runs: object,
+    runs: Iterable[ByteRun],
     new_placement: Mapping[str, tuple[int, int]],
 ) -> TwoWayReplayState:
     """Rescore only sets touched by old or new lines of moved inputs, then re-merge."""
@@ -756,7 +613,7 @@ def replay_dirty_sets(
 
 
 def ideal_incoming_lines(
-    warmup_lines: Iterable[int], lines: Iterable[int], capacity_lines: int = FULL_CACHE_LINES,
+    warmup_lines: Iterable[int], lines: Iterable[int], capacity_lines: int,
 ) -> list[int]:
     """Return the warmed lines whose residency saves the most refills in `lines`.
 
@@ -773,18 +630,14 @@ def optimal_replay(
     warmup_lines: Iterable[int],
     lines: Sequence[int],
     capacity_lines: int = FULL_CACHE_LINES,
-    *,
-    count_only: bool = False,
-) -> list[bool] | int:
-    """Return the Belady hit vector of `lines` from their best warmed state, or its refill count."""
+) -> int:
+    """Return the Belady refill count of `lines` from their best warmed state."""
     import layout_native
 
     incoming = ideal_incoming_lines(warmup_lines, lines, capacity_lines)
     if layout_native.enabled():
-        replay = layout_native.belady if count_only else layout_native.belady_hits
-        return replay(lines, incoming, capacity_lines)
-    hits = replay_belady_single_set(capacity_lines, incoming, lines)
-    return hits.count(False) if count_only else hits
+        return layout_native.belady(lines, incoming, capacity_lines)
+    return replay_belady_single_set(capacity_lines, incoming, lines).count(False)
 
 
 def compute_workload_floor(
@@ -802,39 +655,28 @@ def compute_workload_floor(
     _require_lines(warmup_lines, "warmup ")
     _require_lines(lines)
 
-    two_way_hits = _replay_online_stream(
+    two_way_refills = _replay_online_stream(
         CACHE_SETS,
         CACHE_WAYS,
         two_way_policy,
         warmup_lines,
         lines,
     )
-    optimal_hits = optimal_replay(warmup_lines, lines, capacity_lines)
-    fa_lru_hits = _replay_online_stream(1, capacity_lines, "lru", warmup_lines, lines)
-
-    vs_optimal = _compare_hit_vectors("optimal", len(warmup_lines), two_way_hits, optimal_hits)
-    vs_fa_lru = _compare_hit_vectors("lru", len(warmup_lines), two_way_hits, fa_lru_hits)
-
-    two_way_refills = vs_optimal.two_way_misses
-    optimal_refills = vs_optimal.fully_associative_misses
-    fa_lru_refills = vs_fa_lru.fully_associative_misses
+    optimal_refills = optimal_replay(warmup_lines, lines, capacity_lines)
+    fa_lru_refills = _replay_online_stream(1, capacity_lines, "lru", warmup_lines, lines)
 
     if capacity_lines >= FULL_CACHE_LINES:
         assert two_way_refills >= optimal_refills
 
     above_floor = max(0, two_way_refills - optimal_refills)
     return WorkloadFloor(
-        capacity_lines=capacity_lines,
         accesses=len(lines),
-        distinct_lines=len(set(lines)),
         two_way_refills=two_way_refills,
         optimal_refills=optimal_refills,
         fa_lru_refills=fa_lru_refills,
         beats_fa_lru=two_way_refills < fa_lru_refills,
         refills_above_floor=above_floor,
         recoverable_us=above_floor * upper_refill_cost_us,
-        vs_optimal=vs_optimal,
-        vs_fa_lru=vs_fa_lru,
     )
 
 
@@ -843,46 +685,26 @@ class FloorAccumulator:
 
     def __init__(self, policy: str, warmup_lines: Sequence[int], upper_refill_cost_us: float) -> None:
         self.windows: list[WorkloadFloor] = []
-        self._distinct: set[int] = set()
         self._options = dict(
             two_way_policy=policy, warmup_lines=warmup_lines, upper_refill_cost_us=upper_refill_cost_us)
 
     def add(self, lines: Sequence[int]) -> None:
         """Compute the floor of the next window from its resolved cache lines."""
-        self._distinct.update(lines)
         self.windows.append(compute_workload_floor(lines, **self._options))
 
     def result(self) -> WorkloadFloor:
-        """Aggregate the window floors and their per-access comparisons."""
+        """Sum the window floors."""
         windows = self.windows
-
-        def combine(parts: list[CacheReplayComparison]) -> CacheReplayComparison:
-            return CacheReplayComparison(
-                policy=parts[0].policy,
-                warmed_lines=parts[0].warmed_lines,
-                accesses=sum(p.accesses for p in parts),
-                two_way_misses=sum(p.two_way_misses for p in parts),
-                fully_associative_misses=sum(p.fully_associative_misses for p in parts),
-                both_miss=sum(p.both_miss for p in parts),
-                both_hit=sum(p.both_hit for p in parts),
-                two_way_miss_fa_hit=sum(p.two_way_miss_fa_hit for p in parts),
-                two_way_hit_fa_miss=sum(p.two_way_hit_fa_miss for p in parts),
-            )
-
         two_way = sum(w.two_way_refills for w in windows)
         lru = sum(w.fa_lru_refills for w in windows)
         return WorkloadFloor(
-            capacity_lines=windows[0].capacity_lines,
             accesses=sum(w.accesses for w in windows),
-            distinct_lines=len(self._distinct),
             two_way_refills=two_way,
             optimal_refills=sum(w.optimal_refills for w in windows),
             fa_lru_refills=lru,
             beats_fa_lru=two_way < lru,
             refills_above_floor=sum(w.refills_above_floor for w in windows),
             recoverable_us=sum(w.recoverable_us for w in windows),
-            vs_optimal=combine([w.vs_optimal for w in windows]),
-            vs_fa_lru=combine([w.vs_fa_lru for w in windows]),
         )
 
 
@@ -944,7 +766,7 @@ class WorkloadHeadroomPrediction:
     frame_predictions_us: tuple[float, ...]
     provisional: bool
     untraced_frames_unverified: bool
-    target_indices: tuple[int, ...] = ()
+    target_indices: tuple[int, ...]
 
     def targeted_frames(self) -> WorkloadHeadroomPrediction:
         """Score the original peak frames, retaining the measured peak for control checks."""
@@ -1151,7 +973,7 @@ def check_assumption_predictions(
 def classify_trace_evidence(
     evidence_level: str,
     *,
-    trace_source: str = EMULATOR_TRACE_SOURCE,
+    trace_source: str,
     validated: bool = True,
     prediction_falsified: bool = False,
 ) -> str:
@@ -1242,8 +1064,8 @@ class WorkloadEvaluation:
         cls,
         prediction: WorkloadHeadroomPrediction,
         *,
-        allowances_us: Mapping[str, float] | float | None = None,
-        control_peaks_us: Mapping[str, float] | None = None,
+        allowances_us: Mapping[str, float] | float | None,
+        control_peaks_us: Mapping[str, float] | None,
         trace_source: str = EMULATOR_TRACE_SOURCE,
         affected: bool = False,
     ) -> WorkloadEvaluation:

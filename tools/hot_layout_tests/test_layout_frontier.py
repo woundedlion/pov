@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fixtures import make_trace, ring_conflict
+from fixtures import make_trace, ring_conflict, search_session
 import layout_frontier as lf
 import layout_model as lm
 import layout_records as lr
@@ -135,13 +135,13 @@ class RankTests(unittest.TestCase):
         ref = lref.build_reference_zones(
             {"hot": ["a", "b"], "warm": [], "cold": []}, {"a": 4, "b": 4}, {"a": 4, "b": 4}
         )
-        result = ls.run_seeded_local_search(
+        result, session = search_session(
             ref, [wl], model=lr.ModelRecord(), minimum_margin_us=50,
             budgets=ls.SearchBudgets(max_candidates=1),
             objective="max_min",
         )
         self.assertTrue(result.frontier["empty_tested_pool"])
-        self.assertEqual(len(result.reference_candidate.layout.workload_evaluations["x"].assumption_peaks_us), 9)
+        self.assertEqual(len(session.scorer.reference.layout.workload_evaluations["x"].assumption_peaks_us), 9)
         self.assertFalse(result.shortlist)
 
     def test_search_separates_targeted_gains_from_untraced_margin(self):

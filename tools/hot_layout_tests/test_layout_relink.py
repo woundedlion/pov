@@ -264,7 +264,6 @@ class FinalistRelinkTests(unittest.TestCase):
             self.assertTrue(checked.passed, checked.reasons)
             floor = checked.recomputed_floors["w_fork"]
             self.assertEqual(floor.two_way_refills, 6)
-            self.assertEqual(floor.vs_optimal.two_way_misses, 6)
             warm = replace(args["workloads"][0], is_transition=True, warmup_runs=(lr.ByteRun("a", 0, 32),))
             checked = layout_relink.verify_relinked_finalist(**dict(args, workloads=[warm]))
             self.assertTrue(checked.passed, checked.reasons)

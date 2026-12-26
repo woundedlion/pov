@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fixtures import make_trace
+from fixtures import make_trace, search_session
 import layout_polish as lp
 import layout_population as population
 import layout_records as lr
@@ -57,19 +57,18 @@ class PopulationTests(unittest.TestCase):
             cp = Path(temp) / "checkpoint.json"
             log = Path(temp) / "search.jsonl"
             kwargs = _fixture() | dict(checkpoint_path=cp, candidate_log_path=log)
-            first = ls.run_seeded_local_search(**kwargs, budgets=ls.SearchBudgets(max_candidates=3))
+            _, first = search_session(**kwargs, budgets=ls.SearchBudgets(max_candidates=3))
             partial = json.loads(cp.read_text())["pending_colors"]
             self.assertEqual(len(partial["trajectories"]), 4)
             self.assertEqual(len(partial["observations"]), 3)
             self.assertGreaterEqual(len(partial["pending"]), 5)
-            resumed = ls.run_seeded_local_search(**kwargs, budgets=ls.SearchBudgets(max_candidates=16))
+            _, resumed = search_session(**kwargs, budgets=ls.SearchBudgets(max_candidates=16))
             evidence = telemetry.read_events(log)
             final = json.loads(cp.read_text())["pending_colors"]
         self.assertEqual(final["revision"], 2)
         self.assertEqual(final["remaining_candidates"], 0)
-        self.assertEqual(len(resumed.evaluated_candidates), 16)
-        self.assertEqual([c.resolved.canonical_key for c in first.evaluated_candidates],
-                         [c.resolved.canonical_key for c in resumed.evaluated_candidates[:3]])
+        self.assertEqual(len(resumed.evaluated), 16)
+        self.assertEqual(list(first.evaluated), list(resumed.evaluated)[:3])
         scored = [row["proposal_id"] for row in evidence
                   if row["event"] == "complete" and row["proposal_id"] != "reference"]
         self.assertEqual(len(scored), len(set(scored)))
@@ -119,8 +118,8 @@ class PopulationTests(unittest.TestCase):
                             and entry["surrogate_revision"] == 1 for entry in events))
 
     def test_wider_moves_exclude_schema_two_improvements(self):
-        result = ls.run_seeded_local_search(**_fixture(), budgets=ls.SearchBudgets(max_candidates=1))
-        reference = result.reference_candidate.total_refills_by_workload["loop"]
+        result, session = search_session(**_fixture(), budgets=ls.SearchBudgets(max_candidates=1))
+        reference = session.scorer.reference.total_refills_by_workload["loop"]
         self.assertEqual(result.shortlist[0].resolved.recipe["schema"], 2)
         self.assertLess(result.shortlist[0].total_refills_by_workload["loop"], reference)
         self.assertEqual(result.wider_moves_candidates[0].best_schema1_refills, reference)
@@ -137,12 +136,11 @@ class PopulationTests(unittest.TestCase):
 
     def test_supplied_elite_replayed(self):
         """A compatible supplied elite survives deduplication and is scored again."""
-        initial = ls.run_seeded_local_search(**_fixture(), budgets=ls.SearchBudgets(max_candidates=6))
-        winner = initial.evaluated_candidates[4].resolved
-        repeated = ls.run_seeded_local_search(
+        _, initial = search_session(**_fixture(), budgets=ls.SearchBudgets(max_candidates=6))
+        winner = list(initial.evaluated.values())[4].resolved
+        _, repeated = search_session(
             **_fixture(), elite_recipes=[winner.recipe], budgets=ls.SearchBudgets(max_candidates=1))
-        self.assertEqual(repeated.evaluated_candidates[0].resolved.canonical_key,
-                         winner.canonical_key)
+        self.assertEqual(next(iter(repeated.evaluated)), winner.canonical_key)
 
     def test_joint_start_gets_replayed(self):
         """The global pass must reach ordered replay even with competing starting layouts."""
@@ -167,11 +165,11 @@ class PopulationTests(unittest.TestCase):
         for variant in population.VARIANTS:
             for allowed in (True, False):
                 with self.subTest(variant=variant, allowed=allowed):
-                    result = ls.run_seeded_local_search(
+                    result, session = search_session(
                         **_fixture() | dict(solver="cpsat", search_variant=variant, allow_gated=allowed),
                         budgets=ls.SearchBudgets(max_candidates=2))
                     self.assertTrue(result.shortlist)
-                    moved = {name for c in result.evaluated_candidates for name in c.resolved.changed_selectors}
+                    moved = {name for c in session.evaluated.values() for name in c.resolved.changed_selectors}
                     self.assertEqual(not moved.isdisjoint({"g1", "g2"}), allowed)
 
     def test_solver_ablation(self):

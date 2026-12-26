@@ -290,8 +290,6 @@ def build_dependencies(
         touched_sels = set(warmup_selectors(wl, trace_cache_dir))
         if wl.trace is not None:
             touched_sels.update(span.selector for span in wl.trace.spans)
-            for path in wl.trace.sampled_paths:
-                touched_sels.update(span.selector for span in path.spans)
             for win in wl.trace.windows:
                 touched_sels.update(run.selector for run in win.runs)
         elif compact_meta_by_id and wl.workload_id in compact_meta_by_id:
@@ -382,8 +380,6 @@ class SearchResult:
 
     status: str
     decision: str
-    reference_candidate: EvaluatedSearchCandidate
-    evaluated_candidates: tuple[EvaluatedSearchCandidate, ...]
     ranking: lm.RankingReport
     shortlist: tuple[EvaluatedSearchCandidate, ...]
     held_candidates: tuple[EvaluatedSearchCandidate, ...]
@@ -456,20 +452,14 @@ def _floor_from_precomputed_dict(
     fa = int(raw["fa_lru_refills"])
     above = int(raw.get("refills_above_floor", max(0, two_way - opt)))
     recov = float(raw.get("recoverable_us", above * upper_cost))
-    empty_opt = lm.CacheReplayComparison("optimal", 0, 0, two_way, opt, 0, 0, 0, 0)
-    empty_fa = lm.CacheReplayComparison("lru", 0, 0, two_way, fa, 0, 0, 0, 0)
     return lm.WorkloadFloor(
-        capacity_lines=lm.FULL_CACHE_LINES,
         accesses=int(raw.get("accesses", 0)),
-        distinct_lines=int(raw.get("distinct_lines", 0)),
         two_way_refills=two_way,
         optimal_refills=opt,
         fa_lru_refills=fa,
         beats_fa_lru=bool(raw.get("beats_fa_lru", two_way < fa)),
         refills_above_floor=above,
         recoverable_us=recov,
-        vs_optimal=lm.CacheReplayComparison(**raw["vs_optimal"]) if "vs_optimal" in raw else empty_opt,
-        vs_fa_lru=lm.CacheReplayComparison(**raw["vs_fa_lru"]) if "vs_fa_lru" in raw else empty_fa,
     )
 
 
@@ -625,7 +615,7 @@ def optimal_counts(args):
         if len(distinct) <= lm.FULL_CACHE_LINES:
             counts[win.frame] = len(distinct.difference(warm))
             continue
-        counts[win.frame] = lm.optimal_replay(warm, lines, count_only=True)
+        counts[win.frame] = lm.optimal_replay(warm, lines)
     return counts
 
 
@@ -969,7 +959,7 @@ def _candidate_from_checkpoint(
 
 def _trace_locality(trace: lr.TraceRecord, placement: lm.Placement) -> tuple[int, int]:
     """Sum line crossings and jump distance over independently replayed windows."""
-    scores = [lm.run_locality(window, placement) for window in trace.windows]
+    scores = [lm.run_locality(window.runs, placement) for window in trace.windows]
     return sum(crossings for crossings, _ in scores), sum(distance for _, distance in scores)
 
 
@@ -1943,7 +1933,7 @@ class _SearchSession:
 
     def replay_incumbent(self) -> None:
         """Score an incumbent that differs from the reference, or log why it no longer fits."""
-        if self.incumbent and not self.incumbent.compatible:
+        if self.incumbent and self.incumbent.resolved is None:
             self.log(f"[search] incumbent recipe not scored: {self.incumbent.status}")
         plan = self.incumbent.resolved if self.incumbent else None
         if (plan is None or plan.canonical_key == self.scorer.reference.resolved.canonical_key
@@ -2894,8 +2884,6 @@ def _insufficient_evidence_result(
     return SearchResult(
         status="insufficient_evidence",
         decision="retain_incumbent",
-        reference_candidate=scorer.reference,
-        evaluated_candidates=(),
         ranking=ranking,
         shortlist=(),
         held_candidates=(),
@@ -2918,8 +2906,7 @@ def _search_result(
     options = session.options
     scorer = session.scorer
     floors = scorer.baseline.floors
-    evaluated = tuple(session.evaluated.values())
-    by_id = {c.candidate_id: c for c in evaluated}
+    by_id = {c.candidate_id: c for c in session.evaluated.values()}
     schema1_pool = [scorer.reference, *(
         by_id[row.candidate_id] for row in verified.ranking.ranked
         if row.candidate_id != "reference" and row.admissible
@@ -2939,7 +2926,7 @@ def _search_result(
         solver_status=status,
         static_checks={
             "frontier": verified.frontier,
-            "checked_candidates": len(evaluated),
+            "checked_candidates": len(session.evaluated),
             "search_variant": options.variant,
             "cp_sat_enabled": options.uses_cpsat,
             "indexed_replay": options.indexed_replay,
@@ -2958,8 +2945,6 @@ def _search_result(
     return SearchResult(
         status=status,
         decision=decision,
-        reference_candidate=scorer.reference,
-        evaluated_candidates=evaluated,
         ranking=verified.ranking,
         shortlist=verified.candidates,
         held_candidates=verified.held,

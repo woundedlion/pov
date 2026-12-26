@@ -23,7 +23,9 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
 from compact_oracle import full_replay_compact_two_way  # noqa: E402
-from fixtures import TempDirCase, conflict_trace, conflict_zones, make_trace, ring_conflict  # noqa: E402
+from fixtures import (  # noqa: E402
+    TempDirCase, conflict_trace, conflict_zones, make_trace, ring_conflict, search_session,
+)
 import hot_layout as hl  # noqa: E402
 import layout_cache as lc  # noqa: E402
 import layout_compact as compact  # noqa: E402
@@ -270,13 +272,14 @@ class SearchPhaseTests(TempDirCase):
                                  ("entry",))
 
     def test_measured_incumbent_that_moves_an_untraced_section_is_not_held(self):
-        result = ls.run_seeded_local_search(
+        result, session = search_session(
             self.ref, [*self.workloads, ls.SearchWorkload("unseen", "Unseen")], model=self.MODEL,
             objective="headroom_value", min_gain_us=1e6,
             incumbent_recipe=ls.build_recipe_from_intervals(self.ref, self.retire()),
         )
-        self.assertEqual([c.candidate_id for c in result.evaluated_candidates], ["incumbent"])
-        self.assertEqual(result.evaluated_candidates[0].layout.moved_unknown_workloads, ())
+        candidate, = session.evaluated.values()
+        self.assertEqual(candidate.candidate_id, "incumbent")
+        self.assertEqual(candidate.layout.moved_unknown_workloads, ())
         self.assertEqual([row.candidate_id for row in result.ranking.ranked], ["incumbent", "reference"])
         self.assertEqual((result.status, result.decision), ("no_gain", "retain_incumbent"))
         self.assertEqual(result.held_candidates, ())
@@ -323,17 +326,23 @@ class SearchPhaseTests(TempDirCase):
                 sizes, dict.fromkeys(names, 16), gated=("n", "g1", "g2"), cold_offset=32,
                 owners={"a": ("Tight",), "c": ("Tight",), "n": (neighbor_owner,)},
             )
-            result = ls.run_seeded_local_search(
+            _, session = search_session(
                 ref, workloads, model=self.MODEL,
                 min_gain_us=1.0, objective="headroom_value", checkpoint_path=self.root / "search.json",
                 budgets=ls.SearchBudgets(max_candidates=1),
             )
-            candidate, = result.evaluated_candidates
+            candidate, = session.evaluated.values()
             self.assertEqual(candidate.resolved.changed_selectors, {"a", "c"})
             return candidate.layout.moved_unknown_workloads
 
         self.assertEqual(disturbed("Tight"), ())
         self.assertEqual(disturbed("Unseen"), ("unseen",))
+
+    def test_stored_floor_keeps_its_counts_and_ignores_retired_keys(self):
+        workload = self.workloads[0]
+        floor = lm.trace_floor(workload.trace, self.ref.reference_placement, "round_robin", 10.0)
+        stored = floor | {"capacity_lines": 1024, "distinct_lines": 3, "vs_optimal": {"accesses": 1}}
+        self.assertEqual(vars(ls._floor_from_precomputed_dict(stored, upper_cost=10.0)), floor)
 
     def test_session_restores_candidates_and_keeps_pending_work_only_when_all_resolve(self):
         path = self.root / "search.json"
@@ -639,34 +648,34 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         ref, model = _two_way_conflict()
         swapped = (ref.key_by_selector["s2"], ref.key_by_selector["s1"])
         incumbent = ls.build_recipe_from_intervals(ref, {("hot", 0, 2): (swapped, "previous_end")})
-        self.assertTrue(lref.check_incumbent_recipe(ref, incumbent).compatible)
+        self.assertIsNotNone(lref.check_incumbent_recipe(ref, incumbent).resolved)
         incumbent["inputs"]["s1"][1] = 64
         log = io.StringIO()
         with tempfile.TemporaryDirectory() as tmp:
-            result = ls.run_seeded_local_search(
+            result, session = search_session(
                 ref, [ls.SearchWorkload("w_fork", "ForkFest", trace=conflict_trace())], progress_stream=log,
                 model=model, incumbent_recipe=incumbent, checkpoint_path=Path(tmp) / "search.json",
                 budgets=ls.SearchBudgets(max_candidates=2, max_steps_per_seed=4),
                 objective="max_min",
             )
         self.assertEqual(result.status, "shortlisted")
-        self.assertFalse(result.incumbent_check.compatible)
+        self.assertIsNone(result.incumbent_check.resolved)
         self.assertIn("requalify", result.incumbent_check.status)
         self.assertIn(f"incumbent recipe not scored: {result.incumbent_check.status}", log.getvalue())
-        self.assertNotIn("incumbent", [candidate.candidate_id for candidate in result.evaluated_candidates])
+        self.assertNotIn("incumbent", [candidate.candidate_id for candidate in session.evaluated.values()])
 
     def test_ordered_trace_without_windows_requires_measurement(self):
         ref = lref.build_reference_zones(
             {"hot": ["a"], "warm": [], "cold": []}, {"a": 32}, {"a": 32},
         )
         trace = make_trace("w", (lr.ByteRun("a", 0, 32),), anchor_us=59000)
-        result = ls.run_seeded_local_search(
+        result, session = search_session(
             ref, [ls.SearchWorkload("w", "W", trace=replace(trace, windows=()))],
             model=lr.ModelRecord("lru", True, (10, 10), (10, 10), False),
             objective="max_min",
         )
         self.assertEqual(result.ranking.unknown_workloads, ("w",))
-        self.assertFalse(result.reference_candidate.layout.workload_evaluations["w"].validated)
+        self.assertFalse(session.scorer.reference.layout.workload_evaluations["w"].validated)
 
     def test_sampled_trace_path_preserves_evidence(self):
         ref = lref.build_reference_zones(
@@ -678,12 +687,12 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "w.json"
             path.write_text(json.dumps(trace.to_dict()))
-            result = ls.run_seeded_local_search(
+            result, session = search_session(
                 ref, [ls.SearchWorkload("w", "W", trace_path=path)],
                 model=lr.ModelRecord("lru", True, (10, 10), (10, 10), False),
                 objective="max_min",
             )
-        ev = result.reference_candidate.layout.workload_evaluations["w"]
+        ev = session.scorer.reference.layout.workload_evaluations["w"]
         self.assertEqual(result.ranking.unknown_workloads, ("w",))
         self.assertEqual(ev.evidence_level, trace.evidence_level)
         self.assertEqual(ev.trace_source, trace.trace_source)
@@ -708,12 +717,12 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
             locality = []
             for workload in (ls.SearchWorkload("w", "W", trace=trace),
                              ls.SearchWorkload("w", "W", trace_path=path)):
-                result = ls.run_seeded_local_search(
+                _, session = search_session(
                     ref, [workload], model=lr.ModelRecord("lru", True, (10, 10), (10, 10), True),
                     incumbent_recipe=incumbent, budgets=ls.SearchBudgets(max_candidates=1),
                     objective="max_min",
                 )
-                scored = (result.reference_candidate, *result.evaluated_candidates)
+                scored = (session.scorer.reference, *session.evaluated.values())
                 evs = [item.layout.workload_evaluations["w"] for item in scored]
                 locality.append([(ev.line_crossings, ev.jump_distance) for ev in evs])
         self.assertEqual(locality[0], locality[1])
@@ -731,16 +740,17 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
             path.write_text(json.dumps(trace.to_dict()))
             for wl in (ls.SearchWorkload("k", "Knotwork", trace=trace),
                        ls.SearchWorkload("k", "Knotwork", trace_path=path)):
-                result = ls.run_seeded_local_search(
+                result, session = search_session(
                     ref, [wl], model=model, incumbent_placement=incumbent,
                     incumbent_recipe={"schema": 1, "inputs": {}, "intervals": []},
                     budgets=ls.SearchBudgets(max_candidates=1),
                     objective="max_min",
                 )
-                self.assertEqual(result.reference_candidate.total_refills_by_workload["k"], 60)
-                self.assertEqual(result.evaluated_candidates[0].total_refills_by_workload["k"], 3)
+                candidate = next(iter(session.evaluated.values()))
+                self.assertEqual(session.scorer.reference.total_refills_by_workload["k"], 60)
+                self.assertEqual(candidate.total_refills_by_workload["k"], 3)
                 if wl.trace_path:
-                    ev = result.evaluated_candidates[0].layout.workload_evaluations["k"]
+                    ev = candidate.layout.workload_evaluations["k"]
                     separation = (incumbent["c"][0] - incumbent["a"][0]) // hl.CACHE_LINE_BYTES
                     self.assertEqual(ev.jump_distance, 39 * separation)
                 peaks = {r.candidate_id: r.workload_u_us["k"] for r in result.ranking.ranked}
@@ -1125,7 +1135,7 @@ class CompactReplayAndMoveTests(TempDirCase):
         wl_lazy = ls.SearchWorkload("w_fork", "ForkFest", trace=None, trace_path=trace_file)
         cp_path = self.root / "search_cp.json"
 
-        res1 = ls.run_seeded_local_search(
+        _, first_session = search_session(
             ref_state,
             [wl_lazy],
             model=model,
@@ -1138,11 +1148,10 @@ class CompactReplayAndMoveTests(TempDirCase):
         )
         self.assertTrue(cp_path.is_file())
         cp_data = json.loads(cp_path.read_text(encoding="utf-8"))
-        self.assertEqual(len(cp_data["candidates"]), len(res1.evaluated_candidates))
-        for candidate, entry in zip(res1.evaluated_candidates, cp_data["candidates"], strict=True):
+        for candidate, entry in zip(first_session.evaluated.values(), cp_data["candidates"], strict=True):
             self.assertEqual(ls._candidate_from_checkpoint(entry, candidate.resolved), candidate)
 
-        res2 = ls.run_seeded_local_search(
+        res2, second_session = search_session(
             ref_state,
             [wl_lazy],
             model=model,
@@ -1153,7 +1162,7 @@ class CompactReplayAndMoveTests(TempDirCase):
             checkpoint_path=cp_path,
             trace_cache_dir=cache_dir,
         )
-        self.assertGreaterEqual(len(res2.evaluated_candidates), len(res1.evaluated_candidates))
+        self.assertGreaterEqual(len(second_session.evaluated), len(first_session.evaluated))
         self.assertEqual(res2.status, "shortlisted")
 
         global_options = dict(
@@ -1180,7 +1189,7 @@ class CompactReplayAndMoveTests(TempDirCase):
                           search_variant="population", coverage_revision="warm", minimum_margin_us=25)
         result = ls.run_seeded_local_search(ref_state, [warm], **experiment)
         self.assertFalse((predecessor_path.parent / ".compact_traces").exists())
-        trial = lr.TrialRecord.from_dict(result.trial_record.to_dict())
+        trial = result.trial_record
         self.assertEqual(trial.coverage_revision, "warm")
         self.assertEqual(trial.candidate_log, str(events))
         self.assertTrue(result.shortlist)
@@ -1444,7 +1453,7 @@ class CompactReplayAndMoveTests(TempDirCase):
         with self.assertRaises(hl.RecipeDrift):
             lref.resolve_recipe_against_reference(ref_state, bad_recipe)
         check = lref.check_incumbent_recipe(ref_state, bad_recipe)
-        self.assertFalse(check.compatible)
+        self.assertIsNone(check.resolved)
         self.assertIn("requalify", check.status)
 
     def test_warm_start_from_pruned_checkpoint_reconstructs_intervals_and_avoids_id_collision(
@@ -1496,7 +1505,7 @@ class CompactReplayAndMoveTests(TempDirCase):
         journal.propose("cand_s1_003", "cand_s1_002", "local", ("unfinished-recipe",))
 
         log_buf = io.StringIO()
-        res = ls.run_seeded_local_search(
+        _, session = search_session(
             ref_state,
             [wl],
             model=model,
@@ -1509,7 +1518,7 @@ class CompactReplayAndMoveTests(TempDirCase):
             progress_stream=log_buf,
         )
         self.assertIn("warm-starting from cand_s1_002", log_buf.getvalue())
-        ids = [c.candidate_id for c in res.evaluated_candidates]
+        ids = [c.candidate_id for c in session.evaluated.values()]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertGreater(len(ids), len(cp_raw["candidates"]))
         self.assertNotIn("cand_s1_003", ids)

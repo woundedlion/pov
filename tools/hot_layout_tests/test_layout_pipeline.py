@@ -576,7 +576,7 @@ class LayoutPipelineTests(TempDirCase):
         at.write_trace_json(warmup, replace(trace, windows=(replace(window, runs=window.runs[:1]),)).to_dict())
         self.assertEqual(refills(), 2 * (initial - 1))
 
-    def test_stage3_sums_comparison_counts_across_windows(self) -> None:
+    def test_floor_sums_the_refills_of_each_window(self) -> None:
         """Each window has independent compulsory refills."""
         trace = self.workloads[0].trace
         assert trace is not None
@@ -584,11 +584,9 @@ class LayoutPipelineTests(TempDirCase):
         placement = self.ref_state.reference_placement
         one = lm.trace_floor(trace, placement, "round_robin", 1.0)
         two = lm.trace_floor(augmented, placement, "round_robin", 1.0)
-        self.assertEqual(one["distinct_lines"], two["distinct_lines"])
         self.assertFalse(two["beats_fa_lru"])
-        for comparison in ("vs_optimal", "vs_fa_lru"):
-            self.assertEqual(two[comparison]["accesses"], 2 * one[comparison]["accesses"])
-            self.assertEqual(two[comparison]["two_way_misses"], 2 * one[comparison]["two_way_misses"])
+        for name in ("accesses", "two_way_refills", "optimal_refills", "fa_lru_refills", "refills_above_floor"):
+            self.assertEqual(two[name], 2 * one[name])
 
     def test_solver_flags_match_between_pipeline_and_offline_search(self) -> None:
         """Both entry points default to Schema 2 and accept the local solver."""
@@ -1570,7 +1568,7 @@ class LayoutPipelineTests(TempDirCase):
                 stage = json.loads(outcome.checkpoint_path.read_bytes())["stages"]["traces_and_floors"]
                 self.assertEqual(stage["traced_effects"]["ForkFest"]["traced_frames"], [2])
                 floor = json.loads((cfg.state_dir / "floors.json").read_bytes())["floors"]["w_fork"]
-                self.assertEqual(floor["vs_optimal"]["accesses"], len(self.workloads[0].trace.windows[0].runs))
+                self.assertEqual(floor["accesses"], len(self.workloads[0].trace.windows[0].runs))
 
     def test_partly_certified_trace_leaves_the_cached_frames_complete(self) -> None:
         path = self.tmp / "observations.json"

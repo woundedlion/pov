@@ -13,6 +13,7 @@ import tempfile
 from types import SimpleNamespace
 from typing import Any
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
@@ -20,6 +21,7 @@ import layout_compact as compact
 import layout_qualify as lq
 import layout_records as lr
 import layout_reference as lref
+import layout_search as ls
 from parse_phantasm_profile import DISPLAY_WINDOW_US
 import qualify_phantasm as qp
 
@@ -124,6 +126,21 @@ def ring_conflict(**options: Any) -> tuple[lref.ReferenceState, tuple[lr.ByteRun
         dict.fromkeys(names, 32), dict.fromkeys(names, 32), **options,
     )
     return ref, tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0]) for name in "abc" * 20)
+
+
+def search_session(*args: Any, **options: Any) -> tuple[ls.SearchResult, ls._SearchSession]:
+    """Run a seeded search and return its result with the session that scored its candidates."""
+    sessions = []
+    build = ls._SearchSession
+
+    def keep(*session_args: Any, **session_options: Any) -> ls._SearchSession:
+        sessions.append(build(*session_args, **session_options))
+        return sessions[-1]
+
+    with patch.object(ls, "_SearchSession", keep):
+        result = ls.run_seeded_local_search(*args, **options)
+    session, = sessions
+    return result, session
 
 
 def two_effect_policy(policy_id: str, allowances_us: Any) -> dict[str, Any]:

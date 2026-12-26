@@ -104,7 +104,7 @@ class LayoutAudit(unittest.TestCase):
         self.assertFalse(delta["full_roster"])
 
     def test_unknown_owner_and_roster(self):
-        self.new["inputs"]["new"] = dict(owners=[])
+        self.new["inputs"]["new"] = dict(address=64, size=8, owners=[])
         delta = compare(self.old, self.new)
         self.assertEqual(delta["affected"], ["A", "B", "C"])
         self.assertTrue(delta["full_roster"])

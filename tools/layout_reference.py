@@ -62,7 +62,7 @@ class ReferenceState:
     gated_by_effect: dict[str, frozenset[SectionKey]]
     ref_warm_end: int
     ref_cold_end: int
-    probe_inter: tuple[SectionKey, ...] = ()
+    probe_inter: tuple[SectionKey, ...]
     hot_sets: dict[str, hl.EffectHotSet] | None = None
     warm: list[SectionKey] | None = None
     warm_sets: dict[str, hl.EffectHotSet] | None = None
@@ -288,7 +288,7 @@ def build_reference_state(
     effects: list[str],
     alignments: Mapping[SectionKey, int],
     *,
-    incumbent_placement: lm.Placement | None = None,
+    incumbent_placement: lm.Placement | None,
 ) -> ReferenceState:
     """Compute post-grouping reference zones (`hot`, `warm`, `cold`) and placement."""
     if hl.START_SYMBOL not in symbols:
@@ -395,22 +395,9 @@ def build_reference_zones(
         sections.append(hl.Section(hl.FLASH_OUTPUT, key[1], key[0], 0, int(size_val)))
         align_dict[key] = int(align_val)
 
-    # Ensure Phantasm marker section exists if callers run hl.apply_recipe directly.
-    if not hl.is_phantasm(sections):
-        marker = hl.Section(
-            ".data",
-            ".data.phantasm_marker",
-            hl.Origin(f"src/{hl.PHANTASM_OBJECT}", ""),
-            0,
-            4,
-        )
-        sections_all = (*sections, marker)
-    else:
-        sections_all = tuple(sections)
-
     program = SyntheticProgram(
-        sections=sections_all,
-        by_key={sec.key: sec for sec in sections_all},
+        sections=tuple(sections),
+        by_key={sec.key: sec for sec in sections},
     )
     owners_dict: dict[SectionKey, set[str]] = {}
     if owners:
@@ -605,10 +592,9 @@ def resolve_recipe_against_reference(
 class IncumbentCheckResult:
     """Whole-recipe incumbent compatibility verdict against `ref_state`."""
 
-    compatible: bool
     status: str
     resolved: ResolvedRecipe | None
-    reason: str | None = None
+    reason: str | None
 
 
 def check_incumbent_recipe(
@@ -647,13 +633,11 @@ def check_incumbent_recipe(
             resolved = resolve_recipe_against_reference(ref_state, recipe)
     except hl.RecipeDrift as exc:
         return IncumbentCheckResult(
-            compatible=False,
             status=f"reference layout, requalify: {exc}",
             resolved=None,
             reason=str(exc),
         )
     return IncumbentCheckResult(
-        compatible=True,
         status="applied",
         resolved=resolved,
         reason=None,

@@ -15,7 +15,7 @@ from unittest.mock import patch
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
-from fixtures import make_run, make_slot, make_trace  # noqa: E402
+from fixtures import make_run, make_slot, make_trace, search_session  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_qualify as lq  # noqa: E402
@@ -83,12 +83,12 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             ls.SearchWorkload("w2", "AshCloud", trace=make_trace("w2", runs_w2, anchor_us=54_000.0), allowances_us=100.0),
         ]
         with patch.object(ls, "propose_neighbor_moves", return_value=trials):
-            search_res = ls.run_seeded_local_search(
+            search_res, session = search_session(
                 ref, workloads, model=model, budgets=ls.SearchBudgets(max_steps_per_seed=1),
                 objective="max_min",
             )
         self.assertTrue(search_res.shortlist)
-        self.assertIn(res_m12.canonical_key, {c.resolved.canonical_key for c in search_res.evaluated_candidates})
+        self.assertIn(res_m12.canonical_key, session.evaluated)
         for cand in search_res.shortlist:
             for runs in (runs_w1, runs_w2):
                 actual = lm.full_replay_two_way(runs, cand.resolved.placement)
@@ -162,7 +162,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             r
             for _ in range(30)
             for r in (
-                lr.ByteRun("a", 0, 32, 1, 0x60010000, call_targets=("veneer:v",)),
+                lr.ByteRun("a", 0, 32, 1, 0x60010000),
                 lr.ByteRun("b", 0, 32, 1, 0x60014000),
                 lr.ByteRun("veneer:v", 0, 8, 1, 0x60010020),
             )

@@ -250,17 +250,12 @@ class InstructionSpan:
     offset: int
     size: int
     diagnostic_address: int
-    call_targets: tuple[str, ...] = ()
-    indirect_targets: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         _require_str(self.selector, "selector")
         require_int(self.offset, "offset", minimum=0)
         require_int(self.size, "size", minimum=1)
         require_int(self.diagnostic_address, "diagnostic_address", minimum=0)
-        object.__setattr__(self, "call_targets", _str_tuple(self.call_targets, "call_targets"))
-        object.__setattr__(self, "indirect_targets",
-                           _str_tuple(self.indirect_targets, "indirect_targets"))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -268,8 +263,6 @@ class InstructionSpan:
             "offset": self.offset,
             "size": self.size,
             "diagnostic_address": self.diagnostic_address,
-            "call_targets": list(self.call_targets),
-            "indirect_targets": list(self.indirect_targets),
         }
 
     @classmethod
@@ -279,45 +272,6 @@ class InstructionSpan:
             offset=data["offset"],
             size=data["size"],
             diagnostic_address=data["diagnostic_address"],
-            call_targets=tuple(data.get("call_targets", ())),
-            indirect_targets=tuple(data.get("indirect_targets", ())),
-        )
-
-
-@dataclass(frozen=True)
-class SampledPath:
-    """Weighted candidate execution path inferred from PC samples and phase markers."""
-
-    name: str
-    weight: float
-    provenance: str
-    spans: tuple[InstructionSpan, ...]
-
-    def __post_init__(self) -> None:
-        _require_str(self.name, "name")
-        if isinstance(self.weight, bool) or not isinstance(self.weight, (int, float)):
-            raise ValueError("weight must be numeric")
-        weight_f = float(self.weight)
-        require_nonnegative(weight_f, "weight")
-        object.__setattr__(self, "weight", weight_f)
-        _require_str(self.provenance, "provenance")
-        object.__setattr__(self, "spans", tuple(self.spans))
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "name": self.name,
-            "weight": self.weight,
-            "provenance": self.provenance,
-            "spans": [span.to_dict() for span in self.spans],
-        }
-
-    @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> SampledPath:
-        return cls(
-            name=data["name"],
-            weight=data["weight"],
-            provenance=data["provenance"],
-            spans=tuple(InstructionSpan.from_dict(item) for item in data["spans"]),
         )
 
 
@@ -330,8 +284,6 @@ class ByteRun:
     length: int
     repeat: int = 1
     diagnostic_address: int | None = None
-    call_targets: tuple[str, ...] = ()
-    indirect_targets: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         _require_str(self.selector, "selector")
@@ -340,9 +292,6 @@ class ByteRun:
         require_int(self.repeat, "repeat", minimum=1)
         if self.diagnostic_address is not None:
             require_int(self.diagnostic_address, "diagnostic_address", minimum=0)
-        object.__setattr__(self, "call_targets", _str_tuple(self.call_targets, "call_targets"))
-        object.__setattr__(self, "indirect_targets",
-                           _str_tuple(self.indirect_targets, "indirect_targets"))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -351,8 +300,6 @@ class ByteRun:
             "length": self.length,
             "repeat": self.repeat,
             "diagnostic_address": self.diagnostic_address,
-            "call_targets": list(self.call_targets),
-            "indirect_targets": list(self.indirect_targets),
         }
 
     @classmethod
@@ -363,17 +310,13 @@ class ByteRun:
             length=data["length"],
             repeat=data.get("repeat", 1),
             diagnostic_address=data.get("diagnostic_address"),
-            call_targets=tuple(data.get("call_targets", ())),
-            indirect_targets=tuple(data.get("indirect_targets", ())),
         )
 
 
 def collapse_repeated_runs(runs: Iterable[ByteRun]) -> tuple[ByteRun, ...]:
     """Combine adjacent runs that differ only in `repeat`, preserving the access order."""
     collapsed: list[ByteRun] = []
-    for _, group in groupby(runs, key=lambda r: (
-        r.selector, r.offset, r.length, r.diagnostic_address, r.call_targets, r.indirect_targets,
-    )):
+    for _, group in groupby(runs, key=lambda r: (r.selector, r.offset, r.length, r.diagnostic_address)):
         first, *rest = group
         collapsed.append(replace(first, repeat=first.repeat + sum(r.repeat for r in rest)) if rest else first)
     return tuple(collapsed)
@@ -531,7 +474,6 @@ class TraceRecord:
     lost_events: LostEvents
     symbols: tuple[str, ...]
     spans: tuple[InstructionSpan, ...]
-    sampled_paths: tuple[SampledPath, ...] = ()
     device_validated: bool = False
     has_device_observation: bool = False
     simulator_self_check_only: bool = False
@@ -562,7 +504,6 @@ class TraceRecord:
             raise ValueError("lost_events must be a LostEvents instance")
         object.__setattr__(self, "symbols", _str_tuple(self.symbols, "symbols"))
         object.__setattr__(self, "spans", tuple(self.spans))
-        object.__setattr__(self, "sampled_paths", tuple(self.sampled_paths))
         windows = tuple(self.windows)
         if any(not isinstance(win, FrameTraceWindow) for win in windows):
             raise ValueError("windows entries must be FrameTraceWindow instances")
@@ -610,7 +551,6 @@ class TraceRecord:
             "lost_events": self.lost_events.to_dict(),
             "symbols": list(self.symbols),
             "spans": [span.to_dict() for span in self.spans],
-            "sampled_paths": [path.to_dict() for path in self.sampled_paths],
             "windows": [window.to_dict() for window in self.windows],
             "device_validated": self.device_validated,
             "has_device_observation": self.has_device_observation,
@@ -622,7 +562,7 @@ class TraceRecord:
 
     @classmethod
     def header_from_dict(cls, data: Mapping[str, Any]) -> TraceRecord:
-        """Parse every field except `spans`, `sampled_paths` and `windows`, which stay empty."""
+        """Parse every field except `spans` and `windows`, which stay empty."""
         return cls(
             diagnostic_image_sha256=data["diagnostic_image_sha256"],
             workload_id=data["workload_id"],
@@ -648,8 +588,6 @@ class TraceRecord:
         return replace(
             cls.header_from_dict(data),
             spans=tuple(InstructionSpan.from_dict(item) for item in data["spans"]),
-            sampled_paths=tuple(
-                SampledPath.from_dict(item) for item in data.get("sampled_paths", ())),
             windows=tuple(
                 FrameTraceWindow.from_dict(item) for item in data.get("windows", ())),
         )
@@ -734,7 +672,7 @@ def verify_selector_transfer(
     diagnostic_manifest: Mapping[str, Any],
     target_manifest: Mapping[str, Any],
     *,
-    relinked_finalist: bool = False,
+    relinked_finalist: bool,
 ) -> tuple[str, Mapping[str, Any] | None, Mapping[str, Any] | None]:
     """Return the selector's kind and entries in both manifests, or raise TraceTransferError on drift."""
     diag_kind, diag_key, diag_entry = _resolve_manifest_selector(
@@ -792,19 +730,14 @@ def transfer_trace(
         raise TraceTransferError("divergent ordered window")
 
     checked_selectors: dict[str, tuple[str, Mapping[str, Any] | None, Mapping[str, Any] | None]] = {}
-
-    def verify_selector(selector: str) -> tuple[str, Mapping[str, Any] | None, Mapping[str, Any] | None]:
-        cached = checked_selectors.get(selector)
-        if cached is None:
-            cached = checked_selectors[selector] = verify_selector_transfer(
-                selector, diagnostic_manifest, target_manifest, relinked_finalist=relinked_finalist)
-        return cached
-
     diagnostic_addresses: dict[tuple[str, int], int] = {}
 
     def verify_range(item: InstructionSpan | ByteRun, width: int) -> None:
         selector, offset, diag_address = item.selector, item.offset, item.diagnostic_address
-        kind, diag_entry, targ_entry = verify_selector(selector)
+        if selector not in checked_selectors:
+            checked_selectors[selector] = verify_selector_transfer(
+                selector, diagnostic_manifest, target_manifest, relinked_finalist=relinked_finalist)
+        kind, diag_entry, targ_entry = checked_selectors[selector]
         if kind == "itcm":
             itcm_addr, itcm_size, _ = target_manifest["regions"][ITCM_REGION]
             if offset + width > itcm_size:
@@ -825,12 +758,9 @@ def transfer_trace(
 
         if diag_address is not None and diagnostic_addresses.setdefault((selector, offset), diag_address) != diag_address:
             raise TraceTransferError(f"conflicting diagnostic_address for {(selector, offset)!r}")
-        for callee in (*item.call_targets, *item.indirect_targets):
-            verify_selector(callee)
 
-    for spans in (trace.spans, *(path.spans for path in trace.sampled_paths)):
-        for span in spans:
-            verify_range(span, span.size)
+    for span in trace.spans:
+        verify_range(span, span.size)
     for window in trace.windows:
         for run in window.runs:
             verify_range(run, run.length)
@@ -975,7 +905,7 @@ class TrialRecord:
     unknowns: tuple[str, ...]
     timings: dict[str, object]
     decision: str
-    model: ModelRecord = field(default_factory=ModelRecord)
+    model: ModelRecord
     workload_floors: dict[str, Any] = field(default_factory=dict)
     schema: int = SCHEMA_VERSION
     candidate_log: str | None = None
@@ -986,10 +916,8 @@ class TrialRecord:
         for name in ("policy_version", "parent_layout_sha256", "solver_version",
                      "solver_status", "decision"):
             _require_str(getattr(self, name), name)
-        if isinstance(self.model, Mapping):
-            object.__setattr__(self, "model", ModelRecord.from_dict(self.model))
-        elif not isinstance(self.model, ModelRecord):
-            raise ValueError("model must be a ModelRecord or mapping")
+        if not isinstance(self.model, ModelRecord):
+            raise ValueError("model must be a ModelRecord")
         if isinstance(self.seeds, (str, bytes)) or not isinstance(self.seeds, Iterable):
             raise ValueError("seeds must be a sequence of integers")
         object.__setattr__(self, "seeds",
@@ -1043,28 +971,3 @@ class TrialRecord:
             "timings": copy.deepcopy(self.timings),
             "decision": self.decision,
         }
-
-    @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> TrialRecord:
-        raw_model = data.get("model")
-        model = ModelRecord.from_dict(raw_model) if raw_model is not None else ModelRecord()
-        return cls(
-            policy_version=data["policy_version"],
-            seeds=tuple(data["seeds"]),
-            budgets=dict(data["budgets"]),
-            parent_layout_sha256=data["parent_layout_sha256"],
-            proposed_intervals=tuple(dict(item) for item in data["proposed_intervals"]),
-            search_order=tuple(data["search_order"]),
-            solver_version=data["solver_version"],
-            solver_status=data["solver_status"],
-            candidate_log=data.get("candidate_log"),
-            coverage_revision=data.get("coverage_revision", ""),
-            static_checks=dict(data["static_checks"]),
-            workload_scores=dict(data["workload_scores"]),
-            unknowns=tuple(data.get("unknowns", ())),
-            timings=dict(data["timings"]),
-            decision=data["decision"],
-            model=model,
-            workload_floors=dict(data.get("workload_floors", {})),
-            schema=data.get("schema", SCHEMA_VERSION),
-        )
