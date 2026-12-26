@@ -130,7 +130,7 @@ prepare_periodic_shells(const Raycast::PreparedCamera &camera, float cell_size,
     prepared.single_owner =
         prepared.valid &&
         camera.domain == Raycast::SamplingDomain::SPATIAL_3D &&
-        1.7320508f * widest < .499f;
+        math::SQRT_3 * widest < .499f;
     prepared.march = prepared.valid && widest < .499f;
   }
   return prepared;

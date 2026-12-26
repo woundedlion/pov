@@ -180,7 +180,7 @@ struct OctetFramework {
   using PlaneFamily = FrameworkPlane;       ///< Plane family type.
   static constexpr size_t STREAM_COUNT = 4; ///< Number of plane families.
   /// Normal component magnitude (1/sqrt(3)).
-  static constexpr float NORMAL_COMPONENT = 0.5773502691896258f;
+  static constexpr float NORMAL_COMPONENT = math::INV_SQRT_3;
   /// Plane spacing per unit cell size.
   static constexpr float PLANE_SPACING = 0.8164965809277260f;
   float cell_size = 1.0f;    ///< Strut length.
@@ -283,7 +283,7 @@ struct OctetFramework4 {
   };
   static constexpr size_t STREAM_COUNT = 8; ///< Number of plane families.
   /// Lattice unit per unit cell size (1/sqrt(2)).
-  static constexpr float HALF_CUBE = 0.7071067811865475f;
+  static constexpr float HALF_CUBE = math::INV_SQRT_2;
   float cell_size = 1.0f;    ///< Strut length.
   float wire_radius = 0.05f; ///< Strut radius.
   math::Vec4 origin{};       ///< Lattice origin.

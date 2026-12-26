@@ -31,10 +31,7 @@ template <PeriodicSurfaceKind Kind> struct PeriodicSurface {
 
   /** @brief Bound on the field gradient magnitude.
    *  @return sqrt(3) times the angular frequency 2*pi / `period`. */
-  float lipschitz() const {
-    constexpr float FACTOR = 1.7320508075688772f;
-    return FACTOR * (math::TWO_PI_F / period);
-  }
+  float lipschitz() const { return math::SQRT_3 * (math::TWO_PI_F / period); }
 
   /** @brief Nodal field value minus `iso`.
    *  @param p World point.
