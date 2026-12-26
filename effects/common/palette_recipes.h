@@ -138,9 +138,15 @@ HS_FLASH_MEMBER inline PaletteRecipe mobius_rings(float base_turns) {
 /** @brief The Raymarch ramp at its authored hue.
  *  @return The recipe. */
 HS_FLASH_MEMBER inline PaletteRecipe raymarch() {
-  return PaletteRecipes::profile(PaletteDomain::STRAIGHT,
-                                 PaletteHarmony::COMPLEMENTARY, AxisCurve::BELL,
-                                 PaletteRecipes::hue_turns(219), 0.86f);
+  const float BASE_TURNS = PaletteRecipes::hue_turns(219);
+  PaletteRecipe recipe;
+  recipe.hue.mode = HueMode::CUSTOM;
+  recipe.hue.custom_turns = {BASE_TURNS, BASE_TURNS + 0.5f, BASE_TURNS};
+  recipe.lightness.curve = AxisCurve::BELL;
+  recipe.lightness.center = 0.52f;
+  recipe.lightness.range = 0.72f;
+  recipe.chroma.axis.center = 0.86f;
+  return recipe;
 }
 
 /** @brief The liquid recipe at an arbitrary hue rotation; every rotation is

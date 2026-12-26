@@ -17,6 +17,7 @@ void run_raymarch_cases() {
   HS_RUN(run_case, test_raymarch_surface_frame_uv);
   HS_RUN(run_case,
          test_raymarch_volume_columns_fit_through_replicate_and_orient);
+  HS_RUN(run_case, test_raymarch_palette_wrap);
   HS_RUN(run_case, test_raymarch_lighting_and_palette_at_column_time);
   HS_RUN(run_case, test_raymarch_hue_noise_at_column_time);
   if (effects_full_suite()) {

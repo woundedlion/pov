@@ -8,6 +8,7 @@
 
 #include "core/math/scalar_kernels.h"
 #include "effects/Raymarch.h"
+#include "effects/common/palette_recipes.h"
 #include "tests/effects/fixture.h"
 #include "tests/scan/context.h"
 #include <algorithm>
@@ -215,6 +216,12 @@ inline void test_raymarch_volume_columns_fit_through_replicate_and_orient() {
   });
   HS_EXPECT_TRUE(std::ranges::any_of(
       frame, [](const Pixel &pixel) { return !is_black(pixel); }));
+}
+
+/** @brief The scrolling palette joins at the wrap. */
+inline void test_raymarch_palette_wrap() {
+  const GenerativePalette palette{EffectPaletteRecipes::raymarch()};
+  HS_EXPECT_EQ(palette.get(0.0f).color, palette.get(1.0f).color);
 }
 
 /** @brief Channel bound of a Raymarch column against its oracle frame. */
