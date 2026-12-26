@@ -346,9 +346,7 @@ def _thumb_expand_imm_c(i_bit: int, imm3: int, imm8: int, carry_in: int) -> tupl
             val = (b << 24) | (b << 16) | (b << 8) | b
         return val & MASK32, carry_in
     unrotated = 0x80 | (imm8 & 0x7F)
-    rot = (imm12 >> 7) & 0x1F
-    val = ((unrotated >> rot) | (unrotated << (32 - rot))) & MASK32
-    return val, (val >> 31) & 1
+    return _shift_c(unrotated, 3, (imm12 >> 7) & 0x1F, carry_in)
 
 
 def _decode_it_conditions(firstcond: int, mask: int) -> list[int]:
@@ -525,11 +523,12 @@ class Armv7mEmulator:
                     continue
 
             next_pc, branched = (
-                self._step_thumb16(pc, hw1, in_it=in_it, selector=selector, rel_off=rel_off, branch_counts=branch_counts)
+                self._step_thumb16(pc, hw1, in_it=in_it)
                 if insn_size == 2
-                else self._step_thumb32(pc, hw1, hw2, selector=selector, rel_off=rel_off, branch_counts=branch_counts)
+                else self._step_thumb32(pc, hw1, hw2)
             )
             if branched:
+                branch_counts[f"{selector}+{rel_off}"] += 1
                 at_block_entry = True
             pc = next_pc & ~1
             self.regs[15] = pc
@@ -572,7 +571,6 @@ class Armv7mEmulator:
         agg_blocks: Counter[str] = Counter()
         step_counts: dict[int, int] = {}
         render_hashes: dict[int, str] = {}
-        span_keys: dict[tuple[str, int, int], int] = {}
 
         for frame_num in frame_numbers:
             args = frame_args.get(frame_num, ()) if frame_args else ()
@@ -592,19 +590,8 @@ class Armv7mEmulator:
             step_counts[frame_num] = res.step_count
             if res.render_hash is not None:
                 render_hashes[frame_num] = res.render_hash
-            for run in res.window.runs:
-                assert run.diagnostic_address is not None
-                span_keys.setdefault((run.selector, run.offset, run.length), run.diagnostic_address)
 
-        spans = tuple(
-            lr.InstructionSpan(
-                selector=sel,
-                offset=off,
-                size=length,
-                diagnostic_address=diag_addr,
-            )
-            for (sel, off, length), diag_addr in sorted(span_keys.items())
-        )
+        windows = tuple(item.window for item in frame_results)
         trace = lr.TraceRecord(
             diagnostic_image_sha256=diagnostic_image_sha256,
             workload_id=workload_id,
@@ -613,14 +600,14 @@ class Armv7mEmulator:
             rate_hz=None,
             lost_events=lr.LostEvents(),
             symbols=tuple(symbols),
-            spans=spans,
+            spans=_instruction_spans(windows),
             device_validated=False,
             has_device_observation=False,
             simulator_self_check_only=False,
             control_flow_matched=True,
             render_output_matched=True,
             unknowns=("hypothetical_stream",),
-            windows=tuple(item.window for item in frame_results),
+            windows=windows,
             trace_source="armv7em_emulator",
         )
         return EmulatedWorkloadCapture(
@@ -638,9 +625,6 @@ class Armv7mEmulator:
         hw: int,
         *,
         in_it: bool,
-        selector: str,
-        rel_off: int,
-        branch_counts: Counter[str],
     ) -> tuple[int, bool]:
         set_flags = not in_it
         next_pc = (pc + 2) & MASK32
@@ -779,7 +763,6 @@ class Armv7mEmulator:
             if op == 0b00:  # ADD high
                 val = (self._read_reg(rd, pc) + self._read_reg(rm, pc)) & MASK32
                 if rd == 15:
-                    branch_counts[f"{selector}+{rel_off}"] += 1
                     return val & ~1, True
                 self.regs[rd] = val
                 return next_pc, False
@@ -792,7 +775,6 @@ class Armv7mEmulator:
             if op == 0b10:  # MOV high
                 val = self._read_reg(rm, pc)
                 if rd == 15:
-                    branch_counts[f"{selector}+{rel_off}"] += 1
                     return val & ~1, True
                 self.regs[rd] = val
                 return next_pc, False
@@ -800,7 +782,6 @@ class Armv7mEmulator:
             target = self._read_reg(rm, pc)
             if (hw >> 7) & 1:
                 self.regs[14] = (pc + 2) | 1
-            branch_counts[f"{selector}+{rel_off}"] += 1
             return target & ~1, True
 
         if top5 == 0b01001:  # LDR Rt, [PC, #imm8*4]
@@ -901,7 +882,6 @@ class Armv7mEmulator:
                 val = self.regs[rn] & MASK32
                 taken = (val != 0) if is_nz else (val == 0)
                 if taken:
-                    branch_counts[f"{selector}+{rel_off}"] += 1
                     return (pc + 4 + imm) & MASK32, True
                 return next_pc, False
 
@@ -940,7 +920,6 @@ class Armv7mEmulator:
                 if pop_pc:
                     loaded_pc = self.memory.read_u32(addr + offset)
                     self.regs[13] = (addr + offset + 4) & MASK32
-                    branch_counts[f"{selector}+{rel_off}"] += 1
                     return loaded_pc & ~1, True
                 self.regs[13] = (addr + offset) & MASK32
                 return next_pc, False
@@ -972,13 +951,11 @@ class Armv7mEmulator:
             if cond < 0xE:
                 if self._cond_passed(cond):
                     offset = _sign_extend(hw & 0xFF, 8) << 1
-                    branch_counts[f"{selector}+{rel_off}"] += 1
                     return (pc + 4 + offset) & MASK32, True
                 return next_pc, False
 
         if top5 == 0b11100:  # B imm11
             offset = _sign_extend(hw & 0x7FF, 11) << 1
-            branch_counts[f"{selector}+{rel_off}"] += 1
             return (pc + 4 + offset) & MASK32, True
 
         raise TraceCaptureError(f"unsupported 16-bit Thumb instruction 0x{hw:04x} at 0x{pc:08x}")
@@ -988,10 +965,6 @@ class Armv7mEmulator:
         pc: int,
         hw1: int,
         hw2: int,
-        *,
-        selector: str,
-        rel_off: int,
-        branch_counts: Counter[str],
     ) -> tuple[int, bool]:
         next_pc = (pc + 4) & MASK32
 
@@ -1014,7 +987,6 @@ class Armv7mEmulator:
                     raw -= 1 << 25
                 if op_hi == 0xD000:
                     self.regs[14] = (pc + 4) | 1
-                branch_counts[f"{selector}+{rel_off}"] += 1
                 return (pc + 4 + raw) & MASK32, True
 
             if op_hi == 0x8000:  # B<cc>.W
@@ -1029,7 +1001,6 @@ class Armv7mEmulator:
                         raw = (s << 20) | (j2 << 19) | (j1 << 18) | (imm6 << 12) | (imm11 << 1)
                         if s:
                             raw -= 1 << 21
-                        branch_counts[f"{selector}+{rel_off}"] += 1
                         return (pc + 4 + raw) & MASK32, True
                     return next_pc, False
 
@@ -1041,14 +1012,14 @@ class Armv7mEmulator:
             rd = (hw2 >> 8) & 0xF
             imm8 = hw2 & 0xFF
             op = hw1 & 0xFBF0
+            imm12 = (i_bit << 11) | (imm3 << 8) | imm8
+            imm16 = (imm4 << 12) | imm12
             if op == 0xF240:  # MOVW
-                self.regs[rd] = (imm4 << 12) | (i_bit << 11) | (imm3 << 8) | imm8
+                self.regs[rd] = imm16
                 return next_pc, False
             if op == 0xF2C0:  # MOVT
-                imm16 = (imm4 << 12) | (i_bit << 11) | (imm3 << 8) | imm8
                 self.regs[rd] = (self.regs[rd] & 0xFFFF) | (imm16 << 16)
                 return next_pc, False
-            imm12 = (i_bit << 11) | (imm3 << 8) | imm8
             base_val = ((pc + 4) & ~3) if imm4 == 15 else (self.regs[imm4] & MASK32)
             if op == 0xF200:  # ADDW / ADR.W
                 self.regs[rd] = (base_val + imm12) & MASK32
@@ -1076,9 +1047,6 @@ class Armv7mEmulator:
                 shift_carry=carry,
                 pc=pc,
                 next_pc=next_pc,
-                selector=selector,
-                rel_off=rel_off,
-                branch_counts=branch_counts,
             )
 
         # Shifted-register data processing
@@ -1108,9 +1076,6 @@ class Armv7mEmulator:
                 shift_carry=carry,
                 pc=pc,
                 next_pc=next_pc,
-                selector=selector,
-                rel_off=rel_off,
-                branch_counts=branch_counts,
             )
 
         # Register shifts: LSL.W, LSR.W, ASR.W, ROR.W
@@ -1161,7 +1126,6 @@ class Armv7mEmulator:
                     if r == 15:
                         target_pc = val & ~1
                         branched = True
-                        branch_counts[f"{selector}+{rel_off}"] += 1
                     else:
                         self.regs[r] = val
                 else:
@@ -1194,9 +1158,6 @@ class Armv7mEmulator:
                     rt=rt,
                     addr=addr,
                     next_pc=next_pc,
-                    selector=selector,
-                    rel_off=rel_off,
-                    branch_counts=branch_counts,
                 )
 
             if has_imm12:
@@ -1208,9 +1169,6 @@ class Armv7mEmulator:
                     rt=rt,
                     addr=addr,
                     next_pc=next_pc,
-                    selector=selector,
-                    rel_off=rel_off,
-                    branch_counts=branch_counts,
                 )
 
             if (hw2 & 0x0800) == 0x0800:  # imm8 pre/post/negative
@@ -1228,9 +1186,6 @@ class Armv7mEmulator:
                     rt=rt,
                     addr=addr,
                     next_pc=next_pc,
-                    selector=selector,
-                    rel_off=rel_off,
-                    branch_counts=branch_counts,
                 )
                 if w_bit:
                     self.regs[rn] = offset_addr
@@ -1247,9 +1202,6 @@ class Armv7mEmulator:
                     rt=rt,
                     addr=addr,
                     next_pc=next_pc,
-                    selector=selector,
-                    rel_off=rel_off,
-                    branch_counts=branch_counts,
                 )
 
         raise TraceCaptureError(
@@ -1267,9 +1219,6 @@ class Armv7mEmulator:
         shift_carry: int,
         pc: int,
         next_pc: int,
-        selector: str,
-        rel_off: int,
-        branch_counts: Counter[str],
     ) -> tuple[int, bool]:
         a = self.regs[rn] & MASK32 if rn != 15 else 0
         b = operand2 & MASK32
@@ -1321,7 +1270,6 @@ class Armv7mEmulator:
 
         if write_rd:
             if rd == 15:
-                branch_counts[f"{selector}+{rel_off}"] += 1
                 return res & ~1, True
             self.regs[rd] = res & MASK32
         return next_pc, False
@@ -1335,9 +1283,6 @@ class Armv7mEmulator:
         rt: int,
         addr: int,
         next_pc: int,
-        selector: str,
-        rel_off: int,
-        branch_counts: Counter[str],
     ) -> tuple[int, bool]:
         if is_load:
             if size_code == 0:
@@ -1351,7 +1296,6 @@ class Armv7mEmulator:
             else:
                 val = self.memory.read_u32(addr)
             if rt == 15:
-                branch_counts[f"{selector}+{rel_off}"] += 1
                 return val & ~1, True
             self.regs[rt] = val & MASK32
         else:
@@ -1363,6 +1307,19 @@ class Armv7mEmulator:
             else:
                 self.memory.write_u32(addr, val)
         return next_pc, False
+
+
+def _instruction_spans(windows: Iterable[lr.FrameTraceWindow]) -> tuple[lr.InstructionSpan, ...]:
+    """Return the distinct byte ranges of `windows` in selector order."""
+    addresses: dict[tuple[str, int, int], int] = {}
+    for window in windows:
+        for run in window.runs:
+            assert run.diagnostic_address is not None
+            addresses.setdefault((run.selector, run.offset, run.length), run.diagnostic_address)
+    return tuple(
+        lr.InstructionSpan(selector=sel, offset=off, size=length, diagnostic_address=diag_addr)
+        for (sel, off, length), diag_addr in sorted(addresses.items())
+    )
 
 
 def ingest_debug_monitor_trace(
@@ -1392,7 +1349,6 @@ def ingest_debug_monitor_trace(
     selector_map.verify_memory_digests(memory.read_bytes)
 
     windows: list[lr.FrameTraceWindow] = []
-    span_keys: dict[tuple[str, int, int], int] = {}
 
     for frame_entry in frames:
         frame_num = int(frame_entry["frame"])
@@ -1411,23 +1367,15 @@ def ingest_debug_monitor_trace(
 
         if not events:
             raise TraceCaptureError(f"frame {frame_num} contains zero stepped instructions")
-        runs = lr.compress_executed_pc_runs(events)
-        for run in runs:
-            assert run.diagnostic_address is not None
-            span_keys.setdefault((run.selector, run.offset, run.length), run.diagnostic_address)
         windows.append(
             lr.FrameTraceWindow(
                 frame=frame_num,
-                runs=runs,
+                runs=lr.compress_executed_pc_runs(events),
                 anchor_us=frame_entry.get("anchor_us"),
                 phase=frame_entry.get("phase"),
             )
         )
 
-    spans = tuple(
-        lr.InstructionSpan(selector=sel, offset=off, size=length, diagnostic_address=diag_addr)
-        for (sel, off, length), diag_addr in sorted(span_keys.items())
-    )
     return lr.TraceRecord(
         diagnostic_image_sha256=diagnostic_image_sha256,
         workload_id=workload_id,
@@ -1436,7 +1384,7 @@ def ingest_debug_monitor_trace(
         rate_hz=None,
         lost_events=lost_events or lr.LostEvents(),
         symbols=tuple(symbols),
-        spans=spans,
+        spans=_instruction_spans(windows),
         device_validated=False,
         has_device_observation=False,
         simulator_self_check_only=False,
@@ -1538,59 +1486,44 @@ def validate_ordered_trace_against_device(
     matches every window.
     """
     unicorn = isinstance(capture_or_trace, UnicornTraceCapture)
-    if isinstance(capture_or_trace, (EmulatedWorkloadCapture, UnicornTraceCapture)):
+    frame_by_num: dict[int, FrameExecutionResult] = {}
+    cap_branches: Mapping[str, int] = {}
+    cap_blocks: Mapping[str, int] = {}
+    cap_steps: Mapping[int, int] = {}
+    cap_renders: Mapping[int, str] = {}
+    if isinstance(capture_or_trace, UnicornTraceCapture):
         trace = capture_or_trace.trace
-        if unicorn:
-            frame_by_num = {item.frame: item for item in capture_or_trace.frame_records}
-            cap_branches: dict[str, int] = {}
-            cap_blocks: Counter[str] = Counter()
-            for item in capture_or_trace.frame_records:
-                cap_blocks.update(item.block_counts)
-            cap_steps: dict[int, int] = {}
-            cap_renders = {
-                item.frame: item.render_hash
-                for item in capture_or_trace.frame_records
-                if item.render_hash is not None
-            }
-        else:
-            frame_by_num = {item.frame: item for item in capture_or_trace.frames}
-            cap_branches = dict(capture_or_trace.branch_counts)
-            cap_blocks = Counter(capture_or_trace.block_counts)
-            cap_steps = dict(capture_or_trace.frame_step_counts)
-            cap_renders = dict(capture_or_trace.render_hashes)
-        rec_branches = (
-            dict(recorded_branch_counts)
-            if recorded_branch_counts is not None
-            else cap_branches
-        )
-        rec_blocks = (
-            dict(recorded_block_counts)
-            if recorded_block_counts is not None
-            else dict(cap_blocks)
-        )
-        rec_steps = (
-            {int(k): int(v) for k, v in recorded_frame_step_counts.items()}
-            if recorded_frame_step_counts is not None
-            else cap_steps
-        )
-        rec_renders: dict[int, str] = (
-            {int(k): str(v) for k, v in recorded_render_hashes.items()}
-            if isinstance(recorded_render_hashes, Mapping)
-            else cap_renders
-        )
-        workload_render = recorded_render_hashes if isinstance(recorded_render_hashes, str) else None
+        frame_by_num = {item.frame: item for item in capture_or_trace.frame_records}
+        block_totals: Counter[str] = Counter()
+        for item in capture_or_trace.frame_records:
+            block_totals.update(item.block_counts)
+        cap_blocks = block_totals
+        cap_renders = {
+            item.frame: item.render_hash
+            for item in capture_or_trace.frame_records
+            if item.render_hash is not None
+        }
+    elif isinstance(capture_or_trace, EmulatedWorkloadCapture):
+        trace = capture_or_trace.trace
+        frame_by_num = {item.frame: item for item in capture_or_trace.frames}
+        cap_branches = capture_or_trace.branch_counts
+        cap_blocks = capture_or_trace.block_counts
+        cap_steps = capture_or_trace.frame_step_counts
+        cap_renders = capture_or_trace.render_hashes
     else:
         trace = capture_or_trace
-        frame_by_num = {}
-        rec_branches = dict(recorded_branch_counts or {})
-        rec_blocks = dict(recorded_block_counts or {})
-        rec_steps = {int(k): int(v) for k, v in (recorded_frame_step_counts or {}).items()}
-        rec_renders = (
-            {int(k): str(v) for k, v in recorded_render_hashes.items()}
-            if isinstance(recorded_render_hashes, Mapping)
-            else {}
-        )
-        workload_render = recorded_render_hashes if isinstance(recorded_render_hashes, str) else None
+    rec_branches = dict(cap_branches if recorded_branch_counts is None else recorded_branch_counts)
+    rec_blocks = dict(cap_blocks if recorded_block_counts is None else recorded_block_counts)
+    rec_steps = {
+        int(k): int(v)
+        for k, v in (cap_steps if recorded_frame_step_counts is None else recorded_frame_step_counts).items()
+    }
+    rec_renders: dict[int, str] = (
+        {int(k): str(v) for k, v in recorded_render_hashes.items()}
+        if isinstance(recorded_render_hashes, Mapping)
+        else dict(cap_renders)
+    )
+    workload_render = recorded_render_hashes if isinstance(recorded_render_hashes, str) else None
 
     # Non-shipping traces offered as ordered are already downgraded to sampled by TraceRecord.
     if trace.evidence_level != "ordered" or trace.trace_source not in lr.SHIPPING_ORDERED_SOURCES:
@@ -1599,7 +1532,7 @@ def validate_ordered_trace_against_device(
         downgraded = replace(
             trace,
             device_validated=False,
-            has_device_observation=bool(device_observation is not None),
+            has_device_observation=device_observation is not None,
             simulator_self_check_only=False,
         )
         return TraceValidationResult(
@@ -2130,6 +2063,7 @@ class UnicornPhantasmTracer:
         )
 
         self._sim_us = 0
+        self._call_timeout_s = _DEFAULT_CALL_TIMEOUT_S
         self._fatal_error: str | None = None
         self._install_runtime_hooks()
         self._boot_and_snapshot()
@@ -2196,7 +2130,6 @@ class UnicornPhantasmTracer:
         )
         systick_hit = _find_symbol(self.symbols, exact=("systick_millis_count",))
         self._sym_systick_millis = systick_hit[1] if systick_hit is not None else None
-        self._call_timeout_s = _DEFAULT_CALL_TIMEOUT_S
         self.roster_count = self._factories_size // 4 if self._factories_size >= 4 else len(self.playlist)
 
     def _read_u32(self, addr: int) -> int:
