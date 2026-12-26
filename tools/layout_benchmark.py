@@ -448,6 +448,8 @@ def main(argv: list[str] | None = None) -> int:
     spec = lc.read_json(args.input)
     if not spec.get("workloads") or spec.get("objective", "headroom_value") != "headroom_value":
         parser.error("paired campaign requires workloads and the log-headroom objective")
+    if isinstance(spec.get("manifest"), str):
+        spec["manifest"] = lc.read_json(Path(spec["manifest"]))
     spec["shortlist_size"] = 4
     spec["budgets"] = {**spec.get("budgets", {}), "time_limit_s": SEARCH_TIME_LIMIT}
     spec["budgets"].setdefault("max_candidates", 17)

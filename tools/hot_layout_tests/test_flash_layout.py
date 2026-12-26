@@ -361,6 +361,21 @@ class FlashLayoutCliTests(TempDirCase):
             built.append((options["start"], options["extra_placement"]))
         self.assertEqual(built, [(start, {"veneer:v": (veneer, 8)})] * 2)
 
+    def test_search_manifest_may_be_a_path_or_an_inline_object(self) -> None:
+        manifest = {"inputs": {}, "regions": {}, "veneers": {}}
+        path, spec = self.root / "manifest.json", self.root / "spec.json"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        for value in (manifest, str(path)):
+            spec.write_text(json.dumps(self._search_spec() | {"manifest": value}), encoding="utf-8")
+            with (
+                self.subTest(manifest=value), redirect_stderr(io.StringIO()),
+                patch.object(lm, "incumbent_placement", side_effect=ValueError) as read,
+            ):
+                self.assertEqual(fl_cli.main([
+                    "search", "--input", str(spec), "--output-dir", str(self.root / "out"),
+                ]), 2)
+                read.assert_called_once_with(manifest)
+
     def test_search_rejects_unsupported_budgets(self) -> None:
         spec = self.root / "spec.json"
         spec.write_text(json.dumps({"budgets": {"max_relinks": 2}}), encoding="utf-8")

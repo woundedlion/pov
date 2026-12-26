@@ -106,7 +106,7 @@ def load_json(path: Path) -> dict[str, Any]:
     return data
 
 
-def _load_manifest(value: str | Mapping[str, Any]) -> dict[str, Any]:
+def load_manifest(value: str | Mapping[str, Any]) -> dict[str, Any]:
     """Read a spec's manifest, given as a path or an inline object."""
     return load_json(Path(value)) if isinstance(value, str) else dict(value)
 
@@ -404,7 +404,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             "symbols", "max_steps_per_frame",
         }, "emulator trace keys")
         memory = _build_memory_from_spec(spec)
-        manifest = _load_manifest(spec["manifest"])
+        manifest = load_manifest(spec["manifest"])
         sel_map = at.SelectorAddressMap.from_manifest(manifest, itcm_ranges=_parse_itcm_ranges(spec))
         emu = at.Armv7mEmulator(
             memory,
@@ -451,7 +451,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         }, "unicorn trace keys")
         tracer = at.UnicornPhantasmTracer(
             Path(spec["elf"]),
-            _load_manifest(spec["manifest"]),
+            load_manifest(spec["manifest"]),
             segment=int(spec.get("segment", 0)),
             rpm=int(spec.get("rpm", lr.SHIPPING_RPM)),
             verify_manifest_digests=_flag(spec, "verify_digests", True),
@@ -481,7 +481,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         trace = at.ingest_debug_monitor_trace(
             spec["frames"],
             memory,
-            _load_manifest(spec["manifest"]),
+            load_manifest(spec["manifest"]),
             diagnostic_image_sha256=str(spec["diagnostic_image_sha256"]),
             workload_id=str(spec["workload_id"]),
             symbols=tuple(spec.get("symbols", ())),
@@ -895,6 +895,8 @@ def _cmd_search(args: argparse.Namespace) -> int:
             setattr(args, name, value)
     if not private:
         require_recipe_stub_group(spec)
+    if spec.get("manifest"):
+        spec["manifest"] = load_manifest(spec["manifest"])
     manifest = spec.get("manifest")
     incumbent = lm.incumbent_placement(manifest) if manifest else None
     tools = None
@@ -1046,7 +1048,7 @@ def _cmd_schedule(args: argparse.Namespace) -> int:
         raise ValueError("schedule needs both before_manifest and after_manifest")
     if audit_diff is None and "before_manifest" in spec:
         audit_diff = layout_audit.compare(
-            _load_manifest(spec["before_manifest"]), _load_manifest(spec["after_manifest"]))
+            load_manifest(spec["before_manifest"]), load_manifest(spec["after_manifest"]))
 
     scheduled = lq.plan_measurements(
         policy,

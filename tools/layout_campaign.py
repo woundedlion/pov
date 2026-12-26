@@ -188,6 +188,7 @@ def run(args):
     lr.check_keys(spec, flash.PROBE_SEARCH_KEYS, "campaign input keys")
     flash.require_no_quarantine(spec, "a campaign")
     flash.require_recipe_stub_group(spec)
+    spec["manifest"] = flash.load_manifest(spec["manifest"])
     tools = hl.Toolchain.beside(spec["compiler"])
     if (args.limit or args.combine) and any((out / p).exists() for p in ("portfolio.json", "composition.json", "combined.json")):
         raise ValueError("use a fresh output directory to preserve prior portfolios")

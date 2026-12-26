@@ -168,6 +168,20 @@ class PairedBenchmarkTests(unittest.TestCase):
                 self.assertEqual(bench.lc.read_json(out / "manifest.json")["code"], before)
                 self.assertNotEqual(bench.lc.code_digest(bench.CAMPAIGN_CODE), before)
 
+    def test_campaign_freezes_a_manifest_given_as_a_path(self):
+        """The frozen input holds the manifest, not a path to it."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = {"playlist": ["w"]}
+            bench.write(root / "image.json", manifest)
+            bench.write(root / "search.json", {"workloads": [{"workload_id": "w"}],
+                                               "manifest": str(root / "image.json")})
+            with mock.patch.object(bench, "run", side_effect=InterruptedError), \
+                    self.assertRaises(InterruptedError):
+                bench.main(["--input", str(root / "search.json"), "--output-dir", str(root / "out"),
+                            "--variants", "seed"])
+            self.assertEqual(bench.lc.read_json(root / "out" / "input.json")["manifest"], manifest)
+
     def test_campaign_detects_a_restored_modification_time(self):
         """A same-size edit with its old timestamp invalidates the campaign; hard links do not."""
         with tempfile.TemporaryDirectory() as temp:
