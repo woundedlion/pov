@@ -18,6 +18,8 @@ import layout_replay as replay
 
 RING = lm.CACHE_SETS * lm.CACHE_LINE_BYTES
 WIDTHS = (8, 16, 32, 64, 128)
+#: Fewest measured placements of an effect that enter a comparison.
+MIN_COHORT_PLACEMENTS = 3
 
 
 def communities(edges):
@@ -264,12 +266,12 @@ def _measure(test, training):
     return dict(effect=effect, placements=len(reward), pairs=len(i), methods=rows)
 
 
-def _cohort(rows, minimum=3):
+def _cohort(rows):
     grouped = defaultdict(list)
     for row in rows:
         grouped[row["effect"]].append(row)
     return [_group(effect, group) for effect, group in sorted(grouped.items())
-            if len(group) >= minimum and len({r["gain_us"] for r in group}) > 1]
+            if len(group) >= MIN_COHORT_PLACEMENTS and len({r["gain_us"] for r in group}) > 1]
 
 
 def compare(discovery, followup, *, unseen=False):

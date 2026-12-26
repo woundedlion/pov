@@ -1573,13 +1573,13 @@ def _input_keys(labels, found, program, alignments, owners, forbidden):
     return keys
 
 
-def check_gate_lines(gated_by_effect, addresses, program, error=RecipeDrift):
+def check_gate_lines(gated_by_effect, addresses, program):
     """Check distinct physical lines of each gate at the proposed addresses."""
     for name, gated in gated_by_effect.items():
         lines = {line for key in gated for line in lines_of(addresses[key], program.by_key[key].size)}
         for index, count in Counter(line % CACHE_SETS for line in lines).items():
             if count > MAX_LINES_PER_SET:
-                raise error(f"gated set limit exceeded for {name} on cache set {index}")
+                raise RecipeDrift(f"gated set limit exceeded for {name} on cache set {index}")
 
 
 def complete_order(recipe, keys, program, alignments, reference, start, gated_by_effect,

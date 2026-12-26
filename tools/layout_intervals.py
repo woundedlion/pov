@@ -16,6 +16,8 @@ if TYPE_CHECKING:
 
 ZONE_NAMES = ("hot", "warm", "cold")
 ZONE_RANK = {"hot": 0, "warm": 1, "cold": 2}
+#: Distance at which a call edge stops contributing to a chain's score.
+EDGE_REACH_BYTES = 1024.0
 SectionKey = tuple[hl.Origin, str]
 ZoneEntry = SectionKey | int
 
@@ -34,8 +36,6 @@ def cache_directed_chain_order(
     items: Sequence[Any],
     sizes: Mapping[Any, int],
     edge_weights: Mapping[tuple[Any, Any], float],
-    *,
-    forward_distance_scale: float = 1024.0,
 ) -> list[Any]:
     """Greedy ExtTSP chain-merging order maximizing short forward call/fallthrough density."""
     unique_items = list(items)
@@ -66,10 +66,10 @@ def cache_directed_chain_order(
             dst_start = offsets[dst]
             if dst_start >= src_end:
                 dist = dst_start - src_end
-                total += weight * max(0.0, 1.0 - dist / forward_distance_scale)
+                total += weight * max(0.0, 1.0 - dist / EDGE_REACH_BYTES)
             else:
                 dist = src_end - dst_start
-                total += 0.5 * weight * max(0.0, 1.0 - dist / forward_distance_scale)
+                total += 0.5 * weight * max(0.0, 1.0 - dist / EDGE_REACH_BYTES)
         return total
 
     while len(chains) > 1:

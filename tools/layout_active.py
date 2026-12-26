@@ -51,7 +51,12 @@ def select(candidates, count, seed, *, screened=True):
     return picks
 
 
-def coverage(rows, captures, incumbent, *, placement_goal=200, effect_goal=20):
+#: Target labels and effects the measured cohort should reach.
+PLACEMENT_GOAL = 200
+EFFECT_GOAL = 20
+
+
+def coverage(rows, captures, incumbent):
     """Count target labels once per effect projection within the 5% local-move cohort."""
     local = {}
     for slot in captures:
@@ -66,9 +71,9 @@ def coverage(rows, captures, incumbent, *, placement_goal=200, effect_goal=20):
     counts = {name: len(group) for name, group in sorted(measured.items())}
     total = sum(counts.values())
     return dict(target_placements=total, effects=len(counts), by_effect=counts,
-                placement_goal=placement_goal, effect_goal=effect_goal,
-                remaining_placements=max(0, placement_goal - total),
-                remaining_effects=max(0, effect_goal - len(counts)))
+                placement_goal=PLACEMENT_GOAL, effect_goal=EFFECT_GOAL,
+                remaining_placements=max(0, PLACEMENT_GOAL - total),
+                remaining_effects=max(0, EFFECT_GOAL - len(counts)))
 
 
 def plan(result, controls, seed):

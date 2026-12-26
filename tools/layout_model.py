@@ -1280,8 +1280,6 @@ class WorkloadEvaluation:
         control_peaks_us: Mapping[str, float] | None = None,
         trace_source: str = "armv7em_emulator",
         affected: bool = False,
-        touches_shared_line: bool = False,
-        holds_under_alternatives: bool = True,
     ) -> WorkloadEvaluation:
         """Build a validated ordered `WorkloadEvaluation` from a `WorkloadHeadroomPrediction`."""
         return cls(
@@ -1294,8 +1292,6 @@ class WorkloadEvaluation:
             trace_source=trace_source,
             provisional=prediction.provisional,
             affected=affected,
-            touches_shared_line=touches_shared_line,
-            holds_under_alternatives=holds_under_alternatives,
             untraced_frames_unverified=prediction.untraced_frames_unverified,
             frame_predictions_us=prediction.frame_predictions_us,
         )

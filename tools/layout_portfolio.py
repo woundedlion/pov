@@ -596,7 +596,11 @@ def compose_measured(directories, ref, spec, captures, controls, users, metas, c
                         proposed=recipe is not None, **combined)
 
 
-def _bundles(singles, limit, width=64, minimum=3):
+#: Partial bundles kept after each move.
+BUNDLE_BEAM_WIDTH = 64
+
+
+def _bundles(singles, limit, minimum=3):
     """Bounded beam over noninteracting moves with additive log headroom.
 
     A candidate cannot reuse an effect or any moved section. Actual recipe
@@ -610,7 +614,7 @@ def _bundles(singles, limit, width=64, minimum=3):
                     and moved.isdisjoint(move["moved"])):
                 additions.append((score + move["utility"], effects.union(move["effects"]),
                                   moved.union(move["moved"]), path + (move,)))
-        states = sorted(states + additions, key=lambda state: state[0], reverse=True)[:width]
+        states = sorted(states + additions, key=lambda state: state[0], reverse=True)[:BUNDLE_BEAM_WIDTH]
     for _, _, _, path in states:
         if len(path) >= minimum:
             yield path

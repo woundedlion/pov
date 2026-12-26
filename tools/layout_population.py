@@ -14,6 +14,8 @@ import layout_polish as lp
 VARIANTS = ("seed", "lahc", "global", "global-lahc", "lns-lahc", "legacy", "population",
             "population-global", "population-exact", "population-global-exact")
 OPERATORS = ("conflict", "shared", "workload", "correlated", "random", "recombine")
+#: Proposals scheduled for exact replay before the rest become reserves.
+SCHEDULE_QUOTA = 8
 
 
 def _rng(state):
@@ -105,7 +107,7 @@ def _distance(left, right):
     return sum(color != right[name] for name, color in left.items())
 
 
-def schedule(proposals, rng, quota=8):
+def schedule(proposals, rng):
     """Protect each start and draw independent audit, limit and diversity slots."""
     pool = sorted(proposals, key=lambda item: item["estimate"]["rank"], reverse=True)
     chosen = []
@@ -126,15 +128,15 @@ def schedule(proposals, rng, quota=8):
             continue
         leader = next(item for item in pool if item["start"] == start_id)
         take(leader, "start")
-    if pool and len(chosen) < quota:
+    if pool and len(chosen) < SCHEDULE_QUOTA:
         take(rng.choice(pool), "random")
-    if pool and len(chosen) < quota:
+    if pool and len(chosen) < SCHEDULE_QUOTA:
         take(min(pool, key=lambda item: min(map(abs, item["estimate"]["slack"].values()))),
              "near-limit")
-    if pool and len(chosen) < quota:
+    if pool and len(chosen) < SCHEDULE_QUOTA:
         take(max(pool, key=lambda item: min(
             _distance(item["colors"], other["colors"]) for other in chosen)), "diverse")
-    while pool and len(chosen) < quota:
+    while pool and len(chosen) < SCHEDULE_QUOTA:
         take(pool[0], "leader")
     for item in pool:
         item["sampling"] = "reserve"
