@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import os
 import sys
+from typing import NamedTuple
 from revision_policy import RevisionLayout
 import sexp
 from constraints import MAX_BOARD_WIDTH_MM
@@ -153,11 +154,19 @@ def build_paths(nlroot):
     return out
 
 
-def schematic_components(path):
+class Component(NamedTuple):
+    """Schematic symbol data for a single board footprint."""
+
+    ref: str
+    footprint: str
+    value: str
+    dnp: bool
+
+
+def schematic_components(path) -> list[Component]:
     """Return ordered unique component records, skipping power and flag symbols."""
     root = sexp.load_one(path)
     seen = {}
-    order = []
     for c in root:
         if not (isinstance(c, list) and c and c[0] == "symbol"):
             continue
@@ -172,9 +181,8 @@ def schematic_components(path):
                 libid = str(sexp.val(c, "lib_id", [""])[0])
                 sys.exit(f"ERROR {ref} ({libid or 'no lib_id'}) has an empty "
                          "Footprint property; set one in Eeschema")
-            seen[ref] = (ref, fp, val or "", dnp)
-            order.append(ref)
-    return [seen[r] for r in order]
+            seen[ref] = Component(ref, fp, val or "", dnp)
+    return list(seen.values())
 
 
 @dataclass(frozen=True)
@@ -196,7 +204,7 @@ class GenerationContext:
 class Netlist:
     """Component records, pad nets, native net ids and schematic paths."""
 
-    components: dict
+    components: dict[str, Component]
     pad_net: dict
     netid: dict
     paths: dict

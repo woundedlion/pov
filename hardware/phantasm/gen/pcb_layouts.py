@@ -169,7 +169,7 @@ def fixed_placements(comps, ctx=None):
     fixed = {ref: placement for ref, placement in layout.fixed.items()
              if ref in comps}
     fixed.update({ref: placement for ref, placement in layout.edge_placements.items()
-                  if ref in comps and comps[ref][1] == layout.terminal_by_ref[ref]})
+                  if ref in comps and comps[ref].footprint == layout.terminal_by_ref[ref]})
     return fixed
 
 

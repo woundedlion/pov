@@ -251,10 +251,10 @@ class TerminalFootprintTests(unittest.TestCase):
 
     def test_revision_13_rejects_legacy_connector_footprints(self):
         ctx = pcb.generation_context("1.3")
-        comps = {ref: (ref, pcb_layouts.REVISION_LAYOUTS["1.3"].terminal_by_ref[ref], "", False)
+        comps = {ref: pcb_model.Component(ref, ctx.layout.terminal_by_ref[ref], "", False)
                  for ref in pcb_layouts.TERMINAL_EDGE_PLACEMENTS_1_3}
         self.assertEqual(pcb_layouts.fixed_placements(comps, ctx), pcb_layouts.TERMINAL_EDGE_PLACEMENTS_1_3)
-        comps = {ref: (ref, QUILTER_FIXED_FOOTPRINTS[ref], "", False)
+        comps = {ref: pcb_model.Component(ref, QUILTER_FIXED_FOOTPRINTS[ref], "", False)
                  for ref in pcb_layouts.TERMINAL_EDGE_PLACEMENTS_1_3}
         self.assertFalse(pcb_layouts.TERMINAL_EDGE_PLACEMENTS_1_3.keys() &
                          pcb_layouts.fixed_placements(comps, ctx).keys())
@@ -693,7 +693,7 @@ class UnplacedBoardTests(TerminalBodyChecks, TerminalEdgePlacementChecks, unitte
         comps = {}
         locked = set()
         for ref, footprint in footprints_by_ref(self.root).items():
-            comps[ref] = (ref, str(footprint[1]), "", False)
+            comps[ref] = pcb_model.Component(ref, str(footprint[1]), "", False)
             if sexp.val(footprint, "locked", []) == ["yes"]:
                 locked.add(ref)
             placed[ref] = footprint_pose(footprint)
@@ -746,8 +746,8 @@ class ConnectorEdgePlacementGateTests(unittest.TestCase):
         components = pcb_model.schematic_components
 
         def legacy_led(schematic):
-            return [(ref, QUILTER_FIXED_FOOTPRINTS[ref] if ref == "J2" else fp, value, dnp)
-                    for ref, fp, value, dnp in components(schematic)]
+            return [part._replace(footprint=QUILTER_FIXED_FOOTPRINTS["J2"]) if part.ref == "J2" else part
+                    for part in components(schematic)]
 
         out = self.enterContext(tempfile.TemporaryDirectory())
         with mock.patch.object(pcb_model, "schematic_components", legacy_led), \

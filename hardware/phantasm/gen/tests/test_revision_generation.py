@@ -23,6 +23,7 @@ import fab  # noqa: E402
 import pcb  # noqa: E402
 import pcb_emit  # noqa: E402
 import pcb_footprints  # noqa: E402
+import pcb_model  # noqa: E402
 import pcb_pack  # noqa: E402
 import revision_policy  # noqa: E402
 import sexp  # noqa: E402
@@ -419,10 +420,10 @@ class PrototypeContractTests(unittest.TestCase):
     def test_revision_13_rejects_a_component_without_fixed_placement(self):
         ctx = pcb.generation_context("1.3", unplaced=True)
         components = {
-            ref: (None, libid, None, None)
+            ref: pcb_model.Component(ref, libid, "", False)
             for ref, libid in ctx.layout.terminal_by_ref.items()
         }
-        components["R_UNMAPPED"] = (None, "", None, None)
+        components["R_UNMAPPED"] = pcb_model.Component("R_UNMAPPED", "", "", False)
         footprint = footprints_by_ref(self.board)["C_IN"]
         with mock.patch.object(pcb, "embedded_footprint", return_value=footprint):
             with self.assertRaisesRegex(SystemExit, "fixed layout has no placement for: R_UNMAPPED"):

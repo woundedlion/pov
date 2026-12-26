@@ -463,15 +463,15 @@ def embed_components(ctx, netlist, placement):
     foot_nodes = []
     consumed = set()
     for ref, (x, y, rot) in placements.items():
-        _, fp, val, dnp = comps[ref]
+        component = comps[ref]
         lock = unplaced and ref in fixed
-        foot_nodes.append(embed(fp, ref, val, x, y, rot, pad_net, netid,
-                                path=paths.get(ref), locked=lock, dnp=dnp,
-                                hand_assembled=is_hand_assembled(fp, val),
+        foot_nodes.append(embed(component.footprint, ref, component.value, x, y, rot, pad_net, netid,
+                                path=paths.get(ref), locked=lock, dnp=component.dnp,
+                                hand_assembled=is_hand_assembled(component.footprint, component.value),
                                 hide_reference=lock,
                                 consumed=consumed, ctx=ctx))
         if unplaced and ref in layout.edge_placements:
-            trim_terminal_silkscreen(foot_nodes[-1], edge_distances[fp])
+            trim_terminal_silkscreen(foot_nodes[-1], edge_distances[component.footprint])
         if ctx.front_fixed_layout:
             move_clipped_silkscreen_to_fab(foot_nodes[-1], length)
     for ref, (x, y) in holes.items():

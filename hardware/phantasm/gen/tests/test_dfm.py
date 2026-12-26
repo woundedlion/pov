@@ -15,6 +15,7 @@ sys.path.insert(0, str(GEN))
 import board  # noqa: E402
 import fab  # noqa: E402
 import pcb_layouts  # noqa: E402
+import pcb_model  # noqa: E402
 import sexp  # noqa: E402
 from kicad_common import F, kicad_cli  # noqa: E402
 from kicad_env import GENERATES, GENERATES_REASON, generate, read  # noqa: E402
@@ -149,12 +150,12 @@ class NewProjectMarginsTests(unittest.TestCase):
             self.assertEqual(updated["sheets"], [["new-root", "Root"]])
 
     def test_changed_footprints_do_not_inherit_fixed_placements(self):
-        comps = {ref: (ref, libid, "", False)
+        comps = {ref: pcb_model.Component(ref, libid, "", False)
                  for ref, libid in pcb_layouts.REVISION_LAYOUTS["1.2"].terminal_by_ref.items()}
         ctx = pcb_layouts.generation_context("1.2")
         self.assertEqual(set(pcb_layouts.fixed_placements(comps, ctx)), set(comps))
         for ref in comps:
-            changed = dict(comps, **{ref: (ref, "Different:Footprint", "", False)})
+            changed = {**comps, ref: comps[ref]._replace(footprint="Different:Footprint")}
             self.assertNotIn(ref, pcb_layouts.fixed_placements(changed, ctx))
 
 

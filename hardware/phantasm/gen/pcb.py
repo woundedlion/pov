@@ -39,8 +39,8 @@ def place_components(ctx, netlist):
     bxs = {}
     pad_bxs = {}
     crt_bxs = {}
-    for ref, (_, fp, _, _) in comps.items():
-        node = embedded_footprint(ref, fp, ctx)
+    for ref, component in comps.items():
+        node = embedded_footprint(ref, component.footprint, ctx)
         bxs[ref] = reference_bbox(node, ref)
         pad_bxs[ref] = fp_bbox(node, pads_only=True)
         crt_bxs[ref] = fp_bbox(node, graphic_layers=COURTYARD_LAYERS)
@@ -50,7 +50,7 @@ def place_components(ctx, netlist):
         edge_map = layout.edge_placements
         missing_edges = sorted(ref for ref, placement in edge_map.items()
                                if fixed.get(ref) != placement or ref not in comps or
-                               comps[ref][1] != layout.terminal_by_ref[ref])
+                               comps[ref].footprint != layout.terminal_by_ref[ref])
         if missing_edges:
             sys.exit("ERROR connectors require verified edge placements: "
                      + ", ".join(missing_edges))
@@ -168,7 +168,7 @@ def main(unplaced=False, force=False, force_teensy_library=False,
         sys.exit("ERROR schematic does not match the electrical specification")
     pad_net, netid = pcb_model.build_nets(nlroot)
     paths = build_paths(nlroot)                   # ref -> schematic-symbol path
-    comps = {r: (r, fp, v, dnp) for r, fp, v, dnp in pcb_model.schematic_components(sch)}
+    comps = {component.ref: component for component in pcb_model.schematic_components(sch)}
     netlist = Netlist(comps, pad_net, netid, paths)
     placement, boxes = place_components(ctx, netlist)
     validate_placements(placement, boxes)

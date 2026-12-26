@@ -184,7 +184,7 @@ class PowerInletTests(unittest.TestCase):
 
     def test_schematic_ships_the_unkeyed_header(self):
         components = pcb_model.schematic_components(ROUTED.with_suffix(".kicad_sch"))
-        footprints = {ref: fp for ref, fp, _, _ in components}
+        footprints = {part.ref: part.footprint for part in components}
         self.assertEqual(footprints["J1"], self.SHIPPED)
 
     def test_routed_board_ships_the_unkeyed_header(self):
@@ -244,8 +244,8 @@ class SchematicFootprintTests(unittest.TestCase):
         self.assertIn("Device:R", str(caught.exception))
 
     def test_committed_schematic_names_every_footprint(self):
-        for ref, fp, _, _ in pcb_model.schematic_components(UNPLACED.with_suffix(".kicad_sch")):
-            self.assertTrue(fp, ref)
+        for part in pcb_model.schematic_components(UNPLACED.with_suffix(".kicad_sch")):
+            self.assertTrue(part.footprint, part.ref)
 
 
 if __name__ == "__main__":
