@@ -184,25 +184,6 @@ struct EdgeWorldsheet {
                           GeodesicEdgeSampler (&arcs)[2],
                           const math::RotationMatrix *end_to_start = nullptr,
                           bool frame_constant = false) {
-    return steady_lattice_count<W, H>(starts, ends, most, arcs, end_to_start,
-                                      frame_constant);
-  }
-
-private:
-  /** @brief Admits matching or frame-constant endpoint lattice counts.
-   * @tparam W,H Display dimensions.
-   * @param starts,ends Unit endpoints at the frame's start and end.
-   * @param most Largest count of interest.
-   * @param arcs Index 1 receives the frame-end arc. Index 0 receives the
-   *        frame-start arc only if the end count is at most @p most.
-   * @param end_to_start Rigid rotation from frame end to start, when known.
-   * @param frame_constant Allows differing endpoint counts, using their maximum.
-   * @return The admitted count at most @p most, or zero. */
-  template <int W, int H>
-  HS_HOT_INLINE static int steady_lattice_count(
-      const math::Vector (&starts)[2], const math::Vector (&ends)[2], int most,
-      GeodesicEdgeSampler (&arcs)[2], const math::RotationMatrix *end_to_start,
-      bool frame_constant) {
     arcs[1] = arc(ends[0], ends[1]);
     const int count = lattice(pieces_of<W, H>(arcs[1]));
     if (count > most)
@@ -219,7 +200,6 @@ private:
     return maximum <= most ? maximum : 0;
   }
 
-public:
   /** @brief A lattice point of an arc, as the walk places it.
    * @param basis The arc.
    * @param s Arc fraction in (0, 1).
