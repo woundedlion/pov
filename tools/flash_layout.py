@@ -665,6 +665,13 @@ def add_solver_options(parser: argparse.ArgumentParser) -> None:
                         help="Reuse ordered set indexes across compact replay moves")
 
 
+def solver_defaults() -> dict[str, Any]:
+    """Return the values that `add_solver_options` gives omitted options."""
+    parser = argparse.ArgumentParser()
+    add_solver_options(parser)
+    return vars(parser.parse_args([]))
+
+
 def incumbent_placement(manifest: Mapping[str, Any]) -> lm.Placement:
     """Read the measured image's flash and ITCM spans."""
     placement = lm.placement_from_manifest(manifest)
@@ -815,19 +822,26 @@ def load_reference(
     )
 
 
+def _check_private_options(args: argparse.Namespace) -> None:
+    """Reject options that the selected private mode would not use."""
+    unused = {"objective", *solver_defaults()} - {"minimum_margin_us"}
+    if args.measured_private:
+        unused |= {"workers", "seeds", "max_candidates"}
+    given = sorted("--" + name.replace("_", "-") for name in unused if getattr(args, name) is not None)
+    if given:
+        mode = "--measured-private" if args.measured_private else "--isolate-effect"
+        raise ValueError(f"{', '.join(given)} not supported with {mode}")
+
+
 def _cmd_search(args: argparse.Namespace) -> int:
+    private = bool(args.isolate_effect or args.measured_private)
     if not args.isolate_effect and (args.feedback_private or args.hill_steps is not None
                                     or args.exploration is not None):
         raise ValueError("feedback, hill steps and exploration require --isolate-effect")
-    if not (args.isolate_effect or args.measured_private) and (
-        args.baseline_sweep is not None or args.baseline_hex is not None
-    ):
+    if not private and (args.baseline_sweep is not None or args.baseline_hex is not None):
         raise ValueError("--baseline-sweep and --baseline-hex require --isolate-effect or --measured-private")
-    if (args.isolate_effect or args.measured_private) and (
-        args.objective or args.candidate_log or args.elite_recipe or args.indexed_replay
-    ):
-        raise ValueError("--objective, --candidate-log, --elite-recipe and --indexed-replay "
-                         "do not apply to --isolate-effect or --measured-private")
+    if private:
+        _check_private_options(args)
     if (args.measured_private or args.feedback_private) and not (args.baseline_sweep and args.baseline_hex):
         raise ValueError("--measured-private and --feedback-private need --baseline-sweep and --baseline-hex")
     if bool(args.baseline_sweep) != bool(args.baseline_hex):
@@ -838,10 +852,18 @@ def _cmd_search(args: argparse.Namespace) -> int:
         guard_output_path(args.recipe_out)
 
     spec = load_json(args.input)
-    private = bool(args.isolate_effect or args.measured_private)
-    check_keys(spec, _SEARCH_KEYS | _ZONE_KEYS if "zones" in spec else PROBE_SEARCH_KEYS, "search keys")
+    search_keys = _SEARCH_KEYS | _ZONE_KEYS if "zones" in spec else PROBE_SEARCH_KEYS
     raw_budgets = dict(spec.get("budgets", {}))
+    if private:
+        check_keys(spec, search_keys - {"objective"}, "private search keys")
+        check_keys(raw_budgets, {"max_candidates"}, "private search budgets")
+        if args.isolate_effect and len(args.seeds or spec.get("seeds", ())) > 1:
+            raise ValueError("--isolate-effect uses a single seed")
+    check_keys(spec, search_keys, "search keys")
     check_keys(raw_budgets, {field.name for field in fields(ls.SearchBudgets)}, "search budgets")
+    for name, value in {**solver_defaults(), "workers": 1}.items():
+        if getattr(args, name) is None:
+            setattr(args, name, value)
     recipe = spec.get("incumbent_recipe") or {}
     if not private and hl.stub_group_bytes(recipe, spec) != hl.stub_group_bytes(recipe):
         raise ValueError("a stub_group_bytes override applies only to --isolate-effect and --measured-private")
@@ -1285,7 +1307,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_search = sub.add_parser("search", help="Search for a flash layout")
     add_solver_options(p_search)
     p_search.add_argument("--objective", choices=lm.OBJECTIVES)
-    p_search.add_argument("--workers", type=int, default=1)
+    p_search.add_argument("--workers", type=int, help="Parallel replay workers (default 1)")
     p_search.add_argument("--input", type=Path, required=True)
     p_search.add_argument("--output-dir", type=Path, required=True)
     p_search.add_argument("--recipe-out", type=Path, default=None)
@@ -1306,7 +1328,8 @@ def build_parser() -> argparse.ArgumentParser:
                           help="Additional private search rounds within --max-candidates (two with feedback)")
     p_search.add_argument("--exploration", type=float,
                           help="Uncertainty weight for private hardware shortlists (default 0.25)")
-    p_search.set_defaults(handler=_cmd_search)
+    # None marks an omitted option so that private searches can reject explicit ones.
+    p_search.set_defaults(handler=_cmd_search, **dict.fromkeys(solver_defaults()))
 
     p_sched = sub.add_parser("schedule", help="Plan prioritized AB/BA board measurements")
     p_sched.add_argument("--input", type=Path, required=True)

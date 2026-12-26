@@ -552,11 +552,12 @@ class LayoutPipelineTests(unittest.TestCase):
             (lp.build_parser(), []),
             (lp.fl.build_parser(), ["search", "--input", "in.json", "--output-dir", "out"]),
         ):
-            defaults = parser.parse_args(base)
+            given = {k: v for k, v in vars(parser.parse_args(base)).items() if v is not None}
+            defaults = lp.fl.solver_defaults() | given
             for key in ("solver", "max_added_padding_bytes", "cpsat_time_limit_s", "max_episodes_per_window",
                         "search_variant", "minimum_margin_us", "indexed_replay"):
-                self.assertEqual(getattr(defaults, key), getattr(cfg, key))
-            self.assertEqual(defaults.solver, "cpsat")
+                self.assertEqual(defaults[key], getattr(cfg, key))
+            self.assertEqual(defaults["solver"], "cpsat")
             trial = parser.parse_args(base + [
                 "--search-variant", "population", "--indexed-replay", "--minimum-margin-us", "25",
                 "--elite-recipe", "pilot.json", "--candidate-log", "events.jsonl",

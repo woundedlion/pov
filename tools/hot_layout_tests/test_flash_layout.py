@@ -470,16 +470,47 @@ class FlashLayoutCliTests(unittest.TestCase):
                 ]), 2)
                 self.assertIn(message, stderr.getvalue())
 
-    def test_private_search_rejects_global_options(self) -> None:
-        for private in (["--isolate-effect", "ForkFest"], ["--measured-private", "report.json"]):
-            for options in (["--objective", "max_min"], ["--candidate-log", "events.jsonl"],
-                            ["--elite-recipe", "pilot.json"], ["--indexed-replay"]):
+    def test_private_search_rejects_options_it_does_not_use(self) -> None:
+        unused = (["--objective", "max_min"], ["--candidate-log", "events.jsonl"],
+                  ["--elite-recipe", "pilot.json"], ["--indexed-replay"], ["--solver", "cpsat"],
+                  ["--search-variant", "legacy"], ["--max-added-padding-bytes", "4096"],
+                  ["--cpsat-time-limit-s", "1"], ["--max-episodes-per-window", "10"])
+        measured = (["--workers", "2"], ["--seeds", "1"], ["--max-candidates", "4"])
+        for private, rejected in (
+            (["--isolate-effect", "ForkFest"], unused),
+            (["--measured-private", "report.json"], unused + measured),
+        ):
+            for options in rejected:
                 with self.subTest(private=private, options=options), redirect_stderr(io.StringIO()) as stderr:
                     self.assertEqual(fl_cli.main([
-                        "search", "--input", str(self.root / "spec.json"),
+                        "search", "--input", str(self.root / "absent.json"),
                         "--output-dir", str(self.root / "out"), *private, *options,
                     ]), 2)
-                    self.assertIn("do not apply to --isolate-effect or --measured-private", stderr.getvalue())
+                    self.assertIn(f"{options[0]} not supported with {private[0]}", stderr.getvalue())
+
+    def test_private_search_rejects_inputs_it_does_not_use(self) -> None:
+        isolate = ["--isolate-effect", "ForkFest"]
+        measured = ["--measured-private", "trials", "--baseline-sweep", "sweep", "--baseline-hex", "a" * 64]
+        for private, spec, options, message in (
+            (isolate, {}, ["--seeds", "1", "2"], "single seed"),
+            (isolate, {"seeds": [1, 2]}, [], "single seed"),
+            *((mode, change, [], message) for mode in (isolate, measured) for change, message in (
+                ({"budgets": {"time_limit_s": 5}}, "private search budgets: time_limit_s"),
+                ({"budgets": {"max_steps_per_seed": 5}}, "private search budgets: max_steps_per_seed"),
+                ({"objective": "max_min"}, "private search keys: objective"),
+            )),
+        ):
+            with (
+                self.subTest(private=private[0], spec=spec, options=options),
+                redirect_stderr(io.StringIO()) as stderr, patch.object(hl, "load_program") as load,
+            ):
+                path = self.root / "spec.json"
+                path.write_text(json.dumps(self._private_spec() | spec), encoding="utf-8")
+                self.assertEqual(fl_cli.main([
+                    "search", "--input", str(path), "--output-dir", str(self.root / "out"), *private, *options,
+                ]), 2)
+                self.assertIn(message, stderr.getvalue())
+                load.assert_not_called()
 
     def _search_spec(self) -> dict:
         trace = make_trace(

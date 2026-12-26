@@ -1413,6 +1413,8 @@ to try equal-size permutations within a single effect's private hot code.
 The input needs the probe, incumbent recipe, measured manifest, model and
 ordered traces for the entire playlist. Use the same control sweep and input
 for each round. Start without `--feedback-private` when no trials exist.
+The search uses one seed and `max_candidates`. It rejects the solver options,
+the objective and the time and step budgets of the global search.
 
 ```sh
 python tools/flash_layout.py search --input problem.json --output-dir round2 \
@@ -1447,7 +1449,9 @@ remaining training examples. These comparisons cover the supplied pool.
 
 Measure shortlisted layouts before supplying them as new
 feedback. Use `--measured-private` with the control and all focused trials to
-combine measured winners. Qualify the combined HEX with a full sweep.
+combine measured winners. This mode runs no search, so it also rejects
+`--workers`, `--seeds` and `--max-candidates`. Qualify the combined HEX with a
+full sweep.
 
 See the [layout campaign guide](https://github.com/woundedlion/pov/blob/master/docs/layout_campaign.md)
 for how to use `just layout-campaign` to learn from full and focused hardware runs.
