@@ -102,11 +102,7 @@ struct TransferFragmentCoordinate : StatelessModel {
   /** @brief Checks the authored band count.
    * @param params Register controls.
    * @return Refusal for fractional counts, otherwise null. */
-  static const char *validate(const Params &params) {
-    return params.repeats == roundf(params.repeats)
-               ? nullptr
-               : "Repeats must be a whole number";
-  }
+  static const char *validate(const Params &params) { return params.refusal(); }
   /** @brief Convention the selected read needs.
    * @param params Register controls.
    * @return Required producer convention. */

@@ -679,8 +679,8 @@ private:
       return warning;
     if constexpr (std::is_same_v<typename Resource::Family,
                                  Transfer::FragmentCoordinateParams>) {
-      if (family.repeats != roundf(family.repeats))
-        return "Repeats must be a whole number";
+      if (const char *warning = family.refusal())
+        return warning;
       if constexpr (FRAGMENT_SOURCE)
         if (const char *warning = fragment_refusal(
                 Source::knotwork_fragment(controls.template get<"source">()),

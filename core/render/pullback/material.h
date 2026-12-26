@@ -192,6 +192,13 @@ struct FragmentCoordinateParams {
       "repeats", &FragmentCoordinateParams::repeats, "Repeats", 1, 32,
       FieldCurve::SNAP, FieldGate::ALWAYS, BAND_GATE}};
 
+  /** @brief Checks the authored band count.
+   * @return Refusal for fractional counts, otherwise null. */
+  const char *refusal() const {
+    return repeats == roundf(repeats) ? nullptr
+                                      : "Repeats must be a whole number";
+  }
+
   /** @brief Convention the selected read needs from its producer.
    * @return Weakest convention carrying the read register. */
   constexpr FragmentConvention requirement() const {

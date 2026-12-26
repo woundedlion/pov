@@ -16,7 +16,7 @@
 
 namespace hs_test::composed_effect_tests {
 
-/** @brief Output and fragment read remain compatible in either edit order. */
+/** @brief Knotwork admits compatible fragment reads and whole band counts. */
 inline void test_knotwork_fragment_edits() {
   using FX = Knotwork<SMALL_W, SMALL_H>;
   using Read = Pullback::Transfer::FragmentCoordinateParams;
@@ -32,6 +32,8 @@ inline void test_knotwork_fragment_edits() {
                          : ParamSetResult::INADMISSIBLE);
     HS_EXPECT_TRUE(FX::valid_params(effect->serialize_parameters().params));
   };
+  write("coordinate.Repeats", 2.0f);
+  write("coordinate.Repeats", 1.5f, false);
   for (float mode : {CELL, RIBBONS}) {
     for (auto read :
          {Read::IDENTITY, Read::PROGRESS, Read::SEGMENT, Read::DEPTH}) {
