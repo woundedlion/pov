@@ -1517,7 +1517,7 @@ plan alternating AB/BA board runs, screen finalist shortlists on affected
 workloads, enforce three-control interval allowances (`reference`,
 `last_qualified`, `fixed_baseline`) and verify fresh acceptance captures
 distinct from tuning logs. `falsify` compares ranking strategies on held-out
-cases (`tools/layout_model.py`).
+cases (`tools/layout_model.py`). Each case must set `held_out`.
 
 Trace validation and the `replay` and `search` workloads accept an inline
 trace object or a path to a `.json` or `.json.gz` file in the `trace` field.

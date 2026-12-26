@@ -555,6 +555,9 @@ class FlashLayoutCliTests(unittest.TestCase):
                     "candidate_logs_by_workload": {key: []},
                 }))
 
+    def test_falsify_requires_each_case_to_say_whether_it_is_held_out(self) -> None:
+        self.assertIn("held_out", self.run_failing("falsify", {"cases": [{"case_id": "c", "family": "fam"}]}))
+
     def test_falsify_rejects_an_unknown_held_out_family(self) -> None:
         self.assertIn("typo", self.run_failing("falsify", {
             "cases": [{"case_id": "c", "family": "fam", "held_out": True}], "held_out_families": ["fam", "typo"],

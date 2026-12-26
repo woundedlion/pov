@@ -1224,7 +1224,7 @@ def _cmd_falsify(args: argparse.Namespace) -> int:
                     for k, v in dict(raw_case.get("strategy_rankings", {})).items()
                 },
                 unknown_for=tuple(str(x) for x in raw_case.get("unknown_for", ())),
-                held_out=bool(raw_case.get("held_out", True)),
+                held_out=bool(raw_case["held_out"]),
                 device_minutes_per_shortlisted=float(
                     raw_case.get("device_minutes_per_shortlisted", 0.0)
                 ),
