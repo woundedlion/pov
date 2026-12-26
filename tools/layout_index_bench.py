@@ -187,7 +187,7 @@ def _trial(windows, specs, model, policy, baseline, changes, audit, native):
         undo = perf_counter() - start
     return dict(
         dirty_sets=len(dirty), touched_windows=len(touched), fallbacks=fallbacks,
-        indexed_ms=1000 * (update + undo), score=value, holds=bool(holds), **timings,
+        indexed_ms=1000 * (update + undo), score=value, holds=holds.holds, **timings,
     )
 
 
@@ -238,8 +238,6 @@ def benchmark(live, moves, *, crossover=lm.CACHE_SETS, audit_stride=1):
         raise ValueError("invalid crossover or audit stride")
     model = lr.ModelRecord.from_dict(lc.read_json(live / lc.MODEL_FILE))
     policy = model.active_policy
-    if policy not in lm.PER_SET_POLICIES:
-        raise ValueError("benchmark requires a per-set policy")
     manifest = lc.read_json(live / lc.MANIFEST_FILE)
     placement = lm.placement_from_manifest(manifest)
     specs = {s.workload_id: s for s in lp.load_workloads_from_path(live / "traces")}
@@ -282,7 +280,7 @@ def _branch_windows(workloads, cache, image, targets_only):
                 yield work, meta, window, target
 
 
-def benchmark_branches(elf, manifest, candidates, tools, trace_index, cache, configs, *, effects=(), targets_only=False):
+def benchmark_branches(elf, manifest, candidates, tools, trace_index, cache, configs, *, effects, targets_only):
     """Measure address-sensitive predictor changes without modifying search scores."""
     image = lc.file_digest(elf)
     program = layout_replay.BranchProgram.load(elf, at.read_trace_json(manifest), tools)

@@ -8,7 +8,7 @@ from array import array
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from functools import cached_property, lru_cache, partial
 import hashlib
 from importlib import metadata
@@ -442,25 +442,9 @@ def _conflicting_sets_from_replay(st: lm.TwoWayReplayState) -> frozenset[int]:
     )
 
 
-def _floor_from_precomputed_dict(
-    raw: Mapping[str, Any],
-    *,
-    upper_cost: float,
-) -> lm.WorkloadFloor:
-    two_way = int(raw["two_way_refills"])
-    opt = int(raw["optimal_refills"])
-    fa = int(raw["fa_lru_refills"])
-    above = int(raw.get("refills_above_floor", max(0, two_way - opt)))
-    recov = float(raw.get("recoverable_us", above * upper_cost))
-    return lm.WorkloadFloor(
-        accesses=int(raw.get("accesses", 0)),
-        two_way_refills=two_way,
-        optimal_refills=opt,
-        fa_lru_refills=fa,
-        beats_fa_lru=bool(raw.get("beats_fa_lru", two_way < fa)),
-        refills_above_floor=above,
-        recoverable_us=recov,
-    )
+def _floor_from_precomputed_dict(raw: Mapping[str, Any]) -> lm.WorkloadFloor:
+    """Rebuild a floor from its `asdict` form, which may also hold keys of an earlier version."""
+    return lm.WorkloadFloor(**{f.name: raw[f.name] for f in fields(lm.WorkloadFloor)})
 
 
 def _interval_signature(recipe: Mapping[str, Any]) -> frozenset[tuple[str, tuple[str, ...]]]:
@@ -1062,7 +1046,7 @@ def _prepare_search_baseline(
 
         result.floors[wl.workload_id] = (
             floors.result() if pre_fl is None
-            else _floor_from_precomputed_dict(pre_fl, upper_cost=upper_cost)
+            else _floor_from_precomputed_dict(pre_fl)
         )
 
     for wl in modeled_wls:

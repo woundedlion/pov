@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from argparse import Namespace
 from array import array
-from dataclasses import replace
+from dataclasses import asdict, replace
 import gc
 import io
 import json
@@ -291,6 +291,22 @@ class SearchPhaseTests(TempDirCase):
         scorer = self.scorer(self.options(incumbent_recipe={"stub_group_bytes": 4096}))
         self.assertEqual(scorer.resolve(dict(recipe)).recipe["stub_group_bytes"], 4096)
 
+    def test_precomputed_floors_are_rebuilt_whole_or_refused(self):
+        def floors(precomputed):
+            scorer = ls._CandidateScorer(
+                self.ref, self.scorer().corpus, self.options(), None, self.ref.reference_placement,
+                precomputed_floors=precomputed)
+            self.addCleanup(scorer.close)
+            return scorer.baseline.floors
+
+        expected = floors(None)
+        saved = json.loads(json.dumps({wid: asdict(floor) for wid, floor in expected.items()}))
+        self.assertEqual(floors(saved), expected)
+        for name in saved["tight"]:
+            damaged = {**saved, "tight": {k: v for k, v in saved["tight"].items() if k != name}}
+            with self.subTest(missing=name), self.assertRaisesRegex((TypeError, KeyError), name):
+                floors(damaged)
+
     def test_only_tied_candidates_are_ranked_by_refills_above_the_optimum(self):
         scorer = self.scorer()
         reference = scorer.score_reference(self.plan({}))
@@ -342,7 +358,7 @@ class SearchPhaseTests(TempDirCase):
         workload = self.workloads[0]
         floor = lm.trace_floor(workload.trace, self.ref.reference_placement, "round_robin", 10.0)
         stored = floor | {"capacity_lines": 1024, "distinct_lines": 3, "vs_optimal": {"accesses": 1}}
-        self.assertEqual(vars(ls._floor_from_precomputed_dict(stored, upper_cost=10.0)), floor)
+        self.assertEqual(vars(ls._floor_from_precomputed_dict(stored)), floor)
 
     def test_session_restores_candidates_and_keeps_pending_work_only_when_all_resolve(self):
         path = self.root / "search.json"
@@ -1031,7 +1047,10 @@ class CompactReplayAndMoveTests(TempDirCase):
         self.assertEqual(inc_cmp.sequential_refills, inc_lm.sequential_refills)
         self.assertEqual(inc_cmp.refill_events_by_set, inc_lm.refill_events_by_set)
         with self.assertRaisesRegex(KeyError, "g1"):
-            ls._bucket_compact_runs(runs_arr, cmeta.selectors, {k: v for k, v in pl_new.items() if k != "g1"})
+            ls._bucket_compact_runs(
+                runs_arr, cmeta.selectors, {k: v for k, v in pl_new.items() if k != "g1"},
+                target_sets=frozenset(range(lm.CACHE_SETS)),
+            )
         window = cmeta.windows[0]
         inputs = ("w_fork", str(cmeta.runs_bin_path), ((window.frame, window.byte_offset, window.n_runs),),
                   cmeta.selectors, {window.frame: ref_cmp})

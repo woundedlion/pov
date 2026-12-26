@@ -3,6 +3,7 @@
 """Evidence checks for the offline index benchmark."""
 
 from array import array
+from dataclasses import replace
 import json
 from pathlib import Path
 import sys
@@ -119,6 +120,10 @@ class IndexBenchmarkTests(unittest.TestCase):
                 self.assertEqual(report["summary"]["native"], "unverified")
                 self.assertEqual([r["dirty_sets"] for r in report["trials"]], [1, 2, 4])
                 self.assertLess(report["trials"][0]["score"], report["trials"][2]["score"])
+                self.assertEqual([r["holds"] for r in report["trials"]], [False, False, True])
+                bounded = replace(workload, control_peaks_us={"best": 58000}, allowances_us={"best": 0})
+                with patch.object(bench.lp, "load_workloads_from_path", return_value=[bounded]):
+                    self.assertFalse(bench.benchmark(live, moves)["trials"][2]["holds"])
                 provisional = dict(model.to_dict(), policy_measured=False)
                 (live / "model.json").write_text(json.dumps(provisional), encoding="utf-8")
                 partial = bench.benchmark(live, moves, audit_stride=2, crossover=2)

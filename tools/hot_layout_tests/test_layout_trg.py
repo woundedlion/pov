@@ -124,7 +124,7 @@ class TrgTests(TempDirCase):
         ref = lref.build_reference_zones({"hot": ["a"]}, {"a": 4}, {"a": 4})
         traces = {"A:s0": self.trace("a", [[(0, 0, 4, 1)]])}
         cache = lc.StageCache(self.path.parent / "cache")
-        files = [self.path.parent / name for name in ("hot_layout.py", "layout_trg.py", "teensy_memory.py")]
+        files = [self.path.parent / name for name in lt.TRG_CODE]
         for path in files:
             path.write_text("original", encoding="utf-8")
         with patch.object(lc, "TOOLS_DIR", self.path.parent):
@@ -132,7 +132,7 @@ class TrgTests(TempDirCase):
             for path in files:
                 path.write_text("edited", encoding="utf-8")
                 lt.build_trg(ref, traces, workers=1, cache=cache)
-        self.assertEqual(cache.summary(), "cache: trg=0hit/4miss")
+        self.assertEqual(cache.summary(), f"cache: trg=0hit/{len(lt.TRG_CODE) + 1}miss")
 
     def test_late_reuses_survive_top_m_and_cache_identity(self):
         """Frequent late reuses survive truncation, and changed runs or budgets miss the cache."""
