@@ -42,12 +42,14 @@ CAMPAIGN_CODE = sorted({
     *ls.SEARCH_CODE, *(p.name for p in lc.TOOLS_DIR.glob("layout_*.py")),
 })
 
-VARIANTS = ("local", "seed", "lahc", "global", "global-lahc", "lns-lahc",
-            "legacy", "population", "population-global")
+VARIANTS = ("local", *ls.SEARCH_VARIANTS)
+DEFAULT_VARIANTS = ("local", "seed", "lahc", "global", "global-lahc", "lns-lahc",
+                    "legacy", "population", "population-global")
 COMPARISONS = (("seed", "lahc"), ("seed", "global"), ("lahc", "global-lahc"),
                ("global", "global-lahc"), ("global-lahc", "lns-lahc"),
                ("lns-lahc", "legacy"), ("local", "population"),
-               ("legacy", "population"), ("population", "population-global"))
+               ("legacy", "population"), ("population", "population-global"),
+               ("population", "population-exact"), ("population-global", "population-global-exact"))
 SEEDS = (1, 2, 3, 4, 5)
 TIME_LIMIT = 600
 SEARCH_TIME_LIMIT = TIME_LIMIT - 60
@@ -447,7 +449,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pilot", type=Path, help="separate permitted test0 warm-start arm")
     parser.add_argument("--target-score", type=float, help="predeclared time-to-score threshold")
     parser.add_argument("--indexed-replay", action="store_true")
-    parser.add_argument("--variants", choices=VARIANTS, nargs="+", default=VARIANTS)
+    parser.add_argument("--variants", choices=VARIANTS, nargs="+", default=DEFAULT_VARIANTS,
+                        help="search arms to compare (default: all but the exact population arms)")
     args = parser.parse_args(argv)
     variants = tuple(args.variants) + (("pilot",) if args.pilot else ())
     if len(set(variants)) != len(variants):

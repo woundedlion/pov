@@ -86,6 +86,13 @@ class PairedBenchmarkTests(unittest.TestCase):
         blind[1]["historical"] = False
         self.assertEqual(bench.summarize(blind, variants)["rediscovery"]["status"], "unverified")
 
+    def test_exact_variants_are_compared_with_the_searches_they_refine(self):
+        variants = ("population", "population-exact", "population-global", "population-global-exact")
+        self.assertLessEqual(set(variants), set(bench.VARIANTS))
+        report = bench.summarize([], variants)
+        self.assertLessEqual({"population-exact vs population", "population-global-exact vs population-global"},
+                             set(report["comparisons"]))
+
     def test_archive_requires_fixed_selectors_and_distinct_recipes(self):
         """A different selector ordering invalidates the color distance."""
         events = []
