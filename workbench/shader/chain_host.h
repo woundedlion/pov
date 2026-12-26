@@ -436,6 +436,220 @@ class ShaderChainEndpoint {
                                      .first(ctx.modulation_morphs.size());
     resources->context.capture(previous);
   }
+
+  ChainSnapshotRestoreResult restore_endpoint(const ChainSnapshot &snapshot) {
+    using Result = ChainSnapshotRestoreResult;
+    using namespace Pullback::Interp;
+    if (!ChainSnapshot::supports(snapshot.schema_version))
+      return Result::UNSUPPORTED_VERSION;
+    if (snapshot.chain.empty() || snapshot.chain.size() > MAX_CHAIN_OPS ||
+        snapshot.parameters.size() > MAX_CHAIN_PARAMS ||
+        snapshot.modulation.size() > MAX_CHAIN_OPS ||
+        (snapshot.runtime && snapshot.runtime->size() > MAX_CHAIN_OPS))
+      return Result::INVALID_LENGTH;
+    if (snapshot.palette_bank &&
+        !GeneratedPaletteBank::valid_snapshot(*snapshot.palette_bank))
+      return Result::INVALID_VALUE;
+    ChainEntryRequest requests[MAX_CHAIN_OPS];
+    for (size_t index = 0; index < snapshot.chain.size(); ++index)
+      requests[index] = {snapshot.chain[index].instance,
+                         snapshot.chain[index].operator_id};
+    const auto refusal = program.compile(
+        std::span<const ChainEntryRequest>(requests, snapshot.chain.size()),
+        [&](std::span<const ChainProgram::ChainOp> ops, uint8_t *base) {
+          if (!apply_snapshot_parameters(ops, base, snapshot))
+            return false;
+          if (plane_bound_overflow(ops, [&](size_t index) {
+                return static_cast<const void *>(base +
+                                                 ops[index].param_offset);
+              }) >= 0)
+            return false;
+          size_t runtime_count = 0;
+          size_t modulation_count = 0;
+          for (size_t index = 0; index < ops.size(); ++index)
+            if (!apply_snapshot_instance(ops, index, base, snapshot,
+                                         runtime_count, modulation_count))
+              return false;
+          return modulation_count == snapshot.modulation.size() &&
+                 (!snapshot.runtime ||
+                  runtime_count == snapshot.runtime->size());
+        },
+        false);
+    if (refusal.code != ChainStatus::OK)
+      return refusal.code == ChainStatus::MALFORMED_PAYLOAD
+                 ? Result::INVALID_VALUE
+                 : Result::INVALID_CHAIN;
+    colorize = find_colorize_tap();
+    GeneratedPaletteBank::Snapshot palette;
+    palette.chroma = colorize.params->palette_chroma;
+    palette.hues.fill(GeneratedPaletteBank::HUE_STEP);
+    generated_palettes.restore_snapshot(snapshot.palette_bank.value_or(palette),
+                                        colorize.params->palette_diversity,
+                                        colorize.params->palette_contrast);
+    for (auto &layer : resources->layers) {
+      layer.used = false;
+      layer.modulation.reset();
+    }
+    return Result::APPLIED;
+  }
+
+  template <typename Entry>
+  static const Entry *unique_for_instance(const std::vector<Entry> &entries,
+                                          std::string_view instance) {
+    const Entry *selected = nullptr;
+    for (const auto &entry : entries)
+      if (entry.instance == instance) {
+        if (selected != nullptr)
+          return nullptr;
+        selected = &entry;
+      }
+    return selected;
+  }
+
+  /** @brief Whether a saved name is a spherical ribbon source's retired
+   * Material parameter, which carries no current field.
+   * @param ops Compiled chain.
+   * @param name Saved parameter name. */
+  static bool
+  retired_material(std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
+                   std::string_view name) {
+    using namespace Pullback::Interp;
+    constexpr std::string_view SUFFIX = ".material";
+    if (!name.ends_with(SUFFIX))
+      return false;
+    name.remove_suffix(SUFFIX.size());
+    return std::any_of(ops.begin(), ops.end(), [&](const auto &op) {
+      const std::string_view id = op.op->operator_id;
+      return name == op.instance && (id == Op::SampleSphericalKnotwork::ID ||
+                                     id == Op::SampleSphericalTruchet::ID);
+    });
+  }
+
+  static bool apply_snapshot_parameters(
+      std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
+      uint8_t *base, const ChainSnapshot &snapshot) {
+    using namespace Pullback::Interp;
+    for (size_t write_index = 0; write_index < snapshot.parameters.size();
+         ++write_index) {
+      const auto &write = snapshot.parameters[write_index];
+      if (!std::isfinite(write.value))
+        return false;
+      for (size_t earlier = 0; earlier < write_index; ++earlier)
+        if (snapshot.parameters[earlier].name == write.name)
+          return false;
+      bool found = false;
+      for (const auto &op : ops)
+        for (uint16_t field = 0; field < op.op->schema_count; ++field) {
+          const auto &info = op.op->schema[field];
+          if (write.name !=
+              reinterpret_cast<const char *>(base + op.name_offset +
+                                             field * PER_PARAM_NAME_BYTES))
+            continue;
+          if (is_modulation(op))
+            return false;
+          float value = write.value;
+          if (value ==
+                  static_cast<float>(Pullback::Source::RETIRED_TILING_OUTPUT) &&
+              std::string_view(info.id) == "output" &&
+              std::string_view(op.op->operator_id) ==
+                  Op::SampleSphericalTiling::ID)
+            value = static_cast<uint8_t>(Pullback::Source::TilingOutput::FACES);
+          if (!Pullback::field_value_admitted(info, value))
+            return false;
+          write_field_value(*op.op, base + op.param_offset, field, value);
+          found = true;
+        }
+      if (!found && !retired_material(ops, write.name))
+        return false;
+    }
+    return true;
+  }
+
+  static bool apply_snapshot_instance(
+      std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
+      size_t index, uint8_t *base, const ChainSnapshot &snapshot,
+      size_t &runtime_count, size_t &modulation_count) {
+    using namespace Pullback::Interp;
+    const auto &op = ops[index];
+    void *params = base + op.param_offset;
+    if (is_modulation(op)) {
+      const auto *selected =
+          unique_for_instance(snapshot.modulation, op.instance);
+      if (selected == nullptr || !Pullback::Modulation::valid(selected->recipe))
+        return false;
+      modulation_params(params).modulation = selected->recipe;
+      ++modulation_count;
+    }
+    if (admission_refusal(ops, index, params, [&](size_t upstream) {
+          return base + ops[upstream].param_offset;
+        }))
+      return false;
+    if (!snapshot.runtime)
+      return true;
+    void *state = base + op.state_offset;
+    const auto initial = op.op->runtime.capture_state(state);
+    if (std::holds_alternative<std::monostate>(initial))
+      return true;
+    const auto *selected = unique_for_instance(*snapshot.runtime, op.instance);
+    if (selected == nullptr ||
+        !op.op->runtime.restore_state(state, selected->state))
+      return false;
+    if (is_modulation(op)) {
+      const auto &config = modulation_params(params).modulation;
+      const auto &clock =
+          static_cast<const Op::ModulationClockState *>(state)->modulation;
+      if (clock.source != config.source || clock.version != config.version)
+        return false;
+    }
+    ++runtime_count;
+    return true;
+  }
+
+  static float read_field_value(const Pullback::Interp::OperatorDescriptor &op,
+                                const void *params, uint16_t field) {
+    const void *address =
+        op.runtime.param_address(const_cast<void *>(params), field);
+    return op.schema[field].enum_count > 0
+               ? static_cast<float>(*static_cast<const uint8_t *>(address))
+               : *static_cast<const float *>(address);
+  }
+
+  static void write_field_value(const Pullback::Interp::OperatorDescriptor &op,
+                                void *params, uint16_t field, float value) {
+    Pullback::store_field_value(op.schema[field],
+                                op.runtime.param_address(params, field), value);
+  }
+
+  template <typename ParamsAt>
+  static const char *admission_refusal(
+      std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
+      size_t index, void *params, ParamsAt params_at) {
+    const auto &op = *ops[index].op;
+    for (uint16_t field = 0; field < op.schema_count; ++field) {
+      const auto &info = op.schema[field];
+      const float value = read_field_value(op, params, field);
+      if (!Pullback::field_value_admitted(info, value))
+        return "Parameter is outside its schema range";
+    }
+    if (const char *warning = op.runtime.validate(params))
+      return warning;
+    if (op.runtime.requires_edge_distance &&
+        op.runtime.requires_edge_distance(params)) {
+      bool edge_distance_available = false;
+      for (size_t upstream = 0; upstream < index; ++upstream)
+        if (ops[upstream].op->input == Pullback::Interp::CarrierId::SPHERE &&
+            ops[upstream].op->output == Pullback::Interp::CarrierId::PLANE) {
+          const auto &projection = *ops[upstream].op;
+          const auto available = projection.runtime.edge_distance_available;
+          edge_distance_available = available
+                                        ? available(params_at(upstream))
+                                        : projection.edge_distance_available;
+        }
+      if (!edge_distance_available)
+        return "Edge-fade requires a projection with edge distance";
+    }
+    return nullptr;
+  }
 };
 
 /**
@@ -557,7 +771,7 @@ public:
    * @return APPLIED on commit; otherwise the refusal, with prior state kept.
    */
   ChainSnapshotRestoreResult restore_snapshot(const ChainSnapshot &snapshot) {
-    const auto result = restore_endpoint(*this, snapshot);
+    const auto result = ShaderChainEndpoint::restore_endpoint(snapshot);
     if (result != ChainSnapshotRestoreResult::APPLIED)
       return result;
     program_committed();
@@ -926,192 +1140,6 @@ private:
   };
   std::unique_ptr<Outgoing> outgoing;
 
-  static ChainSnapshotRestoreResult
-  restore_endpoint(ShaderChainEndpoint &endpoint,
-                   const ChainSnapshot &snapshot) {
-    using Result = ChainSnapshotRestoreResult;
-    using namespace Pullback::Interp;
-    if (!ChainSnapshot::supports(snapshot.schema_version))
-      return Result::UNSUPPORTED_VERSION;
-    if (snapshot.chain.empty() || snapshot.chain.size() > MAX_CHAIN_OPS ||
-        snapshot.parameters.size() > MAX_CHAIN_PARAMS ||
-        snapshot.modulation.size() > MAX_CHAIN_OPS ||
-        (snapshot.runtime && snapshot.runtime->size() > MAX_CHAIN_OPS))
-      return Result::INVALID_LENGTH;
-    if (snapshot.palette_bank &&
-        !GeneratedPaletteBank::valid_snapshot(*snapshot.palette_bank))
-      return Result::INVALID_VALUE;
-    ChainEntryRequest requests[MAX_CHAIN_OPS];
-    for (size_t index = 0; index < snapshot.chain.size(); ++index)
-      requests[index] = {snapshot.chain[index].instance,
-                         snapshot.chain[index].operator_id};
-    const auto refusal = endpoint.program.compile(
-        std::span<const ChainEntryRequest>(requests, snapshot.chain.size()),
-        [&](std::span<const ChainProgram::ChainOp> ops, uint8_t *base) {
-          if (!apply_snapshot_parameters(ops, base, snapshot))
-            return false;
-          if (plane_bound_overflow(ops, [&](size_t index) {
-                return static_cast<const void *>(base +
-                                                 ops[index].param_offset);
-              }) >= 0)
-            return false;
-          size_t runtime_count = 0;
-          size_t modulation_count = 0;
-          for (size_t index = 0; index < ops.size(); ++index)
-            if (!apply_snapshot_instance(ops, index, base, snapshot,
-                                         runtime_count, modulation_count))
-              return false;
-          return modulation_count == snapshot.modulation.size() &&
-                 (!snapshot.runtime ||
-                  runtime_count == snapshot.runtime->size());
-        },
-        false);
-    if (refusal.code != ChainStatus::OK)
-      return refusal.code == ChainStatus::MALFORMED_PAYLOAD
-                 ? Result::INVALID_VALUE
-                 : Result::INVALID_CHAIN;
-    endpoint.colorize = endpoint.find_colorize_tap();
-    GeneratedPaletteBank::Snapshot palette;
-    palette.chroma = endpoint.colorize.params->palette_chroma;
-    palette.hues.fill(GeneratedPaletteBank::HUE_STEP);
-    endpoint.generated_palettes.restore_snapshot(
-        snapshot.palette_bank.value_or(palette),
-        endpoint.colorize.params->palette_diversity,
-        endpoint.colorize.params->palette_contrast);
-    for (auto &layer : endpoint.resources->layers) {
-      layer.used = false;
-      layer.modulation.reset();
-    }
-    return Result::APPLIED;
-  }
-
-  template <typename Entry>
-  static const Entry *unique_for_instance(const std::vector<Entry> &entries,
-                                          std::string_view instance) {
-    const Entry *selected = nullptr;
-    for (const auto &entry : entries)
-      if (entry.instance == instance) {
-        if (selected != nullptr)
-          return nullptr;
-        selected = &entry;
-      }
-    return selected;
-  }
-
-  /** @brief Whether a saved name is a spherical ribbon source's retired
-   * Material parameter, which carries no current field.
-   * @param ops Compiled chain.
-   * @param name Saved parameter name. */
-  static bool
-  retired_material(std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
-                   std::string_view name) {
-    using namespace Pullback::Interp;
-    constexpr std::string_view SUFFIX = ".material";
-    if (!name.ends_with(SUFFIX))
-      return false;
-    name.remove_suffix(SUFFIX.size());
-    return std::any_of(ops.begin(), ops.end(), [&](const auto &op) {
-      const std::string_view id = op.op->operator_id;
-      return name == op.instance && (id == Op::SampleSphericalKnotwork::ID ||
-                                     id == Op::SampleSphericalTruchet::ID);
-    });
-  }
-
-  static bool apply_snapshot_parameters(
-      std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
-      uint8_t *base, const ChainSnapshot &snapshot) {
-    using namespace Pullback::Interp;
-    for (size_t write_index = 0; write_index < snapshot.parameters.size();
-         ++write_index) {
-      const auto &write = snapshot.parameters[write_index];
-      if (!std::isfinite(write.value))
-        return false;
-      for (size_t earlier = 0; earlier < write_index; ++earlier)
-        if (snapshot.parameters[earlier].name == write.name)
-          return false;
-      bool found = false;
-      for (const auto &op : ops)
-        for (uint16_t field = 0; field < op.op->schema_count; ++field) {
-          const auto &info = op.op->schema[field];
-          if (write.name !=
-              reinterpret_cast<const char *>(base + op.name_offset +
-                                             field * PER_PARAM_NAME_BYTES))
-            continue;
-          if (is_modulation(op))
-            return false;
-          float value = write.value;
-          if (value ==
-                  static_cast<float>(Pullback::Source::RETIRED_TILING_OUTPUT) &&
-              std::string_view(info.id) == "output" &&
-              std::string_view(op.op->operator_id) ==
-                  Op::SampleSphericalTiling::ID)
-            value = static_cast<uint8_t>(Pullback::Source::TilingOutput::FACES);
-          if (!Pullback::field_value_admitted(info, value))
-            return false;
-          write_field_value(*op.op, base + op.param_offset, field, value);
-          found = true;
-        }
-      if (!found && !retired_material(ops, write.name))
-        return false;
-    }
-    return true;
-  }
-
-  static bool apply_snapshot_instance(
-      std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
-      size_t index, uint8_t *base, const ChainSnapshot &snapshot,
-      size_t &runtime_count, size_t &modulation_count) {
-    using namespace Pullback::Interp;
-    const auto &op = ops[index];
-    void *params = base + op.param_offset;
-    if (is_modulation(op)) {
-      const auto *selected =
-          unique_for_instance(snapshot.modulation, op.instance);
-      if (selected == nullptr || !Pullback::Modulation::valid(selected->recipe))
-        return false;
-      modulation_params(params).modulation = selected->recipe;
-      ++modulation_count;
-    }
-    if (admission_refusal(ops, index, params, [&](size_t upstream) {
-          return base + ops[upstream].param_offset;
-        }))
-      return false;
-    if (!snapshot.runtime)
-      return true;
-    void *state = base + op.state_offset;
-    const auto initial = op.op->runtime.capture_state(state);
-    if (std::holds_alternative<std::monostate>(initial))
-      return true;
-    const auto *selected = unique_for_instance(*snapshot.runtime, op.instance);
-    if (selected == nullptr ||
-        !op.op->runtime.restore_state(state, selected->state))
-      return false;
-    if (is_modulation(op)) {
-      const auto &config = modulation_params(params).modulation;
-      const auto &clock =
-          static_cast<const Op::ModulationClockState *>(state)->modulation;
-      if (clock.source != config.source || clock.version != config.version)
-        return false;
-    }
-    ++runtime_count;
-    return true;
-  }
-
-  static float read_field_value(const Pullback::Interp::OperatorDescriptor &op,
-                                const void *params, uint16_t field) {
-    const void *address =
-        op.runtime.param_address(const_cast<void *>(params), field);
-    return op.schema[field].enum_count > 0
-               ? static_cast<float>(*static_cast<const uint8_t *>(address))
-               : *static_cast<const float *>(address);
-  }
-
-  static void write_field_value(const Pullback::Interp::OperatorDescriptor &op,
-                                void *params, uint16_t field, float value) {
-    Pullback::store_field_value(op.schema[field],
-                                op.runtime.param_address(params, field), value);
-  }
-
   /**
    * @brief Shades each column at its sweep time between the retained and
    *        current endpoints.
@@ -1226,7 +1254,7 @@ private:
         outgoing.reset();
       else if (!continuing || !outgoing) {
         auto source = std::make_unique<Outgoing>(sample_radius);
-        if (restore_endpoint(source->endpoint, snapshot()) !=
+        if (source->endpoint.restore_endpoint(snapshot()) !=
             ChainSnapshotRestoreResult::APPLIED)
           return false;
         outgoing = std::move(source);
@@ -1372,37 +1400,6 @@ private:
                                   program.param_block(source + 1)) != nullptr)
       return {};
     return {ParamSetResult::INADMISSIBLE, warning, source, source + 1};
-  }
-
-  template <typename ParamsAt>
-  static const char *admission_refusal(
-      std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
-      size_t index, void *params, ParamsAt params_at) {
-    const auto &op = *ops[index].op;
-    for (uint16_t field = 0; field < op.schema_count; ++field) {
-      const auto &info = op.schema[field];
-      const float value = read_field_value(op, params, field);
-      if (!Pullback::field_value_admitted(info, value))
-        return "Parameter is outside its schema range";
-    }
-    if (const char *warning = op.runtime.validate(params))
-      return warning;
-    if (op.runtime.requires_edge_distance &&
-        op.runtime.requires_edge_distance(params)) {
-      bool edge_distance_available = false;
-      for (size_t upstream = 0; upstream < index; ++upstream)
-        if (ops[upstream].op->input == Pullback::Interp::CarrierId::SPHERE &&
-            ops[upstream].op->output == Pullback::Interp::CarrierId::PLANE) {
-          const auto &projection = *ops[upstream].op;
-          const auto available = projection.runtime.edge_distance_available;
-          edge_distance_available = available
-                                        ? available(params_at(upstream))
-                                        : projection.edge_distance_available;
-        }
-      if (!edge_distance_available)
-        return "Edge-fade requires a projection with edge distance";
-    }
-    return nullptr;
   }
 
 #if HS_ENABLE_PARAM_GUI_BRIDGE
