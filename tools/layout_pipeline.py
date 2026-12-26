@@ -1826,6 +1826,7 @@ def run_pipeline(
             ("--trace-frames", config.trace_frames != at.DEFAULT_TRACE_FRAMES),
             ("--device-observations without adaptive coverage",
              config.device_observations_path is not None and not config.adaptive_coverage),
+            ("a CSV --profile", config.profile_path is not None and config.profile_path.suffix.lower() == ".csv"),
         ) if given]
         if ignored:
             raise ValueError(f"--traces supplies the traces, so it cannot be combined with {', '.join(ignored)}")
@@ -3599,8 +3600,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--traces",
         type=Path,
         default=None,
-        help=("Trace, index or directory to use instead of tracing. Excludes --effects and --trace-frames, "
-              "and --device-observations unless adaptive coverage is enabled."),
+        help=("Trace, index or directory to use instead of tracing. Excludes --effects, --trace-frames and "
+              "a CSV --profile, and --device-observations unless adaptive coverage is enabled."),
     )
     parser.add_argument(
         "--profile",

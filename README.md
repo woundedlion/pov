@@ -1504,7 +1504,8 @@ measured peak frames from `--profile` or, on a live run, the baseline sweep.
 `--effects` traces and optimizes only the named effects. The default policy also
 protects the effects without a trace, which it compares with the full control
 sweeps before a recommendation.
-`--traces` replaces this tracing and rejects `--effects` and `--trace-frames`.
+`--traces` replaces this tracing and rejects `--effects`, `--trace-frames` and a
+CSV `--profile`.
 
 For individual offline stages, `tools/flash_layout.py` drives candidate
 exploration and qualification comparisons directly without modifying

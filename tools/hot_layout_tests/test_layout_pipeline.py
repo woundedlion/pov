@@ -491,14 +491,17 @@ class LayoutPipelineTests(TempDirCase):
             ("--effects", {"effects": ("ForkFest",)}),
             ("--trace-frames", {"trace_frames": (2,)}),
             ("--device-observations", {"device_observations_path": self.policy_path}),
+            ("a CSV --profile", {"profile_path": self.tmp / "peaks.CSV"}),
         ):
             with self.subTest(flag), self.assertRaisesRegex(ValueError, f"--traces.*{flag}"):
                 lp.run_pipeline(replace(cfg, **options), hooks=hooks, stream=io.StringIO())
         self.assertEqual(counts["build"], 0)
         adaptive = replace(cfg, device_observations_path=self.policy_path, adaptive_coverage=True)
+        log = replace(cfg, profile_path=self.tmp / "sweep.log")
         with mock.patch.object(lp, "_run_pipeline_pass", return_value=mock.Mock(status="done")) as run:
-            lp.run_pipeline(adaptive, hooks=hooks, stream=io.StringIO())
-        run.assert_called_once()
+            for accepted in (adaptive, log):
+                lp.run_pipeline(accepted, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(run.call_count, 2)
 
     def test_missing_traces_path_is_named(self) -> None:
         hooks, _ = self._build_hooks(supply_workloads=False)
