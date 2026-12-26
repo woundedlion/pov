@@ -1325,6 +1325,11 @@ class RankedCandidate:
     limiting_assumption: str | None = None
     meets_margin: bool = True
 
+    @property
+    def selectable(self) -> bool:
+        """Whether the candidate can be selected without a direct measurement first."""
+        return self.admissible and not self.held_for_direct_measurement
+
     def objective_pair(self, objective: str) -> tuple[float, float]:
         """Return the two full-precision headroom statistics in descending priority."""
         if objective == "headroom_value":

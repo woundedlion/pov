@@ -206,7 +206,7 @@ class CandidateLog:
                       for d in getattr(ev, "window_deltas", ())}
                 for wid, ev in scored.layout.workload_evaluations.items()
             },
-            admissible=bool(ranked and ranked.admissible and not ranked.held_for_direct_measurement),
+            admissible=bool(ranked and ranked.selectable),
             worst_margin_us=ranked.worst_margin_us if ranked else None,
             limiting_workload=ranked.limiting_workload if ranked else None,
             reasons=(ranked.inadmissible_reasons if ranked

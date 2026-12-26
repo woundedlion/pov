@@ -62,8 +62,7 @@ def frontier_report(
     objective = "headroom_value" if ranking.mode == "headroom_value" else "max_min"
     pool = [
         entry for entry in ranking.ranked
-        if entry.admissible and not entry.held_for_direct_measurement
-        and entry.worst_margin_us is not None
+        if entry.selectable and entry.worst_margin_us is not None
     ]
     thresholds = [None, 25.0, 50.0, 100.0, 150.0]
     if minimum_margin_us not in thresholds:

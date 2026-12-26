@@ -1769,7 +1769,7 @@ class _CandidateScorer:
         initial = rules.rank([c.layout for c in pool])
         groups = defaultdict(list)
         for row in initial.ranked:
-            if row.admissible and not row.held_for_direct_measurement:
+            if row.selectable:
                 groups[row.objective_pair(rules.objective)].append(row.candidate_id)
         tied = {cid for ids in groups.values() if len(ids) > 1 for cid in ids}
         if not tied:
@@ -2002,7 +2002,7 @@ def _warm_starts(session: _SearchSession) -> list[ScoredPlan]:
     for row in session.rank_evaluated().ranked:
         if row.candidate_id == "reference":
             break
-        if not row.admissible or row.held_for_direct_measurement:
+        if not row.selectable:
             continue
         candidate = by_id[row.candidate_id]
         if candidate.resolved.recipe.get("departure"):
@@ -2049,7 +2049,7 @@ def _accepts_loss(
     temperature_us: float,
 ) -> bool:
     """Anneal: accept an admissible plan ranked below the current one with probability exp(-loss/T)."""
-    if not proposed.admissible or proposed.held_for_direct_measurement or temperature_us <= 0:
+    if not proposed.selectable or temperature_us <= 0:
         return False
     if objective == "headroom_value":
         scale_us = max(1_000.0, current.min_headroom_us)
@@ -2294,8 +2294,7 @@ def _repair_aliases(session: _SearchSession) -> None:
                         f"{metrics['switches_before']} -> {metrics['switches_after']}")
             session.save()
         ranking = scorer.rules.rank([scorer.reference.layout, scored.layout])
-        if not any(row.candidate_id == scored.candidate_id and row.admissible
-                   and not row.held_for_direct_measurement for row in ranking.ranked):
+        if not any(row.candidate_id == scored.candidate_id and row.selectable for row in ranking.ranked):
             return False
         parent = scored.candidate_id
         return True
@@ -2880,7 +2879,7 @@ def _verify_shortlist(session: _SearchSession) -> _VerifiedShortlist:
     )
     beating = [
         by_id[row.candidate_id] for row in ranking.ranked[:first_baseline]
-        if row.admissible and not row.held_for_direct_measurement
+        if row.selectable
     ]
     held = tuple(
         by_id[row.candidate_id] for row in ranking.ranked

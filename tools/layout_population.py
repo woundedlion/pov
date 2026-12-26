@@ -240,7 +240,7 @@ def result_values(ranking, objective):
     """Keep the exact admissible archive ordered by the selected objective."""
     return {row.candidate_id: (row.headroom_value if objective == "headroom_value"
                                else row.min_headroom_us)
-            for row in ranking.ranked if row.admissible and not row.held_for_direct_measurement}
+            for row in ranking.ranked if row.selectable}
 
 
 def update(state, ranking, objective, journal):

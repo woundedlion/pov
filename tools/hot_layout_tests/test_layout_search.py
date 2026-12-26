@@ -463,8 +463,10 @@ class SearchPhaseTests(TempDirCase):
 
     def test_annealing_accepts_small_losses_and_never_an_inadmissible_plan(self):
         def row(headroom, **changes):
-            return Namespace(**dict(admissible=True, held_for_direct_measurement=False,
-                                    min_headroom_us=headroom, headroom_value=headroom / 1000) | changes)
+            fields = dict(admissible=True, held_for_direct_measurement=False, min_headroom_us=headroom,
+                          bottom_three_mean_headroom_us=headroom, max_u_us=0.0, workload_u_us={},
+                          workload_headrooms_us={}, headroom_value=headroom / 1000)
+            return lm.RankedCandidate("row", **fields | changes)
 
         def rate(proposed, objective="max_min", temperature_us=150.0):
             rng = random.Random(3)

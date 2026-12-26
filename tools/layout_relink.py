@@ -469,7 +469,7 @@ def verify_relinked_finalist(
 
     ranking = relink_ranking()
     if (len(ranking.ranked) == 2
-            and all(r.admissible and not r.held_for_direct_measurement for r in ranking.ranked)
+            and all(r.selectable for r in ranking.ranked)
             and len({r.objective_pair(objective) for r in ranking.ranked}) == 1):
         for wid, job in reference_jobs.items():
             counts = ls.optimal_counts(job)
