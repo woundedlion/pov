@@ -79,6 +79,8 @@ RENDER_HASH_CODE: tuple[str, ...] = (
     "../targets/Phantasm/Phantasm.ino",
 )
 
+RECIPE_STATUS_FILES: tuple[str, ...] = ("hot_layout/final/recipe.txt", "recipe.txt")
+
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
@@ -365,18 +367,16 @@ def _resolve_arm_compiler(compiler: str) -> str:
     return tool if Path(tool).is_file() else compiler
 
 
-def _read_recipe_status(build_or_image_dir: Path, fallback: str = "applied") -> str:
-    """Read actual recipe status from `hot_layout/final/recipe.txt` or `recipe.txt`."""
-    for rel in (
-        Path("hot_layout") / "final" / "recipe.txt",
-        Path("recipe.txt"),
-    ):
-        cand = build_or_image_dir / rel
-        if cand.is_file():
-            first_line = cand.read_text(encoding="utf-8", errors="replace").splitlines()
-            if first_line and first_line[0].strip():
-                return first_line[0].strip()
-    return fallback
+def _read_recipe_status(*directories: Path) -> str:
+    """Read the recipe status recorded by the link step from the first directory that has one."""
+    for directory in directories:
+        for rel in RECIPE_STATUS_FILES:
+            cand = directory / rel
+            if cand.is_file():
+                first_line = cand.read_text(encoding="utf-8", errors="replace").splitlines()
+                if first_line and first_line[0].strip():
+                    return first_line[0].strip()
+    raise RuntimeError(f"no recipe status in {' or '.join(str(d) for d in directories)}")
 
 
 def _read_fw_cache_key(image_dir: Path, fallback_hex: str) -> str:
@@ -560,7 +560,7 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
 
     pio_build = config.repo_root / ".pio" / "build" / "phantasm"
     _ensure_probe(config, fields["hex_sha256"])
-    recipe_status = _read_recipe_status(image_dir, fallback=_read_recipe_status(pio_build))
+    recipe_status = _read_recipe_status(image_dir, pio_build)
 
     image_record = lr.ImageRecord(
         source_tree=fields["tree"],
@@ -820,8 +820,9 @@ def _default_relink_finalist(
         iso_env_dir / "firmware.hex",
         iso_env_dir / "firmware.map",
         manifest_src,
+        recipe_txt_src,
     )
-    for stale in (*outputs, recipe_txt_src):
+    for stale in outputs:
         stale.unlink(missing_ok=True)
 
     env = os.environ.copy()
@@ -855,9 +856,7 @@ def _default_relink_finalist(
     for src in outputs:
         shutil.copy2(src, image_out / src.name)
     finalist_manifest = load_json(image_out / "manifest.json")
-    if recipe_txt_src.is_file():
-        shutil.copy2(recipe_txt_src, image_out / "recipe.txt")
-    recipe_status = _read_recipe_status(iso_env_dir, fallback="applied")
+    recipe_status = _read_recipe_status(image_out)
 
     elf_sha = lc.file_digest(image_out / "firmware.elf")
     map_sha = lc.file_digest(image_out / "firmware.map")

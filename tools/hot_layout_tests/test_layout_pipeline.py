@@ -2190,14 +2190,17 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(art.finalist_image.recipe_status, "applied")
         self.assertEqual(lp.SHIPPING_BASELINE_RECIPE.read_bytes(), baseline_before)
 
-        def missing_manifest(cmd, **kwargs):
-            result = fake_run(cmd, **kwargs)
-            iso_dir = Path(seen_env["PLATFORMIO_BUILD_DIR"]) / "phantasm"
-            (iso_dir / "hot_layout" / "manifest.json").unlink()
-            return result
+        for name in ("manifest.json", "final/recipe.txt"):
+            def missing_output(cmd, name=name, **kwargs):
+                result = fake_run(cmd, **kwargs)
+                (Path(seen_env["PLATFORMIO_BUILD_DIR"]) / "phantasm" / "hot_layout" / name).unlink()
+                return result
 
-        with mock.patch.object(lp.subprocess, "run", side_effect=missing_manifest):
-            with self.assertRaisesRegex(RuntimeError, r"cand-01.*manifest\.json"):
+            with (
+                self.subTest(name=name),
+                mock.patch.object(lp.subprocess, "run", side_effect=missing_output),
+                self.assertRaisesRegex(RuntimeError, rf"cand-01.*{Path(name).stem}\."),
+            ):
                 lp._default_relink_finalist(
                     "cand-01", {"schema": 1, "blocks": []}, ba, state_dir, "arm-none-eabi-gcc", fake_repo
                 )
@@ -2225,6 +2228,17 @@ class LayoutPipelineTests(unittest.TestCase):
                 lp._default_relink_finalist(
                     "cand-locked", {"schema": 1, "blocks": []}, ba, state_dir, "arm-none-eabi-gcc", fake_repo,
                 )
+
+    def test_recipe_status_comes_from_the_first_directory_that_records_one(self) -> None:
+        image, build = self.tmp / "status_image", self.tmp / "status_build"
+        (build / "hot_layout" / "final").mkdir(parents=True)
+        image.mkdir()
+        with self.assertRaisesRegex(RuntimeError, "no recipe status.*status_image.*status_build"):
+            lp._read_recipe_status(image, build)
+        (build / "hot_layout" / "final" / "recipe.txt").write_text("fallback\n", encoding="utf-8")
+        self.assertEqual(lp._read_recipe_status(image, build), "fallback")
+        (image / "recipe.txt").write_text("applied\n", encoding="utf-8")
+        self.assertEqual(lp._read_recipe_status(image, build), "applied")
 
     @mock.patch.dict("os.environ", HS_UPLOAD_BACKEND="vendor")
     def test_default_measure_workload_pins_candidate_image_and_port(self) -> None:
