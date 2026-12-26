@@ -1620,6 +1620,25 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertIn("search=0hit/1miss", buf.getvalue())
         self.assertEqual(cp1["stages"]["traces_and_floors"]["key"], cp2["stages"]["traces_and_floors"]["key"])
 
+    def test_stage_reset_discards_the_published_decision(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "decided")
+        hooks, _ = self._build_hooks()
+        decision = [cfg.state_dir / name for name in ("recommendation.json", "winner_recipe.json")]
+        blocked = replace(hooks, workloads_override=[
+            replace(wl, trace=_hypothetical_trace(wl.trace, wl.workload_id, wl.trace.windows)) for wl in self.workloads
+        ])
+        for name, changed, expected in (
+            ("inputs", {"dry_run": True, "seeds": (3,)}, [True, False]),
+            ("from_stage", {"dry_run": True, "from_stage": "device_select"}, [True, False]),
+            ("blocked", {}, [False, False]),
+        ):
+            with self.subTest(name):
+                lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+                self.assertEqual([path.is_file() for path in decision], [True, True])
+                rerun = blocked if name == "blocked" else hooks
+                lp.run_pipeline(replace(cfg, **changed), hooks=rerun, stream=io.StringIO())
+                self.assertEqual([path.is_file() for path in decision], expected)
+
     def test_verification_inputs_invalidate_only_the_affected_stages(self):
         cfg = self._full_config(self.tmp / "opt" / "verify", dry_run=True)
         hooks, counts = self._build_hooks()

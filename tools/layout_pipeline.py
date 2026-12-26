@@ -2979,13 +2979,18 @@ def _run_pipeline_pass(
         checkpoint = _empty_checkpoint(current_tree, current_commit)
         fl.write_json(checkpoint_path, checkpoint)
 
+    def reset_from(name: str) -> None:
+        """Mark stage `name` and every later one pending and discard the published decision."""
+        for later in PIPELINE_STAGES[PIPELINE_STAGES.index(name) :]:
+            checkpoint["stages"][later] = {"status": "pending"}
+        checkpoint["status"] = "in_progress"
+        for decision_file in ("recommendation.json", "winner_recipe.json"):
+            (state_dir / decision_file).unlink(missing_ok=True)
+
     if config.from_stage is not None:
         if config.from_stage not in PIPELINE_STAGES:
             raise ValueError(f"unknown stage: {config.from_stage!r}")
-        start_idx = PIPELINE_STAGES.index(config.from_stage)
-        for st_name in PIPELINE_STAGES[start_idx:]:
-            checkpoint["stages"][st_name] = {"status": "pending"}
-        checkpoint["status"] = "in_progress"
+        reset_from(config.from_stage)
         fl.write_json(checkpoint_path, checkpoint)
 
     def save_cp() -> None:
@@ -2995,10 +3000,8 @@ def _run_pipeline_pass(
         """Record `key` for stage `name`; a changed key resets it and every later stage."""
         if checkpoint["stages"][name].get("key") == key:
             return True
-        for later in PIPELINE_STAGES[PIPELINE_STAGES.index(name) :]:
-            checkpoint["stages"][later] = {"status": "pending"}
+        reset_from(name)
         checkpoint["stages"][name]["key"] = key
-        checkpoint["status"] = "in_progress"
         save_cp()
         return False
 
