@@ -28,6 +28,7 @@ import layout_cache as lc  # noqa: E402
 import layout_measured  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_neighborhood  # noqa: E402
+import layout_qualify as lq  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_reference as lref  # noqa: E402
 import layout_search as ls  # noqa: E402
@@ -830,6 +831,37 @@ class FlashLayoutCliTests(TempDirCase):
                     "finalists": [{"candidate_id": "c", "hex_sha256": "1" * 64}],
                     "candidate_logs_by_workload": {key: []},
                 }))
+
+    def test_commands_reject_a_ledger_path_that_holds_another_report(self) -> None:
+        path = self.root / "not_ledger.json"
+        select = {"policy": self.SCHEDULE["policy"], "roster": self.SCHEDULE["roster"], "ledger_out": str(path)}
+        recommend = {"roster": self.SCHEDULE["roster"], "ledger_file": str(path)}
+        for content, error in (
+            ({"policy_id": "p", "trials": []}, "unsupported capture ledger keys: policy_id, trials"),
+            ({"schema": 2, "log_sha256s": []}, "unsupported capture ledger schema: 2"),
+            ({"log_sha256s": []}, "unsupported capture ledger schema: None"),
+        ):
+            path.write_text(json.dumps(content), encoding="utf-8")
+            for command, spec in (("select", select), ("recommend", recommend)):
+                with self.subTest(command=command, content=content):
+                    self.assertIn(error, self.run_failing(command, spec))
+                    self.assertEqual(json.loads(path.read_bytes()), content)
+
+    def test_select_keeps_captures_that_another_run_recorded_meanwhile(self) -> None:
+        path, spec, output = (self.root / name for name in ("ledger.json", "select.json", "out.json"))
+        spec.write_text(json.dumps({
+            "policy": self.SCHEDULE["policy"], "roster": self.SCHEDULE["roster"], "ledger_out": str(path),
+        }), encoding="utf-8")
+        evaluate = lq.evaluate_device_shortlist
+
+        def record_meanwhile(*args, capture_ledger, **options):
+            capture_ledger.log_sha256s.add("own")
+            path.write_text(json.dumps({"schema": 1, "log_sha256s": ["other"]}), encoding="utf-8")
+            return evaluate(*args, capture_ledger=capture_ledger, **options)
+
+        with patch.object(lq, "evaluate_device_shortlist", side_effect=record_meanwhile):
+            self.assertEqual(fl_cli.main(["select", "--input", str(spec), "--output", str(output)]), 0)
+        self.assertEqual(lq.CaptureLedger.load(path).log_sha256s, {"other", "own"})
 
     def test_spec_flags_must_be_booleans(self) -> None:
         recommend = {

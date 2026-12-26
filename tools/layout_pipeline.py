@@ -150,19 +150,6 @@ def _default_git_state(repo_root: Path) -> tuple[str, str]:
     return tree, layout_audit.git(repo_root, "rev-parse", "HEAD")
 
 
-def _load_capture_ledger(ledger_path: Path) -> lq.CaptureLedger:
-    ledger = lq.CaptureLedger()
-    if ledger_path.is_file():
-        ledger.update_from_dict(load_json(ledger_path))
-    return ledger
-
-
-def _save_capture_ledger(ledger_path: Path, ledger: lq.CaptureLedger) -> None:
-    existing = _load_capture_ledger(ledger_path)
-    existing.update_from_dict(ledger.to_dict())
-    fl.write_json(ledger_path, existing.to_dict())
-
-
 def _deserialize_capture(
     record: Mapping[str, Any],
 ) -> tuple[list[lq.HardwareRun], dict[str, list[lq.HardwareRun]]]:
@@ -2084,9 +2071,9 @@ def _auto_trace_workloads(
         else:
             baseline_runs_s3 = shipping_baseline_runs()
         if baseline_runs_s3:
-            s3_ledger = _load_capture_ledger(ledger_path)
+            s3_ledger = lq.CaptureLedger.load(ledger_path)
             s3_ledger.register_runs(baseline_runs_s3)
-            _save_capture_ledger(ledger_path, s3_ledger)
+            s3_ledger.save(ledger_path)
         hw_obs, hw_peaks = _observations_and_peaks_from_runs(baseline_runs_s3)
         device_obs_map = _merge_device_observations(device_obs_map, hw_obs)
         for eff_name, pframes in hw_peaks.items():
@@ -2757,11 +2744,11 @@ def _select_on_device(
     stage["captures"] = saved_captures
     save_cp()
 
-    ledger = _load_capture_ledger(ledger_path)
+    ledger = lq.CaptureLedger.load(ledger_path)
     port_by_effect: dict[str, str] = {}
     used_real_boards = False
     ledger.register_runs((), control_runs)
-    _save_capture_ledger(ledger_path, ledger)
+    ledger.save(ledger_path)
     for run in control_runs.get("reference", ()):
         if run.port:
             for slot in run.slots:
@@ -2809,7 +2796,7 @@ def _select_on_device(
             save_cp()
             reused_cand, reused_ctrl = _deserialize_capture(reused)
             ledger.register_runs(reused_cand, reused_ctrl)
-            _save_capture_ledger(ledger_path, ledger)
+            ledger.save(ledger_path)
             print(f"device_select: reused cached capture for {cap_key}", file=out)
             return reused_cand, reused_ctrl
 
@@ -2834,7 +2821,7 @@ def _select_on_device(
             )
         cand_runs, extra_ctrl = lq.unpack_measurement(provided)
         ledger.register_runs(cand_runs, extra_ctrl)
-        _save_capture_ledger(ledger_path, ledger)
+        ledger.save(ledger_path)
 
         saved_captures[cap_key] = {
             "candidate_runs": [r.to_dict() for r in cand_runs],
@@ -2878,7 +2865,7 @@ def _select_on_device(
     finally:
         if used_real_boards:
             _restore_baseline_boards(build_audit, config.ports, config.repo_root)
-    _save_capture_ledger(ledger_path, ledger)
+    ledger.save(ledger_path)
 
     selection_payload = selection.to_dict()
     if not policy.target_min_gains_us:
@@ -3549,7 +3536,7 @@ def _qualify_and_recommend(
             {**qual_art.control_runs, "fixed_baseline": control_runs.get("fixed_baseline", ())},
             roster=roster,
         )
-        ledger = _load_capture_ledger(ledger_path)
+        ledger = lq.CaptureLedger.load(ledger_path)
         qualification_tree, qualification_commit = git_fn(config.repo_root)
         decision = lq.verify_acceptance_challenge(
             challenge,
@@ -3569,7 +3556,7 @@ def _qualify_and_recommend(
         )
         # Record acceptance captures as consumed.
         ledger.register_runs(qual_art.candidate_runs, qual_art.control_runs)
-        _save_capture_ledger(ledger_path, ledger)
+        ledger.save(ledger_path)
 
         fl.write_json(recommendation_path, {**decision.to_dict(), "winner_id": winner_finalist.candidate_id})
 

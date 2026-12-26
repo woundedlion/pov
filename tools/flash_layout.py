@@ -1099,10 +1099,8 @@ def _cmd_select(args: argparse.Namespace) -> int:
             raise ValueError(f"candidate_logs_by_workload: {key_str!r} names an unknown finalist or workload")
         cand_runs_by_wl[(cand_id, wl_id)] = _parse_hardware_runs(paths, roster)
 
-    ledger = lq.CaptureLedger()
-    ledger_path = Path(spec["ledger_out"]) if spec.get("ledger_out") else None
-    if ledger_path is not None and ledger_path.is_file():
-        ledger.update_from_dict(load_json(ledger_path))
+    ledger_path = guard_output_path(Path(spec["ledger_out"])) if spec.get("ledger_out") else None
+    ledger = lq.CaptureLedger.load(ledger_path) if ledger_path is not None else lq.CaptureLedger()
 
     report = lq.evaluate_device_shortlist(
         policy,
@@ -1121,7 +1119,7 @@ def _cmd_select(args: argparse.Namespace) -> int:
     )
 
     if ledger_path is not None:
-        write_json(ledger_path, ledger.to_dict())
+        ledger.save(ledger_path)
 
     write_json(args.output, report.to_dict())
     return 0

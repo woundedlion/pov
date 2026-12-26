@@ -15,9 +15,11 @@ from types import MappingProxyType
 from typing import Any
 
 from hot_layout import FLASH_OUTPUT
+import layout_cache as lc
 from layout_model import OBJECTIVES, objective_statistics
 from layout_records import (
-    ALL_LIVE_FRAMES, FIRST_LIVE_FRAME, SHIPPING_RPM, is_commit, is_sha256, json_digest, require_nonnegative,
+    ALL_LIVE_FRAMES, FIRST_LIVE_FRAME, SHIPPING_RPM, check_keys, is_commit, is_sha256, json_digest,
+    require_nonnegative,
 )
 from parse_phantasm_profile import (
     DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION, require_continuous_capture, sweep_logs,
@@ -1511,12 +1513,29 @@ class CaptureLedger:
 
     def update_from_dict(self, data: Mapping[str, Any]) -> None:
         """Merge saved identities with captures already registered."""
+        check_keys(data, {"schema", *self._sets()}, "capture ledger keys")
+        if data.get("schema") != 1:
+            raise ValueError(f"unsupported capture ledger schema: {data.get('schema')!r}")
         for name, values in self._sets().items():
             values.update(str(item) for item in data.get(name, ()))
 
     def to_dict(self) -> dict[str, Any]:
         """Return the ledger with stable ordering for JSON storage."""
         return {"schema": 1, **{key: sorted(values) for key, values in self._sets().items()}}
+
+    @classmethod
+    def load(cls, path: Path) -> CaptureLedger:
+        """Read the ledger saved at `path`, or return an empty one when the file does not exist."""
+        ledger = cls()
+        if path.is_file():
+            ledger.update_from_dict(lc.read_json_object(path))
+        return ledger
+
+    def save(self, path: Path) -> None:
+        """Write this ledger merged with the identities already saved at `path`."""
+        merged = CaptureLedger.load(path)
+        merged.update_from_dict(self.to_dict())
+        lc.write_json_atomic(path, merged.to_dict())
 
     def _add(self, identity: CaptureIdentity) -> None:
         self.capture_names |= identity.names
