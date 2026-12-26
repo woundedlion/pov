@@ -152,16 +152,8 @@ class FlashLayoutCliTests(TempDirCase):
             "candidates": {"moved": manifest(0x60010020)},
             "workloads": [workload],
         }
-        replay_in = self.root / "replay.json"
-        replay_out = self.root / "report.json"
-        replay_in.write_text(json.dumps(spec), encoding="utf-8")
-        with redirect_stderr(io.StringIO()) as stderr:
-            self.assertEqual(fl_cli.main([
-                "replay", "--input", str(replay_in), "--output", str(replay_out)
-            ]), 2)
         self.assertIn(f"{workload['workload_id']}: effect 'slot' is not in the reference playlist",
-                      stderr.getvalue())
-        self.assertFalse(replay_out.exists())
+                      self.run_failing("replay", spec))
 
         workload["effect"] = "AshCloud"
         self.assertEqual(self.replay(spec)["ranking"]["held_candidates"], ["moved"])
@@ -218,15 +210,7 @@ class FlashLayoutCliTests(TempDirCase):
         trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=None)
         workload = {"workload_id": trace.workload_id, "trace": trace.to_dict()}
         spec = {"reference": {"a": [0x60010000, 32]}, "workloads": [workload]}
-        replay_in = self.root / "replay.json"
-        replay_out = self.root / "report.json"
-        replay_in.write_text(json.dumps(spec), encoding="utf-8")
-        with redirect_stderr(io.StringIO()) as stderr:
-            self.assertEqual(fl_cli.main([
-                "replay", "--input", str(replay_in), "--output", str(replay_out)
-            ]), 2)
-        self.assertIn("missing frame or slot anchor_us", stderr.getvalue())
-        self.assertFalse(replay_out.exists())
+        self.assertIn("missing frame or slot anchor_us", self.run_failing("replay", spec))
 
         workload["anchor_peak_us"] = 51_000
         self.assertEqual(self.replay(spec)["ranking"]["ranked"][0]["max_u_us"], 51_000)
@@ -255,18 +239,10 @@ class FlashLayoutCliTests(TempDirCase):
                 self.assertEqual(ranking["inadmissible_candidates"], rejected)
 
     def test_replay_rejects_a_candidate_named_reference(self) -> None:
-        replay_in = self.root / "replay.json"
-        replay_out = self.root / "report.json"
-        replay_in.write_text(json.dumps({
+        self.assertIn("'reference' is reserved", self.run_failing("replay", {
             "reference": {"a": [0x60010000, 32]},
             "candidates": {"reference": {"a": [0x60010020, 32]}},
-        }), encoding="utf-8")
-        with redirect_stderr(io.StringIO()) as stderr:
-            self.assertEqual(fl_cli.main([
-                "replay", "--input", str(replay_in), "--output", str(replay_out)
-            ]), 2)
-        self.assertIn("'reference' is reserved", stderr.getvalue())
-        self.assertFalse(replay_out.exists())
+        }))
 
     def test_replay_applies_the_requested_and_calibrated_margins(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=59_900)
@@ -290,24 +266,17 @@ class FlashLayoutCliTests(TempDirCase):
                 self.assertEqual(row["admissible"], admissible)
 
     def test_replay_rejects_unsupported_trace_and_warmup_inputs(self) -> None:
-        replay_in = self.root / "replay.json"
-        replay_out = self.root / "report.json"
         for field, value in (
             ("trace_path", "capture.json.gz"),
             ("warmup_runs", [lr.ByteRun("predecessor", 0, 2).to_dict()]),
             ("warmup_path", "predecessor.json.gz"),
             ("is_transition", True),
         ):
-            with self.subTest(field=field), redirect_stderr(io.StringIO()) as stderr:
-                replay_in.write_text(json.dumps({
+            with self.subTest(field=field):
+                self.assertIn("ForkFest: replay does not support", self.run_failing("replay", {
                     "reference": {},
                     "workloads": [{"workload_id": "ForkFest", field: value}],
-                }), encoding="utf-8")
-                self.assertEqual(fl_cli.main([
-                    "replay", "--input", str(replay_in), "--output", str(replay_out)
-                ]), 2)
-                self.assertIn("ForkFest: replay does not support", stderr.getvalue())
-                self.assertFalse(replay_out.exists())
+                }))
 
     def test_trace_addresses_may_be_integers_or_hex_strings(self) -> None:
         base = 0x60010000
