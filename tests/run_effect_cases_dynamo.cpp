@@ -19,6 +19,7 @@ void run_dynamo_cases() {
   HS_RUN(DynamoWhiteBox::test_gap_reduction_uses_shortest_path);
   HS_RUN(DynamoWhiteBox::test_overlapping_wipes_stay_in_range);
   HS_RUN(DynamoWhiteBox::test_wipe_band_colors);
+  HS_RUN(DynamoWhiteBox::test_trail_cap_recovery);
   HS_RUN(DynamoWhiteBox::test_single_frame_trail_is_lit);
   HS_RUN(run_case, test_dynamo_emitted_points_counts_ring_seeds);
   if (effects_full_suite()) {

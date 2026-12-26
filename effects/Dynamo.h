@@ -91,11 +91,17 @@ public:
   void draw_frame() override {
     Canvas canvas(*this);
 
-    // Cap "Trail Len" to what the ring holds at the current emission rate;
-    // the cap is published as read-only telemetry.
-    const int ceiling = trail_length_ceiling();
-    params.trail_ceiling = static_cast<float>(ceiling);
-    const int lifetime = hs::clamp(params.trail_length, 1, ceiling);
+    // Rapid cap rebounds synchronize the fade of points clamped on each dip.
+    const float ceiling = static_cast<float>(trail_length_ceiling());
+    if (ceiling <= params.trail_ceiling) {
+      params.trail_ceiling = ceiling;
+      trail_headroom_frames = 0;
+    } else if (++trail_headroom_frames == TRAIL_RECOVERY_FRAMES) {
+      ++params.trail_ceiling;
+      trail_headroom_frames = 0;
+    }
+    const int lifetime = hs::clamp(params.trail_length, 1,
+                                   static_cast<int>(params.trail_ceiling));
     filters.template get<Filter::World::Trails<TRAIL_CAPACITY>>().set_lifetime(
         lifetime);
 
@@ -572,6 +578,8 @@ private:
                 "Dynamo needs three timers, one rotation, and all live wipes");
   static constexpr int TRAIL_LEN_MAX =
       100; /**< "Trail Len" slider max, and the ceiling "Trail Cap" reports. */
+  /// Consecutive frames of headroom per additional frame of trail.
+  static constexpr int TRAIL_RECOVERY_FRAMES = 16;
   static constexpr float SPEED_MAX = 10.0f;
   /** @brief Upper bound of the "Gap" slider; below W/2 so the gap constraint can bind. */
   static constexpr int GAP_MAX = 20;
@@ -648,6 +656,8 @@ private:
   uint32_t emitted_points = 0;
   /** @brief Trail source samples one strand emission recorded, measured last frame. */
   uint32_t points_per_emission = 0;
+  /// Consecutive frames with room to raise the trail cap.
+  uint8_t trail_headroom_frames = 0;
 
   /** @brief Palettes-full log latch; cleared when a wipe lands. */
   bool logged_palettes_full = false;
@@ -667,9 +677,9 @@ private:
   struct Params {
     float speed = 2.0f;     /**< Strand travel speed. */
     int gap = 5;            /**< Target spacing between adjacent nodes. */
-    int trail_length = 8;   /**< Active trail length. */
+    int trail_length = 8;   /**< Requested trail length. */
     int wipe_duration = 20; /**< Color-wipe transition duration. */
-    /** Longest trail the ring can hold, in frames (engine-written). */
+    /** Rate-limited trail cap in frames (engine-written). */
     float trail_ceiling = static_cast<float>(TRAIL_LEN_MAX);
   } params;
 

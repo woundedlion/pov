@@ -160,6 +160,22 @@ struct DynamoWhiteBox {
   }
   static size_t trail_points(D &d) { return d.filters.get<Ring>().size(); }
 
+  /** @brief A long trail shrinks immediately and regains one frame per 16. */
+  static void test_trail_cap_recovery() {
+    reset_globals();
+    Dynamo<SMALL_W, SMALL_H> effect;
+    effect.init();
+    effect.params.speed = 0;
+    effect.params.trail_length = effect.TRAIL_LEN_MAX;
+    effect.points_per_emission = effect.TRAIL_CAPACITY / 40;
+    for (int frame = 0; frame <= 32; ++frame) {
+      HS_CONTEXT("frame", frame);
+      effect.draw_frame();
+      effect.advance_display();
+      HS_EXPECT_EQ(effect.params.trail_ceiling, 40.0f + frame / 16);
+    }
+  }
+
   /** @brief A one-frame trail lights the live strand, its replay and whole
    *         frames on the shipped palette. */
   static void test_single_frame_trail_is_lit() {
