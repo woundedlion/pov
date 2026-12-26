@@ -14,8 +14,7 @@ face_capture_interval(const float *angles, size_t count, float reach,
                       float nearest, float sweep) {
   if (count == 0)
     return {-1.0f, 0.0f};
-  const bool held =
-      reach > 0.0f && reach + sweep >= nearest * (math::PI_F / 4.0f);
+  const bool held = reach > 0.0f && reaches_polar_hold(reach, sweep, nearest);
   float winding = 0.0f;
   float lo = angles[0], hi = lo;
   for (size_t k = 0; k < count; ++k) {
@@ -378,7 +377,7 @@ HS_HOT_FLASH_MEMBER FaceKind classify_face(const SweptMesh &d, size_t face,
       if (motion > 0.0f) {
         tables.ends[i] =
             vertex_column(v, *d.canvas.column_basis(), 1.0f, d.canvas.width());
-        held = motion + sweep >= sqrtf(axial) * (math::PI_F / 4.0f);
+        held = reaches_polar_hold(motion, sweep, sqrtf(axial));
       }
       const uint16_t azimuth = tables.turns[i];
       state = VertexState::classified(azimuth < ARM_UNITS,

@@ -750,6 +750,18 @@ HS_HOT_INLINE math::Vector capture_vertex(uint16_t start, uint16_t end,
   return vertex(u);
 }
 
+/**
+ * @brief Tests the polar hold threshold for a moving vertex or face.
+ * @param reach Vertex motion bound in radians.
+ * @param sweep Column basis sweep in radians.
+ * @param axial_distance Distance from the polar axis.
+ * @return Whether the combined motion reaches half a right angle about the polar axis.
+ */
+HS_HOT_INLINE inline bool reaches_polar_hold(float reach, float sweep,
+                                             float axial_distance) {
+  return reach + sweep >= axial_distance * (math::PI_F / 4.0f);
+}
+
 /** @brief Contiguous arm-time interval of a face. */
 struct FaceCaptureInterval {
   /// Least unwrapped vertex fraction in [0, 1), or a negative polar sentinel.
