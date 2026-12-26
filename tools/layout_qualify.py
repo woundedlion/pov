@@ -575,6 +575,8 @@ class EvaluationPolicy:
             for control in self.required_controls:
                 if self.allowance_for(workload.workload_id, control) is None:
                     issues.append(f"missing allowance for ({workload.workload_id}, {control})")
+        for workload_id in sorted({wid for wid, _ in self.allowances_us} - declared_ids):
+            issues.append(f"allowance workload {workload_id} is not declared")
         if not self.target_min_gains_us:
             issues.append("missing predeclared target_min_gains_us")
         for target_id, min_gain in sorted(self.target_min_gains_us.items()):

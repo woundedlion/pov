@@ -617,6 +617,18 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         self.assertFalse(rep_zero.recommend)
         self.assertFalse(rep_zero.target_gains_met)
 
+    def test_allowance_for_an_undeclared_workload_blocks_recommendation(self) -> None:
+        policy = self.make_policy(
+            [lq.ProtectedWorkload("w_fork", "ForkFest", 0, "boot")],
+            {("w_fork", "*"): 500, ("w_frok", "reference"): 100}, {"w_fork": 500},
+        )
+        control = make_run([make_slot(default_us=55_000)], hex_char="1")
+        candidate = make_run([make_slot(default_us=53_000)], hex_char="2")
+        controls = {name: [control] for name in lq.REQUIRED_CONTROLS}
+        report = lq.evaluate_candidate_against_controls(policy, [candidate], controls)
+        self.assertFalse(report.recommend)
+        self.assertEqual(report.policy_issues, ("allowance workload w_frok is not declared",))
+
     def test_entry_slot_requires_the_predecessor_to_precede_the_workload(self) -> None:
         roster = ["Knotwork", "ForkFest", "AshCloud"]
         for slot, predecessor, entry in ((1, "Knotwork", 0), (0, "AshCloud", 2), (1, "boot", 1), (1, "any", 1)):
