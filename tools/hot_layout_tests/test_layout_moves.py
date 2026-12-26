@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
 import layout_moves as moves
 import layout_portfolio as portfolio
-import layout_search as ls
+import layout_reference as lref
 
 
 class MoveTests(unittest.TestCase):
@@ -25,8 +25,8 @@ class MoveTests(unittest.TestCase):
 
     def configure(self, zones, gates):
         sizes = {name: 32 for zone in zones.values() for name in zone if isinstance(name, str)}
-        self.ref = ls.build_reference_zones(zones, sizes, dict.fromkeys(sizes, 4),
-                                            gated_by_effect=gates)
+        self.ref = lref.build_reference_zones(zones, sizes, dict.fromkeys(sizes, 4),
+                                              gated_by_effect=gates)
         self.recipe = dict(schema=1, departure=dict(effect="A"))
         self.base = SimpleNamespace(recipe=self.recipe, zones=self.ref.zones,
                                     placement=self.ref.reference_placement)
@@ -40,7 +40,7 @@ class MoveTests(unittest.TestCase):
         hot, warm = hl.phase_relocations(ref.program, ref.owners, ref.gated_by_effect,
                                          ref.zones["hot"], ref.zones["warm"],
                                          ref.alignments, ref.start, records)
-        placed, _ = ls.compute_zones_placement(
+        placed, _ = lref.compute_zones_placement(
             ref.program, dict(hot=hot, warm=warm, cold=ref.zones["cold"]), ref.alignments,
             ref.start, selector_by_key=ref.selector_by_key)
         return {s: v for s, v in placed.items() if v != self.base.placement[s]}

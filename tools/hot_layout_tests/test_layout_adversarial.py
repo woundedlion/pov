@@ -22,6 +22,7 @@ import layout_model as lm  # noqa: E402
 import layout_qualify as lq  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_relink  # noqa: E402
+import layout_reference as lref  # noqa: E402
 import layout_search as ls  # noqa: E402
 from test_layout_qualify import make_run, make_slot, make_trace, write_sweep_dir  # noqa: E402
 
@@ -40,7 +41,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
     def test_joint_replay_detects_combined_third_line_across_consumers(self) -> None:
         # B and C each compete with two fixed lines in different sets. Both swaps target A's set.
         sizes = {"sec_a": 32, "pad_b": 32, "sec_b": 32, "pad_c": 64, "sec_c": 32}
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             zones={"hot": [
                 "sec_a", hl.CACHE_WAY_BYTES - 32,
                 "pad_b", "sec_b", hl.CACHE_WAY_BYTES - 64,
@@ -66,7 +67,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         m2 = {("hot", 5, 7): ((keys["sec_c"], keys["pad_c"]), "previous_end")}
         trials = [m1, m2, m1 | m2]
         res_m1, res_m2, res_m12 = (
-            ls.resolve_recipe_against_reference(ref, ls.build_recipe_from_intervals(ref, move))
+            lref.resolve_recipe_against_reference(ref, ls.build_recipe_from_intervals(ref, move))
             for move in trials
         )
 
@@ -257,7 +258,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             self.assertTrue(decision.preserve_baseline)
 
     def test_exhausted_search_budget_missing_evidence_or_superseded_source_preserves_baseline(self) -> None:
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             zones={"hot": ["a", "b"], "warm": [], "cold": []},
             sizes={"a": 32, "b": 32},
             alignments={"a": 32, "b": 32},
@@ -325,7 +326,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             self.assertTrue(d_sup.preserve_baseline)
 
     def test_host_or_instrumented_trace_offered_as_ordered_downgraded_to_sampled_and_ranks_nothing(self) -> None:
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             zones={"hot": ["a", "b"], "warm": [], "cold": []},
             sizes={"a": 32, "b": 32},
             alignments={"a": 32, "b": 32},
@@ -359,7 +360,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
 
     def test_candidate_moving_input_owned_by_untraced_workload_held_for_direct_measurement(self) -> None:
         # `islamic_partner` belongs to `IslamicStars`, which has no validated ordered trace.
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             zones={
                 "hot": ["fork_hot", "islamic_partner", 16_384 - 64, "g1", 16_384 - 32, "g2"],
                 "warm": [],
@@ -443,7 +444,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         self.assertEqual(sel.trials[0].evaluation_order[0], "w_islamic")
 
     def test_quarantined_workload_is_excluded_from_search(self) -> None:
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             zones={"hot": ["ash_a", "ash_b", 16_384 - 64, "g1", 16_384 - 32, "g2"], "warm": [], "cold": []},
             sizes={"ash_a": 32, "ash_b": 32, "g1": 32, "g2": 32},
             alignments={k: 32 for k in ("ash_a", "ash_b", "g1", "g2")},

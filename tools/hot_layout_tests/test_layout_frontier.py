@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_frontier as lf
 import layout_model as lm
 import layout_records as lr
+import layout_reference as lref
 import layout_search as ls
 from test_layout_qualify import make_trace
 
@@ -131,7 +132,7 @@ class RankTests(unittest.TestCase):
             runs[0], lr.ByteRun("wide", 0, size, 1, 0x60100000)), anchor_us=59_958))
         self.assertEqual(ls._optimal_counts((wide, None, {**placement, "wide": (0x60100000, size)})),
                          {2: lm.FULL_CACHE_LINES})
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": ["a", "b"], "warm": [], "cold": []}, {"a": 4, "b": 4}, {"a": 4, "b": 4}
         )
         result = ls.run_seeded_local_search(
@@ -144,7 +145,7 @@ class RankTests(unittest.TestCase):
 
     def test_search_separates_targeted_gains_from_untraced_margin(self):
         names = ("a", "pad", "b", "c")
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": ["a", "pad", 16320, "b", 16352, "c"], "warm": [], "cold": []},
             dict.fromkeys(names, 32), dict.fromkeys(names, 32),
             owners=dict.fromkeys(names, ("x",)), gated=("b", "c"),

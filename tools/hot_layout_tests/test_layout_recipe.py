@@ -12,7 +12,7 @@ from unittest import mock
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import hot_layout as hl  # noqa: E402
-import layout_search as ls  # noqa: E402
+import layout_reference as lref  # noqa: E402
 
 
 class Recipe(unittest.TestCase):
@@ -268,7 +268,7 @@ class CompleteRecipe(unittest.TestCase):
     def setUp(self):
         self.base = 0x60010000
         self.filler = ".text.unlikely.filler"
-        self.ref = ls.build_reference_zones(
+        self.ref = lref.build_reference_zones(
             {"hot": ["a"], "warm": ["b"], "cold": [self.filler]},
             {"a": 8, "b": 8, self.filler: 8}, {"a": 4, "b": 4, self.filler: 4},
             start=self.base, cold_offset=16, gated_by_effect={"Knotwork.columns": ["a"]},
@@ -292,7 +292,7 @@ class CompleteRecipe(unittest.TestCase):
         }
 
     def test_cross_zone_filler_and_fixed_block_shifts(self):
-        result = ls.resolve_recipe_against_reference(self.ref, self.recipe)
+        result = lref.resolve_recipe_against_reference(self.ref, self.recipe)
         self.assertEqual(result.canonical_key[0], 2)
         self.assertEqual(result.placement[self.filler], (self.base + 8, 8))
         self.assertEqual(result.placement["inter"], (self.base + 16 + 16384, 16))
@@ -304,46 +304,46 @@ class CompleteRecipe(unittest.TestCase):
         self.recipe["inputs"]["a"][1] += 1
         for name in ("inputs", "zones", "phase_locks"):
             with self.subTest(name=name), self.assertRaises(hl.LayoutError):
-                ls.resolve_recipe_against_reference(self.ref, {k: v for k, v in self.recipe.items() if k != name})
+                lref.resolve_recipe_against_reference(self.ref, {k: v for k, v in self.recipe.items() if k != name})
         for override in ({"schema": 3}, {"departure": None}, {"schema": True}):
             with self.subTest(override=override), self.assertRaises(hl.LayoutError):
-                ls.resolve_recipe_against_reference(self.ref, self.recipe | override)
+                lref.resolve_recipe_against_reference(self.ref, self.recipe | override)
         for bad in (0, True, -8, "a", "missing"):
             with self.subTest(bad=bad), self.assertRaises(hl.LayoutError):
                 self.recipe["zones"]["cold"] = [bad]
-                ls.resolve_recipe_against_reference(self.ref, self.recipe)
+                lref.resolve_recipe_against_reference(self.ref, self.recipe)
 
     def test_source_drift_and_bad_partition(self):
         with self.assertRaises(hl.RecipeDrift):
             self.recipe["zones"]["hot"][0], self.recipe["zones"]["warm"][0] = "b", "a"
-            ls.resolve_recipe_against_reference(self.ref, self.recipe)
+            lref.resolve_recipe_against_reference(self.ref, self.recipe)
         for name in ("hot_start_mod_16k", "warm_end_mod_16k", "cold_end_mod_16k"):
             policy = self.make_recipe(self.ref)
             policy["phase_locks"][name] += 64
             with self.subTest(name=name), self.assertRaises(hl.RecipeDrift):
-                ls.resolve_recipe_against_reference(self.ref, policy)
+                lref.resolve_recipe_against_reference(self.ref, policy)
         policy = self.make_recipe(self.ref)
         del policy["inputs"]["filler"]
         policy["zones"]["cold"] = [8]
         with self.assertRaisesRegex(hl.RecipeDrift, "partition"):
-            ls.resolve_recipe_against_reference(self.ref, policy)
+            lref.resolve_recipe_against_reference(self.ref, policy)
         policy = self.make_recipe(self.ref)
         policy["zones"]["warm"] = [8]
         policy["zones"]["cold"] = ["filler", "b", 16376]
         with self.assertRaisesRegex(hl.RecipeDrift, "non-cold section"):
-            ls.resolve_recipe_against_reference(self.ref, policy)
+            lref.resolve_recipe_against_reference(self.ref, policy)
 
     def test_shared_lines_and_column_gate(self):
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": ["a", "b", 16376, "c", 16380, "d"]},
             dict.fromkeys("abcd", 4), dict.fromkeys("abcd", 4),
             owners=dict.fromkeys("abcd", ["ForkFest"]),
             gated_by_effect={"ForkFest": ["a", "b", "c"], "Knotwork.columns": ["b", "d"]})
         policy = self.make_recipe(ref)
-        ls.resolve_recipe_against_reference(ref, policy)
+        lref.resolve_recipe_against_reference(ref, policy)
         policy["zones"]["hot"] = ["a", "d", 16376, "c", 16380, "b"]
         with self.assertRaisesRegex(hl.RecipeDrift, "ForkFest"):
-            ls.resolve_recipe_against_reference(ref, policy)
+            lref.resolve_recipe_against_reference(ref, policy)
 
     def test_intermediate_block_consumes_unplaced_inputs_in_probe_order(self):
         lib = hl.Origin("libm.a", "f.o")

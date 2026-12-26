@@ -13,12 +13,12 @@ from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_polish as lp
-import layout_search as ls
+import layout_reference as lref
 
 
 def _reference(sizes, gates=(), alignment=32):
     """Build an all-hot synthetic ring with explicit per-effect gates."""
-    ref = ls.build_reference_zones({"hot": list(sizes)}, sizes, dict.fromkeys(sizes, alignment))
+    ref = lref.build_reference_zones({"hot": list(sizes)}, sizes, dict.fromkeys(sizes, alignment))
     fields = vars(ref).copy()
     fields["gated_by_effect"] = {
         str(i): frozenset(ref.key_by_selector[n] for n in group)

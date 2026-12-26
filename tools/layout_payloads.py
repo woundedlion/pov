@@ -16,6 +16,7 @@ import layout_model as lm
 import layout_records as lr
 
 if TYPE_CHECKING:
+    import layout_reference as lref
     import layout_search as ls
 
 
@@ -85,7 +86,7 @@ def validated_trace_payload(
     }
 
 
-def search_payload(result: ls.SearchResult, ref_state: ls.ReferenceState) -> dict[str, Any]:
+def search_payload(result: ls.SearchResult, ref_state: lref.ReferenceState) -> dict[str, Any]:
     """Describe a search result and its reference selectors."""
     cold = {ref_state.selector_by_key.get(key, str(key)) for key in ref_state.zones.get("cold", ())}
     return {

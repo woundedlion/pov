@@ -15,7 +15,7 @@ sys.path.insert(0, str(TOOLS))
 from compact_oracle import full_replay_compact_two_way  # noqa: E402
 import layout_cache as lc  # noqa: E402
 import layout_compact as compact  # noqa: E402
-import layout_search as ls  # noqa: E402
+import layout_reference as lref  # noqa: E402
 import layout_trg as lt  # noqa: E402
 
 
@@ -44,7 +44,7 @@ class TrgTests(unittest.TestCase):
         """Fixed veneers share one line, ITCM contributes none and Thumb spans can cross lines."""
         selectors = ("a", "b", "v0", "v1", "itcm:fast")
         extra = {"v0": (0x60004000, 8), "v1": (0x60004008, 8), "itcm:fast": (0x100, 32)}
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": ["a", "b", "gated", "filler"]},
             {"a": 64, "b": 64, "gated": 8, "filler": 4},
             {"a": 4, "b": 64, "gated": 4, "filler": 4},
@@ -71,7 +71,7 @@ class TrgTests(unittest.TestCase):
         """The column gate remains independent of ownership by other effects."""
         names = ["ForkFest", "Knotwork.columns", *[f"Effect{i}" for i in range(45)]]
         sizes = dict.fromkeys(names, 768)
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": names}, sizes, dict.fromkeys(names, 4),
             gated_by_effect={name: [name] for name in names},
             owners={name: ["ForkFest"] for name in names},
@@ -86,7 +86,7 @@ class TrgTests(unittest.TestCase):
             "prefix": (0x6000C000, 8), "middle": (0x60014000, 8),
             "tail": (0x60018000, 8), "ram": (0x20200000, 32),
         }
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": ["a"], "cold": ["b"]}, {"a": 8, "b": 8}, {"a": 4, "b": 4},
             cold_offset=16384, extra_placement=extra,
         )
@@ -113,7 +113,7 @@ class TrgTests(unittest.TestCase):
 
     def test_extractor_edits_invalidate_cached_graphs(self):
         """Changes to any extractor input invalidate a cached graph."""
-        ref = ls.build_reference_zones({"hot": ["a"]}, {"a": 4}, {"a": 4})
+        ref = lref.build_reference_zones({"hot": ["a"]}, {"a": 4}, {"a": 4})
         traces = {"A:s0": self.trace("a", [[(0, 0, 4, 1)]])}
         cache = lc.StageCache(self.path.parent / "cache")
         files = [self.path.parent / name for name in ("hot_layout.py", "layout_trg.py", "teensy_memory.py")]
@@ -128,7 +128,7 @@ class TrgTests(unittest.TestCase):
 
     def test_late_reuses_survive_top_m_and_cache_identity(self):
         """Frequent late reuses survive truncation, and changed runs or budgets miss the cache."""
-        ref = ls.build_reference_zones({"hot": list("abcdef")}, dict.fromkeys("abcdef", 4),
+        ref = lref.build_reference_zones({"hot": list("abcdef")}, dict.fromkeys("abcdef", 4),
                                         dict.fromkeys("abcdef", 4))
         runs = [(i, 0, 4, 1) for i in range(3)] * 3 + [(i, 0, 4, 1) for i in range(3, 6)] * 10
         cache = lc.StageCache(self.path.parent / "cache")

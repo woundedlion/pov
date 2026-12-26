@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_compact as compact
 import layout_measured as measured
 import layout_neighborhood as neighborhood
+import layout_reference as lref
 import layout_search as ls
 from layout_records import ModelRecord
 from layout_qualify import SlotCapture
@@ -130,7 +131,7 @@ class MeasuredTests(unittest.TestCase):
         row = dict(moved={s: self.actual[s] for s in ("a", "b")}, intervals=[{"effect": "A"}])
         with self.assertRaisesRegex(ValueError, "overlapping"):
             measured._combine(self.ref, self.ctrl, image, [row, row], 123)
-        with patch.object(ls, "check_incumbent_recipe") as check:
+        with patch.object(lref, "check_incumbent_recipe") as check:
             check.return_value.resolved.placement = self.expected
             with self.assertRaisesRegex(ValueError, "does not reproduce"):
                 measured._combine(self.ref, self.ctrl, image, [row], 123)

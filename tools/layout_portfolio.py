@@ -19,7 +19,7 @@ import layout_moves as moves
 import layout_peaks as peaks
 import layout_rank as rank
 import layout_replay as replay
-import layout_search as search
+import layout_reference as lref
 
 
 def score_window(frames, rows, model, trust):
@@ -459,7 +459,7 @@ def _checked_recipe(ref, spec, incumbent, trial, resolved=None):
         if child["recipe"] != trial["recipe"]:
             raise ValueError("finalist did not reproduce its relocation recipe")
         return recipe
-    plan = search.check_incumbent_recipe(ref, recipe).resolved
+    plan = lref.check_incumbent_recipe(ref, recipe).resolved
     if plan is None or {s: plan.placement[s] for s in ref.key_by_selector
                         if plan.placement[s] != incumbent[s]} != trial["moved"]:
         raise ValueError("finalist did not reproduce proposed addresses")
@@ -546,7 +546,7 @@ def compose_measured(directories, ref, spec, captures, controls, users, metas, c
     parent = spec["incumbent_recipe"]
     selected = []
     if best_per_effect:
-        base = search.check_incumbent_recipe(ref, parent).resolved
+        base = lref.check_incumbent_recipe(ref, parent).resolved
         if base is None:
             raise ValueError("incompatible incumbent")
         for proposal in proposals:
@@ -603,7 +603,7 @@ def _usable(trial):
 def run(args, ref, spec, controls, metas, users, cache, rows, validation, *, captures=()):
     recipe = spec["incumbent_recipe"]
     incumbent = flash.incumbent_placement(spec["manifest"])
-    resolved = search.check_incumbent_recipe(ref, recipe).resolved
+    resolved = lref.check_incumbent_recipe(ref, recipe).resolved
     if resolved is None:
         raise ValueError("incompatible incumbent")
     predictor = learning.fit(rows)

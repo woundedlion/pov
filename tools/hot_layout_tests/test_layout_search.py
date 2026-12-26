@@ -29,15 +29,16 @@ import layout_compact as compact  # noqa: E402
 import layout_intervals as li  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
+import layout_reference as lref  # noqa: E402
 import layout_search as ls  # noqa: E402
 import layout_telemetry as telemetry  # noqa: E402
 from test_layout_qualify import make_trace  # noqa: E402
 
 
-def _two_way_conflict() -> tuple[ls.ReferenceState, lr.ModelRecord]:
+def _two_way_conflict() -> tuple[lref.ReferenceState, lr.ModelRecord]:
     """Reference zones where `s1`, `g1` and `g2` share one cache set, and a round-robin model."""
     names = ("s1", "s2", "g1", "g2")
-    ref = ls.build_reference_zones(
+    ref = lref.build_reference_zones(
         zones={"hot": ["s1", "s2", 16_384 - 64, "g1", 16_384 - 32, "g2"], "warm": [], "cold": []},
         sizes=dict.fromkeys(names, 32),
         alignments=dict.fromkeys(names, 32),
@@ -65,7 +66,7 @@ class ShortlistTests(unittest.TestCase):
             str(i): (0x60010000 + 64 * i + (32 if i < shifted else 0), 32)
             for i in range(16)
         }
-        recipe = ls.ResolvedRecipe(
+        recipe = lref.ResolvedRecipe(
             recipe={"schema": 1 if interval else 2}, zones={}, placement=placement,
             padding_bytes=0, moved_bytes=0, changed_selectors=frozenset(), canonical_key=(),
         )
@@ -125,7 +126,7 @@ class SearchPhaseTests(unittest.TestCase):
         self.root = Path(directory.name)
         # `a`, `g1` and `g2` thrash one set; `b` is alone in the next one.
         names = ("a", "b", "g1", "g2", "idle")
-        self.ref = ls.build_reference_zones(
+        self.ref = lref.build_reference_zones(
             {"hot": ["a", "b", 16_384 - 64, "g1", 16_384 - 32, "g2"], "cold": ["idle"]},
             dict.fromkeys(names, 32), dict.fromkeys(names, 32), gated=("g1", "g2"),
             owners={"a": ("Tight",), "b": ("Loose",), "idle": ("Unseen",)},
@@ -170,7 +171,7 @@ class SearchPhaseTests(unittest.TestCase):
         return session
 
     def plan(self, active):
-        return ls.resolve_recipe_against_reference(
+        return lref.resolve_recipe_against_reference(
             self.ref, ls.build_recipe_from_intervals(self.ref, active))
 
     def swap(self):
@@ -200,7 +201,7 @@ class SearchPhaseTests(unittest.TestCase):
                 self.options(**changes).validated()
 
     def test_measured_placement_replaces_the_incumbents_own(self):
-        incumbent = ls.check_incumbent_recipe(self.ref, ls.build_recipe_from_intervals(self.ref, self.swap()))
+        incumbent = lref.check_incumbent_recipe(self.ref, ls.build_recipe_from_intervals(self.ref, self.swap()))
         _, same, anchor = ls._measured_anchor(self.ref, incumbent, None, None)
         self.assertIs(same, incumbent)
         self.assertEqual(anchor, incumbent.resolved.placement)
@@ -291,7 +292,7 @@ class SearchPhaseTests(unittest.TestCase):
                      ls.SearchWorkload("unseen", "Unseen")]
 
         def disturbed(neighbor_owner):
-            ref = ls.build_reference_zones(
+            ref = lref.build_reference_zones(
                 {"hot": ["a", "n", 16_384 - 32, "g1", 16_384 - 16, "g2"], "cold": ["c"]},
                 sizes, dict.fromkeys(names, 16), gated=("n", "g1", "g2"), cold_offset=32,
                 owners={"a": ("Tight",), "c": ("Tight",), "n": (neighbor_owner,)},
@@ -522,7 +523,7 @@ class SearchPhaseTests(unittest.TestCase):
 
 class AlignmentHoleFillAndSearchTests(unittest.TestCase):
     def test_matching_order_keeps_the_linkers_split_stub_islands(self):
-        ref = ls.build_reference_zones({"hot": ["a"]}, {"a": 32}, {"a": 32})
+        ref = lref.build_reference_zones({"hot": ["a"]}, {"a": 32}, {"a": 32})
         incumbent = {**ref.reference_placement, "crt||.fini": (0x60004000, 4),
                      "veneer:a": (0x60001000, 8)}
         # A trailing .fini in the probe cannot predict the two linked islands.
@@ -530,7 +531,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         program = hl.Program([], [fini], [])
 
         def extras():
-            return ls._reference_extras(
+            return lref._reference_extras(
                 program, incumbent, ref.key_by_selector, {fini.key: 4}, 0x60000000, (),
                 0x60000020, 0x60002000, reference=ref.reference_placement,
             )
@@ -540,7 +541,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertEqual(extras()["crt||.fini"], (0x60002000, 4))
 
     def test_empty_global_search_replays_local_moves_with_measured_stub_group(self):
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": ["a", "pad", 16320, "b", 16352, "c"]},
             dict.fromkeys(("a", "pad", "b", "c"), 32),
             dict.fromkeys(("a", "pad", "b", "c"), 32),
@@ -579,7 +580,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
     def test_alignment_hole_fill_requires_first_input_anchor_and_excludes_gated(self) -> None:
         # At cursor = 0x60010004: `a` (8 B @ align 8) spans [0x60010008, 0x60010010).
         # Replacing `a` with `b` (4 B @ 4) + `c` (4 B @ 4) requires `anchor="first_input"`.
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             zones={"hot": ["a", "gated_sec", "b", "c"], "warm": [], "cold": ["cold_x", "cold_y"]},
             sizes={"a": 8, "gated_sec": 32, "b": 4, "c": 4, "cold_x": 8, "cold_y": 8},
             alignments={"a": 8, "gated_sec": 4, "b": 4, "c": 4, "cold_x": 8, "cold_y": 4},
@@ -605,7 +606,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         for active in proposals:
             recipe = ls.build_recipe_from_intervals(ref, active)
             self.assertNotIn("gated_sec", recipe["inputs"])
-            resolved = ls.resolve_recipe_against_reference(ref, recipe)
+            resolved = lref.resolve_recipe_against_reference(ref, recipe)
             if any(g["anchor"] == "first_input" for g in recipe["intervals"]):
                 found_first_input = True
                 self.assertEqual(resolved.placement["gated_sec"], ref.reference_placement["gated_sec"])
@@ -615,7 +616,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         ref, model = _two_way_conflict()
         swapped = (ref.key_by_selector["s2"], ref.key_by_selector["s1"])
         incumbent = ls.build_recipe_from_intervals(ref, {("hot", 0, 2): (swapped, "previous_end")})
-        self.assertTrue(ls.check_incumbent_recipe(ref, incumbent).compatible)
+        self.assertTrue(lref.check_incumbent_recipe(ref, incumbent).compatible)
         incumbent["inputs"]["s1"][1] = 64
         runs = tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0])
                      for name in ("s1", "g1", "g2") * 30)
@@ -634,7 +635,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertNotIn("incumbent", [candidate.candidate_id for candidate in result.evaluated_candidates])
 
     def test_ordered_trace_without_windows_requires_measurement(self):
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": ["a"], "warm": [], "cold": []}, {"a": 32}, {"a": 32},
         )
         trace = make_trace("w", (lr.ByteRun("a", 0, 32),), anchor_us=59000)
@@ -646,7 +647,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertFalse(result.reference_candidate.layout.workload_evaluations["w"].validated)
 
     def test_sampled_trace_path_preserves_evidence(self):
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": ["a"], "warm": [], "cold": []}, {"a": 32}, {"a": 32},
         )
         trace = make_trace("w", (lr.ByteRun("a", 0, 32),), anchor_us=59000,
@@ -667,7 +668,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertEqual(ev.unknowns, trace.unknowns)
 
     def test_locality_does_not_depend_on_how_a_trace_is_supplied(self):
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": ["a", "pad", "b"]}, {"a": 64, "pad": 96, "b": 64}, {"a": 32, "pad": 32, "b": 32},
         )
         runs = (lr.ByteRun("a", 16, 40, 3), lr.ByteRun("itcm:helper", 0, 4), lr.ByteRun("b", 4, 8),
@@ -695,7 +696,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertEqual(len(set(locality[0])), 2)
 
     def test_manifest_anchor_charges_lost_departure_in_reference_and_compact_replay(self):
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": ["a", "pad", 16320, "b", 16352, "c"], "warm": [], "cold": []},
             dict.fromkeys(("a", "pad", "b", "c"), 32),
             dict.fromkeys(("a", "pad", "b", "c"), 32),
@@ -729,7 +730,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                 self.assertFalse(result.shortlist)
 
     def test_local_search_continues_from_the_best_improving_proposal(self):
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": ["a", "d", "p", 16384 - 96, "b", "e", 16384 - 64, "c", "f"],
              "warm": [], "cold": []},
             dict.fromkeys("abcdefp", 32), dict.fromkeys("abcdefp", 32),
@@ -752,7 +753,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
 
     def test_search_moves_a_hot_section_off_two_gated_ones(self) -> None:
         # ForkFest's `write_block`, `midpoint` and `powf` share set 0 at offsets 0, 16 and 32 KiB.
-        ref_fork = ls.build_reference_zones(
+        ref_fork = lref.build_reference_zones(
             zones={
                 "hot": [
                     "write_block",
@@ -799,7 +800,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
 
     def test_search_exchanges_warm_sections_with_cold_inputs(self) -> None:
         # AshCloud's warm pair `sample` and `timed` exchanges with multiple cold inputs.
-        ref_ash = ls.build_reference_zones(
+        ref_ash = lref.build_reference_zones(
             zones={
                 "hot": ["ash_gate_a", 16_384 - 64, "ash_gate_b", 16_384 - 64],
                 "warm": ["sample", "timed"],
@@ -866,7 +867,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         # `w_sat` reaches the Belady floor with two lines in set 0.
         # `w_triple` pins three gated lines in set 2 and needs wider moves.
         # `w_mov` admits fixes in two distinct intervals.
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             zones={
                 "hot": [
                     "m_hot",
@@ -1257,7 +1258,7 @@ class CompactReplayAndMoveTests(unittest.TestCase):
         hot_names = [f"h{i}" for i in range(12)]
         warm_names = [f"w{i}" for i in range(4)]
         all_names = hot_names + warm_names
-        ref_state = ls.build_reference_zones(
+        ref_state = lref.build_reference_zones(
             zones={"hot": hot_names, "warm": warm_names, "cold": []},
             sizes={name: 32 for name in all_names},
             alignments={name: 32 for name in all_names},
@@ -1289,7 +1290,7 @@ class CompactReplayAndMoveTests(unittest.TestCase):
             ({"p": 32, "q": 32, "a": 32, "b": 4, "c": 28}, ("p", "q"), ("a", "b", "c")),
         ):
             with self.subTest(hot=hot, cold=cold):
-                ref = ls.build_reference_zones(
+                ref = lref.build_reference_zones(
                     {"hot": hot, "cold": cold}, sizes,
                     {name: 32 if size >= 32 else 4 for name, size in sizes.items()},
                 )
@@ -1316,7 +1317,7 @@ class CompactReplayAndMoveTests(unittest.TestCase):
             with self.subTest(exchanged=count):
                 donors = tuple(f"d{i}" for i in range(3 * count))
                 names = ("wide0", "narrow0", "spacer", "wide1", "narrow1", *donors)
-                ref = ls.build_reference_zones(
+                ref = lref.build_reference_zones(
                     {"hot": names},
                     {**dict.fromkeys(names[:5], 48), "spacer": 4, **dict.fromkeys(donors, 16)},
                     {**dict.fromkeys(names, 4), "wide0": 16, "wide1": 16},
@@ -1327,13 +1328,13 @@ class CompactReplayAndMoveTests(unittest.TestCase):
                     wide, narrow = (ref.key_by_selector[f"{name}{i}"] for name in ("wide", "narrow"))
                     active["hot", 3 * i, 3 * i + 1] = (narrow,), "first_input"
                     active["hot", 3 * i + 1, 3 * i + 2] = (wide,), "previous_end"
-                ls.resolve_recipe_against_reference(ref, ls.build_recipe_from_intervals(ref, active))
+                lref.resolve_recipe_against_reference(ref, ls.build_recipe_from_intervals(ref, active))
                 filled = False
                 for seed in range(4):
                     for move in ls.propose_neighbor_moves(
                         ref, active, rng=random.Random(seed), max_proposals=200
                     ):
-                        ls.resolve_recipe_against_reference(
+                        lref.resolve_recipe_against_reference(
                             ref, ls.build_recipe_from_intervals(ref, move)
                         )
                         moved = [slot for slot, value in move.items() if active.get(slot) != value]
@@ -1345,7 +1346,7 @@ class CompactReplayAndMoveTests(unittest.TestCase):
 
     def test_three_section_active_block_fills_a_hole_in_another_order(self) -> None:
         # The hole starts four bytes off the block's eight-byte phase, which admits other orders.
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": ["z", "y", "x", "spacer", "wide"]},
             {"x": 4, "y": 36, "z": 8, "spacer": 4, "wide": 48},
             {"x": 4, "y": 8, "z": 8, "spacer": 4, "wide": 4},
@@ -1358,11 +1359,11 @@ class CompactReplayAndMoveTests(unittest.TestCase):
                  if move.get(block) != active[block] and hole in move]
         self.assertIn(((wide,), (x, z, y)), [(move[block][0], move[hole][0]) for move in moves])
         for move in moves:
-            ls.resolve_recipe_against_reference(ref, ls.build_recipe_from_intervals(ref, move))
+            lref.resolve_recipe_against_reference(ref, ls.build_recipe_from_intervals(ref, move))
 
     def test_cold_swap_prefers_a_free_cache_set(self) -> None:
         names = ("hot_section", "cold_conflict", "cold_free")
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": names[:1], "cold": names[1:]},
             sizes=dict.fromkeys(names, 32),
             alignments=dict.fromkeys(names, 32),
@@ -1379,7 +1380,7 @@ class CompactReplayAndMoveTests(unittest.TestCase):
 
     def test_unchanged_gated_interval_leaves_the_recipe_ungated(self) -> None:
         names = ("gate", "a", "b")
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": names}, dict.fromkeys(names, 32), dict.fromkeys(names, 32), gated=["gate"])
         gate, a, b = ref.zones["hot"]
         recipe = ls.build_recipe_from_intervals(ref, {
@@ -1389,7 +1390,7 @@ class CompactReplayAndMoveTests(unittest.TestCase):
 
     def test_allow_gated_unlocks_gated_moves_while_enforcing_two_lines_per_set(self) -> None:
         # g3 can move to s_ok in set 2. At s_bad in set 0 it would join g1 and g2.
-        ref_state = ls.build_reference_zones(
+        ref_state = lref.build_reference_zones(
             zones={
                 "hot": ["g1", 16_384 - 32, "g2", "g3", "s_ok", 16_384 - 96, "s_bad"],
                 "warm": [],
@@ -1416,13 +1417,13 @@ class CompactReplayAndMoveTests(unittest.TestCase):
             },
         )
         self.assertTrue(safe_recipe.get("allow_gated"))
-        resolved = ls.resolve_recipe_against_reference(ref_state, safe_recipe)
+        resolved = lref.resolve_recipe_against_reference(ref_state, safe_recipe)
         self.assertIn("g3", resolved.changed_selectors)
 
         # Without allow_gated, hot_layout.recipe_inputs still rejects moving g3.
         no_gate_recipe = {k: v for k, v in safe_recipe.items() if k != "allow_gated"}
         with self.assertRaises(hl.RecipeDrift):
-            ls.resolve_recipe_against_reference(ref_state, no_gate_recipe)
+            lref.resolve_recipe_against_reference(ref_state, no_gate_recipe)
 
         bad_recipe = ls.build_recipe_from_intervals(
             ref_state,
@@ -1432,15 +1433,15 @@ class CompactReplayAndMoveTests(unittest.TestCase):
             },
         )
         with self.assertRaises(hl.RecipeDrift):
-            ls.resolve_recipe_against_reference(ref_state, bad_recipe)
-        check = ls.check_incumbent_recipe(ref_state, bad_recipe)
+            lref.resolve_recipe_against_reference(ref_state, bad_recipe)
+        check = lref.check_incumbent_recipe(ref_state, bad_recipe)
         self.assertFalse(check.compatible)
         self.assertIn("requalify", check.status)
 
     def test_warm_start_from_pruned_checkpoint_reconstructs_intervals_and_avoids_id_collision(
         self,
     ) -> None:
-        ref_state = ls.build_reference_zones(
+        ref_state = lref.build_reference_zones(
             zones={
                 "hot": ["s1", "s2", "s3", 16_384 - 96, "g1", 16_384 - 32, "g2"],
                 "warm": [],

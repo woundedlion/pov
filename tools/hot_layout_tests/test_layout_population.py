@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_polish as lp
 import layout_population as population
 import layout_records as lr
+import layout_reference as lref
 import layout_search as ls
 import layout_telemetry as telemetry
 from test_layout_qualify import make_trace
@@ -23,7 +24,7 @@ def _fixture():
     """Exercise a gated pair sharing the reference set with a long-accessed section."""
     hot = [f"s{i}" for i in range(24)]
     sizes = dict.fromkeys(hot + ["g1", "g2"], 32)
-    ref = ls.build_reference_zones(
+    ref = lref.build_reference_zones(
         zones={"hot": [*hot, 16384 - 32 * len(hot), "g1", 16384 - 32, "g2"],
                "warm": [], "cold": []},
         sizes=sizes, alignments=sizes, gated=["g1", "g2"],

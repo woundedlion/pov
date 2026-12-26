@@ -13,14 +13,14 @@ import layout_features as features
 import layout_learning as learning
 import layout_moves as moves
 import layout_portfolio as portfolio
-import layout_search as search
+import layout_reference as lref
 
 
 class EvolutionTests(unittest.TestCase):
     def setUp(self):
         names = list("abcdefghijklmnop")
         sizes = dict.fromkeys(names, 32)
-        self.ref = search.build_reference_zones(dict(hot=names, warm=[], cold=[]), sizes, dict.fromkeys(names, 4))
+        self.ref = lref.build_reference_zones(dict(hot=names, warm=[], cold=[]), sizes, dict.fromkeys(names, 4))
         self.recipe = dict(schema=1, departure=dict(effect="a"))
         self.incumbent = self.ref.reference_placement
         self.base = SimpleNamespace(recipe=self.recipe, zones=self.ref.zones, placement=self.incumbent)

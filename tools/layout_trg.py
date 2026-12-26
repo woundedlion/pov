@@ -18,7 +18,7 @@ import hot_layout as hl
 import layout_cache as lc
 import layout_compact as compact
 import layout_model as lm
-import layout_search as ls
+import layout_reference as lref
 from teensy_memory import region_for_address
 
 TRG_SCHEMA_VERSION = 1
@@ -49,7 +49,7 @@ class TrgWindow:
         )
 
 
-def seed_colors(ref_state: ls.ReferenceState, active: set[str]) -> dict[str, int]:
+def seed_colors(ref_state: lref.ReferenceState, active: set[str]) -> dict[str, int]:
     """Replan gated and warm orders with line-aligned active sections."""
     alignments = {
         key: max(32, a) if ref_state.selector_by_key.get(key) in active else a
@@ -212,7 +212,7 @@ def extract_window(
                      tuple(tuple(row.items()) for row in rows), clusters, dropped)
 
 
-def repair_window(ref: ls.ReferenceState, meta: compact.CompactTraceMeta,
+def repair_window(ref: lref.ReferenceState, meta: compact.CompactTraceMeta,
                   win: compact.CompactWindowMeta, limit: int) -> TrgWindow:
     """Sample across the reuse tail when high-frequency episodes missed a peak regression."""
     lines, rows = _episodes(compact.load_compact_window_runs(meta, win), _bases(ref, meta))
@@ -226,7 +226,7 @@ def repair_window(ref: ls.ReferenceState, meta: compact.CompactTraceMeta,
     return TrgWindow(meta.workload_id, win.frame, lines, tuple(episodes), {})
 
 
-def _bases(ref: ls.ReferenceState, meta: compact.CompactTraceMeta) -> list[tuple[str | int, int] | None]:
+def _bases(ref: lref.ReferenceState, meta: compact.CompactTraceMeta) -> list[tuple[str | int, int] | None]:
     """Index movable byte offsets and fixed block-physical addresses by compact selector ID."""
     result = []
     for selector in meta.selectors:
@@ -245,7 +245,7 @@ def _bases(ref: ls.ReferenceState, meta: compact.CompactTraceMeta) -> list[tuple
 
 
 def _self_check(
-    ref: ls.ReferenceState, meta: compact.CompactTraceMeta, win: compact.CompactWindowMeta,
+    ref: lref.ReferenceState, meta: compact.CompactTraceMeta, win: compact.CompactWindowMeta,
     window: TrgWindow, seed: Mapping[str, int],
 ) -> None:
     """Compare unpruned reuse counts to physical cold LRU on disjoint pages at the seed colors."""
@@ -306,7 +306,7 @@ def _load_windows(path: Path) -> list[TrgWindow]:
 
 
 def build_trg(
-    ref_state: ls.ReferenceState,
+    ref_state: lref.ReferenceState,
     compact_traces: Mapping[str, compact.CompactTraceMeta],
     *,
     workers: int,

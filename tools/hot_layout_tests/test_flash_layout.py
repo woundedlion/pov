@@ -26,6 +26,7 @@ import layout_measured  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_neighborhood  # noqa: E402
 import layout_records as lr  # noqa: E402
+import layout_reference as lref  # noqa: E402
 import layout_search as ls  # noqa: E402
 from test_armv7m_trace import _pack_thumb16  # noqa: E402
 from test_layout_qualify import make_trace, write_capture, write_sweep_dir  # noqa: E402
@@ -386,7 +387,7 @@ class FlashLayoutCliTests(unittest.TestCase):
                 "start": read(start), "extra_placement": {"veneer:v": [read(veneer), 8]},
                 "workloads": [],
             }), encoding="utf-8")
-            with patch.object(ls, "build_reference_zones", wraps=ls.build_reference_zones) as build:
+            with patch.object(lref, "build_reference_zones", wraps=lref.build_reference_zones) as build:
                 self.assertEqual(fl_cli.main([
                     "search", "--input", str(spec), "--output-dir", str(self.root / f"out{i}"),
                 ]), 0)
@@ -586,7 +587,7 @@ class FlashLayoutCliTests(unittest.TestCase):
 
     def test_search_report_says_why_an_incumbent_was_not_scored(self) -> None:
         spec = self._search_spec()
-        ref = ls.build_reference_zones(spec["zones"], spec["sizes"], spec["alignments"], gated=spec["gated"])
+        ref = lref.build_reference_zones(spec["zones"], spec["sizes"], spec["alignments"], gated=spec["gated"])
         swapped = (ref.key_by_selector["s2"], ref.key_by_selector["s1"])
         recipe = ls.build_recipe_from_intervals(ref, {("hot", 0, 2): (swapped, "previous_end")})
         recipe["inputs"]["s1"][1] = 64
@@ -618,7 +619,7 @@ class FlashLayoutCliTests(unittest.TestCase):
             patch.object(hl, "column_range", return_value=None),
             patch.object(hl, "flash_keys", return_value=()),
             patch.object(hl, "load_alignments", return_value={}),
-            patch.object(ls, "build_reference_state", return_value=None),
+            patch.object(lref, "build_reference_state", return_value=None),
             patch.object(layout_neighborhood, "private_evidence", return_value=({"w_fork": None}, {})),
         ):
             yield
@@ -695,7 +696,7 @@ class FlashLayoutCliTests(unittest.TestCase):
             patch.object(hl, "load_program", return_value=(None, symbols)),
             patch.object(hl, "flash_keys", return_value=()),
             patch.object(hl, "load_alignments", return_value={}),
-            patch.object(ls, "build_reference_state", return_value=None),
+            patch.object(lref, "build_reference_state", return_value=None),
             self.assertRaisesRegex(hl.LayoutError, "empty column range"),
         ):
             fl_cli.load_reference(spec, None, None)

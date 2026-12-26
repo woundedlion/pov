@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 import hot_layout as hl
 
 if TYPE_CHECKING:
-    from layout_search import ReferenceState
+    from layout_reference import ReferenceState
 
 ZONE_NAMES = ("hot", "warm", "cold")
 ZONE_RANK = {"hot": 0, "warm": 1, "cold": 2}

@@ -399,7 +399,7 @@ class CampaignTests(unittest.TestCase):
         with (
             TemporaryDirectory() as folder,
             patch.object(portfolio.flash, "incumbent_placement", return_value=incumbent),
-            patch.object(portfolio.search, "check_incumbent_recipe", return_value=SimpleNamespace(resolved=True)),
+            patch.object(portfolio.lref, "check_incumbent_recipe", return_value=SimpleNamespace(resolved=True)),
             patch.object(portfolio, "_round", return_value=({}, {}, [])),
             patch.object(portfolio, "_component", return_value=(parent, {})),
             patch.object(portfolio, "_measured_choices", return_value=choices),

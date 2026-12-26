@@ -620,7 +620,7 @@ repair after the first exact result. Phase 3 replaces that search policy.
 #### Schema 2 recipe specification (`"schema": 2`)
 
 Extend `hot_layout.py` (`apply_recipe`, `measured_order`, `write_plan`) and
-`layout_search.py` (`resolve_recipe_against_reference`) to support `"schema": 2`
+`layout_reference.py` (`resolve_recipe_against_reference`) to support `"schema": 2`
 alongside `"schema": 1`:
 
 ```json

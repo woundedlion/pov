@@ -16,7 +16,7 @@ import layout_model as lm
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, MAX_LINES_PER_SET
 
 if TYPE_CHECKING:
-    from layout_search import ReferenceState
+    from layout_reference import ReferenceState
     from layout_trg import TrgWindow
 
 

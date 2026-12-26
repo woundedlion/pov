@@ -28,13 +28,14 @@ import layout_model as lm  # noqa: E402
 import layout_pipeline as lp  # noqa: E402
 import layout_qualify as lq  # noqa: E402
 import layout_records as lr  # noqa: E402
+import layout_reference as lref  # noqa: E402
 import layout_search as ls  # noqa: E402
 import qualify_phantasm as qp  # noqa: E402
 from test_layout_qualify import make_slot, write_capture, write_sweep_dir  # noqa: E402
 
 
 def _make_conflict_zones_and_workloads() -> tuple[
-    ls.ReferenceState,
+    lref.ReferenceState,
     dict[str, Any],
     list[ls.SearchWorkload],
     dict[str, Any],
@@ -74,7 +75,7 @@ def _make_conflict_zones_and_workloads() -> tuple[
     # Three ForkFest sections share set 0, so moving hot_sels[0] removes the conflict refills.
     extra_sel = "obj.o:.text.extra.set0"
     extra_addr = start + 0x8000  # also set 0
-    ref_state = ls.build_reference_zones(
+    ref_state = lref.build_reference_zones(
         zones,
         sizes,
         alignments,
@@ -298,7 +299,7 @@ class LayoutPipelineTests(unittest.TestCase):
                 affected=("ForkFest", "AshCloud"),
             )
 
-        def load_ref_fn(_ba: lp.BuildAuditResult, _cfg: lp.PipelineConfig) -> ls.ReferenceState:
+        def load_ref_fn(_ba: lp.BuildAuditResult, _cfg: lp.PipelineConfig) -> lref.ReferenceState:
             counts["ref_state"] += 1
             return self.ref_state
 
@@ -313,7 +314,7 @@ class LayoutPipelineTests(unittest.TestCase):
             if fail_relink_on_nth is not None and counts["relink_total"] == fail_relink_on_nth:
                 raise RuntimeError(f"simulated crash during relink of {cand_id}")
 
-            resolved = ls.resolve_recipe_against_reference(self.ref_state, recipe)
+            resolved = lref.resolve_recipe_against_reference(self.ref_state, recipe)
             fin_manifest = json.loads(json.dumps(ba.manifest))
             for sel, (addr, size) in resolved.placement.items():
                 if sel in fin_manifest["inputs"]:

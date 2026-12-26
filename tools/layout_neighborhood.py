@@ -17,6 +17,7 @@ import layout_moves
 import layout_native
 from layout_polish import Capacity
 import layout_replay
+import layout_reference as lref
 import layout_search as ls
 from teensy_memory import MEMORY_MAP
 
@@ -596,7 +597,7 @@ def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
         raise ValueError("invalid hill steps or exploration weight")
     if not math.isfinite(margin) or margin < 0:
         raise ValueError("invalid minimum margin")
-    incumbent = ls.check_incumbent_recipe(ref, recipe).resolved
+    incumbent = lref.check_incumbent_recipe(ref, recipe).resolved
     if incumbent is None or any(placement.get(s) != incumbent.placement.get(s)
                                 for s in ref.key_by_selector):
         raise ValueError("recipe does not reproduce the measured inputs")

@@ -14,6 +14,7 @@ import struct
 import hot_layout as hl
 import layout_compact as compact
 import layout_model as lm
+import layout_reference as lref
 import layout_replay as replay
 
 # Bound the added search work to recurring conflicts on the busiest paths.
@@ -179,7 +180,6 @@ def _pivot_orders(ref, plan, pivot, effect, shared):
 def _gated_moves(ref, plan, pivot, wl, shared, runs, names, layout, spans, policy, expired):
     """Screen private orders by overlap, then stress demand and two trailing fetch lengths."""
     import layout_native
-    import layout_search as search
 
     slots = lm.ALIAS_BYTES // hl.CACHE_LINE_BYTES
     traffic = Counter()
@@ -233,7 +233,7 @@ def _gated_moves(ref, plan, pivot, wl, shared, runs, names, layout, spans, polic
         labels = dict(zip(original, hot[left:left + len(order)], strict=True))
         hot[left:left + len(order)] = [labels[key] for key in order]
         try:
-            candidate = search.resolve_recipe_against_reference(
+            candidate = lref.resolve_recipe_against_reference(
                 ref, {**plan.recipe, "zones": {**zones, "hot": hot}},
             )
         except (hl.LayoutError, hl.RecipeDrift):
@@ -292,7 +292,7 @@ def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *,
                         if expired():
                             return
                         try:
-                            alternative = search.resolve_recipe_against_reference(ref, move.apply(plan.recipe))
+                            alternative = lref.resolve_recipe_against_reference(ref, move.apply(plan.recipe))
                         except (hl.RecipeDrift, hl.LayoutError):
                             continue
                         if any(plan.placement[s] != alternative.placement[s]

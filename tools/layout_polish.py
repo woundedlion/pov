@@ -16,7 +16,7 @@ from layout_model import QUALIFICATION_LIMIT_US, objective_statistics
 from layout_records import refill_cost_bounds
 
 if TYPE_CHECKING:
-    from layout_search import ReferenceState
+    from layout_reference import ReferenceState
     from layout_trg import TrgWindow
 
 

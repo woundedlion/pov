@@ -35,6 +35,7 @@ import layout_payloads as payloads
 import layout_qualify as lq
 import layout_records as lr
 import layout_relink
+import layout_reference as lref
 import layout_search as ls
 import layout_telemetry as telemetry
 import qualify_phantasm as qp
@@ -244,7 +245,7 @@ class PipelineHooks:
 
     git_state_fn: Callable[[Path], tuple[str, str]] | None = None
     build_and_audit_fn: Callable[[PipelineConfig, Path], BuildAuditResult] | None = None
-    load_reference_state_fn: Callable[[BuildAuditResult, PipelineConfig], ls.ReferenceState] | None = None
+    load_reference_state_fn: Callable[[BuildAuditResult, PipelineConfig], lref.ReferenceState] | None = None
     relink_fn: Callable[[str, Mapping[str, Any], BuildAuditResult, Path], RelinkArtifact] | None = None
     control_runs_fn: (
         Callable[[BuildAuditResult, lq.EvaluationPolicy], Mapping[str, Sequence[lq.HardwareRun]]] | None
@@ -612,7 +613,7 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
 def _default_load_reference_state(
     build_audit: BuildAuditResult,
     config: PipelineConfig,
-) -> ls.ReferenceState:
+) -> lref.ReferenceState:
     compiler = _resolve_arm_compiler(config.compiler)
     probe_elf, probe_map = _ensure_probe(config, build_audit.image_record.hex_sha256)
     tools = hl.Toolchain.beside(compiler)
@@ -622,7 +623,7 @@ def _default_load_reference_state(
     if sizes != {k: v["size"] for k, v in build_audit.manifest["inputs"].items()}:
         raise hl.LayoutError("probe inputs differ from the incumbent manifest")
     alignments = hl.load_alignments(tools, flash_keys, str(config.repo_root))
-    return ls.build_reference_state(
+    return lref.build_reference_state(
         program,
         symbols,
         hl.roster(str(config.repo_root)),
@@ -2439,7 +2440,7 @@ def _search_stage(
         ref_loader = hooks.load_reference_state_fn or _default_load_reference_state
         ref_state = ref_loader(build_audit, config)
         search_key = cache.key(
-            "search", {**search_material, "reference_state": ls.reference_state_material(ref_state)}
+            "search", {**search_material, "reference_state": lref.reference_state_material(ref_state)}
         )
         search_payload = cache.get("search", search_key) if "trg" not in cache.bypass else None
         cached_log = cache.entry_dir("search", search_key) / "candidates.jsonl"

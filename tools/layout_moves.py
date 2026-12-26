@@ -8,7 +8,7 @@ from itertools import chain
 import random
 
 import hot_layout as hl
-import layout_search as ls
+import layout_reference as lref
 
 
 @dataclass(frozen=True)
@@ -147,7 +147,7 @@ def with_intervals(ref, recipe, intervals, expected):
     phase = recipe["departure"]
     candidate = {**recipe, "departure": {
         **phase, "intervals": [*phase.get("intervals", ()), *intervals]}}
-    plan = ls.check_incumbent_recipe(ref, candidate).resolved
+    plan = lref.check_incumbent_recipe(ref, candidate).resolved
     if plan is None or any(plan.placement[s] != expected[s] for s in ref.key_by_selector):
         raise PlacementMismatch("recipe does not reproduce the expected placement")
     return candidate, plan
@@ -156,7 +156,7 @@ def with_intervals(ref, recipe, intervals, expected):
 def _base(ref, recipe, resolved):
     require_departure(recipe)
     if resolved is None:
-        resolved = ls.check_incumbent_recipe(ref, recipe).resolved
+        resolved = lref.check_incumbent_recipe(ref, recipe).resolved
     if resolved is None or resolved.recipe != recipe:
         raise ValueError("incompatible departure recipe")
     return resolved
@@ -289,7 +289,7 @@ def compose(ref, recipe, proposals, resolved=None):
         if intervals:
             # Legacy intervals execute before steady block expansion. Only
             # full planning can reproduce their interaction with later slots.
-            plan = ls.check_incumbent_recipe(ref, candidate).resolved
+            plan = lref.check_incumbent_recipe(ref, candidate).resolved
             if plan is None:
                 raise ValueError("incompatible render intervals")
             placement = plan.placement
@@ -297,7 +297,7 @@ def compose(ref, recipe, proposals, resolved=None):
             hot, warm = hl.phase_relocations(
                 ref.program, ref.owners, ref.gated_by_effect, base.zones["hot"],
                 base.zones["warm"], ref.alignments, ref.start, moves, indexed=ref.relocation_index)
-            placement, _ = ls.compute_zones_placement(
+            placement, _ = lref.compute_zones_placement(
                 ref.program, dict(hot=hot, warm=warm), ref.alignments, ref.start,
                 selector_by_key=ref.selector_by_key)
     except (hl.RecipeDrift, hl.LayoutError) as exc:

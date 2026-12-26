@@ -11,25 +11,26 @@ from pathlib import Path
 from typing import Any
 
 import hot_layout as hl
-import layout_search as ls
+from layout_intervals import SectionKey, ZONE_NAMES
+import layout_reference as lref
 from teensy_budget_schema import load_budgets
 
 
 class _Packer:
     """Track the linker cursor and the shared pool of untraced sections."""
 
-    def __init__(self, ref: ls.ReferenceState, active: dict[ls.SectionKey, int],
+    def __init__(self, ref: lref.ReferenceState, active: dict[SectionKey, int],
                  edges: Iterable[tuple[str, str, float]]) -> None:
         """Partition active color buckets and best-fit lists by zone and alignment."""
         self.ref = ref
         self.at = ref.start
-        self.zones = {zone: [] for zone in ls.ZONE_NAMES}
-        self.buckets = {zone: defaultdict(list) for zone in ls.ZONE_NAMES}
+        self.zones = {zone: [] for zone in ZONE_NAMES}
+        self.buckets = {zone: defaultdict(list) for zone in ZONE_NAMES}
         self.fillers = defaultdict(list)
         self.adjacency = defaultdict(float)
         for src, dst, weight in edges:
             self.adjacency[src, dst] += weight
-        for zone in ls.ZONE_NAMES:
+        for zone in ZONE_NAMES:
             for key in ref.zones[zone]:
                 if isinstance(key, int):
                     continue
@@ -91,7 +92,7 @@ class _Packer:
             self._fill(zone, target)
             bucket = buckets[color]
 
-            def priority(key: ls.SectionKey) -> tuple[int, float, int]:
+            def priority(key: SectionKey) -> tuple[int, float, int]:
                 """Prefer immediate access to deep buckets, then hot edges and large inputs."""
                 size = self.ref.program.by_key[key].size
                 following = hl.align_up(target + size, hl.CACHE_LINE_BYTES)
@@ -127,7 +128,7 @@ class _Packer:
 
 
 def pack_colored_zones(
-    ref_state: ls.ReferenceState,
+    ref_state: lref.ReferenceState,
     colors: Mapping[str, int],
     *,
     max_added_padding_bytes: int = 65_536,
@@ -162,7 +163,7 @@ def pack_colored_zones(
 
     recipe = {
         "schema": 2,
-        "solver_version": ls.SCHEMA2_SOLVER_VERSION,
+        "solver_version": lref.SCHEMA2_SOLVER_VERSION,
         "inputs": {label: ref.input_record(key) for key, label in ref.label_by_key.items()},
         "zones": packer.zones,
         "phase_locks": {
@@ -172,7 +173,7 @@ def pack_colored_zones(
         },
     }
     try:
-        resolved = ls.resolve_recipe_against_reference(ref, recipe)
+        resolved = lref.resolve_recipe_against_reference(ref, recipe)
     except hl.RecipeDrift as exc:
         raise hl.LayoutError(f"packed recipe drift: {exc}") from exc
     for key, color in active.items():

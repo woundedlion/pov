@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_compact as compact
 import layout_neighborhood as ln
 import layout_replay
+import layout_reference as lref
 import layout_search as ls
 
 
@@ -23,7 +24,7 @@ class ExactNeighborhoodTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name)
-        self.ref = ls.build_reference_zones({"hot": ["a"]}, {"a": 32}, {"a": 8192})
+        self.ref = lref.build_reference_zones({"hot": ["a"]}, {"a": 32}, {"a": 8192})
         self.colors = {"a": 0}
         self.placement = {"a": (0x60010000, 32)}
         self.traces = {}
@@ -51,7 +52,7 @@ class ExactNeighborhoodTests(unittest.TestCase):
 
     def test_private_rotations_preserve_shared_addresses_and_extent(self):
         names = list("abcde")
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": names}, dict.fromkeys(names, 32), dict.fromkeys(names, 4),
             owners={name: ["fx"] for name in names},
         )
@@ -68,7 +69,7 @@ class ExactNeighborhoodTests(unittest.TestCase):
 
     def test_private_permutation_cannot_create_a_three_way_collision(self):
         sizes = dict(a=32, b=32, pad1=16352, c=32, pad2=16352, d=32)
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": list(sizes)}, sizes, dict.fromkeys(sizes, 4),
             owners={name: ["fx"] for name in sizes},
             gated=["a", "c", "d"], gated_by_effect={"fx": ["a", "c", "d"]},
@@ -88,15 +89,15 @@ class ExactNeighborhoodTests(unittest.TestCase):
         self.workload("A", 0, 10, 59000)
         self.traces["A"].selectors = ("a", "veneer:x|call", "cA")
         sizes = {"a": 32, "b": 32}
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": list(sizes)}, sizes, dict.fromkeys(sizes, 4),
             owners={name: ["A"] for name in sizes},
         )
         base = ref.reference_placement["a"][0]
         placement = ref.reference_placement | {"veneer:call": (base + 16384, 32), "cA": (base + 32768, 32)}
         self.model.active_policy = "lru"
-        incumbent = ls.check_incumbent_recipe(ref, {"schema": 1})
-        with patch.object(ls, "check_incumbent_recipe", return_value=incumbent):
+        incumbent = lref.check_incumbent_recipe(ref, {"schema": 1})
+        with patch.object(lref, "check_incumbent_recipe", return_value=incumbent):
             trials = ln.isolated_search(
                 ref, [ls.SearchWorkload("A", "A", anchor_peak_us=59000)],
                 {"schema": 1, "departure": {"effect": "A"}}, placement, "A", self.model, self.path,

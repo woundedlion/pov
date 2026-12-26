@@ -23,6 +23,7 @@ import layout_moves
 import layout_neighborhood
 import layout_qualify as lq
 import layout_records as lr
+import layout_reference as lref
 import layout_search as ls
 
 SHIPPING_BASELINE_RECIPE = hl.SHIPPING_RECIPE
@@ -766,7 +767,7 @@ def _requested_margin(args: argparse.Namespace, spec: Mapping[str, Any]) -> floa
 def _search_private(
     args: argparse.Namespace,
     spec: Mapping[str, Any],
-    ref_state: ls.ReferenceState,
+    ref_state: lref.ReferenceState,
     incumbent: lm.Placement | None,
     workloads: Sequence[ls.SearchWorkload],
     model: lr.ModelRecord,
@@ -831,14 +832,14 @@ def _search_private(
 
 def load_reference(
     spec: Mapping[str, Any], tools: hl.Toolchain, incumbent: lm.Placement | None,
-) -> ls.ReferenceState:
+) -> lref.ReferenceState:
     """Build the reference state from the probe link and sources named in `spec`."""
     program, symbols = hl.load_program(tools, str(spec["elf"]), str(spec["map"]))
     column = hl.column_range(symbols)
     if column and column[0] == column[1]:
         raise hl.LayoutError("empty column range, expected probe.elf and probe.map")
     alignments = hl.load_alignments(tools, hl.flash_keys(program), str(spec["root"]))
-    return ls.build_reference_state(
+    return lref.build_reference_state(
         program, symbols, list(spec["effects"]), alignments, incumbent_placement=incumbent
     )
 
@@ -896,7 +897,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
             str(k): (_address(v[0]), int(v[1]))
             for k, v in dict(spec.get("extra_placement", {})).items()
         }
-        ref_state = ls.build_reference_zones(
+        ref_state = lref.build_reference_zones(
             spec["zones"],
             {str(k): int(v) for k, v in dict(spec["sizes"]).items()},
             {str(k): int(v) for k, v in dict(spec["alignments"]).items()},

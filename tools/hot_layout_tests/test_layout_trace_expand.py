@@ -16,6 +16,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from layout_cache import file_digest
 import layout_compact as compact
+import layout_reference as lref
 import layout_search as ls
 import layout_trace_expand as expand
 
@@ -160,7 +161,7 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(meta.windows, rebuilt.windows)
         self.assertCountEqual(meta.edges, rebuilt.edges)
         self.assertEqual(dict(((a, b), n) for a, b, n in meta.edges), {("a", "b"): 2, ("b", "c"): 1})
-        ref = ls.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": ["a", "b", "c"], "warm": [], "cold": []},
             dict.fromkeys("abc", 32), dict.fromkeys("abc", 32),
         )

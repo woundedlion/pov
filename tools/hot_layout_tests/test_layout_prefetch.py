@@ -16,7 +16,7 @@ import layout_compact as compact
 import layout_moves as moves
 import layout_native as native
 import layout_prefetch as prefetch
-import layout_search as ls
+import layout_reference as lref
 
 
 try:
@@ -62,7 +62,7 @@ class PrefetchMoves(unittest.TestCase):
     def test_directed_exchange_is_replayable(self):
         zones = {"hot": ["a", "x", "y", "b", "c"], "warm": [], "cold": []}
         sizes = dict.fromkeys(zones["hot"], 32)
-        ref = ls.build_reference_zones(zones, sizes, dict.fromkeys(sizes, 4))
+        ref = lref.build_reference_zones(zones, sizes, dict.fromkeys(sizes, 4))
         recipe = dict(schema=1, departure=dict(effect="E"))
         base = SimpleNamespace(recipe=recipe, zones=ref.zones, placement=ref.reference_placement)
         reads = prefetch.ForwardReads(base.placement, {("a", 0, "b", 0, 0): 10}, self.config)

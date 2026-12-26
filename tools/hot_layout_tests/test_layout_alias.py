@@ -15,6 +15,7 @@ import layout_alias as alias
 import layout_compact as compact
 import layout_model as lm
 import layout_replay as replay
+import layout_reference as lref
 import layout_search as search
 
 
@@ -60,18 +61,18 @@ class AliasModelTests(unittest.TestCase):
         owned = ("caller", "other", "x", "y") if gated else ("caller",)
         if "peer" in sizes:
             owned += ("fixed", "peer")
-        ref = search.build_reference_zones(
+        ref = lref.build_reference_zones(
             {"hot": order}, sizes, align, gated=gates, owners={name: ["test"] for name in owned},
             gated_by_effect={"test": gates},
         )
         recipe = {
-            "schema": 2, "solver_version": search.SCHEMA2_SOLVER_VERSION,
+            "schema": 2, "solver_version": lref.SCHEMA2_SOLVER_VERSION,
             "inputs": {name: [ref.digest_by_key[k], 32, 4, sorted(ref.owners.get(k, ()))]
                        for k, name in ref.selector_by_key.items()},
             "zones": {"hot": order, "warm": [], "cold": []},
             "phase_locks": {"hot_start_mod_16k": 0, "warm_end_mod_16k": 128, "cold_end_mod_16k": 128},
         }
-        plan = search.resolve_recipe_against_reference(ref, recipe)
+        plan = lref.resolve_recipe_against_reference(ref, recipe)
         return ref, plan
 
     def test_restore_linked_islands_only_for_verified_partition(self):
@@ -82,13 +83,13 @@ class AliasModelTests(unittest.TestCase):
         ref = replace(ref, extra_placement={name: probe})
         measured = {**plan.placement, name: linked}
         candidate = alias.Exchange(2, "hot", 4, 1, 0).apply(plan.recipe)
-        fixed = search._with_linked_blocks(ref, plan, measured)
-        resolve = search.resolve_recipe_against_reference
+        fixed = lref._with_linked_blocks(ref, plan, measured)
+        resolve = lref.resolve_recipe_against_reference
         self.assertEqual(resolve(fixed, candidate).placement[name], linked)
         different = {**candidate, "stub_group_bytes": 256}
         self.assertEqual(resolve(fixed, different).placement[name], probe)
         measured["fixed"] = (0x60002000, 32)
-        self.assertIs(search._with_linked_blocks(ref, plan, measured), ref)
+        self.assertIs(lref._with_linked_blocks(ref, plan, measured), ref)
 
     def test_pinned_pair_can_only_redirect_to_a_private_section_above_the_limit(self):
         ref, plan = self.make_plan()
