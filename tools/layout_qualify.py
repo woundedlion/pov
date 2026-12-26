@@ -13,6 +13,7 @@ import re
 from types import MappingProxyType
 from typing import Any
 
+from device_lock_guard import guard
 import layout_cache as lc
 from layout_model import objective_statistics, require_objective
 from layout_records import (
@@ -1485,9 +1486,11 @@ class CaptureLedger:
 
     def save(self, path: Path) -> None:
         """Write this ledger merged with the identities already saved at `path`."""
-        merged = CaptureLedger.load(path)
-        merged.update_from_dict(self.to_dict())
-        lc.write_json_atomic(path, merged.to_dict())
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with guard(path):
+            merged = CaptureLedger.load(path)
+            merged.update_from_dict(self.to_dict())
+            lc.write_json_atomic(path, merged.to_dict())
 
     def _add_digests(self, log: str, payload: str, receipt: str | None) -> None:
         """Record the digests of one capture, skipping empty ones."""

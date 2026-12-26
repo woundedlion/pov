@@ -98,6 +98,7 @@ class CodeListTests(unittest.TestCase):
             }),
             ("archived captures", layout_experiments.CAPTURE_CODE, ("layout_qualify.py",), {
                 "cpp_roster.py": "the playlist is in the evidence digest",
+                "device_lock_guard.py": "serializes ledger updates independently of capture parsing",
                 "hot_layout.py": "the roster and playlist are in the evidence digest",
                 "layout_audit.py": "looks up the image for a new run",
                 "layout_cache.py": "digests the files in the evidence key",
@@ -122,6 +123,7 @@ class CodeListTests(unittest.TestCase):
                 "layout_reference.py": "the reference placement is in the key",
             }),
             ("campaign", layout_benchmark.CAMPAIGN_CODE, ("layout_benchmark.py", "flash_layout.py"), {
+                "device_lock_guard.py": "serializes ledger updates outside benchmark trials",
                 "phantasm_report.py": "formats a finished sweep",
             }),
             ("link hook", link_hook_dependencies(), ("teensy_hot_layout.py",), _MANIFEST_READERS),

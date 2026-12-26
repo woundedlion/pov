@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
+from device_lock_guard import guard  # noqa: E402
 from fixtures import TempDirCase, make_frames, make_run, make_slot, write_capture, write_sweep_dir  # noqa: E402
 import hot_layout as hl  # noqa: E402
 from layout_audit import compare as compare_manifests  # noqa: E402
@@ -25,6 +26,25 @@ import qualify_phantasm as qp  # noqa: E402
 
 
 class CaptureParsingAndIntervalTests(TempDirCase):
+    def test_capture_ledger_holds_the_guard_from_load_through_replace(self) -> None:
+        path = self.root / "state" / "ledger.json"
+
+        def guarded(operation):
+            def check(target, *args):
+                with self.assertRaises(BlockingIOError), guard(target, wait=False):
+                    pass
+                return operation(target, *args)
+            return check
+
+        ledger = lq.CaptureLedger()
+        ledger.capture_names.add("tuning")
+        with (
+            patch.object(lq.CaptureLedger, "load", guarded(lq.CaptureLedger.load)),
+            patch.object(lq.lc, "write_json_atomic", guarded(lq.lc.write_json_atomic)),
+        ):
+            ledger.save(path)
+        self.assertEqual(lq.CaptureLedger.load(path).capture_names, {"tuning"})
+
     def test_raw_payload_digest_ignores_crlf_and_provenance_edits(self) -> None:
         payload = (
             "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n"
