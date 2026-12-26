@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 import docs_check as dc
+from git_files import GIT_TIMEOUT_SECONDS, git_command
 
 
 @dataclass
@@ -211,18 +212,19 @@ def checkout_revisions(checkout_roots: dict[str, Path]) -> dict[str, str]:
 
 
 def discover_daydream(root: Path) -> Path | None:
-    common = subprocess.check_output([
-        "git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-        text=True, timeout=30).strip()
+    common = subprocess.check_output(
+        git_command(root, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+        text=True, timeout=GIT_TIMEOUT_SECONDS).strip()
     candidates = [Path(os.environ["DAYDREAM_DIR"])] if os.environ.get("DAYDREAM_DIR") else [
         root / "daydream", Path(common).parent.parent / "daydream"]
     revision = pinned_daydream()
     for candidate in candidates:
         if candidate.is_dir():
-            result = subprocess.run(["git", "-C", str(candidate), "cat-file", "-e", f"{revision}^{{tree}}"],
-                                    capture_output=True, timeout=30)
+            candidate = candidate.resolve()
+            result = subprocess.run(git_command(candidate, "cat-file", "-e", f"{revision}^{{tree}}"),
+                                    capture_output=True, timeout=GIT_TIMEOUT_SECONDS)
             if result.returncode == 0:
-                return candidate.resolve()
+                return candidate
     return None
 
 
