@@ -162,7 +162,7 @@ def _base(ref, recipe, resolved):
     return resolved
 
 
-def _unpinned(recipe):
+def unpinned(recipe):
     # A placement stamp is only valid for its exact linked addresses.
     return {k: v for k, v in recipe.items() if k != "placement_sha256"}
 
@@ -233,7 +233,7 @@ def propose(ref, recipe, placement, users, effect, limit, seed, *, resolved=None
                 except hl.RecipeDrift:
                     continue
                 moves = [*phase.get("relocations", ()), _record(ref, edits)]
-                candidate = dict(_unpinned(recipe), departure=dict(phase, relocations=moves))
+                candidate = dict(unpinned(recipe), departure=dict(phase, relocations=moves))
                 trial = dict(recipe=candidate, moved=moved, effects=effects, operator=operator)
                 if reads is not None:
                     trial["prefetch_priority_cycles"] = saving
@@ -262,7 +262,7 @@ def compose(ref, recipe, proposals, resolved=None):
             continue
         child = row["recipe"]
         departure = child["departure"]
-        if dict(_unpinned(child), departure=phase) != _unpinned(recipe):
+        if dict(unpinned(child), departure=phase) != unpinned(recipe):
             raise ValueError("different relocation parent")
         policy = dict(departure)
         for key, added in (("intervals", intervals), ("relocations", moves)):
@@ -284,7 +284,7 @@ def compose(ref, recipe, proposals, resolved=None):
         combined["intervals"] = [*phase.get("intervals", ()), *intervals]
     if moves:
         combined["relocations"] = [*phase.get("relocations", ()), *moves]
-    candidate = dict(_unpinned(recipe), departure=combined)
+    candidate = dict(unpinned(recipe), departure=combined)
     try:
         if intervals:
             # Legacy intervals execute before steady block expansion. Only

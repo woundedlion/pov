@@ -46,7 +46,7 @@ from layout_model import (
     regression_ceiling_us,
 )
 from layout_qualify import (
-    REQUIRED_CONTROLS, check_frame_range, parse_hardware_capture, slice_interval, verified_sweep,
+    REQUIRED_CONTROLS, check_frame_range, parse_hardware_capture, ran_clean, slice_interval, verified_sweep,
 )
 from layout_records import (
     ALL_LIVE_FRAMES, ModelRecord, check_keys, is_commit, is_sha256, record_digest,
@@ -187,7 +187,7 @@ def read_capture(plan, item, image, capture, base, digests):
         slots = [s for s in run.slots if s.slot_index == w["slot"]
                  and s.observed_predecessor == w["predecessor"]
                  and s.conditions == (w["segment"], w["rpm"], w["mode"])]
-        require(len(slots) == 1 and slots[0].margin_us > 0 and slots[0].spills == 0,
+        require(len(slots) == 1 and ran_clean(slots[0].margin_us, slots[0].spills, slots[0].dma_overruns),
                 "wrong predecessor/context, setup overflow or spill")
         observed = slice_interval(slots[0], tuple(w.get("frame_range", ALL_LIVE_FRAMES)))
         certs = capture["certificates"][name]

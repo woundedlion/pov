@@ -200,6 +200,14 @@ class SlotCapture:
         )
 
 
+def ran_clean(margin_us: int, spills: int, dma_overruns: int) -> bool:
+    """Whether a slot kept a setup margin without a spill or a DMA overrun.
+
+    A frame time past the qualification limit does not make a slot unclean.
+    """
+    return margin_us > 0 and spills == 0 and dma_overruns == 0
+
+
 @dataclass(frozen=True)
 class HardwareRun:
     """Parsed hardware capture with provenance, upload receipt hashes, and slots."""

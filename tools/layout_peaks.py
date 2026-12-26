@@ -8,6 +8,7 @@ from statistics import mean, median
 
 import layout_features as features
 import layout_model as lm
+from layout_qualify import ran_clean
 from layout_records import peak_frames as targets
 
 
@@ -117,8 +118,9 @@ def compare_slot(base, slot):
 
 
 def healthy(slot):
-    return (slot["margin_us"] > 0 and not slot["spills"] and not slot["dma_overruns"]
-            and not slot["board_dma_overruns"] and max(slot["frames"].values()) < lm.QUALIFICATION_LIMIT_US)
+    overruns = slot["dma_overruns"] + slot["board_dma_overruns"]
+    return (ran_clean(slot["margin_us"], slot["spills"], overruns)
+            and max(slot["frames"].values()) < lm.QUALIFICATION_LIMIT_US)
 
 
 def _median_interval(values):

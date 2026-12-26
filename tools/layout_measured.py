@@ -35,7 +35,7 @@ def _measurement(before, after, minimum, margin):
     if observed > peak:
         reasons.append("slot peak regressed")
     if (observed >= lm.QUALIFICATION_LIMIT_US or lm.QUALIFICATION_LIMIT_US - observed < margin
-            or after.spills or after.dma_overruns or after.margin_us <= 0):
+            or not lq.ran_clean(after.margin_us, after.spills, after.dma_overruns)):
         reasons.append("hardware limit")
     return dict(effect=before.effect, target_frames=targets, baseline_us=peak,
                 target_us=target, target_gain_us=gain, peak_us=observed, peak_gain_us=peak - observed,
@@ -64,11 +64,12 @@ def _verify_move(ref, base, candidate, effect, expected, actual, users):
     added = blocks[len(fixed):]
     require(all(block["effect"] == effect for block in added), "wrong interval owner")
 
-    def without_pins(document):
-        return {k: v for k, v in document.items() if k not in ("stub_group_bytes", "placement_sha256")}
+    def settings(document):
+        # A parent recipe may leave its stub setting to the search input.
+        return {k: v for k, v in layout_moves.unpinned(document).items() if k != "stub_group_bytes"}
 
     expected_recipe = {**base, "departure": {**base["departure"], "intervals": blocks}}
-    require(without_pins(expected_recipe) == without_pins(candidate), "unrelated recipe changes")
+    require(settings(expected_recipe) == settings(candidate), "unrelated recipe changes")
     require(expected.keys() == actual.keys(), "linked input or veneer set changed")
     moved = {s: span for s, span in actual.items() if expected[s] != span}
     require(moved and any(effect in users.get(s, ()) for s in moved), "no measured code moved")

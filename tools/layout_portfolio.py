@@ -532,8 +532,7 @@ def _measured_choices(members, ref, recipe, controls, users):
             if not edits or not executed <= moved.keys() or any(users.get(s, set()) - {effect} for s in moved):
                 continue
             phase = dict(recipe["departure"], relocations=prefix + edits)
-            reduced = dict(recipe, departure=phase)
-            reduced.pop("placement_sha256", None)
+            reduced = dict(moves.unpinned(recipe), departure=phase)
             gain = -max(m["target_delta_us"] for m in observed)
             margin = lm.QUALIFICATION_LIMIT_US - max(controls[effect]["frames"].values())
             choices.append(dict(recipe=reduced, moved=moved, effects=[effect], effect=effect,
