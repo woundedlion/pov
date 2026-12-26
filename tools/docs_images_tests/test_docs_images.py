@@ -39,6 +39,14 @@ class TestDocsImagesStage(unittest.TestCase):
         copied = self.html / "docs" / "screenshots" / "IslamicStars.png"
         self.assertEqual(copied.read_bytes(), b"pixels")
 
+    def test_stage_refreshes_a_changed_repository_image(self):
+        self.write_page('<img src="docs/A.png">')
+        source = self.write_asset("docs/A.png", b"old")
+        self.assertEqual(di.stage(self.html, self.repo), ([], 1, 1))
+        source.write_bytes(b"new")
+        self.assertEqual(di.stage(self.html, self.repo), ([], 1, 1))
+        self.assertEqual((self.html / "docs/A.png").read_bytes(), b"new")
+
     def test_stage_uses_the_displayed_image(self):
         self.write_page('<img data-src="preview.png" alt=\'src="text.png"\' src\n = "full.png">')
         self.write_asset("full.png", b"full")

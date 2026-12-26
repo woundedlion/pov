@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import filecmp
 import posixpath
 import shutil
 import subprocess
@@ -113,7 +114,7 @@ def verify(repo_root: Path) -> tuple[list[str], int]:
 
 
 def stage(html_root: Path, repo_root: Path) -> tuple[list[str], int, int]:
-    """Copy in missing repo-relative images.
+    """Copy missing or changed repo-relative images into the artifact.
 
     Returns (errors, staged count, references checked).
     """
@@ -135,12 +136,12 @@ def stage(html_root: Path, repo_root: Path) -> tuple[list[str], int, int]:
             errors.append(f"{where} resolves outside the artifact")
             continue
         source = repo_root / target.relative_to(html_root)
-        if source.is_file():
-            checked += 1
-        if target.is_file():
-            continue
         if not source.is_file():
-            errors.append(f"{where} is in neither the artifact nor the repository")
+            if not target.is_file():
+                errors.append(f"{where} is in neither the artifact nor the repository")
+            continue
+        checked += 1
+        if target.is_file() and filecmp.cmp(source, target, shallow=False):
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
