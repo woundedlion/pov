@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import heapq
 import struct
 
+import hot_layout as hl
 import layout_model as lm
 import layout_native
 import layout_replay
@@ -124,11 +125,12 @@ class ReplayIndex:
             return _Section(sets, 0, 0, 0)
         runs = self._runs
         shift = lm.STEP_KEY_SHIFT
+        line_shift = hl.CACHE_LINE_SHIFT
         for pos in self._positions[sid]:
             i = pos * 4
             address = base + runs[i + 1]
-            first = address >> 5
-            count = ((address + runs[i + 2] - 1) >> 5) - first + 1
+            first = address >> line_shift
+            count = ((address + runs[i + 2] - 1) >> line_shift) - first + 1
             repeat = runs[i + 3]
             accesses += count * repeat
             crossings += (count - 1) * repeat
@@ -218,6 +220,7 @@ class ReplayIndex:
         """Count every incident inter-run edge once, skipping intervening ITCM runs."""
         runs = self._runs
         old = self._current.bases
+        line_shift = hl.CACHE_LINE_SHIFT
         delta = 0
         for sid in changed:
             for pos in self._positions[sid]:
@@ -232,8 +235,8 @@ class ReplayIndex:
                     a, b = runs[left], runs[right]
                     end = runs[left + 1] + runs[left + 2] - 1
                     start = runs[right + 1]
-                    delta += abs(((bases[a] + end) >> 5) - ((bases[b] + start) >> 5))
-                    delta -= abs(((old[a] + end) >> 5) - ((old[b] + start) >> 5))
+                    delta += abs(((bases[a] + end) >> line_shift) - ((bases[b] + start) >> line_shift))
+                    delta -= abs(((old[a] + end) >> line_shift) - ((old[b] + start) >> line_shift))
         return delta
 
     def apply(self, new_placement: _Placement) -> _Result:

@@ -29,7 +29,7 @@ def _geometry(starts, lengths, weights):
     lines = starts // lm.CACHE_LINE_BYTES
     unique = np.unique(lines)
     occupancy = np.bincount(unique % lm.CACHE_SETS, minlength=lm.CACHE_SETS)
-    conflicts = np.maximum(occupancy - 2, 0)
+    conflicts = np.maximum(occupancy - lm.CACHE_WAYS, 0)
     result = dict(entry_lines=len(unique), overloaded_sets=int(np.count_nonzero(conflicts)),
                   excess_lines=int(conflicts.sum()), max_occupancy=int(occupancy.max()),
                   conflict_pressure=float(weights @ conflicts[lines % lm.CACHE_SETS]))
@@ -59,8 +59,9 @@ def physical(runs, selectors, layouts):
             shift = np.abs(pc - original)
             features = {k: v - before[k] for k, v in geometry.items()}
             features.update(moved_entries=weights @ (shift != 0), byte_distance=weights @ shift,
-                            changed_sets=weights @ ((pc // 32 - original // 32) % lm.CACHE_SETS != 0),
-                            realigned=weights @ (shift % 32 != 0))
+                            changed_sets=weights @ (
+                                (pc // lm.CACHE_LINE_BYTES - original // lm.CACHE_LINE_BYTES) % lm.CACHE_SETS != 0),
+                            realigned=weights @ (shift % lm.CACHE_LINE_BYTES != 0))
             for key, value in features.items():
                 result[i][key] = result[i].get(key, 0.0) + float(value)
     return result

@@ -52,7 +52,7 @@ class TrgWindow:
 def seed_colors(ref_state: lref.ReferenceState, active: set[str]) -> dict[str, int]:
     """Replan gated and warm orders with line-aligned active sections."""
     alignments = {
-        key: max(32, a) if ref_state.selector_by_key.get(key) in active else a
+        key: max(hl.CACHE_LINE_BYTES, a) if ref_state.selector_by_key.get(key) in active else a
         for key, a in ref_state.alignments.items()
     }
     hot_sets = ref_state.hot_sets
@@ -77,7 +77,7 @@ def seed_colors(ref_state: lref.ReferenceState, active: set[str]) -> dict[str, i
     for key, address in addresses.items():
         sel = ref_state.selector_by_key.get(key)
         if sel in active:
-            colors[sel] = (address >> 5) % hl.CACHE_SETS
+            colors[sel] = address // hl.CACHE_LINE_BYTES % hl.CACHE_SETS
     for name, gate in ref_state.gated_by_effect.items():
         depth = Counter(
             (colors[ref_state.selector_by_key[key]] + k) % hl.CACHE_SETS

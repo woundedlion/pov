@@ -586,13 +586,12 @@ def _dest_coloring_score(
     else:
         cursor = _zone_cursor_at(ref_state, zone, index)
     score = 0
+    set_mask = hl.CACHE_SET_MASK
     for key in moving_keys:
         addr = hl.align_up(cursor, ref_state.alignments[key])
         size = moves.sizes[key]
-        first_l = addr >> 5
-        last_l = (addr + max(1, size) - 1) >> 5
-        for line in range(first_l, last_l + 1):
-            cs = line & 511
+        for line in hl.lines_of(addr, size):
+            cs = line & set_mask
             if cs in free_sets:
                 score += 2
             elif cs in conflicting_sets:

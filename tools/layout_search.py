@@ -118,7 +118,8 @@ def _bucket_compact_runs(
     target_sets: frozenset[int] | None = None,
     compute_locality: bool = False,
 ) -> tuple[int, dict[int, list[tuple[int, int]]], int, int]:
-    """Fast tight-loop bucketing of a compact `array('I')` run stream into 512 cache sets."""
+    """Fast tight-loop bucketing of a compact `array('I')` run stream into cache sets."""
+    line_shift, set_mask = hl.CACHE_LINE_SHIFT, hl.CACHE_SET_MASK
     sel_base = lm.flash_bases(selectors, placement)
     sel_dirty = [False] * len(selectors)
     for idx, addr in enumerate(sel_base):
@@ -127,13 +128,13 @@ def _bucket_compact_runs(
         if target_sets is None:
             sel_dirty[idx] = True
         else:
-            first_l = addr >> 5
-            last_l = (addr + max(1, placement[selectors[idx]][1]) - 1) >> 5
+            first_l = addr >> line_shift
+            last_l = (addr + max(1, placement[selectors[idx]][1]) - 1) >> line_shift
             if last_l - first_l + 1 >= lm.CACHE_SETS:
                 sel_dirty[idx] = True
             else:
                 for line in range(first_l, last_l + 1):
-                    if (line & 511) in target_sets:
+                    if (line & set_mask) in target_sets:
                         sel_dirty[idx] = True
                         break
 
@@ -158,8 +159,8 @@ def _bucket_compact_runs(
             base_rep += rep
             continue
         start_addr = base + runs_arr[i + 1]
-        first_line = start_addr >> 5
-        last_line = (start_addr + runs_arr[i + 2] - 1) >> 5
+        first_line = start_addr >> line_shift
+        last_line = (start_addr + runs_arr[i + 2] - 1) >> line_shift
         line_count = last_line - first_line + 1
         total_accesses += line_count * rep
 
@@ -174,7 +175,7 @@ def _bucket_compact_runs(
 
         if sel_dirty[sid]:
             if line_count == 1:
-                cs = first_line & 511
+                cs = first_line & set_mask
                 if target_sets is None or cs in target_sets:
                     b = buckets[cs]
                     if rep == 1:
@@ -187,12 +188,12 @@ def _bucket_compact_runs(
                     rep_prefix = (base_rep + r) << shift
                     for sub_idx in range(line_count):
                         line = first_line + sub_idx
-                        buckets[line & 511].append((rep_prefix + sub_idx, line))
+                        buckets[line & set_mask].append((rep_prefix + sub_idx, line))
             else:
                 filtered = [
-                    (sub_idx, first_line + sub_idx, (first_line + sub_idx) & 511)
+                    (sub_idx, first_line + sub_idx, (first_line + sub_idx) & set_mask)
                     for sub_idx in range(line_count)
-                    if ((first_line + sub_idx) & 511) in target_sets
+                    if ((first_line + sub_idx) & set_mask) in target_sets
                 ]
                 if filtered:
                     for r in range(rep):
@@ -592,14 +593,15 @@ def compact_lines(
     runs = compact.load_compact_window_runs(meta, window)
     lines = array("I")
     bases = lm.flash_bases(meta.selectors, placement)
+    line_shift = hl.CACHE_LINE_SHIFT
     spans = {}
     for sid, offset, length, repeat in struct.iter_unpack("4I", runs):
         base = bases[sid]
         if base is None:
             continue
         addr = base + offset
-        first = addr >> 5
-        last = (addr + length - 1) >> 5
+        first = addr >> line_shift
+        last = (addr + length - 1) >> line_shift
         if first == last and repeat == 1:
             lines.append(first)
         else:
@@ -799,8 +801,9 @@ def peak_limit(wl: SearchWorkload, anchor: float, objective: str) -> float:
 def _is_diverse(candidate: ResolvedRecipe, selected: Sequence[EvaluatedSearchCandidate],
                 active: set[str]) -> bool:
     """Require at least sixteen distinct active colors between global plans."""
+    color_mask = hl.CACHE_WAY_BYTES - hl.CACHE_LINE_BYTES
     return all(
-        sum(((candidate.placement[s][0] ^ other.resolved.placement[s][0]) & 0x3fe0) != 0
+        sum(((candidate.placement[s][0] ^ other.resolved.placement[s][0]) & color_mask) != 0
             for s in active) >= 16
         for other in selected
     )

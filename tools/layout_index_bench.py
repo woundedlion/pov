@@ -233,7 +233,7 @@ def _summary(rows, complete_corpus):
     }
 
 
-def benchmark(live, moves, *, crossover=512, audit_stride=1):
+def benchmark(live, moves, *, crossover=lm.CACHE_SETS, audit_stride=1):
     """Benchmark independent packed proposals relative to the saved incumbent."""
     if not 0 <= crossover <= lm.CACHE_SETS or audit_stride < 1:
         raise ValueError("invalid crossover or audit stride")

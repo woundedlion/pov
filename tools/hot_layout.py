@@ -68,8 +68,12 @@ from teensy_memory import MEMORY_MAP
 
 #: Instruction-cache line size in bytes.
 CACHE_LINE_BYTES = 32
+#: Right shift from an address to its cache-line index.
+CACHE_LINE_SHIFT = CACHE_LINE_BYTES.bit_length() - 1
 #: Instruction-cache sets.
 CACHE_SETS = 512
+#: Mask from a cache-line index to its set.
+CACHE_SET_MASK = CACHE_SETS - 1
 #: Instruction-cache ways.
 CACHE_WAYS = 2
 #: Bytes one cache way spans.

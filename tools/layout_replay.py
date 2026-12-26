@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import numpy as np
 
+import hot_layout as hl
 import layout_model as lm
 import layout_native
 from teensy_memory import is_flash_code_span
@@ -137,20 +138,21 @@ def replay_python(
     # Two-way tree PLRU and LRU have the same victim bit.
     promote = policy in ("lru", "plru")
     adversarial = state == "adversarial"
-    older: list[int | None] = [None] * lm.CACHE_SETS
-    newer: list[int | None] = [None] * lm.CACHE_SETS
+    n_sets, set_mask, line_shift = hl.CACHE_SETS, hl.CACHE_SET_MASK, hl.CACHE_LINE_SHIFT
+    older: list[int | None] = [None] * n_sets
+    newer: list[int | None] = [None] * n_sets
     if state == "warmup":
         for line in warm:
-            index = line & 511
+            index = line & set_mask
             if newer[index] != line and (promote or older[index] != line):
                 older[index], newer[index] = newer[index], line
 
     bases = lm.flash_bases(selectors, placement)
-    events: list[list[tuple[int, int]]] = [[] for _ in range(lm.CACHE_SETS)]
+    events: list[list[tuple[int, int]]] = [[] for _ in range(n_sets)]
     seen: set[int] = set()
     accesses = step = sequential = crossings = distance = 0
-    alt_old = [None] * lm.CACHE_SETS
-    alt_new = [None] * lm.CACHE_SETS
+    alt_old = [None] * n_sets
+    alt_new = [None] * n_sets
     alt_total = alt_seq = 0
     alt_prev = -2
     prev_last = None
@@ -164,8 +166,8 @@ def replay_python(
             step += repeat
             continue
         addr = start + offset
-        first = addr >> 5
-        last = (addr + length - 1) >> 5
+        first = addr >> line_shift
+        last = (addr + length - 1) >> line_shift
         span = last - first
         accesses += (span + 1) * repeat
         if compute_locality:
@@ -180,7 +182,7 @@ def replay_python(
         end_step = step + repeat
         line = first
         while True:
-            index = line & 511
+            index = line & set_mask
             seen.add(line)
             if newer[index] != line:
                 if older[index] == line:
@@ -208,7 +210,7 @@ def replay_python(
                         alt_seq += 1
                     alt_prev = line
             if line == last:
-                if span < 512 or step + 1 == end_step:
+                if span < n_sets or step + 1 == end_step:
                     break
                 step += 1
                 line = first
@@ -218,9 +220,9 @@ def replay_python(
 
     if adversarial_counts is not None:
         adversarial_counts.append((alt_seq, alt_total - alt_seq))
-    touches = [0] * lm.CACHE_SETS
+    touches = [0] * n_sets
     for line in seen:
-        touches[line & 511] += 1
+        touches[line & set_mask] += 1
     misses = tuple(map(len, events))
     refills = sum(misses)
     result = lm.TwoWayReplayState(
@@ -327,7 +329,6 @@ class BranchProgram:
     def load(cls, elf, manifest, tools):
         """Require the original ELF bytes for all flash spans in the manifest."""
         import armv7m_trace as at
-        import hot_layout as hl
 
         (base, data), = [(a, data) for name, a, data in at.read_alloc_progbits(elf.read_bytes())
                          if name == hl.FLASH_OUTPUT]
