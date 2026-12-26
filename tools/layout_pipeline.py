@@ -1159,7 +1159,14 @@ def _trace_workload(data: Mapping[str, Any]) -> ls.SearchWorkload:
     )
 
 
+def _warn_unused_traces(directory: Path, paths: Sequence[Path]) -> None:
+    """Name the JSON files of a trace directory that supply no workload."""
+    if paths:
+        print(f"warning: {directory}: unused files {', '.join(path.name for path in paths)}", file=sys.stderr)
+
+
 def load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
+    """Read a trace, a workload index or a trace directory, preferring the index beside a directory."""
     if traces_path.is_file():
         data = at.read_trace_json(traces_path)
         if "workloads" in data:
@@ -1167,6 +1174,7 @@ def load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
         return [_trace_workload(data)]
 
     if traces_path.is_dir():
+        paths = sorted([*traces_path.glob("*.json"), *traces_path.glob("*.json.gz")])
         index_path = traces_path.parent / lc.TRACES_INDEX
         if index_path.is_file():
             idx_data = load_json(index_path)
@@ -1180,18 +1188,21 @@ def load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
                 for workload in indexed:
                     if workload.trace_path is not None and not workload.trace_path.is_file():
                         raise FileNotFoundError(f"missing indexed trace: {workload.trace_path}")
+                used = {path.resolve() for w in indexed for path in (w.trace_path, w.warmup_path) if path}
+                _warn_unused_traces(traces_path, [path for path in paths if path.resolve() not in used])
                 return indexed
 
         workloads: list[ls.SearchWorkload] = []
-        seen_paths = sorted(
-            list(traces_path.glob("*.json")) + list(traces_path.glob("*.json.gz"))
-        )
-        for path in seen_paths:
+        unused: list[Path] = []
+        for path in paths:
             data = at.read_trace_json(path)
             if "workloads" in data:
                 workloads.extend(fl.parse_search_workloads(data["workloads"]))
             elif "windows" in data and "workload_id" in data:
                 workloads.append(_trace_workload(data))
+            else:
+                unused.append(path)
+        _warn_unused_traces(traces_path, unused)
         return workloads
 
     return []

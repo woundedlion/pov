@@ -463,6 +463,22 @@ class LayoutPipelineTests(TempDirCase):
         for path in (traces, index):
             self.assertEqual([w.workload_id for w in lp.load_workloads_from_path(path)], ["w_ash"])
 
+    def test_trace_directory_names_the_files_it_does_not_use(self) -> None:
+        traces, index = self.tmp / "traces", self.tmp / "traces_index.json"
+        traces.mkdir()
+        for name in ("w_ash.json", "added.json.gz"):
+            at.write_trace_json(traces / name, self.workloads[1].trace.to_dict())
+        (traces / "notes.json").write_text("{}", encoding="utf-8")
+        for indexed, unused, loaded in ((True, {"added.json.gz", "notes.json"}, 1), (False, {"notes.json"}, 2)):
+            index.unlink(missing_ok=True)
+            if indexed:
+                index.write_text(json.dumps({"workloads": [{
+                    "workload_id": "w_ash", "effect": "AshCloud", "trace_path": str(traces / "w_ash.json"),
+                }]}), encoding="utf-8")
+            with self.subTest(indexed=indexed), mock.patch.object(sys, "stderr", io.StringIO()) as errors:
+                self.assertEqual(len(lp.load_workloads_from_path(traces)), loaded)
+                self.assertEqual({p.name for p in traces.iterdir() if p.name in errors.getvalue()}, unused)
+
     def _stamp_traces(self, elf_sha256: str) -> None:
         self.workloads = [
             replace(wl, trace=replace(wl.trace, diagnostic_image_sha256=elf_sha256)) for wl in self.workloads
