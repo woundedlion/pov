@@ -30,7 +30,6 @@ class FinalistRelinkVerification:
     reasons: tuple[str, ...]
     audit_diff: dict[str, Any]
     recomputed_floors: Mapping[str, lm.WorkloadFloor]
-    recomputed_ranking: lm.RankingReport | None
     shortlist_finalist: lq.ShortlistFinalist | None
 
 
@@ -280,7 +279,6 @@ def verify_relinked_finalist(
             reasons=tuple(reasons),
             audit_diff=audit_diff,
             recomputed_floors={},
-            recomputed_ranking=None,
             shortlist_finalist=None,
         )
 
@@ -377,7 +375,7 @@ def verify_relinked_finalist(
         except (OSError, KeyError, ValueError) as exc:
             return FinalistRelinkVerification(
                 False, candidate_id, (f"{wl.workload_id}: invalid predecessor ({exc})",),
-                audit_diff, recomputed_floors, None, None,
+                audit_diff, recomputed_floors, None,
             )
         for win in (cmeta or wl.trace).windows:
             if cmeta:
@@ -489,7 +487,6 @@ def verify_relinked_finalist(
             reasons=tuple(reasons),
             audit_diff=audit_diff,
             recomputed_floors=recomputed_floors,
-            recomputed_ranking=ranking,
             shortlist_finalist=None,
         )
 
@@ -514,6 +511,5 @@ def verify_relinked_finalist(
         reasons=(),
         audit_diff=audit_diff,
         recomputed_floors=recomputed_floors,
-        recomputed_ranking=ranking,
         shortlist_finalist=shortlist_finalist,
     )
