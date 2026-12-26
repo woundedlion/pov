@@ -170,7 +170,7 @@ private:
 
   // Scratch A: one curve's fragment buffer plus rasterize's sub-step cache.
   static constexpr size_t SCRATCH_A_BYTES = 8 * 1024;
-  static_assert(SCRATCH_A_BYTES >= (W / 4 + 2) * sizeof(Fragment) +
+  static_assert(SCRATCH_A_BYTES >= (CURVE_SIDES + 2) * sizeof(Fragment) +
                                        Plot::rasterize_scratch_a_bytes<W>(),
                 "scratch arena A must fit a curve's fragment buffer and "
                 "rasterize's sub-step cache at once");
