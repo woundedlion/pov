@@ -172,6 +172,24 @@ class FormattingTests(unittest.TestCase):
 
 
 class SymbolPinDumpTests(unittest.TestCase):
+    def test_usage_and_lookup_errors_have_no_traceback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "Test.kicad_sym").write_text("(kicad_symbol_lib)", encoding="utf-8")
+            for args, code, message in ((["--help"], 0, "library symbol"),
+                                        (["Test"], 2, "symbol"),
+                                        (["Missing", "Pin"], 1, "Missing.kicad_sym"),
+                                        (["Test", "Pin"], 1, "Test:Pin not found")):
+                with self.subTest(args=args):
+                    result = subprocess.run(
+                        [sys.executable, GEN / "sexp.py", *args],
+                        env={**os.environ, "KICAD_SYMBOL_DIR": directory},
+                        text=True, capture_output=True)
+                    self.assertEqual(result.returncode, code)
+                    self.assertIn(message, result.stderr if code else result.stdout)
+                    self.assertNotIn("Traceback", result.stderr)
+                    if code == 1:
+                        self.assertTrue(result.stderr.startswith("ERROR "))
+
     def test_derived_symbol_lists_inherited_pins(self):
         with tempfile.TemporaryDirectory() as directory:
             Path(directory, "Test.kicad_sym").write_text("""

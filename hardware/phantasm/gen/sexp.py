@@ -344,12 +344,18 @@ def val(node, key, default=None):
 
 
 if __name__ == "__main__":
-    import sys
+    import argparse
     from builder import Builder, index_unit_pins
 
-    lib, name = sys.argv[1], sys.argv[2]
-    sym = Builder("").resolve(lib, name)
-    print(f"# {lib}:{name}")
+    parser = argparse.ArgumentParser(description="List pins of a KiCad library symbol.")
+    parser.add_argument("library")
+    parser.add_argument("symbol")
+    args = parser.parse_args()
+    try:
+        sym = Builder("").resolve(args.library, args.symbol)
+    except (OSError, RuntimeError, ValueError) as error:
+        parser.exit(1, f"ERROR {error}\n")
+    print(f"# {args.library}:{args.symbol}")
     for unit, pins in sorted(index_unit_pins(sym).items()):
         for number, pin in pins.items():
             print(f"  unit {unit} pin {number:>3} {pin['name']:<8} "
