@@ -33,7 +33,7 @@ class ChainCaptureFixtureTests(unittest.TestCase):
 
     def test_authored_corpus_is_complete_and_emits_typed_state(self):
         directory = Path(__file__).resolve().parents[2] / "tests/data/pullback"
-        programs, oracles, _ = load_and_validate(directory)
+        programs, oracles = load_and_validate(directory)
         codes = protocol_definition()[1]
         expected = set()
         for width, height in programs["corpus"]["resolutions"]:

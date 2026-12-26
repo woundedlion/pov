@@ -275,12 +275,12 @@ def main() -> int:
     args = parser.parse_args()
     try:
         if args.operations_output is not None:
-            programs, oracles, _ = load_and_validate(args.manifest_dir.resolve())
+            programs, oracles = load_and_validate(args.manifest_dir.resolve())
             write_operations(programs, oracles, args.operations_output.resolve())
             return 0
         if args.configuration is None:
             parser.error("backend audit requires --configuration")
-        programs, oracles, _ = load_and_validate(args.manifest_dir.resolve())
+        programs, oracles = load_and_validate(args.manifest_dir.resolve())
         resolutions = set()
         for path in args.backend_audit:
             resolution, observed = load_backend(

@@ -25,7 +25,7 @@ import pullback_capture as capture  # noqa: E402
 
 
 MANIFEST_DIR = ROOT / "tests/data/pullback"
-_, ORACLES, _ = generator.load_and_validate(MANIFEST_DIR)
+_, ORACLES = generator.load_and_validate(MANIFEST_DIR)
 
 
 def _backend_stream(programs):
@@ -58,7 +58,7 @@ def _backend_stream(programs):
 
 
 def _test_manifest():
-    programs, _, _ = generator.load_and_validate(MANIFEST_DIR)
+    programs, _ = generator.load_and_validate(MANIFEST_DIR)
     programs = copy.deepcopy(programs)
     programs["corpus"]["resolutions"] = [[16, 16], [32, 24]]
     return programs
@@ -124,7 +124,7 @@ class ManifestValidation(unittest.TestCase):
         ]), 0)
 
     def test_validate_only_runs_header_generation(self):
-        programs, oracles, schema = generator.load_and_validate(MANIFEST_DIR)
+        programs, oracles = generator.load_and_validate(MANIFEST_DIR)
         broken = copy.deepcopy(oracles)
         broken[0]["metrics"][0].pop("aggregation")
         stderr = io.StringIO()
@@ -132,7 +132,7 @@ class ManifestValidation(unittest.TestCase):
             mock.patch.object(
                 generator,
                 "load_and_validate",
-                return_value=(programs, broken, schema),
+                return_value=(programs, broken),
             ),
             mock.patch.object(
                 sys,
@@ -148,7 +148,7 @@ class ManifestValidation(unittest.TestCase):
         self.assertIn("aggregation", stderr.getvalue())
 
     def test_program_completeness_is_checked_through_loader(self):
-        programs, _, _ = generator.load_and_validate(MANIFEST_DIR)
+        programs, _ = generator.load_and_validate(MANIFEST_DIR)
         broken = copy.deepcopy(programs)
         broken["programs"] = broken["programs"][:1]
         broken["programs"][0]["presets"] = [0]
@@ -161,7 +161,7 @@ class ManifestValidation(unittest.TestCase):
                 generator.load_and_validate(manifest_dir)
 
     def test_manifest_kind_must_match_its_file(self):
-        programs, oracles, _ = generator.load_and_validate(MANIFEST_DIR)
+        programs, oracles = generator.load_and_validate(MANIFEST_DIR)
         for name, document, expected in (
             ("programs.json", oracles[0], "expected a program manifest"),
             ("new_oracle.json", programs, "expected an oracle manifest"),
@@ -207,7 +207,7 @@ class ManifestValidation(unittest.TestCase):
                 generator.load_and_validate(manifest_dir)
 
     def test_nested_schema_rejects_unknown_fields(self):
-        programs, _, _ = generator.load_and_validate(MANIFEST_DIR)
+        programs, _ = generator.load_and_validate(MANIFEST_DIR)
         schema = generator._load(MANIFEST_DIR / "schema.json")
         broken = copy.deepcopy(programs)
         broken["programs"][0]["probes"]["unlicensed"] = 1
@@ -271,7 +271,7 @@ class ManifestValidation(unittest.TestCase):
                     generator._validate_schema_shape(schema, schema_path)
 
     def test_schema_const_rejects_boolean_versions(self):
-        programs, _, _ = generator.load_and_validate(MANIFEST_DIR)
+        programs, _ = generator.load_and_validate(MANIFEST_DIR)
         schema = generator._load(MANIFEST_DIR / "schema.json")
         for field_path in (("schema_version",), ("corpus", "version")):
             broken = copy.deepcopy(programs)
@@ -335,7 +335,7 @@ class ManifestValidation(unittest.TestCase):
                 generator.load_and_validate(staged)
 
     def test_oracle_aggregation_is_checked_through_loader(self):
-        _, oracles, _ = generator.load_and_validate(MANIFEST_DIR)
+        _, oracles = generator.load_and_validate(MANIFEST_DIR)
         broken = copy.deepcopy(next(
             oracle for oracle in oracles
             if oracle["oracle_id"] == "HUE_ROTATION_AND_NOISE_LUTS"

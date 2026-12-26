@@ -305,7 +305,7 @@ def _validate_schema_shape(schema: dict, path: Path) -> None:
                  "required fields")
 
 
-def load_and_validate(directory: Path) -> tuple[dict, list[dict], dict]:
+def load_and_validate(directory: Path) -> tuple[dict, list[dict]]:
     protocol_definition()
     schema_path = directory / "schema.json"
     schema = _load(schema_path)
@@ -335,7 +335,7 @@ def load_and_validate(directory: Path) -> tuple[dict, list[dict], dict]:
                  programs["corpus"]["resolutions"],
                  f"{path}: framebuffer resolutions must match the capture roster")
         oracles.append(oracle)
-    return programs, oracles, schema
+    return programs, oracles
 
 
 def generate_header(oracles: list[dict]) -> str:
@@ -381,7 +381,7 @@ def main(argv=None) -> int:
     parser.add_argument("--validate-only", action="store_true")
     args = parser.parse_args(argv)
     try:
-        _, oracles, _ = load_and_validate(args.manifest_dir)
+        _, oracles = load_and_validate(args.manifest_dir)
     except ManifestError as error:
         parser.error(str(error))
     header = None
