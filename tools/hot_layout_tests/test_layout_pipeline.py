@@ -1486,6 +1486,19 @@ class LayoutPipelineTests(TempDirCase):
         self.assertEqual(fork.anchor_peak_us, 58_000)
         self.assertEqual(fork.untraced_anchor_peak_us, 58_000)
 
+    def test_observations_of_an_unknown_effect_are_rejected(self) -> None:
+        cfg, hooks, _ = self._adaptive_fixture()
+        path = cfg.device_observations_path
+        observations = json.loads(path.read_bytes())
+        path.write_text(json.dumps({**observations, "ForkFest:s0": {}}), encoding="utf-8")
+        self.assertEqual(lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO()).status, "dry_run_ready")
+        path.write_text(json.dumps({**observations, "ForkFset": {}}), encoding="utf-8")
+        supplied, _ = self._build_hooks()
+        for name, source in (("traced", hooks), ("supplied", supplied)):
+            run = replace(cfg, state_dir=self.tmp / "opt" / name)
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "--device-observations.*: ForkFset$"):
+                lp.run_pipeline(run, hooks=source, stream=io.StringIO())
+
     def _two_frame_fixture(
         self, name: str, calls: dict[str, int]
     ) -> tuple[lp.PipelineConfig, lp.PipelineHooks, dict[str, Any]]:

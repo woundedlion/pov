@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field, fields, replace
 from importlib import metadata
@@ -1487,6 +1487,15 @@ def _external_slot(obs: Mapping[str, Any], slot_index: int, predecessor: str) ->
     }
 
 
+def _check_observation_keys(
+    observations: Mapping[str, Any], roster: Sequence[str], workload_ids: Collection[str],
+) -> None:
+    """Reject device observations that no effect or workload would read."""
+    known = {*roster, *map(lr.workload_id, roster), *workload_ids}
+    if unknown := sorted(observations.keys() - known):
+        raise ValueError(f"--device-observations name no playlist effect or workload: {', '.join(unknown)}")
+
+
 def _start_coverage(
     config: PipelineConfig,
     st3: dict[str, Any],
@@ -1522,6 +1531,7 @@ def _start_coverage(
                  "contexts": {}, "requests": [], "revision": key}
         protected = {w.workload_id: w for w in policy.workloads}
         obs = load_json(config.device_observations_path) if config.device_observations_path else {}
+        _check_observation_keys(obs, build.image_record.playlist, {w.workload_id for w in workloads})
         baseline_hex = build.image_record.hex_sha256
         phases = cov.read_phases(config.coverage_phases, baseline_hex) if config.coverage_phases else {}
         failures = cov.read_failures(config.coverage_failures, baseline_hex) if config.coverage_failures else {}
@@ -2210,6 +2220,9 @@ def _auto_trace_workloads(
             )
             finish_trace(pos, eff, tkey, meta)
 
+    _check_observation_keys(
+        supplied_obs, roster, {str(meta.get("workload_id")) for meta in traced_effects.values()},
+    )
     for eff in target_effects:
         wl_id = str(traced_effects[eff].get("workload_id") or lr.workload_id(eff))
         supplied = supplied_obs.get(wl_id) or supplied_obs.get(eff)
