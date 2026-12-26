@@ -43,7 +43,7 @@ The scanner verifies the uploaded HEX against the archived ELF, rebuilds the
 layout from the link map, and checks receipts and full sweep completeness.
 A trusted build record binds each HEX to its playlist and input object hashes.
 Use `--scan` and `--records` repeatedly to import more archives. Unknown
-images stay isolated. A rerun reuses unchanged logs. It rebuilds a stored layout
+images stay isolated. The scan names each record whose image has no stored capture. A rerun reuses unchanged logs. It rebuilds a stored layout
 when the scripts that compute it have changed. Keep the SQLite files in
 a trusted location. Use `--control-dir` to disambiguate repeated controls.
 

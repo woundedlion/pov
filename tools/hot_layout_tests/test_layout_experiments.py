@@ -125,6 +125,16 @@ class Experiments(TempDirCase):
         with self.assertRaisesRegex(ValueError, "pre-link"):
             self.scan(path)
 
+    def test_records_of_images_without_a_capture_are_named(self):
+        image = self.write("one", 0, focused=True)
+        path = self.root / "records.json"
+        path.write_text(json.dumps([dict(hex_sha256=hex_sha, playlist=self.playlist, object_digests={"obj.o": "c" * 64})
+                                    for hex_sha in (image, "e" * 64)]))
+        with redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(self.scan(path)["imported"], 1)
+        self.assertIn("e" * 64, errors.getvalue())
+        self.assertNotIn(image, errors.getvalue())
+
     def test_incomplete_pair_and_mixed_capture_fail(self):
         self.write("pair", 0)
         with self.assertRaisesRegex(ValueError, "paired sweeps"):

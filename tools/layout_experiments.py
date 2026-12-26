@@ -229,6 +229,9 @@ def scan(db_path, roots, compiler, records=()):
         counts = {table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
                   for table in ("image", "capture", "slot", "frame")}
         cohorts = dict(db.execute("SELECT compatibility, count(*) FROM image GROUP BY compatibility"))
+        stored = {image for image, in db.execute("SELECT hex FROM image")}
+        if unused := sorted(groups.keys() - stored):
+            print("skipped records of images without a stored capture:", *unused, file=sys.stderr)
         return dict(imported=added, reused=reused, totals=counts, images_per_cohort=cohorts)
 
 
