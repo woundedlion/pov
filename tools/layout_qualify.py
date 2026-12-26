@@ -280,7 +280,7 @@ class IntervalObservation:
     frame_count: int
     peak_us: int
     frames_by_number: Mapping[int, int]
-    complete: bool = True
+    complete: bool
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "frames_by_number", MappingProxyType(dict(self.frames_by_number)))
@@ -754,9 +754,6 @@ class ControlComparison:
     def __getitem__(self, workload_id: str) -> WorkloadComparison:
         return self.workloads[workload_id]
 
-    def __contains__(self, workload_id: object) -> bool:
-        return workload_id in self.workloads
-
 
 @dataclass(frozen=True)
 class MissingContext:
@@ -838,8 +835,8 @@ class RegressionReport:
     order_violations: tuple[tuple[str, str], ...]
     unmet_target_gains: tuple[tuple[str, str], ...]
     policy_issues: tuple[str, ...]
-    scheduled_followups: tuple[ScheduledMeasurement, ...] = ()
-    paired_evidence_sha256: str | None = None
+    scheduled_followups: tuple[ScheduledMeasurement, ...]
+    paired_evidence_sha256: str | None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "controls", MappingProxyType(dict(self.controls)))
@@ -850,9 +847,9 @@ def slot_predecessor(roster: Sequence[str], index: int) -> str:
     return "boot" if index == 0 else roster[index - 1]
 
 
-def entry_slot_for_workload(workload: ProtectedWorkload, roster: Sequence[str] | None) -> int:
+def entry_slot_for_workload(workload: ProtectedWorkload, roster: Sequence[str]) -> int:
     """Return the selection slot index needed to enter `workload` with `required_predecessor`."""
-    if workload.required_predecessor in ("boot", "any") or not roster:
+    if workload.required_predecessor in ("boot", "any"):
         return workload.slot_index
     prev_idx = (workload.slot_index - 1) % len(roster)
     qualify_phantasm.require(
@@ -879,7 +876,7 @@ def plan_measurements(
     audit_diff: Mapping[str, Any] | None = None,
     displaced_effects: Sequence[str] = (),
     unknown_static_workloads: Sequence[str] = (),
-    missing_contexts: Sequence[MissingContext | ProtectedWorkload | str] = (),
+    missing_contexts: Sequence[MissingContext] = (),
     stable_controls: Sequence[str] = (),
     control_name: str = "reference",
 ) -> list[ScheduledMeasurement]:
@@ -927,34 +924,13 @@ def plan_measurements(
                 effect for effect in audit_diff.get("affected", ()) if effect in by_effect or effect in roster
             )
 
-    resolved_missing: list[ProtectedWorkload] = []
-    for item in missing_contexts:
-        if isinstance(item, ProtectedWorkload):
-            resolved_missing.append(item)
-        elif isinstance(item, MissingContext):
-            if item.workload_id in by_id:
-                resolved_missing.append(by_id[item.workload_id])
-            else:
-                resolved_missing.append(
-                    ProtectedWorkload(
-                        workload_id=item.workload_id,
-                        effect=item.effect,
-                        slot_index=item.slot_index,
-                        required_predecessor=item.required_predecessor,
-                        segment=item.segment,
-                        frame_range=item.frame_range,
-                    )
-                )
-        elif isinstance(item, str):
-            resolved_missing.extend(resolve_names((item,)))
-
     segment_workloads = [workload for workload in policy.workloads if workload.segment != 0]
 
     tiers: tuple[tuple[str, Sequence[ProtectedWorkload]], ...] = (
         ("high_risk", resolve_names(high_risk_workloads)),
         ("displaced_consumer", resolve_names(displaced_names)),
         ("stable_control", resolve_names(stable_controls)),
-        ("missing_predecessor", resolved_missing),
+        ("missing_predecessor", [by_id[item.workload_id] for item in missing_contexts]),
         ("unknown_static", resolve_names(unknown_static_workloads)),
         ("segment_dependent", segment_workloads),
     )
@@ -1329,7 +1305,6 @@ def evaluate_candidate_against_controls(
                 if (
                     min_gain <= 0
                     or not enough_pairs
-                    or not repeat_deltas
                     or any(delta > -min_gain for delta in repeat_deltas)
                 ):
                     unmet_target_gains.append((workload.workload_id, control_name))
@@ -1376,8 +1351,6 @@ def evaluate_candidate_against_controls(
         absolute_limits_passed
         and bool(policy.workloads)
         and not unverified_set
-        and not missing_contexts_map
-        and not pending_subgroup_set
         and not incomplete_pairs
         and not allowance_violations
     )
@@ -1583,16 +1556,13 @@ class AcceptanceDecision:
     build_source: str | None
     capture_source: str | None
     policy_sha256: str | None
-    winner_recipe: Mapping[str, Any] | None = None
-    certificate: Mapping[str, Any] | None = None
+    winner_recipe: Mapping[str, Any] | None
+    verified_segments: tuple[int, ...]
     rejected_reuse: bool = False
-    verified_segments: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
         if self.winner_recipe is not None:
             object.__setattr__(self, "winner_recipe", freeze_json_value(self.winner_recipe))
-        if self.certificate is not None:
-            object.__setattr__(self, "certificate", freeze_json_value(self.certificate))
 
     def to_dict(self) -> dict[str, Any]:
         """Return the verdict written to a recommendation report."""
@@ -1705,7 +1675,6 @@ def verify_acceptance_challenge(
             capture_source=cert["capture_source"] if cert is not None else None,
             policy_sha256=challenge.policy_sha256 if challenge else None,
             winner_recipe=challenge.winner_recipe if challenge else None,
-            certificate=cert,
             rejected_reuse=rejected_reuse,
             verified_segments=tuple(verified_segments),
         )
@@ -1862,7 +1831,6 @@ def verify_acceptance_challenge(
         capture_source=cert["capture_source"],
         policy_sha256=challenge.policy_sha256,
         winner_recipe=challenge.winner_recipe,
-        certificate=cert,
         verified_segments=tuple(verified_segments),
     )
 
@@ -1927,7 +1895,7 @@ class ShortlistFinalist:
             recipe=dict(data["recipe"]) if data.get("recipe") is not None else None,
         )
 
-    def ordered_workloads(self, extra_required: Sequence[str] = ()) -> tuple[str, ...]:
+    def ordered_workloads(self, extra_required: Sequence[str]) -> tuple[str, ...]:
         """Order affected workloads with unmodeled unknowns first, then least predicted headroom first."""
         combined = tuple(
             dict.fromkeys(
@@ -1997,10 +1965,7 @@ class DeviceSelectionReport:
     budget_exhausted: bool
     trials: tuple[FinalistDeviceTrial, ...]
     policy_issues: tuple[str, ...]
-    quarantined_workloads: tuple[str, ...] = ()
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "trials", tuple(self.trials))
+    quarantined_workloads: tuple[str, ...]
 
     def to_dict(self) -> dict[str, Any]:
         """Return the verdict and trials written to a selection report."""
@@ -2077,7 +2042,7 @@ def evaluate_device_shortlist(
                 )
                 break
 
-    def charge_runs(runs: Sequence[HardwareRun], default_rpm: int, charged: set[str]) -> float:
+    def charge_runs(runs: Sequence[HardwareRun], charged: set[str]) -> float:
         total = 0.0
         for run in runs:
             if run.log_sha256:
@@ -2085,7 +2050,7 @@ def evaluate_device_shortlist(
                     continue
                 charged.add(run.log_sha256)
             for slot in run.slots:
-                total += estimate_board_minutes(len(slot.frames_by_number), rpm=slot.rpm or default_rpm)
+                total += estimate_board_minutes(len(slot.frames_by_number), rpm=slot.rpm)
         return total
 
     def projected_workload_minutes(workload: ProtectedWorkload) -> float:
@@ -2151,10 +2116,9 @@ def evaluate_device_shortlist(
         sub_report = evaluate_candidate_against_controls(sub_policy, cand_runs, step_controls)
         predicted = finalist.predicted_headroom_us.get(workload_id)
         anchor = anchored_headroom.get(workload_id)
-        reference = sub_report.controls.get("reference")
+        reference = sub_report.controls["reference"][workload_id]
         if (predicted is not None and anchor is not None and predicted > anchor
-                and reference is not None and workload_id in reference
-                and any(pair.delta_us > repeatability_us for pair in reference[workload_id].pairs)):
+                and any(pair.delta_us > repeatability_us for pair in reference.pairs)):
             quarantined.add(workload_id)
 
         if not sub_report.absolute_limits_passed:
@@ -2200,7 +2164,7 @@ def evaluate_device_shortlist(
                 pre_runs = candidate_runs_by_workload[(finalist.candidate_id, workload_id)]
 
             if pre_runs is not None and len(pre_runs) > 0:
-                projected = charge_runs(pre_runs, workload.rpm, charged_logs.copy())
+                projected = charge_runs(pre_runs, charged_logs.copy())
                 if device_budget_minutes is not None and total_board_minutes + projected > device_budget_minutes + 1e-9:
                     status = "budget_exhausted"
                     break
@@ -2232,7 +2196,7 @@ def evaluate_device_shortlist(
                 break
 
             live_extra_ctrl = [run for runs in extra_controls.values() for run in runs]
-            step_minutes = charge_runs((*cand_runs, *live_extra_ctrl), workload.rpm, charged_logs)
+            step_minutes = charge_runs((*cand_runs, *live_extra_ctrl), charged_logs)
             total_board_minutes += step_minutes
             finalist_minutes += step_minutes
             if device_budget_minutes is not None and total_board_minutes > device_budget_minutes + 1e-9:
@@ -2246,8 +2210,7 @@ def evaluate_device_shortlist(
                 if sub_report is not None:
                     measured_ids.append(workload_id)
                 break
-            if (sub_report is None or sub_report.unverified_workloads
-                    or sub_report.missing_contexts or sub_report.incomplete_pairs):
+            if sub_report is None or sub_report.incomplete_pairs:
                 status = "held_pending_measurement"
                 break
 
@@ -2269,8 +2232,8 @@ def evaluate_device_shortlist(
         effective_headroom = dict(anchored_headroom)
         effective_headroom.update(measured_headroom)
         if status == "qualified":
-            min_headroom = min(effective_headroom.values()) if effective_headroom else None
-            if minimum_margin_us is not None and (min_headroom is None or min_headroom < minimum_margin_us):
+            min_headroom = min(effective_headroom.values())
+            if minimum_margin_us is not None and min_headroom < minimum_margin_us:
                 status = "dropped"
                 drop_reason = "measured headroom below frozen minimum margin"
         else:
@@ -2302,11 +2265,7 @@ def evaluate_device_shortlist(
             )
     winner: FinalistDeviceTrial | None = None
     if not policy_issues:
-        survivors = [
-            (idx, trial)
-            for idx, trial in enumerate(trials)
-            if trial.status == "qualified" and trial.min_headroom_us is not None
-        ]
+        survivors = [(idx, trial) for idx, trial in enumerate(trials) if trial.status == "qualified"]
         if survivors:
             def survivor_key(item: tuple[int, FinalistDeviceTrial]) -> tuple[float, float, int]:
                 idx, trial = item

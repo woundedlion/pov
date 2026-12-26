@@ -289,7 +289,7 @@ class CampaignTests(unittest.TestCase):
     def test_scout_can_cross_neutral_pair_and_rechecks_composition(self):
         pool = [dict(moved={key: (100, 10)}, placement=key, effect="E", effects=["E"], operator="private")
                 for key in ("A", "B")]
-        args = SimpleNamespace(limit=2, scout=4, max_effects=1, scout_parts=2)
+        args = SimpleNamespace(limit=2, scout=4, max_effects=1, scout_parts=2, adaptive_scout=False)
 
         def sample_gain(meta, goal, base, trials, model, *, scout_parts):
             self.assertEqual(scout_parts, 2)
@@ -441,7 +441,7 @@ class CampaignTests(unittest.TestCase):
             patch.object(portfolio, "screen", side_effect=screen),
             patch.object(portfolio, "_checked_recipe", return_value={}),
         ):
-            args = SimpleNamespace(finalists=4, seed=7, bundle=0, population=1, parent=[Path("parent")],
+            args = SimpleNamespace(finalists=4, seed=7, bundle=0, active=0, population=1, parent=[Path("parent")],
                                    output_dir=Path(folder), allocation="benchmark")
             result = portfolio.run(args, None, dict(incumbent_recipe={}, manifest={}, hex_sha256="base"),
                                    dict(E=self.before, F=self.before), dict(E=self.meta, F=self.meta), {}, None, 0, [],

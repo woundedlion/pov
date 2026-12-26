@@ -15,7 +15,7 @@ import layout_learning as learning
 def row(image, signal, *, effect="A", replay=0, frame=1, **options):
     sample = dict(hex=image, effect=effect, frame=frame, features={"conflicts": signal},
                   actual_gain_us=replay - 10 * signal, replay_gain_us=replay,
-                  eligible=True, target=True)
+                  eligible=True, target=True, placement=image, campaign="", private=False)
     return {**sample, **options}
 
 

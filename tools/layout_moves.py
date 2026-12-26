@@ -256,12 +256,7 @@ def compose(ref, recipe, proposals, resolved=None):
         if not delta or moved.keys() & delta.keys():
             raise ValueError("empty or overlapping relocation")
         moved.update({s: tuple(span) for s, span in delta.items()})
-        effects.update(row["effects"] if "effects" in row else [row["effect"]])
-        if not isinstance(row.get("recipe"), dict):
-            if not row.get("intervals"):
-                raise ValueError("a relocation recipe or private intervals are required")
-            intervals.extend(row["intervals"])
-            continue
+        effects.update(row["effects"])
         child = row["recipe"]
         departure = child["departure"]
         if dict(unpinned(child), departure=phase) != unpinned(recipe):

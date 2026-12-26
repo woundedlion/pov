@@ -979,7 +979,6 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
 
         decision = verify()
         self.assertTrue(decision.recommend, decision.reason)
-        self.assertFalse(decision.certificate["reused"])
         other_candidates = read(self.write_sweep_dir("other", draw_a=52_900), 1)
         other = lq.evaluate_candidate_against_controls(self.policy, other_candidates, table, roster=self.roster)
         self.assertTrue(other.recommend, other)
@@ -1050,7 +1049,6 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
         self.assertFalse(decision.recommend)
         self.assertTrue(decision.preserve_baseline)
         self.assertTrue(decision.rejected_reuse)
-        self.assertIsNone(decision.certificate)
 
     def test_fresh_acceptance_recommends_without_mutating_checked_in_recipe(self) -> None:
         recipe_path = hl.SHIPPING_RECIPE

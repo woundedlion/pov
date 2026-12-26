@@ -68,7 +68,7 @@ def physical(runs, selectors, layouts):
     return result
 
 
-def extract(runs, selectors, layouts, model, program=None):
+def extract(runs, selectors, layouts, model, program):
     """Ordered replay with a half-line learning probe and two fetch stresses."""
     features = physical(runs, selectors, layouts)
     policy = model.active_policy

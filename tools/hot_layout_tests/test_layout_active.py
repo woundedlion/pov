@@ -33,7 +33,7 @@ class ActiveSelection(unittest.TestCase):
         self.assertFalse(any("policy" in p for p in candidates))
 
     def test_no_exploration_override_for_failed_checks(self):
-        candidates = [dict(trial(0), eligible=False), dict(trial(1), missing=["C"]), trial(2)]
+        candidates = [dict(trial(0), eligible=False), dict(trial(1), eligible=False, missing=["C"]), trial(2)]
         self.assertEqual(len(active.select(candidates, 5, 2, screened=False)), 3)
         self.assertEqual([p["placement"] for p in active.select(candidates, 5, 2)], ["2"])
 

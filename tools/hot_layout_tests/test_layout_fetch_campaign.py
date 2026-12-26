@@ -128,7 +128,7 @@ class FetchCampaignTests(unittest.TestCase):
     def test_single_scout_slot_goes_to_the_best_sampled_stall_gain(self):
         meta = SimpleNamespace(selectors=["A"], windows=[SimpleNamespace(frame=10)])
         pool = [dict(moved={"A": (offset, 32)}, placement=str(offset), operator="single") for offset in (4, 8)]
-        args = SimpleNamespace(scout=2, limit=1, scout_parts=4)
+        args = SimpleNamespace(scout=2, limit=1, scout_parts=4, adaptive_scout=False)
         with patch.object(compact, "load_compact_window_runs", return_value=array("I", [0, 0, 2, 1])), \
                 patch.object(portfolio, "_flash_sample", return_value=[-40, 100]):
             selected, report = portfolio._scout(None, None, None, {"A": (0, 32)}, pool, meta, {10},

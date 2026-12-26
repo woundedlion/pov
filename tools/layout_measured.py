@@ -122,7 +122,7 @@ def verified_controls(spec, tools, baseline, baseline_hex):
     return controls
 
 
-def verified_trials(ref, spec, tools, users, directories, controls, *, minimum=0, margin=0,
+def verified_trials(ref, spec, tools, users, directories, controls, *, margin, minimum=0,
                     effect_filter=None, target_frames=None):
     """Bind focused measurements to private moves and optionally to the replay targets."""
     require_nonnegative(minimum, "minimum gain")

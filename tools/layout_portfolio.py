@@ -303,7 +303,7 @@ def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, know
         options["fetch_program"] = fetch_program
         options["fetch_config"] = fetch_config
     parts = args.scout_parts
-    if getattr(args, "adaptive_scout", False):
+    if args.adaptive_scout:
         parts = 2
         options["adaptive"] = Counter(layout_runs=0, refined=0)
     _sample_gains(meta, goal, incumbent, pool, model, scout_parts=parts, **options)
@@ -377,7 +377,7 @@ def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, know
 
 def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, predictor, trust, margin, rows, args):
     effects = args.effect or sorted(metas)
-    ranker = rank.fit(rows) if getattr(args, "active", 0) else None
+    ranker = rank.fit(rows) if args.active else None
     if not set(effects) <= metas.keys():
         raise ValueError("unknown effect")
     known = {(r["effect"], r["placement"]) for r in rows if r["target"]}
@@ -394,7 +394,7 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
         goal = peaks.targets(frames)
         pool = list(moves.propose(ref, recipe, incumbent, users, effect, args.scout or args.limit, args.seed,
                                   resolved=resolved, max_effects=args.max_effects))
-        if getattr(args, "prefetch_moves", False) and peaks.covered(meta, goal):
+        if args.prefetch_moves and peaks.covered(meta, goal):
             import layout_prefetch
 
             reads = layout_prefetch.peak_reads(meta, goal, incumbent, cache.fetch_config)
@@ -425,8 +425,8 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
         if args.scout:
             pool, sampled = _scout(ref, recipe, resolved, incumbent, pool, meta, goal, cache.model,
                                    args, {placement for name, placement in known if name == effect},
-                                   fetch_program=cache.program if getattr(cache, "fetch_stalls", False) else None,
-                                   fetch_config=getattr(cache, "fetch_config", None))
+                                   fetch_program=cache.program if cache.fetch_stalls else None,
+                                   fetch_config=cache.fetch_config)
 
         def evaluate(batch):
             layouts = [incumbent] + [incumbent | p["moved"] for p in batch]
@@ -538,7 +538,7 @@ def _measured_choices(members, ref, recipe, controls, users):
 
 
 def compose_measured(directories, ref, spec, captures, controls, users, metas, cache, margin, *,
-                     best_per_effect=False):
+                     best_per_effect):
     """Compose siblings only for a new device trial. Prior failures remain visible."""
     incumbent = lm.incumbent_placement(spec["manifest"])
     members = [_component(d, captures, incumbent, controls, users, require_gain=not best_per_effect)
@@ -616,8 +616,6 @@ def run(args, ref, spec, controls, metas, users, cache, margin, rows, validation
                                               cache, predictor, trust, margin, rows, args)
     print(f'{len(candidates)} passing target screens', flush=True)
     key = "acquisition" if trust else "score"
-    active_count = getattr(args, "active", 0)
-    population = getattr(args, "population", 0)
     pool = diverse([p for p in candidates if p["target"]["gain_us"] > 0],
                    args.finalists * 4, lambda p: p["target"][key])
     params = incumbent, controls, metas, cache, predictor, trust, margin
@@ -627,10 +625,10 @@ def run(args, ref, spec, controls, metas, users, cache, margin, rows, validation
     screen(finalists, *params, full=True)
     singles = sorted(filter(_usable, finalists), key=lambda p: p["utility"], reverse=True)
     challengers = []
-    if active_count:
-        probes = active.select(candidates, max(6, active_count * 2), args.seed, screened=False)
+    if args.active:
+        probes = active.select(candidates, max(6, args.active * 2), args.seed, screened=False)
         screen(probes, *params, full=True)
-        challengers = active.select(probes, active_count, args.seed)
+        challengers = active.select(probes, args.active, args.seed)
     def joined(group, **fields):
         try:
             combined = moves.compose(ref, recipe, group, resolved=resolved)
@@ -654,7 +652,7 @@ def run(args, ref, spec, controls, metas, users, cache, margin, rows, validation
                 break
     screen(joint, *params, full=True)
     parents = []
-    if population:
+    if args.population:
         members = [_component(d, captures, incumbent, controls, users, require_gain=False)
                    for d in args.parent or ()]
         for proposal, _ in members:
@@ -664,7 +662,7 @@ def run(args, ref, spec, controls, metas, users, cache, margin, rows, validation
         seeds = finalists + challengers
         joint.extend(evolution.evolve(ref, recipe, resolved, incumbent, metas, seeds, joint,
                                       lambda batch: screen(batch, *params, full=True),
-                                      budget=population, seed=args.seed, measured=measured))
+                                      budget=args.population, seed=args.seed, measured=measured))
     unmeasured = [p for p in joint if p["moved"] not in parents]
     viable = list(filter(_usable, singles + unmeasured))
     selected = diverse(viable, args.finalists, lambda p: p["utility"])

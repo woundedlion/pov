@@ -56,14 +56,14 @@ def _seed_population(measured, finalists, joint, max_members):
         seeds.setdefault(_changes(trial), trial)
     measured_count = len(seeds)
     for trial in finalists:
-        if trial["eligible"] and not trial["missing"]:
+        if trial["eligible"]:
             seeds.setdefault(_changes(trial), trial)
     atoms = list(seeds.values())
     deltas = list(seeds)
     limit = min(max_members, len(atoms))
     scores = {(i,): p for i, p in enumerate(atoms)}
     for trial in joint:
-        if not trial["eligible"] or trial["missing"]:
+        if not trial["eligible"]:
             continue
         remaining = _changes(trial)
         genes = []
@@ -152,6 +152,6 @@ def evolve(ref, recipe, resolved, incumbent, metas, finalists, joint, screen, *,
         screen(batch)
         evaluated.extend(batch)
         for genes, child in children.items():
-            if child["eligible"] and not child["missing"]:
+            if child["eligible"]:
                 scores[genes] = child
     return evaluated

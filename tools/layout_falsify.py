@@ -20,14 +20,14 @@ class FalsificationLayout:
     """One candidate layout in a falsification pool with measured and predicted peaks."""
 
     layout_id: str
-    worst_peak_us: float | None = None
-    predicted_peak_us: float | None = None
+    worst_peak_us: float | None
+    predicted_peak_us: float | None
+    safe_gain: bool
+    independently_qualified: bool
+    device_minutes: float
+    strategy_scores: Mapping[str, Any]
     predicted_peaks_us: Mapping[str, float] = field(default_factory=dict)
-    safe_gain: bool = False
-    independently_qualified: bool = False
     allowance_violated: bool = False
-    device_minutes: float = 0.0
-    strategy_scores: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.layout_id:
@@ -48,9 +48,9 @@ class FalsificationCase:
     case_id: str
     family: str
     layouts: tuple[FalsificationLayout, ...]
+    held_out: bool
     strategy_rankings: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     unknown_for: tuple[str, ...] = ()
-    held_out: bool = True
     device_minutes_per_shortlisted: float = 0.0
 
     def __post_init__(self) -> None:
@@ -71,7 +71,7 @@ class StrategyFalsificationSummary:
     missing_measurements: int
     device_minutes: float
     safe_gains_per_device_minute: float
-    prediction_error_us: float | None = None
+    prediction_error_us: float | None
 
 
 @dataclass(frozen=True)
@@ -153,7 +153,7 @@ def evaluate_falsification(
     evaluated_ids = tuple(case.case_id for case in active_cases)
 
     summaries: dict[str, StrategyFalsificationSummary] = {}
-    missing_signatures: dict[str, tuple[int, tuple[tuple[str, str], ...]]] = {}
+    missing_layouts: dict[str, tuple[tuple[str, str], ...]] = {}
 
     for strategy in strategy_tuple:
         safe_gains = 0
@@ -208,8 +208,7 @@ def evaluate_falsification(
                 break
 
         rate = safe_gains / spent_minutes if spent_minutes > 0 else 0.0
-        missing_count = len(missing_items)
-        missing_signatures[strategy] = (missing_count, tuple(missing_items))
+        missing_layouts[strategy] = tuple(missing_items)
         pred_error = (sum(abs_errors) / len(abs_errors)) if abs_errors else None
         summaries[strategy] = StrategyFalsificationSummary(
             safe_gains_shortlisted=safe_gains,
@@ -217,7 +216,7 @@ def evaluate_falsification(
             harmful_recommendations=harmful,
             worst_headroom_us=min(headrooms) if headrooms else None,
             unknown_cases=unknown_cases,
-            missing_measurements=missing_count,
+            missing_measurements=len(missing_items),
             device_minutes=spent_minutes,
             safe_gains_per_device_minute=rate,
             prediction_error_us=pred_error,
@@ -237,7 +236,7 @@ def evaluate_falsification(
     )
 
     unranked = any(summaries[name].unknown_cases for name in baselines)
-    if not active_cases or unranked or len(set(missing_signatures.values())) > 1:
+    if not active_cases or unranked or len(set(missing_layouts.values())) > 1:
         verdict = "inconclusive"
     else:
         temporal = summaries["temporal"]

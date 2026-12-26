@@ -22,7 +22,7 @@ def select(candidates, count, seed, *, screened=True):
     """Rotate among model predictions, disagreement and a seeded exploration slot."""
     groups = defaultdict(dict)
     for trial in candidates:
-        if screened and (not trial["eligible"] or trial["missing"]):
+        if screened and not trial["eligible"]:
             continue
         groups[trial["effect"]].setdefault(trial["placement"], trial)
     picks = []

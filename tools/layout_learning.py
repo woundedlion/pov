@@ -2,7 +2,7 @@
 # Licensed under the PolyForm Noncommercial License 1.0.0
 """Learn hardware minus replay gain from pre-flash features, in microseconds.
 
-Rows compare matching frames against one control. An optional placement key
+Rows compare matching frames against one control. The placement key
 identifies the code executed by an effect even when other parts of a HEX vary.
 Eligibility and measured gain must stay outside the feature dictionary.
 """
@@ -27,7 +27,7 @@ def acquisition(gain_us, uncertainty_us):
 
 
 def row_placement(row):
-    return row["effect"], row.get("placement") or row["hex"]
+    return row["effect"], row["placement"]
 
 
 def campaign_key(kind, serial, predecessor):
@@ -105,8 +105,6 @@ class ResidualModel:
     """Bayesian ridge on the error remaining after a fixed fetch estimate."""
 
     def __init__(self, samples, train=slice(None)):
-        if not isinstance(samples, _Samples):
-            samples = _Samples(list(samples))
         self.names = samples.names
         self.weights = None
         x, y, w = samples.x[train], samples.y[train], samples.w[train]
@@ -270,7 +268,7 @@ def top_scores(scores, method, budget):
 
 
 def _selection(samples, seed, budget):
-    pools, unsafe = contested_pools(samples.rows, lambda row: (row["effect"], row.get("campaign", "")), budget)
+    pools, unsafe = contested_pools(samples.rows, lambda row: (row["effect"], row["campaign"]), budget)
     rng = random.Random(seed)
     details = []
     for (effect, campaign), candidates in pools:
@@ -329,6 +327,6 @@ def evaluate(rows, seed=1, budget=1):
                     selection=_selection(samples, seed, budget))
 
     result = report(rows)
-    private = [row for row in rows if row.get("private")]
+    private = [row for row in rows if row["private"]]
     result["private"] = report(private) if len(private) < len(rows) else result.copy()
     return result

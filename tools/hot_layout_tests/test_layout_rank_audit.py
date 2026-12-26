@@ -13,6 +13,10 @@ from fixtures import TempDirCase
 import layout_rank_audit as audit
 
 
+#: Proposals that each seed journals.
+PROPOSALS = 20
+
+
 def observation(score, ok=True):
     return dict(score=score, admissible=ok, peaks={"A": 50000 - score})
 
@@ -89,11 +93,11 @@ class AuditTests(TempDirCase):
         with self.logs[seed].open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(row) + "\n")
 
-    def predictions(self, n=20, *, duplicate=False, random=True):
+    def predictions(self, *, duplicate=False, random=True):
         for seed in range(5):
             self.emit(seed, "start")
-            for i in range(n):
-                score = seed * 20 + i
+            for i in range(PROPOSALS):
+                score = seed * PROPOSALS + i
                 sampling = ("near-limit", "rejected", "random" if random else "leader")[i % 3]
                 self.emit(seed, "proposal", proposal_id=str(i), start_id=0, sampling=sampling,
                           canonical_key=str(i if duplicate else score),
@@ -107,8 +111,8 @@ class AuditTests(TempDirCase):
                          "unverified")
         for seed in range(5):
             self.emit(seed, "resume")
-            for i in range(20):
-                self.emit(seed, "complete", proposal_id=str(i), exact=observation(seed * 20 + i))
+            for i in range(PROPOSALS):
+                self.emit(seed, "complete", proposal_id=str(i), exact=observation(seed * PROPOSALS + i))
             self.emit(seed, "shortlist", proposal_ids=["19"])
         report = audit.score(self.lock)
         self.assertEqual(report["gates"]["corrected_ranking"]["status"], "pass")
