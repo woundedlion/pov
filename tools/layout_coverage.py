@@ -10,7 +10,6 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 import json
 from pathlib import Path
-import re
 import struct
 import subprocess
 import sys
@@ -24,9 +23,7 @@ import layout_model as lm
 import layout_qualify as lq
 import layout_records as lr
 import layout_search as ls
-from parse_phantasm_profile import sweep_logs
-
-_BUILD_IDX_RE = re.compile(r"build idx=(\d+)\b")
+from parse_phantasm_profile import BUILD, FRAME, SELECTION, require_continuous_capture, sweep_logs
 
 
 @dataclass(frozen=True)
@@ -97,6 +94,8 @@ def load_peak_frames_from_profile(
     - Real Phantasm serial logs (`build idx=<N>` mapped via `roster`, or `# effect <name>`)
       with `ft <us> <frame>` lines.
     - Sweep directories containing `full-sweep-*.log` files.
+
+    Raises ValueError for a malformed row, a row outside `roster` or a screening capture.
     """
     path = Path(profile_path)
     if not path.exists():
@@ -134,27 +133,34 @@ def load_peak_frames_from_profile(
     # Raw serial log with `build idx=<N>` (real Phantasm firmware) or `# effect <name>`.
     current_effect: str | None = None
     best_by_effect: dict[str, tuple[int, int]] = {}
-    for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    body = path.read_text(encoding="utf-8", errors="replace")
+    require_continuous_capture(body, path)
+    for raw_line in body.splitlines():
         line = raw_line.strip()
-        if line.startswith("effect ") or line.startswith("# effect "):
-            current_effect = line.split()[-1].strip()
+        if line.startswith(("effect ", "# effect ")):
+            current_effect = line.split()[-1]
+            if roster is not None and current_effect not in roster:
+                raise ValueError(f"{path}: {current_effect} is not in the playlist")
+        elif line.startswith("profile selected "):
+            selected = SELECTION.fullmatch(line)
+            if selected is None:
+                raise ValueError(f"{path}: malformed selection {line!r}")
+            if roster is not None and int(selected[4]) != len(roster):
+                raise ValueError(f"{path}: the image has {selected[4]} playlist rows, expected {len(roster)}")
         elif line.startswith("build idx="):
-            match = _BUILD_IDX_RE.match(line)
-            if match is not None and roster is not None:
-                idx = int(match.group(1))
-                current_effect = roster[idx] if 0 <= idx < len(roster) else None
-        elif line.startswith("ft ") and current_effect is not None:
-            parts = line.split()
-            if len(parts) >= 3:
-                try:
-                    draw_us = int(parts[1])
-                    frame_num = int(parts[2])
-                except ValueError:
-                    continue
-                if frame_num >= lr.FIRST_LIVE_FRAME:
-                    prev = best_by_effect.get(current_effect)
-                    if prev is None or draw_us > prev[0]:
-                        best_by_effect[current_effect] = (draw_us, frame_num)
+            build = BUILD.match(line)
+            if build is None or roster is None or int(build[1]) >= len(roster):
+                raise ValueError(f"{path}: {line!r} names no effect of the playlist")
+            current_effect = roster[int(build[1])]
+        elif line.startswith("ft "):
+            frame = FRAME.fullmatch(line)
+            if frame is None or current_effect is None:
+                raise ValueError(f"{path}: malformed or misplaced draw {line!r}")
+            draw_us, frame_num = int(frame[1]), int(frame[2])
+            if frame_num >= lr.FIRST_LIVE_FRAME:
+                prev = best_by_effect.get(current_effect)
+                if prev is None or draw_us > prev[0]:
+                    best_by_effect[current_effect] = (draw_us, frame_num)
     for effect, (_us, peak) in best_by_effect.items():
         out[effect] = peak_trace_frames(peak)
     return out

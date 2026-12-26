@@ -123,6 +123,27 @@ class ProfilePeakTests(TempDirCase):
         from_sweep = cov.load_peak_frames_from_profile(sweep_dir, roster=("ForkFest", "AshCloud"))
         self.assertEqual(from_sweep["ForkFest"], (497, 498))
 
+    def test_serial_logs_that_do_not_fit_the_playlist_are_rejected(self) -> None:
+        log = self.root / "p.log"
+        roster = ("ForkFest", "AshCloud")
+        selected = "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n"
+        build = "build idx=1 build=7500 window=7500 budget=62500 margin=55000 us\n"
+        log.write_text(selected + build + "ft 55000 498\n", encoding="utf-8")
+        self.assertEqual(cov.load_peak_frames_from_profile(log, roster=roster), {"AshCloud": (497, 498)})
+        for text, message in (
+            (selected.replace("rows=2", "rows=3") + build + "ft 55000 498\n", "3 playlist rows, expected 2"),
+            (selected.replace("rows=2", "rows=") + build + "ft 55000 498\n", "malformed selection"),
+            (build.replace("idx=1", "idx=2") + "ft 55000 498\n", "names no effect"),
+            (build + "ft 55000 49\ufffd8\n", "malformed or misplaced draw"),
+            ("ft 55000 498\n" + build, "malformed or misplaced draw"),
+            ("# effect ForkFset\nft 55000 498\n", "ForkFset is not in the playlist"),
+            ("profile screening through=9\n" + selected + build + "ft 55000 9\n", "screening data"),
+        ):
+            with self.subTest(message=message):
+                log.write_text(text, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, f"p.log: .*{message}"):
+                    cov.load_peak_frames_from_profile(log, roster=roster)
+
 
 class PlanTests(unittest.TestCase):
     workload = ls.SearchWorkload("w_fork", "ForkFest")
