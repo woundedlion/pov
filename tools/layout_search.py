@@ -1351,11 +1351,13 @@ def _compact_workload_traces(
     workloads: Sequence[SearchWorkload], trace_cache_dir: Path | None,
 ) -> dict[str, compact.CompactTraceMeta]:
     """Compact every trace supplied as a file instead of in memory."""
-    return {
-        wl.workload_id: compact.ensure_compact_trace(wl.trace_path, trace_cache_dir)
-        for wl in workloads
-        if wl.trace is None and wl.trace_path is not None and wl.trace_path.is_file()
-    }
+    traces = {}
+    for wl in workloads:
+        if wl.trace is None and wl.trace_path is not None:
+            if not wl.trace_path.is_file():
+                raise FileNotFoundError(f"{wl.workload_id}: missing trace {wl.trace_path}")
+            traces[wl.workload_id] = compact.ensure_compact_trace(wl.trace_path, trace_cache_dir)
+    return traces
 
 
 def _split_by_evidence(

@@ -231,6 +231,11 @@ class SearchPhaseTests(TempDirCase):
                              reference.layout.workload_evaluations["loose"].window_deltas)
             self.assertEqual(scorer.verify(scored), 4)
 
+    def test_a_missing_trace_file_stops_the_search(self):
+        absent = ls.SearchWorkload("absent", "Unseen", trace_path=self.root / "absent.json")
+        with self.assertRaisesRegex(FileNotFoundError, "absent: missing trace"):
+            ls.run_seeded_local_search(self.ref, [*self.workloads, absent], model=self.MODEL)
+
     def test_moving_a_section_of_an_untraced_workload_holds_the_candidate(self):
         scorer = self.scorer(workloads=[*self.workloads, ls.SearchWorkload("unseen", "Unseen")])
         scorer.score_reference(self.plan({}))
