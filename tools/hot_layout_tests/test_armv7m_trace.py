@@ -222,7 +222,6 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         # Frame 3: 1 * 7 = 7 < 10 -> ITE takes ELSE (-1) => 6.
         self.assertEqual(capture.frames[0].return_value, 29)
         self.assertEqual(capture.frames[1].return_value, 6)
-        self.assertGreater(capture.frames[0].data_accesses.dtcm_bytes, 0)
 
         selectors_f2 = [run.selector for run in capture.frames[0].window.runs]
         self.assertIn("src/ForkFest.cpp.o||.text.hot.step", selectors_f2)
@@ -268,7 +267,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         self.assertEqual(partial.status, "validated")
         self.assertTrue(partial.trace.device_validated)
         self.assertEqual(partial.divergent_windows, (3,))
-        self.assertEqual(tuple(w.frame for w in partial.kept_windows), (2,))
+        self.assertEqual(tuple(w.frame for w in partial.trace.windows), (2,))
 
         with self.assertRaises(at.TraceValidationError):
             at.validate_ordered_trace_against_device(capture, dev_obs, strict=True)
@@ -347,7 +346,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
 
     def test_memory_hints_fall_through_without_a_data_read(self) -> None:
         base = 0x60010000
-        operand = 0x20000100
+        operand = 0x10000000  # unmapped, so a data read raises
         for hw1 in (0xF890, 0xF990, 0xF8B0):  # PLD, PLI, PLDW
             with self.subTest(hw1=hw1):
                 code = _pack_thumb16(hw1, 0xF000, 0x4770)
@@ -356,7 +355,6 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                 result = emu.run_function(base, args=(operand,))
                 self.assertEqual(result.return_value, operand)
                 self.assertEqual(result.step_count, 2)
-                self.assertEqual(result.data_accesses.dtcm_bytes, 0)
 
     def test_reserved_load_store_size_is_unsupported(self) -> None:
         base = 0x60010000
@@ -518,7 +516,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
             with self.subTest(windows=len(trace.windows), frame=frame):
                 result = at.validate_ordered_trace_against_device(
                     trace, obs, recorded_render_hashes={frame: "a" * 64})
-                self.assertEqual(result.kept_windows, kept)
+                self.assertEqual(result.trace.windows, kept)
                 self.assertEqual(result.trace.device_validated, bool(kept))
                 self.assertEqual(
                     result.reasons, () if kept else ("workload render_hash diverged from device",))
@@ -589,13 +587,11 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=None)
         record = at.FrameExecutionResult(
             frame=2, window=trace.windows[0], return_value=0,
-            branch_counts={}, block_counts={"section+0": 1}, data_accesses=at.DataAccessSummary(),
+            branch_counts={}, block_counts={"section+0": 1},
             render_hash="a" * 64,
         )
         capture = at.UnicornTraceCapture(
-            effect="ForkFest", slot_index=0, workload_id=trace.workload_id, trace=trace,
-            frame_records=(record,), traced_frames=(2,), warmup_frames=0,
-            wall_seconds=0.0, flash_blocks_recorded=1,
+            trace=trace, frame_records=(record,), traced_frames=(2,), wall_seconds=0.0,
         )
         for field, obs in (
             ("branch_counts", {"branch_counts": {"loop": 3}}),
@@ -621,9 +617,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         single = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=None)
         trace = replace(single, windows=(*single.windows, replace(single.windows[0], frame=3)))
         capture = at.UnicornTraceCapture(
-            effect="ForkFest", slot_index=0, workload_id=trace.workload_id, trace=trace,
-            frame_records=(), traced_frames=(2, 3), warmup_frames=0,
-            wall_seconds=0.0, flash_blocks_recorded=0,
+            trace=trace, frame_records=(), traced_frames=(2, 3), wall_seconds=0.0,
         )
         kwargs = {"recorded_branch_counts": {"loop": 5}, "recorded_block_counts": {"section+0": 5}}
         for source, field, count in (
@@ -637,7 +631,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                     at.validate_ordered_trace_against_device(source, {"frames": frames}, **kwargs)
                 result = at.validate_ordered_trace_against_device(
                     source, {field: {count: 5}}, strict=True, **kwargs)
-                self.assertEqual(tuple(win.frame for win in result.kept_windows), (2, 3))
+                self.assertEqual(tuple(win.frame for win in result.trace.windows), (2, 3))
         result = at.validate_ordered_trace_against_device(
             single, {"frames": {2: {"branch_counts": {"loop": 5}}}}, strict=True, **kwargs)
         self.assertTrue(result.trace.device_validated)

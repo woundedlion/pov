@@ -21,7 +21,7 @@ from typing import Any
 from elf32 import SHT_PROGBITS, read_sections
 from layout_cache import write_bytes_atomic
 import layout_records as lr
-from teensy_memory import MEMORY_MAP, region_for_address
+from teensy_memory import MEMORY_MAP
 
 _REGION_BOUNDS = {name: (lo, hi) for name, lo, hi in MEMORY_MAP}
 WRITABLE_RANGES = (_REGION_BOUNDS["DTCM"], _REGION_BOUNDS["OCRAM"])
@@ -45,27 +45,6 @@ class TraceCaptureError(RuntimeError):
 
 class TraceValidationError(ValueError):
     """Raised when an ordered trace diverges from device control-flow or render output."""
-
-    def __init__(self, message: str, *, divergent_windows: Sequence[int] = ()) -> None:
-        super().__init__(message)
-        self.divergent_windows = tuple(int(f) for f in divergent_windows)
-
-
-@dataclass(frozen=True)
-class DataAccessSummary:
-    """Non-instruction data accesses kept separate from I-cache demand."""
-
-    dtcm_bytes: int = 0
-    ocram_bytes: int = 0
-    flash_rodata_bytes: int = 0
-
-    def __post_init__(self) -> None:
-        if (
-            self.dtcm_bytes < 0
-            or self.ocram_bytes < 0
-            or self.flash_rodata_bytes < 0
-        ):
-            raise ValueError("data access byte counts must be non-negative")
 
 
 @dataclass(frozen=True)
@@ -184,47 +163,30 @@ class MemoryHarness:
     def __init__(
         self,
         segments: Mapping[int, bytes | bytearray] | None = None,
-        *,
-        writable_ranges: Sequence[tuple[int, int]] = WRITABLE_RANGES,
-        mmio_reads: Mapping[int, Callable[[int, int], int]] | None = None,
-        mmio_writes: Mapping[int, Callable[[int, int, int], None]] | None = None,
     ) -> None:
         self._pages: dict[int, bytearray] = {}
         self._mapped_spans: list[tuple[int, int]] = []
-        self._writable_ranges = tuple((int(lo), int(hi)) for lo, hi in writable_ranges)
-        self._mmio_reads: dict[int, Callable[[int, int], int]] = dict(mmio_reads or {})
-        self._mmio_writes: dict[int, Callable[[int, int, int], None]] = dict(mmio_writes or {})
         self.cycle_counter = 0
         self.demcr = 0
-        self.dtcm_bytes = 0
-        self.ocram_bytes = 0
-        self.flash_rodata_bytes = 0
 
-        self._mmio_reads.setdefault(DWT_CYCCNT_ADDR, lambda _a, _w: self.cycle_counter & MASK32)
-        self._mmio_reads.setdefault(DEMCR_ADDR, lambda _a, _w: self.demcr & MASK32)
-        self._mmio_writes.setdefault(
-            DWT_CYCCNT_ADDR,
-            lambda _a, _w, val: setattr(self, "cycle_counter", val & MASK32),
-        )
-        self._mmio_writes.setdefault(
-            DEMCR_ADDR,
-            lambda _a, _w, val: setattr(self, "demcr", val & MASK32),
-        )
+        self._mmio_reads: dict[int, Callable[[int, int], int]] = {
+            DWT_CYCCNT_ADDR: lambda _a, _w: self.cycle_counter & MASK32,
+            DEMCR_ADDR: lambda _a, _w: self.demcr & MASK32,
+        }
+        self._mmio_writes: dict[int, Callable[[int, int, int], None]] = {
+            DWT_CYCCNT_ADDR: lambda _a, _w, val: setattr(self, "cycle_counter", val & MASK32),
+            DEMCR_ADDR: lambda _a, _w, val: setattr(self, "demcr", val & MASK32),
+        }
 
         if segments:
             for base, payload in segments.items():
                 self.load_segment(int(base), bytes(payload))
 
     @classmethod
-    def from_elf(
-        cls,
-        elf_or_bytes: bytes | Path,
-        *,
-        writable_ranges: Sequence[tuple[int, int]] = WRITABLE_RANGES,
-    ) -> MemoryHarness:
+    def from_elf(cls, elf_or_bytes: bytes | Path) -> MemoryHarness:
         blob = elf_or_bytes.read_bytes() if isinstance(elf_or_bytes, Path) else bytes(elf_or_bytes)
         segments = {address: data for _, address, data in read_alloc_progbits(blob)}
-        return cls(segments, writable_ranges=writable_ranges)
+        return cls(segments)
 
     def load_segment(self, address: int, data: bytes) -> None:
         if address < 0:
@@ -245,7 +207,7 @@ class MemoryHarness:
 
     def _is_writable(self, address: int, size: int) -> bool:
         end = address + size
-        return any(lo <= address and end <= hi for lo, hi in self._writable_ranges)
+        return any(lo <= address and end <= hi for lo, hi in WRITABLE_RANGES)
 
     def _is_readable(self, address: int, size: int) -> bool:
         if self._is_writable(address, size):
@@ -253,28 +215,7 @@ class MemoryHarness:
         end = address + size
         return any(lo <= address and end <= hi for lo, hi in self._mapped_spans)
 
-    def _account_data_access(self, address: int, size: int) -> None:
-        region = region_for_address(address)
-        if region == "DTCM":
-            self.dtcm_bytes += size
-        elif region == "OCRAM":
-            self.ocram_bytes += size
-        elif region == "FLASH":
-            self.flash_rodata_bytes += size
-
-    def data_summary(self) -> DataAccessSummary:
-        return DataAccessSummary(
-            dtcm_bytes=self.dtcm_bytes,
-            ocram_bytes=self.ocram_bytes,
-            flash_rodata_bytes=self.flash_rodata_bytes,
-        )
-
-    def reset_data_counters(self) -> None:
-        self.dtcm_bytes = 0
-        self.ocram_bytes = 0
-        self.flash_rodata_bytes = 0
-
-    def read_bytes(self, address: int, size: int, *, track_data: bool = True) -> bytes:
+    def read_bytes(self, address: int, size: int) -> bytes:
         if size <= 0:
             raise ValueError("read size must be positive")
         if address in self._mmio_reads and size in (1, 2, 4):
@@ -285,8 +226,6 @@ class MemoryHarness:
             for off in range(size):
                 if not self._is_readable(address + off, 1):
                     raise TraceCaptureError(f"unmapped memory read at 0x{address + off:08x}")
-        if track_data:
-            self._account_data_access(address, size)
         out = bytearray(size)
         pos = 0
         while pos < size:
@@ -309,7 +248,6 @@ class MemoryHarness:
             return
         if not self._is_writable(address, size):
             raise TraceCaptureError(f"write to non-writable address 0x{address:08x} ({size} B)")
-        self._account_data_access(address, size)
         pos = 0
         while pos < size:
             cur = address + pos
@@ -319,14 +257,14 @@ class MemoryHarness:
             page[page_off : page_off + chunk] = payload[pos : pos + chunk]
             pos += chunk
 
-    def read_u8(self, address: int, *, track_data: bool = True) -> int:
-        return self.read_bytes(address, 1, track_data=track_data)[0]
+    def read_u8(self, address: int) -> int:
+        return self.read_bytes(address, 1)[0]
 
-    def read_u16(self, address: int, *, track_data: bool = True) -> int:
-        return int.from_bytes(self.read_bytes(address, 2, track_data=track_data), "little")
+    def read_u16(self, address: int) -> int:
+        return int.from_bytes(self.read_bytes(address, 2), "little")
 
-    def read_u32(self, address: int, *, track_data: bool = True) -> int:
-        return int.from_bytes(self.read_bytes(address, 4, track_data=track_data), "little")
+    def read_u32(self, address: int) -> int:
+        return int.from_bytes(self.read_bytes(address, 4), "little")
 
     def write_u8(self, address: int, value: int) -> None:
         self.write_bytes(address, bytes((value & 0xFF,)))
@@ -339,7 +277,7 @@ class MemoryHarness:
 
     def render_hash(self, address: int, length: int) -> str:
         """SHA-256 digest of a render output buffer in emulated RAM."""
-        return hashlib.sha256(self.read_bytes(address, length, track_data=False)).hexdigest()
+        return hashlib.sha256(self.read_bytes(address, length)).hexdigest()
 
 
 def _sign_extend(value: int, bits: int) -> int:
@@ -442,7 +380,6 @@ class FrameExecutionResult:
     return_value: int
     branch_counts: dict[str, int]
     block_counts: dict[str, int]
-    data_accesses: DataAccessSummary
     step_count: int | None = None
     render_hash: str | None = None
 
@@ -474,9 +411,7 @@ class Armv7mEmulator:
         verify_digests: bool = True,
     ) -> None:
         if verify_digests:
-            selector_map.verify_memory_digests(
-                lambda addr, size: memory.read_bytes(addr, size, track_data=False)
-            )
+            selector_map.verify_memory_digests(memory.read_bytes)
         self.memory = memory
         self.selector_map = selector_map
         self.regs = [0] * 16
@@ -543,7 +478,6 @@ class Armv7mEmulator:
         max_steps: int = 250_000,
         frame: int = 2,
         anchor_us: float | None = None,
-        phase: str | None = None,
         render_buffer: tuple[int, int] | None = None,
     ) -> FrameExecutionResult:
         """Execute shipping Thumb bytes from `entry_pc` until return to `SENTINEL_LR`."""
@@ -551,7 +485,6 @@ class Armv7mEmulator:
             raise ValueError("at most four register arguments (r0..r3) supported")
         if max_steps <= 0:
             raise ValueError("max_steps must be positive")
-        self.memory.reset_data_counters()
         self._it_queue.clear()
         for idx in range(4):
             self.regs[idx] = int(args[idx]) & MASK32 if idx < len(args) else 0
@@ -570,9 +503,9 @@ class Armv7mEmulator:
         while pc != sentinel_pc:
             if steps >= max_steps:
                 raise TraceCaptureError(f"step limit ({max_steps}) exceeded at PC 0x{pc:08x}")
-            hw1 = self.memory.read_u16(pc, track_data=False)
+            hw1 = self.memory.read_u16(pc)
             insn_size = lr.thumb_instruction_size(hw1)
-            hw2 = self.memory.read_u16(pc + 2, track_data=False) if insn_size == 4 else 0
+            hw2 = self.memory.read_u16(pc + 2) if insn_size == 4 else 0
             selector, rel_off = self.selector_map.resolve(pc, insn_size)
 
             events.append((selector, rel_off, insn_size, pc))
@@ -602,7 +535,7 @@ class Armv7mEmulator:
             self.regs[15] = pc
 
         runs = lr.compress_executed_pc_runs(events)
-        window = lr.FrameTraceWindow(frame=frame, runs=runs, anchor_us=anchor_us, phase=phase)
+        window = lr.FrameTraceWindow(frame=frame, runs=runs, anchor_us=anchor_us)
         r_hash = (
             self.memory.render_hash(render_buffer[0], render_buffer[1])
             if render_buffer is not None
@@ -615,7 +548,6 @@ class Armv7mEmulator:
             return_value=self.regs[0] & MASK32,
             branch_counts=dict(sorted(branch_counts.items())),
             block_counts=dict(sorted(block_counts.items())),
-            data_accesses=self.memory.data_summary(),
             render_hash=r_hash,
         )
 
@@ -628,9 +560,7 @@ class Armv7mEmulator:
         frame_numbers: Sequence[int] = (2,),
         frame_args: Mapping[int, Sequence[int]] | None = None,
         anchor_us_by_frame: Mapping[int, float] | None = None,
-        phase_by_frame: Mapping[int, str] | None = None,
         symbols: Sequence[str] = (),
-        sp: int = 0x2007F000,
         max_steps_per_frame: int = 250_000,
         render_buffer: tuple[int, int] | None = None,
     ) -> EmulatedWorkloadCapture:
@@ -647,15 +577,12 @@ class Armv7mEmulator:
         for frame_num in frame_numbers:
             args = frame_args.get(frame_num, ()) if frame_args else ()
             anchor = anchor_us_by_frame.get(frame_num) if anchor_us_by_frame else None
-            phase = phase_by_frame.get(frame_num) if phase_by_frame else None
             res = self.run_function(
                 entry_pc,
                 args=args,
-                sp=sp,
                 max_steps=max_steps_per_frame,
                 frame=frame_num,
                 anchor_us=anchor,
-                phase=phase,
                 render_buffer=render_buffer,
             )
             frame_results.append(res)
@@ -1462,9 +1389,7 @@ def ingest_debug_monitor_trace(
         else MemoryHarness.from_elf(elf_or_memory)
     )
     selector_map = SelectorAddressMap.from_manifest(manifest, itcm_ranges=itcm_ranges)
-    selector_map.verify_memory_digests(
-        lambda addr, size: memory.read_bytes(addr, size, track_data=False)
-    )
+    selector_map.verify_memory_digests(memory.read_bytes)
 
     windows: list[lr.FrameTraceWindow] = []
     span_keys: dict[tuple[str, int, int], int] = {}
@@ -1477,10 +1402,10 @@ def ingest_debug_monitor_trace(
         events: list[tuple[str, int, int, int]] = []
         for raw_pc in pcs:
             addr = int(raw_pc) & ~1
-            hw1 = memory.read_u16(addr, track_data=False)
+            hw1 = memory.read_u16(addr)
             insn_size = lr.thumb_instruction_size(hw1)
             if insn_size == 4:
-                memory.read_u16(addr + 2, track_data=False)
+                memory.read_u16(addr + 2)
             selector, rel_off = selector_map.resolve(addr, insn_size)
             events.append((selector, rel_off, insn_size, addr))
 
@@ -1552,7 +1477,6 @@ class TraceValidationResult:
 
     trace: lr.TraceRecord
     status: str
-    kept_windows: tuple[lr.FrameTraceWindow, ...]
     divergent_windows: tuple[int, ...]
     reasons: tuple[str, ...] = ()
 
@@ -1681,7 +1605,6 @@ def validate_ordered_trace_against_device(
         return TraceValidationResult(
             trace=downgraded,
             status="downgraded_to_sampled",
-            kept_windows=downgraded.windows,
             divergent_windows=(),
             reasons=("non_shipping_trace_downgraded_to_sampled",),
         )
@@ -1702,7 +1625,6 @@ def validate_ordered_trace_against_device(
         return TraceValidationResult(
             trace=hypo,
             status="hypothetical",
-            kept_windows=hypo.windows,
             divergent_windows=(),
             reasons=("missing_device_observation",),
         )
@@ -1743,7 +1665,6 @@ def validate_ordered_trace_against_device(
         return TraceValidationResult(
             trace=self_checked,
             status="hypothetical",
-            kept_windows=self_checked.windows,
             divergent_windows=(),
             reasons=("simulator_self_check_rejected",),
         )
@@ -1763,7 +1684,6 @@ def validate_ordered_trace_against_device(
         return TraceValidationResult(
             trace=empty,
             status="divergent",
-            kept_windows=(),
             divergent_windows=(),
             reasons=("trace has no windows",),
         )
@@ -1889,18 +1809,14 @@ def validate_ordered_trace_against_device(
 
     divergent_sorted = tuple(sorted(divergent_frames))
     if strict and (divergent_sorted or not cf_ok_global or not render_ok_global):
-        raise TraceValidationError(
-            "; ".join(reasons) or f"divergent windows: {divergent_sorted}",
-            divergent_windows=divergent_sorted,
-        )
+        raise TraceValidationError("; ".join(reasons) or f"divergent windows: {divergent_sorted}")
 
     # Timing-only observations (anchor_us without control-flow or render checks)
     # remain hypothetical even after attaching anchors.
     if not has_device_check:
         if strict:
             raise TraceValidationError(
-                "device observation contains neither control-flow counts nor render_hash",
-                divergent_windows=(),
+                "device observation contains neither control-flow counts nor render_hash"
             )
         timing_unknowns = tuple(
             dict.fromkeys((*trace.unknowns, "hypothetical_stream", "missing_control_flow_or_render_check"))
@@ -1918,7 +1834,6 @@ def validate_ordered_trace_against_device(
         return TraceValidationResult(
             trace=anchored_hypo,
             status="hypothetical",
-            kept_windows=tuple(kept),
             divergent_windows=(),
             reasons=("missing_control_flow_or_render_check",),
         )
@@ -1944,7 +1859,6 @@ def validate_ordered_trace_against_device(
         return TraceValidationResult(
             trace=failed_trace,
             status="divergent",
-            kept_windows=tuple(kept),
             divergent_windows=divergent_sorted,
             reasons=tuple(reasons),
         )
@@ -1962,7 +1876,6 @@ def validate_ordered_trace_against_device(
     return TraceValidationResult(
         trace=validated_trace,
         status="validated",
-        kept_windows=tuple(kept),
         divergent_windows=divergent_sorted,
         reasons=tuple(reasons),
     )
@@ -2088,7 +2001,6 @@ def _find_symbol(
     *,
     exact: Sequence[str] = (),
     contains: Sequence[str] = (),
-    exclude: Sequence[str] = ("_veneer",),
 ) -> tuple[str, int, int] | None:
     for name in exact:
         if name in symbols:
@@ -2097,7 +2009,7 @@ def _find_symbol(
     if not contains:
         return None
     for name, (addr, size) in symbols.items():
-        if any(bad in name for bad in exclude):
+        if "_veneer" in name:
             continue
         if all(part in name for part in contains):
             return name, addr, size
@@ -2134,15 +2046,10 @@ def _decode_buffer_free_offsets(uc: Any, buffer_free_addr: int) -> tuple[int, in
 class UnicornTraceCapture:
     """Result of tracing one shipping Phantasm effect through Unicorn Cortex-M7."""
 
-    effect: str
-    slot_index: int
-    workload_id: str
     trace: lr.TraceRecord
     frame_records: tuple[FrameExecutionResult, ...]
     traced_frames: tuple[int, ...]
-    warmup_frames: int
     wall_seconds: float
-    flash_blocks_recorded: int
 
 
 class UnicornPhantasmTracer:
@@ -2167,7 +2074,6 @@ class UnicornPhantasmTracer:
         self._unicorn = unicorn
         self._arm = arm_const
         self.elf_path = Path(elf_path)
-        self.manifest = manifest
         self.segment = int(segment)
         self.rpm = int(rpm)
         self._frame_us = 30_000_000 // max(1, self.rpm)
@@ -2299,11 +2205,11 @@ class UnicornPhantasmTracer:
     def _write_u32(self, addr: int, val: int) -> None:
         self._uc.mem_write(addr, struct.pack("<I", val & MASK32))
 
-    def _read_cstr(self, addr: int, max_len: int = 160) -> str:
+    def _read_cstr(self, addr: int) -> str:
         if addr == 0:
             return "<null>"
         try:
-            raw = bytes(self._uc.mem_read(addr, max_len))
+            raw = bytes(self._uc.mem_read(addr, 160))
         except Exception:
             return f"<unreadable@0x{addr:08x}>"
         end = raw.find(b"\0")
@@ -2380,7 +2286,7 @@ class UnicornPhantasmTracer:
             self._write_u32(self._sym_systick_millis, (self._sim_us // 1000) & MASK32)
         self._write_u32(DWT_CYCCNT_ADDR, (self._sim_us * 600) & MASK32)
 
-    def _call(self, fn_addr: int, *, r0: int = 0, r1: int = 0, r2: int = 0, r3: int = 0) -> int:
+    def _call(self, fn_addr: int, *, r0: int = 0, r1: int = 0, r2: int = 0) -> int:
         uc = self._uc
         arm = self._arm
         self._fatal_error = None
@@ -2388,7 +2294,7 @@ class UnicornPhantasmTracer:
         uc.reg_write(arm.UC_ARM_REG_R0, r0 & MASK32)
         uc.reg_write(arm.UC_ARM_REG_R1, r1 & MASK32)
         uc.reg_write(arm.UC_ARM_REG_R2, r2 & MASK32)
-        uc.reg_write(arm.UC_ARM_REG_R3, r3 & MASK32)
+        uc.reg_write(arm.UC_ARM_REG_R3, 0)
         uc.reg_write(arm.UC_ARM_REG_LR, (_UNICORN_STOP_ADDR | 1) & MASK32)
         try:
             # A nonzero `count` hooks every instruction; `timeout` is in microseconds.
@@ -2513,7 +2419,6 @@ class UnicornPhantasmTracer:
             return_value=0,
             branch_counts={},
             block_counts=dict(block_counts),
-            data_accesses=DataAccessSummary(),
         )
         return window, record
 
@@ -2554,11 +2459,8 @@ class UnicornPhantasmTracer:
         flash_hi = self._flash_end
         windows: list[lr.FrameTraceWindow] = []
         frame_records: list[FrameExecutionResult] = []
-        total_flash_blocks = 0
-        warmup_count = 0
 
-        def _run_traced_call(fn_addr: int, arg0: int, frame_num: int) -> int:
-            nonlocal total_flash_blocks
+        def _run_traced_call(fn_addr: int, arg0: int, frame_num: int) -> None:
             blocks: list[tuple[int, int]] = []
 
             def _on_block(_u: Any, addr: int, size: int, _ud: Any) -> None:
@@ -2575,22 +2477,18 @@ class UnicornPhantasmTracer:
                 end=flash_hi - 1,
             )
             try:
-                ret = self._call(fn_addr, r0=arg0)
+                self._call(fn_addr, r0=arg0)
             finally:
                 self._uc.hook_del(hook_id)
                 if hasattr(self._uc, "ctl_remove_cache"):
                     self._uc.ctl_remove_cache(flash_lo, flash_hi)
-            total_flash_blocks += len(blocks)
             win, rec = self._compress_blocks_to_window(frame_num, blocks)
             windows.append(win)
             frame_records.append(rec)
-            return ret
 
         cur_ptr = self._call(
             self._sym_build_show_effect, r0=slot_idx, r1=self._sym_factories, r2=self._sym_seeds
         )
-        warmup_count += 1
-
         if cur_ptr == 0:
             raise TraceCaptureError(f"effect factory for slot {slot_idx} ({effect_name}) returned NULL")
 
@@ -2616,7 +2514,6 @@ class UnicornPhantasmTracer:
                 frame_records[-1] = replace(frame_records[-1], render_hash=rhash)
             else:
                 self._call(draw_frame_fn, r0=cur_ptr)
-                warmup_count += 1
 
         wl_id = workload_id or f"{effect_name}:s{self.segment}"
         seen_selectors = tuple(
@@ -2641,13 +2538,8 @@ class UnicornPhantasmTracer:
             trace_source="armv7em_emulator",
         )
         return UnicornTraceCapture(
-            effect=effect_name,
-            slot_index=slot_idx,
-            workload_id=wl_id,
             trace=trace,
             frame_records=tuple(frame_records),
             traced_frames=target_frames,
-            warmup_frames=warmup_count,
             wall_seconds=time.perf_counter() - t0,
-            flash_blocks_recorded=total_flash_blocks,
         )

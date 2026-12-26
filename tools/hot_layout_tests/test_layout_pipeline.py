@@ -2236,21 +2236,15 @@ class LayoutPipelineTests(unittest.TestCase):
                     return_value=0,
                     branch_counts={},
                     block_counts={},
-                    data_accesses=at.DataAccessSummary(),
                     render_hash=hashlib.sha256(f"{effect}:{w.frame}".encode()).hexdigest(),
                 )
                 for w in base.windows
             )
             return at.UnicornTraceCapture(
-                effect=effect,
-                slot_index=slot_idx,
-                workload_id=base.workload_id,
                 trace=hypo,
                 frame_records=f_recs,
                 traced_frames=tuple(w.frame for w in base.windows),
-                warmup_frames=1,
                 wall_seconds=0.1,
-                flash_blocks_recorded=10,
             )
 
         def fake_rhash(
