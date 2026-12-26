@@ -468,6 +468,16 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             for relinked in (False, True):
                 with self.assertRaisesRegex(lr.TraceTransferError, "in both manifests"):
                     lr.transfer_trace(itcm_trace, *manifests, relinked_finalist=relinked)
+        for offset, inside in ((0xFFC, True), (0xFFE, False)):
+            run = lr.ByteRun("itcm:fast_fn", offset, 4)
+            window = lr.FrameTraceWindow(frame=2, runs=(run,))
+            unaddressed = replace(itcm_trace, spans=(), windows=(window,))
+            with self.subTest(offset=offset):
+                if inside:
+                    lr.transfer_trace(unaddressed, diag, targ)
+                else:
+                    with self.assertRaisesRegex(lr.TraceTransferError, "ITCM range out of bounds"):
+                        lr.transfer_trace(unaddressed, diag, targ)
         for field in (0, 1):
             moved = copy.deepcopy(itcm_drifted)
             moved["regions"][".text.itcm"][field] += 4

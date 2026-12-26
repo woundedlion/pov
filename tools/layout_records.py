@@ -745,7 +745,7 @@ def transfer_trace(
         kind, diag_entry, targ_entry = verify_selector(selector)
         if kind == "itcm":
             itcm_addr, itcm_size, _ = targ_regions[ITCM_REGION]
-            if offset < 0 or width > itcm_size:
+            if offset < 0 or offset + width > itcm_size:
                 raise TraceTransferError(f"ITCM range out of bounds for {selector!r}")
             if diag_address is not None and not (
                 itcm_addr <= diag_address and diag_address + width <= itcm_addr + itcm_size
