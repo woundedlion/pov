@@ -1537,7 +1537,8 @@ workloads, enforce three-control interval allowances (`reference`,
 `last_qualified`, `fixed_baseline`) and verify fresh acceptance captures
 distinct from tuning logs. `falsify` compares ranking strategies on held-out
 cases (`tools/layout_falsify.py`). Each case must set `held_out`. The verdict is
-`inconclusive` when a baseline did not rank every case.
+`inconclusive` when no case is held out, when a baseline did not rank every case
+or when the strategies picked different unmeasured layouts.
 
 Trace validation and the `replay` and `search` workloads accept an inline
 trace object or a path to a `.json` or `.json.gz` file in the `trace` field.

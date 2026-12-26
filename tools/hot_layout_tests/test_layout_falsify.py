@@ -94,7 +94,7 @@ class FalsificationEvaluationTests(unittest.TestCase):
         self.assertAlmostEqual(report.summaries["static_occupancy"].worst_headroom_us, 0.0)
 
         dev_only = lf.evaluate_falsification([dev_case], shortlist_size=1)
-        self.assertEqual(dev_only.verdict, "retain_manual")
+        self.assertEqual(dev_only.verdict, "inconclusive")
 
     def test_missing_measurement_coverage_mismatch_is_inconclusive(self) -> None:
         case = self._build_case("heldout_unmeasured", "knotwork_cb", unmeasured_bad=True)
