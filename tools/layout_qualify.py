@@ -101,14 +101,17 @@ class ProtectedWorkload:
         qualify_phantasm.require(bool(self.mode and self.mode.strip()), "empty mode")
         check_frame_range(self.frame_range)
 
+    @property
+    def conditions(self) -> tuple[int, int, str]:
+        """Segment, rpm and playback mode, which matching measurements share."""
+        return self.segment, self.rpm, self.mode
+
     def matches_slot(self, slot: SlotCapture, *, check_predecessor: bool = True) -> bool:
         """Whether a slot has the required effect, index, and playback context."""
         return (
             slot.slot_index == self.slot_index
             and slot.effect == self.effect
-            and slot.segment == self.segment
-            and slot.mode == self.mode
-            and slot.rpm == self.rpm
+            and slot.conditions == self.conditions
             and (not check_predecessor or self.matches_predecessor(slot.observed_predecessor))
         )
 
@@ -146,6 +149,11 @@ class SlotCapture:
     def __post_init__(self) -> None:
         ordered = dict(sorted((int(frame), int(render)) for frame, render in self.frames_by_number.items()))
         object.__setattr__(self, "frames_by_number", MappingProxyType(ordered))
+
+    @property
+    def conditions(self) -> tuple[int, int, str]:
+        """Segment, rpm and playback mode, which matching measurements share."""
+        return self.segment, self.rpm, self.mode
 
     def has_contiguous_live_frames(self) -> bool:
         """Whether live frames form `[2, 3, ..., N + 1]` with positive durations."""
@@ -451,6 +459,20 @@ def verified_sweep(
     slots = {s.effect: s for run in runs for s in run.slots}
     require(len(slots) == len(roster), "duplicate effect in sweep")
     return certificate, slots
+
+
+def read_focused(
+    log: Path, roster: Sequence[str], expected_hex: str | None = None,
+) -> tuple[HardwareRun, dict[str, Any]]:
+    """Read a one-slot capture and its board record, which must describe the same log and receipt."""
+    run = parse_hardware_capture(log, roster)
+    board = qualify_phantasm.inspect_log(log, roster, expected_hex or run.hex_sha256)
+    qualify_phantasm.require(
+        run.complete and len(run.slots) == len(board["slots"]) == 1
+        and run.log_sha256 == board["log_sha256"] and run.receipt_sha256 == board["receipt_sha256"],
+        f"{log}: inconsistent focused capture",
+    )
+    return run, board
 
 
 def slice_interval(

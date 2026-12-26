@@ -21,8 +21,7 @@ def _measurement(before, after, minimum, margin):
     """Credit matched peak frames in full and independently guard the observed slot."""
     require(before.effect == after.effect and before.slot_index == after.slot_index,
             "focused profile does not match the control slot")
-    require((before.segment, before.mode, before.rpm) == (after.segment, after.mode, after.rpm),
-            "different profile conditions")
+    require(before.conditions == after.conditions, "different profile conditions")
     a, b = before.frames_by_number, after.frames_by_number
     peak = max(a.values())
     targets = sorted(peak_frames(a))
@@ -135,11 +134,7 @@ def verified_trials(ref, spec, tools, users, directories, controls, *, minimum=0
     rows = []
     for directory in directories:
         log = directory / "profile.log"
-        run = lq.parse_hardware_capture(log, playlist)
-        proof = qp.inspect_log(log, playlist, run.hex_sha256)
-        require(len(run.slots) == 1 and len(proof["slots"]) == 1 and run.complete
-                and run.log_sha256 == proof["log_sha256"] and run.receipt_sha256 == proof["receipt_sha256"],
-                f"{log}: inconsistent focused capture")
+        run, proof = lq.read_focused(log, playlist)
         slot = run.slots[0]
         effect = slot.effect
         require(effect_filter is None or effect_filter == effect, f"{log}: unexpected effect {effect}")

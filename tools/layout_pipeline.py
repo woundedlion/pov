@@ -1592,9 +1592,7 @@ def _start_coverage(
             spec = protected[wid]
             context = dict(st3.get("slots", {}).get(wid, {}))
             saved = saved_slots.get(wl.effect)
-            if saved and not spec.is_subgroup and (saved.segment, saved.mode, saved.rpm) == (
-                spec.segment, spec.mode, spec.rpm,
-            ):
+            if saved and not spec.is_subgroup and saved.conditions == spec.conditions:
                 context = _coverage_slot(saved)
             external = _observation(obs, wid, wl.effect)
             if not context and external:

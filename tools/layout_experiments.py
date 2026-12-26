@@ -137,11 +137,7 @@ def _verify(logs, playlist, expected):
             yield board, [slots[row["effect"]] for row in board["slots"]]
     else:
         log, = logs
-        run = layout_qualify.parse_hardware_capture(log, playlist)
-        board = qp.inspect_log(log, playlist, expected)
-        require(run.complete and len(run.slots) == len(board["slots"]) == 1
-                and run.log_sha256 == board["log_sha256"] and run.receipt_sha256 == board["receipt_sha256"],
-                f"{log}: inconsistent focused profile")
+        run, board = layout_qualify.read_focused(log, playlist, expected)
         yield board, run.slots
 
 

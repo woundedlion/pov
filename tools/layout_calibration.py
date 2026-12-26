@@ -185,8 +185,8 @@ def read_capture(plan, item, image, capture, base, digests):
     for name in item["workloads"]:
         w = plan["workloads"][name]
         slots = [s for s in run.slots if s.slot_index == w["slot"]
-                 and s.observed_predecessor == w["predecessor"] and s.segment == w["segment"]
-                 and s.rpm == w["rpm"] and s.mode == w["mode"]]
+                 and s.observed_predecessor == w["predecessor"]
+                 and s.conditions == (w["segment"], w["rpm"], w["mode"])]
         require(len(slots) == 1 and slots[0].margin_us > 0 and slots[0].spills == 0,
                 "wrong predecessor/context, setup overflow or spill")
         observed = slice_interval(slots[0], tuple(w.get("frame_range", ALL_LIVE_FRAMES)))
