@@ -609,12 +609,6 @@ inline constexpr Entry islamic_registry[] = {
      Category::COMPLEX,
      &ICOSAHEDRON_TRUNCATE25_HK60_AMBO_RELAX100_HK60_RECIPE}};
 
-/** Total number of solids across all three registries. */
-inline constexpr int NUM_ENTRIES =
-    sizeof(simple_registry) / sizeof(simple_registry[0]) +
-    sizeof(catalan_registry) / sizeof(catalan_registry[0]) +
-    sizeof(islamic_registry) / sizeof(islamic_registry[0]);
-
 // simple_registry is [Platonic | Archimedean].
 /// Platonic entries at the head of simple_registry.
 inline constexpr size_t PLATONIC_COUNT = PLATONIC_BASE_MESH_COUNT;
@@ -632,6 +626,11 @@ inline constexpr size_t CATALAN_COUNT =
     std::size(catalan_registry); ///< Entries in catalan_registry.
 inline constexpr size_t ISLAMIC_COUNT =
     std::size(islamic_registry); ///< Entries in islamic_registry.
+
+/** Total number of solids across all registries. */
+inline constexpr int NUM_ENTRIES = static_cast<int>(
+    PLATONIC_COUNT + ARCHIMEDEAN_COUNT + CATALAN_COUNT + ISLAMIC_COUNT);
+
 // BaseMesh ordinals follow get_entry(): simple_registry, then catalan_registry.
 // The enum, labels and registries share Platonic/Catalan slice boundaries.
 static_assert(BASE_MESH_COUNT ==
