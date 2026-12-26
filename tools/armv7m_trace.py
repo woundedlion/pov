@@ -346,13 +346,16 @@ def _decode_it_conditions(firstcond: int, mask: int) -> list[int]:
 
 @dataclass(frozen=True)
 class FrameExecutionResult:
-    """Per-frame ordered byte-run trace, control-flow counters and render digest."""
+    """Per-frame ordered byte-run trace, control-flow counters and render digest.
+
+    `return_value` is r0, or None when the engine does not record it.
+    """
 
     frame: int
     window: lr.FrameTraceWindow
-    return_value: int
     branch_counts: dict[str, int]
     block_counts: dict[str, int]
+    return_value: int | None = None
     step_count: int | None = None
     render_hash: str | None = None
 
@@ -1400,7 +1403,6 @@ class TraceValidationResult:
 
     trace: lr.TraceRecord
     status: str
-    divergent_windows: tuple[int, ...]
     reasons: tuple[str, ...] = ()
 
 
@@ -1519,7 +1521,6 @@ def validate_ordered_trace_against_device(
         return TraceValidationResult(
             trace=downgraded,
             status="downgraded_to_sampled",
-            divergent_windows=(),
             reasons=(lr.DOWNGRADED_TRACE_UNKNOWN,),
         )
 
@@ -1539,7 +1540,6 @@ def validate_ordered_trace_against_device(
         return TraceValidationResult(
             trace=hypo,
             status="hypothetical",
-            divergent_windows=(),
             reasons=("missing_device_observation",),
         )
 
@@ -1584,7 +1584,6 @@ def validate_ordered_trace_against_device(
         return TraceValidationResult(
             trace=self_checked,
             status="hypothetical",
-            divergent_windows=(),
             reasons=("simulator_self_check_rejected",),
         )
 
@@ -1603,7 +1602,6 @@ def validate_ordered_trace_against_device(
         return TraceValidationResult(
             trace=empty,
             status="divergent",
-            divergent_windows=(),
             reasons=("trace has no windows",),
         )
 
@@ -1728,7 +1726,7 @@ def validate_ordered_trace_against_device(
 
     divergent_sorted = tuple(sorted(divergent_frames))
     if strict and (divergent_sorted or not cf_ok_global or not render_ok_global):
-        raise TraceValidationError("; ".join(reasons) or f"divergent windows: {divergent_sorted}")
+        raise TraceValidationError("; ".join(reasons))
 
     # Timing-only observations (anchor_us without control-flow or render checks)
     # remain hypothetical even after attaching anchors.
@@ -1753,7 +1751,6 @@ def validate_ordered_trace_against_device(
         return TraceValidationResult(
             trace=anchored_hypo,
             status="hypothetical",
-            divergent_windows=(),
             reasons=("missing_control_flow_or_render_check",),
         )
 
@@ -1778,7 +1775,6 @@ def validate_ordered_trace_against_device(
         return TraceValidationResult(
             trace=failed_trace,
             status="divergent",
-            divergent_windows=divergent_sorted,
             reasons=tuple(reasons),
         )
 
@@ -1795,7 +1791,6 @@ def validate_ordered_trace_against_device(
     return TraceValidationResult(
         trace=validated_trace,
         status="validated",
-        divergent_windows=divergent_sorted,
         reasons=tuple(reasons),
     )
 
@@ -2335,7 +2330,6 @@ class UnicornPhantasmTracer:
         record = FrameExecutionResult(
             frame=frame_num,
             window=window,
-            return_value=0,
             branch_counts={},
             block_counts=dict(block_counts),
         )

@@ -2440,7 +2440,6 @@ class LayoutPipelineTests(TempDirCase):
                 at.FrameExecutionResult(
                     frame=w.frame,
                     window=w,
-                    return_value=0,
                     branch_counts={},
                     block_counts={f"{effect}+0": 10},
                     render_hash=hashlib.sha256(f"{effect}:{w.frame}".encode()).hexdigest(),

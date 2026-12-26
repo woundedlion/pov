@@ -199,7 +199,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         partial = at.validate_ordered_trace_against_device(capture, dev_obs)
         self.assertEqual(partial.status, "validated")
         self.assertTrue(partial.trace.device_validated)
-        self.assertEqual(partial.divergent_windows, (3,))
+        self.assertEqual(partial.trace.unknowns, ("discarded_divergent_window:3",))
         self.assertEqual(tuple(w.frame for w in partial.trace.windows), (2,))
 
         with self.assertRaises(at.TraceValidationError):
@@ -330,7 +330,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                 result = at.validate_ordered_trace_against_device(trace, obs, **kwargs)
                 self.assertTrue(result.trace.device_validated)
                 self.assertEqual(tuple(win.frame for win in result.trace.windows), (2,))
-                self.assertEqual(result.divergent_windows, (3,))
+                self.assertEqual(result.trace.unknowns, ("discarded_divergent_window:3",))
                 self.assertEqual(result.reasons, ("frame 3: no device check",))
                 with self.assertRaisesRegex(at.TraceValidationError, "frame 3: no device check"):
                     at.validate_ordered_trace_against_device(trace, obs, strict=True, **kwargs)
@@ -566,7 +566,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
     def test_unicorn_requires_external_branch_and_instruction_counts(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=None)
         record = at.FrameExecutionResult(
-            frame=2, window=trace.windows[0], return_value=0,
+            frame=2, window=trace.windows[0],
             branch_counts={}, block_counts={"section+0": 1},
             render_hash="a" * 64,
         )
