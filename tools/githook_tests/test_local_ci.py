@@ -30,11 +30,14 @@ class JobTable(unittest.TestCase):
                               capture_output=True, text=True, check=False)
 
     def test_github_only_jobs_are_rejected_with_the_reason(self):
-        for args in (("sanitizers",), ("--commit", "HEAD", "--", "sanitizers")):
-            with self.subTest(args=args):
-                done = self.local_ci(*args)
-                self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
-                self.assertIn("sanitizers: ASan and UBSan runtimes", done.stderr)
+        for job, reason in (("sanitizers", "ASan and UBSan runtimes"),
+                            ("thread-sanitizer", "TSan runs on GitHub"),
+                            ("code-coverage", "instrumented coverage runs on GitHub")):
+            for args in ((job,), ("--commit", "HEAD", "--", job)):
+                with self.subTest(args=args):
+                    done = self.local_ci(*args)
+                    self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+                    self.assertIn(f"{job}: {reason}", done.stderr)
 
     def test_the_table_names_every_workflow_job(self):
         done = self.local_ci("--check")
@@ -227,18 +230,18 @@ class CommitJobs(unittest.TestCase):
         self.assertIn("death pins:", available.stdout)
 
     def test_default_plan_limits_platform_builds_to_matching_inputs(self):
-        platform_jobs = {"windows-smoke", "teensy-phantasm", "thread-sanitizer"}
+        platform_jobs = {"windows-smoke", "teensy-phantasm", "physical-display"}
         for relative, expected in (
             ("docs/guide.md", set()),
             ("scripts/engine_catalog.json", set()),
-            ("tests/CMakeLists.txt", {"windows-smoke", "thread-sanitizer"}),
-            ("tests/test_targets.cmake", {"windows-smoke", "thread-sanitizer"}),
-            ("tests/test_plot_scan.h", {"windows-smoke", "thread-sanitizer"}),
-            ("tests/temporal_oracle.h", {"windows-smoke", "thread-sanitizer"}),
-            ("tests/branch_configs.h", {"windows-smoke", "thread-sanitizer"}),
-            ("tests/volume_reference.h", {"windows-smoke", "thread-sanitizer"}),
-            ("tests/prepared_face_test_access.h", {"windows-smoke", "thread-sanitizer"}),
-            ("tests/probe_test_util.h", {"windows-smoke", "thread-sanitizer"}),
+            ("tests/CMakeLists.txt", {"windows-smoke", "physical-display"}),
+            ("tests/test_targets.cmake", {"windows-smoke", "physical-display"}),
+            ("tests/test_plot_scan.h", {"windows-smoke", "physical-display"}),
+            ("tests/temporal_oracle.h", {"windows-smoke", "physical-display"}),
+            ("tests/branch_configs.h", {"windows-smoke", "physical-display"}),
+            ("tests/volume_reference.h", {"windows-smoke", "physical-display"}),
+            ("tests/prepared_face_test_access.h", {"windows-smoke", "physical-display"}),
+            ("tests/probe_test_util.h", {"windows-smoke", "physical-display"}),
             ("targets/wasm/engine_types.d.ts", set()),
             ("targets/wasm/branch_growth_sim.h", {"windows-smoke", "teensy-phantasm"}),
             ("tools/profile_clock.h", {"windows-smoke", "teensy-phantasm"}),
@@ -273,9 +276,11 @@ class CommitJobs(unittest.TestCase):
                 jobs = set(done.stdout.splitlines())
                 self.assertIn("wasm-catalog", jobs)
                 self.assertIn("docs-coverage", jobs)
+                self.assertIn("tangent-field-provenance", jobs)
                 self.assertEqual(jobs & platform_jobs, expected)
                 self.assertTrue(jobs.isdisjoint(
-                    {"windows-tests", "teensy-size", "docs-doxygen", "wasm-smoke"}))
+                    {"windows-tests", "teensy-size", "docs-doxygen", "wasm-smoke",
+                     "thread-sanitizer", "code-coverage"}))
 
     def test_default_pcb_job_runs_for_pcb_inputs_and_leaves_workflow_changes_to_ci(self):
         git_run(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD", env=self.env)
@@ -335,7 +340,7 @@ class CommitJobs(unittest.TestCase):
         self.commit("generator change", "tools/gen_gamut_lut.py")
         self.assertIn("regenerate", self.job_output("job_gamut_lut_provenance", 1))
 
-    def test_default_code_coverage_job_checks_tangent_constants_when_inputs_change(self):
+    def test_default_tangent_field_job_checks_tangent_constants_when_inputs_change(self):
         generator = self.repo / "tools/gen_tangent_field_constants.py"
         generator.write_text(
             'import sys\nprint("checked", *sys.argv[1:])\n', encoding="utf-8")
@@ -346,15 +351,15 @@ class CommitJobs(unittest.TestCase):
         unrelated.parent.mkdir(parents=True, exist_ok=True)
         unrelated.write_text("note\n", encoding="utf-8")
         self.commit("unrelated change", "docs/note.md")
-        skipped = self.job_output("job_code_coverage", 1, status=77)
+        skipped = self.job_output("job_tangent_field_provenance", 1, status=77)
         self.assertIn("inputs are unchanged", skipped)
         self.assertNotIn("checked", skipped)
-        self.assertIn("checked --check", self.job_output("job_code_coverage", 0))
+        self.assertIn("checked --check", self.job_output("job_tangent_field_provenance", 0))
 
         with generator.open("a", encoding="utf-8") as out:
             out.write("# generator change\n")
         self.commit("generator change", "tools/gen_tangent_field_constants.py")
-        self.assertIn("checked --check", self.job_output("job_code_coverage", 1))
+        self.assertIn("checked --check", self.job_output("job_tangent_field_provenance", 1))
 
     def test_named_jobs_ignore_passed_record_and_fill_missing_libdeps(self):
         self.passed.write_text(self.sha + "\n", encoding="utf-8")
@@ -505,7 +510,7 @@ class CommitJobs(unittest.TestCase):
     def test_unchanged_jobs_report_skips_and_continue_the_lane(self):
         git_run(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD", env=self.env)
         self.env["HS_LOCAL_CI_DEFAULT"] = "1"
-        jobs = ("python-tests", "pcb-tests", "code-coverage")
+        jobs = ("python-tests", "pcb-tests", "tangent-field-provenance")
         done = self.run_ci(self.sha, "--", *jobs, "lint")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         for job in jobs:

@@ -44,20 +44,23 @@ pcb-tests|job_pcb_tests
 docs-doxygen|job_docs_doxygen
 sanitizers|skip: ASan and UBSan runtimes are Linux-only here
 test-header-contracts|skip: sanitized header contracts run on GitHub
-thread-sanitizer|job_thread_sanitizer
-code-coverage|job_code_coverage
+thread-sanitizer|skip: TSan runs on GitHub
+code-coverage|skip: instrumented coverage runs on GitHub
+physical-display|job_physical_display
+tangent-field-provenance|job_tangent_field_provenance
 render-hash-report|skip: run render_diff.sh --report <base> to compare the working tree with a base commit
 '
 
 # Table jobs with no ci.yml job.
-LOCAL_ONLY=(windows-tests windows-smoke wasm-catalog wasm-smoke teensy-phantasm docs-coverage)
+LOCAL_ONLY=(windows-tests windows-smoke wasm-catalog wasm-smoke teensy-phantasm docs-coverage
+  physical-display tangent-field-provenance)
 
 # Full suites and checks requiring the GitHub toolchain.
 MANUAL=(windows-tests optimized-tests fastmath-smoke wasm wasm-smoke teensy-size teensy-warnings docs-doxygen)
 
 # Lanes that run beside the other jobs, each one's jobs in order; jobs that
 # share a build tree share a lane.
-LANES=('windows-smoke windows-tests srgb-decode-provenance thread-sanitizer' 'python-tests')
+LANES=('windows-smoke windows-tests srgb-decode-provenance physical-display' 'python-tests')
 
 # Live processes, not cores or memory, exhaust the Windows desktop heap, after
 # which new processes fail with 0xc0000142; the lanes cap their fan-out.
@@ -137,10 +140,8 @@ job_windows_smoke() {
   HS_SMOKE_FRAMES=120 HS_SKIPS_ARE_ERRORS=1 HS_BUFFER_FREE_WATCHDOG_US=30000000 \
     build/tests/tests/test_engine plot_scan sdf pullback solids branch_growth
 }
-# The local runner exercises the physical display profile.
-job_thread_sanitizer() { bash tools/ci/p1_plot_scan.sh; }
-# The profile-instrumented suite cannot run here; only its generated-table pin does.
-job_code_coverage() {
+job_physical_display() { bash tools/ci/p1_plot_scan.sh; }
+job_tangent_field_provenance() {
   if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ] &&
     unchanged_since_origin '^(tools/gen_tangent_field_constants[.]py|core/math/tangent_field_constants[.]h|requirements/numpy[.]txt)$'; then
     skip_job "Tangent-field constant inputs are unchanged since origin/master."
@@ -268,7 +269,7 @@ default_jobs() {
     case "$job" in
       windows-smoke) inputs=$NATIVE_INPUTS ;;
       teensy-phantasm) inputs=$FIRMWARE_INPUTS ;;
-      thread-sanitizer) inputs=$PHYSICAL_DISPLAY_INPUTS ;;
+      physical-display) inputs=$PHYSICAL_DISPLAY_INPUTS ;;
       *) inputs= ;;
     esac
     if [ -n "$inputs" ] && unchanged_since_origin "$inputs"; then
