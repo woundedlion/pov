@@ -1318,8 +1318,9 @@ private:
   }
 
   /** @brief Registers the committed program's parameter definitions.
-   * @details Run after each successful compile, which resets the arena that
-   * held the previous definitions' names. */
+   * @details Run after each successful compile. The previous definitions'
+   * names stay in the retired program arena, which the next compile or
+   * temporal draw may overwrite. */
   void rebind_chain_parameters() {
     reset_parameters();
     const auto ops = program.ops();

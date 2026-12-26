@@ -548,7 +548,7 @@ inline void test_particle_system_deferred_shader_parity_and_skip() {
   const int BAND_X0 = 0, BAND_X1 = W / 2;
 
   // Shaded-space equatorial arcs (theta -> column x = theta * W / 2pi):
-  // trail 0 spans columns ~40..58 (crosses band_x1 = 48), trail 1 ~64..76
+  // trail 0 spans columns ~40..58 (crosses `BAND_X1` = 48), trail 1 ~64..76
   // (wholly outside [0,49) incl. the +-1 render margin, clear of the seam).
   auto shaded = [](float theta) {
     return math::Vector(cosf(theta), 0, sinf(theta));

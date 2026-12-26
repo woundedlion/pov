@@ -337,7 +337,7 @@ inline void test_shader_polar_segments() {
 }
 
 /** @brief Timed Collapse rows close on both sides of the preset handoff for
- *         every easing and duration. */
+ *         each listed easing over 2 to 12 frames. */
 inline void test_shader_collapse_handoff_closed() {
   using Rows = Scan::CollapseRows<32, 16>;
   const ScopedTemporalSampling timed(true);

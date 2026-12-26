@@ -370,7 +370,8 @@ public:
 
   /**
    * @brief Sets the noise loop phase.
-   * @param phase Phase in turns, wrapped to [0, 1).
+   * @param phase Phase in turns, wrapped to [0, 1). Nonfinite values set
+   * the phase to zero.
    */
   void setNoisePhase(float phase) {
     sim->set_noise_phase(std::isfinite(phase) ? phase : 0.0f);

@@ -487,7 +487,7 @@ struct BranchTip {
   uint8_t run_index = 0u;  ///< Active run index in block.
   uint8_t generation = 0u; ///< Chain generation depth.
   uint8_t fork_order = 0u; ///< Side-shoot order (0 for main/apical).
-  uint8_t flags = 0u;      ///< Active/apical/relay flags.
+  uint8_t flags = 0u;      ///< Active/apical/relay/growing flags.
 
   uint8_t scan_member_start =
       0xFFu; ///< Run node index starting current open Scan member (0xFF = parent join).

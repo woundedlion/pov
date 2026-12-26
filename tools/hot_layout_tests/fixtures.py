@@ -269,7 +269,7 @@ def write_sweep_dir(
     first_build_us: int = 50,
     next_build_us: int = 30,
 ) -> list[Path]:
-    """Write paired serial logs, receipts and firmware images."""
+    """Write paired serial logs, receipts and firmware images, and add the image digests to `build_meta`."""
     directory.mkdir(parents=True, exist_ok=True)
     code = source_sha or build_meta["commit"]
     logs = []

@@ -116,12 +116,12 @@ struct Style {
   // --- Filter tuning (snap during lerp) ---
   /**
    * Coarse-grid downsample factor for the warp field; higher is cheaper, lower
-   * is more detailed. Must be positive and divide the canvas width; the
-   * feedback filter traps otherwise. Uncached full-resolution flushes exceed
-   * the default scratch split. For unsplit flushes use
-   * uncached_scratch_bytes(downsample) plus the fade table for temporal
-   * sampling. Split frames also need a held context, coverage, held-lane spans
-   * and finish() workspace.
+   * is more detailed. The filter traps unless the factor is a positive
+   * divisor of the canvas width and at most half the canvas height.
+   * Uncached full-resolution flushes exceed the default scratch split.
+   * For unsplit flushes use uncached_scratch_bytes(downsample) plus
+   * the fade table for temporal sampling. Split frames also need a held
+   * context, coverage, held-lane spans and finish() workspace.
    */
   int downsample = 4;
   /**

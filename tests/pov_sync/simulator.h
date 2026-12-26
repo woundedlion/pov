@@ -479,9 +479,9 @@ inline bool all_boards_locked(Sim &sim) {
   return true;
 }
 
-/** @brief Total censored, aborted and dropped master emissions.
+/** @brief Master emissions censored, aborted or dropped at a boundary.
  * @param telemetry Master counters.
- * @return Number of lost emissions. */
+ * @return Sum excluding beacons skipped as busy or late. */
 inline auto master_emit_losses(const Telemetry &telemetry) {
   return telemetry.emit_censored + telemetry.emit_aborted +
          telemetry.beacons_overrun_dropped + telemetry.boundary_bursts_dropped;

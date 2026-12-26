@@ -7,7 +7,7 @@
 /**
  * @file solids.h
  * @brief The Platonic, Archimedean, Catalan and Islamic star-pattern solid
- *        registries: the authored Recipes (mesh/recipe_types.h holds
+ *        registries: the authored Recipes (core/mesh/recipe_types.h holds
  *        the model they are written in), the registry tables and the
  *        name/index lookups over them.
  */

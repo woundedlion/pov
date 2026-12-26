@@ -140,7 +140,7 @@ public:
    * @brief Scratch for an uncached, unsplit full-width flush.
    * @details Excludes the fade table. Temporal sampling without `init_storage()`
    * needs `FeedbackFadeTable::BYTES` more.
-   * @param ds Downsample factor, a positive divisor of W.
+   * @param ds Downsample factor. Must divide W and lie in [1, H / 2].
    * @return Scratch byte count.
    */
   static size_t uncached_scratch_bytes(int ds);

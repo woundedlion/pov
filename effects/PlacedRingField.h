@@ -126,7 +126,8 @@ public:
     return {initial_params(), Segue::Preset::Snap{}};
   }
 
-  /** @brief Registers the solid selector and starts the placement rotation. */
+  /** @brief Registers the weave controls, builds the weave and fade tables
+   * and starts the placement rotation. */
   HS_FLASH_MEMBER void after_composed_init() {
     constexpr size_t VERTICES = Solids::MAX_SOLID_EDGES;
     constexpr size_t EDGES = Solids::MAX_SOLID_FACE_SLOTS;
@@ -179,7 +180,8 @@ public:
                                  &PlacedRingField::after_composed_init>>();
   }
 
-  /** @brief Advances the Mobius placement interval once per frame. */
+  /** @brief Refreshes changed weave and fade tables in builds without the GUI
+   * bridge, then advances the Mobius placement interval. */
   HS_FLASH_MEMBER void advance_composed() {
 #if !HS_ENABLE_PARAM_GUI_BRIDGE
     prepare_weave();

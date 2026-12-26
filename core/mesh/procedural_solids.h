@@ -65,7 +65,7 @@ using namespace Platonic;
 /**
  * @brief Builds a truncated tetrahedron.
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The truncated tetrahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh truncated_tetrahedron(Arena &a, Arena &b) {
@@ -74,7 +74,7 @@ HS_FLASH_INLINE inline PolyMesh truncated_tetrahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a cuboctahedron.
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The cuboctahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh cuboctahedron(Arena &a, Arena &b) {
@@ -83,7 +83,7 @@ HS_FLASH_INLINE inline PolyMesh cuboctahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a truncated cube.
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The truncated cube mesh.
  */
 HS_FLASH_INLINE inline PolyMesh truncated_cube(Arena &a, Arena &b) {
@@ -92,7 +92,7 @@ HS_FLASH_INLINE inline PolyMesh truncated_cube(Arena &a, Arena &b) {
 /**
  * @brief Builds a truncated octahedron.
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The truncated octahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh truncated_octahedron(Arena &a, Arena &b) {
@@ -101,7 +101,7 @@ HS_FLASH_INLINE inline PolyMesh truncated_octahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a rhombicuboctahedron.
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The rhombicuboctahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh rhombicuboctahedron(Arena &a, Arena &b) {
@@ -110,7 +110,7 @@ HS_FLASH_INLINE inline PolyMesh rhombicuboctahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a truncated cuboctahedron.
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The truncated cuboctahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh truncated_cuboctahedron(Arena &a, Arena &b) {
@@ -122,7 +122,7 @@ HS_FLASH_INLINE inline PolyMesh truncated_cuboctahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a snub cube.
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The snub cube mesh.
  */
 HS_FLASH_INLINE inline PolyMesh snub_cube(Arena &a, Arena &b) {
@@ -134,7 +134,7 @@ HS_FLASH_INLINE inline PolyMesh snub_cube(Arena &a, Arena &b) {
 /**
  * @brief Builds an icosidodecahedron.
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The icosidodecahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh icosidodecahedron(Arena &a, Arena &b) {
@@ -143,7 +143,7 @@ HS_FLASH_INLINE inline PolyMesh icosidodecahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a truncated dodecahedron.
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The truncated dodecahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh truncated_dodecahedron(Arena &a, Arena &b) {
@@ -152,7 +152,7 @@ HS_FLASH_INLINE inline PolyMesh truncated_dodecahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a truncated icosahedron.
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The truncated icosahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh truncated_icosahedron(Arena &a, Arena &b) {
@@ -161,7 +161,7 @@ HS_FLASH_INLINE inline PolyMesh truncated_icosahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a rhombicosidodecahedron.
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The rhombicosidodecahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh rhombicosidodecahedron(Arena &a, Arena &b) {
@@ -173,7 +173,7 @@ HS_FLASH_INLINE inline PolyMesh rhombicosidodecahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a truncated icosidodecahedron.
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The truncated icosidodecahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh truncated_icosidodecahedron(Arena &a,
@@ -186,7 +186,7 @@ HS_FLASH_INLINE inline PolyMesh truncated_icosidodecahedron(Arena &a,
 /**
  * @brief Builds a snub dodecahedron.
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The snub dodecahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh snub_dodecahedron(Arena &a, Arena &b) {
@@ -203,7 +203,7 @@ using namespace Archimedean;
 /**
  * @brief Builds a triakis tetrahedron (dual of the truncated tetrahedron).
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The triakis tetrahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh triakis_tetrahedron(Arena &a, Arena &b) {
@@ -212,7 +212,7 @@ HS_FLASH_INLINE inline PolyMesh triakis_tetrahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a rhombic dodecahedron (dual of the cuboctahedron).
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The rhombic dodecahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh rhombic_dodecahedron(Arena &a, Arena &b) {
@@ -221,7 +221,7 @@ HS_FLASH_INLINE inline PolyMesh rhombic_dodecahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a triakis octahedron (dual of the truncated cube).
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The triakis octahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh triakis_octahedron(Arena &a, Arena &b) {
@@ -230,7 +230,7 @@ HS_FLASH_INLINE inline PolyMesh triakis_octahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a tetrakis hexahedron (dual of the truncated octahedron).
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The tetrakis hexahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh tetrakis_hexahedron(Arena &a, Arena &b) {
@@ -239,7 +239,7 @@ HS_FLASH_INLINE inline PolyMesh tetrakis_hexahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a deltoidal icositetrahedron (dual of the rhombicuboctahedron).
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The deltoidal icositetrahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh deltoidal_icositetrahedron(Arena &a, Arena &b) {
@@ -248,7 +248,7 @@ HS_FLASH_INLINE inline PolyMesh deltoidal_icositetrahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a disdyakis dodecahedron (dual of the truncated cuboctahedron).
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The disdyakis dodecahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh disdyakis_dodecahedron(Arena &a, Arena &b) {
@@ -257,7 +257,7 @@ HS_FLASH_INLINE inline PolyMesh disdyakis_dodecahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a pentagonal icositetrahedron (dual of the snub cube).
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The pentagonal icositetrahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh pentagonal_icositetrahedron(Arena &a,
@@ -267,7 +267,7 @@ HS_FLASH_INLINE inline PolyMesh pentagonal_icositetrahedron(Arena &a,
 /**
  * @brief Builds a rhombic triacontahedron (dual of the icosidodecahedron).
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The rhombic triacontahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh rhombic_triacontahedron(Arena &a, Arena &b) {
@@ -276,7 +276,7 @@ HS_FLASH_INLINE inline PolyMesh rhombic_triacontahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a triakis icosahedron (dual of the truncated dodecahedron).
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The triakis icosahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh triakis_icosahedron(Arena &a, Arena &b) {
@@ -285,7 +285,7 @@ HS_FLASH_INLINE inline PolyMesh triakis_icosahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a pentakis dodecahedron (dual of the truncated icosahedron).
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The pentakis dodecahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh pentakis_dodecahedron(Arena &a, Arena &b) {
@@ -295,7 +295,7 @@ HS_FLASH_INLINE inline PolyMesh pentakis_dodecahedron(Arena &a, Arena &b) {
  * @brief Builds a deltoidal hexecontahedron (dual of the
  * rhombicosidodecahedron).
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The deltoidal hexecontahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh deltoidal_hexecontahedron(Arena &a, Arena &b) {
@@ -305,7 +305,7 @@ HS_FLASH_INLINE inline PolyMesh deltoidal_hexecontahedron(Arena &a, Arena &b) {
  * @brief Builds a disdyakis triacontahedron (dual of the truncated
  * icosidodecahedron).
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The disdyakis triacontahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh disdyakis_triacontahedron(Arena &a, Arena &b) {
@@ -314,7 +314,7 @@ HS_FLASH_INLINE inline PolyMesh disdyakis_triacontahedron(Arena &a, Arena &b) {
 /**
  * @brief Builds a pentagonal hexecontahedron (dual of the snub dodecahedron).
  * @param a First arena in the alternating construction pair.
- * @param b Second arena; the result may borrow storage from either arena.
+ * @param b Second arena. The result's storage may be in either arena.
  * @return The pentagonal hexecontahedron mesh.
  */
 HS_FLASH_INLINE inline PolyMesh pentagonal_hexecontahedron(Arena &a, Arena &b) {

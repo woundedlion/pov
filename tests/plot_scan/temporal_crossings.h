@@ -48,7 +48,7 @@ struct TruePass {
  * @tparam Column Callable `double(double t)` giving the unwrapped column.
  * @param column The track.
  * @param t0,t1 Span to search.
- * @return Every root of `column(t) - (n + t) W / 2` over the span.
+ * @return Every root of `column(t) - (n + t) W / 2` in [t0, t1).
  */
 template <int W, typename Column>
 inline std::vector<TruePass> brute_force_passes(Column &&column, double t0,

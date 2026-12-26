@@ -310,8 +310,7 @@ the strip, the heavy 5 V/GND LED harness, and the Belden 8451 STP for each inter
 ## Notes / deviations from the spec
 
 - **Reverse protection uses one AO3401A P-channel MOSFET** (`Q_REV`, SOT-23), with
-  its gate tied directly to GND. It replaces the series Schottky without adding a
-  gate resistor or increasing the component count. At a 4.75 V J1 input and 0.15 A,
+  its gate tied directly to GND. At a 4.75 V J1 input and 0.15 A,
   a conservative hot calculation uses the fuse's 0.75 Ω post-trip maximum, the
   bead's 0.20 Ω maximum DCR, and twice the MOSFET's 60 mΩ maximum at −4.5 V:
   `VLOGIC = 4.75 − 0.15 × (0.75 + 0.20 + 0.12) = 4.5895 V`. This leaves about
@@ -416,25 +415,13 @@ strip/sync `J2`/`J3A`/`J3B` at the far end, R-CON-4). `MASTER_EN` and
 
 ### How it was placed & routed
 
-- **Autoplaced + autorouted with Quilter.** Candidate 1 was subsequently corrected
-  for mounting, USB access, identifiers, power protection, BOM metadata, and
-  signal-integrity placement. That corrected board—not the old unplaced generator
-  output—is now the layout source of truth.
+- Placed and routed with Quilter. The committed board is the layout source of truth.
 - **Ground:** both inner layers have solid `GND` zones, providing an adjacent reference
   plane for traces on both outer layers (R-SI-1).
 - **Fast nets:** DATA, CLK, and SYNC routing from the validated input was retained;
   the completed Quilter pass added only the low-rate control routing.
 - Critical routing uses at least **0.13 mm trace width** with the JLCPCB
   **0.1016 mm (4 mil) clearance** process limit.
-
-## Status
-
-- [x] Schematic — complete, netlist verified against spec §10. ERC reported zero
-  errors; `../gen/fab.py` re-checks ERC on every fabrication export (see Validation)
-- [x] Teensy footprint pad map verified for component-side-up mounting
-- [x] Corrected Candidate 1 placement and validated routing preserved
-- [x] Automatic master-only R_PD circuit added to the schematic and PCB netlist
-- [x] Quilter control-net routing imported and verified with a clean DRC
 
 ### Layout constraint (R-MECH-6)
 **Board width ≤ 35 mm** — mounts along the rotor arm. `PCB_W` is set to **32 mm**

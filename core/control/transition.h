@@ -83,9 +83,10 @@ enum class EffectRestoreCapability : uint8_t {
 
 /**
  * @brief Outcome of a request() or of one adapter step.
- * @details request() returns a refusal directly;
- *   EffectTransitionController::failure() reports the adapter-step status
- *   that forced the most recent rollback or fail-safe.
+ * @details request() returns a refusal directly.
+ *   EffectTransitionController::failure() reports the status that forced
+ *   the most recent rollback or fail-safe. This is the failing adapter
+ *   step's status or RESTORE_REJECTED when no outgoing effect was restorable.
  */
 enum class EffectTransitionStatus : uint8_t {
   OK,   /**< Step accepted. */

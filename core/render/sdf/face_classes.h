@@ -54,8 +54,8 @@ struct CongruenceClass {
 /**
  * @brief Congruence-class bake for one spawned mesh (persistent-arena owned).
  * @details Rebake after every persistent-arena reset, including compaction.
- * Stale vectors remain bound to reclaimed bytes: debug access asserts; release
- * access reads overwritten storage.
+ * Access to stale vectors traps only with structural audits enabled and
+ * NDEBUG undefined. Otherwise it reads overwritten storage.
  */
 struct MeshClassBake {
   ArenaVector<CongruenceClass> classes; /**< Congruence classes, dense ids. */

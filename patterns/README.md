@@ -64,10 +64,14 @@ reproduction of the effect. It describes `chain`, `parameters`,
 runtime clocks, prepared frames and approximation oracles live only in the C++
 effect.
 
-Scalar parameters use binary32 storage. Discrete choices — color mappings and
-topology fields — use enum8 storage with `MIXED_ENUM` interpolation. During a
-Lerp, `palette-mapping` and the planar `source` selector carry both endpoints
-and a blend weight. Other selectors hold the departing value until their path
+Scalar parameters use binary32 storage. The catalog assigns each scalar a
+`LINEAR`, `LOG_POSITIVE`, `SHORTEST_PERIODIC` or `SNAP` curve. `SNAP` scalars
+hold the departing value until their path group completes.
+
+Discrete choices — color mappings and topology fields — use enum8 storage
+with `MIXED_ENUM` interpolation. During a Lerp, `palette-mapping` and the
+planar `source` selector carry both endpoints and a blend weight.
+Other selectors hold the departing value until their path
 group completes. A planar selector live at only one endpoint uses that
 endpoint's value between the start and end ticks. While modulation sources
 morph, affine `path-length` takes the departing value if the last morphing
@@ -161,8 +165,9 @@ Examples of promoted source documents include `kaleidoscope_melt.shader.json`,
 `kaleidoscope_smooth.shader.json`. Open a document in the Shader Workbench to
 inspect its graph and current preset settings.
 
-`fishbowl.shader.json` is a standalone study. Import it into the Shader
-Workbench to edit the full spherical Lissajous curve. **Weave** controls
+`fishbowl.shader.json` is a standalone study. Load it with **Open…** in the
+Shader Workbench to edit the full spherical Lissajous curve. The Source
+picker lists only promoted documents. **Weave** controls
 crossing shadows, while **Repeats** and **Black gap** control the palette
 bands along the curve. The separate Fishbowl effect traces the curve with a
 growing, fading trail.

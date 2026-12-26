@@ -39,7 +39,7 @@
 
 namespace hs_test::composed_effect_tests {
 
-/** @brief Module entry point for the composed-effect base contract.
+/** @brief Runs every composed-effect case.
  * @return Failure count. */
 inline int run_composed_effect_tests() {
   ModuleFixture fixture("composed_effect");

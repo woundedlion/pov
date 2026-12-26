@@ -996,8 +996,9 @@ struct RippleParams : RippleWave {
    * @brief Bound on how far the ripple's rotation of any point changes over
    * its last step.
    * @param bounds Bounds of the wavelet range the point stays in.
-   * @return Radians; the rotation's change in amplitude plus its change in
-   * phase across the range's steepest slope.
+   * @return Amplitude and phase contributions in radians, using the range's
+   * steepest slope. Excludes jumps at the wavelet support edge and at
+   * `NEGLIGIBLE_AMPLITUDE`.
    */
   HS_FLASH_MEMBER float step_arc(const WaveletBounds &bounds = WAVELET) const {
     const float peak = fmaxf(fabsf(amplitude), fabsf(previous_amplitude));
@@ -1010,8 +1011,9 @@ struct RippleParams : RippleWave {
    * @brief Bound on how far the ripple's rotation of any point strays from
    * the chord between its endpoint rotations over the last step.
    * @param bounds Bounds of the wavelet range the point stays in.
-   * @return Radians; an eighth of the rotation's largest second derivative
-   * over the step, plus the wavelet's jump at its support edge.
+   * @return One eighth of the rotation's largest second derivative over the
+   * step plus the wavelet's support-edge jump, in radians. Excludes the
+   * jump at `NEGLIGIBLE_AMPLITUDE`.
    */
   HS_FLASH_MEMBER float bend_arc(const WaveletBounds &bounds = WAVELET) const {
     const float peak = fmaxf(fabsf(amplitude), fabsf(previous_amplitude));

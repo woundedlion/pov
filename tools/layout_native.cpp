@@ -279,6 +279,7 @@ LAYOUT_API int layout_belady(const uint32_t *lines, size_t count, size_t prefix,
 namespace {
 /// Tagged LRU predictor with saturating two-bit direction counters.
 struct Predictor {
+  /// Tagged destination and direction history for one branch.
   struct Entry {
     uint32_t pc = 0;      ///< Source tag.
     uint32_t target = 0;  ///< Last taken destination, zero for an empty slot.
@@ -290,6 +291,7 @@ struct Predictor {
   std::vector<Entry> table; ///< Most recent entry first within each set.
   uint64_t counts[7]{};     ///< Branch statistics in layout_predict_v1 order.
 
+  /// Check the predictor geometry and branch mask.
   /// @param config Set count, associativity, shift, fold, branch mask and reach.
   /// @return Whether the table and index can be constructed safely.
   static bool valid(const uint32_t *config) {
@@ -298,6 +300,7 @@ struct Predictor {
            config[4] && config[4] <= 15;
   }
 
+  /// Create an empty predictor table.
   /// @param config Valid predictor parameters.
   /// @param bits Width of the source tag.
   explicit Predictor(const uint32_t *config, unsigned bits = 32)
@@ -305,6 +308,7 @@ struct Predictor {
         kinds(config[4]), reach(config[5]), mask(UINT32_MAX >> (32 - bits)),
         table(sets * ways) {}
 
+  /// Predict the destination and update the branch history.
   /// @param pc Branch source.
   /// @param target Observed destination or zero for fall-through.
   /// @param kind Branch class.
@@ -410,12 +414,14 @@ struct Fetch {
   uint64_t branches = 0, wrong = 0; ///< Known outcomes and prediction errors.
   uint64_t now = 0;                 ///< Core cycle at the next instruction.
 
+  /// Start a cold instruction fetch simulation.
   /// @param cfg Validated predictor and timing parameters.
   explicit Fetch(const uint32_t *cfg)
       : predictor(cfg, cfg[13]), lines(std::max(1u, cfg[6] / LINE_BYTES)),
         dynamic(cfg[7] != 0), startup(cfg[8]), transfer(cfg[9]), abort(cfg[10]),
         recovery(cfg[11]), issue(cfg[12]) {}
 
+  /// Advance the clock to `until` and count the stall.
   /// @param until Cycle where execution may resume.
   void wait(uint64_t until) {
     if (until > now) {
@@ -424,6 +430,7 @@ struct Fetch {
     }
   }
 
+  /// Schedule a cache fill on a miss and wait for demand fetches.
   /// @param line Instruction line to fill.
   /// @param early Whether this request is speculative.
   void request(uint64_t line, bool early) {
@@ -462,6 +469,7 @@ struct Fetch {
     }
   }
 
+  /// Fetch and issue an instruction span.
   /// @param pc First executed byte.
   /// @param limit Exclusive end of the executed span.
   /// @param dispatch Reserve the final issue cycle for branch prediction.
@@ -474,6 +482,7 @@ struct Fetch {
     }
   }
 
+  /// Prefetch the predicted path and charge for mispredictions.
   /// @param site Relative branch record with relocated direct target.
   /// @param fallthrough PC immediately following the instruction.
   /// @param next Next executed flash PC, zero for unknown.

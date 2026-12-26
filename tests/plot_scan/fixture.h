@@ -15,7 +15,7 @@
 #include "core/animation/transformer.h"
 #include "core/render/plot.h"
 #include "core/render/scan.h"
-#include "core/animation/animation.h" // Segue::Dissolve
+#include "core/animation/animation.h"
 #include "core/render/filter.h"
 #include "core/math/geometry.h"
 #include "core/render/canvas.h"

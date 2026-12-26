@@ -347,10 +347,12 @@ inline void build_single_face(MeshState &mesh, size_t count,
 struct SingleRipplePool {
   Animation::RippleParams wave; ///< Active ripple and its previous state.
 
-  /** @brief Number of active waves. */
+  /** @brief Counts active waves.
+   * @return One. */
   int active_count() const { return 1; }
 
-  /** @brief Accesses the pool's sole active wave. */
+  /** @brief Accesses the active wave.
+   * @return Ripple parameters for any index. */
   const Animation::RippleParams &active_params(int) const { return wave; }
 };
 
@@ -1152,14 +1154,20 @@ inline void test_mesh_motion_activation() {
 /// vertex paths.
 inline constexpr int POLAR_SWEEP_BOUND = 6144;
 
-/** @brief Moving polar-face draws and independent column-time references. */
+/** @brief Moving polar-face draws and independent column-time references.
+ * @tparam Position Vertex position as a function of index and frame fraction. */
 template <typename Position> struct PolarFaceCase {
-  static constexpr int W = 288, H = 144;
+  /// Canvas width in pixels.
+  static constexpr int W = 288, H = 144; ///< Canvas height in pixels.
+  /// Lifetime of the face storage.
   ScratchScope guard{scratch_arena_a};
+  /// Single face at the sampled vertex positions.
   MeshState mesh;
   size_t count; ///< Number of vertices on the face.
   float reach;  ///< VertexCapture reach bound in radians.
+  /// Frame orientations.
   BasisMotion motion;
+  /// Vertex trajectory.
   Position position;
   /// Per-vertex VertexCapture moving flags, set after face selection.
   std::vector<uint8_t> moving;
@@ -1168,6 +1176,11 @@ template <typename Position> struct PolarFaceCase {
   /// VertexCapture columns holding the face's pair of seeing columns.
   std::array<uint16_t, 2> columns{};
 
+  /** @brief Builds the face at its frame-end positions.
+   * @param count Vertex count.
+   * @param reach Vertex motion bound in radians.
+   * @param to Final orientation.
+   * @param position Vertex trajectory. */
   PolarFaceCase(size_t count, float reach, const math::Quaternion &to,
                 Position position)
       : count(count), reach(reach), motion{{}, to}, position(position),
@@ -1175,6 +1188,10 @@ template <typename Position> struct PolarFaceCase {
     build_single_face(mesh, count, [&](size_t i) { return position(i, 1); });
   }
 
+  /** @brief Renders a moving face with the column-time basis.
+   * @tparam Draw Draw callable.
+   * @param draw Receives the pipeline and canvas.
+   * @return Rendered frame. */
   template <typename Draw> std::vector<Pixel> render(Draw draw) {
     return render_column_basis<W, H>(
         motion,

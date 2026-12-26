@@ -7,6 +7,8 @@
 /** @file spacetime.h
  * @brief Frame motion, sampling surfaces, poses and time-aware fields.
  *
+ * Include crossing.h for arm passes and swept_bound.h for swept culling bounds.
+ *
  * @par Terminology
  * - Worldline: a vertex's position as a function of frame time.
  * - Worldsheet: an edge swept through time by joining its endpoint worldlines

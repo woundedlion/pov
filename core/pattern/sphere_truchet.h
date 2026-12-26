@@ -162,7 +162,8 @@ struct SphereTruchet {
   /** @brief Samples ribbons or regions and coverage on the sphere.
    * @param coordinate Admitted unit direction.
    * @param prepared Immutable Truchet controls.
-   * @param material Maps each visible layer's value and registers to a value.
+   * @param material Maps the value and registers of each lit or shadow-casting
+   * layer to a value.
    * @tparam Material Per-layer transfer.
    * @return Field value and alpha coverage, each in [0, 1]. */
   template <typename Material = KeepValue>

@@ -15,6 +15,9 @@ namespace hs_test::scan_tests {
 // Column-time rotated basis: scans against shapes rebuilt at column time
 // ============================================================================
 
+/** @brief Pipeline and shader supporting column-time volume draws.
+ * @tparam P Render pipeline.
+ * @tparam Shader Volume shader. */
 template <typename P, typename Shader>
 concept VolumeColumnPipeline =
     requires(P &pipeline, Canvas &canvas, const math::Vector &center,
@@ -24,6 +27,7 @@ concept VolumeColumnPipeline =
                                  15, 0.01f, columns);
     };
 
+/** @brief Volume pipeline with world-space replication. */
 using MovingVolumePipeline = Pipeline<96, 48, Filter::World::Replicate<96>>;
 static_assert(VolumeColumnPipeline<Pipeline<96, 48>, FragmentShaderRef>);
 static_assert(VolumeColumnPipeline<Pipeline<96, 48>, TimedShaderRef>);
@@ -173,7 +177,8 @@ inline int expect_factored_tolerance(const char *label,
 }
 
 /** @brief A frame rotating @p angle about a tilted axis.
- * @param angle Rotation angle in radians. */
+ * @param angle Rotation angle in radians.
+ * @return Frame orientations before and after the rotation. */
 inline BasisMotion tilted_motion(float angle = 0.35f) {
   const math::Quaternion previous =
       math::make_rotation(math::Vector(0.3f, 0.8f, -0.5f).normalized(), 0.7f);
@@ -182,32 +187,46 @@ inline BasisMotion tilted_motion(float angle = 0.35f) {
                         previous};
 }
 
-/** @brief Constant-colour shader shared by the oracle shapes. */
+/** @brief Constant-colour shader shared by the oracle shapes.
+ * @param[out] f Fragment to shade. */
 inline void basis_flat_shader(const math::Vector &, Fragment &f) {
   f.color = Color4(Pixel(52000, 21000, 9000), 1.0f);
 }
 
-/** @brief Colors mesh faces by their stable face register. */
+/** @brief Colors mesh faces by their stable face register.
+ * @param[in,out] f Fragment carrying the face index. */
 inline void basis_face_shader(const math::Vector &, Fragment &f) {
   const auto face = static_cast<uint16_t>(f.v2);
   f.color = Color4(
       Pixel(static_cast<uint16_t>(6000 + 7000 * face), 30000, 12000), 1.0f);
 }
 
-/** @brief Colors grouped rings by their ring index. */
+/** @brief Colors grouped rings by their ring index.
+ * @param s Ring index.
+ * @param[out] f Fragment to shade. */
 inline void basis_group_shader(int s, const math::Vector &, Fragment &f) {
   f.color = Color4(Pixel(static_cast<uint16_t>(20000 + 15000 * s), 9000, 40000),
                    0.8f);
 }
 
-/** @brief Colors stacked rings by index and arc coordinate. */
+/** @brief Colors stacked rings by index and arc coordinate.
+ * @param s Ring index.
+ * @param[in,out] f Fragment carrying the arc coordinate and opacity. */
 inline void basis_stack_shader(int s, const math::Vector &, Fragment &f) {
   f.color = Color4(Pixel(static_cast<uint16_t>(15000 * (s + 1)),
                          static_cast<uint16_t>(f.v0 * 8000.0f), 7000),
                    f.v2);
 }
 
-/** @brief Builds a distorted-ring stack with evenly spaced radii. */
+/** @brief Builds a distorted-ring stack with evenly spaced radii.
+ * @tparam N Ring count.
+ * @tparam LUT_N Intervals per distortion table.
+ * @param[out] rings Destination stack.
+ * @param[out] slots Ring indices in stack order.
+ * @param basis Common ring orientation.
+ * @param knots Distortion samples for each ring.
+ * @param first Initial radius in radians.
+ * @param step Radius increment in radians. */
 template <size_t N, int LUT_N>
 inline void fill_basis_stack(DistortedRingArray<N> &rings, int8_t (&slots)[N],
                              const math::Basis &basis,
@@ -745,6 +764,7 @@ template <typename Shape> struct SweptOnly : Shape {
    * @return Swept proxy with the same shape interface. */
   SweptOnly swept(float arc) const { return SweptOnly(Shape::swept(arc)); }
 
+  /** @brief Hides the shape's moved bounds. */
   void moved() const = delete;
 };
 

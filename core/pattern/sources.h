@@ -370,7 +370,6 @@ template <bool Reflected = false>
 HS_HOT_INLINE inline float nearest_hexagonal_offset(float u, float v, float &x,
                                                     float &y) {
   const auto centered = [](float value) HS_HOT_INLINE {
-    // A fraction rounded to one flips only the sign of a half-cell offset.
     if constexpr (Reflected)
       return (value - floorf(value)) - 0.5f;
     return math::wrap_t(value) - 0.5f;

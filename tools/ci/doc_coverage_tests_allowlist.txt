@@ -86,14 +86,10 @@ tests/pullback/color/fixture.h
 tests/pullback/ripple.h
 tests/pullback_manifest_check.cpp
 tests/ray_events/context.h
-tests/ring_column_pipeline_check.cpp
-tests/run_death_tests.cpp
 tests/run_tests.cpp
 tests/runtime_display_geometry_check.cpp
 tests/scan/circle_point.h
-tests/scan/column_basis.h
 tests/scan/filled_shapes.h
-tests/scan/mesh_capture.h
 tests/scan/ring_raster.h
 tests/scan/stroke_contract.h
 tests/scan/volume_march.h
