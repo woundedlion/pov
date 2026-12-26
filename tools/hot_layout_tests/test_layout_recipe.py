@@ -13,6 +13,7 @@ from unittest import mock
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import hot_layout as hl  # noqa: E402
+import layout_records as lr  # noqa: E402
 import layout_reference as lref  # noqa: E402
 
 
@@ -248,6 +249,16 @@ class Recipe(unittest.TestCase):
                                            recipe_path=trial)
         self.assertEqual(result[:3], ([4, b, a], [c], []))
         self.assertEqual(apply.call_args.kwargs, {"recipe_path": trial})
+
+    def test_departure_of_an_absent_effect_is_not_reported_as_applied(self):
+        self.phase()["effect"] = "Alhpa"
+        group = hl.EffectHotSet("Alpha")
+        trial = Path(self.enterContext(tempfile.TemporaryDirectory())) / "trial_recipe.json"
+        trial.write_text(json.dumps(self.policy), encoding="utf-8")
+        with self.planned([self.keys["b"]]):
+            status = hl.measured_order(self.program, {"Alpha": group}, {}, [], self.align, 4, recipe_path=trial)[3]
+        self.assertIn("departure not applied, requalify: departure effect unavailable", status)
+        self.assertFalse(lr.is_applied_recipe_status(status))
 
     def test_trial_recipe_path_applies_without_touching_default(self):
         default_recipe = hl.SHIPPING_RECIPE

@@ -1990,7 +1990,9 @@ def measured_order(program, hot_sets, warm_sets, warm, alignments, start, *, rec
         try:
             policy = _read_recipe(recipe_path)
             phase = policy.get("departure") if policy.get("schema") == 1 else None
-            if phase and phase["effect"] in hot_sets:
+            if phase:
+                if phase["effect"] not in hot_sets:
+                    raise RecipeDrift("departure effect unavailable")
                 return phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase,
                                    recipe_path=recipe_path)
         except RecipeDrift as exc:
