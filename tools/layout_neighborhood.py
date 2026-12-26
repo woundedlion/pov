@@ -421,7 +421,7 @@ def _private_scores(wl, meta, layouts, model, workers, measured_frames=None):
     if wl.warmup_lines:
         raise ValueError("isolated search requires cold frame anchors")
     width = len(layouts)
-    scenarios = (0, hl.CACHE_LINE_BYTES, 2 * hl.CACHE_LINE_BYTES)
+    scenarios = (0, *lm.FETCH_EXTENSIONS)
     peaks = [[0.0] * width for _ in scenarios]
     targets = [[0.0] * width for _ in scenarios]
 

@@ -32,6 +32,8 @@ ALIAS_LINES = ALIAS_BYTES // CACHE_LINE_BYTES
 #: One packed run: selector index, byte offset, length and repeat count.
 RUN = struct.Struct("<4I")
 FULL_CACHE_LINES = CACHE_SETS * CACHE_WAYS
+#: Bytes of sequential fetch past a run that a layout must also tolerate.
+FETCH_EXTENSIONS = (CACHE_LINE_BYTES, 2 * CACHE_LINE_BYTES)
 QUALIFICATION_LIMIT_US = float(LIVE_PEAK_LIMIT_US)
 OBJECTIVES = ("max_min", "headroom_value")
 #: Peak below which a control may give up part of its headroom.

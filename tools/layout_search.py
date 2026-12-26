@@ -629,9 +629,6 @@ def optimal_counts(args):
     return counts
 
 
-_FETCH_EXTENSIONS = (hl.CACHE_LINE_BYTES, 2 * hl.CACHE_LINE_BYTES)
-
-
 def _protected_policies(model: lr.ModelRecord) -> tuple[str, ...]:
     return (model.replacement_policy,) if model.policy_measured else ("lru", "round_robin", "plru")
 
@@ -645,7 +642,7 @@ def required_assumptions(model: lr.ModelRecord) -> tuple[str, ...]:
     """Enumerate every protected policy and incoming cache state."""
     states = tuple(assumption_label(p, s) for p in _protected_policies(model) for s in lm.INITIAL_CACHE_STATES)
     if model.policy_measured:
-        states += tuple(assumption_label(model.replacement_policy, f"fetch+{n}") for n in _FETCH_EXTENSIONS)
+        states += tuple(assumption_label(model.replacement_policy, f"fetch+{n}") for n in lm.FETCH_EXTENSIONS)
     return states
 
 
@@ -737,7 +734,7 @@ def assumption_worker(args):
                 packed = compact.pack_runs(win.runs, indices)
                 names = tuple(indices)
             policy = model.replacement_policy
-            for length in _FETCH_EXTENSIONS:
+            for length in lm.FETCH_EXTENSIONS:
                 state = f"fetch+{length}"
                 key = policy, state, win.frame
                 if key not in cached:

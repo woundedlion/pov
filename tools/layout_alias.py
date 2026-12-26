@@ -212,7 +212,7 @@ def _gated_moves(ref, plan, pivot, wl, shared, runs, names, layout, spans, polic
     if not options:
         return
     layouts = [layout] + [layout | pos for _, _, _, pos in options]
-    for extra in (0, hl.CACHE_LINE_BYTES, 2 * hl.CACHE_LINE_BYTES):
+    for extra in (0, *lm.FETCH_EXTENSIONS):
         if expired():
             return
         counts = replay.fetch_footprint_counts(runs, names, layouts, policy=policy, extra_bytes=extra)
