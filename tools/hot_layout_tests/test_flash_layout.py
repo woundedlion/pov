@@ -478,6 +478,9 @@ class FlashLayoutCliTests(TempDirCase):
                 ({"budgets": {"time_limit_s": 5}}, "private search budgets: time_limit_s"),
                 ({"budgets": {"max_steps_per_seed": 5}}, "private search budgets: max_steps_per_seed"),
                 ({"objective": "max_min"}, "private search keys: objective"),
+                ({"quarantined_workloads": ["w_fork"]}, "resolve quarantined workloads"),
+                ({"model": {"calibration_report": {"quarantined_workloads": ["w_fork"]}}},
+                 "resolve quarantined workloads"),
             )),
         ):
             with (

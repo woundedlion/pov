@@ -70,6 +70,13 @@ def check_keys(raw: Mapping[str, Any], allowed: Collection[str], what: str) -> N
         raise ValueError(f"unsupported {what}: {', '.join(sorted(map(str, unknown)))}")
 
 
+def require_no_quarantine(spec: Mapping[str, Any], action: str) -> None:
+    """Refuse `action` while the input or its model's calibration quarantines a workload."""
+    report = spec.get("model", {}).get("calibration_report") or {}
+    if spec.get("quarantined_workloads") or report.get("quarantined_workloads"):
+        raise ValueError(f"resolve quarantined workloads before {action}")
+
+
 def guard_output_path(path: Path) -> Path:
     resolved = path.resolve()
     if resolved == SHIPPING_BASELINE_RECIPE or (
@@ -755,8 +762,6 @@ def _search_private(
     """Search one effect's private sections, or select measured private moves."""
     if not incumbent or "zones" in spec or not spec.get("incumbent_recipe"):
         raise ValueError("isolated search needs a probe, measured manifest and incumbent recipe")
-    if spec.get("quarantined_workloads"):
-        raise ValueError("resolve quarantined workloads before isolated search")
     out_dir, manifest = args.output_dir, spec["manifest"]
     if set(manifest["playlist"]) != {w.effect for w in workloads}:
         raise ValueError("isolated search requires full playlist trace coverage")
@@ -856,6 +861,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
     if private:
         check_keys(spec, search_keys - {"objective"}, "private search keys")
         check_keys(raw_budgets, {"max_candidates"}, "private search budgets")
+        require_no_quarantine(spec, "isolated search")
         if args.isolate_effect and len(args.seeds or spec.get("seeds", ())) > 1:
             raise ValueError("--isolate-effect uses a single seed")
     check_keys(spec, search_keys, "search keys")
