@@ -840,7 +840,8 @@ public:
  * itself, so a cancelled crossfade shows up as a blend that stops writing.
  * @tparam W Canvas width.
  * @tparam H Canvas height.
- * @tparam Animated Whether the lerp transition animates its blend.
+ * @tparam Animated Whether to register "Level" as an animated parameter so
+ *         manual edits pause animations.
  */
 template <int W, int H, bool Animated = true>
 class LerpChoreoProbe

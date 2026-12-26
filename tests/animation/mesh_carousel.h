@@ -1209,7 +1209,7 @@ inline void test_breakdown_fades_classes_sequentially() {
   float previous_by_class[N] = {};
   for (int step = 0; step <= 40; ++step) {
     const float t = step / 40.0f;
-    // Rank n-1 owns the earliest window, so descending rank never fades later.
+    // Rank N-1 starts first. Lower ranks never lead higher ranks.
     float prev_phase = 1.0f;
     for (int r = N - 1; r >= 0; --r) {
       int cls = -1;

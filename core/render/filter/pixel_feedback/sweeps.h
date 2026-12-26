@@ -144,9 +144,8 @@ Feedback<W, H>::sweep_ahead(const FlushContext &ctx,
               lane.side == Side::AHEAD ||
                   lane.read.x >= arm + HALF - 1.0f - 1.0e-3f,
               "feedback held lane %d of row %d no longer reads ahead", x, y);
-          // A column is final once every lane its reconstruction reads is
-          // composited: the read stops at the last such column of its
-          // source rows.
+          // One column before the last final source column is two columns
+          // plus the reconstruction reach short of the antipode.
           const int row0 =
               hs::clamp(static_cast<int>(std::floor(lane.read.y)), 0, H - 1);
           const int reach =

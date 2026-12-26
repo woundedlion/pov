@@ -406,7 +406,9 @@ public:
    * world stages.
    * @param spin Rotation bound of the poses over the frame, radians.
    * @param source Whether to keep the source paths.
-   * @param measure_pitch Whether to measure the frame-end sampling pitch.
+   * @param measure_pitch Measure frame-end pitch and check for blended-length
+   *        overrun. When disabled, lengths used in the blend must vary nearly
+   *        linearly over the frame.
    * @param cull Optional swept clip gate before geodesic setup.
    * @return Whether the edge reaches the gate and its bases were prepared.
    * @details Each path is the parabola through its start, middle and end:

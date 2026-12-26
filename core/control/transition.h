@@ -147,9 +147,9 @@ struct EffectHandoffState {
 
 /**
  * @brief Host-side operations EffectTransitionController drives.
- * @details Operations run in the order EffectTransitionState documents. A
- *   status-returning method that returns anything but OK diverts the
- *   controller; only OK-ness is tested.
+ * @details Operations run in the order `EffectTransitionState` documents.
+ *   A non-OK status from `preflight()` refuses the request without changing
+ *   state. A non-OK status from any later step diverts the controller.
  */
 class EffectTransitionAdapter {
 public:

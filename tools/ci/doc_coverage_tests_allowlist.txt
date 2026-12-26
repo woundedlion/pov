@@ -90,9 +90,6 @@ tests/run_tests.cpp
 tests/runtime_display_geometry_check.cpp
 tests/scan/circle_point.h
 tests/scan/filled_shapes.h
-tests/scan/ring_raster.h
-tests/scan/stroke_contract.h
-tests/scan/volume_march.h
 tests/shader_chain/default_chain_mirror.h
 tests/shader_chain/effect_cases.h
 tests/shader_chain/field_ops.h

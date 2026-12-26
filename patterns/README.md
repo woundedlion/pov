@@ -131,7 +131,7 @@ serialization and generated-document freshness.
 The engine installs the promoted documents, the Fishbowl study and
 `catalog.json` into
 `daydream/generated/shader/patterns/`. The catalog is a manifest:
-`source_documents` maps each current effect identity to its authoring document,
+`source_documents` maps each composed effect's identity to its authoring document,
 and `product_group` supplies the effect names in the shader workbench's
 Source picker.
 `scripts/shader_workbench.test.mjs` gates membership:
@@ -140,9 +140,12 @@ every document backing an effect appears in `source_documents`.
 For control resolution, generated documents use the chain labels `camera`,
 `lens`, `project`, `affine`, `warp1`/`warp2`, `sample`, `transfer`,
 `colorize`, and `modulation` or `displacement` for the color-modulation stage.
-The workbench resolves hand-authored labels by operator. Hand-authored documents
-choose their own labels, such as `surface`, `cutout`, `displace`, and
-`modulate1`.
+For hand-authored documents, the workbench uses the operator to resolve
+source (`sample.*`), projection (`project.*`) and palette (`colorize.*`) stages.
+For warp stages, `warp` and `warp1` select `outer_warp`, and `warp2` selects
+`inner_warp`. Other labels serve as resource keys. Match them to the composed
+effect's C++ spec, as with `surface` in AshCloud. The preset generator also
+maps `transfer` and `cutout` to `value`.
 
 A promoted document applies most writable parameters to registered controls by
 name. `color.modulate.v1` fields bind by typed document resource and member ID.

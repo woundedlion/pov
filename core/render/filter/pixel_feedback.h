@@ -817,8 +817,9 @@ private:
    * @param ctx Held frame context.
    * @param transform_pixel Maps one sampled RGB triple and its fade-table
    *        level to the output pixel.
-   * @details A read stops at the last final column of its source rows, at
-   * most the reconstruction's reach and one column short of the antipode.
+   * @details The read limit is one column before the last final column of
+   * the source rows, two columns plus the reconstruction reach short of
+   * the antipode.
    * Each row keeps its last reconstruction window of samples, so a completed
    * column's addition rounds once.
    */

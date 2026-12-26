@@ -334,7 +334,8 @@ starting effect over USB after boot. `--segment` chooses a standalone segment
 and `--synchronized` uses the hardware-strapped master. Use `profile_sweep.sh
 full-1` and `full-2` from separate checkouts at the same commit to cover the
 playlist on two boards. Captures use complete authored slots and record the
-full firmware hash. The checkout build lock is released after flashing.
+full firmware hash. The checkout build lock is released once a cached image
+is staged, or after flashing when the image is uncached.
 Concurrent captures of the same effect in one checkout need distinct
 `HS_PROFILE_LABEL` or `HS_PROFILE_OUT` values. For `g1_ship` through `g6_ship`,
 leave `HS_PROFILE_OUT` unset and use `HS_PROFILE_LABEL` to label each effect's log.

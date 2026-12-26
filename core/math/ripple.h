@@ -169,11 +169,11 @@ struct RadialTransfer {
   float path = 0.0f;  ///< Absolute angular travel.
 };
 
-/** @brief Angular support and wavelet width at the current column time. */
+/** @brief Angular support band and wavelet half-width of one wave. */
 struct AngularSupport {
   float near;       ///< Minimum radial distance, in radians.
   float far;        ///< Maximum radial distance, in radians.
-  float half_width; ///< Wavelet width scale, in radians.
+  float half_width; ///< Wavelet half-width, in radians.
 
   /** @brief Computes the angular band that can contain the wavelet.
    * @param wave Wave kernel controls.

@@ -563,7 +563,6 @@ jobs:
 
       - *install_pinned_cmake
 
-      # The unit suite uses no npm dependencies.
       - *setup_node
 
       - name: Install script test dependencies

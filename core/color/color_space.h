@@ -294,9 +294,9 @@ gamut_entry_offset(int angle_steps, int lightness_index, int angle_index) {
 
 /**
  * @brief The single live boundary grid.
- * @details Points at the flash master until init_gamut_lut() arms an arena
- * copy; configure_arenas() restores the master. constinit because other
- * translation units' static initializers may clip through it.
+ * @details Points at the flash master until `init_gamut_lut()` arms an arena
+ * copy. Persistent-arena resets call `release_gamut_lut()` to restore the
+ * master. Other translation units' static initializers may clip through it.
  */
 inline constinit GamutLut gamut_lut_state;
 

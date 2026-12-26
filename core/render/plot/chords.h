@@ -47,8 +47,8 @@ inline constexpr RasterConfig PLANAR_CHORD_RASTER_CONFIG{
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
  * @details The still path subdivides each edge into at most
- * MAX_ANCHOR_INTERVALS azimuthal anchors and walks at TARGET_STEP screen pixels,
- * with no per-sample tangent or pole scaling. Chord-walk edges and samples
+ * MAX_ANCHOR_INTERVALS azimuthal anchor intervals and walks at TARGET_STEP
+ * screen pixels, with no per-sample tangent or pole scaling. Edges and samples
  * that cannot reach the clip band are skipped without moving any drawn sample.
  * An edge enters pole handling when an anchor reaches within POLE_GUARD_ROWS
  * plus the row margin of a pole. Intervals within POLE_PIECE_ROWS plus the

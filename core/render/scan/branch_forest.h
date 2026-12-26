@@ -755,7 +755,7 @@ struct BranchForest {
           }
         }
 
-        // First member index check (if skipped via join, member 0 was already counted in parent).
+        // The parent's group draws member 0 of a joined run.
         uint8_t member_idx = 0u;
         uint8_t settled_count = 0u;
         // Growing members occupy the scratch tail in traversal order.

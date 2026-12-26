@@ -166,12 +166,21 @@ struct VolumeSink {
   std::vector<std::pair<int, int>> plotted;
   std::vector<float> alpha;  /**< Composited alpha per plotted pixel. */
   std::vector<uint16_t> red; /**< Red channel per plotted pixel. */
+  /**
+   * @brief Records a pixel sample.
+   * @param x Column index.
+   * @param y Row index.
+   * @param color Pixel supplying the red channel.
+   * @param a Composited alpha.
+   */
   void plot(Canvas &, int x, int y, const Pixel &color, float, float a) {
     red.push_back(color.r);
     plotted.push_back({x, y});
     alpha.push_back(a);
   }
+  /** @brief Ignores subpixel samples. */
   void plot(Canvas &, float, float, const Pixel &, float, float) {}
+  /** @brief Ignores samples in direction space. */
   void plot(Canvas &, const math::Vector &, const Pixel &, float, float) {}
 };
 

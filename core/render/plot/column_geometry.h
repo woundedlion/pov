@@ -41,7 +41,10 @@ struct GeometryCallback {
                              and an open one all but its last. */
 
   bool rigid_lattice =
-      false; ///< Resolve lattice and AA support per column, skipping frame-end pitch measurement.
+      false; /**< Resolve lattice and AA support per column, skipping frame-end
+                  pitch measurement and the blended-length overrun check.
+                  Edges must vary nearly linearly in length unless measured
+                  per column. */
   bool uniform_color =
       false; ///< Shader writes only color, constant over each edge and frame.
   float capture_error =

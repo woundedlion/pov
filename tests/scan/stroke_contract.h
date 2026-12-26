@@ -123,16 +123,25 @@ inline void test_scan_shader_v2_contract() {
 
 /** @brief Metadata fixture for CSG distance-report stretch forwarding. */
 struct CsgStretchFixture {
-  static constexpr bool is_solid = true;
-  static constexpr bool BLENDS_SMOOTHLY = true;
-  float stretch;
+  static constexpr bool is_solid = true;        ///< Models a filled shape.
+  static constexpr bool BLENDS_SMOOTHLY = true; ///< Supports smooth unions.
+  float stretch; ///< Distance stretch reported to the parent.
 
+  /**
+   * @brief Reads the fixture's distance stretch.
+   * @param shape Fixture to query.
+   * @return Configured stretch factor.
+   */
   friend float report_stretch(const CsgStretchFixture &shape) {
     return shape.stretch;
   }
 };
 
-/** @brief Supplies differently sized prepared faces for stretch and settle probes. */
+/**
+ * @brief Supplies differently sized prepared faces for stretch and settle probes.
+ * @tparam Check Face-pair callback type.
+ * @param check Receives the small face followed by the large face.
+ */
 template <typename Check> inline void with_stretch_faces(Check check) {
   constexpr int H = 144;
   const math::Basis basis =
@@ -278,6 +287,9 @@ inline void test_csg_stroke_aa_uses_winning_child_thickness() {
 
 /**
  * @brief Rasterizes a shape with a constant opaque shader.
+ * @tparam W Canvas width in columns.
+ * @tparam H Canvas height in rows.
+ * @param shape Shape to rasterize.
  * @return Each pixel's plotted alpha, 0 where nothing was plotted.
  */
 template <int W, int H>

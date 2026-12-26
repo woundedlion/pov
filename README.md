@@ -2438,7 +2438,8 @@ describes module ownership and local validation commands. Its
 [module inventory](https://github.com/woundedlion/daydream/blob/master/docs/development.md#module-inventory-additions)
 lists modules added since the pinned revision.
 
-Handwritten browser modules live under `src/`, grouped by responsibility.
+The `src/` directory groups handwritten browser modules by responsibility.
+The Profiler module and bundled sweep in `tools/` postdate the pinned revision.
 The public simulator and design-tool pages retain their existing URLs.
 Holosphere installs runtime assets and their provenance under `generated/`;
 these outputs and the emitted binding declarations are ignored. Authored object
@@ -2651,7 +2652,7 @@ This README and the screenshots remain mirrored from Holosphere.
 │           ├── solids_scene.js Solid scene, camera, overlays, and rendering
 │           └── solids_state.js Page, scene, operation, and validation state
 ├── generated/                  Installed engine outputs
-├── tools/                      Stable public HTML entry points and tool stylesheets
+├── tools/                      Stable public HTML entry points, tool stylesheets, Profiler module and bundled sweep
 ├── styles/                     Simulator CSS, Tailwind source and self-hosted fonts
 ├── scripts/                    Development, validation, browser probes, and deployment
 ├── tests/                      Node test suites, reusable helpers, and fixtures

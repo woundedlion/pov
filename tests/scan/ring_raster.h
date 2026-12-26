@@ -281,9 +281,9 @@ inline void test_distorted_ring_flat_matches_zero_knot_raster() {
   check(true);
 }
 
-// AA-dust ceiling of the fused ring-group scan under -ffast-math: a handful of
-// stroke-edge pixels at 1/128 of full scale.
+/** @brief Maximum per-channel error in the fused ring scan under fast math. */
 constexpr int GROUP_MAX_CHANNEL_DELTA = 512;
+/** @brief Maximum number of differing pixels in the fused ring scan. */
 constexpr int GROUP_MAX_DIFF_PIXELS = 16;
 
 /** @brief Ring colors for fused and sequential fixtures. */

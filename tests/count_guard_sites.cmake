@@ -7,7 +7,6 @@ include("${CMAKE_CURRENT_LIST_DIR}/header_sections.cmake")
 # Run at build time with HS_ROOT and HS_GUARD_OUTPUT set.
 # HS_GUARD_SITE_ROWS and HS_GUARD_SITE_TOTAL expand death_guard_sites.h.in.
 # Comments, string bodies and #define bodies are stripped before counting.
-#
 if(NOT DEFINED HS_GUARD_DIRS)
   file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/guard_directories.txt" HS_GUARD_DIRS)
 endif()

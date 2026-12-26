@@ -67,7 +67,6 @@ inline constexpr float MIN_ALPHA = 0.001f;
  * @param sin_phi Sine of the row's colatitude; sign is ignored.
  * @return Run length in columns, 1 when decimation is off or unwarranted.
  * @details `Render::pole_lod_aggressiveness / sin(phi)`, clamped to Render::POLE_LOD_MAX_RUN.
- *          Returns 1 at aggressiveness 0.
  */
 inline int pole_lod_run(float sin_phi) {
   const float lod = Render::pole_lod_aggressiveness;

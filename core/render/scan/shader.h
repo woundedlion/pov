@@ -612,10 +612,10 @@ public:
    * @tparam ShaderFn Callable shader(const Vector &v), optionally with integer
    *         pixel coordinates as shader(v, x, y); returns Color4 or a Pixel
    *         already premultiplied by its alpha.
+   * @tparam RowFn Row callback type or `std::nullptr_t` for no callback.
    * @param canvas Destination canvas.
-   * @param shader Maps a world-space unit vector to a final color; invoked
-   *               SAMPLES× per pixel at sub-pixel offsets and averaged.
-   *               May also accept integer pixel coordinates after the vector.
+   * @param shader Maps a world-space unit vector to a color. Each pixel
+   *               averages SAMPLES calls at sub-pixel offsets.
    * @param begin_row Optional callable (int y), invoked once before each row.
    * @details The callable remains statically bound and is inlined into this
    * instantiation; only its code placement differs from draw().
