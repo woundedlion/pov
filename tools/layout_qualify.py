@@ -1323,9 +1323,6 @@ def evaluate_candidate_against_controls(
                     )
                     if not ledger_only:
                         order_violations.append((workload.workload_id, control_name))
-            elif len(pairs) == 1:
-                if pairs[0].candidate_run_order != pairs[0].control_run_order:
-                    order_alternated = True
 
             repeat_deltas = tuple(pair.delta_us for pair in pairs)
             max_delta = max(repeat_deltas) if repeat_deltas else None

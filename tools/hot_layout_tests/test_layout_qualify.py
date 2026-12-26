@@ -715,6 +715,11 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         self.assertTrue(alternating_report.recommend)
         self.assertEqual(set(alternating_report.controls.keys()), set(lq.REQUIRED_CONTROLS))
 
+        single_pair = lq.evaluate_candidate_against_controls(
+            replace(policy, repeat_count=1), [pair_run(53_500, 50_050, "2", 1)], controls(2),
+        )
+        self.assertIsNone(single_pair.controls["reference"]["w_target"].order_alternated)
+
         over_allowance = lq.evaluate_candidate_against_controls(
             policy,
             [pair_run(50_000, 50_150, "2", 1), pair_run(50_000, 50_150, "2", 4)],
