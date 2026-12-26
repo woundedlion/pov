@@ -1066,6 +1066,23 @@ def _cmd_compare(args: argparse.Namespace) -> int:
     return 1 if (args.strict and not report.recommend) else 0
 
 
+def _require_challenge_evidence(
+    challenge: lq.FrozenChallenge,
+    evidence_dir: Path,
+    candidate_runs: Sequence[lq.HardwareRun],
+    control_runs: Mapping[str, Sequence[lq.HardwareRun]],
+) -> None:
+    """Refuse a regression comparison of other images or another sweep than `challenge` certifies."""
+    for name in ("reference", "last_qualified"):
+        for run in control_runs.get(name, ()):
+            if run.hex_sha256 != challenge.baseline_hex_sha256:
+                raise ValueError(f"{run.log_path}: {name} capture is not of the challenge baseline HEX")
+    compared = {run.log_sha256 for run in candidate_runs}
+    for path in sorted(evidence_dir.glob("full-sweep-*.log")):
+        if not path.name.endswith(".run.log") and lc.file_digest(path) not in compared:
+            raise ValueError(f"{path}: acceptance sweep is missing from regression.candidate_logs")
+
+
 def _cmd_recommend(args: argparse.Namespace) -> int:
     guard_output_path(args.output)
     spec = load_json(args.input)
@@ -1100,6 +1117,8 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
             str(ctrl): _parse_hardware_runs(paths, roster)
             for ctrl, paths in dict(reg_spec.get("control_logs", {})).items()
         }
+        if challenge is not None:
+            _require_challenge_evidence(challenge, Path(spec["evidence_dir"]), cand_runs, ctrl_runs)
         reg_report = lq.evaluate_candidate_against_controls(
             policy,
             cand_runs,

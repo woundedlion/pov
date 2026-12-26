@@ -1524,7 +1524,10 @@ trace object or a path to a `.json` or `.json.gz` file in the `trace` field.
 For modeled workloads, supply `anchor_us` on each frame or `anchor_peak_us`
 on the workload as a fallback.
 
-For `recommend`, `evidence_dir` supplies the segment 0 sweep. For each nonzero
+For `recommend`, `evidence_dir` supplies the segment 0 sweep. List both sweep
+logs in `regression.candidate_logs`, with `reference` and `last_qualified`
+captures of the `challenge.baseline_hex_sha256` image from the same boards.
+`fixed_baseline` captures may come from an older image. For each nonzero
 segment in `challenge.required_segments`, supply fresh capture logs covering
 the whole roster in the top-level `segment_logs` map, e.g.
 `"segment_logs": {"1": ["segment1.log"]}`.

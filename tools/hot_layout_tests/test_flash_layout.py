@@ -721,7 +721,22 @@ class FlashLayoutCliTests(unittest.TestCase):
             first_build_us=55,
             next_build_us=35,
         )
-        fresh_cand_log = self._write_log("fresh_cand.log", build_meta["hex_sha256"], 53_500, 51_800)
+        base_meta = {"commit": "a" * 40}
+        write_sweep_dir(
+            self.root / "base_sweep",
+            base_meta,
+            (56_000, 52_000),
+            {"hex": b"base-hex", "elf": b"base-elf", "map": b"base-map"},
+            serial_prefix="SER-A",
+        )
+
+        def sweep_logs(directory: Path, order: int) -> list[dict]:
+            return [{"path": str(directory / f"full-sweep-{port}.log"), "run_order": order}
+                    for port in ("COM3", "COM4")]
+
+        base_logs = sweep_logs(self.root / "base_sweep", 2)
+        for workload in policy_dict["workloads"]:
+            workload["required_predecessor"] = "boot"
         pol_obj = fl_cli.parse_policy(policy_dict)
         rec_spec = self.root / "rec_spec.json"
         rec_out = self.root / "rec_out.json"
@@ -733,7 +748,7 @@ class FlashLayoutCliTests(unittest.TestCase):
                     "winner_recipe": {"schema": 1, "inputs": {}, "intervals": []},
                     "source_tree": "e" * 40,
                     "source_commit": "a" * 40,
-                    "baseline_hex_sha256": "0" * 64,
+                    "baseline_hex_sha256": base_meta["hex_sha256"],
                     "policy_sha256": pol_obj.policy_digest(),
                 },
                 "build_meta": build_meta,
@@ -741,14 +756,12 @@ class FlashLayoutCliTests(unittest.TestCase):
                 "ledger_file": str(ledger_json),
                 "current_source_tree": "e" * 40,
                 "current_source_commit": "a" * 40,
-                "current_baseline_hex_sha256": "0" * 64,
+                "current_baseline_hex_sha256": base_meta["hex_sha256"],
                 "regression": {
                     "policy": policy_dict,
-                    "candidate_logs": [{"path": str(fresh_cand_log), "run_order": 1}],
+                    "candidate_logs": sweep_logs(ev_dir, 1),
                     "control_logs": {
-                        "reference": [{"path": str(ctrl_log), "run_order": 2}],
-                        "last_qualified": [{"path": str(ctrl_log), "run_order": 2}],
-                        "fixed_baseline": [{"path": str(ctrl_log), "run_order": 2}],
+                        "reference": base_logs, "last_qualified": base_logs, "fixed_baseline": base_logs,
                     },
                 },
             }),
@@ -757,6 +770,44 @@ class FlashLayoutCliTests(unittest.TestCase):
         recommend = ["recommend", "--input", str(rec_spec), "--output", str(rec_out), "--strict"]
         self.assertEqual(fl_cli.main(recommend), 0)
         self.assertTrue(json.loads(rec_out.read_text(encoding="utf-8"))["recommend"])
+
+        old_dir = self.root / "old_sweep"
+        write_sweep_dir(
+            old_dir,
+            {"commit": "a" * 40},
+            (56_500, 52_500),
+            {"hex": b"old-hex", "elf": b"old-elf", "map": b"old-map"},
+            serial_prefix="SER-A",
+        )
+        for name in ("fixed_baseline", "reference", "last_qualified"):
+            with self.subTest(older_control=name), redirect_stderr(io.StringIO()) as stderr:
+                older = json.loads(rec_spec.read_text(encoding="utf-8"))
+                older["regression"]["control_logs"][name] = sweep_logs(old_dir, 2)
+                other_spec = self.root / "older_spec.json"
+                other_spec.write_text(json.dumps(older), encoding="utf-8")
+                exempt = name == "fixed_baseline"
+                self.assertEqual(
+                    fl_cli.main(["recommend", "--input", str(other_spec), "--output", str(rec_out), "--strict"]),
+                    0 if exempt else 2,
+                )
+                self.assertEqual("not of the challenge baseline HEX" in stderr.getvalue(), not exempt)
+
+        other_sweep = self.root / "other_sweep"
+        write_sweep_dir(
+            other_sweep,
+            {"commit": "a" * 40},
+            (53_000, 51_500),
+            {"hex": winner_hex, "elf": b"win-elf", "map": b"win-map"},
+            serial_prefix="SER-A",
+        )
+        unbound = json.loads(rec_spec.read_text(encoding="utf-8"))
+        unbound["regression"]["candidate_logs"] = sweep_logs(other_sweep, 1)
+        unbound_spec = self.root / "unbound_spec.json"
+        unbound_spec.write_text(json.dumps(unbound), encoding="utf-8")
+        with redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(
+                fl_cli.main(["recommend", "--input", str(unbound_spec), "--output", str(rec_out), "--strict"]), 2)
+        self.assertIn("missing from regression.candidate_logs", stderr.getvalue())
 
         challenge_spec = json.loads(rec_spec.read_text(encoding="utf-8"))
         challenge_spec["challenge"]["required_segments"] = [0, 1]
