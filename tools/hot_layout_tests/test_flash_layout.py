@@ -378,6 +378,8 @@ class FlashLayoutCliTests(TempDirCase):
             ("trace", {"mode": "unicorn", "recorded_block_counts": {}, "recorded_render_hashes": {}},
              "unicorn trace keys: recorded_block_counts, recorded_render_hashes"),
             ("trace", {"mode": "debug_monitor", "effect": "A"}, "debug monitor trace keys: effect"),
+            *(("trace", {"mode": mode} | image, "exactly one of elf and segments")
+              for mode in ("emulator", "debug_monitor") for image in ({}, {"elf": "a.elf", "segments": {}})),
             ("trace", {"mode": "validate", "manifest": {}}, "validate trace keys: manifest"),
             ("replay", {"reference": {}, "quarantined": []}, "replay keys: quarantined"),
             ("replay", {"reference": {}, "workloads": [{"workload_id": "A", "warmup": []}]},

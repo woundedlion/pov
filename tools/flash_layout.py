@@ -344,10 +344,13 @@ def _serialize_regression(report: lq.RegressionReport) -> dict[str, Any]:
 
 
 def _build_memory_from_spec(spec: Mapping[str, Any]) -> at.MemoryHarness:
+    """Load the traced image from exactly one of `elf` and `segments`."""
+    if ("elf" in spec) == ("segments" in spec):
+        raise ValueError("trace input needs exactly one of elf and segments")
     if "elf" in spec:
         return at.MemoryHarness.from_elf(Path(spec["elf"]))
     segments: dict[int, bytes] = {}
-    for addr_str, hex_payload in dict(spec.get("segments", {})).items():
+    for addr_str, hex_payload in dict(spec["segments"]).items():
         segments[_address(addr_str)] = bytes.fromhex(str(hex_payload))
     return at.MemoryHarness(segments)
 
