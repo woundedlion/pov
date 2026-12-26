@@ -171,6 +171,13 @@ class RenderHashCaptureTests(TempDirCase):
                 self.capture([(0, "Test", range(2, 35))])
         self.assertTrue(serial.closed)
 
+    def assert_claimed_flash_and_restore(self):
+        """Check that the probe and then the restore image were flashed under one claim."""
+        self.assertEqual(
+            (self.root / "flash.log").read_text(encoding="utf-8").splitlines(),
+            ["claim", self.probe.name, self.restore.name, "release"],
+        )
+
     def write_flash_stubs(self):
         tools = self.root / "tools"
         tools.mkdir()
@@ -206,10 +213,7 @@ hs_teensy_flash() {
         with patch.object(trh, "_open_serial", side_effect=open_serial):
             with self.assertRaisesRegex(RuntimeError, "serial port failed"):
                 self.capture()
-        self.assertEqual(
-            (self.root / "flash.log").read_text(encoding="utf-8").splitlines(),
-            ["claim", self.probe.name, self.restore.name, "release"],
-        )
+        self.assert_claimed_flash_and_restore()
 
     @unittest.skipUnless(shutil.which("bash"), "requires Bash")
     def test_failed_probe_flash_restores_before_releasing_claim(self):
@@ -219,7 +223,4 @@ hs_teensy_flash() {
             with self.assertRaisesRegex(RuntimeError, "Could not flash render-hash probe"):
                 self.capture()
         open_serial.assert_not_called()
-        self.assertEqual(
-            (self.root / "flash.log").read_text(encoding="utf-8").splitlines(),
-            ["claim", self.probe.name, self.restore.name, "release"],
-        )
+        self.assert_claimed_flash_and_restore()
