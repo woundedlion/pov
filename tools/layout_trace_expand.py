@@ -389,8 +389,8 @@ def publish(root, out, rows, elf, report, observations, wait_seconds=0):
     run_count = sum(path.stat().st_size // lm.RUN.size for path in large if path.suffix == ".bin")
     summary = dict(ordered_runs=run_count, effects=len(rows), windows=sum(len(r["certified_frames"]) for r in index),
                    added=report["windows"], expanded=len(report["missing"]), partial=False)
-    _write(out / "coverage.json", dict(report, summary=summary, parent=file_digest(root / AUDIT_STAMP)))
-    small.append(out / "coverage.json")
+    _write(out / lc.COVERAGE_FILE, dict(report, summary=summary, parent=file_digest(root / AUDIT_STAMP)))
+    small.append(out / lc.COVERAGE_FILE)
     inputs = {p.relative_to(out).as_posix(): file_digest(p) for p in small}
     inputs[lc.TRACES_INDEX] = hashlib.sha256(_encode(dict(workloads=index))).hexdigest()
     files = {p.relative_to(out).as_posix(): _stamp(p) for p in large}

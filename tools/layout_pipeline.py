@@ -91,7 +91,8 @@ RECIPE_STATUS_FILES: tuple[str, ...] = (
 )
 
 # Reports that the stages write to the state directory.
-COVERAGE_FILE = "coverage.json"
+IMAGE_RECORD_FILE = "image_record.json"
+AUDIT_DIFF_FILE = "audit_diff.json"
 FLOORS_FILE = "floors.json"
 OBSERVATIONS_FILE = "device_observations.json"
 SHORTLIST_FILE = "shortlist.json"
@@ -102,9 +103,13 @@ WINNER_RECIPE_FILE = "winner_recipe.json"
 DECISION_FILES: tuple[str, ...] = (RECOMMENDATION_FILE, WINNER_RECIPE_FILE)
 #: Reports that describe one checkpoint and are deleted when another starts.
 RESET_FILES: tuple[str, ...] = (
-    lc.TRACES_INDEX, COVERAGE_FILE, FLOORS_FILE, OBSERVATIONS_FILE, SHORTLIST_FILE, lc.TRIAL_RECORD,
+    lc.TRACES_INDEX, lc.COVERAGE_FILE, FLOORS_FILE, OBSERVATIONS_FILE, SHORTLIST_FILE, lc.TRIAL_RECORD,
     SCHEDULE_FILE, SELECTION_REPORT_FILE, *DECISION_FILES,
 )
+CHECKPOINT_FILE = "checkpoint.json"
+# Ledgers kept across checkpoints.
+CAPTURE_LEDGER_FILE = "capture_ledger.json"
+BASELINE_LEDGER_FILE = "baseline_ledger.json"
 
 # `PipelineConfig` budgets that take effect only with adaptive coverage.
 COVERAGE_BUDGETS: tuple[str, ...] = ("coverage_rounds", "coverage_frames", "coverage_error_us")
@@ -548,8 +553,8 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
         tree, commit = _default_git_state(config.repo_root)
         image_fields = {"tree": tree, "commit": commit, **qp.image_digests(image_dir)}
 
-    manifest_src = image_dir / "manifest.json"
-    manifest_dst = state_dir / "manifest.json"
+    manifest_src = image_dir / lc.MANIFEST_FILE
+    manifest_dst = state_dir / lc.MANIFEST_FILE
     if manifest_src.is_file():
         manifest = load_json(manifest_src)
     else:
@@ -819,7 +824,7 @@ def _default_relink_finalist(
     iso_env_dir = iso_build / "phantasm"
     if clean and iso_build.exists():
         raise RuntimeError(f"acceptance build directory already exists: {iso_build}")
-    manifest_src = iso_env_dir / "hot_layout" / "manifest.json"
+    manifest_src = iso_env_dir / "hot_layout" / lc.MANIFEST_FILE
     outputs = (
         iso_env_dir / "firmware.elf",
         iso_env_dir / "firmware.hex",
@@ -851,7 +856,7 @@ def _default_relink_finalist(
             raise RuntimeError(f"PlatformIO relink for {candidate_id} did not produce {src}")
     for src in outputs:
         shutil.copy2(src, image_out / src.name)
-    finalist_manifest = load_json(image_out / "manifest.json")
+    finalist_manifest = load_json(image_out / lc.MANIFEST_FILE)
     recipe_status = _read_recipe_status(image_out)
 
     base = build_audit.image_record
@@ -1453,7 +1458,7 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
     elif overall == "blocked":
         traces = stages.get("traces_and_floors", {})
         if traces.get("status") == "done" and traces.get("coverage_status") == "incomplete":
-            lines.append(f"Next action: review {COVERAGE_FILE} and measure directly or increase --coverage-rounds.")
+            lines.append(f"Next action: review {lc.COVERAGE_FILE} and measure directly or increase --coverage-rounds.")
         elif traces.get("status") == "blocked" and traces.get("traced_effects"):
             lines.append(
                 "Next action: re-run without --dry-run on connected boards, or supply --device-observations, "
@@ -1572,7 +1577,7 @@ def _start_coverage(
         "code": lc.code_digest(("layout_coverage.py", "layout_pipeline.py")),
         "search": _search_options(config),
     })
-    path = state_dir / COVERAGE_FILE
+    path = state_dir / lc.COVERAGE_FILE
     state = load_json(path) if path.is_file() else {}
     if state.get("identity") != key:
         state = {"schema": 1, "identity": key, "rounds": 0, "status": "new",
@@ -1724,7 +1729,7 @@ def _expand_coverage(
     workloads: Sequence[ls.SearchWorkload], model: lr.ModelRecord, state: dict[str, Any], out: Any,
 ) -> None:
     """Certify and commit pending requests per workload before the next search."""
-    path = state_dir / COVERAGE_FILE
+    path = state_dir / lc.COVERAGE_FILE
     by_id = {w.workload_id: w for w in workloads}
     pending: dict[str, list[dict[str, Any]]] = {}
     for request in state["requests"]:
@@ -1786,7 +1791,7 @@ def _advance_coverage(
     entries: Sequence[Mapping[str, Any]], out: Any,
 ) -> str:
     """Check all finalists, scheduling only previously uncaptured live windows."""
-    path = state_dir / COVERAGE_FILE
+    path = state_dir / lc.COVERAGE_FILE
     contexts = state["contexts"]
     evidence = lc.digest([state["revision"], entries, [
         (wl.workload_id, wl.control_peaks_us, wl.allowances_us) for wl in workloads
@@ -1941,14 +1946,14 @@ def _model_stage(
     if (
         st1.get("status") == "done"
         and st1.get("model_sha256") == model_sha256
-        and (state_dir / "model.json").is_file()
+        and (state_dir / lc.MODEL_FILE).is_file()
     ):
-        model = lr.ModelRecord.from_dict(load_json(state_dir / "model.json"))
+        model = lr.ModelRecord.from_dict(load_json(state_dir / lc.MODEL_FILE))
     else:
         st1["status"] = "in_progress"
         save_cp()
         model = lr.ModelRecord.from_dict(load_json(config.model_path))
-        fl.write_json(state_dir / "model.json", model.to_dict())
+        fl.write_json(state_dir / lc.MODEL_FILE, model.to_dict())
         st1.update(
             {
                 "status": "done",
@@ -1986,13 +1991,13 @@ def _build_stage(
     ):
         raise ValueError(f"{config.image_dir}: live runs need a firmware cache entry with meta and build.log")
     st2 = checkpoint["stages"]["build_and_audit"]
-    audit_diff_path = state_dir / "audit_diff.json"
+    audit_diff_path = state_dir / AUDIT_DIFF_FILE
     build_inputs = lc.digest(
         {
             "image_dir": config.image_dir.resolve() if config.image_dir is not None else None,
             "image_files": {
                 name: lc.file_digest(path) if (path := config.image_dir / name).is_file() else None
-                for name in ("firmware.elf", "firmware.hex", "firmware.map", "manifest.json", "meta",
+                for name in ("firmware.elf", "firmware.hex", "firmware.map", lc.MANIFEST_FILE, "meta",
                              *RECIPE_STATUS_FILES)
             } if config.image_dir is not None else None,
             "baseline_manifest": (
@@ -2008,12 +2013,12 @@ def _build_stage(
     if (
         st2.get("status") == "done"
         and st2.get("inputs") == build_inputs
-        and (state_dir / "manifest.json").is_file()
-        and (state_dir / "image_record.json").is_file()
+        and (state_dir / lc.MANIFEST_FILE).is_file()
+        and (state_dir / IMAGE_RECORD_FILE).is_file()
         and (Path(st2["image_dir"]) / "firmware.hex").is_file()
     ):
-        manifest = load_json(state_dir / "manifest.json")
-        image_record = lr.ImageRecord.from_dict(load_json(state_dir / "image_record.json"))
+        manifest = load_json(state_dir / lc.MANIFEST_FILE)
+        image_record = lr.ImageRecord.from_dict(load_json(state_dir / IMAGE_RECORD_FILE))
         audit_diff = load_json(audit_diff_path) if audit_diff_path.is_file() else None
         build_audit = BuildAuditResult(
             image_dir=Path(str(st2["image_dir"])),
@@ -2027,8 +2032,8 @@ def _build_stage(
         save_cp()
         build_fn = hooks.build_and_audit_fn or _default_build_and_audit
         build_audit = build_fn(config, state_dir)
-        fl.write_json(state_dir / "manifest.json", build_audit.manifest)
-        fl.write_json(state_dir / "image_record.json", build_audit.image_record.to_dict())
+        fl.write_json(state_dir / lc.MANIFEST_FILE, build_audit.manifest)
+        fl.write_json(state_dir / IMAGE_RECORD_FILE, build_audit.image_record.to_dict())
         if build_audit.audit_diff is not None:
             fl.write_json(audit_diff_path, build_audit.audit_diff)
         else:
@@ -2122,7 +2127,7 @@ def _auto_trace_workloads(
     upper_cost = model.upper_refill_cost_us()
     traces_dir = state_dir / "traces"
     traces_dir.mkdir(parents=True, exist_ok=True)
-    manifest_for_workers = state_dir / "manifest.json"
+    manifest_for_workers = state_dir / lc.MANIFEST_FILE
     if not manifest_for_workers.is_file():
         fl.write_json(manifest_for_workers, build_audit.manifest)
 
@@ -2947,8 +2952,8 @@ def _run_pipeline_pass(
     git_fn = active_hooks.git_state_fn or _default_git_state
     current_tree, current_commit = git_fn(config.repo_root)
     state_dir = _resolve_state_dir(config, current_tree)
-    checkpoint_path = state_dir / "checkpoint.json"
-    ledger_path = state_dir.parent / "capture_ledger.json"
+    checkpoint_path = state_dir / CHECKPOINT_FILE
+    ledger_path = state_dir.parent / CAPTURE_LEDGER_FILE
 
     if config.status_only:
         if checkpoint_path.is_file():
@@ -3023,7 +3028,7 @@ def _run_pipeline_pass(
         reset_from(config.from_stage)
         # Only the first pass names a stage, so later passes keep the rounds it commits.
         if cache.bypass & {"traces", "render_hashes"}:
-            (state_dir / COVERAGE_FILE).unlink(missing_ok=True)
+            (state_dir / lc.COVERAGE_FILE).unlink(missing_ok=True)
         fl.write_json(checkpoint_path, checkpoint)
 
     def save_cp() -> None:
@@ -3215,7 +3220,7 @@ def _run_pipeline_pass(
         if coverage["status"] == "expand":
             _expand_coverage(config, active_hooks, state_dir, build_audit, workloads, model, coverage, out)
             return PipelineOutcome(EXIT_OK, "expanding", state_dir, checkpoint_path, ledger_path)
-    baseline_path = (state_dir if config.state_dir else state_dir.parent) / "baseline_ledger.json"
+    baseline_path = (state_dir if config.state_dir else state_dir.parent) / BASELINE_LEDGER_FILE
     control_runs: dict[str, list[lq.HardwareRun]] = {}
     if not config.dry_run:
         if active_hooks.control_runs_fn is not None:
@@ -3265,7 +3270,7 @@ def _run_pipeline_pass(
             checkpoint["status"] = "blocked" if blocked else "expanding"
             msg = f"Adaptive trace coverage {status}, round {coverage['rounds']}"
             if blocked:
-                msg += f". Direct measurement required. See {COVERAGE_FILE}"
+                msg += f". Direct measurement required. See {lc.COVERAGE_FILE}"
             print(msg, file=out)
             save_cp()
             return PipelineOutcome(
@@ -3626,14 +3631,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dry-run", action="store_true", help="Run offline stages and dry-run hardware staging")
     parser.add_argument("--ports", type=qp.normalize_port, nargs=2, metavar=("P1", "P2"), default=list(DEFAULT_PORTS))
     parser.add_argument("--from-stage", choices=PIPELINE_STAGES, default=None)
-    parser.add_argument("--reset", action="store_true", help="Reset per-run checkpoint (preserves capture_ledger.json)")
+    parser.add_argument("--reset", action="store_true",
+                        help=f"Reset per-run checkpoint (preserves {CAPTURE_LEDGER_FILE})")
     parser.add_argument("--state-dir", type=Path, default=None)
     parser.add_argument("--image", type=Path, default=None)
     parser.add_argument(
         "--baseline-manifest",
         type=Path,
         default=None,
-        help=("Manifest of an earlier image to compare in audit_diff.json. Limits the reported affected and "
+        help=(f"Manifest of an earlier image to compare in {AUDIT_DIFF_FILE}. Limits the reported affected and "
               "missing effects to those that changed, but not the traces, search or schedule."),
     )
     parser.add_argument(

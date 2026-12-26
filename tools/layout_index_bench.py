@@ -236,11 +236,11 @@ def benchmark(live, moves, *, crossover=lm.CACHE_SETS, audit_stride=1):
     """Benchmark independent packed proposals relative to the saved incumbent."""
     if not 0 <= crossover <= lm.CACHE_SETS or audit_stride < 1:
         raise ValueError("invalid crossover or audit stride")
-    model = lr.ModelRecord.from_dict(lc.read_json(live / "model.json"))
+    model = lr.ModelRecord.from_dict(lc.read_json(live / lc.MODEL_FILE))
     policy = model.active_policy
     if policy not in lm.PER_SET_POLICIES:
         raise ValueError("benchmark requires a per-set policy")
-    manifest = lc.read_json(live / "manifest.json")
+    manifest = lc.read_json(live / lc.MANIFEST_FILE)
     placement = lm.placement_from_manifest(manifest)
     specs = {s.workload_id: s for s in lp.load_workloads_from_path(live / "traces")}
     if not specs:
@@ -261,7 +261,7 @@ def benchmark(live, moves, *, crossover=lm.CACHE_SETS, audit_stride=1):
         "schema": 1, "index_version": li.INDEX_VERSION, "policy": policy, "initial_state": "cold",
         "inputs": {
             name: lc.file_digest(live / name)
-            for name in ("manifest.json", "model.json", lc.TRACES_INDEX) if (live / name).is_file()
+            for name in (lc.MANIFEST_FILE, lc.MODEL_FILE, lc.TRACES_INDEX) if (live / name).is_file()
         },
         "backend": layout_native.build_digest() if native else "python",
         "trace_digest": digest, "workloads": len(specs), "windows": count,

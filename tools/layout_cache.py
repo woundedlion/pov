@@ -28,6 +28,9 @@ TRIAL_RECORD = "trial_record.json"
 SEARCH_CHECKPOINT = "search_checkpoint.json"
 CANDIDATE_LOG = "candidates.jsonl"
 TRACES_INDEX = "traces_index.json"
+COVERAGE_FILE = "coverage.json"
+MODEL_FILE = "model.json"
+MANIFEST_FILE = "manifest.json"
 
 CACHED_STAGES: tuple[str, ...] = ("traces", "render_hashes", "trg", "search", "relink", "baseline", "captures")
 
