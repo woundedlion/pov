@@ -919,6 +919,12 @@ struct RibbonShape {
                          motif == KnotworkMotif::BASKETRY);
   }
 
+  /** @param b Local band.
+   * @return Partner band across the edge. */
+  HS_HOT_INLINE int mate_band(int b) const {
+    return is_twisted() ? bands - 1 - b : b;
+  }
+
   /** @param b Starting band.
    * @return Edge stride for that band. */
   HS_HOT_INLINE int skip_for(int b) const {
@@ -2359,7 +2365,7 @@ private:
     const float c2 = 2.0f * (lam_port + lam2);
     for (int sweep = 0; sweep < 5; ++sweep) {
       for (int b = 0; b < shape.bands; ++b) {
-        const int incoming = shape.is_twisted() ? shape.bands - 1 - b : b;
+        const int incoming = shape.mate_band(b);
         const auto *a = canonical[b].points.data();
         const auto *z = canonical[incoming].points.data() + nseg;
         const auto *ga = guide[b].points.data();

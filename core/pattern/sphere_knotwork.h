@@ -385,7 +385,7 @@ inline HS_FLASH_MEMBER int ribbon_successor(const PolygonSolidTable &table,
                                             int side, int band) {
   const int edge = (side + shape.skip_for(band)) % shape.sides;
   const auto twin = table.twins[table.face_he_offset[face] + edge];
-  const int next_band = shape.is_twisted() ? shape.bands - 1 - band : band;
+  const int next_band = shape.mate_band(band);
   return (table.face_he_offset[twin.face] + twin.edge) * shape.bands +
          next_band;
 }
@@ -464,7 +464,7 @@ inline HS_FLASH_MEMBER StrandLoopIds number_strand_loops(
       const RibbonShape &shape = weaves[face_weave[f]]->shape;
       const int sides = shape.sides;
       const int skip = shape.skip_for(b);
-      const int sym_band = shape.is_twisted() ? std::min(b, bands - 1 - b) : b;
+      const int sym_band = std::min(b, shape.mate_band(b));
       const uint32_t polar_tag =
           zonal ? static_cast<uint32_t>(table.faces[f].polar_q) : 0u;
       const uint32_t token =
@@ -944,8 +944,7 @@ struct SphereKnotwork {
               };
 
               const auto &local = *weaves[face_weave[f]];
-              const bool twist = (end ? other : local).shape.is_twisted();
-              const int b = twist ? local.shape.bands - 1 - band : band;
+              const int b = (end ? other : local).shape.mate_band(band);
               const auto here = port_frame(f, edge, b, !end);
               const auto delta = math::dot(here.normal, normal) < 0.0f
                                      ? here.normal + normal
@@ -2085,9 +2084,8 @@ struct SphereKnotwork {
       }
     };
     for (int b = 0; b < bands; ++b) {
-      join(b, other.shape.is_twisted() ? bands - 1 - b : b, true);
-      const int exit_band = weave.shape.is_twisted() ? bands - 1 - b : b;
-      join(exit_band, b, false);
+      join(b, other.shape.mate_band(b), true);
+      join(weave.shape.mate_band(b), b, false);
     }
   }
 
@@ -2155,8 +2153,7 @@ private:
       const auto twin = table.twins[base + hit.side];
       const auto &other =
           prepared.weaves[prepared.face_weave[twin.face]]->shape;
-      const int band =
-          other.is_twisted() ? other.bands - 1 - hit.band : hit.band;
+      const int band = other.mate_band(hit.band);
       const int side =
           (twin.edge + other.sides - other.skip_for(band)) % other.sides;
       if ((table.face_he_offset[twin.face] + side) * other.bands + band ==
