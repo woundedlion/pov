@@ -68,8 +68,8 @@ class RingPacking(unittest.TestCase):
         with self.assertRaisesRegex(hl.LayoutError, "padding budget"):
             pack_colored_zones(ref, {"A": 1}, max_added_padding_bytes=page - 1)
         with self.assertRaisesRegex(hl.LayoutError, "flash budget"):
-            pack_colored_zones(ref, {"A": 1}, flash_bytes=limit - page)
-        recipe = pack_colored_zones(ref, {"A": 1}, max_added_padding_bytes=page, flash_bytes=limit - page - 1)
+            pack_colored_zones(ref, {"A": 1}, flash_bytes=limit - page + 1)
+        recipe = pack_colored_zones(ref, {"A": 1}, max_added_padding_bytes=page, flash_bytes=limit - page)
         self.assertEqual(recipe["zones"]["warm"], [page - 32])
 
     def test_pinned_gated_sections_keep_their_addresses(self):

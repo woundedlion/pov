@@ -191,8 +191,8 @@ def pack_colored_zones(
     if added > max_added_padding_bytes:
         raise hl.LayoutError(f"layout adds {added} bytes, padding budget is {max_added_padding_bytes}")
     limit = load_budgets(BUDGETS)["phantasm"]["regions"]["flash"]["max_bytes"]
-    if flash_bytes + added >= limit:
-        raise hl.LayoutError(f"layout exceeds flash budget ({flash_bytes + added} >= {limit})")
+    if flash_bytes + added > limit:
+        raise hl.LayoutError(f"layout exceeds flash budget ({flash_bytes + added} > {limit})")
 
     recipe = {
         "schema": 2,
