@@ -246,7 +246,7 @@ struct Mesh {
   template <int W, int H, typename MeshT, typename PipelineT = PipelineRef>
   static void draw(PipelineT &pipeline, Canvas &canvas, const MeshT &mesh,
                    FragmentShaderRef fragment_shader,
-                   VertexShaderRef vertex_shader) {
+                   VertexShaderRef vertex_shader = {}) {
     int edge_index = 0;
 
     // Edge dedup bitset in scratch_arena_b; per-edge scopes use scratch_arena_a.
@@ -267,22 +267,6 @@ struct Mesh {
 
       edge_index++;
     });
-  }
-
-  /**
-   * @brief Draws a mesh (wireframe) without a vertex shader.
-   * @tparam W,H Rasterization resolution.
-   * @tparam MeshT Mesh type.
-   * @tparam PipelineT Pipeline type (defaults to PipelineRef).
-   * @param pipeline Render pipeline.
-   * @param canvas Target canvas.
-   * @param mesh The mesh to draw.
-   * @param fragment_shader Shader function.
-   */
-  template <int W, int H, typename MeshT, typename PipelineT = PipelineRef>
-  static void draw(PipelineT &pipeline, Canvas &canvas, const MeshT &mesh,
-                   FragmentShaderRef fragment_shader) {
-    draw<W, H>(pipeline, canvas, mesh, fragment_shader, {});
   }
 
   /** @brief Precomputed edge pair for static-topology meshes. */

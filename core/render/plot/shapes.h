@@ -200,26 +200,10 @@ struct Line {
   template <int W, int H, typename PipelineT = PipelineRef>
   static void draw(PipelineT &pipeline, Canvas &canvas, const Fragment &f1,
                    const Fragment &f2, FragmentShaderRef fragment_shader,
-                   VertexShaderRef vertex_shader) {
+                   VertexShaderRef vertex_shader = {}) {
     draw_fragments<W, H>(pipeline, canvas, vertex_shader, fragment_shader,
                          {.capacity = 4},
                          [&](Fragments &points) { sample(points, f1, f2); });
-  }
-
-  /**
-   * @brief Draws a geodesic line without a vertex shader.
-   * @tparam W,H Rasterization resolution.
-   * @tparam PipelineT Render pipeline type.
-   * @param pipeline Render pipeline.
-   * @param canvas Target canvas.
-   * @param f1 Start fragment.
-   * @param f2 End fragment.
-   * @param fragment_shader Shader function.
-   */
-  template <int W, int H, typename PipelineT = PipelineRef>
-  static void draw(PipelineT &pipeline, Canvas &canvas, const Fragment &f1,
-                   const Fragment &f2, FragmentShaderRef fragment_shader) {
-    draw<W, H>(pipeline, canvas, f1, f2, fragment_shader, {});
   }
 };
 
@@ -881,27 +865,11 @@ struct Ring {
   template <int W, int H, typename PipelineT = PipelineRef>
   static void draw(PipelineT &pipeline, Canvas &canvas,
                    const Render::Ring &ring, FragmentShaderRef fragment_shader,
-                   VertexShaderRef vertex_shader) {
+                   VertexShaderRef vertex_shader = {}) {
     draw_fragments<W, H>(
         pipeline, canvas, vertex_shader, fragment_shader,
         {.capacity = W + 2, .omit_end = true},
         [&](Fragments &points) { sample<W, H>(points, ring); });
-  }
-
-  /**
-   * @brief Draws a ring without a vertex shader.
-   * @tparam W,H Rasterization resolution.
-   * @tparam PipelineT Render pipeline type.
-   * @param pipeline Render pipeline.
-   * @param canvas Target canvas.
-   * @param ring Ring to draw.
-   * @param fragment_shader Shader function.
-   */
-  template <int W, int H, typename PipelineT = PipelineRef>
-  static void draw(PipelineT &pipeline, Canvas &canvas,
-                   const Render::Ring &ring,
-                   FragmentShaderRef fragment_shader) {
-    draw<W, H>(pipeline, canvas, ring, fragment_shader, {});
   }
 };
 
@@ -987,7 +955,7 @@ template <typename Projection> struct Polygon {
   template <int W, int H, typename PipelineT = PipelineRef>
   static void
   draw(PipelineT &pipeline, Canvas &canvas, const Render::Polygon &polygon,
-       FragmentShaderRef fragment_shader, VertexShaderRef vertex_shader) {
+       FragmentShaderRef fragment_shader, VertexShaderRef vertex_shader = {}) {
     const int num_sides = polygon.sides;
     HS_CHECK(num_sides >= 1, "Polygon::draw: num_sides %d < 1", num_sides);
     math::Basis projection_basis;
@@ -999,22 +967,6 @@ template <typename Projection> struct Polygon {
                           .omit_end = true,
                           .planar_basis = edge_basis},
                          [&](Fragments &points) { sample(points, polygon); });
-  }
-
-  /**
-   * @brief Draws a polygon without a vertex shader.
-   * @tparam W,H Rasterization resolution.
-   * @tparam PipelineT Render pipeline type.
-   * @param pipeline Render pipeline.
-   * @param canvas Target canvas.
-   * @param polygon Polygon to draw.
-   * @param fragment_shader Shader function.
-   */
-  template <int W, int H, typename PipelineT = PipelineRef>
-  static void draw(PipelineT &pipeline, Canvas &canvas,
-                   const Render::Polygon &polygon,
-                   FragmentShaderRef fragment_shader) {
-    draw<W, H>(pipeline, canvas, polygon, fragment_shader, {});
   }
 };
 
@@ -1105,27 +1057,11 @@ struct DistortedRing {
   template <int W, int H, typename PipelineT = PipelineRef>
   static void
   draw(PipelineT &pipeline, Canvas &canvas, const Render::DistortedRing &shape,
-       FragmentShaderRef fragment_shader, VertexShaderRef vertex_shader) {
+       FragmentShaderRef fragment_shader, VertexShaderRef vertex_shader = {}) {
     draw_fragments<W, H>(
         pipeline, canvas, vertex_shader, fragment_shader,
         {.capacity = W + 2, .omit_end = true},
         [&](Fragments &points) { sample<W, H>(points, shape); });
-  }
-
-  /**
-   * @brief Draws a distorted ring without a vertex shader.
-   * @tparam W,H Rasterization resolution.
-   * @tparam PipelineT Render pipeline type.
-   * @param pipeline Render pipeline.
-   * @param canvas Target canvas.
-   * @param shape Ring to draw.
-   * @param fragment_shader Shader function.
-   */
-  template <int W, int H, typename PipelineT = PipelineRef>
-  static void draw(PipelineT &pipeline, Canvas &canvas,
-                   const Render::DistortedRing &shape,
-                   FragmentShaderRef fragment_shader) {
-    draw<W, H>(pipeline, canvas, shape, fragment_shader, {});
   }
 };
 
@@ -1406,7 +1342,7 @@ public:
   template <int W, int H, typename PipelineT = PipelineRef>
   static void draw(PipelineT &pipeline, Canvas &canvas,
                    const Render::Star &star, FragmentShaderRef fragment_shader,
-                   VertexShaderRef vertex_shader) {
+                   VertexShaderRef vertex_shader = {}) {
     const int num_sides = star.sides;
     HS_CHECK(num_sides >= 1, "Star::draw: num_sides %d < 1", num_sides);
     math::Basis projection_basis;
@@ -1448,22 +1384,6 @@ public:
          .omit_end = true,
          .planar_basis = edge_basis},
         [&](Fragments &points) { sample_continuous(points, star); });
-  }
-
-  /**
-   * @brief Draws a star without a vertex shader.
-   * @tparam W,H Rasterization resolution.
-   * @tparam PipelineT Render pipeline type.
-   * @param pipeline Render pipeline.
-   * @param canvas Target canvas.
-   * @param star Star to draw.
-   * @param fragment_shader Shader function.
-   */
-  template <int W, int H, typename PipelineT = PipelineRef>
-  static void draw(PipelineT &pipeline, Canvas &canvas,
-                   const Render::Star &star,
-                   FragmentShaderRef fragment_shader) {
-    draw<W, H>(pipeline, canvas, star, fragment_shader, {});
   }
 };
 
@@ -1525,7 +1445,7 @@ struct Flower {
   template <int W, int H, typename PipelineT = PipelineRef>
   static void
   draw(PipelineT &pipeline, Canvas &canvas, const Render::Flower &flower,
-       FragmentShaderRef fragment_shader, VertexShaderRef vertex_shader) {
+       FragmentShaderRef fragment_shader, VertexShaderRef vertex_shader = {}) {
     const int num_sides = flower.sides;
     HS_CHECK(num_sides >= 1, "Flower::draw: num_sides %d < 1", num_sides);
     math::Basis planar_basis = chart_basis(flower);
@@ -1535,22 +1455,6 @@ struct Flower {
                           .omit_end = true,
                           .planar_basis = &planar_basis},
                          [&](Fragments &points) { sample(points, flower); });
-  }
-
-  /**
-   * @brief Draws a flower without a vertex shader.
-   * @tparam W,H Rasterization resolution.
-   * @tparam PipelineT Render pipeline type.
-   * @param pipeline Render pipeline.
-   * @param canvas Target canvas.
-   * @param flower Flower to draw.
-   * @param fragment_shader Shader function.
-   */
-  template <int W, int H, typename PipelineT = PipelineRef>
-  static void draw(PipelineT &pipeline, Canvas &canvas,
-                   const Render::Flower &flower,
-                   FragmentShaderRef fragment_shader) {
-    draw<W, H>(pipeline, canvas, flower, fragment_shader, {});
   }
 };
 } // namespace Plot

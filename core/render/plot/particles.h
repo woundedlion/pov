@@ -226,7 +226,7 @@ struct ParticleSystem {
    * @param canvas Target canvas.
    * @param system Particle system supplying the active pool and trail history.
    * @param fragment_shader Shader function.
-   * @param vertex_shader Vertex shader (position pass).
+   * @param vertex_shader Optional vertex shader (position pass).
    * @param deferred_shader Optional deferred vertex shader.
    * @param particle_v2 Optional mapper from particle and pool index to v2.
    */
@@ -234,7 +234,7 @@ struct ParticleSystem {
             typename ParticleV2Fn = std::nullptr_t>
   static void draw(PipelineT &pipeline, Canvas &canvas, const auto &system,
                    FragmentShaderRef fragment_shader,
-                   VertexShaderRef vertex_shader,
+                   VertexShaderRef vertex_shader = {},
                    DeferredShaderRef deferred_shader = {},
                    ParticleV2Fn particle_v2 = nullptr) {
     if constexpr (pipeline_direct_raster_path<PipelineT>()) {
@@ -291,21 +291,6 @@ struct ParticleSystem {
           erased, canvas, system, erased_shader, vertex_shader, deferred_shader,
           particle_v2);
     }
-  }
-
-  /**
-   * @brief Draws particle trails without a vertex shader.
-   * @tparam W,H Rasterization resolution.
-   * @tparam PipelineT Pipeline type (defaults to PipelineRef).
-   * @param pipeline Render pipeline.
-   * @param canvas Target canvas.
-   * @param system Particle system supplying the active pool and trail history.
-   * @param fragment_shader Shader function.
-   */
-  template <int W, int H, typename PipelineT = PipelineRef>
-  static void draw(PipelineT &pipeline, Canvas &canvas, const auto &system,
-                   FragmentShaderRef fragment_shader) {
-    draw<W, H>(pipeline, canvas, system, fragment_shader, {});
   }
 };
 
