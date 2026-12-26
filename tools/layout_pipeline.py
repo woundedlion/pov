@@ -280,7 +280,7 @@ class PipelineHooks:
     ) = None
     qualify_fn: (
         Callable[
-            [lq.FrozenChallenge, BuildAuditResult, Path, tuple[str, str], bool],
+            [lq.FrozenChallenge, BuildAuditResult, Path, tuple[str, str]],
             QualificationArtifact,
         ]
         | None
@@ -3592,9 +3592,7 @@ def _qualify_and_recommend(
         try:
             if hooks.qualify_fn is not None:
                 evidence_dir.mkdir(parents=True, exist_ok=True)
-                qual_art = hooks.qualify_fn(
-                    challenge, build_audit, evidence_dir, config.ports, config.dry_run
-                )
+                qual_art = hooks.qualify_fn(challenge, build_audit, evidence_dir, config.ports)
             else:
                 clean = _default_relink_finalist(
                     winner_finalist.candidate_id,

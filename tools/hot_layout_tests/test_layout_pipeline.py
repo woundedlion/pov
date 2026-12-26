@@ -379,7 +379,6 @@ class LayoutPipelineTests(TempDirCase):
             ba: lp.BuildAuditResult,
             evidence_dir: Path,
             _ports: tuple[str, str],
-            _dry_run: bool,
         ) -> lp.QualificationArtifact:
             counts["qualify"] += 1
             winner_id = self.winner_ids[challenge.winner_hex_sha256]
@@ -2213,9 +2212,8 @@ class LayoutPipelineTests(TempDirCase):
             ba: lp.BuildAuditResult,
             evidence_dir: Path,
             ports: tuple[str, str],
-            dry_run: bool,
         ) -> lp.QualificationArtifact:
-            art = orig_qualify(challenge, ba, evidence_dir, ports, dry_run)
+            art = orig_qualify(challenge, ba, evidence_dir, ports)
             return lp.QualificationArtifact(
                 evidence_dir=pre_reset_dir,
                 build_meta=pre_meta,
