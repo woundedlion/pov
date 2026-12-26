@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import fields
 import json
 from pathlib import Path
@@ -26,6 +26,30 @@ import layout_records as lr
 import layout_search as ls
 
 SHIPPING_BASELINE_RECIPE = hl.SHIPPING_RECIPE
+
+# Trace indexes also carry live_frames and certified_frames.
+_WORKLOAD_KEYS = {field.name for field in fields(ls.SearchWorkload)} | {"live_frames", "certified_frames"}
+_TRACE_KEYS = {"mode", "device_observation", "strict_validation"}
+_RECORDED_KEYS = {"recorded_branch_counts", "recorded_block_counts",
+                  "recorded_frame_draw_counts", "recorded_render_hashes"}
+_REPLAY_KEYS = {"model", "reference", "candidates", "workloads", "quarantined_workloads",
+                "relinked_finalist", "objective", "minimum_margin_us"}
+# trace_acquisition_s and hardware_s record experiment cost and do not affect the search.
+_SEARCH_KEYS = {
+    "manifest", "workloads", "model", "seeds", "budgets", "min_gain_us", "minimum_margin_us", "incumbent_recipe",
+    "quarantined_workloads", "shortlist_size", "policy_version", "coverage_revision", "objective",
+    "hex_sha256", "stub_group_bytes", "trace_acquisition_s", "hardware_s",
+}
+_ZONE_KEYS = {"zones", "sizes", "alignments", "owners", "gated", "gated_by_effect", "start", "cold_offset",
+              "extra_placement"}
+PROBE_SEARCH_KEYS = _SEARCH_KEYS | {"elf", "map", "root", "compiler", "effects"}
+
+
+def check_keys(raw: Mapping[str, Any], allowed: Collection[str], what: str) -> None:
+    """Reject input keys that `what` does not read."""
+    unknown = set(raw).difference(allowed)
+    if unknown:
+        raise ValueError(f"unsupported {what}: {', '.join(sorted(map(str, unknown)))}")
 
 
 def guard_output_path(path: Path) -> Path:
@@ -63,6 +87,9 @@ def _frame_range(item: Mapping[str, Any]) -> tuple[int, int | None]:
 
 
 def parse_policy(raw: Mapping[str, Any]) -> lq.EvaluationPolicy:
+    check_keys(raw, {field.name for field in fields(lq.EvaluationPolicy)}, "policy keys")
+    for item in raw.get("workloads", ()):
+        check_keys(item, {field.name for field in fields(lq.ProtectedWorkload)}, "policy workload keys")
     workloads = tuple(
         lq.ProtectedWorkload(
             workload_id=str(item["workload_id"]),
@@ -138,6 +165,7 @@ def _address(value: Any) -> int:
 def parse_search_workloads(items: Sequence[Mapping[str, Any]]) -> list[ls.SearchWorkload]:
     out: list[ls.SearchWorkload] = []
     for raw in items:
+        check_keys(raw, _WORKLOAD_KEYS, "workload keys")
         out.append(
             ls.SearchWorkload(
                 workload_id=str(raw["workload_id"]),
@@ -320,6 +348,11 @@ def _cmd_trace(args: argparse.Namespace) -> int:
     mode = str(spec.get("mode", "emulator"))
 
     if mode == "emulator":
+        check_keys(spec, _TRACE_KEYS | {
+            "elf", "segments", "manifest", "itcm_ranges", "verify_digests", "frame_numbers", "frame_args",
+            "anchor_us_by_frame", "render_buffer", "diagnostic_image_sha256", "workload_id", "entry_pc",
+            "symbols", "max_steps_per_frame",
+        }, "emulator trace keys")
         memory = _build_memory_from_spec(spec)
         manifest = _load_manifest(spec["manifest"])
         sel_map = at.SelectorAddressMap.from_manifest(manifest, itcm_ranges=_parse_itcm_ranges(spec))
@@ -362,6 +395,10 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         return 0
 
     if mode == "unicorn":
+        check_keys(spec, _TRACE_KEYS | {
+            "elf", "manifest", "segment", "rpm", "verify_digests", "frame_numbers", "effect", "workload_id",
+            "recorded_branch_counts", "recorded_frame_draw_counts",
+        }, "unicorn trace keys")
         tracer = at.UnicornPhantasmTracer(
             Path(spec["elf"]),
             _load_manifest(spec["manifest"]),
@@ -386,6 +423,10 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         return 0
 
     if mode == "debug_monitor":
+        check_keys(spec, _TRACE_KEYS | _RECORDED_KEYS | {
+            "elf", "segments", "frames", "manifest", "itcm_ranges", "diagnostic_image_sha256", "workload_id",
+            "symbols", "trace_source", "lost_events",
+        }, "debug monitor trace keys")
         memory = _build_memory_from_spec(spec)
         trace = at.ingest_debug_monitor_trace(
             spec["frames"],
@@ -411,6 +452,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         return 0
 
     if mode == "validate":
+        check_keys(spec, _TRACE_KEYS | _RECORDED_KEYS | {"trace"}, "validate trace keys")
         validated = at.validate_ordered_trace_against_device(
             _parse_trace(spec["trace"]),
             spec.get("device_observation"),
@@ -438,6 +480,7 @@ def _extract_placement(manifest_or_placement: Mapping[str, Any]) -> lm.Placement
 def _cmd_replay(args: argparse.Namespace) -> int:
     guard_output_path(args.output)
     spec = load_json(args.input)
+    check_keys(spec, _REPLAY_KEYS, "replay keys")
     model = lr.ModelRecord.from_dict(spec.get("model", {}))
     active_policy = model.active_policy
     upper_cost = model.upper_refill_cost_us()
@@ -795,10 +838,13 @@ def _cmd_search(args: argparse.Namespace) -> int:
         guard_output_path(args.recipe_out)
 
     spec = load_json(args.input)
+    private = bool(args.isolate_effect or args.measured_private)
+    check_keys(spec, _SEARCH_KEYS | _ZONE_KEYS if "zones" in spec else PROBE_SEARCH_KEYS, "search keys")
     raw_budgets = dict(spec.get("budgets", {}))
-    unknown = raw_budgets.keys() - {field.name for field in fields(ls.SearchBudgets)}
-    if unknown:
-        raise ValueError(f"unsupported search budgets: {', '.join(sorted(unknown))}")
+    check_keys(raw_budgets, {field.name for field in fields(ls.SearchBudgets)}, "search budgets")
+    recipe = spec.get("incumbent_recipe") or {}
+    if not private and hl.stub_group_bytes(recipe, spec) != hl.stub_group_bytes(recipe):
+        raise ValueError("a stub_group_bytes override applies only to --isolate-effect and --measured-private")
     manifest = spec.get("manifest")
     incumbent = incumbent_placement(manifest) if manifest else None
     tools = None
@@ -840,7 +886,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         if args.seeds
         else tuple(int(s) for s in spec.get("seeds", [1]))
     )
-    if args.isolate_effect or args.measured_private:
+    if private:
         return _search_private(args, spec, ref_state, incumbent, workloads, model, budgets, seeds, tools)
 
     min_gain = (

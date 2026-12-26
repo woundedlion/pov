@@ -403,6 +403,45 @@ class FlashLayoutCliTests(unittest.TestCase):
             ]), 2)
         self.assertIn("unsupported search budgets: max_relinks", stderr.getvalue())
 
+    def test_commands_reject_keys_their_mode_does_not_read(self) -> None:
+        workload = {"workload_id": "w", "effect": "ForkFest", "slot_index": 0}
+        search = self._search_spec()
+        for command, spec, message in (
+            ("trace", {"strict_validaton": True}, "emulator trace keys: strict_validaton"),
+            ("trace", {"mode": "emulator", "recorded_branch_counts": {}}, "emulator trace keys: recorded_branch_counts"),
+            ("trace", {"mode": "unicorn", "recorded_block_counts": {}, "recorded_render_hashes": {}},
+             "unicorn trace keys: recorded_block_counts, recorded_render_hashes"),
+            ("trace", {"mode": "debug_monitor", "effect": "A"}, "debug monitor trace keys: effect"),
+            ("trace", {"mode": "validate", "manifest": {}}, "validate trace keys: manifest"),
+            ("replay", {"reference": {}, "quarantined": []}, "replay keys: quarantined"),
+            ("replay", {"reference": {}, "workloads": [{"workload_id": "A", "warmup": []}]},
+             "workload keys: warmup"),
+            ("search", search | {"min_gain": 1}, "search keys: min_gain"),
+            ("search", search | {"elf": "probe.elf"}, "search keys: elf"),
+            ("search", {"elf": "probe.elf", "owners": {}, "gated": []}, "search keys: gated, owners"),
+            ("search", search | {"stub_group_bytes": 4096}, "stub_group_bytes override"),
+            ("compare", {"policy": {"policy_id": "p", "repeats": 2}, "roster": []}, "policy keys: repeats"),
+            ("compare", {"policy": {"policy_id": "p", "workloads": [workload | {"frames": [2, 9]}]}, "roster": []},
+             "policy workload keys: frames"),
+        ):
+            with self.subTest(command=command, message=message), redirect_stderr(io.StringIO()) as stderr:
+                path = self.root / "spec.json"
+                path.write_text(json.dumps(spec), encoding="utf-8")
+                output = "--output-dir" if command == "search" else "--output"
+                self.assertEqual(fl_cli.main([
+                    command, "--input", str(path), output, str(self.root / "out"),
+                ]), 2)
+                self.assertIn(message, stderr.getvalue())
+
+    def test_search_accepts_the_incumbents_stub_group_size(self) -> None:
+        spec = self.root / "spec.json"
+        spec.write_text(json.dumps(self._search_spec() | {
+            "stub_group_bytes": hl.STUB_GROUP_BYTES, "workloads": [],
+        }), encoding="utf-8")
+        self.assertEqual(fl_cli.main([
+            "search", "--input", str(spec), "--output-dir", str(self.root / "out"),
+        ]), 0)
+
     def test_search_rejects_baseline_options_without_private_mode(self) -> None:
         sweep = ["--baseline-sweep", str(self.root)]
         digest = ["--baseline-hex", "a" * 64]

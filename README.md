@@ -1496,7 +1496,9 @@ measured peak frames from `--profile` or, on a live run, the baseline sweep.
 
 For individual offline stages, `tools/flash_layout.py` drives candidate
 exploration and qualification comparisons directly without modifying
-`tools/phantasm_layout.json`.
+`tools/phantasm_layout.json`. `trace`, `replay` and `search` reject input keys
+that the selected mode does not read. `stub_group_bytes` may differ from the
+incumbent recipe only in a private search.
 
 ```
 python tools/flash_layout.py search --input problem.json --output-dir trial_out
