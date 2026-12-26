@@ -2300,6 +2300,7 @@ class LayoutPipelineTests(TempDirCase):
             for name in (*baseline, "hot_layout/manifest.json"):
                 self.assertFalse((iso_dir / name).exists(), name)
             (iso_dir / "hot_layout" / "final").mkdir(parents=True, exist_ok=True)
+            (iso_dir / "main.o").write_bytes(b"OBJ")
             for name, data in candidate.items():
                 (iso_dir / name).write_bytes(data)
             (iso_dir / "hot_layout" / "manifest.json").write_text(
@@ -2310,6 +2311,9 @@ class LayoutPipelineTests(TempDirCase):
             )
             return spawn([sys.executable, "-c", quoted], **{**kwargs, "cwd": None})
 
+        git_state = mock.patch.object(lp, "_default_git_state", return_value=(self.tree_sha, "d" * 40))
+        git_state.start()
+        self.addCleanup(git_state.stop)
         with mock.patch("layout_pipeline.subprocess.run", side_effect=fake_run):
             art = lp._default_relink_finalist(
                 "cand-01",
@@ -2321,6 +2325,8 @@ class LayoutPipelineTests(TempDirCase):
             )
 
         self.assertTrue(art.hot_layout_passed)
+        self.assertIsNone(art.failure_note)
+        self.assertEqual(art.finalist_image.source_commit, self.commit_sha)
         self.assertTrue(seen_env["HS_HOT_LAYOUT_RECIPE"].endswith("recipe.json"))
         self.assertIn("pio_build", seen_env["PLATFORMIO_BUILD_DIR"])
         self.assertIsNotNone(art.image_dir)
@@ -2375,6 +2381,56 @@ class LayoutPipelineTests(TempDirCase):
                 )
             with self.assertRaisesRegex(RuntimeError, "build lock"):
                 lp._ensure_probe(lp.PipelineConfig(fake_repo), "0" * 64)
+
+    def test_relink_of_a_moved_checkout_fails_verification_and_runs_again(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "moved", dry_run=True, shortlist_size=1)
+        hooks, _ = self._build_hooks()
+        fake_relink = hooks.relink_fn
+        hooks.relink_fn = None
+        checkout = {"tree": self.tree_sha, "commit": self.commit_sha, "flags": ""}
+        links = []
+
+        def link(repo: Path, env: dict[str, str], log: Path) -> subprocess.CompletedProcess[str]:
+            out = Path(env["PLATFORMIO_BUILD_DIR"]) / "phantasm"
+            (out / "hot_layout" / "final").mkdir(parents=True, exist_ok=True)
+            recipe = json.loads(Path(env[hl.RECIPE_ENV]).read_bytes())
+            build = hooks.build_and_audit_fn(cfg, cfg.state_dir)
+            manifest = fake_relink(f"link{len(links)}", recipe, build, cfg.state_dir).finalist_manifest
+            (out / "hot_layout" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            (out / "hot_layout" / "final" / "recipe.txt").write_text("applied\n", encoding="utf-8")
+            for ext in qp.ARTIFACTS:
+                (out / f"firmware.{ext}").write_bytes(b"candidate-" + ext.encode())
+            log.write_text("linked\n", encoding="utf-8")
+            links.append(checkout["commit"])
+            return subprocess.CompletedProcess([], 0)
+
+        def run() -> dict[str, Any]:
+            with (
+                mock.patch.object(lp.trh, "run_phantasm_build", side_effect=link),
+                mock.patch.object(lp, "_default_git_state",
+                                  side_effect=lambda _root: (checkout["tree"], checkout["commit"])),
+                mock.patch.object(lp, "_collect_object_digests", return_value=self.ref_image.object_digests),
+                mock.patch.dict("os.environ", PLATFORMIO_BUILD_FLAGS=checkout["flags"]),
+                mock.patch.object(lp, "_resolve_arm_compiler", return_value=self.ref_image.toolchain),
+            ):
+                outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+            stage = json.loads(outcome.checkpoint_path.read_bytes())["stages"]["relink_finalists"]
+            (record,) = stage["relinked_finalists"].values()
+            return record
+
+        for changes, note in (
+            ({"tree": "e" * 40, "commit": "f" * 40}, "used commit ffffffffffff"),
+            ({"flags": "-Wl,--relax"}, r"build flags \['-Wl,--relax'\]"),
+        ):
+            with self.subTest(changes), mock.patch.dict(checkout, changes):
+                record = run()
+                self.assertFalse(record["passed"])
+                self.assertIn("identical source, objects, flags", record["reasons"][0])
+                self.assertRegex(record["reasons"][-1], note)
+        relinks = len(links)
+        record = run()
+        self.assertEqual(len(links), relinks + 1)
+        self.assertTrue(record["passed"], record["reasons"])
 
     def test_recipe_status_comes_from_the_first_directory_that_records_one(self) -> None:
         image, build = self.tmp / "status_image", self.tmp / "status_build"

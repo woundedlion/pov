@@ -164,7 +164,7 @@ def _relink_fidelity(
         or finalist_image.object_digests != reference_image.object_digests
         or finalist_image.playlist != reference_image.playlist
     ):
-        reasons.append("finalist was not relinked from identical objects, flags and playlist")
+        reasons.append("finalist was not relinked from identical source, objects, flags and playlist")
 
     if not lr.is_applied_recipe_status(finalist_image.recipe_status):
         reasons.append(f"finalist recipe did not apply cleanly: {finalist_image.recipe_status}")

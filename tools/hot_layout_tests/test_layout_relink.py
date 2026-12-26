@@ -150,7 +150,7 @@ class FinalistRelinkTests(unittest.TestCase):
         image, manifest, workload = args["finalist_image"], args["finalist_manifest"], args["workloads"][0]
         inputs = manifest["inputs"]
         self.assertTrue(layout_relink.verify_relinked_finalist(**args).passed)
-        rebuilt = "relinked from identical objects"
+        rebuilt = "relinked from identical source, objects"
         cases = [
             (field, {"finalist_image": replace(image, **{field: value})}, rebuilt)
             for field, value in (

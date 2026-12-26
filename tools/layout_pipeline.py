@@ -150,6 +150,11 @@ def _default_git_state(repo_root: Path) -> tuple[str, str]:
     return tree, layout_audit.git(repo_root, "rev-parse", "HEAD")
 
 
+def _build_flags() -> tuple[str, ...]:
+    """Compiler and linker flags that the environment adds to a PlatformIO build."""
+    return tuple(os.environ.get("PLATFORMIO_BUILD_FLAGS", "").split())
+
+
 def _deserialize_capture(
     record: Mapping[str, Any],
 ) -> tuple[list[lq.HardwareRun], dict[str, list[lq.HardwareRun]]]:
@@ -545,9 +550,11 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
         ).strip()
         image_dir = Path(out).resolve()
 
+    flags: tuple[str, ...] = ()
     if (image_dir / "meta").is_file():
         image_fields = layout_audit.cached_image(image_dir, config.repo_root)
     else:
+        flags = _build_flags()
         tree, commit = _default_git_state(config.repo_root)
         image_fields = {"tree": tree, "commit": commit, **qp.image_digests(image_dir)}
 
@@ -593,7 +600,7 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
         source_tree=image_fields["tree"],
         source_commit=image_fields["commit"],
         toolchain=compiler,
-        flags=(),
+        flags=flags,
         object_digests=_collect_object_digests(pio_build, manifest),
         playlist=tuple(str(e) for e in manifest["playlist"]),
         recipe=recipe_data,
@@ -857,21 +864,34 @@ def _default_relink_finalist(
     finalist_manifest = load_json(image_out / "manifest.json")
     recipe_status = _read_recipe_status(image_out)
 
+    base = build_audit.image_record
+    source_tree, source_commit = _default_git_state(repo_root)
+    if source_tree == base.source_tree:
+        # A cached baseline can name another commit of the same tree.
+        source_commit = base.source_commit
+    flags = _build_flags()
+    failure_note: str | None = None
+    if (source_tree, flags) != (base.source_tree, base.flags):
+        failure_note = (
+            f"relink of {candidate_id} used commit {source_commit[:12]} with build flags {list(flags)}, "
+            f"but the baseline is commit {base.source_commit[:12]} with {list(base.flags)}"
+        )
+
     digests = qp.image_digests(image_out)
     _write_candidate_fw_meta(
         image_out,
         key=_candidate_key(digests["hex_sha256"], candidate_id),
-        source_tree=build_audit.image_record.source_tree,
-        source_commit=build_audit.image_record.source_commit,
+        source_tree=source_tree,
+        source_commit=source_commit,
         build_log_text=build_log_text,
         **digests,
     )
 
     finalist_image = lr.ImageRecord(
-        source_tree=build_audit.image_record.source_tree,
-        source_commit=build_audit.image_record.source_commit,
+        source_tree=source_tree,
+        source_commit=source_commit,
         toolchain=resolved_compiler,
-        flags=build_audit.image_record.flags,
+        flags=flags,
         object_digests=_collect_object_digests(iso_env_dir, finalist_manifest),
         playlist=tuple(str(e) for e in finalist_manifest["playlist"]),
         recipe=dict(recipe),
@@ -885,6 +905,7 @@ def _default_relink_finalist(
         image_dir=image_out,
         hot_layout_passed=True,
         memory_gates_passed=True,
+        failure_note=failure_note,
     )
 
 
@@ -2594,7 +2615,7 @@ def _relink_finalists(
                     art = _default_relink_finalist(
                         cand_id, recipe, build_audit, state_dir, config.compiler, config.repo_root
                     )
-                if art.hot_layout_passed and art.memory_gates_passed:
+                if art.hot_layout_passed and art.memory_gates_passed and art.failure_note is None:
                     image_files = (
                         {"image": art.image_dir}
                         if art.image_dir is not None and (art.image_dir / "firmware.hex").is_file()
@@ -3501,6 +3522,8 @@ def _qualify_and_recommend(
                     config.repo_root,
                     clean=True,
                 )
+                if clean.failure_note:
+                    raise RuntimeError(f"clean qualification build failed: {clean.failure_note}")
                 if not (
                     clean.image_dir
                     and clean.hot_layout_passed
