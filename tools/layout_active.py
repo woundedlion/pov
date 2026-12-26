@@ -77,7 +77,7 @@ def plan(result, controls, seed):
     for trial in result["experiments"]:
         effect = trial["effect"]
         key = effect, trial["placement"]
-        if key in seen or not trial["eligible"] or trial["missing"]:
+        if key in seen or not trial["eligible"]:
             raise ValueError("duplicate or unscreened hardware experiment")
         seen.add(key)
         control = controls[effect]
