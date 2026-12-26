@@ -591,6 +591,40 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         candidate = make_run([make_slot(default_us=53_000), slots[1]], hex_char="2")
         self.assertTrue(lq.evaluate_candidate_against_controls(policy, [candidate], table).recommend)
 
+    def test_runs_of_one_role_from_two_images_block_recommendation(self) -> None:
+        workloads = [
+            lq.ProtectedWorkload("w_fork", "ForkFest", 0, "boot"),
+            lq.ProtectedWorkload("w_ash", "AshCloud", 1, "ForkFest"),
+        ]
+        policy = self.make_policy(
+            workloads, {(w.workload_id, "*"): 200 for w in workloads}, {"w_fork": 500}, repeat_count=2,
+        )
+
+        def pair(hex_chars: str, fork_us: int, orders: tuple[int, int]) -> list[lq.HardwareRun]:
+            slots = [make_slot(default_us=fork_us), make_slot("AshCloud", 1, "ForkFest")]
+            return [make_run(slots, hex_char=char, run_order=order)
+                    for char, order in zip(hex_chars, orders, strict=True)]
+
+        candidates, controls = pair("22", 53_000, (1, 4)), pair("11", 55_000, (2, 3))
+        ledger = lq.BaselineLedger()
+        for workload, runs in zip(workloads, (controls, pair("33", 55_000, (2, 3))), strict=True):
+            ledger.record_initial_acceptance(lq.BaselineEntry.from_runs(workload, runs))
+        table = {"reference": controls, "last_qualified": controls, "fixed_baseline": ledger.fixed_baseline_runs()}
+        report = lq.evaluate_candidate_against_controls(policy, candidates, table)
+        self.assertTrue(report.recommend, report)
+
+        mixed = pair("13", 55_000, (2, 3))
+        for runs, changes, issues in (
+            (pair("24", 53_000, (1, 4)), {}, ("mixed candidate hex_sha256 digests across candidate_runs",)),
+            (candidates, {"reference": mixed},
+             tuple(f"mixed reference hex_sha256 digests for {w.workload_id}" for w in workloads)),
+        ):
+            with self.subTest(issues=issues):
+                report = lq.evaluate_candidate_against_controls(policy, runs, table | changes)
+                self.assertTrue(report.passed)
+                self.assertFalse(report.recommend)
+                self.assertEqual(report.policy_issues, issues)
+
     def test_missing_policy_allowance_or_non_positive_min_gain_blocks_recommendation(self) -> None:
         w1 = lq.ProtectedWorkload("w1", "ForkFest", 0, "boot")
         missing_allowance = lq.EvaluationPolicy(

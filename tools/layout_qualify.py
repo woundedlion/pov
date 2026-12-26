@@ -1198,6 +1198,8 @@ def evaluate_candidate_against_controls(
             allowance = policy.allowance_for(workload.workload_id, control_name)
             cand_matches, cand_wrong_preds = candidate_obs_cache[workload.workload_id]
             ctrl_matches, ctrl_wrong_preds, _ = _workload_observations(ctrl_runs, workload)
+            if len({run.hex_sha256 for run, _ in ctrl_matches}) > 1:
+                issues.append(f"mixed {control_name} hex_sha256 digests for {workload.workload_id}")
 
             has_sibling_workload = len(slot_workloads_by_key[(workload.slot_index, workload.effect)]) > 1
             is_subgroup = workload.is_subgroup or has_sibling_workload
