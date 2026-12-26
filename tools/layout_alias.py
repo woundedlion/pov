@@ -7,7 +7,7 @@ cache miss nor a fixed number of stalled cycles. Keep it separate from the
 two-way demand replay and the hardware qualification limits.
 """
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 import hot_layout as hl
@@ -91,21 +91,27 @@ def _overlap(spans, address, traffic):
     return sum(min(count, traffic[line % lm.ALIAS_LINES]) for line, count in hits.items())
 
 
+def _split_traffic(spans, layout, owners):
+    """Group the accesses of `owners` by section and count the other visits in each alias slot."""
+    local = defaultdict(list)
+    traffic = Counter()
+    for owner, offset, length, visits in spans:
+        if owner in owners:
+            local[owner].append((offset, length, visits))
+        else:
+            for line in hl.lines_of(layout[owner][0] + offset, length):
+                traffic[line % lm.ALIAS_LINES] += visits
+    return local, traffic
+
+
 def _destinations(ref, plan, name, protected, spans, layout, runs, names, policy):
     """Screen unused space by projected traffic. Prefer short, local exchanges on ties."""
     key = ref.key_by_selector[name]
     source = plan.zones["hot"].index(key)
-    traffic = Counter()
-    local = []
-    for owner, offset, length, visits in spans:
-        if owner == name:
-            local.append((offset, length, visits))
-        else:
-            for line in hl.lines_of(layout[owner][0] + offset, length):
-                traffic[line % lm.ALIAS_LINES] += visits
+    local, traffic = _split_traffic(spans, layout, (name,))
 
     def rank(move):
-        return (move.count != 1 or move.zone != "hot", _overlap(local, move.address, traffic),
+        return (move.count != 1 or move.zone != "hot", _overlap(local[name], move.address, traffic),
                 move.count, move.zone == "cold")
 
     moves = sorted(exchanges(ref, plan, source, protected), key=rank)
@@ -185,7 +191,6 @@ def _gated_moves(ref, plan, pivot, wl, shared, runs, names, layout, spans, polic
     """Screen private orders by overlap, then stress demand and two trailing fetch lengths."""
     import layout_native
 
-    traffic = Counter()
     local = {}
     costs = {}
     options = []
@@ -193,12 +198,7 @@ def _gated_moves(ref, plan, pivot, wl, shared, runs, names, layout, spans, polic
         if expired():
             return
         if not local:
-            for owner, offset, length, visits in spans:
-                if owner in positions:
-                    local.setdefault(owner, []).append((offset, length, visits))
-                else:
-                    for line in hl.lines_of(layout[owner][0] + offset, length):
-                        traffic[line % lm.ALIAS_LINES] += visits
+            local, traffic = _split_traffic(spans, layout, positions)
         risk = 0
         for owner, accesses in local.items():
             addr = positions[owner][0]
