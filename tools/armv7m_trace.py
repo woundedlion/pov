@@ -1911,7 +1911,7 @@ def validate_ordered_trace_against_device(
 
     cleaned_unknowns = [
         u for u in trace.unknowns
-        if u not in ("hypothetical_stream", "missing_control_flow_or_render_check")
+        if u not in ("hypothetical_stream", "missing_control_flow_or_render_check", "simulator_self_check_only")
     ]
     for f_num in divergent_sorted:
         cleaned_unknowns.append(f"discarded_divergent_window:{f_num}")

@@ -488,6 +488,16 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                     result = at.validate_ordered_trace_against_device(trace, hashed, strict=True, **kwargs)
                     self.assertEqual(result.trace.windows, trace.windows)
 
+    def test_device_match_clears_an_earlier_self_check(self) -> None:
+        trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
+        obs = {"render_hash": "a" * 64}
+        kwargs = {"recorded_render_hashes": "a" * 64}
+        checked = at.validate_ordered_trace_against_device(trace, {"source": "emulator", **obs}, **kwargs).trace
+        self.assertIn("simulator_self_check_only", checked.unknowns)
+        result = at.validate_ordered_trace_against_device(checked, obs, strict=True, **kwargs)
+        self.assertTrue(lm.trace_device_validated(result.trace))
+        self.assertEqual(result.trace.unknowns, ())
+
     def test_recorded_frame_hash_stands_for_the_workload_only_when_it_covers_the_whole_trace(self) -> None:
         single = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
         window = single.windows[0]
