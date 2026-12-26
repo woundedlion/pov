@@ -515,37 +515,9 @@ template <size_t Count> struct PlaneStreams {
   }
 };
 
-/** @brief Four plane streams started from a world-space ray. */
-struct FrameworkPlaneEvents : PlaneStreams<4> {
-  Raycast::Ray ray; ///< Traced ray.
-
-  /** @brief Constructs inactive plane streams.
-   * @param ray Traced ray.
-   * @param footprint Pixel footprint for coverage. */
-  FrameworkPlaneEvents(const Raycast::Ray &ray, Raycast::Footprint footprint)
-      : ray(ray) {
-    this->footprint = footprint;
-    live.fill(false);
-  }
-
-  /** @brief Starts the streams at the ray interval start.
-   * @param families Plane families of the geometry.
-   * @param origin Lattice origin. */
-  void initialize(const std::array<FrameworkPlane, STREAM_COUNT> &families,
-                  const math::Vector &origin) {
-    HS_CHECK(ray.valid(), "framework event ray must be valid");
-    const math::Vector start_value = ray.at(ray.interval.near) - origin;
-    for (size_t i = 0; i < STREAM_COUNT; ++i) {
-      const auto &family = families[i];
-      start(i, math::dot(start_value, family.normal) / family.spacing,
-            math::dot(ray.direction, family.normal) / family.spacing,
-            ray.interval.near);
-    }
-  }
-};
-
 /** @brief Four plane streams producing approximate framework coverage layers. */
-struct FrameworkEvents : FrameworkPlaneEvents {
+struct FrameworkEvents : PlaneStreams<4> {
+  Raycast::Ray ray;             ///< Traced ray.
   TriangularFramework geometry; ///< Framework being traced.
 
   /** @brief Starts the plane streams for a ray.
@@ -554,9 +526,19 @@ struct FrameworkEvents : FrameworkPlaneEvents {
    * @param footprint Pixel footprint for coverage. */
   FrameworkEvents(const TriangularFramework &geometry, const Raycast::Ray &ray,
                   Raycast::Footprint footprint = {})
-      : FrameworkPlaneEvents(ray, footprint), geometry(geometry) {
+      : ray(ray), geometry(geometry) {
+    this->footprint = footprint;
     HS_CHECK(geometry.valid(), "framework event geometry must be valid");
-    initialize(geometry.plane_families(), geometry.origin);
+    HS_CHECK(ray.valid(), "framework event ray must be valid");
+    const auto families = geometry.plane_families();
+    const math::Vector start_value =
+        ray.at(ray.interval.near) - geometry.origin;
+    for (size_t i = 0; i < STREAM_COUNT; ++i) {
+      const auto &family = families[i];
+      start(i, math::dot(start_value, family.normal) / family.spacing,
+            math::dot(ray.direction, family.normal) / family.spacing,
+            ray.interval.near);
+    }
   }
 
   /** @brief Coverage layer at a stream's next crossing.
