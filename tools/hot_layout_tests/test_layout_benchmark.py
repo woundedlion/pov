@@ -196,6 +196,26 @@ class PairedBenchmarkTests(unittest.TestCase):
                             "--variants", "seed"])
             self.assertEqual(bench.lc.read_json(root / "out" / "input.json")["manifest"], manifest)
 
+    def test_rebuilding_an_input_object_changes_the_manifest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            args = Namespace(output_dir=root, indexed_replay=False, target_score=None, pilot=None)
+            (root / "firmware.map").write_text(
+                "Linker script and memory map\n\n.text.code\n"
+                " .text.hot.draw  0x60001000  0x20 src/A.o\n .text  0x60002000  0x10 lib/libm.a(s_sin.o)\n",
+                encoding="utf-8")
+            objects = [root / "src" / "A.o", root / "lib" / "libm.a"]
+            for path in objects:
+                path.parent.mkdir()
+                path.write_bytes(b"built")
+            spec = {"workloads": [], "map": str(root / "firmware.map"), "root": str(root)}
+            before, _ = bench.freeze(spec, args, ("seed",))
+            objects[0].write_bytes(b"rebuilt")
+            after, _ = bench.freeze(spec, args, ("seed",))
+            changed = {path for path in before["digests"] if before["digests"][path] != after["digests"][path]}
+            self.assertEqual(changed, {str(objects[0].resolve())})
+            self.assertIn(str(objects[1].resolve()), after["digests"])
+
     def test_campaign_detects_a_restored_modification_time(self):
         """A same-size edit with its old timestamp invalidates the campaign; hard links do not."""
         with tempfile.TemporaryDirectory() as temp:

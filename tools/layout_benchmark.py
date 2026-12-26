@@ -259,6 +259,12 @@ def freeze(spec: Record, args: argparse.Namespace, variants: tuple[str, ...]) ->
         if value:
             path = Path(value).resolve()
             inputs[str(path)] = lc.file_digest(path)
+    if spec.get("map"):
+        # The reference reads its section alignments from the objects that the map names.
+        sections, _ = hl.parse_map(Path(spec["map"]).read_text(encoding="utf-8", errors="replace"))
+        for name in {s.origin.path for s in hl.flash_sections(sections)}:
+            path = Path(spec["root"], name).resolve()
+            inputs[str(path)] = lc.file_digest(path)
     if native and Path(native).is_file():
         inputs[str(Path(native).resolve())] = lc.file_digest(Path(native))
     if args.pilot and inputs[str(args.pilot.resolve())] != PILOT_FILE:

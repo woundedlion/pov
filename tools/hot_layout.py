@@ -667,7 +667,7 @@ class Program:
                 if self.kind[f] in (HOT, COLD) and self.section_of[f].output == FLASH_OUTPUT}
         if column_range:
             low, high = column_range
-            keys.update(s.key for s in flash_sections(self) if low <= s.address < high)
+            keys.update(s.key for s in flash_sections(self.sections) if low <= s.address < high)
         return sorted(keys - members, key=lambda key: self.by_key[key].address)
 
     def warm_sets(self, effects: list[str], warm: list[tuple[Origin, str]],
@@ -909,7 +909,7 @@ class _Planner:
                                           unit.serial))
         self.unit_of = {key: unit.keys[0] for unit in self.units for key in unit.keys}
         self.filler = sorted(
-            (s.key for s in flash_sections(program)
+            (s.key for s in flash_sections(program.sections)
              if s.key not in members and s.key not in reserved and not FRAME_ENTRY.search(s.name)
              and s.name.startswith((".text.hot", ".text.unlikely"))),
             key=lambda k: (-program.by_key[k].size, k[1], k[0]))
@@ -1465,19 +1465,19 @@ def input_digest(name: str) -> str:
     return hashlib.sha256(name.encode()).hexdigest()
 
 
-def flash_sections(program):
+def flash_sections(sections):
     """Input sections in the flash output, without linker stubs."""
-    return (s for s in program.sections if s.output == FLASH_OUTPUT and not s.origin.is_stub)
+    return (s for s in sections if s.output == FLASH_OUTPUT and not s.origin.is_stub)
 
 
 def flash_keys(program):
     """Input sections with alignment data in the flash output."""
-    return {s.key for s in flash_sections(program)}
+    return {s.key for s in flash_sections(program.sections)}
 
 
 def probe_intermediate(program, start):
     """Probe-order library, constructor and init selectors after the warm fragment."""
-    return tuple(s.key for s in sorted(flash_sections(program), key=lambda sec: sec.address)
+    return tuple(s.key for s in sorted(flash_sections(program.sections), key=lambda sec: sec.address)
                  if s.address >= start
                  and ((s.origin.archive in COLD_EXCLUDED_LIBRARIES
                        and (s.name == ".text" or s.name.startswith(".text.")))
@@ -1487,7 +1487,7 @@ def probe_intermediate(program, start):
 
 def cold_sections(program, used):
     """Cold wildcard inputs left after the hot, warm and intermediate blocks."""
-    return [s.key for s in sorted(flash_sections(program), key=lambda sec: sec.address)
+    return [s.key for s in sorted(flash_sections(program.sections), key=lambda sec: sec.address)
             if s.key not in used and s.name.startswith(".text.unlikely")
             and "construct_effect" not in s.name and s.origin.archive not in COLD_EXCLUDED_LIBRARIES]
 
