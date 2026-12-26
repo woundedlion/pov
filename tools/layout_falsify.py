@@ -153,7 +153,7 @@ def evaluate_falsification(
     evaluated_ids = tuple(case.case_id for case in active_cases)
 
     summaries: dict[str, StrategyFalsificationSummary] = {}
-    missing_layouts: dict[str, tuple[tuple[str, str], ...]] = {}
+    missing_layouts: dict[str, frozenset[tuple[str, str]]] = {}
 
     for strategy in strategy_tuple:
         safe_gains = 0
@@ -208,7 +208,7 @@ def evaluate_falsification(
                 break
 
         rate = safe_gains / spent_minutes if spent_minutes > 0 else 0.0
-        missing_layouts[strategy] = tuple(missing_items)
+        missing_layouts[strategy] = frozenset(missing_items)
         pred_error = (sum(abs_errors) / len(abs_errors)) if abs_errors else None
         summaries[strategy] = StrategyFalsificationSummary(
             safe_gains_shortlisted=safe_gains,

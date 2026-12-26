@@ -113,6 +113,15 @@ class FalsificationEvaluationTests(unittest.TestCase):
         self.assertEqual(report.summaries["static_occupancy"].missing_measurements, 1)
         self.assertEqual(report.verdict, "inconclusive")
 
+    def test_missing_measurement_coverage_ignores_shortlist_order(self) -> None:
+        case = self._build_case("heldout", "knotwork_cb")
+        case = replace(case, layouts=tuple(replace(layout, worst_peak_us=None) for layout in case.layouts),
+                       strategy_rankings={"temporal": ("win", "neutral"), "planner": ("neutral", "win")})
+        report = lf.evaluate_falsification([case], shortlist_size=2, strategies=("temporal", "planner"))
+        self.assertEqual(report.summaries["temporal"].missing_measurements, 2)
+        self.assertEqual(report.summaries["planner"].missing_measurements, 2)
+        self.assertEqual(report.verdict, "retain_manual")
+
     def test_strategy_names_outside_the_comparison_are_rejected(self) -> None:
         case = self._build_case("heldout", "ashcloud_sampler")
         layout = case.layouts[0]
