@@ -2028,10 +2028,8 @@ def _auto_trace_workloads(
         if not peak_frames_by_effect:
             raise ValueError(f"{config.profile_path}: no peak frames found")
     cached_obs_path = state_dir / "device_observations.json"
-    rhash_key = cache.key(
-        "render_hashes",
-        {"hex": base_rec.hex_sha256, "code": lc.code_digest(RENDER_HASH_CODE)},
-    )
+    render_hash_code = lc.code_digest(RENDER_HASH_CODE)
+    rhash_key = cache.key("render_hashes", {"hex": base_rec.hex_sha256, "code": render_hash_code})
     cached_rhash_obs: dict[str, Any] = dict(
         (cache.get("render_hashes", rhash_key) or {}).get("observations", {})
     )
@@ -2151,7 +2149,7 @@ def _auto_trace_workloads(
         print(f"[{pos}/{len(target_effects)}] {eff} frames={list(frames)} cached", file=out)
 
     def finish_trace(pos: int, eff: str, tkey: str, meta: dict[str, Any]) -> None:
-        traced_effects[eff] = meta
+        traced_effects[eff] = {**meta, "render_hash_code": render_hash_code}
         store_trace(eff, tkey)
         floor = meta["floor"]
         print(
@@ -2220,11 +2218,18 @@ def _auto_trace_workloads(
     # Validate framebuffer hashes against the Teensy 4.0.
     probe_hashes = not config.dry_run and config.device_observations_path is None
     refresh_hashes = probe_hashes and "render_hashes" in cache.bypass
+
+    def needs_comparison(meta: Mapping[str, Any]) -> bool:
+        """Whether the hashes are being refreshed or other probe code validated the trace."""
+        return refresh_hashes or bool(
+            not config.dry_run and meta.get("validated") and meta.get("render_hash_code") != render_hash_code
+        )
+
     if probe_hashes:
         need_rhash: list[tuple[int, str, tuple[int, ...]]] = []
         for eff in target_effects:
             meta = traced_effects.get(eff, {})
-            if meta.get("validated") and not refresh_hashes:
+            if meta.get("validated") and not needs_comparison(meta):
                 continue
             wl_id = str(meta.get("workload_id") or lr.workload_id(eff))
             existing_obs = device_obs_map.get(wl_id) or device_obs_map.get(eff)
@@ -2264,6 +2269,7 @@ def _auto_trace_workloads(
 
     for eff in target_effects:
         meta = traced_effects[eff]
+        recheck = needs_comparison(meta)
         slot_idx = int(meta["slot_index"])
         trace_file = Path(meta["trace_path"])
         fl_dict = dict(meta.get("floor", {}))
@@ -2272,7 +2278,7 @@ def _auto_trace_workloads(
         # Fast path: trace was already certified against hardware render_hashes and cached.
         if (
             meta.get("validated")
-            and not refresh_hashes
+            and not recheck
             and meta.get("workload_id")
             and meta.get("traced_frames")
             and (sl_cap is not None or meta.get("anchor_peak_us") is not None)
@@ -2284,9 +2290,9 @@ def _auto_trace_workloads(
             trace_obj = lr.TraceRecord.from_dict(at.read_trace_json(trace_file))
             wl_id = trace_obj.workload_id
             traced_set = {w.frame for w in trace_obj.windows}
-            if refresh_hashes or not payloads.is_valid_ordered_trace(trace_obj):
+            if recheck or not payloads.is_valid_ordered_trace(trace_obj):
                 obs = device_obs_map.get(wl_id) or device_obs_map.get(eff)
-                if refresh_hashes and obs is None:
+                if recheck and obs is None:
                     raise RuntimeError(f"missing fresh render hashes for {wl_id}")
                 if obs is not None:
                     rec_rhashes_int = {
@@ -2307,7 +2313,10 @@ def _auto_trace_workloads(
                     trace_obj = validated_res.trace
                     traced_set = {w.frame for w in trace_obj.windows}
                     at.write_trace_json(trace_file, trace_obj.to_dict())
-                    traced_effects[eff] = payloads.validated_trace_payload(meta, trace_obj, fl_dict)
+                    traced_effects[eff] = {
+                        **payloads.validated_trace_payload(meta, trace_obj, fl_dict),
+                        "render_hash_code": render_hash_code,
+                    }
                     tkey_eff = str(meta.get("trace_key") or "")
                     if traced_effects[eff]["validated"] and tkey_eff and not narrowed:
                         store_trace(eff, tkey_eff)
@@ -2318,7 +2327,7 @@ def _auto_trace_workloads(
         pred_name = lq.slot_predecessor(roster, slot_idx)
         context = _coverage_slot(sl_cap) if sl_cap else _external_slot(obs, slot_idx, pred_name)
         timings = context["timings"]
-        if meta.get("validated") and not refresh_hashes:
+        if meta.get("validated") and not recheck:
             if sl_cap is not None:
                 _refresh_trace_anchors(meta, {str(f): sl_cap.frames_by_number.get(f) for f in traced_set})
             elif timings:
@@ -3074,6 +3083,7 @@ def _run_pipeline_pass(
                 "native_backend": layout_native.build_digest(),
                 "unicorn": _unicorn_identity(),
                 "code": lc.code_digest((*TRACE_CODE, *FLOOR_CODE)),
+                "render_hash_code": lc.code_digest(RENDER_HASH_CODE),
             }
         ),
     )

@@ -2550,6 +2550,33 @@ class LayoutPipelineTests(TempDirCase):
         index = json.loads((state_dir / "traces_index.json").read_text(encoding="utf-8"))
         self.assertEqual(len(index["workloads"]), 2)
 
+    def test_edited_probe_code_compares_validated_traces_again(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "probe_edit", seeds=(1,), max_candidates=12, shortlist_size=1)
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        calls: dict[str, int] = {}
+        hooks.trace_effect_fn, probe = self._unvalidated_trace_hooks(calls)
+        hooks.render_hash_fn = probe
+        digest = lp.lc.file_digest
+
+        def mismatched(*args: Any) -> dict[str, dict[str, Any]]:
+            observed = probe(*args)
+            return {key: {**entry, "frames": {f: {"render_hash": "0" * 64} for f in entry["frames"]}}
+                    for key, entry in observed.items()}
+
+        # Each entry resumes the last run, then restores its traces from the cache.
+        for revision, probe_fn, status, probes in (
+            ("a", probe, "done", 1), ("a", probe, "done", 1),
+            ("b", probe, "done", 2), ("b", probe, "done", 2),
+            ("c", mismatched, "blocked", 3),
+        ):
+            hooks.render_hash_fn = probe_fn
+            with mock.patch.object(lp.lc, "file_digest", side_effect=lambda path: (
+                    revision * 64 if path.name == "teensy_render_hash.py" else digest(path))):
+                for run in (cfg, replace(cfg, reset=True)) if status == "done" else (cfg,):
+                    with self.subTest(revision=revision, reset=run.reset):
+                        self.assertEqual(lp.run_pipeline(run, hooks=hooks, stream=io.StringIO()).status, status)
+                        self.assertEqual(calls, {"trace": 2, "rhash": probes})
+
     def test_supplied_observations_keep_their_context_over_cached_hashes(self) -> None:
         path = self.tmp / "observations.json"
         hooks, _ = self._build_hooks(supply_workloads=False)
