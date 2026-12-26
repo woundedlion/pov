@@ -405,19 +405,23 @@ def _extract_trace_edges(
     *,
     compact_meta_by_id: Mapping[str, compact.CompactTraceMeta] | None = None,
 ) -> dict[tuple[SectionKey, SectionKey], float]:
-    weights: Counter[tuple[SectionKey, SectionKey]] = Counter()
+    """Count the changes between movable sections. A fixed section between two of them separates them."""
+    edges: Counter[tuple[str, str]] = Counter()
     for wl in workloads:
         if wl.trace is not None:
             for win in wl.trace.windows:
                 compact.count_section_edges(
-                    (ref_state.key_by_selector.get(run.selector) for run in win.runs), weights,
-                )
+                    (None if run.selector.startswith(compact.NON_SECTION_PREFIXES) else run.selector
+                     for run in win.runs), edges)
         elif compact_meta_by_id and wl.workload_id in compact_meta_by_id:
             for sel_a, sel_b, w in compact_meta_by_id[wl.workload_id].edges:
-                ka = ref_state.key_by_selector.get(sel_a)
-                kb = ref_state.key_by_selector.get(sel_b)
-                if ka is not None and kb is not None and ka != kb:
-                    weights[(ka, kb)] += w
+                edges[sel_a, sel_b] += w
+    weights: Counter[tuple[SectionKey, SectionKey]] = Counter()
+    for (sel_a, sel_b), w in edges.items():
+        ka = ref_state.key_by_selector.get(sel_a)
+        kb = ref_state.key_by_selector.get(sel_b)
+        if ka is not None and kb is not None and ka != kb:
+            weights[ka, kb] += w
     return dict(weights)
 
 

@@ -177,6 +177,19 @@ class SearchPhaseTests(TempDirCase):
         return {("hot", 0, 1): ((keys["idle"],), "previous_end"),
                 ("cold", 0, 1): ((keys["a"],), "previous_end")}
 
+    def test_a_fixed_section_separates_its_neighbors_in_both_trace_forms(self):
+        names = ("a", "b", "fixed", "a", "fixed", "b", "itcm:f", "a", "veneer:x", "b")
+        runs = tuple(lr.ByteRun(name, 0, 4, 1, 0x60010000) for name in names)
+        workload = ls.SearchWorkload("w", "Tight", trace=make_trace("w", runs, anchor_us=58_000.0))
+        path = self.root / "w.json"
+        at.write_trace_json(path, workload.trace.to_dict())
+        filed = replace(workload, trace=None, trace_path=path)
+        compacted = ls._compact_workload_traces([filed], self.root)
+        a, b = (self.ref.key_by_selector[name] for name in "ab")
+        for form in (workload, filed):
+            self.assertEqual(ls._extract_trace_edges(self.ref, [form], compact_meta_by_id=compacted),
+                             {(a, b): 2, (b, a): 1})
+
     def test_resume_identity_covers_the_strategy_but_not_the_budget(self):
         base = self.options()
         self.assertEqual(self.options(budgets=ls.SearchBudgets(max_candidates=9)).identity(), base.identity())
