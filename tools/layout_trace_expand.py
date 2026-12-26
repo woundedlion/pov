@@ -37,6 +37,9 @@ from qualify_phantasm import require
 from teensy_memory import CPU_HZ
 
 
+#: Sources under `tools/` that trace a frame and encode its stored stream.
+STREAM_CODE = (*lp.TRACE_CODE, "layout_compact.py", "layout_trace_expand.py")
+
 # Compact schemas with the same run encoding and certification fields.
 _PARENT_SCHEMAS = (3, 4)
 
@@ -148,8 +151,8 @@ def plan(rows, sweeps, queue, band_us=0):
 
 
 def _tracer_digest(root):
-    """Identify the emulator, tracer code and manifest that determine a generated stream."""
-    return lc.digest(dict(tracer=lp._unicorn_identity(), code=lc.code_digest(lp.TRACE_CODE),
+    """Identify the emulator, stream code and manifest that determine a generated stream."""
+    return lc.digest(dict(tracer=lp._unicorn_identity(), code=lc.code_digest(STREAM_CODE),
                           manifest=file_digest(root / "inputs/manifest.json")))
 
 

@@ -267,13 +267,16 @@ class PublicationTests(TempDirCase):
     def test_resume_and_publication_require_one_tracer(self):
         frame = self.out / "raw/Test/3.json"
         current = expand.lc.read_json(frame)
+        digest = expand.lc.file_digest
         unmarked = {key: value for key, value in current.items() if key != "tracer"}
-        for case in ("unicorn", "code", "manifest", "unmarked"):
+        for case in ("unicorn", "armv7m_trace.py", "layout_compact.py", "layout_trace_expand.py",
+                     "manifest", "unmarked"):
             with self.subTest(case=case), contextlib.ExitStack() as patches:
                 if case == "unicorn":
                     patches.enter_context(patch.object(expand.lp, "_unicorn_identity", return_value="unicorn 0"))
-                if case == "code":
-                    patches.enter_context(patch.object(expand.lc, "code_digest", return_value="edited"))
+                if case.endswith(".py"):
+                    patches.enter_context(patch.object(expand.lc, "file_digest", side_effect=lambda path, name=case: (
+                        "f" * 64 if path.name == name else digest(path))))
                 if case == "manifest":
                     expand._write(self.root / "inputs/manifest.json", {"playlist": ["Test"], "gates": {}})
                 if case == "unmarked":
