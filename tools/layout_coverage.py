@@ -201,7 +201,7 @@ def read_trace(workload: ls.SearchWorkload) -> lr.TraceRecord:
         return workload.trace
     if workload.trace_path is None:
         raise ValueError(f"{workload.workload_id}: missing trace")
-    return lr.TraceRecord.from_dict(at.read_trace_json(workload.trace_path))
+    return at.read_trace_record(workload.trace_path)
 
 
 def merge_certified(

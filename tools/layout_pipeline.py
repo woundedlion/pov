@@ -2197,7 +2197,7 @@ def _auto_trace_workloads(
         shutil.copyfile(cache.entry_dir("traces", tkey) / "blocks.gz", payloads.block_counts_path(trace_file))
         if cached_meta.get("floor_key") != floor_key:
             cached_meta["floor"] = lm.trace_floor(
-                lr.TraceRecord.from_dict(at.read_trace_json(trace_file)),
+                at.read_trace_record(trace_file),
                 ref_placement,
                 active_policy,
                 upper_cost,
@@ -2349,7 +2349,7 @@ def _auto_trace_workloads(
             traced_set = {int(f) for f in meta["traced_frames"]}
             trace_obj: lr.TraceRecord | None = None
         else:
-            trace_obj = lr.TraceRecord.from_dict(at.read_trace_json(trace_file))
+            trace_obj = at.read_trace_record(trace_file)
             wl_id = trace_obj.workload_id
             traced_set = {w.frame for w in trace_obj.windows}
             if recheck or not payloads.is_valid_ordered_trace(trace_obj):
@@ -2921,11 +2921,7 @@ def _supplied_trace_floors(
     floors_out = {}
 
     for wl in workloads:
-        trace_for_floor = (
-            wl.trace
-            if wl.trace is not None
-            else lr.TraceRecord.from_dict(at.read_trace_json(wl.trace_path))  # type: ignore[arg-type]
-        )
+        trace_for_floor = cov.read_trace(wl)
         lr.transfer_trace(
             trace_for_floor,
             build_audit.manifest,

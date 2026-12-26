@@ -1837,6 +1837,11 @@ def write_trace_json(path: Path, payload: Mapping[str, Any]) -> None:
 read_trace_json = read_json_object
 
 
+def read_trace_record(path: Path) -> lr.TraceRecord:
+    """Read the trace record stored in a `.json` or `.json.gz` file."""
+    return lr.TraceRecord.from_dict(read_trace_json(path))
+
+
 def trace_image(path: Path) -> str:
     """Read the standard trace header without decoding millions of spans."""
     opener = gzip.open if path.suffix.lower() == ".gz" else open

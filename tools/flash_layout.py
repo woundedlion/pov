@@ -210,8 +210,7 @@ def _parse_control_runs(spec: Mapping[str, Any], roster: Sequence[str]) -> dict[
 
 
 def _parse_trace(raw: str | Mapping[str, Any]) -> lr.TraceRecord:
-    data = at.read_trace_json(Path(raw)) if isinstance(raw, str) else dict(raw)
-    return lr.TraceRecord.from_dict(data)
+    return at.read_trace_record(Path(raw)) if isinstance(raw, str) else lr.TraceRecord.from_dict(raw)
 
 
 def _address(value: Any) -> int:
