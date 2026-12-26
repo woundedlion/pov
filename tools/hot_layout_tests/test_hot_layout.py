@@ -19,6 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from fixtures import build_minimal_elf32
 import hot_layout as hl
 from elf32 import ElfFormatError
 import docs_check as dc
@@ -163,15 +164,10 @@ class ParseReferences(unittest.TestCase):
 
 
 def _elf_with_data_section(size=16):
-    elf = bytearray(0xDC)
-    elf[:7] = b"\x7fELF\x01\x01\x01"
-    struct.pack_into("<I", elf, 0x20, 0x64)
-    struct.pack_into("<HHH", elf, 0x2E, 40, 3, 2)
-    struct.pack_into("<4I", elf, 0x40, 1, 2, 3, 4)
-    names = b"\0.data\0.shstrtab\0"
-    elf[0x50:0x50 + len(names)] = names
-    struct.pack_into("<IIIIII", elf, 0x64 + 40, 1, 1, 2, 0x60001000, 0x40, size)
-    struct.pack_into("<IIIIII", elf, 0x64 + 80, 7, 3, 0, 0, 0x50, len(names))
+    """Image whose `.data` section holds words 1 to 4 and declares `size` bytes."""
+    elf = bytearray(build_minimal_elf32([(".data", 0x60001000, struct.pack("<4I", 1, 2, 3, 4))]))
+    (headers,) = struct.unpack_from("<I", elf, 0x20)
+    struct.pack_into("<I", elf, headers + 40 + 20, size)  # `sh_size` of `.data`
     return bytes(elf)
 
 
