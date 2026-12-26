@@ -626,20 +626,24 @@ inline void test_column_walk_seam_taps_shade_at_their_times() {
   }
 }
 
-/** @brief A polar edge reversing longitude keeps its clipped pixels. */
+/** @brief Reversing longitude retains clipped pixels near poles and arm seams. */
 inline void test_column_walk_reversing_longitude() {
   constexpr int W = 288, H = 144;
   constexpr ClipWindow WINDOW{0, H, 72, 144};
   const ScopedTemporalSampling sampling(true);
   const auto pose =
       math::make_rotation(math::Y_AXIS, 135 * math::RADIANS_PER_COLUMN<W>);
-  const auto at = [&](size_t i, float t) {
+  const auto polar = [&](size_t i, float t) {
     return math::rotate(
         math::Vector(0.1f * (1.0f - 2.0f * t), 1.0f, i ? 0.4f : -0.4f)
             .normalized(),
         pose);
   };
-  const auto render = [&](bool clipped) {
+  const auto seam = [](size_t i, float t) {
+    return i ? math::pixel_to_vector<W, H>(146.2f - 2.6f * t, 40.0f)
+             : math::pixel_to_vector<W, H>(142.0f + 2.3f * t, 26.0f);
+  };
+  const auto render = [&](const auto &at, bool clipped) {
     StubEffect effect(W, H);
     if (clipped)
       effect.set_clip(WINDOW.y0, WINDOW.y1, WINDOW.x0, WINDOW.x1);
@@ -660,8 +664,11 @@ inline void test_column_walk_reversing_longitude() {
     record_frame<W, H>(result, effect);
     return result;
   };
-  expect_clip_matches_full<W, H>("reversing longitude", render(false),
-                                 render(true), [&](int) { return WINDOW; });
+  const auto window = [&](int) { return WINDOW; };
+  expect_clip_matches_full<W, H>("polar reversal", render(polar, false),
+                                 render(polar, true), window);
+  expect_clip_matches_full<W, H>("arm seam reversal", render(seam, false),
+                                 render(seam, true), window);
 }
 
 /** @brief Row cutoffs retain a fast edge's taps shifted into the clip. */

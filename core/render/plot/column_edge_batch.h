@@ -37,13 +37,14 @@ HS_O3_BEGIN
  * @details Each arm pass walks, in the edge's travel order, the render-band
  * columns its plan bounds, each with the edge's endpoints evaluated on their
  * paths at the column's time and rotated by its pose, and walks through unlit
- * gaps when the edge can reenter. Samples sit at arc fractions k/N, where N is the edge's length in
- * screen steps at that time, resolved locally when midpoint spacing exceeds
- * the bilinear footprint or the blend of the frame-end lengths can overrun
- * the edge. A column plots the lattice points between its two boundary
- * meridians unweighted through the filter chain, so a moving edge samples each
- * column as the frozen edge at that column's time does. The
- * start vertex is lattice point zero; each edge also plots its end vertex
+ * gaps when the edge can reenter. Samples sit at arc fractions k/N, where N
+ * is the edge's length in screen steps at that time, resolved locally when
+ * the edge reverses longitude direction, midpoint spacing exceeds the
+ * bilinear footprint or the blend of frame-end lengths can overrun the edge.
+ * A column plots the lattice points between its two boundary meridians
+ * unweighted through the filter chain, so a moving edge samples each column
+ * as the frozen edge at that column's time does. The start vertex is lattice
+ * point zero. Each edge also plots its end vertex
  * unless the batch is chained.
  * Columns strictly inside an edge splat at their own time; the end columns of
  * an edge moving faster than COLUMN_SINGLE_TAP_ERROR move each neighbor tap
@@ -88,16 +89,19 @@ HS_HOT_INLINE void rasterize_column_edges_impl(
           &Spacetime::GeometryCounters::column_edges_culled>();
       continue;
     }
+    const float end_rate = frame.bases[1].longitude_rate_numerator();
+    const float rate_product =
+        frame.bases[0].longitude_rate_numerator() * end_rate;
     const bool local_lattice =
         batch.rigid_lattice || (pipeline.column_taps_ready() &&
-                                (EdgeWorldsheet::needs_local_lattice<W, H>(
+                                ((radians != 0.0f && rate_product < 0.0f) ||
+                                 EdgeWorldsheet::needs_local_lattice<W, H>(
                                      frame.bases[0], frame.pieces[0]) ||
                                  EdgeWorldsheet::needs_local_lattice<W, H>(
                                      frame.bases[1], frame.pieces[1]) ||
                                  fmaxf(frame.pieces[0], frame.pieces[1]) >
                                      2 * rasterize_step_budget<W>()));
-    const int direction =
-        frame.bases[1].longitude_rate_numerator() >= 0.0f ? 1 : -1;
+    const int direction = end_rate >= 0.0f ? 1 : -1;
     detail::ColumnSegment segments[2];
     int segment_count = 1;
     float velocity[4] = {};
@@ -155,9 +159,6 @@ HS_HOT_INLINE void rasterize_column_edges_impl(
       Spacetime::count_geometry<
           &Spacetime::GeometryCounters::column_shader_calls>();
     }
-    const auto sense = [&](const GeodesicEdgeSampler &basis) HS_HOT_INLINE {
-      return basis.longitude_rate_numerator();
-    };
     const bool split = radians != 0.0f && !frame.known;
     const ColumnWalk<W> walk{
         .pipeline = pipeline,
@@ -175,8 +176,8 @@ HS_HOT_INLINE void rasterize_column_edges_impl(
         .source_positions = source_positions,
         .chained = batch.chained,
         .turning = local_lattice || may_reenter ||
-                   (split && !(sense(frame.bases[0]) * sense(frame.bases[1]) >
-                               4.0f * frame.deviation * frame.deviation)),
+                   (split &&
+                    !(rate_product > 4.0f * frame.deviation * frame.deviation)),
         .top_y = walk_top_y,
         .bottom_y = bottom_y,
         .window_sine = local_lattice ? full_sine : half_sine,

@@ -259,13 +259,25 @@ public:
     constexpr float SUPPORT = 2.0f;
     constexpr float KX = W / (2.0f * math::PI_F);
     const float ky = math::ROWS_PER_RADIAN<H>;
+    const float count = float(lattice(pieces));
+    constexpr float ROUNDING_PAD = 8e-6f;
+    if constexpr (CERTIFIED) {
+      // Along the arc, |y(s)| <= |v1.y| + s |v_perp.y|. When even this
+      // bound fits the footprint, skip evaluating the endpoint and tangent.
+      const float y_bound = fabsf(basis.v1.y) +
+                            basis.total_dist * fabsf(basis.v_perp.y) +
+                            ROUNDING_PAD;
+      const float rate = basis.total_dist * fmaxf(KX, ky);
+      if (rate * rate <=
+          SUPPORT * SUPPORT * count * count * (1.0f - y_bound * y_bound))
+        return false;
+    }
     const auto end = basis.accurate(1.0f);
     float peak_y2 = fmaxf(basis.v1.y * basis.v1.y, end.pos.y * end.pos.y);
     const bool turning = basis.v_perp.y * end.tan.y < 0.0f;
     if (turning)
       peak_y2 = fminf(1.0f, basis.v1.y * basis.v1.y +
                                 basis.v_perp.y * basis.v_perp.y);
-    const float count = float(lattice(pieces));
     const float sin2 = fmaxf(1e-7f, 1.0f - peak_y2);
     const float max_rate2 = fmaxf(KX * KX / sin2, ky * ky);
     if (basis.total_dist * basis.total_dist * max_rate2 <=
@@ -273,7 +285,6 @@ public:
       return false;
     const float cross_y = basis.longitude_rate_numerator();
     if constexpr (CERTIFIED) {
-      constexpr float ROUNDING_PAD = 8e-6f;
       constexpr float RSQRT_MIN = 0.9988f;
       const float safe_sin2 = fmaxf(1e-7f, sin2 - ROUNDING_PAD);
       const float row_slack =
