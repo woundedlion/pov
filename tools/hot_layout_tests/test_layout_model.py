@@ -235,7 +235,6 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
                 )
                 self.assertLess(len(inc_state.replayed_sets), 10)
                 self.assertEqual(inc_state.accesses, full_state.accesses)
-                self.assertEqual(inc_state.first_touches_by_set, full_state.first_touches_by_set)
                 self.assertEqual(inc_state.refills, full_state.refills)
                 self.assertEqual(inc_state.first_touches_by_set, full_state.first_touches_by_set)
                 self.assertEqual(inc_state.refills_by_set, full_state.refills_by_set)

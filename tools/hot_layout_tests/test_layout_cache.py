@@ -16,7 +16,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 import armv7m_trace as at  # noqa: E402
-from fixtures import TempDirCase  # noqa: E402
+from fixtures import TempDirCase, make_trace  # noqa: E402
 import flash_layout as fl  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_audit  # noqa: E402
@@ -33,13 +33,7 @@ class _Workload:
 
 
 def _trace_payload(**changes) -> dict:
-    record = lr.TraceRecord(
-        diagnostic_image_sha256="d" * 64, workload_id="w", evidence_level="ordered",
-        sampling_method="armv7em_emulator", rate_hz=None, lost_events=lr.LostEvents(),
-        symbols=("section",), spans=(), device_validated=True, has_device_observation=True,
-        windows=(lr.FrameTraceWindow(frame=2, runs=(lr.ByteRun("section", 0, 2),)),),
-    )
-    return {**record.to_dict(), **changes}
+    return make_trace("w", (lr.ByteRun("section", 0, 2),), anchor_us=None).to_dict() | changes
 
 
 class LayoutCacheTests(TempDirCase):

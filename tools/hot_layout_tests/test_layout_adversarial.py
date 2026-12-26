@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
@@ -26,14 +25,13 @@ import layout_reference as lref  # noqa: E402
 import layout_search as ls  # noqa: E402
 
 
-def _make_run(
-    slots: list[lq.SlotCapture],
-    *,
-    hex_sha: str = "b" * 64,
-    run_order: int = 1,
-) -> lq.HardwareRun:
-    run = make_run(slots, run_order=run_order)
-    return replace(run, hex_sha256=hex_sha)
+def _two_section_reference() -> lref.ReferenceState:
+    """Place the hot 32-byte sections `a` and `b` in adjacent cache lines."""
+    return lref.build_reference_zones(
+        zones={"hot": ["a", "b"], "warm": [], "cold": []},
+        sizes={"a": 32, "b": 32},
+        alignments={"a": 32, "b": 32},
+    )
 
 
 class AdversarialAcceptanceSuite(unittest.TestCase):
@@ -203,11 +201,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         self.assertFalse(ver.passed)
 
     def test_search_without_a_candidate_budget_is_unresolved(self) -> None:
-        ref = lref.build_reference_zones(
-            zones={"hot": ["a", "b"], "warm": [], "cold": []},
-            sizes={"a": 32, "b": 32},
-            alignments={"a": 32, "b": 32},
-        )
+        ref = _two_section_reference()
         tr = make_trace("w0", (lr.ByteRun("a", 0, 32, 10, 0x60010000),), anchor_us=57_000.0)
         exhausted = ls.run_seeded_local_search(
             ref,
@@ -221,11 +215,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         self.assertEqual(exhausted.shortlist, ())
 
     def test_host_or_instrumented_trace_offered_as_ordered_downgraded_to_sampled_and_ranks_nothing(self) -> None:
-        ref = lref.build_reference_zones(
-            zones={"hot": ["a", "b"], "warm": [], "cold": []},
-            sizes={"a": 32, "b": 32},
-            alignments={"a": 32, "b": 32},
-        )
+        ref = _two_section_reference()
         for non_shipping in ("host", "host_build", "instrumented", "instrumented_build"):
             offered = make_trace(
                 "w_fork",
@@ -316,17 +306,17 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             {("w_fork", "*"): 200, ("w_islamic", "*"): 200},
             {"w_fork": 300},
         )
-        ctrl = _make_run(
+        ctrl = make_run(
             [
                 make_slot("ForkFest", 0, "boot", end_frame=40, default_us=58_000),
                 make_slot("IslamicStars", 1, "ForkFest", end_frame=40, default_us=51_000),
             ],
-            hex_sha="0" * 64,
+            hex_char="0",
             run_order=2,
         )
-        fork_only_cand = _make_run(
+        fork_only_cand = make_run(
             [make_slot("ForkFest", 0, "boot", end_frame=40, default_us=54_000)],
-            hex_sha="c" * 64,
+            hex_char="c",
             run_order=1,
         )
         sel = lq.evaluate_device_shortlist(

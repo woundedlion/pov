@@ -39,7 +39,6 @@ def make_trace(
     runs: tuple[lr.ByteRun, ...],
     *,
     anchor_us: float | None,
-    frame: int = 2,
     trace_source: str = "armv7em_emulator",
     evidence_level: str = "ordered",
 ) -> lr.TraceRecord:
@@ -64,7 +63,7 @@ def make_trace(
         spans=spans,
         device_validated=True,
         has_device_observation=True,
-        windows=(lr.FrameTraceWindow(frame=frame, runs=runs, anchor_us=anchor_us),),
+        windows=(lr.FrameTraceWindow(frame=2, runs=runs, anchor_us=anchor_us),),
         trace_source=trace_source,
     )
 
