@@ -1908,6 +1908,8 @@ def _auto_trace_workloads(
     """Capture or restore Stage 3 traces, validate them and record their floors."""
     base_rec = build_audit.image_record
     roster = tuple(base_rec.playlist)
+    if unknown := [eff for eff in config.effects if eff not in roster]:
+        raise ValueError(f"--effects not in the playlist: {', '.join(unknown)}")
     target_effects = tuple(config.effects) if config.effects else roster
     roster_idx = {eff: idx for idx, eff in enumerate(roster)}
     peak_frames_by_effect: dict[str, tuple[int, ...]] = {}
@@ -1994,7 +1996,7 @@ def _auto_trace_workloads(
     # Restore cached traces; collect effects that still need Unicorn tracing.
     pending_traces: list[tuple[int, int, str, tuple[int, ...], str]] = []
     for pos, eff in enumerate(target_effects, start=1):
-        slot_idx = roster_idx.get(eff, pos - 1)
+        slot_idx = roster_idx[eff]
         frames = tuple(peak_frames_by_effect.get(eff, config.trace_frames))
         tkey = cache.key(
             "traces",
@@ -2114,7 +2116,7 @@ def _auto_trace_workloads(
     refresh_hashes = probe_hashes and "render_hashes" in cache.bypass
     if probe_hashes:
         need_rhash: list[tuple[int, str, tuple[int, ...]]] = []
-        for pos, eff in enumerate(target_effects, start=1):
+        for eff in target_effects:
             meta = traced_effects.get(eff, {})
             if meta.get("validated") and not refresh_hashes:
                 continue
@@ -2128,7 +2130,7 @@ def _auto_trace_workloads(
                 )
             )
             if not has_rhash:
-                slot_idx = int(meta.get("slot_index", roster_idx.get(eff, pos - 1)))
+                slot_idx = int(meta.get("slot_index", roster_idx[eff]))
                 frames = tuple(int(f) for f in meta.get("traced_frames", config.trace_frames))
                 need_rhash.append((slot_idx, eff, frames))
 

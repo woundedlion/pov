@@ -1386,6 +1386,17 @@ class LayoutPipelineTests(unittest.TestCase):
         (build.image_dir / "firmware.elf").touch()
         return hooks, hooks.control_runs_fn(build, None)["reference"][0]
 
+    def test_unknown_effect_is_rejected_before_the_baseline_sweep(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "misspelled", effects=("AshCloud", "ForkFset"))
+        hooks, _ = self._baseline_fixture(cfg)
+        with (
+            mock.patch.object(at, "unicorn_available", return_value=True),
+            mock.patch.object(lp, "_default_baseline_runs") as capture,
+            self.assertRaisesRegex(ValueError, "not in the playlist: ForkFset$"),
+        ):
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        capture.assert_not_called()
+
     def test_real_run_restores_peaks_deferred_by_dry_run(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "dry_then_live", workers=1, trace_frames=(2,))
         hooks, control = self._baseline_fixture(cfg)
