@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from argparse import Namespace
-from contextlib import redirect_stderr
+from contextlib import contextmanager, redirect_stderr
 from dataclasses import replace
 import hashlib
 import io
@@ -519,27 +519,70 @@ class FlashLayoutCliTests(unittest.TestCase):
         report = json.loads((self.root / "out" / "search_report.json").read_text(encoding="utf-8"))
         self.assertIn("requalify", report["incumbent_status"])
 
-    def test_measured_search_leaves_no_recipe_from_an_earlier_run(self) -> None:
-        spec_path = self.root / "spec.json"
-        spec_path.write_text(json.dumps({
+    def _private_spec(self) -> dict:
+        return {
             "elf": "probe.elf", "map": "probe.map", "root": ".", "effects": ["ForkFest"],
             "manifest": {"playlist": ["ForkFest"]}, "incumbent_recipe": {"schema": 1},
             "workloads": self._search_spec()["workloads"],
-        }), encoding="utf-8")
+        }
+
+    @contextmanager
+    def _probe_link(self):
+        """Stand in for the probe link and the compacted private evidence."""
+        with (
+            patch.object(fl_cli, "incumbent_placement", return_value={"s1": (0, 32)}),
+            patch.object(hl.Toolchain, "beside", return_value=None),
+            patch.object(hl, "load_program", return_value=(None, None)),
+            patch.object(hl, "column_range", return_value=None),
+            patch.object(hl, "flash_keys", return_value=()),
+            patch.object(hl, "load_alignments", return_value={}),
+            patch.object(ls, "build_reference_state", return_value=None),
+            patch.object(layout_neighborhood, "private_evidence", return_value=({"w_fork": None}, {})),
+        ):
+            yield
+
+    def _private_margins(self, spec: dict, *options: str) -> list[float]:
+        """Run both private modes and return the margin each measurement and search received."""
+        spec_path = self.root / "spec.json"
+        spec_path.write_text(json.dumps(self._private_spec() | spec), encoding="utf-8")
+        with (
+            self._probe_link(),
+            patch.object(layout_neighborhood, "private_targets", return_value=()),
+            patch.object(layout_neighborhood, "isolated_search", return_value=[]) as isolated,
+            patch.object(layout_measured, "verified_controls",
+                         return_value={"ForkFest": Namespace(frames_by_number={})}),
+            patch.object(layout_measured, "verified_trials", return_value=([], 0)) as trials,
+            patch.object(layout_measured, "select", return_value=(None, {})) as select,
+        ):
+            for private in (["--isolate-effect", "ForkFest", "--feedback-private", str(self.root / "trials")],
+                            ["--measured-private", str(self.root / "trials")]):
+                self.assertEqual(fl_cli.main([
+                    "search", "--input", str(spec_path), "--output-dir", str(self.root / "out"), *private,
+                    "--baseline-sweep", str(self.root / "sweep"), "--baseline-hex", "a" * 64, *options,
+                ]), 1)
+        return [call.call_args.kwargs["margin"] for call in (isolated, trials, select)]
+
+    def test_private_search_applies_the_requested_and_calibrated_margins(self) -> None:
+        for calibrated, options, margin in (
+            (False, (), 0), (False, ("--minimum-margin-us", "25"), 25),
+            (True, (), 101), (True, ("--minimum-margin-us", "25"), 101),
+        ):
+            with (
+                self.subTest(calibrated=calibrated, options=options),
+                patch.object(lr.ModelRecord, "calibrated", calibrated),
+                patch.object(ls.layout_calibration, "proposed_margin_us", return_value=101.0),
+            ):
+                self.assertEqual(self._private_margins({}, *options), [margin] * 3)
+
+    def test_measured_search_leaves_no_recipe_from_an_earlier_run(self) -> None:
+        spec_path = self.root / "spec.json"
+        spec_path.write_text(json.dumps(self._private_spec()), encoding="utf-8")
         out = self.root / "out"
         for options, recipe in (([], out / "measured.json"),
                                 (["--recipe-out", str(self.root / "next.json")], self.root / "next.json")):
             for selected, status in (({"schema": 1}, 0), (None, 1)):
                 with (
-                    self.subTest(options=options, selected=selected),
-                    patch.object(fl_cli, "incumbent_placement", return_value={"s1": (0, 32)}),
-                    patch.object(hl.Toolchain, "beside", return_value=None),
-                    patch.object(hl, "load_program", return_value=(None, None)),
-                    patch.object(hl, "column_range", return_value=None),
-                    patch.object(hl, "flash_keys", return_value=()),
-                    patch.object(hl, "load_alignments", return_value={}),
-                    patch.object(ls, "build_reference_state", return_value=None),
-                    patch.object(layout_neighborhood, "private_evidence", return_value=({}, {})),
+                    self.subTest(options=options, selected=selected), self._probe_link(),
                     patch.object(layout_measured, "select", return_value=(selected, {})),
                 ):
                     self.assertEqual(fl_cli.main([

@@ -709,12 +709,13 @@ def _search_private(
     if args.isolate_effect and args.isolate_effect not in manifest["playlist"]:
         raise ValueError("isolated effect missing from playlist")
     recipe = spec["incumbent_recipe"]
+    margin = ls.effective_margin(model, args.minimum_margin_us) or 0.0
     if args.measured_private:
         _, users = layout_neighborhood.private_evidence(workloads, out_dir / "cache" / "compact_traces")
         selected, report = layout_measured.select(
             ref_state, spec, tools, users, args.measured_private, args.baseline_sweep, args.baseline_hex,
             minimum=args.min_gain_us if args.min_gain_us is not None else spec.get("min_gain_us", 0),
-            margin=args.minimum_margin_us or 0,
+            margin=margin,
         )
         write_json(out_dir / "search_report.json", report)
         _write_recipe_out(args.recipe_out or out_dir / "measured.json", selected)
@@ -738,7 +739,7 @@ def _search_private(
                 ref_state, spec, tools, users, args.feedback_private, controls,
                 effect_filter=args.isolate_effect,
                 target_frames=layout_neighborhood.private_targets(wl, metas[wl.workload_id]),
-                margin=args.minimum_margin_us or 0,
+                margin=margin,
             )
     steps = args.hill_steps if args.hill_steps is not None else (2 if feedback else 0)
     trials = layout_neighborhood.isolated_search(
@@ -747,7 +748,7 @@ def _search_private(
         workers=args.workers, seed=seeds[0], measured_frames=measured_frames,
         feedback=feedback, hill_steps=steps, diagnostics=diagnostics,
         exploration=args.exploration if args.exploration is not None else 0.25,
-        margin=args.minimum_margin_us or 0,
+        margin=margin,
     )
     return _write_isolated_trials(args, spec, ref_state, incumbent, trials, diagnostics)
 
