@@ -681,9 +681,10 @@ public:
     return compile(request, [](auto, auto *) { return true; });
   }
 
-  /** @brief Validates and fills the inactive program before its atomic commit.
+  /** @brief Compiles a candidate with caller-supplied parameter admission.
    *  @param request Ordered {instance_id, operator_id} entries.
-   *  @param initialize Candidate entries and their arena base; false refuses.
+   *  @param initialize Fills and admits the candidate's parameters. Returning
+   *                    false refuses the compile.
    *  @param migrate_existing Preserve matching live states before initialization.
    *  @tparam Initializer Callable taking the candidate entries and arena base.
    *  @return {OK, -1} on commit, else the refusal.
@@ -781,16 +782,6 @@ public:
                     blocks[active ^ 1])) {
       destroy_states(active ^ 1, candidate.count);
       return {ChainStatus::MALFORMED_PAYLOAD, -1};
-    }
-
-    for (size_t index = 0; index < candidate.count; ++index) {
-      const auto &entry = candidate.ops[index];
-      const auto *params = const_block_ptr(active ^ 1, entry.param_offset);
-      if (entry.op->fragment_input != FragmentConvention::NONE &&
-          entry.op->runtime.validate(params)) {
-        destroy_states(active ^ 1, candidate.count);
-        return {ChainStatus::MALFORMED_PAYLOAD, static_cast<int16_t>(index)};
-      }
     }
 
     clear_history();
