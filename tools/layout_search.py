@@ -2026,7 +2026,7 @@ class _LocalSearch:
 
     def step(self, walk: _LocalWalk, seed: int, step: int, target_id: str) -> None:
         """Propose, screen and replay moves for one workload, then accept or reject the best."""
-        moves = self.propose(walk, target_id, reopen=step % 4 == 3)
+        moves = self.propose(walk, target_id, reopen=walk.stagnant[target_id] > 0)
         if not moves:
             walk.stall(target_id)
             return

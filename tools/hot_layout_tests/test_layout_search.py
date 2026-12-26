@@ -553,6 +553,13 @@ class SearchPhaseTests(TempDirCase):
         gated = ls._LocalSearch(self.session(allow_gated=True), ["tight"], {})
         self.assertEqual(gated.focus_keys(reference, "tight", reopen=True), {keys["a"], keys["g1"], keys["g2"]})
 
+    def test_local_walk_reopens_each_stalled_workload_before_saturation(self):
+        search = ls._LocalSearch(self.session(), ["tight", "loose"], {})
+        with patch.object(search, "propose", return_value=[]) as propose:
+            search.run([])
+        attempts = [(call.args[1], call.kwargs["reopen"]) for call in propose.call_args_list]
+        self.assertEqual(attempts, [("tight", False), ("loose", False), ("tight", True), ("loose", True)])
+
     def test_local_proposals_are_distinct_and_resolvable(self):
         session = self.session()
         search = ls._LocalSearch(session, ["tight"], {})
