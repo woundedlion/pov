@@ -12,6 +12,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import layout_audit
 import layout_benchmark
 import layout_pipeline
 import layout_search
@@ -93,6 +94,7 @@ class CodeListTests(unittest.TestCase):
                 "layout_cache.py": "writes the trace without changing it",
                 "layout_calibration.py": "a trace does not depend on refill costs",
             }),
+            ("manifests", layout_audit.MANIFEST_CODE, ("layout_audit.py",), {}),
             ("relinks", layout_pipeline.RELINK_CODE, _BUILD_HOOKS, {}),
             ("search", layout_search.SEARCH_CODE, ("layout_search.py", "layout_payloads.py"), {
                 **_PROGRAM_READERS, **_CAPTURE_READERS,

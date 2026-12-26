@@ -1303,6 +1303,17 @@ class LayoutPipelineTests(TempDirCase):
             lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
             self.assertEqual(counts["build"], builds)
 
+    def test_edited_audit_code_invalidates_build_checkpoint(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "audit_edit", dry_run=True)
+        hooks, counts = self._build_hooks()
+        digest = lp.lc.file_digest
+        for edited, builds in ((None, 1), (None, 1), ("layout_audit.py", 2), ("layout_audit.py", 2)):
+            with (self.subTest(edited=edited, builds=builds),
+                  mock.patch.object(lp.lc, "file_digest", side_effect=lambda path: (
+                      "f" * 64 if path.name == edited else digest(path)))):
+                lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+                self.assertEqual(counts["build"], builds)
+
     def test_corrected_recipe_status_invalidates_build_checkpoint(self) -> None:
         image = self.tmp / "image"
         image.mkdir()

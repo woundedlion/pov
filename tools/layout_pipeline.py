@@ -1949,6 +1949,7 @@ def _build_stage(
                 lc.file_digest(hl.SHIPPING_RECIPE) if hl.SHIPPING_RECIPE.is_file() else None
             ),
             "compiler": config.compiler,
+            "code": lc.code_digest(layout_audit.MANIFEST_CODE),
         }
     )
     if (

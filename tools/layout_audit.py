@@ -11,6 +11,12 @@ import sys
 from elf32 import SHT_NOBITS, read_sections
 import hot_layout as hl
 
+#: Sources under `tools/` that determine a manifest and its comparison.
+MANIFEST_CODE = (
+    "layout_audit.py", "hot_layout.py", "cpp_roster.py", "elf32.py",
+    "teensy_gate.py", "teensy_budget_schema.py", "teensy_memory.py",
+)
+
 
 def placement_digest(image, moved=None):
     """Hash all linked flash addresses and extents, including linker stubs."""
