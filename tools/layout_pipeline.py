@@ -1981,7 +1981,7 @@ def _auto_trace_workloads(
         }
     )
 
-    def store_trace(eff: str, tkey: str, *, replace: bool = False) -> None:
+    def store_trace(eff: str, tkey: str) -> None:
         meta = traced_effects[eff]
         meta.update({"trace_key": tkey, "floor_key": floor_key})
         save_cp()
@@ -1990,7 +1990,7 @@ def _auto_trace_workloads(
             tkey,
             {k: v for k, v in meta.items() if k != "trace_path"},
             files={"trace.json.gz": Path(meta["trace_path"])},
-            replace=replace,
+            replace=True,
         )
 
     # Restore cached traces; collect effects that still need Unicorn tracing.
@@ -2025,7 +2025,7 @@ def _auto_trace_workloads(
         ):
             continue
         cached_meta = cache.get("traces", tkey)
-        if cached_meta is None:
+        if cached_meta is None or set(cached_meta["traced_frames"]) != set(frames):
             pending_traces.append((pos, slot_idx, eff, frames, tkey))
             continue
         trace_file = traces_dir / f"{eff}.json.gz"
@@ -2191,7 +2191,8 @@ def _auto_trace_workloads(
                         obs,
                         recorded_render_hashes=rec_rhashes_int or None,
                     )
-                    if 0 < len(validated_res.trace.windows) < len(trace_obj.windows):
+                    narrowed = len(validated_res.trace.windows) < len(trace_obj.windows)
+                    if narrowed and validated_res.trace.windows:
                         fl_dict = lm.trace_floor(
                             validated_res.trace, ref_placement, active_policy, upper_cost,
                         )
@@ -2215,8 +2216,8 @@ def _auto_trace_workloads(
                         ),
                     }
                     tkey_eff = str(meta.get("trace_key") or "")
-                    if now_valid and tkey_eff:
-                        store_trace(eff, tkey_eff, replace=True)
+                    if now_valid and tkey_eff and not narrowed:
+                        store_trace(eff, tkey_eff)
                     else:
                         save_cp()
 

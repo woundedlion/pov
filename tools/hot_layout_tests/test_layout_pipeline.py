@@ -1429,6 +1429,41 @@ class LayoutPipelineTests(unittest.TestCase):
                 floor = json.loads((cfg.state_dir / "floors.json").read_bytes())["floors"]["w_fork"]
                 self.assertEqual(floor["vs_optimal"]["accesses"], len(windows[0].runs))
 
+    def test_partly_certified_trace_leaves_the_cached_frames_complete(self) -> None:
+        path = self.tmp / "observations.json"
+        cfg = self._full_config(self.tmp / "opt" / "partly", trace_frames=(2, 3), seeds=(1,), max_candidates=12)
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        calls: dict[str, int] = {}
+        hooks.trace_effect_fn, hooks.render_hash_fn = self._unvalidated_trace_hooks(calls)
+        requests = [(i, wl.effect, (2,)) for i, wl in enumerate(self.workloads)]
+        path.write_text(json.dumps(hooks.render_hash_fn(cfg.repo_root, "COM3", self.tmp, self.tmp, requests)),
+                        encoding="utf-8")
+        partial = replace(cfg, dry_run=True, device_observations_path=path)
+        for run, frames in ((partial, [2]), (replace(cfg, reset=True), [2, 3])):
+            outcome = lp.run_pipeline(run, hooks=hooks, stream=io.StringIO())
+            stage = json.loads(outcome.checkpoint_path.read_bytes())["stages"]["traces_and_floors"]
+            for effect, meta in stage["traced_effects"].items():
+                with self.subTest(effect=effect, frames=frames):
+                    self.assertTrue(meta["validated"])
+                    self.assertEqual(meta["traced_frames"], frames)
+        self.assertEqual(calls, {"trace": 2, "rhash": 2})
+
+    def test_cached_trace_with_other_frames_is_retraced(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "narrow", trace_frames=(2, 3), seeds=(1,), max_candidates=12)
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        calls: dict[str, int] = {}
+        hooks.trace_effect_fn, hooks.render_hash_fn = self._unvalidated_trace_hooks(calls)
+        lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        entries = list((cfg.state_dir.parent / "cache" / "traces").glob("*/entry.json"))
+        self.assertEqual(len(entries), 2)
+        for entry in entries:
+            data = json.loads(entry.read_bytes())
+            data["payload"]["traced_frames"] = [2]
+            entry.write_text(json.dumps(data), encoding="utf-8")
+        for _ in range(2):
+            lp.run_pipeline(replace(cfg, reset=True), hooks=hooks, stream=io.StringIO())
+            self.assertEqual(calls["trace"], 4)
+
     def test_cached_traces_refresh_only_observed_window_timings(self) -> None:
         path = self.tmp / "observations.json"
         cfg = self._full_config(
@@ -2276,7 +2311,8 @@ class LayoutPipelineTests(unittest.TestCase):
             calls["trace"] = calls.get("trace", 0) + 1
             base = by_effect[effect]
             assert base is not None
-            hypo = _hypothetical_trace(base, base.workload_id, base.windows)
+            windows = tuple(replace(base.windows[0], frame=f) for f in frames)
+            hypo = _hypothetical_trace(base, base.workload_id, windows)
             f_recs = tuple(
                 at.FrameExecutionResult(
                     frame=w.frame,
@@ -2286,12 +2322,12 @@ class LayoutPipelineTests(unittest.TestCase):
                     block_counts={},
                     render_hash=hashlib.sha256(f"{effect}:{w.frame}".encode()).hexdigest(),
                 )
-                for w in base.windows
+                for w in windows
             )
             return at.UnicornTraceCapture(
                 trace=hypo,
                 frame_records=f_recs,
-                traced_frames=tuple(w.frame for w in base.windows),
+                traced_frames=tuple(frames),
                 wall_seconds=0.1,
             )
 
@@ -2304,16 +2340,14 @@ class LayoutPipelineTests(unittest.TestCase):
         ) -> dict[str, dict[str, Any]]:
             calls["rhash"] = calls.get("rhash", 0) + 1
             obs: dict[str, dict[str, Any]] = {}
-            for _slot, eff, _frames in requests:
+            for _slot, eff, frames in requests:
                 base = by_effect[eff]
                 assert base is not None
                 entry = {
                     "source": "teensy40_hardware",
                     "frames": {
-                        str(w.frame): {
-                            "render_hash": hashlib.sha256(f"{eff}:{w.frame}".encode()).hexdigest()
-                        }
-                        for w in base.windows
+                        str(f): {"render_hash": hashlib.sha256(f"{eff}:{f}".encode()).hexdigest()}
+                        for f in frames
                     },
                 }
                 obs[base.workload_id] = entry
