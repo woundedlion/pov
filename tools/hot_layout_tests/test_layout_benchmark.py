@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from argparse import Namespace
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -166,6 +167,39 @@ class PairedBenchmarkTests(unittest.TestCase):
                     bench.main(["--input", str(source), "--output-dir", str(out), "--variants", "seed"])
                 self.assertEqual(bench.read(out / "manifest.json")["code"], before)
                 self.assertNotEqual(bench.lc.code_digest(bench.CAMPAIGN_CODE), before)
+
+    def test_campaign_detects_a_restored_modification_time(self):
+        """A same-size edit with its old timestamp invalidates the campaign; hard links do not."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            trace, source = root / "trace.json", root / "search.json"
+            bench.write(trace, {"windows": [{"frame": 44}]})
+            bench.write(source, {"workloads": [{"workload_id": "w", "trace": str(trace)}]})
+
+            def trial(args, *rest):
+                (args.output_dir / "link").hardlink_to(args.output_dir / "compact" / "runs.bin")
+                if edit:
+                    st = trace.stat()
+                    trace.write_bytes(trace.read_bytes().replace(b"44", b"45"))
+                    os.utime(trace, ns=(st.st_atime_ns, st.st_mtime_ns))
+                return {"variant": "seed", "cache": rest[-1], "failure": None}
+
+            def freeze(spec, args, variants, original=bench.freeze):
+                (args.output_dir / "compact").mkdir()
+                (args.output_dir / "compact" / "runs.bin").write_bytes(b"runs")
+                return original(spec, args, variants)
+
+            for edit in (False, True):
+                command = ["--input", str(source), "--output-dir", str(root / str(edit)), "--variants", "seed"]
+                with self.subTest(edit=edit), mock.patch.object(bench, "schedule", return_value=[]), \
+                        mock.patch.object(bench, "run", side_effect=trial), \
+                        mock.patch.object(bench, "summarize", return_value={}), \
+                        mock.patch.object(bench, "freeze", side_effect=freeze):
+                    if edit:
+                        with self.assertRaisesRegex(ValueError, "frozen inputs changed"):
+                            bench.main(command)
+                    else:
+                        self.assertEqual(bench.main(command), 0)
 
     def test_solver_may_overshoot_its_deadline_within_the_budget(self):
         """Stopping just after the solver limit passes the total CP-SAT budget."""

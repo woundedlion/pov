@@ -460,12 +460,14 @@ def main(argv: list[str] | None = None) -> int:
     write(out / "input.json", spec)
     write(out / "manifest.json", manifest)
     files = [Path(p) for p in manifest["digests"]] + [out / "input.json", out / "manifest.json"]
-    files.extend((out / "compact").glob("*"))
     files.extend(lc.TOOLS_DIR / name for name in CAMPAIGN_CODE)
+    # Every trial hard-links these, which updates their change time.
+    linked = list((out / "compact").glob("*"))
 
     def stamps():
         """Detect replacement or modification of frozen inputs between trials."""
-        return [(p.stat().st_size, p.stat().st_mtime_ns) for p in files]
+        return ([lc.file_version(p) for p in files],
+                [(st.st_ino, st.st_size, st.st_mtime_ns) for st in map(Path.stat, linked)])
 
     versions = stamps()
     runs = []
@@ -475,7 +477,7 @@ def main(argv: list[str] | None = None) -> int:
         if versions != stamps():
             raise ValueError("frozen inputs changed during campaign")
         if cache == "cold":
-            files.extend((out / "cold-1-seed" / "cache" / "trg").rglob("*"))
+            linked.extend((out / "cold-1-seed" / "cache" / "trg").rglob("*"))
             versions = stamps()
         write(out / "report.json", {
             "schema": 1, "manifest_digest": lc.digest(manifest), "runs": runs,

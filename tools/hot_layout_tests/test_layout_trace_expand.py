@@ -100,7 +100,7 @@ class PublicationTests(unittest.TestCase):
                         live_frames={"2": 10, "3": 20, "4": 30, "5": 13},
                         certified_frames=[2, 4], untraced_anchor_peak_us=20)
         self.report = expand.plan([self.row], [], {"Test": [3]})
-        expand._write(self.root / "audit-stamp.json", {})
+        self.audit_parent()
         folder = self.out / "raw/Test"
         folder.mkdir(parents=True)
         self.blob = folder / "3.bin.gz"
@@ -109,6 +109,10 @@ class PublicationTests(unittest.TestCase):
         expand._write(folder / "3.json", dict(workload="Test", elf=self.elf, frame=3, hash=self.device,
                                              blob=file_digest(self.blob), runs=4,
                                              selectors=["b", "veneer:x", "itcm:y", "c"]))
+
+    def audit_parent(self):
+        names = [path.relative_to(self.root).as_posix() for path in (self.root / "compact").glob("*.meta.json")]
+        expand._write(self.root / "audit-stamp.json", {"inputs": dict.fromkeys(names, "")})
 
     def publish(self):
         return expand.publish(self.root, self.out, [self.row], self.elf, self.report, self.obs)
@@ -145,6 +149,20 @@ class PublicationTests(unittest.TestCase):
         meta.runs_bin_path.write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "changed audit input"):
             expand._library(self.out, full=True)
+
+    def test_parent_with_older_compact_metadata_is_reused(self):
+        meta, binary = expand._audited_compact(self.root, "Test")
+        folder = meta.parent
+        old = expand._read(meta)
+        del old["source_version"]
+        expand._write(folder / "Test_0123456789abcdef.meta.json", dict(old, schema=3))
+        meta.unlink()
+        binary.rename(folder / "Test_0123456789abcdef.runs.bin")
+        self.audit_parent()
+        (folder / "Test_unaudited.meta.json").write_bytes(b"")
+        with patch.object(expand.at, "read_trace_json", side_effect=AssertionError("rebuilt compact trace")):
+            self.assertEqual(self.publish()["windows"], 3)
+        self.assertEqual(expand._library(self.out, full=True)[0][0]["certified_frames"], [2, 3, 4])
 
     def test_missing_inputs_leave_index_unpublished(self):
         (self.out / "raw/Test/3.json").unlink()

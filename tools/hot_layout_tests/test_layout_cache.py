@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -69,6 +70,17 @@ class LayoutCacheTests(unittest.TestCase):
                     compact.ensure_compact_trace(source, cache_dir)
                 self.assertEqual(publish.called, name == "interrupted")
                 self.assertEqual(list(cache_dir.iterdir()), [])
+
+    def test_compact_trace_follows_an_edit_with_a_restored_modification_time(self) -> None:
+        source, cache = self.tmp / "trace.json", self.tmp / "compact"
+        at.write_trace_json(source, _trace_payload())
+        self.assertEqual(compact.ensure_compact_trace(source, cache).windows[0].frame, 2)
+        before = source.stat()
+        source.write_bytes(source.read_bytes().replace(b'"frame":2', b'"frame":3'))
+        os.utime(source, ns=(before.st_atime_ns, before.st_mtime_ns))
+        after = source.stat()
+        self.assertEqual((after.st_size, after.st_mtime_ns), (before.st_size, before.st_mtime_ns))
+        self.assertEqual(compact.ensure_compact_trace(source, cache).windows[0].frame, 3)
 
     def test_compact_and_full_loaders_read_the_same_header(self) -> None:
         fields = ("workload_id", "evidence_level", "trace_source", "device_validated", "has_device_observation",

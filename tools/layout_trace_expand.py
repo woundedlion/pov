@@ -34,6 +34,10 @@ import layout_records as lr
 from qualify_phantasm import require
 
 
+# Compact schemas with the same run encoding and certification fields.
+_PARENT_SCHEMAS = (3, 4)
+
+
 def _read(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
@@ -51,6 +55,14 @@ def _encode(value):
 
 def _write(path, value):
     write_bytes_atomic(path, _encode(value))
+
+
+def _audited_compact(root, effect):
+    """Return the compact metadata and binary paths that the library's audit names for `effect`."""
+    names = [name.replace("\\", "/") for name in _read(root / "audit-stamp.json")["inputs"]]
+    found = [name for name in names if re.fullmatch(rf"compact/{effect}_[0-9a-f]+\.meta\.json", name)]
+    require(len(found) == 1, f"{effect}: incomplete audit")
+    return root / found[0], root / (found[0].removesuffix(".meta.json") + ".runs.bin")
 
 
 def _library(root, *, full):
@@ -80,11 +92,10 @@ def _library(root, *, full):
         if not full:
             continue
         path = root / "traces" / f"{effect}.json.gz"
-        meta, binary = compact.compact_trace_paths(path, root / "compact")
+        _, binary = _audited_compact(root, effect)
         require(path.resolve() == Path(row["trace_path"]).resolve()
                 and path.relative_to(root).as_posix() in files
                 and binary.relative_to(root).as_posix() in files
-                and meta.relative_to(root).as_posix() in small
                 and f"{effect}.device.json" in small, f"{effect}: incomplete audit")
         require(at.trace_image(path) == files["inputs/firmware.elf"], f"{effect}: different trace ELF")
     return rows, files["inputs/firmware.elf"]
@@ -280,11 +291,12 @@ def _merge(path, meta, binary, additions):
 def _publish_effect(root, out, row, frames, elf, observations):
     effect = row["effect"]
     source = Path(row["trace_path"])
-    meta_path, binary = compact.compact_trace_paths(source, root / "compact")
+    meta_path, binary = _audited_compact(root, effect)
     meta = _read(meta_path)
     anchors = row["live_frames"]
     hashes = _read(root / f"{effect}.device.json")
-    require(meta["workload_id"] == row["workload_id"] and meta["device_validated"]
+    require(meta["schema"] in _PARENT_SCHEMAS
+            and meta["workload_id"] == row["workload_id"] and meta["device_validated"]
             and meta["has_device_observation"] and not meta["simulator_self_check_only"]
             and meta["control_flow_matched"] and meta["render_output_matched"]
             and meta["evidence_level"] == "ordered" and meta["trace_source"] == "armv7em_emulator"
@@ -307,13 +319,13 @@ def _publish_effect(root, out, row, frames, elf, observations):
         meta, tmp = _merge(path, meta, binary, additions)
     else:
         shutil.copyfile(source, path)
-    st = path.stat()
-    new_meta, new_binary = compact.compact_trace_paths(path, out / "compact", source_stat=st)
+    version = file_version(path)
+    new_meta, new_binary = compact.compact_trace_paths(path, out / "compact", version=version)
     if frames:
         tmp.replace(new_binary)
     else:
         shutil.copyfile(binary, new_binary)
-    _write(new_meta, dict(meta, source_size=st.st_size, source_mtime_ns=st.st_mtime_ns))
+    _write(new_meta, dict(meta, schema=compact.COMPACT_TRACE_SCHEMA, source_version=version))
     observed = out / f"{effect}.device.json"
     _write(observed, hashes)
     stored = compact.ensure_compact_trace(path, out / "compact")

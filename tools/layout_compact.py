@@ -10,7 +10,6 @@ from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 import gc
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -55,12 +54,11 @@ class CompactTraceMeta:
 
 
 def compact_trace_paths(
-    trace_path: Path, cache_dir: Path, *, source_stat: os.stat_result | None = None
+    trace_path: Path, cache_dir: Path, *, version: list[int] | None = None
 ) -> tuple[Path, Path]:
-    """Return metadata and binary paths for this version of a source trace."""
-    st = source_stat if source_stat is not None else trace_path.stat()
-    key_str = f"{trace_path.resolve()}|{st.st_size}|{st.st_mtime_ns}"
-    digest = hashlib.sha256(key_str.encode("utf-8")).hexdigest()[:16]
+    """Return metadata and binary paths for this `file_version` of a source trace."""
+    key = [str(trace_path.resolve()), version if version is not None else lc.file_version(trace_path)]
+    digest = lc.digest(key)[:16]
     stem = f"{trace_path.name.split('.')[0]}_{digest}"
     return cache_dir / f"{stem}.meta.json", cache_dir / f"{stem}.runs.bin"
 
@@ -95,16 +93,15 @@ def _compact_meta_from_dict(meta: Mapping[str, Any], runs_path: Path) -> Compact
 
 def ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta:
     """Convert a `.json`/`.json.gz` trace once into a compact binary `runs.bin` + tiny `meta.json`."""
-    st = trace_path.stat()
-    meta_path, runs_path = compact_trace_paths(trace_path, cache_dir, source_stat=st)
+    version = lc.file_version(trace_path)
+    meta_path, runs_path = compact_trace_paths(trace_path, cache_dir, version=version)
     cache_dir.mkdir(parents=True, exist_ok=True)
 
     if meta_path.is_file() and runs_path.is_file():
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         if (
             meta.get("schema") == COMPACT_TRACE_SCHEMA
-            and meta.get("source_size") == st.st_size
-            and meta.get("source_mtime_ns") == st.st_mtime_ns
+            and meta.get("source_version") == version
         ):
             return _compact_meta_from_dict(meta, runs_path)
 
@@ -188,8 +185,7 @@ def ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta:
     ]
     meta_payload = {
         "schema": COMPACT_TRACE_SCHEMA,
-        "source_size": st.st_size,
-        "source_mtime_ns": st.st_mtime_ns,
+        "source_version": version,
         "workload_id": header.workload_id,
         "evidence_level": header.evidence_level,
         "trace_source": header.trace_source,
