@@ -23,7 +23,7 @@ ZoneEntry = SectionKey | int
 
 @dataclass(frozen=True)
 class MovableSpan:
-    """Contiguous non-gated span within one reference zone."""
+    """Contiguous span of movable sections within one reference zone."""
 
     zone: str
     start_index: int
@@ -350,7 +350,11 @@ def _extract_slot_keys(
     *,
     allow_gated: bool = False,
 ) -> tuple[SectionKey, ...] | None:
-    """Return current keys in `slot`, or `None` if `slot` partially crosses an active interval."""
+    """Return the current keys in `slot`.
+
+    Returns `None` for an empty slot, one with padding or gated entries, or one
+    that overlaps another active interval.
+    """
     zone, s_idx, e_idx = slot
     entries = ref_state.zones[zone][s_idx:e_idx]
     if not entries or any(

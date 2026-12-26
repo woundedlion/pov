@@ -4,7 +4,7 @@
  */
 
 /// @file
-/// Host-only compact instruction-cache replay and optimal replacement.
+/// Host-only compact instruction-cache replay, optimal replacement, branch predictor and flash fetch models.
 
 #include <algorithm>
 #include <array>

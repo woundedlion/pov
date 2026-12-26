@@ -105,7 +105,10 @@ def _split_traffic(spans, layout, owners):
 
 
 def _destinations(ref, plan, name, protected, spans, layout, runs, names, policy):
-    """Screen unused space by projected traffic. Prefer short, local exchanges on ties."""
+    """Screen one-section hot exchanges first, then the rest, each by projected traffic.
+
+    Order the kept moves by demand refills.
+    """
     key = ref.key_by_selector[name]
     source = plan.zones["hot"].index(key)
     local, traffic = _split_traffic(spans, layout, (name,))
@@ -128,7 +131,11 @@ def _destinations(ref, plan, name, protected, spans, layout, runs, names, policy
 
 
 def _sources(ref, plan, pairs, shared, workload):
-    """Consider the busiest movable contributor when the dominant pair is pinned."""
+    """Return the movable sections of the dominant pair.
+
+    When both are pinned, consider the busiest movable contributor for a workload
+    at or above the qualification limit.
+    """
     pair, count = max(pairs.items(), key=lambda item: item[1])
     if count < MIN_SWITCHES:
         return []

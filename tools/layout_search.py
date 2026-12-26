@@ -629,7 +629,7 @@ def assumption_label(policy: str, state: str) -> str:
 
 
 def required_assumptions(model: lr.ModelRecord) -> tuple[str, ...]:
-    """Enumerate every protected policy and incoming cache state."""
+    """Enumerate every protected policy and incoming cache state and, for a measured policy, each fetch extension."""
     states = tuple(assumption_label(p, s) for p in _protected_policies(model) for s in lm.INITIAL_CACHE_STATES)
     if model.policy_measured:
         states += tuple(assumption_label(model.replacement_policy, f"fetch+{n}") for n in lm.FETCH_EXTENSIONS)
@@ -803,7 +803,7 @@ def peak_limit(wl: SearchWorkload, anchor: float, objective: str) -> float:
 
 def _is_diverse(candidate: ResolvedRecipe, selected: Sequence[EvaluatedSearchCandidate],
                 active: set[str]) -> bool:
-    """Require at least sixteen distinct active colors between global plans."""
+    """Require at least sixteen active sections with another cache color than in each selected plan."""
     color_mask = hl.CACHE_WAY_BYTES - hl.CACHE_LINE_BYTES
     return all(
         sum(((candidate.placement[s][0] ^ other.resolved.placement[s][0]) & color_mask) != 0

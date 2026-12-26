@@ -1,6 +1,6 @@
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
-"""Ordered replay of single-section recolorings around a packed layout."""
+"""Ordered replay of single-section recolorings and permutations of one effect's sections."""
 
 from __future__ import annotations
 

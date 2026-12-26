@@ -2316,15 +2316,15 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_portfolio.py     Budgeted move selection and joint replay
 │   ├── layout_screen.py        Calibrate early profile termination on a pinned image
 │   ├── layout_trace_expand.py  Generate and publish certified additional frame traces
-│   ├── layout_neighborhood.py  Ordered replay of single-section moves around a packed layout
+│   ├── layout_neighborhood.py  Ordered replay of section recolorings and one effect's permutations
 │   ├── layout_trg.py           Virtual cache lines, temporal reuse graphs and aligned seed colors
 │   ├── layout_cpsat.py         Optional joint CP-SAT coloring and neighborhood search
 │   ├── layout_polish.py        Incremental late-acceptance search over cache colors
 │   ├── layout_pack.py          Phase-locked flash packing with cross-zone fillers
-│   ├── layout_replay.py        Single-pass two-way cache replay for compact byte runs
+│   ├── layout_replay.py        Two-way cache replay and branch reconstruction for compact byte runs
 │   ├── layout_index.py         Reversible cache-set updates on compact traces
 │   ├── layout_index_bench.py   Indexed replay parity and throughput measurements
-│   ├── layout_native.cpp       Optional native compact replay and Belady implementation
+│   ├── layout_native.cpp       Optional native cache, Belady, branch predictor and flash fetch models
 │   ├── layout_native.py        Offline library build, dispatch and identity
 │   ├── layout_population.py    Diverse starting layouts and adaptive neighborhoods
 │   ├── layout_telemetry.py     Resumable proposal and exact replay journal
