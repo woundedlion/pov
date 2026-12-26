@@ -568,6 +568,22 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
                     self.assertIsNone(selection.winner_id)
                     self.assertIn("repeated capture", selection.trials[0].drop_reason)
 
+    def test_candidate_captures_cannot_serve_as_a_control(self) -> None:
+        workload = lq.ProtectedWorkload("w", "ForkFest", 0, "boot")
+        policy = self.make_policy([workload], {("w", "*"): 200}, {"w": 1_000})
+        policy = replace(policy, require_placement_reference=False)
+        for field in ("log_sha256", "raw_payload_sha256"):
+            candidate = replace(make_run([make_slot(default_us=53_000)], hex_char="2"), **{field: "a"})
+            control = replace(make_run([make_slot(default_us=55_000)], hex_char="1"), **{field: "b"})
+            table = {name: [control] for name in lq.REQUIRED_CONTROLS}
+            self.assertTrue(lq.evaluate_candidate_against_controls(policy, [candidate], table).recommend)
+            for name in ("reference", "fixed_baseline"):
+                with self.subTest(field=field, control=name):
+                    report = lq.evaluate_candidate_against_controls(
+                        policy, [candidate], table | {name: [candidate]})
+                    self.assertFalse(report.recommend)
+                    self.assertEqual(report.policy_issues, (f"repeated capture in candidate and {name} runs",))
+
     def test_one_capture_may_supply_fixed_baselines_for_several_workloads(self) -> None:
         workloads = [
             lq.ProtectedWorkload("w_fork", "ForkFest", 0, "boot"),

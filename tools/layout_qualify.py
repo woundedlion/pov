@@ -1126,6 +1126,11 @@ def _repeats_a_capture(runs: Sequence[HardwareRun], workloads: Sequence[Protecte
     return False
 
 
+def _capture_digests(runs: Iterable[HardwareRun]) -> set[str]:
+    """Collect the log and payload digests of `runs`."""
+    return {digest for run in runs for digest in (run.log_sha256, run.raw_payload_sha256) if digest}
+
+
 def evaluate_candidate_against_controls(
     policy: EvaluationPolicy,
     candidate_runs: Sequence[HardwareRun],
@@ -1143,6 +1148,10 @@ def evaluate_candidate_against_controls(
     for source, runs in (("candidate", candidate_runs), *control_runs.items()):
         if _repeats_a_capture(runs, policy.workloads):
             issues.append(f"{REPEATED_CAPTURE_ISSUE} in {source} runs")
+    candidate_digests = _capture_digests(candidate_runs)
+    for control_name, runs in control_runs.items():
+        if not candidate_digests.isdisjoint(_capture_digests(runs)):
+            issues.append(f"{REPEATED_CAPTURE_ISSUE} in candidate and {control_name} runs")
 
     limit_violations: list[LimitViolation] = []
     if not candidate_runs:

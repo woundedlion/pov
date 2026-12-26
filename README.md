@@ -1548,7 +1548,8 @@ on the workload as a fallback.
 For `recommend`, `evidence_dir` supplies the segment 0 sweep. List both sweep
 logs in `regression.candidate_logs`, with `reference` and `last_qualified`
 captures of the `challenge.baseline_hex_sha256` image from the same boards.
-`fixed_baseline` captures may come from an older image. For each nonzero
+`fixed_baseline` captures may come from an older image. A control that reuses a
+candidate capture blocks the recommendation. For each nonzero
 segment in `challenge.required_segments`, supply fresh capture logs covering
 the whole roster in the top-level `segment_logs` map, e.g.
 `"segment_logs": {"1": ["segment1.log"]}`. `select` and `recommend` also accept
