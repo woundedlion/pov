@@ -2,6 +2,7 @@
 # Licensed under the PolyForm Noncommercial License 1.0.0
 """Incremental trace generation, certification and reuse."""
 
+import contextlib
 from dataclasses import replace
 import gzip
 from pathlib import Path
@@ -107,6 +108,7 @@ class PublicationTests(unittest.TestCase):
         with gzip.open(self.blob, "wb") as stream:
             stream.write(struct.pack("<16I", 0, 2, 4, 1, 1, 0, 8, 1, 2, 0, 4, 1, 3, 6, 2, 3))
         expand._write(folder / "3.json", dict(workload="Test", elf=self.elf, frame=3, hash=self.device,
+                                             tracer=expand._tracer_digest(self.root),
                                              blob=file_digest(self.blob), runs=4,
                                              selectors=["b", "veneer:x", "itcm:y", "c"]))
 
@@ -222,10 +224,32 @@ class PublicationTests(unittest.TestCase):
             self.assertEqual(expand._generate(self.root, self.out, "Test", [3], self.elf), ("Test", []))
             tracer.assert_not_called()
         with self.assertRaises(ValueError):
-            expand._record(self.out, "Test", 3, "different")
+            expand._record(self.out, "Test", 3, "different", expand._tracer_digest(self.root))
         self.blob.write_bytes(b"bad")
         with self.assertRaises(ValueError):
             self.publish()
+        self.assertFalse((self.out / "traces_index.json").exists())
+
+
+    def test_resume_and_publication_require_one_tracer(self):
+        frame = self.out / "raw/Test/3.json"
+        current = expand._read(frame)
+        unmarked = {key: value for key, value in current.items() if key != "tracer"}
+        for case in ("unicorn", "code", "manifest", "unmarked"):
+            with self.subTest(case=case), contextlib.ExitStack() as patches:
+                if case == "unicorn":
+                    patches.enter_context(patch.object(expand.lp, "_unicorn_identity", return_value="unicorn 0"))
+                if case == "code":
+                    patches.enter_context(patch.object(expand.lc, "code_digest", return_value="edited"))
+                if case == "manifest":
+                    expand._write(self.root / "inputs/manifest.json", {"playlist": ["Test"], "gates": {}})
+                if case == "unmarked":
+                    expand._write(self.root / "inputs/manifest.json", {"playlist": ["Test"]})
+                    expand._write(frame, unmarked)
+                with self.assertRaisesRegex(ValueError, "another tracer"):
+                    expand._generate(self.root, self.out, "Test", [3], self.elf)
+                with self.assertRaisesRegex(ValueError, "another tracer"):
+                    self.publish()
         self.assertFalse((self.out / "traces_index.json").exists())
 
 

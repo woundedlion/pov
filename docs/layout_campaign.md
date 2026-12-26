@@ -46,7 +46,9 @@ Pass `trace_queue.json` to `tools/layout_trace_expand.py plan` with `--library`,
 `--out` and `--queue`. Alternatively supply one or more `--sweep` directories
 to restrict expansion to recent full sweeps. Use the same arguments with
 `generate`, then `publish --observations hashes.json` after collecting device
-hashes for the requested frames. Use `verify --library` on the new library.
+hashes for the requested frames. Both steps refuse frames generated with
+another Unicorn version, tracer source or manifest. Use `verify --library` on
+the new library.
 Repeat the campaign using its index. `--within-us` also queues near peaks.
 
 `validation.json` compares demand replay with the learned residual on held-out
