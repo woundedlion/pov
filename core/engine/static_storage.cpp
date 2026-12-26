@@ -11,6 +11,10 @@
 #include "core/math/lenses.h"
 #include "core/platform/inplace_function.h"
 
+#ifdef ARDUINO
+#include <exception>
+#endif
+
 /**
  * @file static_storage.cpp
  * @brief Engine storage and fail-fast handlers.
@@ -80,10 +84,6 @@ DMAMEM Pixel Effect::buffer_a[MAX_W * MAX_H];
 DMAMEM Pixel Effect::buffer_b[MAX_W * MAX_H];
 /** @brief Single-live-Effect guard for the shared buffer_a/buffer_b. */
 bool Effect::s_alive = false;
-
-#ifdef ARDUINO
-#include <exception>
-#endif
 
 // Device handlers suppress the C++ demangler; host builds use toolchain handlers.
 #ifdef ARDUINO

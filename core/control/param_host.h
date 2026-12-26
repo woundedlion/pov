@@ -958,19 +958,16 @@ private:
   }
 
   void apply_parameter(ParamDef &parameter, float value) {
-    auto *def = &parameter;
-    const bool animated = def->animated;
-    const bool preset = def->preset;
+    const bool animated = parameter.animated;
+    const bool preset = parameter.preset;
     if (animated)
       setAnimationsPaused(true);
+    parameter.write_unchecked(value);
 #if HS_ENABLE_PARAM_GUI_BRIDGE
-    const char *updated_name = def->name;
-    const bool updated_enum = def->is_enum();
-    def->write_unchecked(value);
+    const char *updated_name = parameter.name;
+    const bool updated_enum = parameter.is_enum();
     if (parameter_updated_hook != nullptr)
       parameter_updated_hook(this, updated_name, updated_enum);
-#else
-    def->write_unchecked(value);
 #endif
     if (preset)
       parameter_written();

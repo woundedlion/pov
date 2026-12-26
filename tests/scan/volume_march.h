@@ -66,7 +66,7 @@ inline const TwoSphereSDF OCCLUDING_PAIR{math::Vector(0.0f, 0.0f, 0.20f), 0.18f,
  * @brief Orthographic ray origin at the silhouette crossing of OCCLUDING_PAIR,
  *        offset outward of both circles by ~0.0033.
  */
-inline const math::Vector SILHOUETTE_CORNER(0.0357f, 0.1797f, 1.0f);
+inline const math::Vector SILHOUETTE_CORNER{0.0357f, 0.1797f, 1.0f};
 
 /** @brief Capped ray samples remain on the ray and bound longer traces. */
 inline void test_volume_capped_trace_properties() {

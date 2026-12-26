@@ -3,12 +3,12 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 #pragma once
-#include "core/render/scan/radial_surface_math.h"
 
 /** @file
  * @brief Column-time spherical rendering of paired radial surfaces.
  */
 
+#include "core/render/scan/radial_surface_math.h"
 #include "core/render/scan/radial_surface_types.h"
 #include "core/render/scan/radial_surface.h"
 #include "core/render/scan/radial_surface_edge_aa.h"

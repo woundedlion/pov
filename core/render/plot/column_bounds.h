@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include "core/render/canvas.h"
 #include "core/render/clip.h"
 #include "core/render/spacetime/swept_bound.h"

@@ -301,12 +301,6 @@ public:
     float *const y_chart = chart_y_storage;
     project_closed(points, vertices);
 
-    auto walk_static_segment_call =
-        [&](const math::PixelCoords &from, const math::PixelCoords &to)
-            __attribute__((always_inline)) {
-              walk_static_segment(pipeline, canvas, color, from, to);
-            };
-
     for (int edge = 0; edge < vertices; ++edge) {
       const float dx = x_chart[edge + 1] - x_chart[edge];
       const float dy = y_chart[edge + 1] - y_chart[edge];
@@ -345,7 +339,8 @@ public:
               Geometry::SOUTH_POLE_ROW - POLE_GUARD_ROWS) {
         HS_PROFILE_DEEP(plot_chord_walk);
         for (int k = 0; k < anchor_intervals; ++k)
-          walk_static_segment_call(anchors[k], anchors[k + 1]);
+          walk_static_segment(pipeline, canvas, color, anchors[k],
+                              anchors[k + 1]);
         continue;
       }
 
@@ -365,7 +360,8 @@ public:
       };
       for (int k = 0; k < anchor_intervals;) {
         if (!near_pole(k)) {
-          walk_static_segment_call(anchors[k], anchors[k + 1]);
+          walk_static_segment(pipeline, canvas, color, anchors[k],
+                              anchors[k + 1]);
           ++k;
           continue;
         }

@@ -773,8 +773,7 @@ inline constexpr bool all_islamic_entries_have_recipes() {
   return true;
 }
 static_assert(all_islamic_entries_have_recipes(),
-              "every islamic_registry entry needs its authored Recipe; the "
-              "lowering and morph-feasibility sweeps skip recipe-less entries");
+              "every islamic_registry entry needs its authored Recipe");
 
 /**
  * @brief Finds a registry entry by name across all registries.

@@ -1007,7 +1007,6 @@ protected:
     MeshState &slot = host().carousel.slot(front);
     {
       ScratchScope a_guard(scratch_arena_a);
-      slot.clear();
       // The closing seed borrows scratch until the compiled slot owns the result.
       {
         ScratchScope seed_guard(scratch_arena_b);

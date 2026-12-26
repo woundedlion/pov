@@ -6,6 +6,7 @@
 #include "core/render/plot/column_walk.h"
 #include <algorithm>
 #include <cstdint>
+#include <span>
 #include <tuple>
 #include <type_traits>
 #include "core/math/geometry.h"

@@ -27,12 +27,11 @@ inline constexpr bool SINGLE_VALUED_PLACEMENT =
 
 /// Whether a world stage enumerates copies of each point.
 template <typename Stage>
-inline constexpr bool COPY_PRODUCING =
-    requires(const Stage &stage, const math::Vector &v) {
-      stage.copy_count();
-    } || requires(const Stage &stage, const math::Vector &v) {
-      stage.pose_admits(0, v);
-    };
+inline constexpr bool COPY_PRODUCING = requires(const Stage &stage) {
+  stage.copy_count();
+} || requires(const Stage &stage, const math::Vector &v) {
+  stage.pose_admits(0, v);
+};
 
 namespace detail {
 /** @brief Leading single-valued placement stages of a pipeline.

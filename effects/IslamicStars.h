@@ -882,12 +882,10 @@ private:
         // persistent PolyMesh.
         build_seed = Solids::finalize_solid(
             Solids::simple_registry[recipe->seed].generate(a, b), target);
-        carousel.slot(back).clear();
         MeshOps::compile(build_seed, carousel.slot(back), target,
                          scratch_arena_a);
       } else {
         PolyMesh mesh = entry.generate(a, b);
-        carousel.slot(back).clear();
         MeshOps::compile(mesh, carousel.slot(back), target, scratch_arena_a);
       }
     });

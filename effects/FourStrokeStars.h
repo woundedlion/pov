@@ -11,6 +11,7 @@
 
 #include "core/animation/orientation.h"
 #include "core/engine/engine.h"
+#include "core/math/pixel_mapping.h"
 #include "core/platform/effect_identity.h"
 #include "core/render/scan/four_stroke.h"
 
@@ -59,9 +60,8 @@ public:
     };
     const auto walk_arrow = direction.orient(math::Y_AXIS);
     const auto arrow = params.reverse ? -walk_arrow : walk_arrow;
-    constexpr float LONGITUDE_STEP = math::TWO_PI_F / W;
     const float row_step = math::DisplayGeometry<H>::RADIANS_PER_ROW;
-    const float pixel_angle = std::max(LONGITUDE_STEP, row_step);
+    const float pixel_angle = math::coarse_pixel_pitch<W, H>();
     const Pixel background =
         params.black_background ? Pixel(0, 0, 0) : FourStroke::GRAY;
     canvas.fill_display_clip(background);
