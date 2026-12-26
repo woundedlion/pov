@@ -1178,6 +1178,16 @@ class LayoutPipelineTests(TempDirCase):
         lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(len(calls), 4)
 
+    def test_rebuilt_traces_discard_the_expanded_coverage(self) -> None:
+        cfg, hooks, calls = self._adaptive_fixture()
+        for options, traces in (({}, 4), ({}, 4), ({"rebuild": ("search",)}, 4), ({"rebuild": ("traces",)}, 8),
+                                ({"rebuild": ("render_hashes",)}, 10), ({"no_cache": True}, 14)):
+            with self.subTest(options=options):
+                outcome = lp.run_pipeline(replace(cfg, **options), hooks=hooks, stream=io.StringIO())
+                self.assertEqual(outcome.status, "dry_run_ready")
+                self.assertEqual(self._coverage(cfg)["status"], "converged")
+                self.assertEqual(len(calls), traces)
+
     def test_adaptive_passes_share_fresh_baseline(self) -> None:
         cfg, hooks, calls = self._adaptive_fixture()
         cfg = replace(cfg, dry_run=False, no_cache=True)

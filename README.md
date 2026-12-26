@@ -1369,7 +1369,8 @@ acceptance always captures fresh. A resumed checkpoint reruns any stage whose
 inputs changed, and a checkpoint from another tree is archived beside the new
 one. `--rebuild <kind>` (`traces`, `render_hashes`, `trg`, `search`, `relink`,
 `baseline`, `captures`) recomputes and replaces one kind of cached result;
-`--no-cache` recomputes all of them.
+`--no-cache` recomputes all of them. Recomputing traces or render hashes also
+restarts adaptive coverage.
 
 ```
 just optimize-layout --status

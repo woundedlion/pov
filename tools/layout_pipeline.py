@@ -3011,6 +3011,9 @@ def _run_pipeline_pass(
         if config.from_stage not in PIPELINE_STAGES:
             raise ValueError(f"unknown stage: {config.from_stage!r}")
         reset_from(config.from_stage)
+        # Only the first pass names a stage, so later passes keep the rounds it commits.
+        if cache.bypass & {"traces", "render_hashes"}:
+            (state_dir / "coverage.json").unlink(missing_ok=True)
         fl.write_json(checkpoint_path, checkpoint)
 
     def save_cp() -> None:
