@@ -20,7 +20,7 @@ import layout_measured
 import layout_model as lm
 import layout_qualify
 from layout_records import is_sha256, json_digest
-from parse_phantasm_profile import sweep_logs
+from parse_phantasm_profile import receipt_path, sweep_logs
 import qualify_phantasm as qp
 from qualify_phantasm import require
 from teensy_gate import sibling_tool
@@ -115,7 +115,7 @@ def _groups(roots):
 
 
 def _hashes(log):
-    return dict(log_sha256=qp.digest(log), receipt_sha256=qp.digest(log.with_suffix(".run.log")),
+    return dict(log_sha256=qp.digest(log), receipt_sha256=qp.digest(receipt_path(log)),
                 image=qp.artifact_digests(qp.archive_dir(log)))
 
 

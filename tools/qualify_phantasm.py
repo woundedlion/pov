@@ -13,7 +13,7 @@ from hot_layout import phantasm_playlist
 from layout_audit import cached_image
 from layout_cache import file_digest as digest
 from layout_records import LIVE_PEAK_LIMIT_US, SHIPPING_RPM
-from parse_phantasm_profile import PROVENANCE, SELECTION, capture, sweep_logs
+from parse_phantasm_profile import PROVENANCE, SELECTION, capture, raw_payload, receipt_path, sweep_logs
 
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT_US = LIVE_PEAK_LIMIT_US
@@ -43,7 +43,7 @@ def require(ok, message):
 
 def verify_receipt(path, payload, source, image):
     """Verify the uploaded firmware and captured serial transcript against the run log."""
-    log = path.with_suffix(".run.log")
+    log = receipt_path(path)
     receipt = log.read_text(encoding="utf-8")
     board = re.findall(r"^device: (\S+) serial=(\S+) ", receipt, re.M)
     require(len(board) == 1, f"{path}: missing unique device receipt")
@@ -63,7 +63,7 @@ def verify_upload(path, body, source, image):
     selection = next(line for line in body.splitlines() if line.startswith("profile selected "))
     selected = SELECTION.fullmatch(selection)
     require(selected and selected.group(2, 3) == ("0", "standalone"), f"{path}: wrong segment or mode")
-    payload = body.partition("profile provenance:")[0]
+    payload = raw_payload(body)
     port, serial, receipt_sha = verify_receipt(path, payload, source, image)
     require(port == fields["port"], f"{path}: port mismatch against receipt")
     hashes = artifact_digests(archive_dir(path))
@@ -77,7 +77,7 @@ def inspect_log(path, roster, expected):
     require(image == expected, f"{path}: different HEX, new sweep required")
     body = path.read_text(encoding="utf-8")
     upload = verify_upload(path, body, source, image)
-    payload = body.partition("profile provenance:")[0]
+    payload = raw_payload(body)
     builds = []
     draws = 0
     overruns = 0
@@ -176,7 +176,7 @@ def run_pair(directory, ports, image, build, revision, dry_run):
         if dry_run:
             subprocess.run(command, cwd=ROOT, env=env, check=True)
         else:
-            with out.with_suffix(".run.log").open("xb") as receipt:
+            with receipt_path(out).open("xb") as receipt:
                 subprocess.run(command, cwd=ROOT, env=env, stdout=receipt,
                                stderr=subprocess.STDOUT, check=True)
 

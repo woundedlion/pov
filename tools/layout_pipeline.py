@@ -38,7 +38,7 @@ import layout_relink
 import layout_reference as lref
 import layout_search as ls
 import layout_telemetry as telemetry
-from parse_phantasm_profile import sweep_logs
+from parse_phantasm_profile import receipt_path, sweep_logs
 import qualify_phantasm as qp
 from teensy_gate import arm_tool
 from teensy_memory import CPU_HZ
@@ -392,9 +392,9 @@ def _cacheable_runs(
         if run.log_path is not None and run.log_path.is_file():
             rel = f"logs/{len(files)}-{run.log_path.name}"
             files[rel] = run.log_path
-            receipt = run.log_path.with_suffix(".run.log")
+            receipt = receipt_path(run.log_path)
             if receipt.is_file():
-                files[Path(rel).with_suffix(".run.log").as_posix()] = receipt
+                files[receipt_path(Path(rel)).as_posix()] = receipt
             data["log_path"] = str(entry_dir / rel)
         out.append(data)
     return out
@@ -1007,7 +1007,7 @@ def _default_measure_workload(
         f"{finalist.candidate_id}_{workload.effect}_s{workload.slot_index}"
         f"_seg{workload.segment}_{label}_{lc.digest(workload.workload_id)[:12]}.log"
     )
-    run_log = log_path.with_suffix(".run.log")
+    run_log = receipt_path(log_path)
 
     digests = qp.image_digests(image_dir)
     env = os.environ.copy()

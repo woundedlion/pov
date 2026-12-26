@@ -19,7 +19,8 @@ from hot_layout import phantasm_playlist
 import layout_model as lm
 from layout_records import FIRST_LIVE_FRAME, SHIPPING_RPM, is_commit, is_sha256
 from parse_phantasm_profile import (
-    DISPLAY_WINDOW_US, FRAME, PROVENANCE, SCREEN_MARKER, SELECTION, require_continuous_capture,
+    DISPLAY_WINDOW_US, FRAME, PROVENANCE, SCREEN_MARKER, SELECTION, raw_payload, receipt_path,
+    require_continuous_capture,
 )
 from qualify_phantasm import BUILD, require, verify_upload
 
@@ -31,7 +32,7 @@ TARGET_SPEEDUP = 5
 def read_capture(path, roster, *, prefix):
     """Verify one boot-selected slot, retaining the complete ordered timing series."""
     body = path.read_text(encoding="utf-8")
-    payload = body.partition("profile provenance:")[0]
+    payload = raw_payload(body)
     fields = dict(PROVENANCE.findall(body))
     source = fields.get("source_sha", "")
     image = fields.get("phantasm_hex_sha256", "")
@@ -72,7 +73,7 @@ def read_capture(path, roster, *, prefix):
         require(payload.startswith(f"{SCREEN_MARKER}through={through}\n") and body.count(SCREEN_MARKER) == 1,
                 f"{path}: missing or incorrect screen marker")
     upload = verify_upload(path, body, source, image)
-    receipt = path.with_suffix(".run.log").read_text(encoding="utf-8")
+    receipt = receipt_path(path).read_text(encoding="utf-8")
     elapsed = re.findall(r"^profile_one: elapsed_us=(\d+)$", receipt, re.M)
     require(len(elapsed) <= 1, f"{path}: duplicate elapsed time")
     wall_us = int(elapsed[0]) if elapsed else None

@@ -21,7 +21,8 @@ from layout_records import (
     json_digest, require_bool, require_int, require_nonnegative,
 )
 from parse_phantasm_profile import (
-    DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION, require_continuous_capture, sweep_logs,
+    DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION, raw_payload, receipt_path, require_continuous_capture,
+    sweep_logs,
 )
 import qualify_phantasm
 
@@ -63,11 +64,6 @@ def thaw_json_value(value: Any) -> Any:
     if isinstance(value, tuple):
         return [thaw_json_value(item) for item in value]
     return value
-
-
-def raw_payload(body: str) -> str:
-    """Return normalized serial output prior to provenance lines."""
-    return body.replace("\r", "").partition("profile provenance:")[0]
 
 
 def raw_payload_digest(body: str) -> str:
@@ -319,7 +315,7 @@ def parse_hardware_capture(
     receipt_sha: str | None = None
     payload = raw_payload(body)
 
-    if log_path.with_suffix(".run.log").is_file():
+    if receipt_path(log_path).is_file():
         receipt_port, receipt_serial, receipt_sha = qualify_phantasm.verify_receipt(
             log_path, payload, source_sha, hex_sha256
         )
@@ -1460,12 +1456,12 @@ def capture_identity(log_path: Path) -> CaptureIdentity:
     """Read the path, capture id and log, payload and upload receipt digests of one capture."""
     body = log_path.read_text(encoding="utf-8")
     capture_id = dict(PROVENANCE.findall(body)).get("capture_id")
-    receipt_path = log_path.with_suffix(".run.log")
+    receipt = receipt_path(log_path)
     return CaptureIdentity(
         names=frozenset(name for name in (log_path.resolve().as_posix(), capture_id) if name is not None),
         log_sha256=qualify_phantasm.digest(log_path),
         raw_payload_sha256=raw_payload_digest(body),
-        receipt_sha256=qualify_phantasm.digest(receipt_path) if receipt_path.is_file() else None,
+        receipt_sha256=qualify_phantasm.digest(receipt) if receipt.is_file() else None,
     )
 
 

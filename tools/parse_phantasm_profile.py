@@ -15,8 +15,10 @@ from parse_profile import DISPLAY_WINDOW_US
 SELECTION = re.compile(r"^profile selected index=(\d+) segment=(\d+) role=(\w+) rows=(\d+) rpm=(\d+)$")
 BUILD = re.compile(r"^build idx=(\d+) build=(\d+) ")
 FRAME = re.compile(r"^ft (\d+) (\d+)$")
-PROVENANCE = re.compile(r"^profile provenance: (\w+)=(.*)$", re.M)
+PROVENANCE_MARKER = "profile provenance:"
+PROVENANCE = re.compile(rf"^{PROVENANCE_MARKER} (\w+)=(.*)$", re.M)
 SCREEN_MARKER = "profile screening "
+RECEIPT_SUFFIX = ".run.log"
 # Peak columns of each accepted previous-CSV layout, with their spill columns.
 PREVIOUS_COLUMNS = {
     'New peak ms': ('New spills/live',),
@@ -25,9 +27,19 @@ PREVIOUS_COLUMNS = {
 }
 
 
+def raw_payload(body: str) -> str:
+    """Return normalized serial output prior to provenance lines."""
+    return body.replace("\r", "").partition(PROVENANCE_MARKER)[0]
+
+
+def receipt_path(log: Path) -> Path:
+    """Return the path of the upload receipt written beside a serial log."""
+    return log.with_suffix(RECEIPT_SUFFIX)
+
+
 def sweep_logs(directory: Path) -> list[Path]:
     """Return the serial logs of a full sweep in name order, without their upload receipts."""
-    return sorted(p for p in directory.glob("full-sweep-*.log") if not p.name.endswith(".run.log"))
+    return sorted(p for p in directory.glob("full-sweep-*.log") if not p.name.endswith(RECEIPT_SUFFIX))
 
 
 def require_continuous_capture(body, log):
