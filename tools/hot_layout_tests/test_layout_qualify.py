@@ -1064,10 +1064,16 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
         decision = lq.verify_acceptance_challenge(challenge, **args)
         self.assertTrue(decision.recommend, decision.reason)
         self.assertFalse(decision.certificate["reused"])
+        other = lq.evaluate_candidate_against_controls(
+            self.policy, read(self.write_sweep_dir("other", draw_a=52_900), 1), table, roster=self.roster,
+        )
+        self.assertTrue(other.recommend, other)
+        unbound = lq.verify_acceptance_challenge(challenge, **(args | {"regression_report": other}))
+        self.assertFalse(unbound.recommend)
+        self.assertEqual(unbound.reason, "regression report differs from fresh evidence")
         for change in (
             {"eligible_boards": frozenset({"SER-1", "SER-3"})},
             {"minimum_margin_us": 7_001},
-            {"regression_report": self.passing_regression_report(challenge.winner_hex_sha256)},
             {"fresh_controls": {}},
             {"candidate_runs": [replace(run, slots=()) for run in candidates]},
             {"build_meta": dict(self.build_meta, map_sha256="0" * 64)},
