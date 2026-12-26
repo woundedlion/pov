@@ -446,9 +446,12 @@ class FlashLayoutCliTests(TempDirCase):
                 ]), 2)
                 self.assertIn(message, stderr.getvalue())
 
-    def test_search_rejects_extra_seeds_without_local_moves(self) -> None:
+    def test_search_rejects_seeds_and_steps_its_variant_does_not_use(self) -> None:
         path = self.root / "spec.json"
-        for keys, options in (({}, ["--seeds", "1", "2"]), ({"seeds": [1, 2]}, [])):
+        for keys, options, message in (
+            ({}, ["--seeds", "1", "2"], "single seed"), ({"seeds": [1, 2]}, [], "single seed"),
+            ({"budgets": {"max_steps_per_seed": 9}}, [], "no max_steps_per_seed budget"),
+        ):
             path.write_text(json.dumps(self._search_spec() | {"workloads": []} | keys), encoding="utf-8")
             for variant, status in (("legacy", 0), ("global-lahc", 2)):
                 with self.subTest(keys=keys, variant=variant), redirect_stderr(io.StringIO()) as stderr:
@@ -456,7 +459,7 @@ class FlashLayoutCliTests(TempDirCase):
                         "search", "--input", str(path), "--output-dir", str(self.root / variant),
                         "--search-variant", variant, *options,
                     ]), status)
-                    self.assertEqual("single seed" in stderr.getvalue(), status == 2)
+                    self.assertEqual(message in stderr.getvalue(), status == 2)
 
     def test_search_accepts_the_incumbents_stub_group_size(self) -> None:
         spec = self.root / "spec.json"
