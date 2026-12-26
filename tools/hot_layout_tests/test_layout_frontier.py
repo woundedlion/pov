@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fixtures import make_trace
+from fixtures import make_trace, ring_conflict
 import layout_frontier as lf
 import layout_model as lm
 import layout_records as lr
@@ -144,13 +144,7 @@ class RankTests(unittest.TestCase):
         self.assertFalse(result.shortlist)
 
     def test_search_separates_targeted_gains_from_untraced_margin(self):
-        names = ("a", "pad", "b", "c")
-        ref = lref.build_reference_zones(
-            {"hot": ["a", "pad", 16320, "b", 16352, "c"], "warm": [], "cold": []},
-            dict.fromkeys(names, 32), dict.fromkeys(names, 32),
-            owners=dict.fromkeys(names, ("x",)), gated=("b", "c"),
-        )
-        runs = tuple(lr.ByteRun(n, 0, 32, 1, ref.reference_placement[n][0]) for n in "abc" * 20)
+        ref, runs = ring_conflict(owners=dict.fromkeys(("a", "pad", "b", "c"), ("x",)), gated=("b", "c"))
         trace = make_trace("x", runs, anchor_us=59_958)
         neighbor = lr.FrameTraceWindow(frame=3, runs=runs[:1], anchor_us=59957)
         trace = replace(trace, windows=(*trace.windows, neighbor))

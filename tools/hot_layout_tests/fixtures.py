@@ -84,6 +84,17 @@ def conflict_trace(*helpers: lr.ByteRun) -> lr.TraceRecord:
     return make_trace("w_fork", (s1, *helpers, g1, g2) * 30, anchor_us=58_000.0)
 
 
+def ring_conflict(**options: Any) -> tuple[lref.ReferenceState, tuple[lr.ByteRun, ...]]:
+    """Reference where `a`, `b` and `c` share one cache set, and runs that cycle through them."""
+    names = ("a", "pad", "b", "c")
+    way = lm.CACHE_LINE_BYTES * lm.CACHE_SETS
+    ref = lref.build_reference_zones(
+        {"hot": ["a", "pad", way - 64, "b", way - 32, "c"]},
+        dict.fromkeys(names, 32), dict.fromkeys(names, 32), **options,
+    )
+    return ref, tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0]) for name in "abc" * 20)
+
+
 def two_effect_policy(policy_id: str, allowances_us: Any) -> dict[str, Any]:
     """Policy that gates ForkFest from boot, then AshCloud, with a gain target on ForkFest."""
     return {

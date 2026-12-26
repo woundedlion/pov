@@ -23,7 +23,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
 from compact_oracle import full_replay_compact_two_way  # noqa: E402
-from fixtures import TempDirCase, conflict_trace, conflict_zones, make_trace  # noqa: E402
+from fixtures import TempDirCase, conflict_trace, conflict_zones, make_trace, ring_conflict  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_cache as lc  # noqa: E402
 import layout_compact as compact  # noqa: E402
@@ -533,13 +533,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertEqual(extras()["crt||.fini"], (0x60002000, 4))
 
     def test_empty_global_search_replays_local_moves_with_measured_stub_group(self):
-        ref = lref.build_reference_zones(
-            {"hot": ["a", "pad", 16320, "b", 16352, "c"]},
-            dict.fromkeys(("a", "pad", "b", "c"), 32),
-            dict.fromkeys(("a", "pad", "b", "c"), 32),
-        )
-        runs = tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0])
-                     for name in "abc" * 20)
+        ref, runs = ring_conflict()
         trace = make_trace("k", runs, anchor_us=59000)
         with patch("layout_trg.build_trg", return_value=([], {})):
             result = ls.run_seeded_local_search(
@@ -685,13 +679,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertEqual(len(set(locality[0])), 2)
 
     def test_manifest_anchor_charges_lost_departure_in_reference_and_compact_replay(self):
-        ref = lref.build_reference_zones(
-            {"hot": ["a", "pad", 16320, "b", 16352, "c"], "warm": [], "cold": []},
-            dict.fromkeys(("a", "pad", "b", "c"), 32),
-            dict.fromkeys(("a", "pad", "b", "c"), 32),
-        )
-        runs = tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0])
-                     for name in "abc" * 20)
+        ref, runs = ring_conflict()
         trace = make_trace("k", runs, anchor_us=59000)
         incumbent = dict(ref.reference_placement)
         incumbent["a"], incumbent["pad"] = incumbent["pad"], incumbent["a"]
