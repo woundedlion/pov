@@ -857,6 +857,18 @@ struct Bounds {
 
 /** Bounds naming no row: y_min > y_max, so every row test rejects. */
 inline constexpr Bounds BOUNDS_CULLED{1, 0};
+
+/**
+ * @brief Distinguishes culled shapes from bands a sweep can bring into view.
+ * @tparam H Canvas height in rows.
+ * @param bounds Clipped row bounds.
+ * @return True for inverted bounds with both endpoints on the display.
+ *         Off-display bands retain an endpoint outside the display.
+ */
+template <int H> constexpr bool names_no_shape(const Bounds &bounds) {
+  return bounds.y_min > bounds.y_max && bounds.y_max >= 0 && bounds.y_min < H;
+}
+
 /**
  * @brief Result of a signed distance query.
  *

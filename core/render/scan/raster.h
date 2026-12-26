@@ -1951,7 +1951,7 @@ SourceLatitude source_latitude(const Shape &shape,
               fminf(math::PI_F, center + radius + pad)};
     }
   const auto bounds = shape.template get_vertical_bounds<H>();
-  if (bounds.y_min > bounds.y_max && bounds.y_max >= 0 && bounds.y_min < H)
+  if (SDF::names_no_shape<H>(bounds))
     return pad > 0.0f ? SourceLatitude{0.0f, math::PI_F} : SourceLatitude{};
   const float north =
       bounds.y_min <= 0 ? 0.0f : geometry.row_to_phi(bounds.y_min - 1);
