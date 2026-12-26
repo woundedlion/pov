@@ -203,6 +203,7 @@ private:
   static constexpr float AO_FALLOFF = 0.4f;
   static constexpr float AO_AMBIENT = 0.15f;
   static constexpr float AO_RANGE = 0.85f;
+  static constexpr float NEG_LOBE_GREEN_SCALE = 0.8f;
 
   struct HarmonicSourceState {
     int l1;
@@ -314,7 +315,6 @@ private:
     Color4 pos =
         material.palette->get(fminf(1.0f, abs_val * material.amplitude));
 
-    constexpr float NEG_LOBE_GREEN_SCALE = 0.8f;
     const Color4 neg = Color4(
         Pixel(pos.color.b,
               static_cast<uint16_t>(pos.color.g * NEG_LOBE_GREEN_SCALE + 0.5f),

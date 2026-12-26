@@ -41,6 +41,7 @@ struct SphericalHarmonicsWhiteBox {
   static constexpr float AO_FALLOFF = SH::AO_FALLOFF;
   static constexpr float AO_AMBIENT = SH::AO_AMBIENT;
   static constexpr float AO_RANGE = SH::AO_RANGE;
+  static constexpr float NEG_LOBE_GREEN_SCALE = SH::NEG_LOBE_GREEN_SCALE;
   static constexpr int spin_frames() { return SH::SPIN_FRAMES; }
   using FrameState = SH::HarmonicFrameState;
   static void step_timeline(SH &fx, Canvas &canvas) {
@@ -333,8 +334,6 @@ inline void test_sh_polarity_split_and_ao_shaping() {
         constexpr uint32_t PALETTE_FLOOR = 4096;
         // Per-channel rounding of the shaded and palette colours.
         constexpr float ROUNDING = 6.0f;
-        // Only the negative lobe's green channel is dimmed.
-        constexpr float NEG_LOBE_GREEN_SCALE = 0.8f;
         int probed = 0, too_bright = 0, too_dark = 0;
         for (int y = 0; y < SMALL_H; ++y)
           for (int x = 0; x < SMALL_W; ++x) {
@@ -355,7 +354,7 @@ inline void test_sh_polarity_split_and_ao_shaping() {
             ++probed;
             too_bright += energy > shaped_energy + ROUNDING;
             too_dark +=
-                energy < NEG_LOBE_GREEN_SCALE * shaped_energy - ROUNDING;
+                energy < WB::NEG_LOBE_GREEN_SCALE * shaped_energy - ROUNDING;
           }
         std::printf("  SH ambient occlusion: probed=%d bright=%d dark=%d\n",
                     probed, too_bright, too_dark);
