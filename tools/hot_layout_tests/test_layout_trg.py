@@ -6,27 +6,26 @@ from array import array
 from pathlib import Path
 import random
 import sys
-from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 from compact_oracle import full_replay_compact_two_way  # noqa: E402
+from fixtures import TempDirCase  # noqa: E402
 import layout_cache as lc  # noqa: E402
 import layout_compact as compact  # noqa: E402
 import layout_reference as lref  # noqa: E402
 import layout_trg as lt  # noqa: E402
 
 
-class TrgTests(unittest.TestCase):
+class TrgTests(TempDirCase):
     """Compare extraction, truncation and caching against physical cold replay."""
 
     def setUp(self):
         """Create an isolated compact trace directory."""
-        temp = TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.path = Path(temp.name) / "frame.runs.bin"
+        super().setUp()
+        self.path = self.root / "frame.runs.bin"
 
     def trace(self, selectors, frames):
         """Serialize one or more compact frame run sequences."""

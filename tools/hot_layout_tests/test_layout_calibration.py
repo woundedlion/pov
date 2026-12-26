@@ -6,22 +6,19 @@ import copy
 import json
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fixtures import write_capture
+from fixtures import TempDirCase, write_capture
 import layout_calibration as lc
 from layout_records import ModelRecord
 
 
-class CalibrationTests(unittest.TestCase):
+class CalibrationTests(TempDirCase):
     """Fit and verify a model using matched upload transcripts."""
 
     def setUp(self):
-        fixture = tempfile.TemporaryDirectory()
-        self.addCleanup(fixture.cleanup)
-        self.base = Path(fixture.name)
+        super().setUp()
         self.model = ModelRecord.from_dict(json.loads(
             (Path(lc.__file__).parent / "phantasm_icache_model.json").read_text(encoding="utf-8")
         ))
@@ -49,7 +46,7 @@ class CalibrationTests(unittest.TestCase):
                 duration = 58000 + i % 3 + (seq - 100) + 2*(other - 100)
                 if offset:
                     duration += offset(board, image)
-                path = self.base / f"record-{len(rows)}.log"
+                path = self.root / f"record-{len(rows)}.log"
                 setup = 10 + len(rows)
                 payload = (
                     "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n"
@@ -70,7 +67,7 @@ class CalibrationTests(unittest.TestCase):
     def test_two_board_held_out_and_round_trip(self):
         """A full-rank fit with untouched layouts enables calibrated ranking."""
         manifest, evidence = self.experiment()
-        model = lc.fit_model(manifest, evidence, self.model, self.base)
+        model = lc.fit_model(manifest, evidence, self.model, self.root)
         self.assertTrue(model.calibrated)
         self.assertTrue(ModelRecord.from_dict(json.loads(json.dumps(model.to_dict()))).calibrated)
         self.assertEqual(model.sequential_refill_cost_us, (1, 1))
@@ -88,7 +85,7 @@ class CalibrationTests(unittest.TestCase):
         """Discriminatory traces must agree with the selected policy."""
         manifest, evidence = self.experiment()
         evidence["abac_refills_per_period"]["B1"] = 2.0
-        model = lc.fit_model(manifest, evidence, self.model, self.base)
+        model = lc.fit_model(manifest, evidence, self.model, self.root)
         self.assertFalse(model.policy_measured)
         self.assertFalse(model.calibrated)
         self.assertEqual(model.nonsequential_refill_cost_us, self.model.nonsequential_refill_cost_us)
@@ -99,7 +96,7 @@ class CalibrationTests(unittest.TestCase):
         manifest = lc.prepare_manifest(self.plan)
         alternative = ModelRecord(sequential_refill_cost_us=(.7, .7))
         with self.assertRaisesRegex(ValueError, "manifest drift"):
-            lc.fit_model(manifest, {}, alternative, self.base)
+            lc.fit_model(manifest, {}, alternative, self.root)
 
     def test_no_calibration_without_both_boards_improving(self):
         """Pooled gains cannot hide one board's worse p95 error."""
@@ -107,7 +104,7 @@ class CalibrationTests(unittest.TestCase):
         manifest, evidence = self.experiment(
             lambda board, image: offsets.get(image, 0) if board == "B1" else 0
         )
-        model = lc.fit_model(manifest, evidence, self.model, self.base)
+        model = lc.fit_model(manifest, evidence, self.model, self.root)
         self.assertFalse(model.calibrated)
         report = model.calibration_report
         self.assertEqual(report["held_out_by_board"]["B1"]["absolute_p95_us"], 12)
@@ -124,7 +121,7 @@ class CalibrationTests(unittest.TestCase):
     def test_held_out_layout_false_safe_cannot_hide_behind_fitted_margin(self):
         bad = self.images[4]
         manifest, evidence = self.experiment(lambda board, image: 2100 if image == bad else 0)
-        model = lc.fit_model(manifest, evidence, self.model, self.base)
+        model = lc.fit_model(manifest, evidence, self.model, self.root)
         self.assertFalse(model.calibrated)
         report = model.calibration_report
         self.assertEqual(report["held_out_safety"][bad]["false_safe_before_margin"], 6)
@@ -133,7 +130,7 @@ class CalibrationTests(unittest.TestCase):
 
     def test_held_out_layout_audit_required_and_bound_to_split(self):
         manifest, evidence = self.experiment()
-        model = lc.fit_model(manifest, evidence, self.model, self.base)
+        model = lc.fit_model(manifest, evidence, self.model, self.root)
         self.assertTrue(model.calibrated)
         for change in ("missing", "training", "unsafe", "incomplete"):
             with self.subTest(change=change):
@@ -158,7 +155,7 @@ class CalibrationTests(unittest.TestCase):
         manifest, evidence = self.experiment(
             lambda board, image: 200 if board == "B2" and image == self.images[4] else 0
         )
-        model = lc.fit_model(manifest, evidence, self.model, self.base)
+        model = lc.fit_model(manifest, evidence, self.model, self.root)
         self.assertFalse(model.calibrated)
         report = model.calibration_report
         self.assertEqual(report["coefficients_us"], [1, 2])
@@ -199,7 +196,7 @@ class CalibrationTests(unittest.TestCase):
                 elif case == "wrong_output":
                     cert["output_sha256"] = "0"*64
                 with self.assertRaisesRegex(ValueError, message):
-                    lc.fit_model(manifest, data, self.model, self.base)
+                    lc.fit_model(manifest, data, self.model, self.root)
 
     def test_empty_predecessor_warmup_is_rejected_at_planning(self):
         """A warm workload needs a non-empty predecessor stream."""
@@ -223,10 +220,10 @@ class CalibrationTests(unittest.TestCase):
     def test_cli(self):
         """Run the capture planning and calibration commands through JSON files."""
         manifest, evidence = self.experiment()
-        plan_file = self.base / "plan.json"
-        manifest_file = self.base / "manifest.json"
-        evidence_file = self.base / "evidence.json"
-        model_file = self.base / "fit.json"
+        plan_file = self.root / "plan.json"
+        manifest_file = self.root / "manifest.json"
+        evidence_file = self.root / "evidence.json"
+        model_file = self.root / "fit.json"
         plan_file.write_text(json.dumps(self.plan), encoding="utf-8")
         evidence_file.write_text(json.dumps(evidence), encoding="utf-8")
         self.assertEqual(lc.main(["prepare", str(plan_file), "--out", str(manifest_file)]), 0)

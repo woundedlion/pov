@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import TempDirCase
 import layout_rank_audit as audit
 
 
@@ -70,11 +71,10 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(report["observed"]["max_peak_error_us"], model.upper_refill_cost_us())
 
 
-class AuditTests(unittest.TestCase):
+class AuditTests(TempDirCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
+        super().setUp()
+        root = self.root
         self.logs = [root / f"{seed}.jsonl" for seed in range(5)]
         self.manifest = root / "manifest"
         self.plan = root / "plan"

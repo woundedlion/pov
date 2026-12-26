@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import TempDirCase
 import teensy_render_hash as trh
 
 
@@ -89,11 +90,9 @@ class ProbeBuildTests(unittest.TestCase):
                              ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"])
 
 
-class RenderHashCaptureTests(unittest.TestCase):
+class RenderHashCaptureTests(TempDirCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        super().setUp()
         self.probe = self.root / "image $probe"
         self.restore = self.root / "image restore"
         self.restore.mkdir()

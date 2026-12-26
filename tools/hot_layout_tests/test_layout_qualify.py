@@ -10,25 +10,19 @@ import json
 from pathlib import Path
 import shutil
 import sys
-import tempfile
 import unittest
 from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
-from fixtures import make_frames, make_run, make_slot, write_capture, write_sweep_dir  # noqa: E402
+from fixtures import TempDirCase, make_frames, make_run, make_slot, write_capture, write_sweep_dir  # noqa: E402
 from layout_audit import compare as compare_manifests  # noqa: E402
 import layout_calibration as lc  # noqa: E402
 import layout_qualify as lq  # noqa: E402
 import qualify_phantasm as qp  # noqa: E402
 
 
-class CaptureParsingAndIntervalTests(unittest.TestCase):
-    def setUp(self) -> None:
-        fixture = tempfile.TemporaryDirectory()
-        self.addCleanup(fixture.cleanup)
-        self.root = Path(fixture.name)
-
+class CaptureParsingAndIntervalTests(TempDirCase):
     def test_raw_payload_digest_ignores_crlf_and_provenance_edits(self) -> None:
         payload = (
             "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n"
@@ -716,11 +710,9 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         self.assertEqual({task.workload_id for task in unknown_schedule}, {"w_knot", "w_fork", "w_ash_seg1"})
 
 
-class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
+class FreshAcceptanceAndLifecycleTests(TempDirCase):
     def setUp(self) -> None:
-        fixture = tempfile.TemporaryDirectory()
-        self.addCleanup(fixture.cleanup)
-        self.root = Path(fixture.name)
+        super().setUp()
         self.roster = ["ForkFest", "AshCloud"]
         self.tree_sha = "1" * 40
         self.commit_sha = "2" * 40
@@ -1090,11 +1082,9 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
         self.assertTrue(hex_drift.preserve_baseline)
 
 
-class DeviceShortlistSelectionTests(unittest.TestCase):
+class DeviceShortlistSelectionTests(TempDirCase):
     def setUp(self) -> None:
-        fixture = tempfile.TemporaryDirectory()
-        self.addCleanup(fixture.cleanup)
-        self.root = Path(fixture.name)
+        super().setUp()
         self.w_tight = lq.ProtectedWorkload("w_tight", "ForkFest", 0, "boot")
         self.w_mid = lq.ProtectedWorkload("w_mid", "AshCloud", 1, "ForkFest")
         self.w_loose = lq.ProtectedWorkload("w_loose", "Knotwork", 2, "AshCloud")

@@ -9,7 +9,6 @@ import json
 import os
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -17,6 +16,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 import armv7m_trace as at  # noqa: E402
+from fixtures import TempDirCase  # noqa: E402
 import layout_cache as lc  # noqa: E402
 import layout_compact as compact  # noqa: E402
 import layout_records as lr  # noqa: E402
@@ -39,15 +39,10 @@ def _trace_payload(**changes) -> dict:
     return {**record.to_dict(), **changes}
 
 
-class LayoutCacheTests(unittest.TestCase):
-    def setUp(self) -> None:
-        fixture = tempfile.TemporaryDirectory()
-        self.addCleanup(fixture.cleanup)
-        self.tmp = Path(fixture.name)
-
+class LayoutCacheTests(TempDirCase):
     def test_interrupted_atomic_writes_preserve_the_file_and_remove_temporaries(self) -> None:
         for write in (lc.write_json_atomic, at.write_trace_json, expand._write):
-            path = self.tmp / write.__module__ / "checkpoint.json"
+            path = self.root / write.__module__ / "checkpoint.json"
             write(path, {"step": 1})
             for operation in ("fsync", "replace"):
                 with (self.subTest(module=write.__module__, operation=operation),
@@ -63,7 +58,7 @@ class LayoutCacheTests(unittest.TestCase):
             ("interrupted", [window], {"side_effect": KeyboardInterrupt}, KeyboardInterrupt),
             ("malformed", [window, {"frame": 3, "runs": [["section", -1, 2]]}], {}, OverflowError),
         ):
-            source, cache_dir = self.tmp / f"{name}.json", self.tmp / name
+            source, cache_dir = self.root / f"{name}.json", self.root / name
             at.write_trace_json(source, _trace_payload(windows=windows))
             with self.subTest(name), patch.object(compact.os, "replace", **patched) as publish:
                 with self.assertRaises(error):
@@ -72,7 +67,7 @@ class LayoutCacheTests(unittest.TestCase):
                 self.assertEqual(list(cache_dir.iterdir()), [])
 
     def test_compact_trace_follows_an_edit_with_a_restored_modification_time(self) -> None:
-        source, cache = self.tmp / "trace.json", self.tmp / "compact"
+        source, cache = self.root / "trace.json", self.root / "compact"
         at.write_trace_json(source, _trace_payload())
         self.assertEqual(compact.ensure_compact_trace(source, cache).windows[0].frame, 2)
         before = source.stat()
@@ -89,11 +84,11 @@ class LayoutCacheTests(unittest.TestCase):
         del unvalidated["control_flow_matched"], unvalidated["render_output_matched"]
         for name, payload in (("full", _trace_payload()), ("no-flags", unvalidated),
                               ("host", _trace_payload(trace_source="host_build"))):
-            source = self.tmp / f"{name}.json"
+            source = self.root / f"{name}.json"
             at.write_trace_json(source, payload)
             with self.subTest(name):
                 record = lr.TraceRecord.from_dict(payload)
-                meta = compact.ensure_compact_trace(source, self.tmp / "compact")
+                meta = compact.ensure_compact_trace(source, self.root / "compact")
                 self.assertEqual([getattr(meta, f) for f in fields], [getattr(record, f) for f in fields])
                 self.assertEqual(record.device_validated, name == "full")
                 self.assertEqual(record.control_flow_matched, name != "no-flags")
@@ -109,13 +104,13 @@ class LayoutCacheTests(unittest.TestCase):
             del payload[field]
             cases[field] = (payload, KeyError)
         for name, (payload, error) in cases.items():
-            source = self.tmp / f"{name}.json"
+            source = self.root / f"{name}.json"
             at.write_trace_json(source, payload)
             with self.subTest(name):
                 with self.assertRaises(error):
                     lr.TraceRecord.from_dict(payload)
                 with self.assertRaises(error):
-                    compact.ensure_compact_trace(source, self.tmp / "compact")
+                    compact.ensure_compact_trace(source, self.root / "compact")
 
     def test_digest_ignores_mapping_and_set_order(self) -> None:
         a = {"b": [1, 2], "a": {"y": frozenset({3, 1}), "x": 0.5}, ("k", 1): "tuple-key"}
@@ -128,8 +123,8 @@ class LayoutCacheTests(unittest.TestCase):
         self.assertNotEqual(lc.digest(_Workload("w", (2, 9))), lc.digest(_Workload("w", (2, 10))))
 
     def test_put_then_get_returns_payload_and_files(self) -> None:
-        cache = lc.StageCache(self.tmp / "cache")
-        src = self.tmp / "trace.json.gz"
+        cache = lc.StageCache(self.root / "cache")
+        src = self.root / "trace.json.gz"
         src.write_bytes(b"trace-bytes")
         key = cache.key("traces", {"effect": "ForkFest"})
         self.assertIsNone(cache.get("traces", key))
@@ -139,7 +134,7 @@ class LayoutCacheTests(unittest.TestCase):
         self.assertEqual(cache.summary(), "cache: traces=1hit/1miss")
 
     def test_existing_entry_is_kept_unless_replaced(self) -> None:
-        cache = lc.StageCache(self.tmp / "cache")
+        cache = lc.StageCache(self.root / "cache")
         key = cache.key("search", {"seeds": [1]})
         cache.put("search", key, {"decision": "first"})
         cache.put("search", key, {"decision": "second"})
@@ -148,7 +143,7 @@ class LayoutCacheTests(unittest.TestCase):
         self.assertEqual(cache.get("search", key), {"decision": "third"})
 
     def test_put_refills_incomplete_entry(self) -> None:
-        cache = lc.StageCache(self.tmp / "cache")
+        cache = lc.StageCache(self.root / "cache")
         key = cache.key("relink", {"recipe": {}})
         entry = cache.entry_dir("relink", key)
         entry.mkdir(parents=True)
@@ -159,7 +154,7 @@ class LayoutCacheTests(unittest.TestCase):
         self.assertFalse((entry / "stale.elf").exists())
 
     def test_failed_replacement_restores_entry(self) -> None:
-        cache = lc.StageCache(self.tmp / "cache")
+        cache = lc.StageCache(self.root / "cache")
         key = cache.key("search", {})
         entry = cache.put("search", key, {"score": 1})
         rename = lc.os.replace
@@ -179,7 +174,7 @@ class LayoutCacheTests(unittest.TestCase):
         self.assertEqual(list(entry.parent.iterdir()), [entry])
 
     def test_bypassed_stage_misses_and_overwrites(self) -> None:
-        root = self.tmp / "cache"
+        root = self.root / "cache"
         warm = lc.StageCache(root)
         key = warm.key("relink", {"recipe": {}})
         warm.put("relink", key, {"hex": "old"})
@@ -189,7 +184,7 @@ class LayoutCacheTests(unittest.TestCase):
         self.assertEqual(lc.StageCache(root).get("relink", key), {"hex": "new"})
 
     def test_get_rejects_entries_older_than_max_age(self) -> None:
-        cache = lc.StageCache(self.tmp / "cache")
+        cache = lc.StageCache(self.root / "cache")
         key = cache.key("captures", {"hex": "h"})
         cache.put("captures", key, {"runs": []})
         entry_json = cache.entry_dir("captures", key) / "entry.json"
@@ -200,8 +195,8 @@ class LayoutCacheTests(unittest.TestCase):
         self.assertEqual(cache.get("captures", key, max_age_s=7200.0), {"runs": []})
 
     def test_code_digest_tracks_file_content(self) -> None:
-        tool = self.tmp / "tool.py"
-        with patch.object(lc, "TOOLS_DIR", self.tmp):
+        tool = self.root / "tool.py"
+        with patch.object(lc, "TOOLS_DIR", self.root):
             tool.write_bytes(b"version = 1")
             original = lc.code_digest((tool.name,))
             tool.write_bytes(b"version = 2")

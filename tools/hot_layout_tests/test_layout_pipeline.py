@@ -14,7 +14,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from typing import Any
 from unittest import mock
@@ -23,7 +22,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 import armv7m_trace as at  # noqa: E402
-from fixtures import make_slot, write_capture, write_sweep_dir  # noqa: E402
+from fixtures import TempDirCase, make_slot, write_capture, write_sweep_dir  # noqa: E402
 import layout_coverage as cov  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_pipeline as lp  # noqa: E402
@@ -235,11 +234,10 @@ def _hypothetical_trace(
     )
 
 
-class LayoutPipelineTests(unittest.TestCase):
+class LayoutPipelineTests(TempDirCase):
     def setUp(self) -> None:
-        fixture = tempfile.TemporaryDirectory()
-        self.addCleanup(fixture.cleanup)
-        self.tmp = Path(fixture.name)
+        super().setUp()
+        self.tmp = self.root
         self.tree_sha = "a" * 40
         self.commit_sha = "b" * 40
         self.ref_state, self.manifest, self.workloads, self.policy_dict = (

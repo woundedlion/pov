@@ -7,11 +7,23 @@ from __future__ import annotations
 from pathlib import Path
 import struct
 import sys
+import tempfile
+import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_qualify as lq
 import layout_records as lr
 import qualify_phantasm as qp
+
+
+class TempDirCase(unittest.TestCase):
+    """Test case that owns a temporary directory, `root`."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
 
 
 def make_trace(

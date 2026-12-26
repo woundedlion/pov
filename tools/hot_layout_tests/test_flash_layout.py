@@ -12,14 +12,13 @@ import io
 import json
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
-from fixtures import make_trace, pack_thumb16, write_capture, write_sweep_dir  # noqa: E402
+from fixtures import TempDirCase, make_trace, pack_thumb16, write_capture, write_sweep_dir  # noqa: E402
 import flash_layout as fl_cli  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_cache as lc  # noqa: E402
@@ -31,12 +30,7 @@ import layout_reference as lref  # noqa: E402
 import layout_search as ls  # noqa: E402
 
 
-class FlashLayoutCliTests(unittest.TestCase):
-    def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-
+class FlashLayoutCliTests(TempDirCase):
     def _write_log(self, name: str, hex_sha: str, draw0: int, draw1: int, *, segment: int = 0) -> Path:
         payload = (
             f"profile selected index=0 segment={segment} role=standalone rows=2 rpm=480\n"

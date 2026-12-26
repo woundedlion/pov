@@ -5,11 +5,10 @@
 from dataclasses import replace
 from pathlib import Path
 import sys
-from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import TempDirCase
 import layout_model as lm
 from layout_telemetry import CandidateLog, read_events
 
@@ -22,14 +21,13 @@ def _scored(cid, peak):
                            total_refills_by_workload={"A": 50})
 
 
-class JournalTests(unittest.TestCase):
+class JournalTests(TempDirCase):
     """Check identity and recovery separately from the optimizer."""
 
     def setUp(self):
         """Use a fresh search directory for each journal."""
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.path = Path(tmp.name) / "search" / "trial.jsonl"
+        super().setUp()
+        self.path = self.root / "search" / "trial.jsonl"
 
     def _open(self, **kwargs):
         """Open a run and establish the reference for exact admission."""

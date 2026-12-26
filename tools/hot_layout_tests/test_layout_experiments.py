@@ -8,20 +8,17 @@ import json
 from pathlib import Path
 import shutil
 import sys
-from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fixtures import write_capture
+from fixtures import TempDirCase, write_capture
 import layout_experiments as experiments
 
 
-class Experiments(unittest.TestCase):
+class Experiments(TempDirCase):
     def setUp(self):
-        fixture = TemporaryDirectory()
-        self.addCleanup(fixture.cleanup)
-        self.root = Path(fixture.name)
+        super().setUp()
         self.db = self.root / "archive.sqlite"
         self.playlist = ["A", "B"]
         self.spans = {"section": (10, 8), "veneer:target": (20, 8), "itcm:.text.itcm": (0, 42)}

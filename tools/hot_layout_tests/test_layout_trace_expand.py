@@ -9,11 +9,11 @@ import io
 from pathlib import Path
 import struct
 import sys
-import tempfile
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import TempDirCase
 from layout_cache import file_digest
 import layout_compact as compact
 import layout_reference as lref
@@ -94,12 +94,11 @@ class CommandTests(unittest.TestCase):
                 self.assertIn(message, error.getvalue())
 
 
-class PublicationTests(unittest.TestCase):
+class PublicationTests(TempDirCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name) / "parent"
-        self.out = Path(temp.name) / "child"
+        super().setUp()
+        self.out = self.root / "child"
+        self.root = self.root / "parent"
         self.effect = "Test"
         expand._write(self.root / "inputs/firmware.elf", {})
         expand._write(self.root / "inputs/manifest.json", {"playlist": ["Test"]})

@@ -6,12 +6,12 @@ from array import array
 import os
 from pathlib import Path
 import sys
-import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import TempDirCase
 import layout_compact as compact
 import layout_neighborhood as ln
 import layout_replay
@@ -19,11 +19,9 @@ import layout_reference as lref
 import layout_search as ls
 
 
-class ExactNeighborhoodTests(unittest.TestCase):
+class ExactNeighborhoodTests(TempDirCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        self.path = Path(directory.name)
+        super().setUp()
         self.ref = lref.build_reference_zones({"hot": ["a"]}, {"a": 32}, {"a": 8192})
         self.colors = {"a": 0}
         self.placement = {"a": (0x60010000, 32)}
@@ -40,7 +38,7 @@ class ExactNeighborhoodTests(unittest.TestCase):
         for idx in (1, 2):
             self.placement[names[idx]] = (0x60010000 + idx * 16384 + color * 32, 32)
         runs = array("I", [0, 0, 2, 1, 1, 0, 2, 1, 2, 0, 2, 1] * count)
-        path = self.path / wid
+        path = self.root / wid
         path.write_bytes(runs.tobytes())
         window = compact.CompactWindowMeta(100, peak, 0, len(runs) // 4)
         self.traces[wid] = SimpleNamespace(selectors=names, runs_bin_path=path, windows=[window])
@@ -100,7 +98,7 @@ class ExactNeighborhoodTests(unittest.TestCase):
         with patch.object(lref, "check_incumbent_recipe", return_value=incumbent):
             trials = ln.isolated_search(
                 ref, [ls.SearchWorkload("A", "A", anchor_peak_us=59000)],
-                {"schema": 1, "departure": {"effect": "A"}}, placement, "A", self.model, self.path,
+                {"schema": 1, "departure": {"effect": "A"}}, placement, "A", self.model, self.root,
                 evidence=(self.traces, {}),
             )
         self.assertEqual(len(trials), 1)

@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
-from fixtures import build_minimal_elf32  # noqa: E402
+from fixtures import TempDirCase, build_minimal_elf32  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_coverage as cov  # noqa: E402
 import layout_records as lr  # noqa: E402
@@ -62,11 +62,10 @@ class AuthoredTimingTests(unittest.TestCase):
             self.assertEqual(cov.read_phases(output, "image")["Dynamic"], [cov.Phase(None, "slot", 2, 9)])
 
 
-class ProfilePeakTests(unittest.TestCase):
+class ProfilePeakTests(TempDirCase):
     def setUp(self) -> None:
-        fixture = tempfile.TemporaryDirectory()
-        self.addCleanup(fixture.cleanup)
-        self.path = Path(fixture.name) / "peaks.csv"
+        super().setUp()
+        self.path = self.root / "peaks.csv"
 
     def test_csv_peaks_survive_a_byte_order_mark(self) -> None:
         for encoding in ("utf-8", "utf-8-sig"):

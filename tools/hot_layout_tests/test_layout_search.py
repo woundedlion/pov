@@ -23,7 +23,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
 from compact_oracle import full_replay_compact_two_way  # noqa: E402
-from fixtures import make_trace  # noqa: E402
+from fixtures import TempDirCase, make_trace  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_cache as lc  # noqa: E402
 import layout_compact as compact  # noqa: E402
@@ -115,15 +115,13 @@ class ShortlistTests(unittest.TestCase):
         self.assertEqual(ls._select_shortlist([first, far], 2, active - {"0"}), [first])
 
 
-class SearchPhaseTests(unittest.TestCase):
+class SearchPhaseTests(TempDirCase):
     """Exercise the phases of a seeded search without running one."""
 
     MODEL = lr.ModelRecord("round_robin", True, (10.0, 10.0), (10.0, 10.0), True)
 
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
+        super().setUp()
         # `a`, `g1` and `g2` thrash one set; `b` is alone in the next one.
         names = ("a", "b", "g1", "g2", "idle")
         self.ref = lref.build_reference_zones(
@@ -953,12 +951,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         )
 
 
-class CompactReplayAndMoveTests(unittest.TestCase):
-    def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-
+class CompactReplayAndMoveTests(TempDirCase):
     def _compact_trace_fixture(self) -> tuple[lr.TraceRecord, Path, Path]:
         runs = tuple(
             r
