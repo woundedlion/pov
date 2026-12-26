@@ -2209,6 +2209,45 @@ inline void test_steered_scan_terminal_joins() {
   HS_EXPECT_GE(shoots, 2u);
 }
 
+/** @brief Planned forks use only the slots left after the apical split. */
+inline void test_planned_scan_capped_joins_keep_apical_slots() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  auto p = forced_side_shoot_scan_params();
+  p.span_arc = 0.12f;
+  p.subdivisions = 2u;
+  p.branches = 6u;
+  p.midpoint_fork = 1.0f;
+  p.steering_mode = BranchSteeringMode::DEFLECT;
+  sim.regrow(p);
+  sim.advance(8.0f);
+  const auto *root = sim.first_block();
+  HS_EXPECT_TRUE(root && root->run_count == 6u);
+  if (!root || root->run_count != 6u)
+    return;
+  uint8_t main_run = 0u;
+  while (main_run < root->run_count &&
+         sim.run_header(*root, main_run).parent_run != 0xFFu)
+    ++main_run;
+  HS_EXPECT_LT(main_run, root->run_count);
+  if (main_run == root->run_count)
+    return;
+  const auto run = sim.scan_run(*root, main_run);
+  uint32_t forks = 0u;
+  for (uint8_t j = 0u; j < run.group.joined_cap; ++j)
+    forks += !run.joined[j].is_empty() && !run.joined[j].is_block_slot();
+  HS_EXPECT_EQ(forks, 2u);
+
+  uint32_t apical = 0u;
+  for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
+    if (!b->is_live() || b->parent_slot != root->slot)
+      continue;
+    ++apical;
+    HS_EXPECT_TRUE(scan_run_joins(sim, *root, main_run, b->slot));
+  }
+  HS_EXPECT_EQ(apical, uint32_t{p.branches});
+}
+
 /** @brief A planned chain splits at its last stored node across the time window. */
 inline void test_planned_scan_split_keeps_visible_endpoint() {
   OwnedSim<TestSim> owned;
@@ -2747,6 +2786,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_steered_scan_capped_joins_keep_apical_slots);
   HS_RUN(test_planned_scan_terminal_joins);
   HS_RUN(test_steered_scan_terminal_joins);
+  HS_RUN(test_planned_scan_capped_joins_keep_apical_slots);
   HS_RUN(test_relay_stagger);
   HS_RUN(test_adaptive_subdivisions);
   HS_RUN(test_planned_scan_split_keeps_visible_endpoint);

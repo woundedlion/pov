@@ -1745,13 +1745,15 @@ private:
   pack_scan_run(const detail::PlanBuildScratch &scratch, uint8_t old_r,
                 const detail::PlanBuildScratch::RunDesc &sr,
                 const BranchRunHeader &dr, const uint8_t *hops,
-                uint16_t final_runs, uint8_t join_reserved, uint8_t *blk_ptr,
-                size_t &write_off, ScanPackScratch &pack) const {
+                uint16_t final_runs, uint8_t join_reserved, uint8_t keep_free,
+                uint8_t *blk_ptr, size_t &write_off,
+                ScanPackScratch &pack) const {
     auto *grp = reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + write_off);
     auto *jents = reinterpret_cast<BranchJoinedEntry *>(
         blk_ptr + write_off + sizeof(BranchScanGroupRecord));
     uint8_t join_count = 0u;
-    const uint8_t join_limit = std::min(join_reserved, scan_join_limit);
+    const uint8_t join_limit =
+        join_reserved - std::min(join_reserved, keep_free);
     for (uint16_t c = 0u; c < final_runs && join_count < join_limit; ++c) {
       const auto &cr = scratch.runs[scratch.run_order[c]];
       if (cr.parent_run == old_r && !(cr.gen_flags & BRANCH_RUN_CONTINUATION))
@@ -2221,6 +2223,7 @@ private:
         const uint8_t join_reserved =
             scan_joins_for_run(old_r, keep_runs, max_allowed_fork);
         pack_scan_run(*scratch, old_r, sr, dr, hops, final_runs, join_reserved,
+                      old_r == main_last_old ? main_end_extra_joins : 0u,
                       blk_ptr, write_off, *scan_pack);
       } else {
         for (uint8_t k = 0u; k < sr.node_count; ++k) {
