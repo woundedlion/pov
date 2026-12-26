@@ -102,8 +102,7 @@ inline void Feedback<W, H>::composite_pixels(const FlushContext &ctx,
             const float last =
                 column + downsample +
                 fmaxf(offsets.left_x, offsets.left_x + offsets.slope_x);
-            if (ctx.frames.back && last <= -1.0f &&
-                first - column >= -static_cast<float>(HALF)) {
+            if (ctx.frames.back && last <= -1.0f) {
               source = ctx.frames.back;
               source_poles = &ctx.poles.back;
             } else {
