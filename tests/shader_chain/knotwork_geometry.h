@@ -3077,6 +3077,16 @@ inline void test_shader_chain_knotwork_preset_interiors() {
     HS_CONTEXT("preset", preset);
     const auto params = Effect::preset(preset).params.template get<"source">();
     const auto grid = Model::prepare({}, params, *state);
+    if (grid.output == KnotworkOutput::RIBBONS) {
+      for (size_t w = 0; w < grid.weaves.size() && grid.weaves[w]; ++w) {
+        HS_CONTEXT("weave", w);
+        const auto *sector = grid.grids[w];
+        HS_EXPECT_TRUE(sector && sector->grid_valid);
+        if (sector)
+          HS_EXPECT_LE(sector->coarse_refs,
+                       knotwork_detail::SHIPPING_CELL_REFS);
+      }
+    }
     const auto scan = SphereKnotwork::prepare(params);
     float greatest = 0.0f;
     float greatest_gap = 0.0f;

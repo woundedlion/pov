@@ -27,8 +27,11 @@ namespace knotwork_detail {
 
 inline constexpr size_t MAX_SECTOR_SEGS =
     180; ///< Sector-0 segment budget before full-scan fallback.
+/// Coarse grid reference budget on the device.
+inline constexpr size_t SHIPPING_CELL_REFS = 1280;
 #if defined(ARDUINO)
-inline constexpr size_t MAX_CELL_REFS = 1280; ///< Shipping grid capacity.
+/// Active grid capacity.
+inline constexpr size_t MAX_CELL_REFS = SHIPPING_CELL_REFS;
 #else
 inline constexpr size_t MAX_CELL_REFS = 1600; ///< Workbench grid capacity.
 #endif
@@ -110,6 +113,7 @@ struct PrecomputedGrid {
   PrecomputedGrid() : coarse{} {}
   uint8_t side = 8;         ///< Active resolution.
   bool grid_valid = false;  ///< Whether the segment grid fits.
+  uint16_t coarse_refs = 0; ///< Coarse reference count for a valid grid.
   float grid_min_x = 0.0f;  ///< Sector-0 grid origin x.
   float grid_min_y = 0.0f;  ///< Sector-0 grid origin y.
   float grid_inv_dx = 1.0f; ///< Cells per unit along x.
@@ -516,6 +520,7 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
     total_refs = static_cast<uint16_t>(total_refs + cell_counts[c]);
   }
   grid.coarse.offsets[64] = total_refs;
+  grid.coarse_refs = total_refs;
   if (total_refs > MAX_CELL_REFS)
     return;
 
