@@ -640,8 +640,7 @@ inline constexpr float reject_margin<Subtract<A, B>> =
 /** Stands for a distance() with no finite change-per-arc factor. */
 inline constexpr float ARC_STRETCH_UNBOUNDED = FLT_MAX;
 
-/** Conservative shared arc factor for plane and angular distance reporters;
- *  Ring requires at least 1.1 within its reject band. */
+/** Conservative shared arc factor for plane and angular distance reporters. */
 inline constexpr float ARC_STRETCH_PLANE = 1.25f;
 
 /** Most a shape's distance() can change per unit of great-circle arc, over the
@@ -651,14 +650,9 @@ inline constexpr float ARC_STRETCH_PLANE = 1.25f;
  * takes the loosest child; an unstated shape is unbounded. */
 template <typename T>
 inline constexpr float arc_stretch = ARC_STRETCH_UNBOUNDED;
-/// Ring is bounded by the shared ARC_STRETCH_PLANE factor.
-template <> inline constexpr float arc_stretch<Ring> = ARC_STRETCH_PLANE;
 /// DistortedRing has no finite arc factor.
 template <>
 inline constexpr float arc_stretch<DistortedRing> = ARC_STRETCH_UNBOUNDED;
-/// FlatDistortedRing is bounded by the shared ARC_STRETCH_PLANE factor.
-template <>
-inline constexpr float arc_stretch<FlatDistortedRing> = ARC_STRETCH_PLANE;
 /// Face is bounded by the shared ARC_STRETCH_PLANE factor.
 template <> inline constexpr float arc_stretch<Face> = ARC_STRETCH_PLANE;
 /// Prepared face geometry has the handle's projection stretch.
