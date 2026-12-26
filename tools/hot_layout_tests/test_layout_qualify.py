@@ -1051,6 +1051,27 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
         self.assertFalse(reused_next.recommend)
         self.assertTrue(reused_next.rejected_reuse)
 
+    def test_failing_sweep_missing_report_or_report_under_another_policy_is_refused(self) -> None:
+        over_limit = self.write_sweep_dir("over_limit", draw_a=60_000)
+        fresh_dir = self.write_sweep_dir("fresh")
+        challenge = self.make_challenge()
+        report = self.passing_regression_report(challenge.winner_hex_sha256)
+        self.policy = replace(self.policy, allowances_us={("w_fork", "*"): 900, ("w_ash", "*"): 900})
+        looser = self.passing_regression_report(challenge.winner_hex_sha256)
+        self.assertTrue(looser.recommend)
+        ledger = lq.CaptureLedger()
+        self.assertTrue(self.verify(challenge, fresh_dir, ledger, report).recommend)
+        for evidence_dir, candidate_report, reason in (
+            (over_limit, report, "acceptance sweep failed whole-image absolute limits"),
+            (fresh_dir, None, "missing three-control regression report"),
+            (fresh_dir, looser, "regression report policy digest differs from frozen challenge"),
+        ):
+            with self.subTest(reason=reason):
+                decision = self.verify(challenge, evidence_dir, ledger, candidate_report)
+                self.assertFalse(decision.recommend)
+                self.assertTrue(decision.preserve_baseline)
+                self.assertEqual(decision.reason, reason)
+
     def test_extra_required_segment_rejects_segment_zero_and_requires_passing_segment_capture(self) -> None:
         fresh_dir = self.write_sweep_dir("seg0_accept", draw_a=52_900, draw_b=51_800)
         challenge = self.make_challenge(required_segments=(0, 1))
