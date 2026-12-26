@@ -345,17 +345,6 @@ def propose(
         yield dict(colors={**colors, move[0]: move[1]}, operator="exact-shared")
 
 
-def _gates_hold(ref, gates, placement, moved):
-    """Whether `moved` leaves every gate within its lines per cache set."""
-    addresses = {key: moved.get(name, placement[name])[0]
-                 for gate in gates.values() for key in gate for name in [ref.selector_by_key[key]]}
-    try:
-        hl.check_gate_lines(gates, addresses, ref.program)
-    except hl.RecipeDrift:
-        return False
-    return True
-
-
 def _private_orders(ref, hot, placement, effect, executed, shared, seed):
     """Enumerate equal-extent swaps and rotations within one owner's hot runs."""
     runs = []
@@ -381,9 +370,8 @@ def _private_orders(ref, hot, placement, effect, executed, shared, seed):
             addresses = dict(hl.placed(ref.program, after, ref.alignments, at))
             if addresses[after[-1]] + ref.program.by_key[after[-1]].size != end:
                 continue
-            moved = {ref.selector_by_key[k]: (addr, ref.program.by_key[k].size)
-                     for k, addr in addresses.items() if placement[ref.selector_by_key[k]][0] != addr}
-            if executed.isdisjoint(moved) or not _gates_hold(ref, gates, placement, moved):
+            moved = layout_moves.moved_spans(ref, placement, addresses.items())
+            if executed.isdisjoint(moved) or not lref.gates_hold(ref, gates, placement, moved):
                 continue
             labels = ref.label_by_key
             yield moved, {
@@ -479,7 +467,7 @@ def _joint_orders(ref, placement, effect, singles, seed, budget):
         if not set(first["roles"]).isdisjoint(second["roles"]):
             continue
         moved = {**left, **right}
-        if _gates_hold(ref, gates, placement, moved):
+        if lref.gates_hold(ref, gates, placement, moved):
             yield moved, [first, second]
 
 
@@ -588,8 +576,7 @@ def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
     lr.require_nonnegative(exploration, "exploration weight")
     lr.require_nonnegative(margin, "minimum margin")
     incumbent = lref.check_incumbent_recipe(ref, recipe).resolved
-    if incumbent is None or any(placement.get(s) != incumbent.placement.get(s)
-                                for s in ref.key_by_selector):
+    if incumbent is None or not ref.reproduces(incumbent, placement):
         raise ValueError("recipe does not reproduce the measured inputs")
     targets = [w for w in workloads if w.effect == effect]
     if len(targets) != 1:

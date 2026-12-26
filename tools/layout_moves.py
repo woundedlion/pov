@@ -105,14 +105,20 @@ def _adjacent(ref, zones, reads):
                     yield ((left, new_left), (right, new_right))
 
 
+def moved_spans(ref, placement, addresses):
+    """Return the new span of each section whose address in `addresses` differs from `placement`."""
+    return {name: (at, ref.program.by_key[key].size) for key, at in addresses
+            if placement[name := ref.selector_by_key[key]][0] != at}
+
+
 def _changes(ref, placement, edits):
-    changed = {}
-    for slot, after in edits:
-        for key, at in hl.placed(ref.program, after, ref.alignments, slot.start):
-            selector = ref.selector_by_key[key]
-            if placement[selector][0] != at:
-                changed[selector] = (at, ref.program.by_key[key].size)
-    return changed
+    return moved_spans(ref, placement, chain.from_iterable(
+        hl.placed(ref.program, after, ref.alignments, slot.start) for slot, after in edits))
+
+
+def affected_effects(users, moved):
+    """Return the sorted effects that execute any of the `moved` sections."""
+    return sorted(set().union(*(users.get(s, ()) for s in moved)))
 
 
 def _record(ref, edits):
@@ -148,7 +154,7 @@ def with_intervals(ref, recipe, intervals, expected):
     candidate = {**recipe, "departure": {
         **phase, "intervals": [*phase.get("intervals", ()), *intervals]}}
     plan = lref.check_incumbent_recipe(ref, candidate).resolved
-    if plan is None or any(plan.placement[s] != expected[s] for s in ref.key_by_selector):
+    if plan is None or not ref.reproduces(plan, expected):
         raise PlacementMismatch("recipe does not reproduce the expected placement")
     return candidate, plan
 
@@ -174,7 +180,7 @@ def propose(ref, recipe, placement, users, effect, limit, seed, *, resolved=None
     if max_effects is not None and (type(max_effects) is not int or max_effects <= 0):
         raise ValueError("positive effect limit required")
     base = _base(ref, recipe, resolved)
-    if any(placement.get(s) != base.placement[s] for s in ref.selector_by_key.values()):
+    if not ref.reproduces(base, placement):
         raise ValueError("recipe does not reproduce the measured inputs")
     rng = random.Random(seed)
     targets = [k for k, s in ref.selector_by_key.items() if effect in users.get(s, ())]
@@ -193,7 +199,7 @@ def propose(ref, recipe, placement, users, effect, limit, seed, *, resolved=None
             continue
         if reads is None and not any((at - placement[s][0]) % hl.CACHE_WAY_BYTES for s, at in signature):
             continue
-        effects = set().union(*(users.get(s, ()) for s in moved))
+        effects = affected_effects(users, moved)
         if max_effects is not None and len(effects) > max_effects:
             continue
         saving = 0
@@ -213,24 +219,21 @@ def propose(ref, recipe, placement, users, effect, limit, seed, *, resolved=None
         else:
             operator = "joint"
         seen.add(signature)
-        buckets[operator].append((edits, moved, sorted(effects), saving))
+        buckets[operator].append((edits, moved, effects, saving))
     for bucket in buckets.values():
         rng.shuffle(bucket)
         if reads is not None:
             bucket.sort(key=lambda row: (row[3], -len(row[2])))
         else:
             bucket.sort(key=lambda row: len(row[2]), reverse=True)
-    fixed = {k: placement[ref.selector_by_key[k]][0] for k in ref.gated}
     phase = recipe["departure"]
     while any(buckets.values()):
         for operator in ("prefetch", "private", "cross-zone", "padding", "shared", "joint"):
             while buckets[operator]:
                 edits, moved, effects, saving = buckets[operator].pop()
-                changed = {ref.key_by_selector[s]: span[0] for s, span in moved.items()}
-                gates = {n: g for n, g in ref.gated_by_effect.items() if not g.isdisjoint(changed)}
-                try:
-                    hl.check_gate_lines(gates, fixed | changed, ref.program)
-                except hl.RecipeDrift:
+                keys = {ref.key_by_selector[s] for s in moved}
+                gates = {n: g for n, g in ref.gated_by_effect.items() if not g.isdisjoint(keys)}
+                if not lref.gates_hold(ref, gates, placement, moved):
                     continue
                 moves = [*phase.get("relocations", ()), _record(ref, edits)]
                 candidate = dict(unpinned(recipe), departure=dict(phase, relocations=moves))

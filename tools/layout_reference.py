@@ -90,6 +90,10 @@ class ReferenceState:
         )
         return changed, sum(placement[sel][1] for sel in changed)
 
+    def reproduces(self, plan: ResolvedRecipe, placement: lm.Placement) -> bool:
+        """Report whether `plan` puts every ordered input on its `placement` span."""
+        return all(placement.get(sel) == plan.placement[sel] for sel in self.selector_by_key.values())
+
 
 def _assign_unique_labels(selector_by_key: Mapping[SectionKey, str]) -> dict[SectionKey, str]:
     used: set[str] = set()
@@ -477,13 +481,27 @@ class ResolvedRecipe:
 
 def with_linked_blocks(ref: ReferenceState, plan: ResolvedRecipe, measured: lm.Placement) -> ReferenceState:
     """Only trust the partition when the recipe reproduces every ordered input."""
-    if plan.recipe.get("schema") != 2 or any(
-        measured.get(name) != plan.placement[name] for name in ref.selector_by_key.values()
-    ):
+    if plan.recipe.get("schema") != 2 or not ref.reproduces(plan, measured):
         return ref
     bounds = hl.layout_bounds(ref.program, plan.zones, ref.alignments, ref.start, ref.probe_inter)
     extras = {s: span for s, span in measured.items() if s not in ref.key_by_selector}
     return replace(ref, linked_blocks=LinkedBlocks(bounds, hl.stub_group_bytes(plan.recipe), extras))
+
+
+def gates_hold(
+    ref: ReferenceState,
+    gates: Mapping[str, Iterable[SectionKey]],
+    placement: lm.Placement,
+    moved: lm.Placement,
+) -> bool:
+    """Report whether `moved` leaves every gate within its lines per cache set."""
+    addresses = {key: moved.get(name, placement[name])[0]
+                 for gate in gates.values() for key in gate for name in [ref.selector_by_key[key]]}
+    try:
+        hl.check_gate_lines(gates, addresses, ref.program)
+    except hl.RecipeDrift:
+        return False
+    return True
 
 
 def resolve_recipe_against_reference(

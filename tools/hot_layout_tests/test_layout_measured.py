@@ -25,7 +25,8 @@ class MeasuredTests(unittest.TestCase):
         self.base = SlotCapture("A", 7, "B", 0, 480, "standalone", 100, 100,
                                 {2: 59000, 3: 58900, 4: 50000}, 0)
         self.trial = replace(self.base, frames_by_number={2: 49000, 3: 58700})
-        self.ref = SimpleNamespace(key_by_selector={"a": 1, "b": 2}, owners={1: {"A"}, 2: {"A"}})
+        self.ref = lref.build_reference_zones(
+            {"hot": ["a", "b"]}, dict.fromkeys("ab", 4), dict.fromkeys("ab", 4), owners=dict.fromkeys("ab", ["A"]))
         self.ctrl = {"schema": 1, "departure": {"intervals": []}}
         self.recipe = {"schema": 1, "departure": {"intervals": [{"effect": "A"}]}}
         self.expected = {"a": (100, 4), "b": (104, 4), "veneer:c": (108, 8)}

@@ -163,10 +163,6 @@ def _moved_spans(placement, incumbent, source):
     return {s: span for s, span in placement.items() if span != incumbent[s]}
 
 
-def _affected(users, moved):
-    return sorted(set().union(*(users.get(s, ()) for s in moved)))
-
-
 def audit_capture(digest, slots, controls, users, metas, cache, margin):
     """Audit recorded addresses on an expanded corpus independently of model training."""
     captured = [r for r in slots if r["hex"] == digest]
@@ -175,7 +171,7 @@ def audit_capture(digest, slots, controls, users, metas, cache, margin):
     placement = captured[0]["placement"]
     incumbent = next(iter(controls.values()))["placement"]
     moved = _moved_spans(placement, incumbent, "audit image")
-    effects = _affected(users, moved)
+    effects = moves.affected_effects(users, moved)
     trial = dict(hex=digest, moved=moved, effects=effects)
     screen([trial], incumbent, controls, metas, cache, learning.fit([]), False, margin, full=True)
     observed = []
@@ -490,7 +486,7 @@ def _component(directory, captures, incumbent, controls, users, *, require_gain=
     moved = _moved_spans(placement, incumbent, directory)
     if not moved or not moved.keys() <= image["inputs"].keys():
         raise ValueError(f"{directory}: expected input exchanges")
-    affected = _affected(users, moved)
+    affected = moves.affected_effects(users, moved)
     observations = []
     for slot in slots:
         effect = slot["effect"]
