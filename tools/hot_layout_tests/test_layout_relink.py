@@ -181,6 +181,43 @@ class FinalistRelinkTests(unittest.TestCase):
                 self.assertFalse(result.passed)
                 self.assertTrue(any(reason in r for r in result.reasons), result.reasons)
 
+    def test_path_and_inline_traces_pass_the_same_transfer_checks(self) -> None:
+        args = self.schema1_args()
+        workload, manifest = args["workloads"][0], args["finalist_manifest"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "fork.json"
+            path.write_text(json.dumps(workload.trace.to_dict()))
+            itcm_path = Path(tmp) / "itcm.json"
+            window = workload.trace.windows[0]
+            itcm = replace(workload.trace, windows=(
+                replace(window, runs=(*window.runs, lr.ByteRun("itcm:f", 0, 4))),))
+            itcm_path.write_text(json.dumps(itcm.to_dict()))
+            inputs, veneer = manifest["inputs"], manifest["veneers"]["v_stub"]
+            cases = (
+                ("unchanged", workload.trace, path, {}, None),
+                ("grown veneer", workload.trace, path, {"veneers": {"v_stub": {**veneer, "size": 16}}}, None),
+                ("shrunk veneer", workload.trace, path,
+                 {"veneers": {"v_stub": {**veneer, "size": 4}}}, "exceeds size 4"),
+                ("missing digest", workload.trace, path,
+                 {"inputs": {**inputs, "a": {**inputs["a"], "sha256": ""}}}, "instruction sha256 changed"),
+                ("missing ITCM region", itcm, itcm_path, {}, "in both manifests"),
+            )
+            for name, trace, trace_path, changes, reason in cases:
+                for source in ({"trace": trace}, {"trace": None, "trace_path": trace_path}):
+                    with self.subTest(name, source=list(source)):
+                        checked = layout_relink.verify_relinked_finalist(**{
+                            **args, "finalist_manifest": {**manifest, **changes},
+                            "workloads": [replace(workload, **source)],
+                        })
+                        self.assertEqual(checked.passed, reason is None, checked.reasons)
+                        if reason is not None:
+                            self.assertTrue(any("trace transfer failed" in r and reason in r
+                                                for r in checked.reasons), checked.reasons)
+            absent = replace(workload, trace=None, trace_path=Path(tmp) / "absent.json")
+            checked = layout_relink.verify_relinked_finalist(**{**args, "workloads": [absent]})
+            self.assertFalse(checked.passed)
+            self.assertIn("w_fork: missing trace file", checked.reasons[0])
+
     def test_verify_relinked_finalist_updates_veneers_and_recomputes_floor(self) -> None:
         args = self.schema1_args()
         ref_img, ref_manifest = args["reference_image"], args["reference_manifest"]
@@ -232,7 +269,7 @@ class FinalistRelinkTests(unittest.TestCase):
                 **dict(args, reference_manifest={**ref_manifest, "veneers": {}})
             )
             self.assertFalse(missing.passed)
-            self.assertTrue(any("missing trace selector" in r for r in missing.reasons))
+            self.assertTrue(any("missing veneer selector" in r for r in missing.reasons))
             args["schema2_extra_placement"] = {"veneer:v_stub": (0x60018000, 8)}
             args["predicted_placement"] = {**placement, "a": (0x60010024, 32)}
             rejected = layout_relink.verify_relinked_finalist(**args)

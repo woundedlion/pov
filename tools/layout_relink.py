@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+import struct
 from typing import Any
 
 import hot_layout as hl
@@ -107,6 +108,37 @@ def _relink_manifest_issues(manifest: Mapping[str, Any], placement: lm.Placement
     return issues
 
 
+def _compact_transfer_issues(
+    meta: layout_compact.CompactTraceMeta,
+    reference_manifest: Mapping[str, Any],
+    finalist_manifest: Mapping[str, Any],
+    ref_placement: lm.Placement,
+    fin_placement: lm.Placement,
+) -> list[str]:
+    """Return why the selectors and runs of a trace do not apply to the relinked image."""
+    issues = []
+    limits = {}
+    for sid, sel in enumerate(meta.selectors):
+        try:
+            kind, _, _ = lr.verify_selector_transfer(
+                sel, reference_manifest, finalist_manifest, relinked_finalist=True)
+        except lr.TraceTransferError as exc:
+            issues.append(str(exc))
+            continue
+        if kind == "veneer":
+            key = sel if sel.startswith("veneer:") else f"veneer:{sel}"
+            if fin_placement[key][1] < ref_placement[key][1]:
+                limits[sid] = fin_placement[key][1]
+    # Runs recorded in the reference image can only leave a selector that shrank.
+    if limits:
+        for win in meta.windows:
+            for sid, offset, length, _ in struct.iter_unpack("4I", layout_compact.load_compact_window_runs(meta, win)):
+                if sid in limits and offset + length > limits[sid]:
+                    issues.append(f"range [{offset}, {offset + length}) exceeds size {limits.pop(sid)} "
+                                  f"for {meta.selectors[sid]!r}")
+    return issues
+
+
 def _relink_fidelity(
     *,
     reference_image: lr.ImageRecord,
@@ -202,17 +234,17 @@ def _relink_fidelity(
                 reasons.append(f"{wl.workload_id}: invalid warmup selector {run.selector!r}")
                 break
         if wl.trace is None:
-            if wl.trace_path is not None and wl.trace_path.is_file():
-                cdir = trace_cache_dir or wl.trace_path.parent / ".compact_traces"
-                meta = layout_compact.ensure_compact_trace(wl.trace_path, cdir)
-                compact[wl.workload_id] = meta
-                for sel in meta.selectors:
-                    if sel.startswith("itcm:"):
-                        continue
-                    if sel not in ref_placement or sel not in fin_placement:
-                        reasons.append(f"{wl.workload_id}: missing trace selector {sel!r}")
-                    elif ref_placement[sel][1] != fin_placement[sel][1]:
-                        reasons.append(f"{wl.workload_id}: trace selector {sel!r} changed size")
+            if wl.trace_path is None:
+                continue
+            if not wl.trace_path.is_file():
+                reasons.append(f"{wl.workload_id}: missing trace file {wl.trace_path}")
+                continue
+            cdir = trace_cache_dir or wl.trace_path.parent / ".compact_traces"
+            meta = layout_compact.ensure_compact_trace(wl.trace_path, cdir)
+            compact[wl.workload_id] = meta
+            issues = _compact_transfer_issues(
+                meta, reference_manifest, finalist_manifest, ref_placement, fin_placement)
+            reasons.extend(f"{wl.workload_id}: trace transfer failed ({issue})" for issue in issues)
             continue
         try:
             lr.transfer_trace(
