@@ -90,6 +90,24 @@ RECIPE_STATUS_FILES: tuple[str, ...] = (
     f"hot_layout/final/{hl.RECIPE_STATUS_NAME}", hl.RECIPE_STATUS_NAME,
 )
 
+# Reports that the stages write to the state directory.
+TRACES_INDEX_FILE = "traces_index.json"
+COVERAGE_FILE = "coverage.json"
+FLOORS_FILE = "floors.json"
+OBSERVATIONS_FILE = "device_observations.json"
+SHORTLIST_FILE = "shortlist.json"
+TRIAL_RECORD_FILE = "trial_record.json"
+SCHEDULE_FILE = "schedule.json"
+SELECTION_REPORT_FILE = "selection_report.json"
+RECOMMENDATION_FILE = "recommendation.json"
+WINNER_RECIPE_FILE = "winner_recipe.json"
+DECISION_FILES: tuple[str, ...] = (RECOMMENDATION_FILE, WINNER_RECIPE_FILE)
+#: Reports that describe one checkpoint and are deleted when another starts.
+RESET_FILES: tuple[str, ...] = (
+    TRACES_INDEX_FILE, COVERAGE_FILE, FLOORS_FILE, OBSERVATIONS_FILE, SHORTLIST_FILE, TRIAL_RECORD_FILE,
+    SCHEDULE_FILE, SELECTION_REPORT_FILE, *DECISION_FILES,
+)
+
 # `PipelineConfig` budgets that take effect only with adaptive coverage.
 COVERAGE_BUDGETS: tuple[str, ...] = ("coverage_rounds", "coverage_frames", "coverage_error_us")
 
@@ -881,7 +899,7 @@ def _default_relink_finalist(
 
 def _write_search_outputs(state_dir: Path, payload: Mapping[str, Any]) -> dict[str, Any]:
     """Write `trial_record.json`, candidate recipes and `shortlist.json`; return the shortlist."""
-    fl.write_json(state_dir / "trial_record.json", payload["trial_record"])
+    fl.write_json(state_dir / TRIAL_RECORD_FILE, payload["trial_record"])
     cand_dir = state_dir / "candidates"
     cand_dir.mkdir(parents=True, exist_ok=True)
     entries: list[dict[str, Any]] = []
@@ -902,7 +920,7 @@ def _write_search_outputs(state_dir: Path, payload: Mapping[str, Any]) -> dict[s
         "cold_selectors": list(payload["cold_selectors"]),
         "candidates": entries,
     }
-    fl.write_json(state_dir / "shortlist.json", sl_meta)
+    fl.write_json(state_dir / SHORTLIST_FILE, sl_meta)
     return sl_meta
 
 
@@ -1127,7 +1145,7 @@ def load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
         return [ls.SearchWorkload(workload_id=trace.workload_id, effect=effect, trace=trace)]
 
     if traces_path.is_dir():
-        index_path = traces_path.parent / "traces_index.json"
+        index_path = traces_path.parent / TRACES_INDEX_FILE
         if index_path.is_file():
             idx_data = load_json(index_path)
             if "workloads" in idx_data:
@@ -1417,7 +1435,7 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
     elif overall == "blocked":
         traces = stages.get("traces_and_floors", {})
         if traces.get("status") == "done" and traces.get("coverage_status") == "incomplete":
-            lines.append("Next action: review coverage.json and measure directly or increase --coverage-rounds.")
+            lines.append(f"Next action: review {COVERAGE_FILE} and measure directly or increase --coverage-rounds.")
         elif traces.get("status") == "blocked" and traces.get("traced_effects"):
             lines.append(
                 "Next action: re-run without --dry-run on connected boards, or supply --device-observations, "
@@ -1426,11 +1444,13 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
         else:
             lines.append("Next action: supply validated shipping ordered traces via --traces and re-run.")
     elif overall == "dry_run_ready":
-        lines.append("Next action: review schedule.json and re-run without --dry-run on connected boards.")
+        lines.append(f"Next action: review {SCHEDULE_FILE} and re-run without --dry-run on connected boards.")
     elif next_stage is not None:
         lines.append(f"Next action: run `just optimize-layout` to resume at `{next_stage}`.")
     else:
-        lines.append("Next action: pipeline complete; review recommendation.json before updating tools/phantasm_layout.json.")
+        lines.append(
+            f"Next action: pipeline complete; review {RECOMMENDATION_FILE} before updating tools/phantasm_layout.json."
+        )
     return "\n".join(lines)
 
 
@@ -1442,7 +1462,7 @@ def _write_floors(
     payload: dict[str, Any] = {"floors": floors, "skipped_below_floor_workloads": skipped}
     if revision:
         payload["coverage_revision"] = revision
-    fl.write_json(state_dir / "floors.json", payload)
+    fl.write_json(state_dir / FLOORS_FILE, payload)
     return skipped
 
 
@@ -1504,7 +1524,7 @@ def _start_coverage(
                    config.max_candidates, config.time_limit_s, config.max_episodes_per_window,
                    config.max_added_padding_bytes, config.cpsat_time_limit_s],
     })
-    path = state_dir / "coverage.json"
+    path = state_dir / COVERAGE_FILE
     state = load_json(path) if path.is_file() else {}
     if state.get("identity") != key:
         state = {"schema": 1, "identity": key, "rounds": 0, "status": "new",
@@ -1593,7 +1613,7 @@ def _start_coverage(
 
     updated = []
     if "base_floors" not in st3:
-        st3["base_floors"] = load_json(state_dir / "floors.json")["floors"]
+        st3["base_floors"] = load_json(state_dir / FLOORS_FILE)["floors"]
     floors = dict(st3["base_floors"])
     for wl in workloads:
         ctx = state["contexts"][wl.workload_id]
@@ -1662,7 +1682,7 @@ def _expand_coverage(
     workloads: Sequence[ls.SearchWorkload], model: lr.ModelRecord, state: dict[str, Any], out: Any,
 ) -> None:
     """Certify and commit pending requests per workload before the next search."""
-    path = state_dir / "coverage.json"
+    path = state_dir / COVERAGE_FILE
     by_id = {w.workload_id: w for w in workloads}
     pending: dict[str, list[dict[str, Any]]] = {}
     for request in state["requests"]:
@@ -1728,7 +1748,7 @@ def _advance_coverage(
     entries: Sequence[Mapping[str, Any]], out: Any,
 ) -> str:
     """Check all finalists, scheduling only previously uncaptured live windows."""
-    path = state_dir / "coverage.json"
+    path = state_dir / COVERAGE_FILE
     contexts = state["contexts"]
     evidence = lc.digest([state["revision"], entries, [
         (wl.workload_id, wl.control_peaks_us, wl.allowances_us) for wl in workloads
@@ -2018,7 +2038,7 @@ def _auto_trace_workloads(
         )
         if not peak_frames_by_effect:
             raise ValueError(f"{config.profile_path}: no peak frames found")
-    cached_obs_path = state_dir / "device_observations.json"
+    cached_obs_path = state_dir / OBSERVATIONS_FILE
     render_hash_code = lc.code_digest(RENDER_HASH_CODE)
     rhash_key = cache.key("render_hashes", {"hex": base_rec.hex_sha256, "code": render_hash_code})
     cached_rhash_obs: dict[str, Any] = dict(
@@ -2380,7 +2400,7 @@ def _auto_trace_workloads(
             }
         )
 
-    fl.write_json(state_dir / "traces_index.json", {"workloads": index_entries})
+    fl.write_json(state_dir / TRACES_INDEX_FILE, {"workloads": index_entries})
     return collected_workloads, _write_floors(state_dir, floors_out, config.min_gain_us)
 
 
@@ -2433,7 +2453,7 @@ def _search_stage(
     }
     reset_stages_if_changed("search", lc.digest({**search_material, "candidate_log": str(candidate_log.resolve())}))
     st4 = checkpoint["stages"]["search"]
-    shortlist_meta_path = state_dir / "shortlist.json"
+    shortlist_meta_path = state_dir / SHORTLIST_FILE
     if st4.get("status") == "done" and shortlist_meta_path.is_file() and candidate_log.is_file():
         sl_meta = load_json(shortlist_meta_path)
     else:
@@ -2451,7 +2471,7 @@ def _search_stage(
             search_payload["trial_record"]["candidate_log"] = str(candidate_log)
         else:
             replace_entry = "trg" in cache.bypass or search_payload is not None
-            floors_path = state_dir / "floors.json"
+            floors_path = state_dir / FLOORS_FILE
             pre_floors = (
                 load_json(floors_path).get("floors")
                 if floors_path.is_file()
@@ -2505,7 +2525,7 @@ def _search_stage(
                 "status": "done",
                 "decision": sl_meta["decision"],
                 "shortlist_ids": [e["candidate_id"] for e in sl_meta["candidates"]],
-                "trial_record_path": str(state_dir / "trial_record.json"),
+                "trial_record_path": str(state_dir / TRIAL_RECORD_FILE),
                 "search_key": search_key,
             }
         )
@@ -2852,7 +2872,7 @@ def _select_on_device(
     selection_payload = selection.to_dict()
     if not policy.target_min_gains_us:
         selection_payload["reason"] = NO_GAIN_TARGET_REASON
-    fl.write_json(state_dir / "selection_report.json", selection_payload)
+    fl.write_json(state_dir / SELECTION_REPORT_FILE, selection_payload)
     stage.update(
         {
             "status": "done",
@@ -2862,7 +2882,7 @@ def _select_on_device(
             "budget_exhausted": selection.budget_exhausted,
             "policy_issues": list(selection.policy_issues),
             "trial_statuses": [trial.status for trial in selection.trials],
-            "selection_report_path": str(state_dir / "selection_report.json"),
+            "selection_report_path": str(state_dir / SELECTION_REPORT_FILE),
         }
     )
     save_cp()
@@ -2972,20 +2992,8 @@ def _run_pipeline_pass(
     if checkpoint is None:
         # Remove stage reports and traces from the previous checkpoint.
         if fresh_run:
-            for stale_file in (
-                state_dir / "traces_index.json",
-                state_dir / "coverage.json",
-                state_dir / "floors.json",
-                state_dir / "device_observations.json",
-                state_dir / "recommendation.json",
-                state_dir / "winner_recipe.json",
-                state_dir / "selection_report.json",
-                state_dir / "schedule.json",
-                state_dir / "shortlist.json",
-                state_dir / "trial_record.json",
-            ):
-                if stale_file.is_file():
-                    stale_file.unlink()
+            for name in RESET_FILES:
+                (state_dir / name).unlink(missing_ok=True)
             traces_old = state_dir / "traces"
             if traces_old.is_dir():
                 shutil.rmtree(traces_old, ignore_errors=True)
@@ -2997,7 +3005,7 @@ def _run_pipeline_pass(
         for later in PIPELINE_STAGES[PIPELINE_STAGES.index(name) :]:
             checkpoint["stages"][later] = {"status": "pending"}
         checkpoint["status"] = "in_progress"
-        for decision_file in ("recommendation.json", "winner_recipe.json"):
+        for decision_file in DECISION_FILES:
             (state_dir / decision_file).unlink(missing_ok=True)
 
     if config.from_stage is not None:
@@ -3006,7 +3014,7 @@ def _run_pipeline_pass(
         reset_from(config.from_stage)
         # Only the first pass names a stage, so later passes keep the rounds it commits.
         if cache.bypass & {"traces", "render_hashes"}:
-            (state_dir / "coverage.json").unlink(missing_ok=True)
+            (state_dir / COVERAGE_FILE).unlink(missing_ok=True)
         fl.write_json(checkpoint_path, checkpoint)
 
     def save_cp() -> None:
@@ -3087,7 +3095,7 @@ def _run_pipeline_pass(
     st3 = checkpoint["stages"]["traces_and_floors"]
     traced_effects = st3.get("traced_effects", {})
     if traced_effects and (
-        not (state_dir / "traces_index.json").is_file()
+        not (state_dir / TRACES_INDEX_FILE).is_file()
         or any(not Path(meta["trace_path"]).is_file() for meta in traced_effects.values())
     ):
         st3["status"] = "pending"
@@ -3241,7 +3249,7 @@ def _run_pipeline_pass(
             checkpoint["status"] = "blocked" if blocked else "expanding"
             msg = f"Adaptive trace coverage {status}, round {coverage['rounds']}"
             if blocked:
-                msg += ". Direct measurement required. See coverage.json"
+                msg += f". Direct measurement required. See {COVERAGE_FILE}"
             print(msg, file=out)
             save_cp()
             return PipelineOutcome(
@@ -3299,7 +3307,7 @@ def _run_pipeline_pass(
     st6 = checkpoint["stages"]["device_select"]
     if config.dry_run:
         schedule = _planned_captures(policy, finalists_to_measure, roster=roster, ports=config.ports)
-        schedule_path = state_dir / "schedule.json"
+        schedule_path = state_dir / SCHEDULE_FILE
         fl.write_json(
             schedule_path,
             {"policy_id": policy.policy_id, "count": len(schedule), "schedule": schedule},
@@ -3337,7 +3345,7 @@ def _run_pipeline_pass(
 
     # Stage 7: qualify_and_recommend
     st7 = checkpoint["stages"]["qualify_and_recommend"]
-    recommendation_path = state_dir / "recommendation.json"
+    recommendation_path = state_dir / RECOMMENDATION_FILE
 
     if config.dry_run:
         if st7.get("status") not in ("in_progress", "done"):
@@ -3418,7 +3426,7 @@ def _qualify_and_recommend(
     winner_recipe_path: Path | None = None
 
     if st7.get("status") != "done":
-        (state_dir / "winner_recipe.json").unlink(missing_ok=True)
+        (state_dir / WINNER_RECIPE_FILE).unlink(missing_ok=True)
         st7["status"] = "in_progress"
         save_cp()
         winner_id = st6.get("winner_id")
@@ -3555,7 +3563,7 @@ def _qualify_and_recommend(
         fl.write_json(recommendation_path, {**decision.to_dict(), "winner_id": winner_finalist.candidate_id})
 
         if decision.recommend and decision.winner_recipe is not None:
-            winner_recipe_path = state_dir / "winner_recipe.json"
+            winner_recipe_path = state_dir / WINNER_RECIPE_FILE
             fl.write_json(winner_recipe_path, lq.thaw_json_value(decision.winner_recipe))
             print(
                 f"RECOMMENDED winner `{winner_finalist.candidate_id}` "
