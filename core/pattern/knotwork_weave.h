@@ -2149,47 +2149,49 @@ struct FaceWeave {
     return valid;
   }
 
+  /// Horizontal and vertical right-hand sides for strand fairing.
+  using SplineCoordinates =
+      std::array<std::array<float, MAX_STRAND_SEGMENTS>, 2>;
+
   /** @brief Solves an SPD pentadiagonal system in place via banded LDL^T.
    * @param count System dimension (at most MAX_STRAND_SEGMENTS).
-   * @param d0 Main diagonal entries.
-   * @param d1 First superdiagonal entries.
-   * @param d2 Second superdiagonal entries.
-   * @param x Right-hand side overwritten with the solution. */
-  static HS_FLASH_MEMBER void solve_pentadiagonal(int count, const float *d0,
-                                                  const float *d1,
-                                                  const float *d2, float *x) {
-    std::array<float, MAX_STRAND_SEGMENTS> l1{};
-    std::array<float, MAX_STRAND_SEGMENTS> l2{};
-    std::array<float, MAX_STRAND_SEGMENTS> diag{};
+   * @param d0 Main diagonal overwritten with the diagonal factor.
+   * @param d1 First superdiagonal overwritten with the first LDL subdiagonal.
+   * @param d2 Second superdiagonal overwritten with the second LDL subdiagonal.
+   * @param coords Right-hand sides overwritten with the solutions. */
+  static HS_FLASH_MEMBER void solve_pentadiagonal(int count, float *d0,
+                                                  float *d1, float *d2,
+                                                  SplineCoordinates &coords) {
     for (int i = 0; i < count; ++i) {
       float v = d0[i];
       if (i >= 1)
-        v -= l1[i - 1] * l1[i - 1] * diag[i - 1];
+        v -= d1[i - 1] * d1[i - 1] * d0[i - 1];
       if (i >= 2)
-        v -= l2[i - 2] * l2[i - 2] * diag[i - 2];
-      diag[i] = v;
+        v -= d2[i - 2] * d2[i - 2] * d0[i - 2];
+      d0[i] = v;
       if (i + 1 < count) {
         float u = d1[i];
         if (i >= 1)
-          u -= l1[i - 1] * l2[i - 1] * diag[i - 1];
-        l1[i] = u / diag[i];
+          u -= d1[i - 1] * d2[i - 1] * d0[i - 1];
+        d1[i] = u / d0[i];
       }
       if (i + 2 < count)
-        l2[i] = d2[i] / diag[i];
+        d2[i] = d2[i] / d0[i];
+      for (auto &rhs : coords) {
+        if (i >= 1)
+          rhs[i] -= d1[i - 1] * rhs[i - 1];
+        if (i >= 2)
+          rhs[i] -= d2[i - 2] * rhs[i - 2];
+      }
     }
-    for (int i = 0; i < count; ++i) {
-      if (i >= 1)
-        x[i] -= l1[i - 1] * x[i - 1];
-      if (i >= 2)
-        x[i] -= l2[i - 2] * x[i - 2];
-    }
-    for (int i = 0; i < count; ++i)
-      x[i] /= diag[i];
     for (int i = count - 1; i >= 0; --i) {
-      if (i + 1 < count)
-        x[i] -= l1[i] * x[i + 1];
-      if (i + 2 < count)
-        x[i] -= l2[i] * x[i + 2];
+      for (auto &rhs : coords) {
+        rhs[i] /= d0[i];
+        if (i + 1 < count)
+          rhs[i] -= d1[i] * rhs[i + 1];
+        if (i + 2 < count)
+          rhs[i] -= d2[i] * rhs[i + 2];
+      }
     }
   }
 
@@ -2209,8 +2211,8 @@ struct FaceWeave {
     std::array<float, MAX_STRAND_SEGMENTS> d0{};
     std::array<float, MAX_STRAND_SEGMENTS> d1{};
     std::array<float, MAX_STRAND_SEGMENTS> d2{};
-    std::array<float, MAX_STRAND_SEGMENTS> rx{};
-    std::array<float, MAX_STRAND_SEGMENTS> ry{};
+    SplineCoordinates coords{};
+    auto &[rx, ry] = coords;
     for (int k = 0; k < count; ++k) {
       d0[k] = 1.0f;
       rx[k] = guide.points[k + 2].x;
@@ -2254,8 +2256,7 @@ struct FaceWeave {
         }
       }
     }
-    solve_pentadiagonal(count, d0.data(), d1.data(), d2.data(), rx.data());
-    solve_pentadiagonal(count, d0.data(), d1.data(), d2.data(), ry.data());
+    solve_pentadiagonal(count, d0.data(), d1.data(), d2.data(), coords);
     for (int k = 0; k < count; ++k)
       line.points[k + 2] = {rx[k], ry[k]};
   }
