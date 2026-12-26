@@ -15,12 +15,10 @@ from urllib.parse import unquote, urlsplit
 
 from git_files import git_nul_list
 from docs_check_markdown import visible_lines
-from docs_check_types import README_MIRRORED_PREFIXES
+from docs_check_types import MARKDOWN_SUFFIXES, README_MIRRORED_PREFIXES
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_HTML_ROOT = ROOT / "build" / "docs" / "html"
-
-_MARKDOWN_SUFFIXES = (".md", ".markdown")
 
 
 class ImageSources(HTMLParser):
@@ -63,7 +61,7 @@ def markdown_references(
     except (OSError, subprocess.SubprocessError, UnicodeError) as error:
         return found, [f"git ls-files failed: {error}"], set()
     for name in names:
-        if not name.casefold().endswith(_MARKDOWN_SUFFIXES):
+        if not name.casefold().endswith(MARKDOWN_SUFFIXES):
             continue
         relative = PurePosixPath(name)
         # A tracked file can be absent from a sparse or interrupted checkout.

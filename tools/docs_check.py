@@ -29,7 +29,7 @@ from cpp_roster import (PHANTASM_PLAYLIST_SOURCE as _PLAYLIST_PATH, macro_body,
 from doc_coverage import CPP_LEXEMES, doxyfile_entries
 from generated_paths import generated_path_pattern
 from git_files import GIT_TIMEOUT_SECONDS, git_command, git_nul_list
-from docs_check_types import README_MIRRORED_PREFIXES, Fence, Issue
+from docs_check_types import MARKDOWN_SUFFIXES, README_MIRRORED_PREFIXES, Fence, Issue
 from docs_check_markdown import (
     REFERENCE_DEFINITION_RE,
     MARKDOWN_ESCAPE_RE,
@@ -43,7 +43,6 @@ from docs_check_markdown import (
 )
 
 
-_MARKDOWN_SUFFIXES = (".md", ".markdown")
 # Anchor set of a (checkout name, path) Markdown document.
 SiblingAnchors = Callable[[str, PurePosixPath], set[str]]
 
@@ -325,7 +324,7 @@ def _link_issue(source: PurePosixPath, line: int, target: str,
                          f"(resolved to {path.as_posix()!r})")
         issue = _line_pin_issue(source, line, target, path)
         if (issue is None and _fragment(target) and sibling_anchors is not None
-                and path.suffix.casefold() in _MARKDOWN_SUFFIXES):
+                and path.suffix.casefold() in MARKDOWN_SUFFIXES):
             document = PurePosixPath(name) / path
             issue = _anchor_issue(source, line, target, document,
                                   {document: sibling_anchors(name, path)})
@@ -1251,7 +1250,7 @@ def tracked_entries(root: Path, revision: str | None = None
         entries.update(parent for parent in file_path.parents
                        if parent != PurePosixPath("."))
     markdown = sorted(path for path in files
-                      if path.suffix.casefold() in _MARKDOWN_SUFFIXES)
+                      if path.suffix.casefold() in MARKDOWN_SUFFIXES)
     return markdown, entries
 
 

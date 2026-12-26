@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+MARKDOWN_SUFFIXES = (".md", ".markdown")
+
 #: Repository paths installed into daydream beside the README.
 README_MIRRORED_PREFIXES = ("docs/screenshots/",)
 
