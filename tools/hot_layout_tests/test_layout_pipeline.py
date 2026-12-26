@@ -435,8 +435,7 @@ class LayoutPipelineTests(TempDirCase):
         index = self.tmp / "traces_index.json"
         index.write_text(json.dumps({"workloads": [{
             "workload_id": "w_ash", "effect": "AshCloud", "trace_path": str(path),
-            "warmup_lines": [42], "warmup_frame": 2, "warmup_path": str(path),
-            "warmup_runs": [{"selector": "hot", "offset": 0, "length": 32, "repeat": 1}],
+            "warmup_frame": 2, "warmup_path": str(path),
             "calibrated": True, "is_transition": True, "allowances_us": {"*": 200},
         }]}), encoding="utf-8")
         self.assertEqual(lp.load_workloads_from_path(traces), lp.load_workloads_from_path(index))

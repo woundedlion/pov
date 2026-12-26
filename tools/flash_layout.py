@@ -212,6 +212,12 @@ def parse_search_workloads(items: Sequence[Mapping[str, Any]]) -> list[ls.Search
     out: list[ls.SearchWorkload] = []
     for raw in items:
         check_keys(raw, _WORKLOAD_KEYS, "workload keys")
+        for names in (("trace", "trace_path"), ("warmup_lines", "warmup_runs", "warmup_path")):
+            given = [name for name in names if raw.get(name)]
+            if len(given) > 1:
+                raise ValueError(f"{raw['workload_id']}: {' and '.join(given)} exclude each other")
+        if raw.get("warmup_frame") is not None and not raw.get("warmup_path"):
+            raise ValueError(f"{raw['workload_id']}: warmup_frame needs warmup_path")
         out.append(
             ls.SearchWorkload(
                 workload_id=str(raw["workload_id"]),

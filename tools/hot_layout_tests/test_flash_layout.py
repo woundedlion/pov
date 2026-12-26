@@ -709,6 +709,17 @@ class FlashLayoutCliTests(TempDirCase):
                 ]), 2)
                 self.assertIn("flash_layout compare failed", stderr.getvalue())
 
+    def test_workloads_reject_inputs_that_exclude_each_other(self) -> None:
+        run = lr.ByteRun("predecessor", 0, 2).to_dict()
+        for inputs, message in (
+            ({"trace": "a.json", "trace_path": "b.json"}, "trace and trace_path"),
+            ({"warmup_lines": [1], "warmup_runs": [run]}, "warmup_lines and warmup_runs"),
+            ({"warmup_lines": [1], "warmup_path": "a.json", "warmup_frame": 2}, "warmup_lines and warmup_path"),
+            ({"warmup_runs": [run], "warmup_frame": 2}, "warmup_frame needs warmup_path"),
+        ):
+            with self.subTest(inputs=inputs), self.assertRaisesRegex(ValueError, message):
+                fl_cli.parse_search_workloads([{"workload_id": "w", **inputs}])
+
     def test_policy_integers_are_not_converted(self) -> None:
         workload = {"workload_id": "w", "effect": "ForkFest", "slot_index": 0}
         for value in (99.9, True, "99"):
