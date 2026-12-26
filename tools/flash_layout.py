@@ -1185,6 +1185,8 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
             policy_sha256=str(ch["policy_sha256"]),
             required_segments=tuple(int(s) for s in ch.get("required_segments", [0])),
         )
+        check_keys(spec.get("segment_logs", {}), {str(seg) for seg in challenge.required_segments if seg != 0},
+                   "segment_logs segments")
 
     ledger = lq.CaptureLedger()
     for log_p in spec.get("prior_capture_logs", ()):

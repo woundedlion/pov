@@ -1564,7 +1564,8 @@ captures of the `challenge.baseline_hex_sha256` image from the same boards.
 candidate capture blocks the recommendation. For each nonzero
 segment in `challenge.required_segments`, supply fresh capture logs covering
 the whole roster in the top-level `segment_logs` map, e.g.
-`"segment_logs": {"1": ["segment1.log"]}`. `select` and `recommend` also accept
+`"segment_logs": {"1": ["segment1.log"]}`. Logs of any other segment are an
+error. `select` and `recommend` also accept
 `minimum_margin_us`, `eligible_boards` (board serials) and `calibration_digests`
 (SHA-256 digests of captures already spent on calibration). Every candidate
 capture must pass them, including `regression.candidate_logs` outside the sweep.

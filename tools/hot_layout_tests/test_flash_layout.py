@@ -1217,6 +1217,15 @@ class FlashLayoutCliTests(TempDirCase):
         self.assertEqual(fl_cli.main(recommend), 0)
         self.assertEqual(json.loads(rec_out.read_text(encoding="utf-8"))["verified_segments"], [0, 1])
 
+        for segment, required in (("0", [0, 1]), ("1", [0]), ("01", [0, 1])):
+            with self.subTest(segment=segment, required=required), redirect_stderr(io.StringIO()) as stderr:
+                rec_spec.write_text(json.dumps(challenge_spec | {
+                    "challenge": challenge_spec["challenge"] | {"required_segments": required},
+                    "segment_logs": {segment: [str(seg_log)]},
+                }), encoding="utf-8")
+                self.assertEqual(fl_cli.main(recommend), 2)
+                self.assertIn(f"unsupported segment_logs segments: {segment}", stderr.getvalue())
+
         rec_spec.write_text(json.dumps(dict(challenge_spec, job_interrupted=True)), encoding="utf-8")
         self.assertEqual(fl_cli.main(recommend), 1)
         self.assertEqual(json.loads(rec_out.read_text(encoding="utf-8"))["status"], "pending")
