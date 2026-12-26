@@ -2507,6 +2507,172 @@ def _auto_trace_workloads(
     return collected_workloads, _write_floors(state_dir, floors_out, config.min_gain_us)
 
 
+def _trace_stage(
+    config: PipelineConfig,
+    build_audit: BuildAuditResult,
+    model: lr.ModelRecord,
+    state_dir: Path,
+    *,
+    hooks: PipelineHooks,
+    cache: lc.StageCache,
+    checkpoint: dict[str, Any],
+    checkpoint_path: Path,
+    ledger_path: Path,
+    reset_stages_if_changed: Callable[[str, str], None],
+    save_cp: Callable[[], None],
+    shipping_baseline_runs: Callable[[], list[lq.HardwareRun]],
+    image_digest: str,
+    model_digest: str,
+    out: Any,
+) -> list[ls.SearchWorkload] | PipelineOutcome:
+    """Restore or collect trace workloads and checkpoint their floors, blocking if none validate."""
+    if not config.dry_run and checkpoint["stages"]["traces_and_floors"].get("baseline_deferred"):
+        checkpoint["stages"]["traces_and_floors"] = {"status": "pending"}
+    supplied_workloads = hooks.workloads_override
+    if supplied_workloads is None and config.traces_path is not None:
+        if not config.traces_path.exists():
+            raise FileNotFoundError(f"--traces path not found: {config.traces_path}")
+        supplied_workloads = load_workloads_from_path(config.traces_path)
+        _require_trace_image(supplied_workloads, build_audit.image_record.elf_sha256)
+    trace_key = lc.digest(
+        {
+            "image": image_digest,
+            "model": model_digest,
+            "effects": list(config.effects),
+            "trace_frames": list(config.trace_frames),
+            "adaptive_coverage": config.adaptive_coverage,
+            "profile": _path_digest(config.profile_path),
+            "device_observations": _path_digest(config.device_observations_path),
+            "traces": _path_digest(config.traces_path),
+            "workloads_override": (
+                _workloads_material(supplied_workloads) if supplied_workloads is not None else None
+            ),
+            "min_gain_us": config.min_gain_us,
+            "native_backend": layout_native.build_digest(),
+            "unicorn": unicorn_identity(),
+            "code": lc.code_digest((*TRACE_CODE, *FLOOR_CODE)),
+            "render_hash_code": lc.code_digest(RENDER_HASH_CODE),
+        }
+    )
+    reset_stages_if_changed("traces_and_floors", trace_key)
+    st3 = checkpoint["stages"]["traces_and_floors"]
+    if (
+        not config.dry_run
+        and "baseline" in st3
+        and st3["baseline"] != _control_identity({"reference": shipping_baseline_runs()})
+    ):
+        print("traces_and_floors: the baseline sweep changed, so its peaks are read again", file=out)
+        del st3["key"]
+        reset_stages_if_changed("traces_and_floors", trace_key)
+        st3 = checkpoint["stages"]["traces_and_floors"]
+    traced_effects = st3.get("traced_effects", {})
+    if traced_effects and (
+        not (state_dir / lc.TRACES_INDEX).is_file()
+        or any(not Path(meta["trace_path"]).is_file() for meta in traced_effects.values())
+    ):
+        st3["status"] = "pending"
+    run_stage3 = st3.get("status") != "done"
+    if run_stage3:
+        st3["status"] = "in_progress"
+        save_cp()
+
+    untraced_reason = ""
+    if run_stage3 and supplied_workloads is None and hooks.trace_effect_fn is None:
+        elf = qp.artifact_path(build_audit.image_dir, "elf")
+        if not at.unicorn_available():
+            untraced_reason = at.UNICORN_MISSING
+        elif not elf.is_file():
+            untraced_reason = f"missing {elf}"
+    use_auto_trace = run_stage3 and supplied_workloads is None and not untraced_reason
+    if use_auto_trace:
+        workloads, skipped_below_floor = _auto_trace_workloads(
+            config,
+            build_audit,
+            model,
+            state_dir,
+            hooks=hooks,
+            cache=cache,
+            ledger_path=ledger_path,
+            stage=st3,
+            save_cp=save_cp,
+            shipping_baseline_runs=shipping_baseline_runs,
+            out=out,
+        )
+    elif supplied_workloads is not None:
+        workloads = list(supplied_workloads)
+    else:
+        workloads = load_workloads_from_path(state_dir / "traces")
+        if untraced_reason and workloads:
+            print(f"traces_and_floors: reusing {state_dir / 'traces'}, because {untraced_reason}", file=out)
+            _require_trace_image(workloads, build_audit.image_record.elf_sha256)
+
+    if run_stage3:
+        compact_traces_dir = cache.compact_traces
+        failures = _validation_failures(st3.get("traced_effects", {}))
+        valid_workloads = [
+            wl for wl in workloads if _is_valid_ordered_workload(wl, compact_traces_dir)
+        ]
+        if not valid_workloads:
+            target_missing = list(build_audit.affected or build_audit.image_record.playlist)
+            traced_n = len(st3.get("traced_effects", {}))
+            if failures:
+                reason = "device validation failed for " + "; ".join(
+                    f"{wid} ({why})" for wid, why in sorted(failures.items())
+                )
+            elif traced_n > 0:
+                reason = (
+                    f"captured shipping Unicorn traces and Belady floors for {traced_n} effects; "
+                    f"supply --device-observations with control-flow/render checks to validate before search"
+                )
+            else:
+                reason = "no validated shipping ordered traces available for current image"
+                if untraced_reason:
+                    reason += f": {untraced_reason}"
+            st3.update(
+                {
+                    "status": "blocked",
+                    "reason": reason,
+                    "traced_count": traced_n,
+                    "validated_count": 0,
+                    "missing_workloads": target_missing,
+                }
+            )
+            checkpoint["status"] = "blocked"
+            save_cp()
+            print(f"traces_and_floors blocked: {reason}", file=out)
+            print(cache.summary(), file=out)
+            return PipelineOutcome(
+                exit_code=EXIT_BLOCKED,
+                status="blocked",
+                state_dir=state_dir,
+                checkpoint_path=checkpoint_path,
+                ledger_path=ledger_path,
+            )
+
+        if not use_auto_trace:
+            skipped_below_floor = _supplied_trace_floors(
+                config, build_audit, model, state_dir, valid_workloads, compact_traces_dir
+            )
+        valid_ids = {wl.workload_id for wl in valid_workloads}
+        unvalidated = [wl.workload_id for wl in workloads if wl.workload_id not in valid_ids]
+        if unvalidated:
+            named = (f"{wid} ({failures[wid]})" if wid in failures else wid for wid in unvalidated)
+            print(f"traces_and_floors: no validated trace for {', '.join(named)}", file=out)
+        st3.update(
+            {
+                "status": "done",
+                "traced_count": len(workloads),
+                "validated_count": len(valid_workloads),
+                "missing_workloads": unvalidated,
+                "skipped_below_floor_workloads": skipped_below_floor,
+            }
+        )
+        checkpoint["status"] = "in_progress"
+        save_cp()
+
+    return workloads
+
+
 def _search_stage(
     config: PipelineConfig,
     build_audit: BuildAuditResult,
@@ -3132,150 +3298,26 @@ def _run_pipeline_pass(
         return baseline_memo[baseline_root]
 
     # Stage 3: traces_and_floors (checkpointed per effect, traces cached by image and frames)
-    if not config.dry_run and checkpoint["stages"]["traces_and_floors"].get("baseline_deferred"):
-        checkpoint["stages"]["traces_and_floors"] = {"status": "pending"}
-    supplied_workloads = active_hooks.workloads_override
-    if supplied_workloads is None and config.traces_path is not None:
-        if not config.traces_path.exists():
-            raise FileNotFoundError(f"--traces path not found: {config.traces_path}")
-        supplied_workloads = load_workloads_from_path(config.traces_path)
-        _require_trace_image(supplied_workloads, build_audit.image_record.elf_sha256)
-    trace_key = lc.digest(
-        {
-            "image": image_digest,
-            "model": model_digest,
-            "effects": list(config.effects),
-            "trace_frames": list(config.trace_frames),
-            "adaptive_coverage": config.adaptive_coverage,
-            "profile": _path_digest(config.profile_path),
-            "device_observations": _path_digest(config.device_observations_path),
-            "traces": _path_digest(config.traces_path),
-            "workloads_override": (
-                _workloads_material(supplied_workloads) if supplied_workloads is not None else None
-            ),
-            "min_gain_us": config.min_gain_us,
-            "native_backend": layout_native.build_digest(),
-            "unicorn": unicorn_identity(),
-            "code": lc.code_digest((*TRACE_CODE, *FLOOR_CODE)),
-            "render_hash_code": lc.code_digest(RENDER_HASH_CODE),
-        }
+    workloads = _trace_stage(
+        config,
+        build_audit,
+        model,
+        state_dir,
+        hooks=active_hooks,
+        cache=cache,
+        checkpoint=checkpoint,
+        checkpoint_path=checkpoint_path,
+        ledger_path=ledger_path,
+        reset_stages_if_changed=reset_stages_if_changed,
+        save_cp=save_cp,
+        shipping_baseline_runs=shipping_baseline_runs,
+        image_digest=image_digest,
+        model_digest=model_digest,
+        out=out,
     )
-    reset_stages_if_changed("traces_and_floors", trace_key)
+    if isinstance(workloads, PipelineOutcome):
+        return workloads
     st3 = checkpoint["stages"]["traces_and_floors"]
-    if (
-        not config.dry_run
-        and "baseline" in st3
-        and st3["baseline"] != _control_identity({"reference": shipping_baseline_runs()})
-    ):
-        print("traces_and_floors: the baseline sweep changed, so its peaks are read again", file=out)
-        del st3["key"]
-        reset_stages_if_changed("traces_and_floors", trace_key)
-        st3 = checkpoint["stages"]["traces_and_floors"]
-    traced_effects = st3.get("traced_effects", {})
-    if traced_effects and (
-        not (state_dir / lc.TRACES_INDEX).is_file()
-        or any(not Path(meta["trace_path"]).is_file() for meta in traced_effects.values())
-    ):
-        st3["status"] = "pending"
-    run_stage3 = st3.get("status") != "done"
-    if run_stage3:
-        st3["status"] = "in_progress"
-        save_cp()
-
-    untraced_reason = ""
-    if run_stage3 and supplied_workloads is None and active_hooks.trace_effect_fn is None:
-        elf = qp.artifact_path(build_audit.image_dir, "elf")
-        if not at.unicorn_available():
-            untraced_reason = at.UNICORN_MISSING
-        elif not elf.is_file():
-            untraced_reason = f"missing {elf}"
-    use_auto_trace = run_stage3 and supplied_workloads is None and not untraced_reason
-    if use_auto_trace:
-        workloads, skipped_below_floor = _auto_trace_workloads(
-            config,
-            build_audit,
-            model,
-            state_dir,
-            hooks=active_hooks,
-            cache=cache,
-            ledger_path=ledger_path,
-            stage=st3,
-            save_cp=save_cp,
-            shipping_baseline_runs=shipping_baseline_runs,
-            out=out,
-        )
-    elif supplied_workloads is not None:
-        workloads = list(supplied_workloads)
-    else:
-        workloads = load_workloads_from_path(state_dir / "traces")
-        if untraced_reason and workloads:
-            print(f"traces_and_floors: reusing {state_dir / 'traces'}, because {untraced_reason}", file=out)
-            _require_trace_image(workloads, build_audit.image_record.elf_sha256)
-
-    if run_stage3:
-        compact_traces_dir = cache.compact_traces
-        failures = _validation_failures(st3.get("traced_effects", {}))
-        valid_workloads = [
-            wl for wl in workloads if _is_valid_ordered_workload(wl, compact_traces_dir)
-        ]
-        if not valid_workloads:
-            target_missing = list(build_audit.affected) if build_audit.affected else list(roster)
-            traced_n = len(st3.get("traced_effects", {}))
-            if failures:
-                reason = "device validation failed for " + "; ".join(
-                    f"{wid} ({why})" for wid, why in sorted(failures.items())
-                )
-            elif traced_n > 0:
-                reason = (
-                    f"captured shipping Unicorn traces and Belady floors for {traced_n} effects; "
-                    f"supply --device-observations with control-flow/render checks to validate before search"
-                )
-            else:
-                reason = "no validated shipping ordered traces available for current image"
-                if untraced_reason:
-                    reason += f": {untraced_reason}"
-            st3.update(
-                {
-                    "status": "blocked",
-                    "reason": reason,
-                    "traced_count": traced_n,
-                    "validated_count": 0,
-                    "missing_workloads": target_missing,
-                }
-            )
-            checkpoint["status"] = "blocked"
-            save_cp()
-            print(f"traces_and_floors blocked: {reason}", file=out)
-            print(cache.summary(), file=out)
-            return PipelineOutcome(
-                exit_code=EXIT_BLOCKED,
-                status="blocked",
-                state_dir=state_dir,
-                checkpoint_path=checkpoint_path,
-                ledger_path=ledger_path,
-            )
-
-        if not use_auto_trace:
-            skipped_below_floor = _supplied_trace_floors(
-                config, build_audit, model, state_dir, valid_workloads, compact_traces_dir
-            )
-        valid_ids = {wl.workload_id for wl in valid_workloads}
-        unvalidated = [wl.workload_id for wl in workloads if wl.workload_id not in valid_ids]
-        if unvalidated:
-            named = (f"{wid} ({failures[wid]})" if wid in failures else wid for wid in unvalidated)
-            print(f"traces_and_floors: no validated trace for {', '.join(named)}", file=out)
-        st3.update(
-            {
-                "status": "done",
-                "traced_count": len(workloads),
-                "validated_count": len(valid_workloads),
-                "missing_workloads": unvalidated,
-                "skipped_below_floor_workloads": skipped_below_floor,
-            }
-        )
-        checkpoint["status"] = "in_progress"
-        save_cp()
-
     if policy is None:
         policy = _build_default_policy(config, roster, workloads)
     if config.adaptive_coverage:
