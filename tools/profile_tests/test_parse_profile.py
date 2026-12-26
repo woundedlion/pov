@@ -520,6 +520,16 @@ class ScanMetricsLines(unittest.TestCase):
         self.assertEqual(lines[1].split()[-2], "20.00")
         self.assertEqual(lines[2].split()[-3], "20.00")
 
+    def test_metrics_warns_once_for_nonzero_backstop_total(self):
+        for counts, expected in (((0, 0), ""), ((2, 3), "5 plot capacity backstop trips\n")):
+            with self.subTest(counts=counts):
+                windows = [self._parse(scan_line=self.SCAN.replace("backstop=0", f"backstop={n}"))[0]
+                           for n in counts]
+                errors = io.StringIO()
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors):
+                    self.assertEqual(pp.cmd_metrics(windows), 0)
+                self.assertEqual(errors.getvalue(), expected)
+
     def test_zero_shade_events_do_not_divide_by_zero(self):
         w = self._parse()[0]
         self.assertEqual(pp._metrics_row(w.scan, w.frames, 0).split()[-1], "nan")
