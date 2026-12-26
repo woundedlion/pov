@@ -167,25 +167,24 @@ FILE *open_file(const char *path, const char *mode) {
 }
 
 OperationSet read_instructions(const char *path) {
-  FILE *input = open_file(path, "rb");
+  std::unique_ptr<FILE, decltype(&std::fclose)> input(open_file(path, "rb"),
+                                                      &std::fclose);
   if (input == nullptr) {
     std::fprintf(stderr, "pullback read: cannot open %s\n", path);
     return {};
   }
   char magic[4];
   uint16_t version;
-  if (std::fread(magic, sizeof(magic), 1, input) != 1 ||
+  if (std::fread(magic, sizeof(magic), 1, input.get()) != 1 ||
       std::memcmp(magic, "HSPO", sizeof(magic)) != 0 ||
-      !read_u16(input, version) || version != 2) {
+      !read_u16(input.get(), version) || version != 2) {
     std::fprintf(stderr, "pullback read: invalid header in %s\n", path);
-    std::fclose(input);
     return {};
   }
   uint16_t count;
   uint16_t oracle_count;
-  if (!read_u16(input, count) || !read_u16(input, oracle_count)) {
+  if (!read_u16(input.get(), count) || !read_u16(input.get(), oracle_count)) {
     std::fprintf(stderr, "pullback read: missing counts in %s\n", path);
-    std::fclose(input);
     return {};
   }
   OperationSet operations;
@@ -195,50 +194,47 @@ OperationSet read_instructions(const char *path) {
     uint16_t preset;
     uint16_t operation_value;
     uint16_t length;
-    if (!read_u16(input, preset) || !read_u16(input, operation_value) ||
-        !read_u16(input, length)) {
+    if (!read_u16(input.get(), preset) ||
+        !read_u16(input.get(), operation_value) ||
+        !read_u16(input.get(), length)) {
       std::fprintf(stderr, "pullback read: truncated frame %u in %s\n", index,
                    path);
-      std::fclose(input);
       return {};
     }
     const auto operation = static_cast<Operation>(operation_value);
     std::string name(length, '\0');
-    if (length == 0 || std::fread(name.data(), length, 1, input) != 1 ||
+    if (length == 0 || std::fread(name.data(), length, 1, input.get()) != 1 ||
         preset >= PRESET_COUNT || operation >= Operation::COUNT) {
       std::fprintf(
           stderr,
           "pullback read: invalid frame %u preset=%u operation=%u name=%s in %s\n",
           index, preset, operation_value, name.c_str(), path);
-      std::fclose(input);
       return {};
     }
     operations.frames.push_back({preset, operation, std::move(name)});
   }
   for (uint16_t index = 0; index < oracle_count; ++index) {
     uint16_t length;
-    if (!read_u16(input, length)) {
+    if (!read_u16(input.get(), length)) {
       std::fprintf(stderr,
                    "pullback read: missing oracle %u name length in %s\n",
                    index, path);
-      std::fclose(input);
       return {};
     }
     std::string oracle(length, '\0');
-    if (length == 0 || std::fread(oracle.data(), length, 1, input) != 1) {
+    if (length == 0 || std::fread(oracle.data(), length, 1, input.get()) != 1) {
       std::fprintf(stderr, "pullback read: invalid oracle %u name in %s\n",
                    index, path);
-      std::fclose(input);
       return {};
     }
     uint16_t preset;
     uint16_t operation_value;
     uint32_t phase_bits;
-    if (!read_u16(input, preset) || !read_u16(input, operation_value) ||
-        !read_u32(input, phase_bits)) {
+    if (!read_u16(input.get(), preset) ||
+        !read_u16(input.get(), operation_value) ||
+        !read_u32(input.get(), phase_bits)) {
       std::fprintf(stderr, "pullback read: truncated oracle %s in %s\n",
                    oracle.c_str(), path);
-      std::fclose(input);
       return {};
     }
     const auto operation = static_cast<Operation>(operation_value);
@@ -248,16 +244,15 @@ OperationSet read_instructions(const char *path) {
           stderr,
           "pullback read: invalid oracle %s preset=%u operation=%u in %s\n",
           oracle.c_str(), preset, operation_value, path);
-      std::fclose(input);
       return {};
     }
     operations.oracles.push_back({std::move(oracle), preset, operation, phase});
   }
-  const bool complete = std::fgetc(input) == EOF;
-  std::fclose(input);
-  if (!complete)
+  if (std::fgetc(input.get()) != EOF) {
     std::fprintf(stderr, "pullback read: trailing data in %s\n", path);
-  return complete ? operations : OperationSet{};
+    return {};
+  }
+  return operations;
 }
 
 const ChainCaptureFixtures::Case *
