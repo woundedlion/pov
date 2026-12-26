@@ -902,7 +902,7 @@ def _candidate_from_checkpoint(
                 str(k): float(v)
                 for k, v in dict(evd.get("control_peaks_us", {})).items()
             },
-            trace_source=str(evd.get("trace_source", "armv7em_emulator")),
+            trace_source=str(evd.get("trace_source", lr.EMULATOR_TRACE_SOURCE)),
             prediction_falsified=bool(evd.get("prediction_falsified", False)),
             provisional=bool(evd.get("provisional", False)),
             affected=bool(evd.get("affected", False)),

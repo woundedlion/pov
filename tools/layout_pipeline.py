@@ -700,7 +700,7 @@ def _observations_and_peaks_from_runs(
             }
             wl_id = lr.workload_id(slot.effect, slot.segment)
             entry = {
-                "source": "teensy40_hardware",
+                "source": lr.DEVICE_OBSERVATION_SOURCE,
                 "frames": frames_obs,
             }
             obs_map[wl_id] = entry
@@ -1127,7 +1127,7 @@ def _merge_device_observations(
             continue
         cur = dict(merged[key])
         cur.update((k, v) for k, v in val.items() if k != "frames" and v is not None)
-        cur.setdefault("source", "teensy40_hardware")
+        cur.setdefault("source", lr.DEVICE_OBSERVATION_SOURCE)
         frames_merged = {str(fk): dict(fv) for fk, fv in dict(cur.get("frames", {})).items()}
         for fk, fv in dict(val.get("frames", {})).items():
             frames_merged.setdefault(str(fk), {}).update(dict(fv))

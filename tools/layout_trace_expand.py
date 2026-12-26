@@ -230,8 +230,8 @@ def _validate(out, effect, frame, elf, tracer, anchor, observed):
                            evidence_level="ordered", sampling_method="unicorn_cortex_m7_block",
                            rate_hz=CPU_HZ, lost_events=lr.LostEvents(), symbols=selectors,
                            spans=(), windows=(window,), control_flow_matched=False,
-                           render_output_matched=False, unknowns=("hypothetical_stream",))
-    obs = dict(source="teensy40_hardware", frames={str(frame): dict(render_hash=observed, anchor_us=anchor)})
+                           render_output_matched=False, unknowns=(lr.HYPOTHETICAL_STREAM_UNKNOWN,))
+    obs = dict(source=lr.DEVICE_OBSERVATION_SOURCE, frames={str(frame): dict(render_hash=observed, anchor_us=anchor)})
     result = at.validate_ordered_trace_against_device(
         trace, obs, recorded_render_hashes={frame: info["hash"]}, strict=True)
     checked = result.trace
@@ -308,14 +308,14 @@ def _publish_effect(root, out, row, frames, elf, observations):
             and meta["workload_id"] == row["workload_id"] and meta["device_validated"]
             and meta["has_device_observation"] and not meta["simulator_self_check_only"]
             and meta["control_flow_matched"] and meta["render_output_matched"]
-            and meta["evidence_level"] == "ordered" and meta["trace_source"] == "armv7em_emulator"
+            and meta["evidence_level"] == "ordered" and meta["trace_source"] == lr.EMULATOR_TRACE_SOURCE
             and [w["frame"] for w in meta["windows"]] == row["certified_frames"]
             and all(w["anchor_us"] == anchors[str(w["frame"])] and str(w["frame"]) in hashes
                     and w["n_runs"] > 0 for w in meta["windows"]), f"{effect}: uncertified parent")
     path = out / "traces" / source.name
     if frames:
         obs = observations[effect]
-        require(obs["source"] == "teensy40_hardware", f"{effect}: missing hardware evidence")
+        require(obs["source"] == lr.DEVICE_OBSERVATION_SOURCE, f"{effect}: missing hardware evidence")
         measured = {f: v["render_hash"] for f, v in obs["frames"].items()}
         require(all(hashes[f] == measured[f] for f in hashes.keys() & measured.keys()),
                 f"{effect}: historical render drift")

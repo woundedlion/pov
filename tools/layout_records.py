@@ -19,9 +19,14 @@ LIVE_PEAK_LIMIT_US = 60_000
 SHIPPING_RPM = 480
 ITCM_REGION = ".text.itcm"
 EVIDENCE_LEVELS = ("static", "sampled", "ordered")
-SHIPPING_ORDERED_SOURCES = ("armv7em_emulator", "debug_monitor", "debug_monitor_step")
+EMULATOR_TRACE_SOURCE = "armv7em_emulator"
+SHIPPING_ORDERED_SOURCES = (EMULATOR_TRACE_SOURCE, "debug_monitor", "debug_monitor_step")
+#: `source` of an observation captured on the board.
+DEVICE_OBSERVATION_SOURCE = "teensy40_hardware"
 REPLACEMENT_POLICIES = ("lru", "round_robin", "plru", "unmeasured")
 DOWNGRADED_TRACE_UNKNOWN = "non_shipping_trace_downgraded_to_sampled"
+#: `unknowns` marker of a trace that no device observation has validated.
+HYPOTHETICAL_STREAM_UNKNOWN = "hypothetical_stream"
 
 
 def _require_schema(schema: object) -> int:
@@ -500,7 +505,7 @@ class TraceRecord:
     render_output_matched: bool = True
     unknowns: tuple[str, ...] = ()
     windows: tuple[FrameTraceWindow, ...] = ()
-    trace_source: str = "armv7em_emulator"
+    trace_source: str = EMULATOR_TRACE_SOURCE
     offered_evidence_level: str | None = None
     schema: int = SCHEMA_VERSION
 

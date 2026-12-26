@@ -34,7 +34,7 @@ DEMCR_ADDR = 0xE000EDFC
 NON_DEVICE_OBSERVATION_SOURCES = frozenset({
     "simulator",
     "emulator",
-    "armv7em_emulator",
+    lr.EMULATOR_TRACE_SOURCE,
     "self_check",
     "simulator_self_check",
 })
@@ -585,9 +585,9 @@ class Armv7mEmulator:
             simulator_self_check_only=False,
             control_flow_matched=True,
             render_output_matched=True,
-            unknowns=("hypothetical_stream",),
+            unknowns=(lr.HYPOTHETICAL_STREAM_UNKNOWN,),
             windows=windows,
-            trace_source="armv7em_emulator",
+            trace_source=lr.EMULATOR_TRACE_SOURCE,
         )
         return EmulatedWorkloadCapture(
             trace=trace,
@@ -1369,7 +1369,7 @@ def ingest_debug_monitor_trace(
         simulator_self_check_only=False,
         control_flow_matched=True,
         render_output_matched=True,
-        unknowns=("hypothetical_stream",),
+        unknowns=(lr.HYPOTHETICAL_STREAM_UNKNOWN,),
         windows=tuple(windows),
         trace_source=trace_source,
     )
@@ -1390,7 +1390,7 @@ class DeviceFrameObservation:
 class DeviceWorkloadObservation:
     """On-device validation observations for one protected workload."""
 
-    source: str = "teensy40_hardware"
+    source: str = lr.DEVICE_OBSERVATION_SOURCE
     frames: Mapping[int, DeviceFrameObservation | Mapping[str, Any]] = field(default_factory=dict)
     branch_counts: Mapping[str, int] | None = None
     block_counts: Mapping[str, int] | None = None
@@ -1507,7 +1507,7 @@ def validate_ordered_trace_against_device(
     # Non-shipping traces offered as ordered are already downgraded to sampled by TraceRecord.
     if trace.evidence_level != "ordered" or trace.trace_source not in lr.SHIPPING_ORDERED_SOURCES:
         if strict:
-            raise TraceValidationError("non_shipping_trace_downgraded_to_sampled")
+            raise TraceValidationError(lr.DOWNGRADED_TRACE_UNKNOWN)
         downgraded = replace(
             trace,
             device_validated=False,
@@ -1518,13 +1518,13 @@ def validate_ordered_trace_against_device(
             trace=downgraded,
             status="downgraded_to_sampled",
             divergent_windows=(),
-            reasons=("non_shipping_trace_downgraded_to_sampled",),
+            reasons=(lr.DOWNGRADED_TRACE_UNKNOWN,),
         )
 
     if device_observation is None:
         if strict:
             raise TraceValidationError("missing_device_observation")
-        base_unknowns = tuple(dict.fromkeys((*trace.unknowns, "hypothetical_stream")))
+        base_unknowns = tuple(dict.fromkeys((*trace.unknowns, lr.HYPOTHETICAL_STREAM_UNKNOWN)))
         hypo = replace(
             trace,
             device_validated=False,
@@ -1544,7 +1544,7 @@ def validate_ordered_trace_against_device(
     if isinstance(device_observation, Mapping):
         observed_steps = read_step_counts(device_observation)
         obs = DeviceWorkloadObservation(
-            source=str(device_observation.get("source", "teensy40_hardware")),
+            source=str(device_observation.get("source", lr.DEVICE_OBSERVATION_SOURCE)),
             frames={int(k): v for k, v in device_observation.get("frames", {}).items()},
             branch_counts=device_observation.get("branch_counts"),
             block_counts=device_observation.get("block_counts"),
@@ -1563,7 +1563,7 @@ def validate_ordered_trace_against_device(
         if strict:
             raise TraceValidationError("simulator_self_check_rejected")
         base_unknowns = tuple(
-            dict.fromkeys((*trace.unknowns, "hypothetical_stream", "simulator_self_check_only"))
+            dict.fromkeys((*trace.unknowns, lr.HYPOTHETICAL_STREAM_UNKNOWN, "simulator_self_check_only"))
         )
         self_checked = replace(
             trace,
@@ -1731,7 +1731,7 @@ def validate_ordered_trace_against_device(
                 "device observation contains neither control-flow counts nor render_hash"
             )
         timing_unknowns = tuple(
-            dict.fromkeys((*trace.unknowns, "hypothetical_stream", "missing_control_flow_or_render_check"))
+            dict.fromkeys((*trace.unknowns, lr.HYPOTHETICAL_STREAM_UNKNOWN, "missing_control_flow_or_render_check"))
         )
         anchored_hypo = replace(
             trace,
@@ -1752,7 +1752,7 @@ def validate_ordered_trace_against_device(
 
     cleaned_unknowns = [
         u for u in trace.unknowns
-        if u not in ("hypothetical_stream", "missing_control_flow_or_render_check", "simulator_self_check_only")
+        if u not in (lr.HYPOTHETICAL_STREAM_UNKNOWN, "missing_control_flow_or_render_check", "simulator_self_check_only")
     ]
     for f_num in divergent_sorted:
         cleaned_unknowns.append(f"discarded_divergent_window:{f_num}")
@@ -2445,9 +2445,9 @@ class UnicornPhantasmTracer:
             simulator_self_check_only=False,
             control_flow_matched=False,
             render_output_matched=False,
-            unknowns=("hypothetical_stream",),
+            unknowns=(lr.HYPOTHETICAL_STREAM_UNKNOWN,),
             windows=tuple(windows),
-            trace_source="armv7em_emulator",
+            trace_source=lr.EMULATOR_TRACE_SOURCE,
         )
         return UnicornTraceCapture(
             trace=trace,

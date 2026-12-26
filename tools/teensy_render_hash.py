@@ -18,7 +18,7 @@ import sys
 import time
 from typing import Any
 
-from layout_records import workload_id
+from layout_records import DEVICE_OBSERVATION_SOURCE, workload_id
 
 _RHASH_RE = re.compile(r"^RHASH\s+(\d+)\s+(\d+)\s+([0-9a-f]{64})$")
 _RDONE_RE = re.compile(r"^RDONE\s+(\d+)$")
@@ -241,7 +241,7 @@ def capture_device_render_hashes(
                 if missing:
                     raise RuntimeError(f"Teensy render_hash probe returned no digests for {effect_name} frames {missing}")
                 entry = {
-                    "source": "teensy40_hardware",
+                    "source": DEVICE_OBSERVATION_SOURCE,
                     "frames": frame_obs,
                 }
                 observations[workload_id(effect_name)] = entry

@@ -275,7 +275,7 @@ def _branch_windows(workloads, cache, image, targets_only):
         if not work.trace_path or at.trace_image(work.trace_path) != image:
             raise ValueError(f"{work.workload_id}: trace image mismatch")
         meta = compact.ensure_compact_trace(work.trace_path, cache)
-        if (meta.workload_id != work.workload_id or meta.trace_source != "armv7em_emulator"
+        if (meta.workload_id != work.workload_id or meta.trace_source != lr.EMULATOR_TRACE_SOURCE
                 or meta.evidence_level != "ordered" or not lm.trace_device_validated(meta)
                 or meta.unknowns):
             raise ValueError(f"{work.workload_id}: expected certified ordered emulator trace")

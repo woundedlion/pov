@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING, Any
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAYS
 from layout_records import (
-    ITCM_REGION, LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES, manifest_spans, refill_cost_bounds,
-    require_cost_interval, require_nonnegative,
+    EMULATOR_TRACE_SOURCE, ITCM_REGION, LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES, manifest_spans,
+    refill_cost_bounds, require_cost_interval, require_nonnegative,
 )
 from teensy_memory import MEMORY_MAP, region_for_address
 
@@ -1145,7 +1145,7 @@ def trace_device_validated(trace: TraceRecord | CompactTraceMeta) -> bool:
 def classify_trace_evidence(
     evidence_level: str,
     *,
-    trace_source: str = "armv7em_emulator",
+    trace_source: str = EMULATOR_TRACE_SOURCE,
     validated: bool = True,
     prediction_falsified: bool = False,
 ) -> str:
@@ -1179,7 +1179,7 @@ class WorkloadEvaluation:
     anchor_peak_us: float | None = None
     allowances_us: Mapping[str, float] | float | None = None
     control_peaks_us: Mapping[str, float] = field(default_factory=dict)
-    trace_source: str = "armv7em_emulator"
+    trace_source: str = EMULATOR_TRACE_SOURCE
     prediction_falsified: bool = False
     provisional: bool = False
     affected: bool = False
@@ -1228,7 +1228,7 @@ class WorkloadEvaluation:
         *,
         allowances_us: Mapping[str, float] | float | None = None,
         control_peaks_us: Mapping[str, float] | None = None,
-        trace_source: str = "armv7em_emulator",
+        trace_source: str = EMULATOR_TRACE_SOURCE,
         affected: bool = False,
     ) -> WorkloadEvaluation:
         """Build a validated ordered `WorkloadEvaluation` from a `WorkloadHeadroomPrediction`."""
