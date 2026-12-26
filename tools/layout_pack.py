@@ -163,14 +163,7 @@ def pack_colored_zones(
     recipe = {
         "schema": 2,
         "solver_version": ls.SCHEMA2_SOLVER_VERSION,
-        "inputs": {
-            label: [
-                ref.digest_by_key[key],
-                ref.program.by_key[key].size,
-                ref.alignments[key],
-                sorted(ref.owners.get(key, ())),
-            ] for key, label in ref.label_by_key.items()
-        },
+        "inputs": {label: ref.input_record(key) for key, label in ref.label_by_key.items()},
         "zones": packer.zones,
         "phase_locks": {
             "hot_start_mod_16k": ref.start % hl.CACHE_WAY_BYTES,

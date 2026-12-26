@@ -38,19 +38,19 @@ def cache_directed_chain_order(
     edge_weights: Mapping[tuple[Any, Any], float],
 ) -> list[Any]:
     """Greedy ExtTSP chain-merging order maximizing short forward call/fallthrough density."""
-    unique_items = list(items)
-    if len(unique_items) <= 1 or not edge_weights:
-        return unique_items
-    item_set = set(unique_items)
+    ordered = list(items)
+    if len(ordered) <= 1 or not edge_weights:
+        return ordered
+    item_set = set(ordered)
     relevant_edges = [
         (src, dst, float(w))
         for (src, dst), w in edge_weights.items()
         if src in item_set and dst in item_set and src != dst and float(w) > 0
     ]
     if not relevant_edges:
-        return unique_items
+        return ordered
 
-    chains: list[list[Any]] = [[item] for item in unique_items]
+    chains: list[list[Any]] = [[item] for item in ordered]
 
     def chain_score(seq: Sequence[Any]) -> float:
         offsets: dict[Any, int] = {}
@@ -295,12 +295,7 @@ def build_recipe_from_intervals(
     inputs_table: dict[str, list[Any]] = {}
     for key in touched_keys:
         label = ref_state.label_by_key[key]
-        inputs_table[label] = [
-            ref_state.digest_by_key[key],
-            int(ref_state.program.by_key[key].size),
-            int(ref_state.alignments[key]),
-            sorted(ref_state.owners.get(key, ())),
-        ]
+        inputs_table[label] = ref_state.input_record(key)
 
     intervals_list: list[dict[str, Any]] = []
     for (zone, _, _), old_keys, after_keys, anchor in non_identity:
@@ -748,8 +743,8 @@ def propose_neighbor_moves(
     focus_slots = [s for s in atomic_slots if in_focus(s)]
     _propose_exchanges(moves, focus_slots, atomic_slots, conflicting_sets, free_sets, exchange_limit)
 
-    warm_singletons = [s for s in free_singletons if s[0] != "cold"]
-    hole_slots = [s for s in warm_singletons if in_focus(s)] or warm_singletons
+    noncold_singletons = [s for s in free_singletons if s[0] != "cold"]
+    hole_slots = [s for s in noncold_singletons if in_focus(s)] or noncold_singletons
     rng.shuffle(hole_slots)
     _propose_hole_fills(moves, span_list, hole_slots[:8])
     return moves.proposals

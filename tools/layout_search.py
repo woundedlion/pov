@@ -123,6 +123,11 @@ class ReferenceState:
     def relocation_index(self) -> dict[str, SectionKey | None]:
         return hl._input_index(self.program, self.alignments)
 
+    def input_record(self, key: SectionKey) -> list[Any]:
+        """Digest, size, alignment and owners a recipe stores to recognize `key`."""
+        return [self.digest_by_key[key], int(self.program.by_key[key].size),
+                int(self.alignments[key]), sorted(self.owners.get(key, ()))]
+
     def gates_of(self, effect: str) -> dict[str, frozenset[SectionKey]]:
         """Gated sections of `effect`'s own hot sets by gate name."""
         return {name: group for name, group in self.gated_by_effect.items()
