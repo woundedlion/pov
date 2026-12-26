@@ -144,7 +144,7 @@ def plan(rows, sweeps, queue, band_us=0):
             frames.update(wanted)
         for image, merged in targets.items():
             observed[image][effect] = {str(f): observed[image][effect][f] for f in merged[effect]}
-        require(all(type(f) is int and f >= 2 and str(f) in row["live_frames"] for f in frames),
+        require(all(type(f) is int and f >= lr.FIRST_LIVE_FRAME and str(f) in row["live_frames"] for f in frames),
                 f"{effect}: missing original live timing")
         todo = sorted(frames.difference(row["certified_frames"]))
         if todo:

@@ -17,6 +17,10 @@ from typing import Any
 SCHEMA_VERSION = 1
 LIVE_PEAK_LIMIT_US = 60_000
 SHIPPING_RPM = 480
+#: Frame number of a slot's first live draw; frame 1 is its setup draw.
+FIRST_LIVE_FRAME = 2
+#: Frame range of a whole slot; a null last frame is unbounded.
+ALL_LIVE_FRAMES: tuple[int, int | None] = (FIRST_LIVE_FRAME, None)
 ITCM_REGION = ".text.itcm"
 EVIDENCE_LEVELS = ("static", "sampled", "ordered")
 EMULATOR_TRACE_SOURCE = "armv7em_emulator"
@@ -416,7 +420,7 @@ class FrameTraceWindow:
     phase: str | None = None
 
     def __post_init__(self) -> None:
-        require_int(self.frame, "frame", minimum=2)
+        require_int(self.frame, "frame", minimum=FIRST_LIVE_FRAME)
         runs = tuple(self.runs)
         if any(not isinstance(item, ByteRun) for item in runs):
             raise ValueError("runs entries must be ByteRun instances")

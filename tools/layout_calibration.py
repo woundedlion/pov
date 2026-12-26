@@ -46,7 +46,7 @@ from layout_model import (
     regression_ceiling_us,
 )
 from layout_qualify import REQUIRED_CONTROLS, parse_hardware_capture, slice_interval, verified_sweep
-from layout_records import ModelRecord, is_commit, is_sha256, record_digest
+from layout_records import ALL_LIVE_FRAMES, FIRST_LIVE_FRAME, ModelRecord, is_commit, is_sha256, record_digest
 from qualify_phantasm import ROOT, phantasm_playlist, require
 
 FIT_VERSION = 2
@@ -120,8 +120,9 @@ def prepare_manifest(plan, provisional=None):
         require(type(w["segment"]) is int and w["segment"] >= 0 and type(w["rpm"]) is int
                 and w["rpm"] > 0 and isinstance(w["mode"], str) and w["mode"], "invalid context")
         contexts[w["segment"], w["rpm"], w["mode"]].append(name)
-        first, last = w.get("frame_range", [2, None])
-        require(type(first) is int and first >= 2 and (last is None or type(last) is int and last >= first),
+        first, last = w.get("frame_range", ALL_LIVE_FRAMES)
+        require(type(first) is int and first >= FIRST_LIVE_FRAME
+                and (last is None or type(last) is int and last >= first),
                 "invalid live frame range")
         for cost in (w["last_qualified_us"], w["fixed_baseline_us"]):
             require(finite(cost) and cost > 0, "missing control peak")
@@ -178,7 +179,7 @@ def read_capture(plan, item, image, capture, base, digests):
                  and s.rpm == w["rpm"] and s.mode == w["mode"]]
         require(len(slots) == 1 and slots[0].margin_us > 0 and slots[0].spills == 0,
                 "wrong predecessor/context, setup overflow or spill")
-        observed = slice_interval(slots[0], tuple(w.get("frame_range", [2, None])))
+        observed = slice_interval(slots[0], tuple(w.get("frame_range", ALL_LIVE_FRAMES)))
         certs = capture["certificates"][name]
         for key, frame in w["frames"].items():
             require(int(key) in observed.frames_by_number

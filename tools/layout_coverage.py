@@ -53,7 +53,7 @@ def read_phases(path: Path, baseline_hex: str) -> dict[str, list[Phase]]:
             preset = int(row["preset_index"]) if row["preset_index"] else None
             phase = Phase(preset, row["phase"], int(row["first"]), int(row["last"]))
             previous = phases.setdefault(name, [])
-            expected = previous[-1].last + 1 if previous else 2
+            expected = previous[-1].last + 1 if previous else lr.FIRST_LIVE_FRAME
             if (not name or not phase.phase or (preset is not None and preset < 0)
                     or phase.first != expected or phase.last < phase.first):
                 raise ValueError(f"{name}: invalid or noncontiguous coverage phase at frame {phase.first}")
@@ -73,7 +73,7 @@ def read_failures(path: Path, baseline_hex: str) -> dict[str, list[int]]:
         raise ValueError("coverage failures require an intact report matching the baseline image")
     requests = report.get("retrace_frames")
     if not isinstance(requests, dict) or any(
-        not isinstance(frames, list) or any(type(f) is not int or f < 2 for f in frames)
+        not isinstance(frames, list) or any(type(f) is not int or f < lr.FIRST_LIVE_FRAME for f in frames)
         for frames in requests.values()
     ):
         raise ValueError("expected retrace_frames with live frame IDs per effect")
@@ -82,7 +82,7 @@ def read_failures(path: Path, baseline_hex: str) -> dict[str, list[int]]:
 
 def peak_trace_frames(peak: int) -> tuple[int, ...]:
     """Return the frames to trace for a peak: its live predecessor, if any, then the peak."""
-    return (peak - 1, peak) if peak > 2 else (peak,)
+    return (peak - 1, peak) if peak > lr.FIRST_LIVE_FRAME else (peak,)
 
 
 def load_peak_frames_from_profile(
@@ -90,7 +90,7 @@ def load_peak_frames_from_profile(
     *,
     roster: Sequence[str] | None = None,
 ) -> dict[str, tuple[int, ...]]:
-    """Extract per-effect live target frame numbers (>= 2) from a CSV, serial log, or sweep dir.
+    """Extract per-effect live target frame numbers from a CSV, serial log, or sweep dir.
 
     Supports:
     - Profile CSVs (`Effect`, `Peak frame` columns).
@@ -126,7 +126,7 @@ def load_peak_frames_from_profile(
                     raise ValueError(f"{path}: {effect}: peak frame {raw_peak!r} is not an integer") from None
                 if roster is not None and effect not in roster:
                     raise ValueError(f"{path}: {effect} is not in the playlist")
-                if peak < 2:
+                if peak < lr.FIRST_LIVE_FRAME:
                     continue
                 out[effect] = peak_trace_frames(peak)
         return out
@@ -151,7 +151,7 @@ def load_peak_frames_from_profile(
                     frame_num = int(parts[2])
                 except ValueError:
                     continue
-                if frame_num >= 2:
+                if frame_num >= lr.FIRST_LIVE_FRAME:
                     prev = best_by_effect.get(current_effect)
                     if prev is None or draw_us > prev[0]:
                         best_by_effect[current_effect] = (draw_us, frame_num)
@@ -443,7 +443,7 @@ def estimate_phases(
     """Estimate inclusive live holds and transitions, assigning arrivals to their destination."""
     n = len(timings)
     if n < 2:
-        return [Phase(0 if n else None, "dwell" if n else "slot", 2, last)]
+        return [Phase(0 if n else None, "dwell" if n else "slot", lr.FIRST_LIVE_FRAME, last)]
     if effect == "IslamicStars":
         if len(spawns) != n:
             raise ValueError("expected an IslamicStars spawn marker per preset")
@@ -459,12 +459,12 @@ def estimate_phases(
             raise ValueError(f"{effect}: empty preset dwell")
         # The setup draw and a timed transition's final draw consume a dwell step.
         change = first + dwell - int(entered)
-        if change > max(2, first):
-            phases.append(Phase(index, "dwell", max(2, first), min(last, change - 1)))
+        if change > max(lr.FIRST_LIVE_FRAME, first):
+            phases.append(Phase(index, "dwell", max(lr.FIRST_LIVE_FRAME, first), min(last, change - 1)))
         index = (index + 1) % n
         end = min(last, change + departure - 1)
-        if departure and max(change, 2) <= end:
-            phases.append(Phase(index, "transition", max(change, 2), end))
+        if departure and max(change, lr.FIRST_LIVE_FRAME) <= end:
+            phases.append(Phase(index, "transition", max(change, lr.FIRST_LIVE_FRAME), end))
         first = change + departure
         entered = bool(departure)
     return phases
@@ -492,9 +492,9 @@ def main() -> None:
         blocks = log.read_text(encoding="utf-8").split("build idx=")[1:-1]
         for slot, block in zip(board["slots"], blocks, strict=True):
             effect = slot["effect"]
-            spawns = [2]
+            spawns = [lr.FIRST_LIVE_FRAME]
             if effect == "IslamicStars":
-                frame = 2
+                frame = lr.FIRST_LIVE_FRAME
                 for line in block.splitlines():
                     if line.startswith("ft "):
                         frame = int(line.split()[2]) + 1

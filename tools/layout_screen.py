@@ -16,7 +16,7 @@ from pathlib import Path
 import re
 
 from hot_layout import phantasm_playlist
-from layout_records import SHIPPING_RPM, is_commit, is_sha256
+from layout_records import FIRST_LIVE_FRAME, SHIPPING_RPM, is_commit, is_sha256
 from parse_phantasm_profile import (
     DISPLAY_WINDOW_US, FRAME, PROVENANCE, SCREEN_MARKER, SELECTION, require_continuous_capture,
 )
@@ -59,7 +59,7 @@ def read_capture(path, roster, *, prefix):
             builds += 1
         elif line.startswith("ft "):
             row = FRAME.fullmatch(line)
-            require(builds == 1 and row and int(row[2]) == len(times) + 2,
+            require(builds == 1 and row and int(row[2]) == len(times) + FIRST_LIVE_FRAME,
                     f"{path}: missing or unexpected live frame")
             require(0 < int(row[1]) <= DISPLAY_WINDOW_US, f"{path}: spill or invalid draw")
             times[int(row[2])] = int(row[1])

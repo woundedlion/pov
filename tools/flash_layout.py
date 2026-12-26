@@ -122,7 +122,7 @@ def _flag(raw: Mapping[str, Any], name: str, default: bool | None = False) -> bo
 
 def _frame_range(item: Mapping[str, Any]) -> tuple[int, int | None]:
     """Read a workload's first and last frame. A null last frame is unbounded."""
-    first, last = item.get("frame_range", (2, None))
+    first, last = item.get("frame_range", lr.ALL_LIVE_FRAMES)
     return (lr.require_int(first, "frame_range"),
             None if last is None else lr.require_int(last, "frame_range"))
 
@@ -1176,7 +1176,7 @@ def _require_challenge_evidence(
     control_runs: Mapping[str, Sequence[lq.HardwareRun]],
 ) -> None:
     """Refuse a regression comparison of other images or another sweep than `challenge` certifies."""
-    for name in ("reference", "last_qualified"):
+    for name in lq.PLACEMENT_CONTROLS:
         for run in control_runs.get(name, ()):
             if run.hex_sha256 != challenge.baseline_hex_sha256:
                 raise ValueError(f"{run.log_path}: {name} capture is not of the challenge baseline HEX")

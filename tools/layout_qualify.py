@@ -16,18 +16,19 @@ from typing import Any
 
 from hot_layout import FLASH_OUTPUT
 from layout_model import OBJECTIVES, objective_statistics
-from layout_records import SHIPPING_RPM, is_commit, is_sha256, json_digest, require_nonnegative
+from layout_records import (
+    ALL_LIVE_FRAMES, FIRST_LIVE_FRAME, SHIPPING_RPM, is_commit, is_sha256, json_digest, require_nonnegative,
+)
 from parse_phantasm_profile import (
     DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION, require_continuous_capture, sweep_logs,
 )
 import qualify_phantasm
 
 PEAK_LIMIT_EXCLUSIVE_US = qualify_phantasm.LIMIT_US
-REQUIRED_CONTROLS = ("reference", "last_qualified", "fixed_baseline")
+PLACEMENT_CONTROLS = ("reference", "last_qualified")
+REQUIRED_CONTROLS = (*PLACEMENT_CONTROLS, "fixed_baseline")
 REPEATED_CAPTURE_ISSUE = "repeated capture"
 OVERRUN = re.compile(r"^overrun (\d+)$")
-#: Frame number of a slot's first live draw; frame 1 is its setup draw.
-FIRST_LIVE_FRAME = 2
 
 
 def are_contiguous_live(frames: Iterable[int]) -> bool:
@@ -75,7 +76,7 @@ class ProtectedWorkload:
     rpm: int = SHIPPING_RPM
     mode: str = "standalone"
     seed: int | None = None
-    frame_range: tuple[int, int | None] = (FIRST_LIVE_FRAME, None)
+    frame_range: tuple[int, int | None] = ALL_LIVE_FRAMES
 
     def __post_init__(self) -> None:
         qualify_phantasm.require(bool(self.workload_id and self.workload_id.strip()), "empty workload_id")
@@ -114,7 +115,7 @@ class ProtectedWorkload:
     @property
     def is_subgroup(self) -> bool:
         """Whether this workload narrows frame range, segment, or seed within a slot."""
-        return self.frame_range != (FIRST_LIVE_FRAME, None) or self.segment != 0 or self.seed is not None
+        return self.frame_range != ALL_LIVE_FRAMES or self.segment != 0 or self.seed is not None
 
 
 @dataclass(frozen=True)
@@ -1314,9 +1315,7 @@ def evaluate_candidate_against_controls(
                     )
 
             target_controls = (
-                ("last_qualified", "reference")
-                if policy.require_placement_reference
-                else ("last_qualified",)
+                PLACEMENT_CONTROLS if policy.require_placement_reference else ("last_qualified",)
             )
             if workload.workload_id in policy.target_min_gains_us and control_name in target_controls:
                 min_gain = policy.target_min_gains_us[workload.workload_id]

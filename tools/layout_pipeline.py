@@ -1084,10 +1084,7 @@ def _default_qualify(
         evidence_dir=evidence_dir,
         build_meta=winner_meta,
         candidate_runs=cand_runs,
-        control_runs={
-            "reference": ctrl_runs,
-            "last_qualified": ctrl_runs,
-        },
+        control_runs=dict.fromkeys(lq.PLACEMENT_CONTROLS, ctrl_runs),
     )
 
 
@@ -1297,8 +1294,8 @@ def _protected_search_inputs(
         wid = wl.workload_id
         peaks = dict(wl.control_peaks_us)
         if wl.anchor_peak_us is not None:
-            peaks.setdefault("reference", wl.anchor_peak_us)
-            peaks.setdefault("last_qualified", wl.anchor_peak_us)
+            for name in lq.PLACEMENT_CONTROLS:
+                peaks.setdefault(name, wl.anchor_peak_us)
         if wid in fixed_peaks:
             peaks["fixed_baseline"] = fixed_peaks[wid]
         limits = {}
@@ -1483,7 +1480,7 @@ def _write_floors(
 def _coverage_slot(slot: lq.SlotCapture) -> dict[str, Any]:
     return {
         "slot": slot.slot_index, "predecessor": slot.observed_predecessor,
-        "timings": {str(f): t for f, t in slot.frames_by_number.items() if f >= lq.FIRST_LIVE_FRAME},
+        "timings": {str(f): t for f, t in slot.frames_by_number.items() if f >= lr.FIRST_LIVE_FRAME},
         "observed": True, "setup_us": slot.setup_us, "incomplete": not slot.has_contiguous_live_frames(),
     }
 
@@ -1494,7 +1491,7 @@ def _external_slot(obs: Mapping[str, Any], slot_index: int, predecessor: str) ->
         "slot": slot_index, "predecessor": obs.get("predecessor", predecessor),
         "timings": {
             str(f): float(data["anchor_us"]) for f, data in obs.get("frames", {}).items()
-            if int(f) >= lq.FIRST_LIVE_FRAME and data.get("anchor_us") is not None
+            if int(f) >= lr.FIRST_LIVE_FRAME and data.get("anchor_us") is not None
         },
         "observed": bool(obs.get("predecessor")), "setup_us": obs.get("setup_us"),
         "incomplete": not obs.get("complete", False),
@@ -2392,10 +2389,7 @@ def _auto_trace_workloads(
             pred_name = sl_cap.observed_predecessor
             anchor_peak_us = float(max(sl_cap.frames_by_number.values()))
             untraced_peak_us = cov.untraced_peak(sl_cap.frames_by_number, traced_set)
-            ctrl_peaks = {
-                "reference": anchor_peak_us,
-                "last_qualified": anchor_peak_us,
-            }
+            ctrl_peaks = dict.fromkeys(lq.PLACEMENT_CONTROLS, anchor_peak_us)
         elif traced_effects[eff].get("anchor_peak_us") is not None:
             anchor_peak_us = float(traced_effects[eff]["anchor_peak_us"])
         elif trace_obj is not None and trace_obj.windows:
@@ -3228,7 +3222,7 @@ def _run_pipeline_pass(
             control_runs = {name: list(runs) for name, runs in raw_controls.items()}
         else:
             baseline_runs = shipping_baseline_runs()
-            control_runs = {"reference": baseline_runs, "last_qualified": baseline_runs}
+            control_runs = dict.fromkeys(lq.PLACEMENT_CONTROLS, baseline_runs)
         if config.policy_path is None:
             policy = _protect_untraced_effects(
                 policy, roster, control_runs.get("reference", ()), config.objective
