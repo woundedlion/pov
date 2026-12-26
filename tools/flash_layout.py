@@ -101,11 +101,7 @@ def write_json(path: Path, payload: Mapping[str, Any]) -> None:
     lc.write_json_atomic(path, payload)
 
 
-def load_json(path: Path) -> dict[str, Any]:
-    data = lc.read_json(path)
-    if not isinstance(data, dict):
-        raise ValueError(f"{path}: expected top-level JSON object")
-    return data
+load_json = lc.read_json_object
 
 
 def load_manifest(value: str | Mapping[str, Any]) -> dict[str, Any]:

@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from contextlib import suppress
 import dataclasses
+import gzip
 import hashlib
 import json
 import os
@@ -56,6 +57,18 @@ def write_json_atomic(path: Path, payload: Mapping[str, Any], *, allow_nan: bool
 def read_json(path: Path) -> Any:
     """Parse a JSON file, with or without a byte order mark."""
     return json.loads(path.read_bytes())
+
+
+def read_json_object(path: Path) -> dict[str, Any]:
+    """Parse a plain `.json` or gzip-compressed `.json.gz` file that must hold an object."""
+    if path.suffix.lower() == ".gz":
+        with gzip.open(path, "rb") as handle:
+            data = json.loads(handle.read())
+    else:
+        data = read_json(path)
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected top-level JSON object")
+    return data
 
 
 def canonical(value: Any) -> Any:
