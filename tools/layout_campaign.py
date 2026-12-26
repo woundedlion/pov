@@ -26,7 +26,8 @@ import layout_replay as replay
 import layout_search as ls
 
 #: Search input keys that a campaign has an option for or does not use.
-UNUSED_SEARCH_KEYS = {"objective", "seeds", "budgets", "min_gain_us", "shortlist_size"}
+UNUSED_SEARCH_KEYS = {"objective", "seeds", "budgets", "min_gain_us", "shortlist_size", "policy_version",
+                      "coverage_revision"}
 
 #: Results that a run never overwrites.
 RESULT_FILES = PORTFOLIO, COMPOSITION, COMBINED = "portfolio.json", "composition.json", "combined.json"

@@ -21,8 +21,9 @@ Check `validation.json` for missing control targets. Use `trace_queue.json` with
 Use `just layout-campaign` with the same probe, shipping manifest, measured
 HEX, model and incumbent recipe as isolated search. An input or model that lists
 quarantined workloads is rejected. Remove the search settings `objective`,
-`seeds`, `budgets`, `min_gain_us` and `shortlist_size` from the input: a
-campaign takes its settings from the command line and refuses them.
+`seeds`, `budgets`, `min_gain_us`, `shortlist_size`, `policy_version` and
+`coverage_revision` from the input: a campaign takes its settings from the
+command line and refuses them.
 `minimum_margin_us` applies as in isolated search, raised to the model's margin
 when the model is calibrated. Every traced frame of a proposal must clear the
 deadline by that margin. Workloads may keep `allowances_us` and

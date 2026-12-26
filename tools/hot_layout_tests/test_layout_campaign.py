@@ -65,7 +65,9 @@ class CampaignTests(unittest.TestCase):
                               (dict(model={}, seeds=[1]), "seeds"),
                               (dict(model={}, budgets={"max_candidates": 8}), "budgets"),
                               (dict(model={}, min_gain_us=5), "min_gain_us"),
-                              (dict(model={}, shortlist_size=2), "shortlist_size")):
+                              (dict(model={}, shortlist_size=2), "shortlist_size"),
+                              (dict(model={}, policy_version="1"), "policy_version"),
+                              (dict(model={}, coverage_revision="a"), "coverage_revision")):
             with self.subTest(spec=spec), TemporaryDirectory() as folder:
                 path = Path(folder) / "problem.json"
                 campaign.flash.write_json(path, spec)
