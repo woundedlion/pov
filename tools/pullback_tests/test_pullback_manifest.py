@@ -425,26 +425,19 @@ class CaptureBackend(unittest.TestCase):
                 for metric in oracle["metrics"]
                 if metric["domain"] == "FRAMEBUFFER"
             )
-            metrics[oracle["oracle_id"]] = {
-                "value": framebuffer["resolution_baselines"]["native-debug"][
-                    "96x20"
-                ],
-            }
-        metrics["HUE_ROTATION_AND_NOISE_LUTS"]["value"] += 1
+            metrics[oracle["oracle_id"]] = framebuffer["resolution_baselines"]["native-debug"]["96x20"]
+        metrics["HUE_ROTATION_AND_NOISE_LUTS"] += 1
         capture.validate_backend_oracles(
             metrics, ORACLES, "native-debug", (96, 20)
         )
 
     def test_backend_oracle_limit_violation_is_refused(self):
         metrics = {
-            oracle["oracle_id"]: {
-                "value": next(
-                    metric
-                    for metric in oracle["metrics"]
-                    if metric["domain"] == "FRAMEBUFFER"
-                )["accepted_limit"]
-                + 1,
-            }
+            oracle["oracle_id"]: next(
+                metric
+                for metric in oracle["metrics"]
+                if metric["domain"] == "FRAMEBUFFER"
+            )["accepted_limit"] + 1
             for oracle in ORACLES
         }
         with self.assertRaisesRegex(capture.CaptureError, "accepted limit"):
@@ -518,7 +511,7 @@ class CaptureBackend(unittest.TestCase):
                 path, programs, ORACLES
             )
             self.assertEqual(resolution, (16, 16))
-            self.assertEqual(set(loaded_metrics), {oracle["oracle_id"] for oracle in ORACLES})
+            self.assertEqual(loaded_metrics, {oracle["oracle_id"]: 0 for oracle in ORACLES})
             for name, data in cases.items():
                 with self.subTest(name=name):
                     path.write_bytes(data)

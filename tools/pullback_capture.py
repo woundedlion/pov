@@ -159,7 +159,7 @@ def _capture_resolutions(programs: dict) -> set[tuple[int, int]]:
 
 def load_backend(
     path: Path, programs: dict, oracles: list[dict]
-) -> tuple[tuple[int, int], dict]:
+) -> tuple[tuple[int, int], dict[str, int]]:
     data = path.read_bytes()
     if data[:4] != b"HSPB":
         raise CaptureError("capture backend magic mismatch")
@@ -232,7 +232,7 @@ def load_backend(
         samples, offset = _read_u32(data, offset)
         if oracle in metrics or oracle not in expected_samples or samples == 0 or samples != expected_samples[oracle]:
             raise CaptureError(f"invalid capture backend oracle metric {oracle}")
-        metrics[oracle] = {"value": maximum}
+        metrics[oracle] = maximum
     if (
         offset != len(data)
         or metrics.keys() != expected_samples.keys()
@@ -242,7 +242,7 @@ def load_backend(
 
 
 def validate_backend_oracles(
-    metrics: dict,
+    metrics: dict[str, int],
     oracles: list[dict],
     configuration: str,
     resolution: tuple[int, int],
@@ -251,7 +251,7 @@ def validate_backend_oracles(
     for oracle in oracles:
         oracle_id = oracle["oracle_id"]
         manifest_metric = framebuffer_metric(oracle)
-        observed = metrics[oracle_id]["value"]
+        observed = metrics[oracle_id]
         limit = manifest_metric["accepted_limit"]
         if observed > limit:
             raise CaptureError(
