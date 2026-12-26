@@ -23,7 +23,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
 from compact_oracle import full_replay_compact_two_way  # noqa: E402
-from fixtures import TempDirCase, make_trace  # noqa: E402
+from fixtures import TempDirCase, conflict_trace, conflict_zones, make_trace  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_cache as lc  # noqa: E402
 import layout_compact as compact  # noqa: E402
@@ -37,13 +37,7 @@ import layout_telemetry as telemetry  # noqa: E402
 
 def _two_way_conflict() -> tuple[lref.ReferenceState, lr.ModelRecord]:
     """Reference zones where `s1`, `g1` and `g2` share one cache set, and a round-robin model."""
-    names = ("s1", "s2", "g1", "g2")
-    ref = lref.build_reference_zones(
-        zones={"hot": ["s1", "s2", 16_384 - 64, "g1", 16_384 - 32, "g2"], "warm": [], "cold": []},
-        sizes=dict.fromkeys(names, 32),
-        alignments=dict.fromkeys(names, 32),
-        gated=("g1", "g2"),
-    )
+    ref = lref.build_reference_zones(**conflict_zones())
     return ref, lr.ModelRecord("round_robin", True, (10.0, 10.0), (10.0, 10.0), True)
 
 
@@ -616,13 +610,10 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         incumbent = ls.build_recipe_from_intervals(ref, {("hot", 0, 2): (swapped, "previous_end")})
         self.assertTrue(lref.check_incumbent_recipe(ref, incumbent).compatible)
         incumbent["inputs"]["s1"][1] = 64
-        runs = tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0])
-                     for name in ("s1", "g1", "g2") * 30)
-        trace = make_trace("w_fork", runs, anchor_us=58_000.0)
         log = io.StringIO()
         with tempfile.TemporaryDirectory() as tmp:
             result = ls.run_seeded_local_search(
-                ref, [ls.SearchWorkload("w_fork", "ForkFest", trace=trace)], progress_stream=log,
+                ref, [ls.SearchWorkload("w_fork", "ForkFest", trace=conflict_trace())], progress_stream=log,
                 model=model, incumbent_recipe=incumbent, checkpoint_path=Path(tmp) / "search.json",
                 budgets=ls.SearchBudgets(max_candidates=2, max_steps_per_seed=4),
             )
@@ -953,17 +944,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
 
 class CompactReplayAndMoveTests(TempDirCase):
     def _compact_trace_fixture(self) -> tuple[lr.TraceRecord, Path, Path]:
-        runs = tuple(
-            r
-            for _ in range(30)
-            for r in (
-                lr.ByteRun("s1", 0, 32, 1, 0x60010000),
-                lr.ByteRun("itcm:helper", 0, 4, 2, 0x10),
-                lr.ByteRun("g1", 0, 32, 1, 0x60014000),
-                lr.ByteRun("g2", 0, 32, 1, 0x60018000),
-            )
-        )
-        trace = make_trace("w_fork", runs, anchor_us=58_000.0)
+        trace = conflict_trace(lr.ByteRun("itcm:helper", 0, 4, 2, 0x10))
         trace_file = self.root / "w_fork.json.gz"
         at.write_trace_json(trace_file, trace.to_dict())
         return trace, trace_file, self.root / "compact_cache"
@@ -1451,18 +1432,8 @@ class CompactReplayAndMoveTests(TempDirCase):
         reconstructed = li.active_intervals_from_recipe(ref_state, rec)
         self.assertEqual(reconstructed, act)
 
-        runs = tuple(
-            r
-            for _ in range(30)
-            for r in (
-                lr.ByteRun("s1", 0, 32, 1, 0x60010000),
-                lr.ByteRun("g1", 0, 32, 1, 0x60014000),
-                lr.ByteRun("g2", 0, 32, 1, 0x60018000),
-            )
-        )
-        trace = make_trace("w_fork", runs, anchor_us=58_000.0)
         model = lr.ModelRecord("round_robin", True, (10.0, 10.0), (10.0, 10.0), True)
-        wl = ls.SearchWorkload("w_fork", "ForkFest", trace=trace)
+        wl = ls.SearchWorkload("w_fork", "ForkFest", trace=conflict_trace())
         cp_path = self.root / "pruned_cp.json"
         journal_path = self.root / "pruned_cp.jsonl"
 

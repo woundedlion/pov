@@ -8,11 +8,14 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
+from typing import Any
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_model as lm
 import layout_qualify as lq
 import layout_records as lr
+import layout_reference as lref
 import qualify_phantasm as qp
 
 
@@ -59,6 +62,25 @@ def make_trace(
         windows=(lr.FrameTraceWindow(frame=frame, runs=runs, anchor_us=anchor_us),),
         trace_source=trace_source,
     )
+
+
+def conflict_zones() -> dict[str, Any]:
+    """Arguments of `build_reference_zones` that put `s1`, `g1` and `g2` in one cache set."""
+    names = ("s1", "s2", "g1", "g2")
+    way = lm.CACHE_LINE_BYTES * lm.CACHE_SETS
+    return {
+        "zones": {"hot": ["s1", "s2", way - 64, "g1", way - 32, "g2"], "warm": [], "cold": []},
+        "sizes": dict.fromkeys(names, 32),
+        "alignments": dict.fromkeys(names, 32),
+        "gated": ["g1", "g2"],
+    }
+
+
+def conflict_trace(*helpers: lr.ByteRun) -> lr.TraceRecord:
+    """Trace `s1`, `helpers`, `g1` and `g2` in turn 30 times at their `conflict_zones` addresses."""
+    placement = lref.build_reference_zones(**conflict_zones()).reference_placement
+    s1, g1, g2 = (lr.ByteRun(name, 0, 32, 1, placement[name][0]) for name in ("s1", "g1", "g2"))
+    return make_trace("w_fork", (s1, *helpers, g1, g2) * 30, anchor_us=58_000.0)
 
 
 def make_frames(end_frame: int, default_us: int, overrides: dict[int, int] | None = None) -> dict[int, int]:

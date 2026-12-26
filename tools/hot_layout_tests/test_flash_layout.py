@@ -18,7 +18,10 @@ from unittest.mock import patch
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
-from fixtures import TempDirCase, make_trace, pack_thumb16, write_capture, write_sweep_dir  # noqa: E402
+from fixtures import (  # noqa: E402
+    TempDirCase, conflict_trace, conflict_zones, make_trace, pack_thumb16, write_capture,
+    write_sweep_dir,
+)
 import flash_layout as fl_cli  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_cache as lc  # noqa: E402
@@ -488,28 +491,8 @@ class FlashLayoutCliTests(TempDirCase):
                 load.assert_not_called()
 
     def _search_spec(self) -> dict:
-        trace = make_trace(
-            "w_fork",
-            tuple(
-                r
-                for _ in range(30)
-                for r in (
-                    lr.ByteRun("s1", 0, 32, 1, 0x60010000),
-                    lr.ByteRun("g1", 0, 32, 1, 0x60014000),
-                    lr.ByteRun("g2", 0, 32, 1, 0x60018000),
-                )
-            ),
-            anchor_us=58_000.0,
-        )
         return {
-            "zones": {
-                "hot": ["s1", "s2", 16_384 - 64, "g1", 16_384 - 32, "g2"],
-                "warm": [],
-                "cold": [],
-            },
-            "sizes": {"s1": 32, "s2": 32, "g1": 32, "g2": 32},
-            "alignments": {"s1": 32, "s2": 32, "g1": 32, "g2": 32},
-            "gated": ["g1", "g2"],
+            **conflict_zones(),
             "model": {
                 "replacement_policy": "lru",
                 "policy_measured": True,
@@ -518,7 +501,7 @@ class FlashLayoutCliTests(TempDirCase):
                 "refill_cost_measured": True,
             },
             "min_gain_us": 100.0,
-            "workloads": [{"workload_id": "w_fork", "effect": "ForkFest", "trace": trace.to_dict()}],
+            "workloads": [{"workload_id": "w_fork", "effect": "ForkFest", "trace": conflict_trace().to_dict()}],
         }
 
     def test_search_leaves_no_recipe_from_an_earlier_run(self) -> None:
@@ -549,7 +532,7 @@ class FlashLayoutCliTests(TempDirCase):
 
     def test_search_report_says_why_an_incumbent_was_not_scored(self) -> None:
         spec = self._search_spec()
-        ref = lref.build_reference_zones(spec["zones"], spec["sizes"], spec["alignments"], gated=spec["gated"])
+        ref = lref.build_reference_zones(**conflict_zones())
         swapped = (ref.key_by_selector["s2"], ref.key_by_selector["s1"])
         recipe = ls.build_recipe_from_intervals(ref, {("hot", 0, 2): (swapped, "previous_end")})
         recipe["inputs"]["s1"][1] = 64
