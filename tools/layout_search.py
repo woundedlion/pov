@@ -521,6 +521,34 @@ def build_reference_zones(
     )
 
 
+def reference_state_material(ref_state: ReferenceState) -> dict[str, Any]:
+    """Checkout-independent identity of `ref_state`, naming sections by selector."""
+
+    def sel(key: Any) -> Any:
+        if isinstance(key, tuple) and len(key) == 2:
+            return ref_state.selector_by_key.get(key) or hl.input_name(key)
+        return key
+
+    return {
+        "zones": {zone: [sel(e) for e in entries] for zone, entries in ref_state.zones.items()},
+        "alignments": {sel(k): v for k, v in ref_state.alignments.items()},
+        "owners": {sel(k): sorted(v) for k, v in ref_state.owners.items()},
+        "gated": sorted(str(sel(k)) for k in ref_state.gated),
+        "probe_inter": [sel(k) for k in ref_state.probe_inter],
+        "gated_by_effect": {
+            effect: sorted(sel(k) for k in keys)
+            for effect, keys in ref_state.gated_by_effect.items()
+        },
+        "start": ref_state.start,
+        "cold_offset": ref_state.cold_offset,
+        "labels": {sel(k): v for k, v in ref_state.label_by_key.items()},
+        "digests": {sel(k): v for k, v in ref_state.digest_by_key.items()},
+        "extra_placement": ref_state.extra_placement,
+        "reference_placement": ref_state.reference_placement,
+        "parent_layout_sha256": ref_state.parent_layout_sha256,
+    }
+
+
 @dataclass(frozen=True)
 class ResolvedRecipe:
     """Validated recipe, resolved placement and changes from the reference."""
@@ -3788,7 +3816,7 @@ def run_seeded_local_search(
             "anchor": anchor_placement, "floors": precomputed_floors,
             "traces": {wid: meta.runs_bin_path.name for wid, meta in compact_traces.items()},
             "warmup_digests": {w.workload_id: lc.file_digest(w.warmup_path) for w in workloads if w.warmup_path},
-            "manifest": manifest_sha256, "hex": hex_sha256,
+            "manifest": manifest_sha256, "hex": hex_sha256, "reference": reference_state_material(ref_state),
             "journal": str(candidate_log_path), "coverage_revision": coverage_revision,
         })
         checkpoint = _SearchCheckpoint(checkpoint_path, {

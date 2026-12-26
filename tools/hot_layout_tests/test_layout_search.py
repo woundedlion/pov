@@ -282,6 +282,32 @@ class SearchPhaseTests(unittest.TestCase):
         ls._SearchCheckpoint(None, {}).save(search_order=[])
         self.assertIsNone(ls._SearchCheckpoint(None, {}).load())
 
+    def test_changed_section_owners_discard_saved_candidates(self):
+        # `a` thrashes with `g1` and `g2`, shares its line with `n` and can trade places with `c`.
+        names = ("a", "n", "c", "g1", "g2")
+        sizes = dict.fromkeys(names, 16)
+        runs = tuple(lr.ByteRun(n, 0, 16) for n in ("a", "g1", "g2") * 20)
+        workloads = [ls.SearchWorkload("tight", "Tight", trace=make_trace("tight", runs, anchor_us=58_000.0)),
+                     ls.SearchWorkload("unseen", "Unseen")]
+
+        def disturbed(neighbor_owner):
+            ref = ls.build_reference_zones(
+                {"hot": ["a", "n", 16_384 - 32, "g1", 16_384 - 16, "g2"], "cold": ["c"]},
+                sizes, dict.fromkeys(names, 16), gated=("n", "g1", "g2"), cold_offset=32,
+                owners={"a": ("Tight",), "c": ("Tight",), "n": (neighbor_owner,)},
+            )
+            result = ls.run_seeded_local_search(
+                ref, workloads, model=self.MODEL,
+                min_gain_us=1.0, objective="headroom_value", checkpoint_path=self.root / "search.json",
+                budgets=ls.SearchBudgets(max_candidates=1),
+            )
+            candidate, = result.evaluated_candidates
+            self.assertEqual(candidate.resolved.changed_selectors, {"a", "c"})
+            return candidate.layout.moved_unknown_workloads
+
+        self.assertEqual(disturbed("Tight"), ())
+        self.assertEqual(disturbed("Unseen"), ("unseen",))
+
     def test_session_restores_candidates_and_keeps_pending_work_only_when_all_resolve(self):
         path = self.root / "search.json"
         first = self.session(path=path)

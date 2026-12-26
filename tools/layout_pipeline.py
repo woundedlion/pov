@@ -303,34 +303,6 @@ def _image_digest(build_audit: BuildAuditResult) -> str:
     )
 
 
-def _reference_state_material(ref_state: ls.ReferenceState) -> dict[str, Any]:
-    """Checkout-independent identity of `ref_state`, naming sections by selector."""
-
-    def sel(key: Any) -> Any:
-        if isinstance(key, tuple) and len(key) == 2:
-            return ref_state.selector_by_key.get(key) or hl.input_name(key)
-        return key
-
-    return {
-        "zones": {zone: [sel(e) for e in entries] for zone, entries in ref_state.zones.items()},
-        "alignments": {sel(k): v for k, v in ref_state.alignments.items()},
-        "owners": {sel(k): sorted(v) for k, v in ref_state.owners.items()},
-        "gated": sorted(str(sel(k)) for k in ref_state.gated),
-        "probe_inter": [sel(k) for k in ref_state.probe_inter],
-        "gated_by_effect": {
-            effect: sorted(sel(k) for k in keys)
-            for effect, keys in ref_state.gated_by_effect.items()
-        },
-        "start": ref_state.start,
-        "cold_offset": ref_state.cold_offset,
-        "labels": {sel(k): v for k, v in ref_state.label_by_key.items()},
-        "digests": {sel(k): v for k, v in ref_state.digest_by_key.items()},
-        "extra_placement": ref_state.extra_placement,
-        "reference_placement": ref_state.reference_placement,
-        "parent_layout_sha256": ref_state.parent_layout_sha256,
-    }
-
-
 def _workloads_material(workloads: Sequence[ls.SearchWorkload]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for wl in sorted(workloads, key=lambda w: w.workload_id):
@@ -2358,7 +2330,7 @@ def _search_stage(
         ref_loader = hooks.load_reference_state_fn or _default_load_reference_state
         ref_state = ref_loader(build_audit, config)
         search_key = cache.key(
-            "search", {**search_material, "reference_state": _reference_state_material(ref_state)}
+            "search", {**search_material, "reference_state": ls.reference_state_material(ref_state)}
         )
         search_payload = cache.get("search", search_key) if "trg" not in cache.bypass else None
         cached_log = cache.entry_dir("search", search_key) / "candidates.jsonl"
