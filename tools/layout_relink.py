@@ -27,9 +27,7 @@ class FinalistRelinkVerification:
     """Verification of a relinked finalist image against predicted boundaries and gates."""
 
     passed: bool
-    candidate_id: str
     reasons: tuple[str, ...]
-    audit_diff: dict[str, Any]
     recomputed_floors: Mapping[str, lm.WorkloadFloor]
     shortlist_finalist: lq.ShortlistFinalist | None
 
@@ -274,7 +272,6 @@ def verify_relinked_finalist(
     schema2_extra_placement: lm.Placement | None = None,
     hot_layout_passed: bool = True,
     memory_gates_passed: bool = True,
-    quarantined_workloads: Iterable[str] = (),
     trace_cache_dir: Path | None = None,
     objective: str = "max_min",
     minimum_margin_us: float | None = None,
@@ -304,18 +301,14 @@ def verify_relinked_finalist(
     if reasons:
         return FinalistRelinkVerification(
             passed=False,
-            candidate_id=candidate_id,
             reasons=tuple(reasons),
-            audit_diff=audit_diff,
             recomputed_floors={},
             shortlist_finalist=None,
         )
 
     active_policy = model.active_policy
     upper_cost = model.upper_refill_cost_us()
-    quarantine_set = {str(w) for w in quarantined_workloads}
-
-    quarantine_set.update((model.calibration_report or {}).get("quarantined_workloads", ()))
+    quarantine_set = set((model.calibration_report or {}).get("quarantined_workloads", ()))
     minimum_margin_us = ls.effective_margin(model, minimum_margin_us)
     ref_evals: dict[str, lm.WorkloadEvaluation] = {}
     fin_evals: dict[str, lm.WorkloadEvaluation] = {}
@@ -381,8 +374,7 @@ def verify_relinked_finalist(
             fin_warmup = ls.physical_warmup(wl, fin_placement, trace_cache_dir)
         except (OSError, KeyError, ValueError) as exc:
             return FinalistRelinkVerification(
-                False, candidate_id, (f"{wl.workload_id}: invalid predecessor ({exc})",),
-                audit_diff, recomputed_floors, None,
+                False, (f"{wl.workload_id}: invalid predecessor ({exc})",), recomputed_floors, None,
             )
         for win in (cmeta or wl.trace).windows:
             if cmeta:
@@ -477,9 +469,7 @@ def verify_relinked_finalist(
     if reasons:
         return FinalistRelinkVerification(
             passed=False,
-            candidate_id=candidate_id,
             reasons=tuple(reasons),
-            audit_diff=audit_diff,
             recomputed_floors=recomputed_floors,
             shortlist_finalist=None,
         )
@@ -501,9 +491,7 @@ def verify_relinked_finalist(
     )
     return FinalistRelinkVerification(
         passed=True,
-        candidate_id=candidate_id,
         reasons=(),
-        audit_diff=audit_diff,
         recomputed_floors=recomputed_floors,
         shortlist_finalist=shortlist_finalist,
     )
