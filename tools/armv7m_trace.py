@@ -1868,7 +1868,7 @@ def trace_image(path: Path) -> str:
     if match:
         return match[1].decode()
     image = read_trace_json(path).get("diagnostic_image_sha256")
-    if not isinstance(image, str) or not re.fullmatch("[a-f0-9]{64}", image):
+    if not lr.is_sha256(image):
         raise ValueError(f"{path}: invalid trace image digest")
     return image
 
@@ -2449,7 +2449,7 @@ class UnicornPhantasmTracer:
             else:
                 self._call(draw_frame_fn, r0=cur_ptr)
 
-        wl_id = workload_id or f"{effect_name}:s{self.segment}"
+        wl_id = workload_id or lr.workload_id(effect_name, self.segment)
         seen_selectors = tuple(
             dict.fromkeys(run.selector for win in windows for run in win.runs)
         )

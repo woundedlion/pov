@@ -87,6 +87,21 @@ def is_sha256(value: object) -> bool:
     return isinstance(value, str) and bool(re.fullmatch("[0-9a-f]{64}", value))
 
 
+def is_commit(value: object) -> bool:
+    """Check canonical Git commit hash spelling."""
+    return isinstance(value, str) and bool(re.fullmatch("[0-9a-f]{40}", value))
+
+
+def workload_id(effect: str, segment: int = 0) -> str:
+    """Name of the workload that renders `effect` on one display segment."""
+    return f"{effect}:s{segment}"
+
+
+def workload_effect(workload: str) -> str:
+    """Effect named by a workload id."""
+    return workload.partition(":")[0]
+
+
 def record_digest(record_or_dict: object) -> str:
     """Canonical JSON SHA-256 of a record or serialized mapping."""
     if hasattr(record_or_dict, "to_dict"):

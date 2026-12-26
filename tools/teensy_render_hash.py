@@ -18,6 +18,8 @@ import sys
 import time
 from typing import Any
 
+from layout_records import workload_id
+
 _RHASH_RE = re.compile(r"^RHASH\s+(\d+)\s+(\d+)\s+([0-9a-f]{64})$")
 _RDONE_RE = re.compile(r"^RDONE\s+(\d+)$")
 TREE_LOCK_UNAVAILABLE = 75  # `device_lock.sh tree` could not claim the checkout build lock.
@@ -242,7 +244,7 @@ def capture_device_render_hashes(
                     "source": "teensy40_hardware",
                     "frames": frame_obs,
                 }
-                observations[f"{effect_name}:s0"] = entry
+                observations[workload_id(effect_name)] = entry
                 observations[effect_name] = entry
                 print(
                     f"[rhash {pos}/{len(validated)}] {effect_name} frames={live_frames} "

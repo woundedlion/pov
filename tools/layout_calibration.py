@@ -38,7 +38,6 @@ import hashlib
 import json
 import math
 from pathlib import Path
-import re
 import statistics
 
 import layout_cache as lc
@@ -47,7 +46,7 @@ from layout_model import (
     regression_ceiling_us,
 )
 from layout_qualify import REQUIRED_CONTROLS, parse_hardware_capture, slice_interval, verified_sweep
-from layout_records import ModelRecord, is_sha256, record_digest
+from layout_records import ModelRecord, is_commit, is_sha256, record_digest
 from qualify_phantasm import ROOT, phantasm_playlist, require
 
 FIT_VERSION = 2
@@ -109,7 +108,7 @@ def prepare_manifest(plan, provisional=None):
     require("fit_version" not in (provisional.calibration_report or {}),
             "start from the frozen provisional model")
     images = validate_split(plan)
-    require(bool(re.fullmatch("[0-9a-f]{40}", plan["source_sha"])), "invalid source revision")
+    require(is_commit(plan["source_sha"]), "invalid source revision")
     require(plan["workloads"] and plan["roster"], "missing calibration workloads")
     design = []
     contexts = defaultdict(list)

@@ -25,7 +25,7 @@ import statistics
 from layout_benchmark import gate
 import layout_cache as lc
 import layout_model as lm
-from layout_records import ModelRecord, json_digest
+from layout_records import ModelRecord, json_digest, workload_id
 
 
 _FROZEN = {
@@ -128,7 +128,7 @@ def _replay(saved, trial, scores, anchors, counters):
     model = ModelRecord.from_dict(trial["model"])
     frames = {}
     for row in anchors:
-        frames.setdefault(row["effect"] + ":s0", []).append(row)
+        frames.setdefault(workload_id(row["effect"]), []).append(row)
     counts = {}
     for line in counters:
         cid, wid, frame, total, seq, opt, *_ = line.split()

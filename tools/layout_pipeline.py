@@ -78,7 +78,7 @@ CAPTURE_CODE: tuple[str, ...] = (
     "layout_qualify.py",
 )
 RENDER_HASH_CODE: tuple[str, ...] = (
-    "teensy_render_hash.py", "teensy_flash.sh",
+    "teensy_render_hash.py", "layout_records.py", "teensy_flash.sh",
     "../hardware/pov_render_hash_probe.h", "../hardware/pov_segmented.h", "../hardware/pov_handoff.h",
     "../targets/Phantasm/Phantasm.ino",
 )
@@ -698,7 +698,7 @@ def _observations_and_peaks_from_runs(
                 str(f_num): {"anchor_us": float(draw_us)}
                 for f_num, draw_us in slot.frames_by_number.items()
             }
-            wl_id = f"{slot.effect}:s{slot.segment}"
+            wl_id = lr.workload_id(slot.effect, slot.segment)
             entry = {
                 "source": "teensy40_hardware",
                 "frames": frames_obs,
@@ -1142,7 +1142,7 @@ def load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
         if "workloads" in data:
             return fl.parse_search_workloads(data["workloads"])
         trace = lr.TraceRecord.from_dict(data)
-        effect = trace.workload_id.split(":")[0]
+        effect = lr.workload_effect(trace.workload_id)
         return [ls.SearchWorkload(workload_id=trace.workload_id, effect=effect, trace=trace)]
 
     if traces_path.is_dir():
@@ -1171,7 +1171,7 @@ def load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
                 workloads.extend(fl.parse_search_workloads(data["workloads"]))
             elif "windows" in data and "workload_id" in data:
                 trace = lr.TraceRecord.from_dict(data)
-                effect = trace.workload_id.split(":")[0]
+                effect = lr.workload_effect(trace.workload_id)
                 workloads.append(
                     ls.SearchWorkload(workload_id=trace.workload_id, effect=effect, trace=trace)
                 )
@@ -1357,7 +1357,7 @@ def _protect_untraced_effects(
         if effect not in slots:
             raise ValueError(f"control sweep has no {effect} slot to protect it without a trace")
         workload = lq.ProtectedWorkload(
-            workload_id=f"{effect}:s0",
+            workload_id=lr.workload_id(effect),
             effect=effect,
             slot_index=slot_idx,
             required_predecessor=slots[effect].observed_predecessor,
@@ -2210,7 +2210,7 @@ def _auto_trace_workloads(
             finish_trace(pos, eff, tkey, meta)
 
     for eff in target_effects:
-        wl_id = str(traced_effects[eff].get("workload_id") or f"{eff}:s0")
+        wl_id = str(traced_effects[eff].get("workload_id") or lr.workload_id(eff))
         supplied = supplied_obs.get(wl_id) or supplied_obs.get(eff)
         if supplied:
             device_obs_map = _merge_device_observations(device_obs_map, {wl_id: supplied, eff: supplied})
@@ -2224,7 +2224,7 @@ def _auto_trace_workloads(
             meta = traced_effects.get(eff, {})
             if meta.get("validated") and not refresh_hashes:
                 continue
-            wl_id = str(meta.get("workload_id") or f"{eff}:s0")
+            wl_id = str(meta.get("workload_id") or lr.workload_id(eff))
             existing_obs = device_obs_map.get(wl_id) or device_obs_map.get(eff)
             has_rhash = bool(
                 isinstance(existing_obs, Mapping)

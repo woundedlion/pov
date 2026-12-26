@@ -16,7 +16,7 @@ from typing import Any
 
 from hot_layout import FLASH_OUTPUT
 from layout_model import OBJECTIVES, objective_statistics
-from layout_records import SHIPPING_RPM, json_digest
+from layout_records import SHIPPING_RPM, is_commit, is_sha256, json_digest
 from parse_phantasm_profile import DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION, require_continuous_capture
 import qualify_phantasm
 
@@ -282,7 +282,7 @@ def parse_hardware_capture(
     source_sha = fields.get("source_sha", "")
     hex_sha256 = fields.get("phantasm_hex_sha256", "")
     qualify_phantasm.require(
-        bool(re.fullmatch(r"[0-9a-f]{40}", source_sha)) and bool(re.fullmatch(r"[0-9a-f]{64}", hex_sha256)),
+        is_commit(source_sha) and is_sha256(hex_sha256),
         f"{log_path}: missing exact firmware provenance",
     )
 

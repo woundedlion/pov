@@ -187,7 +187,7 @@ def parse_search_workloads(items: Sequence[Mapping[str, Any]]) -> list[ls.Search
         out.append(
             ls.SearchWorkload(
                 workload_id=str(raw["workload_id"]),
-                effect=str(raw.get("effect", str(raw["workload_id"]).split(":")[0])),
+                effect=str(raw.get("effect", lr.workload_effect(str(raw["workload_id"])))),
                 trace=_parse_trace(raw["trace"]) if raw.get("trace") is not None else None,
                 trace_path=Path(raw["trace_path"]) if raw.get("trace_path") else None,
                 anchor_peak_us=(

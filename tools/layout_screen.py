@@ -16,7 +16,7 @@ from pathlib import Path
 import re
 
 from hot_layout import phantasm_playlist
-from layout_records import SHIPPING_RPM
+from layout_records import SHIPPING_RPM, is_commit, is_sha256
 from parse_phantasm_profile import (
     DISPLAY_WINDOW_US, FRAME, PROVENANCE, SCREEN_MARKER, SELECTION, require_continuous_capture,
 )
@@ -34,7 +34,7 @@ def read_capture(path, roster, *, prefix):
     fields = dict(PROVENANCE.findall(body))
     source = fields.get("source_sha", "")
     image = fields.get("phantasm_hex_sha256", "")
-    require(re.fullmatch("[0-9a-f]{40}", source) and re.fullmatch("[0-9a-f]{64}", image),
+    require(is_commit(source) and is_sha256(image),
             f"{path}: missing image provenance")
     if not prefix:
         require_continuous_capture(body, path)

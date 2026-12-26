@@ -87,7 +87,7 @@ def _library(root, *, full):
     for row in rows:
         effect = row["effect"]
         require(re.fullmatch("[A-Za-z][A-Za-z0-9]*", effect)
-                and row["workload_id"] == effect + ":s0", f"invalid workload {effect}")
+                and row["workload_id"] == lr.workload_id(effect), f"invalid workload {effect}")
         if not full:
             continue
         path = root / "traces" / f"{effect}.json.gz"
@@ -208,7 +208,7 @@ def _generate(root, out, effect, frames, elf):
         tracer = _Spool(root / "inputs/firmware.elf", lc.read_json(root / "inputs/manifest.json"))
         require(tracer.elf_sha256 == elf, "changed emulator image")
         tracer.effect, tracer.elf_digest, tracer.tracer_digest, tracer.folder = effect, elf, tracer_digest, folder
-        capture = tracer.trace_effect(effect, frames=missing, workload_id=effect + ":s0")
+        capture = tracer.trace_effect(effect, frames=missing, workload_id=lr.workload_id(effect))
         require(capture.trace.diagnostic_image_sha256 == elf and capture.traced_frames == tuple(missing),
                 f"{effect}: incomplete generation")
     return effect, missing
@@ -216,7 +216,7 @@ def _generate(root, out, effect, frames, elf):
 
 def _validate(out, effect, frame, elf, tracer, anchor, observed):
     info, raw = _record(out, effect, frame, elf, tracer)
-    require(re.fullmatch("[0-9a-f]{64}", observed) and info["hash"] == observed,
+    require(lr.is_sha256(observed) and info["hash"] == observed,
             f"{effect} {frame}: render hash mismatch")
     selectors = info["selectors"]
 
@@ -226,7 +226,7 @@ def _validate(out, effect, frame, elf, tracer, anchor, observed):
 
     runs = tuple(run(*args) for args in struct.iter_unpack("<IIII", raw))
     window = lr.FrameTraceWindow(frame, runs, phase="live")
-    trace = lr.TraceRecord(diagnostic_image_sha256=elf, workload_id=effect + ":s0",
+    trace = lr.TraceRecord(diagnostic_image_sha256=elf, workload_id=lr.workload_id(effect),
                            evidence_level="ordered", sampling_method="unicorn_cortex_m7_block",
                            rate_hz=CPU_HZ, lost_events=lr.LostEvents(), symbols=selectors,
                            spans=(), windows=(window,), control_flow_matched=False,
