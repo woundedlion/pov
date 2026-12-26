@@ -75,6 +75,12 @@ def raw_payload_digest(body: str) -> str:
     return hashlib.sha256(raw_payload(body).encode("utf-8")).hexdigest()
 
 
+def _require_slot_identity(workload_id: str, effect: str, slot_index: int) -> None:
+    qualify_phantasm.require(bool(workload_id and workload_id.strip()), "empty workload_id")
+    qualify_phantasm.require(bool(effect and effect.strip()), "empty effect")
+    qualify_phantasm.require(slot_index >= 0, "negative slot_index")
+
+
 @dataclass(frozen=True)
 class ProtectedWorkload:
     """One predeclared slot or frame-interval workload with required context."""
@@ -90,9 +96,7 @@ class ProtectedWorkload:
     frame_range: tuple[int, int | None] = ALL_LIVE_FRAMES
 
     def __post_init__(self) -> None:
-        qualify_phantasm.require(bool(self.workload_id and self.workload_id.strip()), "empty workload_id")
-        qualify_phantasm.require(bool(self.effect and self.effect.strip()), "empty effect")
-        qualify_phantasm.require(self.slot_index >= 0, "negative slot_index")
+        _require_slot_identity(self.workload_id, self.effect, self.slot_index)
         qualify_phantasm.require(
             bool(self.required_predecessor and self.required_predecessor.strip()),
             "empty required_predecessor",
@@ -638,9 +642,7 @@ class BaselineEntry:
     runs: tuple[HardwareRun, ...]
 
     def __post_init__(self) -> None:
-        qualify_phantasm.require(bool(self.workload_id), "empty workload_id")
-        qualify_phantasm.require(bool(self.effect), "empty effect")
-        qualify_phantasm.require(self.slot_index >= 0, "negative slot_index")
+        _require_slot_identity(self.workload_id, self.effect, self.slot_index)
         runs = tuple(self.runs)
         qualify_phantasm.require(bool(runs), f"{self.workload_id}: baseline entry requires at least one run")
         for run in runs:

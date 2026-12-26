@@ -290,6 +290,17 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
                 runs=(existing_run,),
             )
 
+    def test_workloads_and_baselines_reject_a_blank_identity(self) -> None:
+        workload = {"workload_id": "w", "effect": "ForkFest", "slot_index": 0}
+        baseline = {"hex_sha256": "1" * 64, "source_commit": "a" * 40,
+                    "runs": (make_run([make_slot("ForkFest")], hex_char="1"),)}
+        lq.BaselineEntry(**workload, **baseline)
+        for change in ({"workload_id": " "}, {"effect": " "}):
+            for build, rest in ((lq.ProtectedWorkload, {"required_predecessor": "boot"}),
+                                (lq.BaselineEntry, baseline)):
+                with self.subTest(change=change, build=build.__name__), self.assertRaisesRegex(ValueError, "empty "):
+                    build(**{**workload, **change, **rest})
+
     def test_boot_sweep_half_leaves_warm_predecessor_unverified_and_schedules_followup(self) -> None:
         roster = ["Knotwork", "ForkFest", "IslamicStars", "AshCloud"]
         w_boot = lq.ProtectedWorkload("knotwork_boot", "Knotwork", 0, "boot")
