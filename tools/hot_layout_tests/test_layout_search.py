@@ -1301,6 +1301,16 @@ class CompactReplayAndMoveTests(unittest.TestCase):
         self.assertEqual(proposals[0][("cold", 1, 2)][0], (focus,))
         self.assertEqual(proposals[1][("cold", 0, 1)][0], (focus,))
 
+    def test_unchanged_gated_interval_leaves_the_recipe_ungated(self) -> None:
+        names = ("gate", "a", "b")
+        ref = ls.build_reference_zones(
+            {"hot": names}, dict.fromkeys(names, 32), dict.fromkeys(names, 32), gated=["gate"])
+        gate, a, b = ref.zones["hot"]
+        recipe = ls.build_recipe_from_intervals(ref, {
+            ("hot", 0, 1): ((gate,), "previous_end"), ("hot", 1, 3): ((b, a), "previous_end")})
+        self.assertCountEqual(recipe["inputs"], ["a", "b"])
+        self.assertNotIn("allow_gated", recipe)
+
     def test_allow_gated_unlocks_gated_moves_while_enforcing_two_lines_per_set(self) -> None:
         # g3 can move to s_ok in set 2. At s_bad in set 0 it would join g1 and g2.
         ref_state = ls.build_reference_zones(

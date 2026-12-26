@@ -311,12 +311,7 @@ def build_recipe_from_intervals(
             "after": [ref_state.label_by_key[k] for k in after_keys],
         })
 
-    uses_gated = any(
-        k in ref_state.gated
-        for (zone, s_idx, e_idx), (after_k, _) in active.items()
-        for k in (*ref_state.zones[zone][s_idx:e_idx], *after_k)
-        if not isinstance(k, int)
-    )
+    uses_gated = any(key in ref_state.gated for key in touched_keys)
     recipe_out: dict[str, Any] = {
         "schema": 1,
         "inputs": inputs_table,
