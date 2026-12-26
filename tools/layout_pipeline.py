@@ -3058,7 +3058,8 @@ def _run_pipeline_pass(
             "image_dir": config.image_dir.resolve() if config.image_dir is not None else None,
             "image_files": {
                 name: lc.file_digest(path) if (path := config.image_dir / name).is_file() else None
-                for name in ("firmware.elf", "firmware.hex", "firmware.map", "manifest.json", "meta")
+                for name in ("firmware.elf", "firmware.hex", "firmware.map", "manifest.json", "meta",
+                             *RECIPE_STATUS_FILES)
             } if config.image_dir is not None else None,
             "baseline_manifest": (
                 lc.file_digest(config.baseline_manifest) if config.baseline_manifest is not None else None

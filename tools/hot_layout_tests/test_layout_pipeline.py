@@ -1280,6 +1280,19 @@ class LayoutPipelineTests(unittest.TestCase):
             lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
             self.assertEqual(counts["build"], builds)
 
+    def test_corrected_recipe_status_invalidates_build_checkpoint(self) -> None:
+        image = self.tmp / "image"
+        image.mkdir()
+        (image / "firmware.hex").write_bytes(b"baseline-hex")
+        cfg = self._full_config(self.tmp / "opt" / "status", image_dir=image, dry_run=True)
+        hooks, counts = self._build_hooks()
+        for builds, name in enumerate((None, *lp.RECIPE_STATUS_FILES), start=1):
+            if name is not None:
+                (image / name).parent.mkdir(parents=True, exist_ok=True)
+                (image / name).write_text("applied\n", encoding="utf-8")
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+            self.assertEqual(counts["build"], builds)
+
     def test_live_run_rejects_an_image_without_cache_metadata(self) -> None:
         image = self.tmp / "image"
         image.mkdir()
