@@ -1308,7 +1308,7 @@ def _fixed_ledger(
                 baseline = lq.BaselineEntry.from_runs(workload, runs)
             elif approved:
                 baseline = lq.BaselineEntry.from_runs(workload, approved)
-                runs = baseline.scoped_runs()
+                runs = baseline.runs
                 for run in runs:
                     if not run.complete or not all(slot.complete for slot in run.slots):
                         raise ValueError(f"{path}: {wid}: incomplete initial baseline")

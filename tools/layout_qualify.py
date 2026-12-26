@@ -251,10 +251,6 @@ class IntervalObservation:
     frame_count: int
     peak_us: int
     peak_frame: int
-    spills: int
-    setup_us: int
-    margin_us: int
-    dma_overruns: int
     frames_by_number: Mapping[int, int]
     complete: bool = True
 
@@ -470,10 +466,6 @@ def slice_interval(
             frame_count=0,
             peak_us=0,
             peak_frame=start_frame,
-            spills=slot_capture.spills,
-            setup_us=slot_capture.setup_us,
-            margin_us=slot_capture.margin_us,
-            dma_overruns=slot_capture.dma_overruns,
             frames_by_number={},
             complete=False,
         )
@@ -488,14 +480,8 @@ def slice_interval(
             f"{slot_capture.effect}: slot ended at frame {max_frame} before interval [{start_frame}, {resolved_end}]"
         )
 
-    sliced: dict[int, int] = {}
-    for frame_num in range(start_frame, resolved_end + 1):
-        if frame_num not in slot_capture.frames_by_number:
-            return incomplete(f"{slot_capture.effect}: missing frame {frame_num} in interval")
-        sliced[frame_num] = slot_capture.frames_by_number[frame_num]
-
+    sliced = {frame: slot_capture.frames_by_number[frame] for frame in range(start_frame, resolved_end + 1)}
     peak_us, peak_frame = max((duration, frame_num) for frame_num, duration in sliced.items())
-    spills = sum(duration > SPILL_WINDOW_US for duration in sliced.values())
     return IntervalObservation(
         effect=slot_capture.effect,
         slot_index=slot_capture.slot_index,
@@ -507,10 +493,6 @@ def slice_interval(
         frame_count=len(sliced),
         peak_us=peak_us,
         peak_frame=peak_frame,
-        spills=spills,
-        setup_us=slot_capture.setup_us,
-        margin_us=slot_capture.margin_us,
-        dma_overruns=slot_capture.dma_overruns,
         frames_by_number=sliced,
         complete=True,
     )
@@ -692,19 +674,6 @@ class BaselineEntry:
             runs=tuple(matched_runs),
         )
 
-    def scoped_runs(self) -> tuple[HardwareRun, ...]:
-        """Return runs tagged exclusively for `self.workload_id`."""
-        scoped_id = frozenset({self.workload_id})
-        result: list[HardwareRun] = []
-        for run in self.runs:
-            slots = tuple(
-                slot
-                for slot in run.slots
-                if slot.slot_index == self.slot_index and slot.effect == self.effect
-            )
-            result.append(replace(run, slots=slots, run_order=0, scoped_workload_ids=scoped_id))
-        return tuple(result)
-
 
 class BaselineLedger:
     """Fixed per-workload baselines from initial acceptance."""
@@ -727,20 +696,17 @@ class BaselineLedger:
 
     def fixed_baseline_runs(self) -> tuple[HardwareRun, ...]:
         """Return scoped `HardwareRun` records across all fixed baselines."""
-        return tuple(run for entry in self._fixed_baseline.values() for run in entry.scoped_runs())
+        return tuple(run for entry in self._fixed_baseline.values() for run in entry.runs)
 
 
 @dataclass(frozen=True)
 class PairDelta:
     """One paired candidate-versus-control comparison on matched hardware context."""
 
-    repeat_index: int
-    board_serial: str
     candidate_run_order: int
     control_run_order: int
     candidate_peak_us: int
     candidate_peak_frame: int
-    control_peak_us: int
     control_peak_frame: int
     delta_us: int
 
@@ -749,8 +715,6 @@ class PairDelta:
 class WorkloadComparison:
     """Aggregated repeat comparison for one `(workload_id, control_name)` pair."""
 
-    workload_id: str
-    control_name: str
     allowance_us: int | None
     pairs: tuple[PairDelta, ...]
     repeat_deltas_us: tuple[int, ...]
@@ -763,8 +727,6 @@ class WorkloadComparison:
 class ControlComparison:
     """Per-workload comparison table for one control image."""
 
-    control_name: str
-    required: bool
     workloads: Mapping[str, WorkloadComparison]
 
     def __post_init__(self) -> None:
@@ -1285,16 +1247,13 @@ def evaluate_candidate_against_controls(
 
             raw_pairs.sort(key=lambda item: (item[0].run_order, item[2].run_order))
             pairs: list[PairDelta] = []
-            for repeat_idx, (cand_run, cand_obs, ctrl_run, ctrl_obs) in enumerate(raw_pairs):
+            for cand_run, cand_obs, ctrl_run, ctrl_obs in raw_pairs:
                 pairs.append(
                     PairDelta(
-                        repeat_index=repeat_idx,
-                        board_serial=str(cand_run.board_serial),
                         candidate_run_order=cand_run.run_order,
                         control_run_order=ctrl_run.run_order,
                         candidate_peak_us=cand_obs.peak_us,
                         candidate_peak_frame=cand_obs.peak_frame,
-                        control_peak_us=ctrl_obs.peak_us,
                         control_peak_frame=ctrl_obs.peak_frame,
                         delta_us=cand_obs.peak_us - ctrl_obs.peak_us,
                     )
@@ -1393,8 +1352,6 @@ def evaluate_candidate_against_controls(
                     unmet_target_gains.append((workload.workload_id, control_name))
 
             workload_comparisons[workload.workload_id] = WorkloadComparison(
-                workload_id=workload.workload_id,
-                control_name=control_name,
                 allowance_us=allowance,
                 pairs=tuple(pairs),
                 repeat_deltas_us=repeat_deltas,
@@ -1403,11 +1360,7 @@ def evaluate_candidate_against_controls(
                 within_allowance=within_allowance,
             )
 
-        controls_table[control_name] = ControlComparison(
-            control_name=control_name,
-            required=is_required,
-            workloads=workload_comparisons,
-        )
+        controls_table[control_name] = ControlComparison(workloads=workload_comparisons)
 
     available_boards = sorted(
         {
@@ -1622,7 +1575,6 @@ class AcceptanceDecision:
     policy_sha256: str | None
     winner_recipe: Mapping[str, Any] | None = None
     certificate: Mapping[str, Any] | None = None
-    regression_report: RegressionReport | None = None
     rejected_reuse: bool = False
     verified_segments: tuple[int, ...] = ()
 
@@ -1731,7 +1683,6 @@ def verify_acceptance_challenge(
             policy_sha256=challenge.policy_sha256 if challenge else None,
             winner_recipe=challenge.winner_recipe if challenge else None,
             certificate=cert,
-            regression_report=regression_report,
             rejected_reuse=rejected_reuse,
             verified_segments=tuple(verified_segments),
         )
@@ -1890,7 +1841,6 @@ def verify_acceptance_challenge(
         policy_sha256=challenge.policy_sha256,
         winner_recipe=challenge.winner_recipe,
         certificate=cert,
-        regression_report=regression_report,
         verified_segments=tuple(verified_segments),
     )
 
@@ -1994,15 +1944,11 @@ class FinalistDeviceTrial:
     dropped_at_workload: str | None
     drop_reason: str | None
     board_minutes_spent: float
-    measured_headroom_us: Mapping[str, int]
     effective_headroom_us: Mapping[str, int]
     min_headroom_us: int | None
-    workload_reports: Mapping[str, RegressionReport]
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "measured_headroom_us", MappingProxyType(dict(self.measured_headroom_us)))
         object.__setattr__(self, "effective_headroom_us", MappingProxyType(dict(self.effective_headroom_us)))
-        object.__setattr__(self, "workload_reports", MappingProxyType(dict(self.workload_reports)))
 
     def to_dict(self) -> dict[str, Any]:
         """Return the outcome written to a selection report."""
@@ -2032,7 +1978,6 @@ class DeviceSelectionReport:
     winner_min_headroom_us: int | None
     retain_incumbent: bool
     board_minutes_spent: float
-    device_budget_minutes: float | None
     budget_exhausted: bool
     trials: tuple[FinalistDeviceTrial, ...]
     trials_by_id: Mapping[str, FinalistDeviceTrial]
@@ -2224,7 +2169,6 @@ def evaluate_device_shortlist(
         drop_reason: str | None = None
         status = "qualified" if ordered_ids else "held_pending_measurement"
         measured_headroom: dict[str, int] = {}
-        workload_reports: dict[str, RegressionReport] = {}
 
         attempted = 0
         for attempted, workload_id in enumerate(ordered_ids, start=1):
@@ -2288,8 +2232,6 @@ def evaluate_device_shortlist(
                 break
 
             sub_report, drop_reason = screen_workload(finalist, workload, cand_runs, step_controls)
-            if sub_report is not None:
-                workload_reports[workload_id] = sub_report
             if drop_reason is not None:
                 status = "dropped"
                 dropped_at = workload_id
@@ -2338,10 +2280,8 @@ def evaluate_device_shortlist(
                 dropped_at_workload=dropped_at,
                 drop_reason=drop_reason,
                 board_minutes_spent=finalist_minutes,
-                measured_headroom_us=measured_headroom,
                 effective_headroom_us=effective_headroom,
                 min_headroom_us=min_headroom,
-                workload_reports=workload_reports,
             )
         )
 
@@ -2379,7 +2319,6 @@ def evaluate_device_shortlist(
         winner_min_headroom_us=winner.min_headroom_us if winner else None,
         retain_incumbent=winner is None,
         board_minutes_spent=total_board_minutes,
-        device_budget_minutes=device_budget_minutes,
         budget_exhausted=budget_exhausted,
         trials=tuple(trials),
         trials_by_id=trials_by_id,
