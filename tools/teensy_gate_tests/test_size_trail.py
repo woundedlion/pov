@@ -572,6 +572,17 @@ class PendingCapture(unittest.TestCase):
             self.assertEqual(self.commit(), 1)
         self.assertTrue(self.pending.is_file())
 
+    def test_a_missing_measured_tree_discards_the_capture(self):
+        init_and_commit(self.dir)
+        self.pending.write_text(json.dumps({"tree": SHA, "envs": {"phantasm": self.sizes}}),
+                                encoding="utf-8")
+        with git_fixture(self.dir), contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(self.commit(), 1)
+            self.assertEqual(self.commit(), 0)
+        self.assertIn(f"measured tree {SHA} is missing", errors.getvalue())
+        self.assertFalse(self.pending.exists())
+        self.assertFalse(self.trail.exists())
+
     def test_commit_uses_the_explicit_worktree_pending_record(self):
         init_and_commit(self.dir)
         other = self.dir / "linked"

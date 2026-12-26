@@ -303,9 +303,9 @@ class GitError(RuntimeError):
     pass
 
 
-def _git(args: list[str], cwd: str | Path | None = None, *, env=None) -> str:
+def _git(args: list[str], cwd: str | Path | None = None, *, env=None, stdin: str | None = None) -> str:
     try:
-        proc = subprocess.run(["git", *args], cwd=cwd, check=False,
+        proc = subprocess.run(["git", *args], cwd=cwd, check=False, input=stdin,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               text=True, encoding="utf-8", errors="replace", env=env)
     except OSError as exc:
@@ -471,6 +471,12 @@ def cmd_commit(args) -> int:
     # retried.
     try:
         sha, date, subject = head_stamp(args.repo, args.rev)
+        measured_tree = f"{tree}^{{tree}}"
+        info = _git(["cat-file", "--batch-check"], args.repo, stdin=f"{measured_tree}\n")
+        if info == f"{measured_tree} missing":
+            _warn(f"measured tree {tree} is missing; discarding {pending}.")
+            pending.unlink(missing_ok=True)
+            return 1
         if _git(
                 ["diff-tree", "--no-commit-id", "--name-only", "-r", tree,
                  f"{sha}^{{tree}}", "--", *BUILD_INPUTS], args.repo):
