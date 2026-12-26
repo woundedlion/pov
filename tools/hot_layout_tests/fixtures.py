@@ -83,6 +83,19 @@ def conflict_trace(*helpers: lr.ByteRun) -> lr.TraceRecord:
     return make_trace("w_fork", (s1, *helpers, g1, g2) * 30, anchor_us=58_000.0)
 
 
+def two_effect_policy(policy_id: str, allowances_us: Any) -> dict[str, Any]:
+    """Policy that gates ForkFest from boot, then AshCloud, with a gain target on ForkFest."""
+    return {
+        "policy_id": policy_id,
+        "workloads": [
+            {"workload_id": "w_fork", "effect": "ForkFest", "slot_index": 0, "required_predecessor": "boot"},
+            {"workload_id": "w_ash", "effect": "AshCloud", "slot_index": 1, "required_predecessor": "ForkFest"},
+        ],
+        "allowances_us": allowances_us,
+        "target_min_gains_us": {"w_fork": 500},
+    }
+
+
 def make_frames(end_frame: int, default_us: int, overrides: dict[int, int] | None = None) -> dict[int, int]:
     """Build contiguous live frame durations `[2..end_frame]`."""
     frames = {frame: default_us for frame in range(2, end_frame + 1)}

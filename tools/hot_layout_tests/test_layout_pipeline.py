@@ -22,7 +22,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 import armv7m_trace as at  # noqa: E402
-from fixtures import TempDirCase, make_slot, write_capture, write_sweep_dir  # noqa: E402
+from fixtures import TempDirCase, make_slot, two_effect_policy, write_capture, write_sweep_dir  # noqa: E402
 import layout_coverage as cov  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_pipeline as lp  # noqa: E402
@@ -168,27 +168,7 @@ def _make_conflict_zones_and_workloads() -> tuple[
         ),
     ]
 
-    policy_dict: dict[str, Any] = {
-        "policy_id": "pipeline-test-v1",
-        "workloads": [
-            {
-                "workload_id": "w_fork",
-                "effect": "ForkFest",
-                "slot_index": 0,
-                "required_predecessor": "boot",
-            },
-            {
-                "workload_id": "w_ash",
-                "effect": "AshCloud",
-                "slot_index": 1,
-                "required_predecessor": "ForkFest",
-            },
-        ],
-        "allowances_us": {
-            "w_fork": {"*": 200},
-            "w_ash": {"*": 200},
-        },
-        "target_min_gains_us": {"w_fork": 500},
+    policy_dict = two_effect_policy("pipeline-test-v1", {"w_fork": {"*": 200}, "w_ash": {"*": 200}}) | {
         "repeat_count": 1,
         "require_placement_reference": True,
     }

@@ -19,8 +19,8 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
 from fixtures import (  # noqa: E402
-    TempDirCase, conflict_trace, conflict_zones, make_trace, pack_thumb16, write_capture,
-    write_sweep_dir,
+    TempDirCase, conflict_trace, conflict_zones, make_trace, pack_thumb16, two_effect_policy,
+    write_capture, write_sweep_dir,
 )
 import flash_layout as fl_cli  # noqa: E402
 import hot_layout as hl  # noqa: E402
@@ -860,15 +860,7 @@ class FlashLayoutCliTests(TempDirCase):
         self.assertTrue((search_dir / "trial_record.json").is_file())
 
         # 4. `schedule`
-        policy_dict = {
-            "policy_id": "pol-cli",
-            "workloads": [
-                {"workload_id": "w_fork", "effect": "ForkFest", "slot_index": 0, "required_predecessor": "boot"},
-                {"workload_id": "w_ash", "effect": "AshCloud", "slot_index": 1, "required_predecessor": "ForkFest"},
-            ],
-            "allowances_us": [["w_fork", "*", 200], ["w_ash", "*", 200]],
-            "target_min_gains_us": {"w_fork": 500},
-        }
+        policy_dict = two_effect_policy("pol-cli", [["w_fork", "*", 200], ["w_ash", "*", 200]])
         sched_spec = self.root / "sched_spec.json"
         sched_out = self.root / "sched_out.json"
         sched_spec.write_text(
