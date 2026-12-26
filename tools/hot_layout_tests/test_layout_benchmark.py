@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 from argparse import Namespace
+import contextlib
+import io
 import os
 from pathlib import Path
 import sys
@@ -143,6 +145,18 @@ class PairedBenchmarkTests(unittest.TestCase):
                                 after["frames"]["w"]["warmup_digest"])
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 bench.freeze({"workloads": [workload, workload]}, args, ("seed",))
+
+    def test_input_cannot_give_a_value_that_the_campaign_sets(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source, out = Path(temp) / "search.json", Path(temp) / "campaign"
+            for name, change in (("shortlist_size", {"shortlist_size": 8}), ("seeds", {"seeds": [7]}),
+                                 ("budgets.time_limit_s", {"budgets": {"time_limit_s": 30}})):
+                bench.write(source, {"workloads": [{"workload_id": "w"}], **change})
+                with self.subTest(name), contextlib.redirect_stderr(io.StringIO()) as err, \
+                        self.assertRaises(SystemExit):
+                    bench.main(["--input", str(source), "--output-dir", str(out)])
+                self.assertIn(f"the campaign sets {name} to", err.getvalue())
+                self.assertFalse(out.exists())
 
     def test_campaign_freezes_search_dependencies(self):
         """Editing the flash ceiling during a trial invalidates the frozen search."""

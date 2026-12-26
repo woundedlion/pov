@@ -6,6 +6,8 @@
 Run with --input search.json --output-dir NEW_DIRECTORY. Supplying --pilot
 adds a separate warm-start arm. Install psutil to qualify aggregate RSS.
 The search input may include trace_acquisition_s and hardware_s for reporting.
+The campaign sets the seeds, shortlist size and time limit of every trial, so an
+input that gives another value for one of them is an error.
 """
 
 from __future__ import annotations
@@ -49,6 +51,7 @@ COMPARISONS = (("seed", "lahc"), ("seed", "global"), ("lahc", "global-lahc"),
 SEEDS = (1, 2, 3, 4, 5)
 TIME_LIMIT = 600
 SEARCH_TIME_LIMIT = TIME_LIMIT - 60
+SHORTLIST_SIZE = 4
 RSS_LIMIT = 6_000_000_000
 PILOT_SCORE = 417.421175
 PILOT_EXCESS_REFILLS = 20_295
@@ -337,7 +340,7 @@ def result(directory: Path, data: Record, workloads: list[Record], spec: Record)
     trial = lc.read_json(directory / "trial_record.json")
     checks = trial["static_checks"]
     data["shortlist"] = report["shortlist_ids"]
-    data["shortlist_gate"] = gate(len(data["shortlist"]) == 4)
+    data["shortlist_gate"] = gate(len(data["shortlist"]) == SHORTLIST_SIZE)
     data["historical"] = (
         lc.digest(spec.get("manifest")) == FROZEN_MANIFEST
         and lc.digest([workloads, trial["model"], spec.get("incumbent_recipe"),
@@ -450,8 +453,14 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("paired campaign requires workloads and the log-headroom objective")
     if isinstance(spec.get("manifest"), str):
         spec["manifest"] = lc.read_json(Path(spec["manifest"]))
-    spec["shortlist_size"] = 4
-    spec["budgets"] = {**spec.get("budgets", {}), "time_limit_s": SEARCH_TIME_LIMIT}
+    budgets = spec.get("budgets", {})
+    for name, given, fixed in (("shortlist_size", spec.get("shortlist_size"), SHORTLIST_SIZE),
+                               ("budgets.time_limit_s", budgets.get("time_limit_s"), SEARCH_TIME_LIMIT),
+                               ("seeds", spec.get("seeds"), list(SEEDS))):
+        if given not in (None, fixed):
+            parser.error(f"the campaign sets {name} to {fixed}, but the input gives {given}")
+    spec["shortlist_size"] = SHORTLIST_SIZE
+    spec["budgets"] = {**budgets, "time_limit_s": SEARCH_TIME_LIMIT}
     spec["budgets"].setdefault("max_candidates", 17)
     out = args.output_dir
     out.mkdir(parents=True, exist_ok=False)
