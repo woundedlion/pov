@@ -70,7 +70,7 @@ class ExactNeighborhoodTests(TempDirCase):
         ref = lref.build_reference_zones(
             {"hot": list(sizes)}, sizes, dict.fromkeys(sizes, 4),
             owners={name: ["fx"] for name in sizes},
-            gated=["a", "c", "d"], gated_by_effect={"fx": ["a", "c", "d"]},
+            gated_by_effect={"fx": ["a", "c", "d"]},
         )
         self.assertFalse(list(ln._private_orders(
             ref, ref.zones["hot"], ref.reference_placement, "fx",

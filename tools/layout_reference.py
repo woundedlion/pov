@@ -16,7 +16,7 @@ import hot_layout as hl
 import layout_cache as lc
 from layout_intervals import SectionKey, ZONE_NAMES, ZONE_RANK, ZoneEntry
 import layout_model as lm
-from layout_records import json_digest
+from layout_records import check_keys, json_digest
 from teensy_memory import region_for_address
 
 SCHEMA2_SOLVER_VERSION = "trg-cpsat-2.0"
@@ -340,6 +340,9 @@ def build_reference_zones(
     extra_placement: Mapping[str, tuple[int, int]] | None = None,
 ) -> ReferenceState:
     """Construct a `ReferenceState` directly from zone lists without invoking binutils."""
+    check_keys(zones, ZONE_NAMES, "reference zones")
+    if gated and gated_by_effect is not None:
+        raise ValueError("gated and gated_by_effect exclude each other")
     norm_zones: dict[str, list[ZoneEntry]] = {"hot": [], "warm": [], "cold": []}
     selector_by_key: dict[SectionKey, str] = {}
     key_by_raw: dict[str | SectionKey, SectionKey] = {}
@@ -373,6 +376,9 @@ def build_reference_zones(
             if parsed in selector_by_key:
                 return parsed
         raise KeyError(f"unknown section identifier {raw!r}")
+
+    for raw in (*sizes, *alignments):
+        resolve_key(raw)
 
     sections: list[hl.Section] = []
     align_dict: dict[SectionKey, int] = {}

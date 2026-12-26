@@ -67,7 +67,7 @@ class AliasModelTests(unittest.TestCase):
         if "peer" in sizes:
             owned += ("fixed", "peer")
         ref = lref.build_reference_zones(
-            {"hot": order}, sizes, align, gated=gates, owners={name: ["test"] for name in owned},
+            {"hot": order}, sizes, align, owners={name: ["test"] for name in owned},
             gated_by_effect={"test": gates},
         )
         recipe = {

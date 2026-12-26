@@ -388,6 +388,10 @@ class FlashLayoutCliTests(TempDirCase):
             ("search", search | {"elf": "probe.elf"}, "search keys: elf"),
             ("search", {"elf": "probe.elf", "owners": {}, "gated": []}, "search keys: gated, owners"),
             ("search", search | {"stub_group_bytes": 4096}, "stub_group_bytes override"),
+            ("search", search | {"zones": search["zones"] | {"wrm": []}}, "reference zones: wrm"),
+            *(("search", search | {key: search[key] | {"s9": 32}}, "unknown section identifier 's9'")
+              for key in ("sizes", "alignments")),
+            ("search", search | {"gated_by_effect": {}}, "gated and gated_by_effect"),
             ("compare", {"policy": {"policy_id": "p", "repeats": 2}, "roster": []}, "policy keys: repeats"),
             ("compare", {"policy": {"policy_id": "p", "workloads": [workload | {"frames": [2, 9]}]}, "roster": []},
              "policy workload keys: frames"),
