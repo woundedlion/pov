@@ -266,7 +266,7 @@ def captures(db_path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, required=True)
-    parser.add_argument("--compiler", default="arm-none-eabi-gcc")
+    parser.add_argument("--compiler", default=hl.DEFAULT_COMPILER)
     parser.add_argument("--scan", type=Path, nargs="+", required=True)
     parser.add_argument("--records", type=Path, nargs="+", default=(),
                         help="Trusted image record JSON files (one record or a list per file)")

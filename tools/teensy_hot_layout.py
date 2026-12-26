@@ -30,8 +30,8 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     _REPORT = Path(_DIR, "report.txt")
     _PROBE_DIR = os.path.join(_DIR, "probe")
     _FINAL_DIR = os.path.join(_DIR, "final")
-    _PROBE_ELF = os.path.join(_PROBE_DIR, "probe.elf")
-    _PROBE_MAP = os.path.join(_PROBE_DIR, "probe.map")
+    _PROBE_ELF = os.path.join(_PROBE_DIR, hot_layout.PROBE_ELF_NAME)
+    _PROBE_MAP = os.path.join(_PROBE_DIR, hot_layout.PROBE_MAP_NAME)
     env.Replace(
         HS_HOT_LAYOUT_PROBE_OUTPUT=["-o", _PROBE_ELF],
         HS_HOT_LAYOUT_PROBE_FLAGS=["-Wl,-Map," + _PROBE_MAP, "-L" + _PROBE_DIR],
@@ -160,5 +160,5 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     if _recipe_override:
         _deps.append(_recipe_override)
     env.Depends("$BUILD_DIR/firmware.elf", _deps)
-    if os.environ.get("HS_HOT_LAYOUT_FORCE_PROBE"):
+    if os.environ.get(hot_layout.FORCE_PROBE_ENV):
         env.AlwaysBuild("$BUILD_DIR/firmware.elf")

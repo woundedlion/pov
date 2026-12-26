@@ -86,7 +86,9 @@ RENDER_HASH_CODE: tuple[str, ...] = (
     "../targets/Phantasm/Phantasm.ino",
 )
 
-RECIPE_STATUS_FILES: tuple[str, ...] = ("hot_layout/final/recipe.txt", "recipe.txt")
+RECIPE_STATUS_FILES: tuple[str, ...] = (
+    f"hot_layout/final/{hl.RECIPE_STATUS_NAME}", hl.RECIPE_STATUS_NAME,
+)
 
 # `PipelineConfig` budgets that take effect only with adaptive coverage.
 COVERAGE_BUDGETS: tuple[str, ...] = ("coverage_rounds", "coverage_frames", "coverage_error_us")
@@ -123,15 +125,8 @@ def _candidate_key(hex_sha256: str, candidate_id: str = "") -> str:
 
 
 def _default_git_state(repo_root: Path) -> tuple[str, str]:
-    tree = subprocess.check_output(
-        ["git", "-C", str(repo_root), "rev-parse", "HEAD^{tree}"],
-        text=True,
-    ).strip()
-    commit = subprocess.check_output(
-        ["git", "-C", str(repo_root), "rev-parse", "HEAD"],
-        text=True,
-    ).strip()
-    return tree, commit
+    tree = layout_audit.git(repo_root, "rev-parse", "HEAD^{tree}")
+    return tree, layout_audit.git(repo_root, "rev-parse", "HEAD")
 
 
 def _load_capture_ledger(ledger_path: Path) -> lq.CaptureLedger:
@@ -229,7 +224,7 @@ class PipelineConfig:
     allow_gated: bool = True
     device_budget_minutes: float | None = None
     workers: int = 1
-    compiler: str = "arm-none-eabi-gcc"
+    compiler: str = hl.DEFAULT_COMPILER
     cache_dir: Path | None = None
     no_cache: bool = False
     rebuild: tuple[str, ...] = ()
@@ -392,8 +387,8 @@ def _cacheable_runs(
 
 
 def _resolve_arm_compiler(compiler: str) -> str:
-    """Resolve `arm-none-eabi-gcc` from PATH or PlatformIO's Teensy toolchain dir."""
-    if compiler != "arm-none-eabi-gcc":
+    """Resolve the default compiler from PATH or PlatformIO's Teensy toolchain dir."""
+    if compiler != hl.DEFAULT_COMPILER:
         return compiler
     tool = arm_tool("gcc")
     return tool if Path(tool).is_file() else compiler
@@ -507,13 +502,13 @@ def _ensure_probe(config: PipelineConfig, hex_sha256: str) -> tuple[Path, Path]:
     """Materialize the two-pass linker inputs on a firmware cache hit."""
     build_dir = _phantasm_build(config.repo_root)
     probe_dir = build_dir / "hot_layout" / "probe"
-    elf, link_map = probe_dir / "probe.elf", probe_dir / "probe.map"
+    elf, link_map = probe_dir / hl.PROBE_ELF_NAME, probe_dir / hl.PROBE_MAP_NAME
     firmware = build_dir / "firmware.hex"
     if not (
         elf.is_file() and link_map.is_file() and firmware.is_file()
         and lc.file_digest(firmware) == hex_sha256
     ):
-        env = {**os.environ, "HS_HOT_LAYOUT_FORCE_PROBE": "1"}
+        env = {**os.environ, hl.FORCE_PROBE_ENV: "1"}
         env.pop(hl.RECIPE_ENV, None)
         env.pop("PLATFORMIO_BUILD_DIR", None)
         trh.run_phantasm_build(config.repo_root, env).check_returncode()
@@ -3697,7 +3692,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=min(8, os.cpu_count() or 1),
         help="Parallel CPU workers for tracing and search (default: up to 8)",
     )
-    parser.add_argument("--compiler", default="arm-none-eabi-gcc")
+    parser.add_argument("--compiler", default=PipelineConfig.compiler)
     parser.add_argument(
         "--cache-dir",
         type=Path,

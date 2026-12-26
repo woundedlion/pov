@@ -122,6 +122,15 @@ START_SYMBOL = "hs_hot_layout_start"
 SHIPPING_RECIPE = Path(__file__).resolve().with_name("phantasm_layout.json")
 #: Environment variable naming a recipe that replaces `SHIPPING_RECIPE`.
 RECIPE_ENV = "HS_HOT_LAYOUT_RECIPE"
+#: Environment variable that, when non-empty, relinks an up-to-date image.
+FORCE_PROBE_ENV = "HS_HOT_LAYOUT_FORCE_PROBE"
+#: File names of the probe link's ELF and map.
+PROBE_ELF_NAME = "probe.elf"
+PROBE_MAP_NAME = "probe.map"
+#: File name of the recipe status, written beside the hot fragment.
+RECIPE_STATUS_NAME = "recipe.txt"
+#: Compiler whose sibling binutils read an image when none is named.
+DEFAULT_COMPILER = "arm-none-eabi-gcc"
 #: Object file whose sections mark a Phantasm link.
 PHANTASM_OBJECT = "Phantasm.ino.cpp.o"
 #: Linker ranges whose startup code retains its graph role after leaving ITCM.
@@ -1977,7 +1986,7 @@ def measured_order(program, hot_sets, warm_sets, warm, alignments, start, *, rec
 
 def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
                fragment: str, root: str, recipe_path: str | Path | None = None) -> None:
-    """Plan from a probe link and write the hot, warm and cold fragments and recipe.txt."""
+    """Plan from a probe link and write the hot, warm and cold fragments and `RECIPE_STATUS_NAME`."""
     program, symbols = load_program(tools, elf, map_path)
     if START_SYMBOL not in symbols:
         raise LayoutError(f"probe map defines no {START_SYMBOL}")
@@ -1988,7 +1997,7 @@ def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
     warm_sets = program.warm_sets(effects, warm, hot_sets)
     order, warm_order, cold, status = measured_order(
         program, hot_sets, warm_sets, warm, alignments, start, recipe_path=recipe_path)
-    Path(fragment).with_name("recipe.txt").write_text(status + "\n", encoding="utf-8")
+    Path(fragment).with_name(RECIPE_STATUS_NAME).write_text(status + "\n", encoding="utf-8")
     print(f"[hot-layout] Phantasm recipe: {status}")
     end = planned_end(program, order, alignments, start)
     warm_end, _, cold_end = layout_bounds(
@@ -2038,7 +2047,7 @@ def main(argv: list[str] | None = None) -> int:
     for command in (check_parser, plan_parser):
         command.add_argument("--elf", required=True)
         command.add_argument("--map", required=True)
-        command.add_argument("--compiler", default="arm-none-eabi-gcc",
+        command.add_argument("--compiler", default=DEFAULT_COMPILER,
                              help="gcc whose sibling binutils to run")
         command.add_argument("--root", default=str(Path(__file__).resolve().parents[1]))
     check_parser.add_argument("--expect", action="append", default=[],

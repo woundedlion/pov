@@ -179,11 +179,13 @@ def record_at(path):
     return audit
 
 
+def git(root, *args):
+    """Stripped output of a Git command run in the `root` checkout."""
+    return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+
 def cached_image(image, root):
     """Verify a shipping cache entry against the clean source tree and all three files."""
-    def git(*args):
-        return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
-
     fields = {}
     for line in (image / "meta").read_text(encoding="utf-8").splitlines():
         if line.startswith("PLATFORMIO_") and line.partition("=")[2]:
@@ -193,8 +195,8 @@ def cached_image(image, root):
             if key in fields:
                 raise ValueError(f"duplicate cache field {key}")
             fields[key] = value
-    if (fields["env"] != "phantasm" or fields["tree"] != git("rev-parse", "HEAD^{tree}") or
-            git("status", "--porcelain")):
+    if (fields["env"] != "phantasm" or fields["tree"] != git(root, "rev-parse", "HEAD^{tree}") or
+            git(root, "status", "--porcelain")):
         raise ValueError("Phantasm cache requires the corresponding clean checkout")
     for ext in ("elf", "map", "hex"):
         with open(image / f"firmware.{ext}", "rb") as handle:
@@ -209,7 +211,7 @@ def main():
     modes = parser.add_subparsers(dest="command", required=True)
     capture = modes.add_parser("capture")
     capture.add_argument("image", type=Path)
-    capture.add_argument("--compiler", default="arm-none-eabi-gcc")
+    capture.add_argument("--compiler", default=hl.DEFAULT_COMPILER)
     diff = modes.add_parser("compare")
     diff.add_argument("before", type=Path)
     diff.add_argument("after", type=Path)

@@ -943,7 +943,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
             extra_placement=extra_pl,
         )
     else:
-        tools = hl.Toolchain.beside(str(spec.get("compiler", "arm-none-eabi-gcc")))
+        tools = hl.Toolchain.beside(str(spec.get("compiler", hl.DEFAULT_COMPILER)))
         ref_state = load_reference(spec, tools, incumbent)
 
     workloads = parse_search_workloads(spec.get("workloads", ()))
