@@ -61,21 +61,10 @@ HS_FLASH_MEMBER inline Complex saturated_quotient(const Complex &num,
  * (0,0).
  */
 inline Complex project_div(const Complex &num, const Complex &den) {
-  float den_re = den.re;
-  float den_im = den.im;
-  float num_re = num.re;
-  float num_im = num.im;
-  float denom = den_re * den_re + den_im * den_im;
-  if (denom < std::numeric_limits<float>::min() &&
-      (den_re != 0.0f || den_im != 0.0f)) {
-    den_re *= COMPLEX_UNDERFLOW_LIFT;
-    den_im *= COMPLEX_UNDERFLOW_LIFT;
-    num_re *= COMPLEX_UNDERFLOW_LIFT;
-    num_im *= COMPLEX_UNDERFLOW_LIFT;
-    denom = den_re * den_re + den_im * den_im;
-  }
-  float num_mag = num_re * num_re + num_im * num_im;
-  if (!(num_mag <
+  const float denom = den.squared_magnitude();
+  const float num_mag = num.squared_magnitude();
+  if (denom < std::numeric_limits<float>::min() ||
+      !(num_mag <
         denom * (projections::STEREO_INF * projections::STEREO_INF)) ||
       !std::isfinite(denom)) [[unlikely]] {
     const double a = num.re, b = num.im, c = den.re, d = den.im;
@@ -86,8 +75,8 @@ inline Complex project_div(const Complex &num, const Complex &den) {
     return {static_cast<float>((a * c + b * d) / norm),
             static_cast<float>((b * c - a * d) / norm)};
   }
-  return Complex((num_re * den_re + num_im * den_im) / denom,
-                 (num_im * den_re - num_re * den_im) / denom);
+  return {(num.re * den.re + num.im * den.im) / denom,
+          (num.im * den.re - num.re * den.im) / denom};
 }
 
 /** @brief Coefficients of a Mobius transform f(z) = (az + b) / (cz + d). */
