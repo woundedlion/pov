@@ -12,13 +12,16 @@ from statistics import mean
 import flash_layout as flash
 import hot_layout as hl
 import layout_active as active
+import layout_audit
 import layout_experiments as experiments
 import layout_features as features
 import layout_learning as learning
 import layout_model as lm
+import layout_native as native
 import layout_neighborhood as neighborhood
 import layout_peaks as peaks
 import layout_rank as rank
+import layout_records as lr
 import layout_replay as replay
 
 
@@ -129,7 +132,7 @@ def measurements(captures, controls, metas, users, cache):
                 moved = _moved_users(users, incumbent, slot["placement"])
                 private = all(users[name] <= {effect} for name in moved)
                 eligible = peaks.healthy(slot) and max(observed.values()) <= peak and goal <= observed.keys()
-                failure = not peaks.healthy(slot) or max(observed.values()) > peak + lm.default_allowance_us(peak)
+                failure = not peaks.healthy(slot) or max(observed.values()) > lm.regression_ceiling_us(peak)
                 for frame in results.keys() & frames.keys() & observed.keys():
                     x = results[frame][index]
                     rows.append(dict(hex=slot["hex"], effect=effect, frame=frame, placement=signature,
@@ -165,12 +168,12 @@ def refine(spec, captures, directory, control_dirs=()):
             raise ValueError(f"refinement conditions changed on {effect}")
         a = max(before[effect]["frames"].values())
         b = max(after[effect]["frames"].values())
-        if b > a + lm.default_allowance_us(a):
+        if b > lm.regression_ceiling_us(a):
             raise ValueError(f"refinement regression on {effect}")
         score += math.log((lm.QUALIFICATION_LIMIT_US - b) / (lm.QUALIFICATION_LIMIT_US - a))
     if score <= 0:
         raise ValueError("refinement needs measured improvement")
-    if recipe.get("placement_sha256") != flash.layout_audit.placement_digest(image):
+    if recipe.get("placement_sha256") != layout_audit.placement_digest(image):
         raise ValueError("refinement recipe placement mismatch")
     return dict(spec, manifest=image, incumbent_recipe=recipe, hex_sha256=candidate), score
 
@@ -214,7 +217,7 @@ def run(args):
     program = None
     if args.trace_elf:
         program = replay.BranchProgram.load(args.trace_elf, flash.load_json(args.trace_manifest), tools)
-    model = flash.lr.ModelRecord.from_dict(spec["model"])
+    model = lr.ModelRecord.from_dict(spec["model"])
     fetch_stalls = args.fetch_stalls
     cache = features.FeatureCache(args.cache or out / "features.sqlite", model, program, args.workers,
                                   fetch_stalls=fetch_stalls, prefetch_bytes=args.prefetch_bytes)
@@ -312,7 +315,8 @@ def main():
     parser.add_argument("--prefetch-moves", action="store_true",
                         help="Reserve search slots for forward reuse between successive flash misses")
     parser.add_argument("--prefetch-bytes", type=int, choices=(0, 128, 256, 1024),
-                        help="Simulated FlexSPI forward read size in bytes (default 1024, 0 disables prefetch)")
+                        help="Simulated FlexSPI forward read size in bytes "
+                             f"(default {native.FetchConfig.prefetch_bytes}, 0 disables prefetch)")
     parser.add_argument("--fetch-stalls", action="store_true",
                         help="Compare experimental flash stalls and prioritize them in --scout and --active")
     parser.add_argument("--adaptive-scout", action="store_true",
@@ -357,7 +361,7 @@ def main():
     if args.prefetch_bytes is not None and not args.fetch_stalls:
         parser.error("--prefetch-bytes requires --fetch-stalls")
     if args.prefetch_bytes is None:
-        args.prefetch_bytes = 1024
+        args.prefetch_bytes = native.FetchConfig.prefetch_bytes
     if args.prefetch_moves and not (args.fetch_stalls and args.prefetch_bytes and args.limit):
         parser.error("--prefetch-moves requires --fetch-stalls, enabled prefetch and --limit")
     if args.fetch_stalls and not args.trace_elf:

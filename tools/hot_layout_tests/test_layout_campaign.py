@@ -118,7 +118,7 @@ class CampaignTests(unittest.TestCase):
 
         spec = dict(manifest=manifest(self.before), hex_sha256="base")
         image = manifest(self.after)
-        recipe = dict(placement_sha256=campaign.flash.layout_audit.placement_digest(image))
+        recipe = dict(placement_sha256=campaign.layout_audit.placement_digest(image))
         rows = [dict(self.before, log_path="base/a.log"), dict(self.after, log_path="alt/a.log"),
                 dict(self.before, log_path="extra/a.log", frames={100: 56000}),
                 dict(self.after, log_path="other/a.log", frames={100: 59000})]

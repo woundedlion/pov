@@ -21,6 +21,7 @@ import layout_qualify
 from layout_records import is_sha256, json_digest
 import qualify_phantasm as qp
 from qualify_phantasm import require
+from teensy_gate import sibling_tool
 
 
 _SCHEMA = """
@@ -121,7 +122,7 @@ def _placement(directory, compiler, effects, playlist, expected):
     """Check the archived ELF produces the uploaded bytes and reconstruct spans from its map."""
     with TemporaryDirectory() as tmp:
         output = Path(tmp) / "firmware.hex"
-        subprocess.run([hl.sibling_tool(compiler, "objcopy"), "-O", "ihex", "-R", ".eeprom",
+        subprocess.run([sibling_tool(compiler, "objcopy"), "-O", "ihex", "-R", ".eeprom",
                         str(directory / "firmware.elf"), str(output)], check=True)
         require(qp.digest(output) == expected, f"{directory}: ELF does not reproduce captured HEX")
     manifest = layout_measured.linked_manifest(directory, hl.Toolchain.beside(compiler), effects, playlist)

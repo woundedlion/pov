@@ -96,7 +96,8 @@ def extract(runs, selectors, layouts, model, program=None):
 class FeatureCache:
     """Memoize ordered frame comparisons. Never cache measured labels as features."""
 
-    def __init__(self, path, model, program=None, workers=1, *, fetch_stalls=False, prefetch_bytes=1024):
+    def __init__(self, path, model, program=None, workers=1, *, fetch_stalls=False,
+                 prefetch_bytes=native.FetchConfig.prefetch_bytes):
         self.path, self.model, self.program, self.workers = path, model, program, workers
         self.fetch_stalls = fetch_stalls
         self.fetch_config = None
