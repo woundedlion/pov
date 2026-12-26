@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from array import array
 from pathlib import Path
 import struct
 import sys
@@ -310,6 +311,11 @@ def build_minimal_elf32(
         shstrndx,
     )
     return bytes(ehdr + body + shdrs)
+
+
+def scout_runs(count: int) -> array:
+    """Compact stream of `count` single-instruction runs at increasing offsets of selector 0."""
+    return array("I", (x for i in range(count) for x in (0, i, 2, 1)))
 
 
 def _campaign_placement(at):

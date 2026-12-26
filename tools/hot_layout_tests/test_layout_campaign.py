@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fixtures import campaign_slot
+from fixtures import campaign_slot, scout_runs
 import layout_campaign as campaign
 import layout_compact as compact
 import layout_features as features
@@ -208,7 +208,7 @@ class CampaignTests(unittest.TestCase):
 
     def test_sampling_never_splices_spans_and_uses_worst_tied_target(self):
         self.meta.windows = [SimpleNamespace(frame=i) for i in (100, 101, 102)]
-        runs = array("I", (x for i in range(20000) for x in (0, i, 2, 1)))
+        runs = scout_runs(20000)
         model = SimpleNamespace(active_policy="round_robin",
                                 sequential_refill_cost_us=0.5, nonsequential_refill_cost_us=0.8)
         starts = []
@@ -233,7 +233,7 @@ class CampaignTests(unittest.TestCase):
         pool = [dict(moved=self.after["placement"])]
         for count, parts, starts in ((20000, 2, [904, 10904]), (20000, 1, [1808]),
                                       (16384, 8, [0]), (123, 16, [0])):
-            runs = array("I", (x for i in range(count) for x in (0, i, 2, 1)))
+            runs = scout_runs(count)
             with self.subTest(count=count, parts=parts), \
                     patch.object(compact, "load_compact_window_runs", return_value=runs), \
                     patch.object(portfolio.replay, "fetch_footprint_counts", return_value=[(0, 0), (0, 0)]) as replay:
