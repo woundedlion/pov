@@ -376,7 +376,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             capture,
             spec.get("device_observation"),
             recorded_branch_counts=spec.get("recorded_branch_counts"),
-            recorded_frame_draw_counts=spec.get("recorded_frame_draw_counts"),
+            recorded_frame_step_counts=at.read_step_counts(spec, "recorded_"),
             strict=bool(spec.get("strict_validation", False)),
         )
         at.write_trace_json(args.output, validated.trace.to_dict())
@@ -400,7 +400,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             spec.get("device_observation"),
             recorded_branch_counts=spec.get("recorded_branch_counts"),
             recorded_block_counts=spec.get("recorded_block_counts"),
-            recorded_frame_draw_counts=spec.get("recorded_frame_draw_counts"),
+            recorded_frame_step_counts=at.read_step_counts(spec, "recorded_"),
             recorded_render_hashes=spec.get("recorded_render_hashes"),
             strict=bool(spec.get("strict_validation", False)),
         )
@@ -413,7 +413,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             spec.get("device_observation"),
             recorded_branch_counts=spec.get("recorded_branch_counts"),
             recorded_block_counts=spec.get("recorded_block_counts"),
-            recorded_frame_draw_counts=spec.get("recorded_frame_draw_counts"),
+            recorded_frame_step_counts=at.read_step_counts(spec, "recorded_"),
             recorded_render_hashes=spec.get("recorded_render_hashes"),
             strict=bool(spec.get("strict_validation", False)),
         )

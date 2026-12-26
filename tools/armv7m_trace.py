@@ -439,11 +439,11 @@ class FrameExecutionResult:
 
     frame: int
     window: lr.FrameTraceWindow
-    step_count: int
     return_value: int
     branch_counts: dict[str, int]
     block_counts: dict[str, int]
     data_accesses: DataAccessSummary
+    step_count: int | None = None
     render_hash: str | None = None
 
 
@@ -455,7 +455,7 @@ class EmulatedWorkloadCapture:
     frames: tuple[FrameExecutionResult, ...]
     branch_counts: dict[str, int]
     block_counts: dict[str, int]
-    frame_draw_counts: dict[int, int]
+    frame_step_counts: dict[int, int]
     render_hashes: dict[int, str]
 
 
@@ -640,7 +640,7 @@ class Armv7mEmulator:
         frame_results: list[FrameExecutionResult] = []
         agg_branches: Counter[str] = Counter()
         agg_blocks: Counter[str] = Counter()
-        draw_counts: dict[int, int] = {}
+        step_counts: dict[int, int] = {}
         render_hashes: dict[int, str] = {}
         span_keys: dict[tuple[str, int, int], int] = {}
 
@@ -661,7 +661,8 @@ class Armv7mEmulator:
             frame_results.append(res)
             agg_branches.update(res.branch_counts)
             agg_blocks.update(res.block_counts)
-            draw_counts[frame_num] = res.step_count
+            assert res.step_count is not None
+            step_counts[frame_num] = res.step_count
             if res.render_hash is not None:
                 render_hashes[frame_num] = res.render_hash
             for run in res.window.runs:
@@ -700,7 +701,7 @@ class Armv7mEmulator:
             frames=tuple(frame_results),
             branch_counts=dict(sorted(agg_branches.items())),
             block_counts=dict(sorted(agg_blocks.items())),
-            frame_draw_counts=draw_counts,
+            frame_step_counts=step_counts,
             render_hashes=render_hashes,
         )
 
@@ -1541,7 +1542,7 @@ class DeviceWorkloadObservation:
     frames: Mapping[int, DeviceFrameObservation | Mapping[str, Any]] = field(default_factory=dict)
     branch_counts: Mapping[str, int] | None = None
     block_counts: Mapping[str, int] | None = None
-    frame_draw_counts: Mapping[int, int] | None = None
+    frame_step_counts: Mapping[int, int] | None = None
     render_hash: str | None = None
 
 
@@ -1554,6 +1555,15 @@ class TraceValidationResult:
     kept_windows: tuple[lr.FrameTraceWindow, ...]
     divergent_windows: tuple[int, ...]
     reasons: tuple[str, ...] = ()
+
+
+def read_step_counts(data: Mapping[str, Any], prefix: str = "") -> Mapping[Any, Any] | None:
+    """Read `<prefix>frame_step_counts`, accepting the alias `<prefix>frame_draw_counts`."""
+    counts = data.get(f"{prefix}frame_step_counts")
+    alias = data.get(f"{prefix}frame_draw_counts")
+    if counts is not None and alias is not None:
+        raise ValueError(f"give {prefix}frame_step_counts or {prefix}frame_draw_counts, not both")
+    return alias if counts is None else counts
 
 
 def _coerce_frame_obs(frame_num: int, raw: DeviceFrameObservation | Mapping[str, Any]) -> DeviceFrameObservation:
@@ -1594,7 +1604,7 @@ def validate_ordered_trace_against_device(
     *,
     recorded_branch_counts: Mapping[str, int] | None = None,
     recorded_block_counts: Mapping[str, int] | None = None,
-    recorded_frame_draw_counts: Mapping[int, int] | None = None,
+    recorded_frame_step_counts: Mapping[int, int] | None = None,
     recorded_render_hashes: Mapping[int, str] | str | None = None,
     strict: bool = False,
 ) -> TraceValidationResult:
@@ -1612,7 +1622,7 @@ def validate_ordered_trace_against_device(
             cap_blocks: Counter[str] = Counter()
             for item in capture_or_trace.frame_records:
                 cap_blocks.update(item.block_counts)
-            cap_draws: dict[int, int] = {}
+            cap_steps: dict[int, int] = {}
             cap_renders = {
                 item.frame: item.render_hash
                 for item in capture_or_trace.frame_records
@@ -1622,7 +1632,7 @@ def validate_ordered_trace_against_device(
             frame_by_num = {item.frame: item for item in capture_or_trace.frames}
             cap_branches = dict(capture_or_trace.branch_counts)
             cap_blocks = Counter(capture_or_trace.block_counts)
-            cap_draws = dict(capture_or_trace.frame_draw_counts)
+            cap_steps = dict(capture_or_trace.frame_step_counts)
             cap_renders = dict(capture_or_trace.render_hashes)
         rec_branches = (
             dict(recorded_branch_counts)
@@ -1634,10 +1644,10 @@ def validate_ordered_trace_against_device(
             if recorded_block_counts is not None
             else dict(cap_blocks)
         )
-        rec_draws = (
-            {int(k): int(v) for k, v in recorded_frame_draw_counts.items()}
-            if recorded_frame_draw_counts is not None
-            else cap_draws
+        rec_steps = (
+            {int(k): int(v) for k, v in recorded_frame_step_counts.items()}
+            if recorded_frame_step_counts is not None
+            else cap_steps
         )
         rec_renders: dict[int, str] = (
             {int(k): str(v) for k, v in recorded_render_hashes.items()}
@@ -1650,7 +1660,7 @@ def validate_ordered_trace_against_device(
         frame_by_num = {}
         rec_branches = dict(recorded_branch_counts or {})
         rec_blocks = dict(recorded_block_counts or {})
-        rec_draws = {int(k): int(v) for k, v in (recorded_frame_draw_counts or {}).items()}
+        rec_steps = {int(k): int(v) for k, v in (recorded_frame_step_counts or {}).items()}
         rec_renders = (
             {int(k): str(v) for k, v in recorded_render_hashes.items()}
             if isinstance(recorded_render_hashes, Mapping)
@@ -1698,14 +1708,15 @@ def validate_ordered_trace_against_device(
         )
 
     if isinstance(device_observation, Mapping):
+        observed_steps = read_step_counts(device_observation)
         obs = DeviceWorkloadObservation(
             source=str(device_observation.get("source", "teensy40_hardware")),
             frames={int(k): v for k, v in device_observation.get("frames", {}).items()},
             branch_counts=device_observation.get("branch_counts"),
             block_counts=device_observation.get("block_counts"),
-            frame_draw_counts=(
-                {int(k): int(v) for k, v in device_observation["frame_draw_counts"].items()}
-                if device_observation.get("frame_draw_counts") is not None
+            frame_step_counts=(
+                {int(k): int(v) for k, v in observed_steps.items()}
+                if observed_steps is not None
                 else None
             ),
             render_hash=device_observation.get("render_hash"),
@@ -1767,8 +1778,8 @@ def validate_ordered_trace_against_device(
     if unicorn:
         if obs.branch_counts and recorded_branch_counts is None:
             raise ValueError("Unicorn does not record branch_counts")
-        if obs.frame_draw_counts and not obs.frame_draw_counts.keys() <= rec_draws.keys():
-            raise ValueError("Unicorn does not record frame_draw_counts")
+        if obs.frame_step_counts and not obs.frame_step_counts.keys() <= rec_steps.keys():
+            raise ValueError("Unicorn does not record frame_step_counts")
 
     # An empty count map means the device did not observe those counts.
     if obs.branch_counts:
@@ -1797,11 +1808,11 @@ def validate_ordered_trace_against_device(
         anchor_us = win.anchor_us
         has_frame_check = False
 
-        if obs.frame_draw_counts is not None and f_num in obs.frame_draw_counts:
+        if obs.frame_step_counts is not None and f_num in obs.frame_step_counts:
             has_frame_check = True
-            if rec_draws.get(f_num) != int(obs.frame_draw_counts[f_num]):
+            if rec_steps.get(f_num) != int(obs.frame_step_counts[f_num]):
                 win_cf_ok = False
-                reasons.append(f"frame {f_num}: draw/step count diverged from device")
+                reasons.append(f"frame {f_num}: step count diverged from device")
 
         if f_num in obs.frames:
             f_obs = _coerce_frame_obs(f_num, obs.frames[f_num])
@@ -1832,9 +1843,9 @@ def validate_ordered_trace_against_device(
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: block_counts diverged from device")
             if f_obs.step_count is not None:
-                if unicorn and f_num not in rec_draws:
+                if unicorn and f_num not in rec_steps:
                     raise ValueError(f"frame {f_num}: Unicorn does not record step_count")
-                cmp_steps = f_rec.step_count if f_rec is not None and not unicorn else rec_draws.get(f_num)
+                cmp_steps = f_rec.step_count if f_rec is not None and not unicorn else rec_steps.get(f_num)
                 if cmp_steps != f_obs.step_count:
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: step_count diverged from device")
@@ -2499,7 +2510,6 @@ class UnicornPhantasmTracer:
         record = FrameExecutionResult(
             frame=frame_num,
             window=window,
-            step_count=len(blocks),
             return_value=0,
             branch_counts={},
             block_counts=dict(block_counts),

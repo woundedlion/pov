@@ -82,8 +82,8 @@ class FlashLayoutCliTests(unittest.TestCase):
         spec.write_text(json.dumps({
             "mode": "validate",
             "trace": str(path),
-            "device_observation": {"frame_draw_counts": {"2": 1}},
-            "recorded_frame_draw_counts": {"2": 1},
+            "device_observation": {"frame_step_counts": {"2": 1}},
+            "recorded_frame_step_counts": {"2": 1},
         }), encoding="utf-8")
         for name in ("validated.json", "validated.json.gz"):
             with self.subTest(output=name):
@@ -95,6 +95,21 @@ class FlashLayoutCliTests(unittest.TestCase):
                     "workloads": [{"workload_id": trace.workload_id, "trace": str(out)}],
                 })
                 self.assertEqual(report["floors"][trace.workload_id]["two_way_refills"], 1)
+
+    def test_validate_accepts_the_draw_count_alias_of_step_counts(self) -> None:
+        trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=55_000.0)
+        spec, out = self.root / "alias.json", self.root / "alias-out.json"
+        observation = {"frame_draw_counts": {"2": 9}}
+        for recorded, validated in ((9, True), (8, False)):
+            with self.subTest(recorded=recorded):
+                spec.write_text(json.dumps({
+                    "mode": "validate", "trace": trace.to_dict(), "device_observation": observation,
+                    "recorded_frame_draw_counts": {"2": recorded},
+                }), encoding="utf-8")
+                self.assertEqual(fl_cli.main(["trace", "--input", str(spec), "--output", str(out)]), 0)
+                self.assertEqual(at.read_trace_json(out)["device_validated"], validated)
+        with self.assertRaisesRegex(ValueError, "not both"):
+            at.read_step_counts({"frame_step_counts": {}, "frame_draw_counts": {}})
 
     def test_replay_holds_only_moves_affecting_unknown_workloads(self) -> None:
         base = 0x60010000
@@ -645,7 +660,7 @@ class FlashLayoutCliTests(unittest.TestCase):
                 "entry_pc": "0x60010000",
                 "frame_numbers": [2],
                 "anchor_us_by_frame": {"2": 56_000.0},
-                "device_observation": {"source": "teensy40_hardware", "frame_draw_counts": {"2": 2}},
+                "device_observation": {"source": "teensy40_hardware", "frame_step_counts": {"2": 2}},
             }),
             encoding="utf-8",
         )

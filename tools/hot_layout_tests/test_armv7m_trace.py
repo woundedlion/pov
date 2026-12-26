@@ -437,7 +437,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
             with self.subTest(frames=frames):
                 result = at.validate_ordered_trace_against_device(
                     trace, {"source": "teensy40_hardware", "frames": frames},
-                    recorded_frame_draw_counts={2: 1, 3: 1}, recorded_render_hashes={2: "same", 3: "same"},
+                    recorded_frame_step_counts={2: 1, 3: 1}, recorded_render_hashes={2: "same", 3: "same"},
                 )
                 self.assertEqual(result.status, "validated" if cf_ok and render_ok else "divergent")
                 self.assertEqual(result.trace.control_flow_matched, cf_ok)
@@ -543,7 +543,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         self.assertEqual([0x60010000 + run.offset + byte for run in window.runs
                           for _ in range(run.repeat) for byte in range(run.length)],
                          [addr + byte for addr, size in blocks for byte in range(size)])
-        self.assertEqual(record.step_count, len(blocks))
+        self.assertIsNone(record.step_count)
 
     def _call_tracer(self, uc, arm) -> at.UnicornPhantasmTracer:
         tracer = object.__new__(at.UnicornPhantasmTracer)
@@ -588,7 +588,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
     def test_unicorn_requires_external_branch_and_instruction_counts(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=None)
         record = at.FrameExecutionResult(
-            frame=2, window=trace.windows[0], step_count=1, return_value=0,
+            frame=2, window=trace.windows[0], return_value=0,
             branch_counts={}, block_counts={"section+0": 1}, data_accesses=at.DataAccessSummary(),
             render_hash="a" * 64,
         )
@@ -601,19 +601,19 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
             ("branch_counts", {"branch_counts": {"loop": 3}}),
             ("branch_counts", {"frames": {2: {"branch_counts": {"loop": 3}}}}),
             ("step_count", {"frames": {2: {"step_count": 1}}}),
-            ("frame_draw_counts", {"frame_draw_counts": {2: 1}}),
+            ("frame_step_counts", {"frame_step_counts": {2: 1}}),
         ):
             with self.subTest(obs=obs), self.assertRaisesRegex(ValueError, field):
                 at.validate_ordered_trace_against_device(capture, obs)
 
-        obs = {"branch_counts": {}, "frame_draw_counts": {},
+        obs = {"branch_counts": {}, "frame_step_counts": {},
                "frames": {2: {"branch_counts": {}, "render_hash": record.render_hash}}}
         result = at.validate_ordered_trace_against_device(capture, obs, strict=True)
         self.assertTrue(result.trace.device_validated)
         result = at.validate_ordered_trace_against_device(
             capture,
             {"frames": {2: {"branch_counts": {"loop": 3}, "step_count": 12}}},
-            recorded_branch_counts={"loop": 3}, recorded_frame_draw_counts={2: 12}, strict=True,
+            recorded_branch_counts={"loop": 3}, recorded_frame_step_counts={2: 12}, strict=True,
         )
         self.assertTrue(result.trace.device_validated)
 

@@ -2233,7 +2233,6 @@ class LayoutPipelineTests(unittest.TestCase):
                 at.FrameExecutionResult(
                     frame=w.frame,
                     window=w,
-                    step_count=10,
                     return_value=0,
                     branch_counts={},
                     block_counts={},
