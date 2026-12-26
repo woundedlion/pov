@@ -77,6 +77,13 @@ def require_no_quarantine(spec: Mapping[str, Any], action: str) -> None:
         raise ValueError(f"resolve quarantined workloads before {action}")
 
 
+def require_recipe_stub_group(spec: Mapping[str, Any]) -> None:
+    """Refuse a stub group size that differs from the incumbent recipe's."""
+    recipe = spec.get("incumbent_recipe") or {}
+    if hl.stub_group_bytes(recipe, spec) != hl.stub_group_bytes(recipe):
+        raise ValueError("a stub_group_bytes override applies only to --isolate-effect and --measured-private")
+
+
 def guard_output_path(path: Path) -> Path:
     resolved = path.resolve()
     if resolved == SHIPPING_BASELINE_RECIPE or (
@@ -869,9 +876,8 @@ def _cmd_search(args: argparse.Namespace) -> int:
     for name, value in {**solver_defaults(), "workers": 1}.items():
         if getattr(args, name) is None:
             setattr(args, name, value)
-    recipe = spec.get("incumbent_recipe") or {}
-    if not private and hl.stub_group_bytes(recipe, spec) != hl.stub_group_bytes(recipe):
-        raise ValueError("a stub_group_bytes override applies only to --isolate-effect and --measured-private")
+    if not private:
+        require_recipe_stub_group(spec)
     manifest = spec.get("manifest")
     incumbent = lm.incumbent_placement(manifest) if manifest else None
     tools = None

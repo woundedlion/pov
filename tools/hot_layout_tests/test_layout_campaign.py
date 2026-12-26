@@ -49,10 +49,11 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(campaign.trace_queue([self.before, bad], {"E": self.meta}), {"E": [101]})
         self.assertEqual(campaign.trace_queue([bad], {"E": self.meta}, 5), {"E": [101, 102]})
 
-    def test_inputs_with_quarantined_workloads_or_unknown_keys_are_rejected(self):
+    def test_inputs_the_campaign_cannot_honor_are_rejected(self):
         model = dict(calibration_report=dict(quarantined_workloads=["E"]))
         for spec, message in ((dict(model={}, quarantined_workloads=["E"]), "quarantined"),
-                              (dict(model=model), "quarantined"), (dict(model={}, shortlist=4), "shortlist")):
+                              (dict(model=model), "quarantined"),
+                              (dict(model={}, stub_group_bytes=4096), "stub_group_bytes override"), (dict(model={}, shortlist=4), "shortlist")):
             with self.subTest(spec=spec), TemporaryDirectory() as folder:
                 path = Path(folder) / "problem.json"
                 campaign.flash.write_json(path, spec)

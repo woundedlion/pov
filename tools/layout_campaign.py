@@ -175,7 +175,9 @@ def refine(spec, captures, directory, control_dirs=()):
         raise ValueError("refinement needs measured improvement")
     if recipe.get("placement_sha256") != layout_audit.placement_digest(image):
         raise ValueError("refinement recipe placement mismatch")
-    return dict(spec, manifest=image, incumbent_recipe=recipe, hex_sha256=candidate), score
+    refined = dict(spec, manifest=image, incumbent_recipe=recipe, hex_sha256=candidate)
+    flash.require_recipe_stub_group(refined)
+    return refined, score
 
 
 def run(args):
@@ -185,6 +187,7 @@ def run(args):
     spec = flash.load_json(args.input)
     flash.check_keys(spec, flash.PROBE_SEARCH_KEYS, "campaign input keys")
     flash.require_no_quarantine(spec, "a campaign")
+    flash.require_recipe_stub_group(spec)
     tools = hl.Toolchain.beside(spec["compiler"])
     if (args.limit or args.combine) and any((out / p).exists() for p in ("portfolio.json", "composition.json", "combined.json")):
         raise ValueError("use a fresh output directory to preserve prior portfolios")
