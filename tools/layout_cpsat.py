@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import layout_model as lm
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, MAX_LINES_PER_SET
-from layout_polish import color_stride, members, retain, worst_sets, zone_cap
+from layout_polish import active_names, color_stride, members, retain, section_lines, worst_sets, zone_cap
 from layout_records import refill_cost_bounds
 
 if TYPE_CHECKING:
@@ -22,7 +22,8 @@ if TYPE_CHECKING:
     from layout_trg import TrgWindow
 
 
-LIMIT_TICKS = round(10 * lm.QUALIFICATION_LIMIT_US)
+TICKS_PER_US = 10
+LIMIT_TICKS = round(TICKS_PER_US * lm.QUALIFICATION_LIMIT_US)
 KNOTS = (10, 250, 500, 1000, 2000, 4000, 7500, 12500, 20000, 35000, 50000,
          80000, 130000, 200000, 320000, 450000, LIMIT_TICKS)
 MAX_TICKS = 100_000_000
@@ -56,7 +57,7 @@ def _log_envelope(model, headroom):
     scale = 100_000_000
     for a, b in pairwise(KNOTS):
         slope = LOG_SCALE * math.log(b / a) / (b - a)
-        start = LOG_SCALE * math.log(a / 10)
+        start = LOG_SCALE * math.log(a / TICKS_PER_US)
         model.add(scale * utility <= math.floor(scale * start)
                   + math.floor(scale * slope) * (headroom - a))
     return utility
@@ -64,18 +65,19 @@ def _log_envelope(model, headroom):
 
 def _objective(model, deltas, anchors, limits, untraced, cost, calibrated, objective, target_frames=None):
     """Optimize peak headroom with lexicographically dominant repair slack."""
-    costs = sorted({round(rate) for rate in refill_cost_bounds(10 * cost, 10 * cost, calibrated=calibrated)})
+    costs = sorted({round(rate) for rate in refill_cost_bounds(
+        TICKS_PER_US * cost, TICKS_PER_US * cost, calibrated=calibrated)})
     slack, headrooms = [], []
     by_workload = defaultdict(list)
     for key, delta in deltas.items():
-        by_workload[key[0]].append((key, round(10 * anchors[key]), delta))
+        by_workload[key[0]].append((key, round(TICKS_PER_US * anchors[key]), delta))
     for wid in sorted(by_workload.keys() | untraced.keys()):
-        floor = round(10 * (untraced.get(wid) or 0))
+        floor = round(TICKS_PER_US * (untraced.get(wid) or 0))
         peak = model.new_int_var(0 if by_workload[wid] else floor, MAX_TICKS, "")
         ceiling = None
         if wid in limits and math.isfinite(limits[wid]):
             repair = model.new_int_var(0, MAX_TICKS, "")
-            ceiling = round(10 * limits[wid]) + repair
+            ceiling = round(TICKS_PER_US * limits[wid]) + repair
             model.add(ceiling >= floor)
             slack.append(repair)
         for key, anchor, delta in by_workload[wid]:
@@ -93,11 +95,16 @@ def _objective(model, deltas, anchors, limits, untraced, cost, calibrated, objec
         terms = []
         for headroom in headrooms:
             # Match the replay objective's linear continuation below one microsecond.
-            positive = model.new_int_var(10, LIMIT_TICKS, "")
-            model.add_max_equality(positive, [10, headroom])
-            terms.append(_log_envelope(model, positive) - (LOG_SCALE // 10) * (positive - headroom))
+            positive = model.new_int_var(TICKS_PER_US, LIMIT_TICKS, "")
+            model.add_max_equality(positive, [TICKS_PER_US, headroom])
+            terms.append(_log_envelope(model, positive) - (LOG_SCALE // TICKS_PER_US) * (positive - headroom))
         value = sum(terms)
     model.maximize(value - SLACK_COST * sum(slack))
+
+
+def _refills(counts, frequency):
+    """Return the refills of the cache sets in which at least three lines collide."""
+    return sum(round(n * frequency) for n in counts.values() if n >= 3)
 
 
 class _Ring:
@@ -116,9 +123,7 @@ class _Ring:
         self.lengths = {}
         self.gates = defaultdict(set)
         for sel, color in sorted(colors.items()):
-            key = ref_state.key_by_selector[sel]
-            size = ref_state.program.by_key[key].size
-            self.lengths[sel] = (size + CACHE_LINE_BYTES - 1) // CACHE_LINE_BYTES
+            self.lengths[sel] = section_lines(ref_state, sel)
             if sel in moving:
                 stride = color_stride(ref_state, sel)
                 candidates = range(CACHE_SETS) if domains is None else domains[sel]
@@ -127,13 +132,12 @@ class _Ring:
                 self.model.add_exactly_one(row.values())
                 self.model.add_hint(row[color], 1)
         for name, gate in ref_state.gated_by_effect.items():
-            group = sorted(sel for k in gate if (sel := ref_state.selector_by_key[k]) in colors)
+            group = sorted(active_names(ref_state, colors, gate))
             for sel in group:
                 self.gates[sel].add(name)
             self._cap(group, MAX_LINES_PER_SET)
         for entries in ref_state.zones.values():
-            active = [ref_state.selector_by_key[k] for k in entries
-                      if not isinstance(k, int) and ref_state.selector_by_key[k] in colors]
+            active = active_names(ref_state, colors, entries)
             self._cap(active, zone_cap(self.lengths[s] for s in active))
 
     def require_distance(self, requested):
@@ -256,7 +260,7 @@ class _Ring:
                 fixed[(self.colors.get(sel, 0) + k) % CACHE_SETS] += 1
         reach = sum(max(offsets.values()) for offsets in moving.values())
         if not reach:
-            return sum(round(n * frequency) for n in fixed.values() if n >= 3)
+            return _refills(fixed, frequency)
         if reach + max(fixed.values(), default=0) < 3:
             return 0
         if not fixed and set.intersection(*(self.gates[sel] for sel in moving)):
@@ -299,8 +303,7 @@ class _Ring:
                     raise TimeoutError
                 lines = tuple(members(window, mask))
                 base = Counter((seed.get(sel, 0) + k) % CACHE_SETS for sel, k in lines)
-                anchor = sum(round(n * frequency) for n in base.values() if n >= 3)
-                terms.append(self._cluster(lines, frequency) - anchor)
+                terms.append(self._cluster(lines, frequency) - _refills(base, frequency))
             result[window.workload_id, window.frame] = self.expr.sum(terms)
         return result
 
@@ -416,7 +419,7 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
             raise ValueError(ring.model.validate())
 
     run(seed, start + time_limit_s * 0.7 if lns else deadline)
-    if lns and deadline - perf_counter() >= 1:
+    if lns:
         rng = random.Random(random_seed)
         previous = None
         attempt = 0

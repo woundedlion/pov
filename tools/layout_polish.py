@@ -193,6 +193,17 @@ def color_stride(ref: ReferenceState, selector: str) -> int:
     return max(1, ref.alignments[ref.key_by_selector[selector]] // CACHE_LINE_BYTES)
 
 
+def section_lines(ref: ReferenceState, selector: str) -> int:
+    """Return the cache lines that a line-aligned selector covers."""
+    return math.ceil(ref.program.by_key[ref.key_by_selector[selector]].size / CACHE_LINE_BYTES)
+
+
+def active_names(ref: ReferenceState, colors: Mapping[str, int], entries: Iterable) -> list[str]:
+    """Return the selectors among the section and padding `entries` that have a color."""
+    return [name for key in entries
+            if not isinstance(key, int) and (name := ref.selector_by_key[key]) in colors]
+
+
 def zone_cap(lengths: Iterable[int]) -> int:
     """Return the most active lines of one zone that a cache set may hold."""
     return math.ceil(sum(lengths) / CACHE_SETS) + 1
@@ -209,15 +220,12 @@ class Capacity:
         self.free = []
         self.peers = {}
         for name in sorted(colors):
-            key = ref.key_by_selector[name]
-            size = ref.program.by_key[key].size
-            self.length[name] = math.ceil(size / CACHE_LINE_BYTES)
+            self.length[name] = section_lines(ref, name)
             self.stride[name] = color_stride(ref, name)
 
         def register(entries, limit=None):
             """Allocate one occupancy row shared by the group's active sections."""
-            names = [ref.selector_by_key[k] for k in entries if not isinstance(k, int)
-                     and ref.selector_by_key[k] in colors]
+            names = active_names(ref, colors, entries)
             if limit is None:
                 limit = zone_cap(self.length[n] for n in names)
                 by_length = defaultdict(list)
