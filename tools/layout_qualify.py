@@ -262,7 +262,6 @@ class IntervalObservation:
     resolved_range: tuple[int, int]
     frame_count: int
     peak_us: int
-    peak_frame: int
     frames_by_number: Mapping[int, int]
     complete: bool = True
 
@@ -462,21 +461,24 @@ def slice_interval(
     if end_frame is not None:
         qualify_phantasm.require(end_frame >= start_frame, "end_frame precedes start_frame")
 
+    context = dict(
+        effect=slot_capture.effect,
+        slot_index=slot_capture.slot_index,
+        observed_predecessor=slot_capture.observed_predecessor,
+        segment=slot_capture.segment,
+        rpm=slot_capture.rpm,
+        mode=slot_capture.mode,
+    )
+
     def incomplete(message: str) -> IntervalObservation:
         if strict:
             raise ValueError(message)
         fallback_end = end_frame if end_frame is not None else max(slot_capture.frames_by_number, default=start_frame)
         return IntervalObservation(
-            effect=slot_capture.effect,
-            slot_index=slot_capture.slot_index,
-            observed_predecessor=slot_capture.observed_predecessor,
-            segment=slot_capture.segment,
-            rpm=slot_capture.rpm,
-            mode=slot_capture.mode,
+            **context,
             resolved_range=(start_frame, max(start_frame, fallback_end)),
             frame_count=0,
             peak_us=0,
-            peak_frame=start_frame,
             frames_by_number={},
             complete=False,
         )
@@ -492,18 +494,11 @@ def slice_interval(
         )
 
     sliced = {frame: slot_capture.frames_by_number[frame] for frame in range(start_frame, resolved_end + 1)}
-    peak_us, peak_frame = max((duration, frame_num) for frame_num, duration in sliced.items())
     return IntervalObservation(
-        effect=slot_capture.effect,
-        slot_index=slot_capture.slot_index,
-        observed_predecessor=slot_capture.observed_predecessor,
-        segment=slot_capture.segment,
-        rpm=slot_capture.rpm,
-        mode=slot_capture.mode,
+        **context,
         resolved_range=(start_frame, resolved_end),
         frame_count=len(sliced),
-        peak_us=peak_us,
-        peak_frame=peak_frame,
+        peak_us=max(sliced.values()),
         frames_by_number=sliced,
         complete=True,
     )
@@ -718,8 +713,6 @@ class PairDelta:
     candidate_run_order: int
     control_run_order: int
     candidate_peak_us: int
-    candidate_peak_frame: int
-    control_peak_frame: int
     delta_us: int
 
 
@@ -1243,8 +1236,6 @@ def evaluate_candidate_against_controls(
                         candidate_run_order=cand_run.run_order,
                         control_run_order=ctrl_run.run_order,
                         candidate_peak_us=cand_obs.peak_us,
-                        candidate_peak_frame=cand_obs.peak_frame,
-                        control_peak_frame=ctrl_obs.peak_frame,
                         delta_us=cand_obs.peak_us - ctrl_obs.peak_us,
                     )
                 )
@@ -1289,7 +1280,7 @@ def evaluate_candidate_against_controls(
                     if is_subgroup:
                         pending_subgroup_set.add(workload.workload_id)
                     wrong_preds = tuple(sorted(cand_wrong_preds | ctrl_wrong_preds))
-                    if wrong_preds and workload.workload_id not in missing_contexts_map:
+                    if (wrong_preds or not pairs) and workload.workload_id not in missing_contexts_map:
                         missing_contexts_map[workload.workload_id] = MissingContext(
                             workload_id=workload.workload_id,
                             effect=workload.effect,
@@ -1301,18 +1292,8 @@ def evaluate_candidate_against_controls(
                             reason=(
                                 f"observed predecessor {wrong_preds[0]!r} instead of "
                                 f"required {workload.required_predecessor!r}"
+                                if wrong_preds else f"missing matched runs for control {control_name!r}"
                             ),
-                        )
-                    elif not pairs and workload.workload_id not in missing_contexts_map:
-                        missing_contexts_map[workload.workload_id] = MissingContext(
-                            workload_id=workload.workload_id,
-                            effect=workload.effect,
-                            slot_index=workload.slot_index,
-                            required_predecessor=workload.required_predecessor,
-                            observed_predecessors=(),
-                            segment=workload.segment,
-                            frame_range=workload.frame_range,
-                            reason=f"missing matched runs for control {control_name!r}",
                         )
                 if not enough_pairs:
                     incomplete_pairs.append((workload.workload_id, control_name))

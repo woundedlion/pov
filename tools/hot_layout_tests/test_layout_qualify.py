@@ -114,7 +114,6 @@ class CaptureParsingAndIntervalTests(TempDirCase):
         obs = lq.slice_interval(slot, (2, 101))
         self.assertEqual(obs.frame_count, 100)
         self.assertEqual(obs.peak_us, 58_500)
-        self.assertEqual(obs.peak_frame, 90)
         with self.assertRaisesRegex(ValueError, "slot ended at frame 101"):
             lq.slice_interval(slot, (50, 120))
 
@@ -178,14 +177,6 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         self.assertTrue(report.absolute_limits_passed)
         self.assertEqual(report.controls["reference"]["forkfest_slot"].max_delta_us, 0)
         self.assertEqual(report.controls["reference"]["forkfest_late"].max_delta_us, 7_000)
-        self.assertEqual(
-            report.controls["reference"]["forkfest_late"].pairs[0].candidate_peak_frame,
-            775,
-        )
-        self.assertEqual(
-            report.controls["reference"]["forkfest_late"].pairs[0].control_peak_frame,
-            610,
-        )
         self.assertFalse(report.passed)
         self.assertFalse(report.recommend)
         self.assertEqual(
