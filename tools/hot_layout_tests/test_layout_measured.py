@@ -86,11 +86,18 @@ class MeasuredTests(unittest.TestCase):
             measured._measurement(tied, replace(self.trial, frames_by_number={2: 40000}), 0, 0)
 
     def test_slot_safety_and_gain(self):
-        for changed in (dict(frames_by_number={2: 49000, 3: 59001}),
-                        dict(frames_by_number={2: 49000, 3: 60000}),
-                        dict(dma_overruns=1), dict(spills=1)):
-            after = replace(self.trial, **changed)
-            self.assertFalse(measured._measurement(self.base, after, 0, 0)["eligible"])
+        slow = replace(self.base, frames_by_number={2: 61000, 3: 58900, 4: 50000})
+        for before, changed, reason in (
+            (self.base, dict(frames_by_number={2: 49000, 3: 59001}), "slot peak regressed"),
+            (slow, dict(frames_by_number={2: 49000, 3: 60000}), "hardware limit"),
+            (self.base, dict(margin_us=0), "hardware limit"),
+            (self.base, dict(dma_overruns=1), "hardware limit"),
+            (self.base, dict(spills=1), "hardware limit"),
+        ):
+            with self.subTest(changed=changed):
+                row = measured._measurement(before, replace(self.trial, **changed), 0, 0)
+                self.assertFalse(row["eligible"])
+                self.assertEqual(row["reasons"], [reason])
         self.assertFalse(measured._measurement(self.base, self.trial, 10001, 0)["eligible"])
         self.assertFalse(measured._measurement(self.base, self.trial, 0, 1301)["eligible"])
         self.assertFalse(measured._measurement(self.base, self.base, 0, 0)["eligible"])
@@ -124,6 +131,15 @@ class MeasuredTests(unittest.TestCase):
             verify(self.actual, {})
         with self.assertRaisesRegex(ValueError, "wrong interval"):
             measured._verify_move(self.ref, self.ctrl, self.recipe, "B", self.expected, self.actual, {})
+
+    def test_trial_recipe_may_add_only_its_stamps(self):
+        def verify(**changes):
+            return measured._verify_move(self.ref, self.ctrl, {**self.recipe, **changes}, "A",
+                                         self.expected, self.actual, {"a": {"A"}})
+
+        self.assertEqual(verify(stub_group_bytes=123, placement_sha256="trial"), verify())
+        with self.assertRaisesRegex(ValueError, "unrelated recipe changes"):
+            verify(stub_order="trial")
 
     def test_combination_checks_every_address(self):
         image = dict(inputs={s: dict(address=a, size=n) for s, (a, n) in self.expected.items()},

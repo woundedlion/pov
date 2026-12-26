@@ -96,6 +96,16 @@ class FalsificationEvaluationTests(unittest.TestCase):
         dev_only = lf.evaluate_falsification([dev_case], shortlist_size=1)
         self.assertEqual(dev_only.verdict, "inconclusive")
 
+    def test_layout_beyond_the_device_budget_is_not_credited(self) -> None:
+        case = replace(self._build_case("heldout", "ashcloud_sampler"),
+                       strategy_rankings={"planner": ("neutral", "win"), "locality": ("neutral", "exact_60ms")})
+        for budget, minutes, gains, harmful in ((5.0, 5.0, 0, 0), (10.0, 10.0, 1, 1)):
+            with self.subTest(budget=budget):
+                report = lf.evaluate_falsification([case], shortlist_size=2, device_budget_minutes=budget)
+                self.assertEqual({s.device_minutes for s in report.summaries.values()}, {minutes})
+                self.assertEqual(report.summaries["planner"].safe_gains_shortlisted, gains)
+                self.assertEqual(report.summaries["locality"].harmful_recommendations, harmful)
+
     def test_missing_measurement_coverage_mismatch_is_inconclusive(self) -> None:
         case = self._build_case("heldout_unmeasured", "knotwork_cb", unmeasured_bad=True)
         report = lf.evaluate_falsification([case], shortlist_size=1)
