@@ -105,7 +105,7 @@ CIRCUIT_POLICIES = {
     "1.3": CircuitPolicy(
         differential=True,
         paper="A2",
-        logic_budget="0.25 A",
+        logic_budget="budget 0.25 A",
         enable_net="SYNC_DE",
         enable_ref="R_DE",
         enable_power="GND",

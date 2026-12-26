@@ -351,9 +351,8 @@ def power_block(ctx):
     pwr_sym = ctx.pwr_sym
     to_power = ctx.to_power
     rail_drop = ctx.rail_drop
-    budget = f"budget {policy.logic_budget}" if policy.differential else policy.logic_budget
     b.text((25, 25), "POWER ENTRY / PROTECTION / RAIL FILTER  " +
-           f"(logic {budget}; LED 4.3 A off-board)", 2.2)
+           f"(logic {policy.logic_budget}; LED 4.3 A off-board)", 2.2)
     Y_LOG, Y_GND = 60.96, 96.52
 
     # --- light logic feed only; LED 4.3 A power is delivered off-board (spec 2.3) ---
