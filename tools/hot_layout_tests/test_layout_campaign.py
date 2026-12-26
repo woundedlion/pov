@@ -74,19 +74,22 @@ class CampaignTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     campaign.run(SimpleNamespace(input=path, output_dir=Path(folder) / "out"))
 
-    def test_manifest_may_be_a_path(self):
+    def test_manifest_path_with_default_compiler(self):
         manifest = dict(playlist=["E"], inputs={})
-        with TemporaryDirectory() as folder, patch.object(campaign.hl.Toolchain, "beside"), \
+        with TemporaryDirectory() as folder, patch.object(campaign.hl.Toolchain, "beside") as beside, \
+                patch.object(campaign.experiments, "scan") as scan, \
                 patch.object(campaign.experiments, "compatibility_for"), \
                 patch.object(campaign.experiments, "captures", return_value=[]), \
                 patch.object(campaign.lm, "incumbent_placement", side_effect=ValueError) as read:
             root = Path(folder)
             campaign.flash.write_json(root / "manifest.json", manifest)
             campaign.flash.write_json(root / "problem.json", dict(
-                compiler="gcc", hex_sha256="base", manifest=str(root / "manifest.json")))
+                hex_sha256="base", manifest=str(root / "manifest.json")))
             with self.assertRaises(ValueError):
                 campaign.run(SimpleNamespace(input=root / "problem.json", output_dir=root / "out", db=None, limit=0,
-                                             combine=None, scan=None, records=None, refine=None))
+                                             combine=None, scan=[root], records=None, refine=None))
+        beside.assert_called_once_with(campaign.hl.DEFAULT_COMPILER)
+        scan.assert_called_once_with(None, [root], campaign.hl.DEFAULT_COMPILER, records=None)
         read.assert_called_once_with(manifest)
 
     def test_keep_unsafe_labels_and_account_for_stationary_effects(self):

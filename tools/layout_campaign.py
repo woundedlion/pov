@@ -197,11 +197,12 @@ def run(args):
     flash.require_no_quarantine(spec, "a campaign")
     flash.require_recipe_stub_group(spec)
     spec["manifest"] = flash.load_manifest(spec["manifest"])
-    tools = hl.Toolchain.beside(spec["compiler"])
+    compiler = spec.get("compiler", hl.DEFAULT_COMPILER)
+    tools = hl.Toolchain.beside(compiler)
     if (args.limit or args.combine) and any((out / p).exists() for p in RESULT_FILES):
         raise ValueError("use a fresh output directory to preserve prior portfolios")
     if args.scan or args.records:
-        experiments.scan(args.db, args.scan, spec["compiler"], records=args.records)
+        experiments.scan(args.db, args.scan, compiler, records=args.records)
     baseline = spec["hex_sha256"]
     group = experiments.compatibility_for(args.db, baseline)
     captures = [slot for slot in experiments.captures(args.db) if slot["compatibility"] == group]
