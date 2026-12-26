@@ -251,6 +251,11 @@ IntervalSlot = tuple[str, int, int]
 ActiveIntervals = dict[IntervalSlot, tuple[tuple[SectionKey, ...], str]]
 
 
+def empty_recipe() -> dict[str, Any]:
+    """Return the recipe that keeps the reference layout."""
+    return {"schema": 1, "inputs": {}, "intervals": []}
+
+
 def build_recipe_from_intervals(
     ref_state: ReferenceState,
     active: ActiveIntervals,
@@ -267,7 +272,7 @@ def build_recipe_from_intervals(
         non_identity.append(((zone, start_idx, end_idx), old_keys, after_keys, anchor))
 
     if not non_identity:
-        return {"schema": 1, "inputs": {}, "intervals": []}
+        return empty_recipe()
 
     non_identity.sort(key=lambda item: (ZONE_RANK[item[0][0]], item[0][1]))
     touched_keys: list[SectionKey] = []

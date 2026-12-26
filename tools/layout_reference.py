@@ -14,7 +14,7 @@ from typing import Any
 
 import hot_layout as hl
 import layout_cache as lc
-from layout_intervals import SectionKey, ZONE_NAMES, ZONE_RANK, ZoneEntry
+from layout_intervals import SectionKey, ZONE_NAMES, ZONE_RANK, ZoneEntry, empty_recipe
 import layout_model as lm
 from layout_records import check_keys, json_digest
 from teensy_memory import region_for_address
@@ -503,7 +503,7 @@ def resolve_recipe_against_reference(
             extra_placement=ref_state.extra_placement,
         )[1]
         return ResolvedRecipe(
-            recipe={"schema": 1, "inputs": {}, "intervals": []},
+            recipe=empty_recipe(),
             zones={z: list(entries) for z, entries in ref_state.zones.items()},
             placement=dict(ref_state.reference_placement),
             padding_bytes=ref_padding,

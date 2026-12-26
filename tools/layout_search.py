@@ -6,12 +6,13 @@ from __future__ import annotations
 
 from array import array
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
 from functools import cached_property, lru_cache, partial
 import hashlib
 from importlib import metadata
+from itertools import islice
 import json
 import math
 from pathlib import Path
@@ -29,7 +30,7 @@ import layout_calibration
 import layout_index
 from layout_intervals import (
     ActiveIntervals, SectionKey, active_intervals_from_recipe,
-    build_recipe_from_intervals, propose_neighbor_moves,
+    build_recipe_from_intervals, empty_recipe, propose_neighbor_moves,
 )
 import layout_native
 import layout_polish
@@ -49,6 +50,8 @@ from teensy_memory import FLASH_PROGRAM_BYTES
 
 SOLVER_VERSION = "seeded-local-search-1.0"
 DEFAULT_POLICY_VERSION = "schema1-headroom-v1"
+#: IDs of the scored layouts that are not proposals.
+BASELINES = ("reference", "incumbent")
 
 SEARCH_CODE: tuple[str, ...] = (
     "layout_search.py", "layout_compact.py", "layout_model.py", "layout_records.py", "hot_layout.py",
@@ -500,12 +503,8 @@ def _window_index(
         return None
     index = indexes[offset, count]
     if index is None:
-        runs = array("I")
-        with Path(path).open("rb") as source:
-            source.seek(offset)
-            runs.fromfile(source, count * 4)
         index = indexes[offset, count] = layout_index.ReplayIndex(
-            runs, selectors, reference.placement, policy=reference.policy,
+            compact.load_runs(Path(path), offset, count), selectors, reference.placement, policy=reference.policy,
             warmup_lines=reference.warmup_lines, initial_state=reference.initial_state,
         )
     return index
@@ -549,11 +548,7 @@ def _score_compact_wl_worker(
         index = None
         if use_index and ref_st.placement is not None and len(changed_sub) * 2 < len(selectors):
             index = _window_index(runs_bin_str, byte_offset, n_runs, selectors, ref_st)
-        arr = array("I")
-        if n_runs > 0 and index is None:
-            with runs_path.open("rb") as handle:
-                handle.seek(byte_offset)
-                arr.fromfile(handle, n_runs * 4)
+        arr = compact.load_runs(runs_path, byte_offset, n_runs) if index is None else None
         if index is not None:
             cand_st, w_lc, w_jd = index.fork().apply(sub_placement)
             if not compute_locality:
@@ -827,6 +822,22 @@ def _is_diverse(candidate: ResolvedRecipe, selected: Sequence[EvaluatedSearchCan
     )
 
 
+def _new_intervals_first(
+    candidates: Iterable[EvaluatedSearchCandidate],
+) -> Iterator[EvaluatedSearchCandidate]:
+    """Yield global plans and plans that change an interval no earlier one covers, then the others."""
+    covered: set[tuple[str, tuple[str, ...]]] = set()
+    deferred = []
+    for candidate in candidates:
+        if (candidate.resolved.recipe.get("schema") != 2
+                and candidate.changed_interval_signature <= covered):
+            deferred.append(candidate)
+        else:
+            covered.update(candidate.changed_interval_signature)
+            yield candidate
+    yield from deferred
+
+
 def _select_shortlist(
     beating_ref: Sequence[EvaluatedSearchCandidate],
     shortlist_size: int,
@@ -834,23 +845,12 @@ def _select_shortlist(
 ) -> list[EvaluatedSearchCandidate]:
     """Prefer new interval coverage and distinct global placements in rank order."""
     shortlist_list: list[EvaluatedSearchCandidate] = []
-    covered_intervals: set[tuple[str, tuple[str, ...]]] = set()
-    deferred: list[EvaluatedSearchCandidate] = []
-    for cand in beating_ref:
+    for cand in _new_intervals_first(beating_ref):
         if len(shortlist_list) >= shortlist_size:
             break
-        if cand.resolved.recipe.get("schema") == 2:
-            if _is_diverse(cand.resolved, shortlist_list, active_selectors):
-                shortlist_list.append(cand)
-        elif not (cand.changed_interval_signature <= covered_intervals):
+        if (cand.resolved.recipe.get("schema") != 2
+                or _is_diverse(cand.resolved, shortlist_list, active_selectors)):
             shortlist_list.append(cand)
-            covered_intervals.update(cand.changed_interval_signature)
-        else:
-            deferred.append(cand)
-    for cand in deferred:
-        if len(shortlist_list) >= shortlist_size:
-            break
-        shortlist_list.append(cand)
     return shortlist_list
 
 
@@ -1242,7 +1242,6 @@ class _SearchOptions:
     min_gain_us: float
     minimum_margin_us: float | None
     shortlist_size: int
-    temperature_us: float
     seeds: Sequence[int]
     budgets: SearchBudgets
     solver: str
@@ -1487,7 +1486,7 @@ class _CandidateScorer:
     ) -> EvaluatedSearchCandidate:
         """Replay every touched workload, filling `predictions` with their primary estimates."""
         predictions = {} if predictions is None else predictions
-        is_trial = candidate_id not in ("reference", "incumbent")
+        is_trial = candidate_id not in BASELINES
         touched = [
             wl for wl in self.corpus.modeled
             if not is_trial or self.touches(resolved, wl.workload_id)
@@ -1726,7 +1725,7 @@ class _CandidateScorer:
         """Mark the unmodeled workloads whose sections or flash lines a trial plan disturbs."""
         dependencies = self.corpus.dependencies
         changed = resolved.changed_selectors
-        is_trial = candidate_id not in ("reference", "incumbent")
+        is_trial = candidate_id not in BASELINES
         changed_lines = _flash_lines(self.ref_state.reference_placement, changed)
         changed_lines |= _flash_lines(resolved.placement, changed)
         evaluations = {}
@@ -1864,11 +1863,11 @@ class _SearchSession:
     def elapsed(self) -> float:
         return time.monotonic() - self.started_at
 
-    def expired(self) -> bool:
-        """Whether the candidate or wall-clock budget is spent."""
+    def expired(self, reserve_s: float = 0.0) -> bool:
+        """Whether the candidate budget, or the wall-clock budget less a reserve, is spent."""
         budgets = self.options.budgets
         return len(self.evaluated) >= budgets.max_candidates or (
-            budgets.time_limit_s is not None and self.elapsed() >= budgets.time_limit_s
+            budgets.time_limit_s is not None and self.elapsed() + reserve_s >= budgets.time_limit_s
         )
 
     def out_of_budget(self) -> bool:
@@ -1889,7 +1888,7 @@ class _SearchSession:
             seq += 1
         return cid
 
-    def score_reference(self, resolved: ResolvedRecipe) -> EvaluatedSearchCandidate:
+    def score_reference(self, resolved: ResolvedRecipe) -> None:
         """Journal and score the probe layout that every candidate is compared with."""
         self.journal.propose("reference", None, "reference", resolved.canonical_key)
         reference = self.scorer.score_reference(resolved)
@@ -1902,7 +1901,6 @@ class _SearchSession:
             f"min_h={ranked[0].min_headroom_us if ranked else 0.0:.1f}us "
             f"objective={self.options.objective}"
         )
-        return reference
 
     def replay(
         self,
@@ -2004,9 +2002,7 @@ def _warm_starts(session: _SearchSession) -> list[ScoredPlan]:
     if not session.evaluated:
         return []
     by_id = {c.candidate_id: c for c in session.evaluated.values()}
-    starts: list[ScoredPlan] = []
-    deferred: list[ScoredPlan] = []
-    covered: set[tuple[str, tuple[str, ...]]] = set()
+    active: dict[str, ActiveIntervals] = {}
     for row in session.rank_evaluated().ranked:
         if row.candidate_id == "reference":
             break
@@ -2015,16 +2011,12 @@ def _warm_starts(session: _SearchSession) -> list[ScoredPlan]:
         candidate = by_id[row.candidate_id]
         if candidate.resolved.recipe.get("departure"):
             continue
-        active = active_intervals_from_recipe(session.scorer.ref_state, candidate.resolved.recipe)
-        if not active:
-            continue
-        if candidate.changed_interval_signature <= covered:
-            deferred.append((candidate, active))
-        else:
-            starts.append((candidate, active))
-            covered.update(candidate.changed_interval_signature)
+        intervals = active_intervals_from_recipe(session.scorer.ref_state, candidate.resolved.recipe)
+        if intervals:
+            active[row.candidate_id] = intervals
     seeds = len(session.options.seeds)
-    return [*starts, *deferred][:1 if seeds == 1 else max(0, seeds - 1)]
+    starts = islice(_new_intervals_first(map(by_id.get, active)), 1 if seeds == 1 else max(0, seeds - 1))
+    return [(candidate, active[candidate.candidate_id]) for candidate in starts]
 
 
 @dataclass
@@ -2047,6 +2039,10 @@ class _LocalWalk:
         self.current = candidate
         self.active = active
         self.stagnant[target_id] = 0
+
+
+#: Predicted loss that a local walk accepts with probability 1/e.
+ANNEALING_TEMPERATURE_US = 150.0
 
 
 def _accepts_loss(
@@ -2262,7 +2258,7 @@ class _LocalSearch:
         improves = order.index(best_id) < order.index(current.candidate_id)
         if not improves and not _accepts_loss(
             walk.rng, ranked[current.candidate_id], ranked[best_id],
-            self.options.objective, self.options.temperature_us,
+            self.options.objective, ANNEALING_TEMPERATURE_US,
         ):
             walk.stall(target_id)
             return
@@ -2451,11 +2447,7 @@ class _RingReplay:
 
         `carried_s` is the time that earlier interrupted runs already spent.
         """
-        limit = self.options.budgets.time_limit_s
-        return self.session.expired() or (
-            limit is not None and carried_s + time.monotonic() - self.session.started_at
-            + (1 + self.options.shortlist_size) * self.replay_s >= limit
-        )
+        return self.session.expired(carried_s + (1 + self.options.shortlist_size) * self.replay_s)
 
     def replay(
         self, item: Mapping[str, Any], batch: int, attempt: int, revision: int,
@@ -2883,7 +2875,7 @@ def _verify_shortlist(session: _SearchSession) -> _VerifiedShortlist:
     by_id = {c.candidate_id: c for c in session.evaluated.values()}
     baselines = [scorer.reference, *(c for cid, c in by_id.items() if cid == "incumbent")]
     first_baseline = min(
-        i for i, row in enumerate(ranking.ranked) if row.candidate_id in ("reference", "incumbent")
+        i for i, row in enumerate(ranking.ranked) if row.candidate_id in BASELINES
     )
     beating = [
         by_id[row.candidate_id] for row in ranking.ranked[:first_baseline]
@@ -3025,7 +3017,6 @@ def run_seeded_local_search(
     incumbent_recipe: Mapping[str, Any] | None = None,
     quarantined_workloads: Iterable[str] = (),
     shortlist_size: int = lr.SearchDefaults.shortlist_size,
-    temperature_us: float = 150.0,
     policy_version: str = DEFAULT_POLICY_VERSION,
     manifest: Mapping[str, Any] | None = None,
     objective: str = "max_min",
@@ -3057,7 +3048,7 @@ def run_seeded_local_search(
     """
     options = _SearchOptions(
         model=model, objective=objective, min_gain_us=min_gain_us, minimum_margin_us=minimum_margin_us,
-        shortlist_size=shortlist_size, temperature_us=temperature_us, seeds=seeds, budgets=budgets,
+        shortlist_size=shortlist_size, seeds=seeds, budgets=budgets,
         solver=solver, variant=search_variant, incumbent_recipe=incumbent_recipe,
         elite_recipes=elite_recipes, allow_gated=allow_gated, workers=workers,
         indexed_replay=indexed_replay, max_added_padding_bytes=max_added_padding_bytes,
@@ -3079,7 +3070,7 @@ def run_seeded_local_search(
     modeled, unknown = _split_by_evidence(workloads, compact_traces, quarantined)
     corpus = _SearchCorpus(modeled, unknown, compact_traces, dependencies)
     rules = _RankingRules(objective, quarantined, options.minimum_margin_us, required_assumptions(model))
-    ref_resolved = resolve_recipe_against_reference(ref_state, {"schema": 1, "inputs": {}, "intervals": []})
+    ref_resolved = resolve_recipe_against_reference(ref_state, empty_recipe())
     scorer = _CandidateScorer(
         ref_state, corpus, options, rules, anchor_placement,
         precomputed_floors=precomputed_floors, trace_cache_dir=trace_cache_dir,

@@ -234,11 +234,15 @@ def pack_runs(runs: Iterable[lr.ByteRun], ids: dict[str, int]) -> array:
     return packed
 
 
+def load_runs(path: Path, offset: int, count: int) -> array:
+    """Read `count` packed runs from byte `offset` of a compact trace."""
+    runs = array("I")
+    if count > 0:
+        with path.open("rb") as handle:
+            handle.seek(offset)
+            runs.fromfile(handle, count * 4)
+    return runs
+
+
 def load_compact_window_runs(meta: CompactTraceMeta, win: CompactWindowMeta) -> array:
-    arr = array("I")
-    if win.n_runs <= 0:
-        return arr
-    with meta.runs_bin_path.open("rb") as handle:
-        handle.seek(win.byte_offset)
-        arr.fromfile(handle, win.n_runs * 4)
-    return arr
+    return load_runs(meta.runs_bin_path, win.byte_offset, win.n_runs)

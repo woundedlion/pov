@@ -105,14 +105,14 @@ def attribution(rows: list[Record], target: float | None) -> Record:
         if event["event"] != "complete":
             continue
         exact = event.get("exact") or {}
-        if event["proposal_id"] in {"reference", "incumbent"}:
+        if event["proposal_id"] in ls.BASELINES:
             continue
         if exact.get("admissible") and exact.get("score") is not None:
             p = proposals.get(event["proposal_id"], {})
             batch = (p.get("batch", 0), p.get("surrogate_revision", 0))
             scores.append((batch, float(exact["score"]), event["elapsed_s"]))
     first_batch = min(((p.get("batch", 0), p.get("surrogate_revision", 0))
-                       for key, p in proposals.items() if key not in {"reference", "incumbent"}),
+                       for key, p in proposals.items() if key not in ls.BASELINES),
                       default=None)
     return {
         "first_pass_score": max((s for b, s, _ in scores if b == first_batch), default=None),

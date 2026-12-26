@@ -133,7 +133,7 @@ class SearchPhaseTests(TempDirCase):
     def options(self, **changes):
         settings = dict(
             model=self.MODEL, objective="headroom_value", min_gain_us=1.0, minimum_margin_us=None,
-            shortlist_size=4, temperature_us=150.0, seeds=(1,), budgets=ls.SearchBudgets(),
+            shortlist_size=4, seeds=(1,), budgets=ls.SearchBudgets(),
             solver="local", variant="legacy", incumbent_recipe=None, elite_recipes=(),
             allow_gated=False, workers=1, indexed_replay=False, max_added_padding_bytes=65_536,
             flash_bytes=0, cpsat_time_limit_s=0.0, max_episodes_per_window=100,
