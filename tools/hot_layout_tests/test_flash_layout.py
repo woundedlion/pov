@@ -750,6 +750,14 @@ class FlashLayoutCliTests(TempDirCase):
             with self.subTest(key=key):
                 self.assertIn("needs both", self.run_failing("schedule", {**self.SCHEDULE, key: {}}))
 
+    def test_schedule_rejects_manifests_beside_an_audit(self) -> None:
+        for keys, message in ((("before_manifest",), "needs both"),
+                              (("before_manifest", "after_manifest"), "not both")):
+            with self.subTest(keys=keys):
+                self.assertIn(message, self.run_failing("schedule", {
+                    **self.SCHEDULE, "audit_diff": {"affected": []}, **dict.fromkeys(keys, {}),
+                }))
+
     def test_schedule_reads_manifests_from_paths_or_objects(self) -> None:
         manifest = {"inputs": {}, "relocations": {}, "veneers": {}, "regions": {}}
         path = self.root / "manifest.json"

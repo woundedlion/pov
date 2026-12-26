@@ -1044,9 +1044,11 @@ def _cmd_schedule(args: argparse.Namespace) -> int:
     check_keys(spec, _SCHEDULE_KEYS, "schedule keys")
     policy = parse_policy(spec["policy"])
     audit_diff = spec.get("audit_diff")
-    if audit_diff is None and ("before_manifest" in spec) != ("after_manifest" in spec):
+    if ("before_manifest" in spec) != ("after_manifest" in spec):
         raise ValueError("schedule needs both before_manifest and after_manifest")
-    if audit_diff is None and "before_manifest" in spec:
+    if "before_manifest" in spec:
+        if audit_diff is not None:
+            raise ValueError("schedule takes audit_diff or manifests, not both")
         audit_diff = layout_audit.compare(
             load_manifest(spec["before_manifest"]), load_manifest(spec["after_manifest"]))
 
