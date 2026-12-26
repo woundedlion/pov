@@ -2,10 +2,10 @@
 import sys
 import connectivity
 import sexp
-from constraints import (GROUND_PLANE_LAYERS, ZONE_DEFAULTS, UNPLACED_RULES,
+from constraints import (GROUND_NET, GROUND_PLANE_LAYERS, ZONE_DEFAULTS, UNPLACED_RULES,
                          MIN_SOLDER_MASK_WEB_MM, KEEPOUT_FLOORS, ZoneFloors)
 from kicad_common import (uid, fmt, F)
-from pcb_model import (BOARD_THICKNESS_MM, COPPER_LAYERS, GROUND_NET, LAYER_NAMES,
+from pcb_model import (BOARD_THICKNESS_MM, COPPER_LAYERS, LAYER_NAMES,
                        PCB_W, STACKUP, TECHNICAL_LAYERS, copper_layer_names)
 from pcb_pack import keepout_rects
 from pcb_layouts import (BOARD_ID_LABEL, DRAFT_BOARD_ID_LEGEND_GAP_MM,

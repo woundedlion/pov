@@ -1,8 +1,9 @@
 """Revision placements, labels and locked local routes."""
 import connectivity
 import sexp
+from constraints import GROUND_NET
 from kicad_common import (uid, fmt, F, rotate_point, footprint_pose)
-from pcb_model import (GROUND_NET, TERMINAL_LIBIDS, GenerationContext, silk_revision)
+from pcb_model import TERMINAL_LIBIDS, GenerationContext, silk_revision
 from revision_policy import DEFAULT_REVISION, RevisionLayout, revision_paths
 
 
