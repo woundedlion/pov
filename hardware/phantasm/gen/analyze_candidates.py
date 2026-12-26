@@ -256,7 +256,7 @@ def _analyze_routing(path, root, revision):
     )
 
     return dict(
-        revision=revision, nseg=len(segs) + len(arcs), nvia=len(vias), total_len=total_len,
+        nseg=len(segs) + len(arcs), nvia=len(vias), total_len=total_len,
         netlen=netlen, netseg=netseg, netlayers=netlayers, netvias=netvias,
         spi_vias=sum(netvias.get(n, 0) for n in SPI),
         sync_vias=sum(netvias.get(n, 0) for n in SYNC),
