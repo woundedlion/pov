@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from itertools import combinations
 from pathlib import Path
 import random
@@ -936,6 +937,12 @@ class FalsificationEvaluationTests(unittest.TestCase):
         report = lm.evaluate_falsification([case], shortlist_size=1)
         self.assertEqual(report.summaries["temporal"].missing_measurements, 0)
         self.assertEqual(report.summaries["static_occupancy"].missing_measurements, 1)
+        self.assertEqual(report.verdict, "inconclusive")
+
+    def test_baseline_without_a_ranking_is_inconclusive(self) -> None:
+        case = replace(self._build_case("heldout", "ashcloud_sampler"), unknown_for=("planner",))
+        report = lm.evaluate_falsification([case], shortlist_size=1)
+        self.assertEqual(report.summaries["planner"].unknown_cases, 1)
         self.assertEqual(report.verdict, "inconclusive")
 
 

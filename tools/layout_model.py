@@ -1888,7 +1888,11 @@ def evaluate_falsification(
     held_out_families: Iterable[str] | None = None,
     strategies: Sequence[str] = FALSIFICATION_STRATEGIES,
 ) -> FalsificationReport:
-    """Evaluate `"temporal"` against baselines at equal shortlist size and budget."""
+    """Evaluate `"temporal"` against baselines at equal shortlist size and budget.
+
+    The verdict is `"inconclusive"` when a baseline ranked no layouts in some
+    case, or when the strategies picked different unmeasured layouts.
+    """
     if shortlist_size <= 0:
         raise ValueError(f"shortlist_size must be positive, got {shortlist_size}")
     if device_budget_minutes is not None and (
@@ -1993,7 +1997,8 @@ def evaluate_falsification(
         ),
     )
 
-    if len(set(missing_signatures.values())) > 1:
+    unranked = any(summaries[name].unknown_cases for name in baselines)
+    if unranked or len(set(missing_signatures.values())) > 1:
         verdict = "inconclusive"
     else:
         temporal = summaries["temporal"]
