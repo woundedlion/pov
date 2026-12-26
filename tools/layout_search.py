@@ -1261,13 +1261,11 @@ class _SearchOptions:
 
     @property
     def uses_cpsat(self) -> bool:
-        return self.solver == "cpsat" and self.variant not in (
-            "seed", "lahc", "population", "population-exact",
-        )
+        return self.solver == "cpsat" and self.phases.cpsat
 
     @property
-    def is_population(self) -> bool:
-        return self.variant.startswith("population")
+    def phases(self) -> layout_population.Variant:
+        return SEARCH_VARIANTS[self.variant]
 
     @property
     def pin_gated(self) -> bool:
@@ -1291,7 +1289,7 @@ class _SearchOptions:
             raise ValueError(f"unsupported solver {self.solver!r}")
         if self.variant not in SEARCH_VARIANTS or (self.solver == "local" and self.variant != "legacy"):
             raise ValueError("unsupported solver and search variant combination")
-        if self.elite_recipes and not self.is_population:
+        if self.elite_recipes and not self.phases.population:
             raise ValueError("elite recipes require population search")
         margin = effective_margin(self.model, self.minimum_margin_us)
         if self.model.calibrated and (self.model.calibration_report or {}).get("objective") != self.objective:
@@ -2534,7 +2532,7 @@ def _replay_finalists(ring: _RingReplay, starts: Sequence[dict[str, int]]) -> No
     polish_options = dict(random_seed=options.random_seed, telemetry=session.journal)
     if session.pending is None:
         finalists = starts
-        if options.variant not in ("seed", "global"):
+        if options.phases.polish:
             session.log(f"[search] polishing {len(starts)} coloring(s)")
             finalists = ring.coloring.polish(ref_state, starts, **polish_options)
         session.pending = [
@@ -2647,7 +2645,7 @@ class _PopulationSearch:
         exact variants stall after two without a replayable proposal.
         """
         finished = (self.replay_starts() and self.improve_exactly()
-                    if self.options.variant in ("population-exact", "population-global-exact")
+                    if self.options.phases.exact
                     else self.evolve())
         if finished:
             self.state["finished"] = True
@@ -2662,7 +2660,7 @@ class _PopulationSearch:
         trajectories = state["trajectories"]
         initial = ([t for t in trajectories if t["origin"] == "elite"]
                    or [t for t in trajectories if t["origin"] in ("incumbent", "seed")])
-        if self.options.variant == "population-global-exact":
+        if self.options.phases.joint_starts:
             solved = [t for t in trajectories if t["origin"] == "cpsat"]
             self.session.log(f"[search] exact starts: {len(solved)} distinct CP-SAT, "
                              f"{len(initial)} comparison")
@@ -2795,7 +2793,7 @@ def _search_ring_colorings(
     labelled_edges = [(label[a], label[b], weight) for (a, b), weight in edges.items()]
     if session.pending is not None:
         session.log("[search] resuming exact replay")
-        if not session.pending or (options.is_population and session.pending.get("finished")):
+        if not session.pending or (options.phases.population and session.pending.get("finished")):
             return
     traces = {
         wl.workload_id: scorer.corpus.compact_traces.get(wl.workload_id) or _compact_raw(wl, temp)
@@ -2813,13 +2811,12 @@ def _search_ring_colorings(
         starts = layout_cpsat.solve(
             scorer.ref_state, coloring.windows, coloring.colors, coloring.anchors, coloring.limits,
             coloring.untraced, set(eligible), workers=options.workers, time_limit_s=solver_time_s,
-            lns=options.variant not in ("global", "global-lahc"),
-            diversify=options.variant == "population-global-exact",
+            lns=options.phases.lns, diversify=options.phases.joint_starts,
             random_seed=options.random_seed, telemetry=session.journal, **coloring.parameters,
         )
     if session.out_of_budget():
         return
-    if options.is_population:
+    if options.phases.population:
         replay_s = session.pending.get("replay_s", 0.0) if session.pending else 0.0
         ring = _RingReplay(session, coloring, traces, labelled_edges, replay_s=replay_s)
         _PopulationSearch(ring, starts).run()

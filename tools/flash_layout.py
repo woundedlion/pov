@@ -685,10 +685,11 @@ def add_solver_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--max-added-padding-bytes", type=int, default=lr.SearchDefaults.max_added_padding_bytes,
                         help="Padding a packed layout may add "
                              f"(default {lr.SearchDefaults.max_added_padding_bytes}). Not used by --solver local")
+    solved = ", ".join(name for name, variant in ls.SEARCH_VARIANTS.items() if variant.cpsat)
     parser.add_argument("--cpsat-time-limit-s", type=float, default=lr.SearchDefaults.cpsat_time_limit_s,
                         help="Time for CP-SAT and its neighborhood searches "
-                             f"(default {lr.SearchDefaults.cpsat_time_limit_s:g}). Used by the legacy, global, "
-                             "global-lahc, lns-lahc, population-global and population-global-exact variants")
+                             f"(default {lr.SearchDefaults.cpsat_time_limit_s:g}). Used by the variants "
+                             f"{solved}")
     parser.add_argument("--max-episodes-per-window", type=int, default=lr.SearchDefaults.max_episodes_per_window,
                         help="Most frequent reuse episodes kept per trace window "
                              f"(default {lr.SearchDefaults.max_episodes_per_window}). Not used by --solver local")

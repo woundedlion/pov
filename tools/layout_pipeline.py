@@ -2517,7 +2517,7 @@ def _search_stage(
                 candidate_log_path=candidate_log,
                 coverage_revision=st3.get("coverage_revision", ""),
                 elite_recipes=(*config.elite_recipes, *st3.get("coverage_elites", ()))
-                if config.search_variant.startswith("population") else config.elite_recipes,
+                if ls.SEARCH_VARIANTS[config.search_variant].population else config.elite_recipes,
                 indexed_replay=config.indexed_replay,
                 minimum_margin_us=margin,
                 max_added_padding_bytes=config.max_added_padding_bytes,

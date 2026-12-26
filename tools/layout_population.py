@@ -5,14 +5,46 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import dataclass
 import random
 import time
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS
 import layout_polish as lp
 
-VARIANTS = ("seed", "lahc", "global", "global-lahc", "lns-lahc", "legacy", "population",
-            "population-global", "population-exact", "population-global-exact")
+
+@dataclass(frozen=True)
+class Variant:
+    """Phases of a ring coloring search.
+
+    Polishing applies to finalists. Population variants improve several
+    trajectories instead, by evolution or, when exact, by exact neighbors.
+    """
+
+    cpsat: bool = False
+    lns: bool = False
+    polish: bool = False
+    population: bool = False
+    exact: bool = False
+
+    @property
+    def joint_starts(self) -> bool:
+        """Whether an exact search also starts from distinct CP-SAT solutions."""
+        return self.exact and self.cpsat
+
+
+VARIANTS = {
+    "seed": Variant(),
+    "lahc": Variant(polish=True),
+    "global": Variant(cpsat=True),
+    "global-lahc": Variant(cpsat=True, polish=True),
+    "lns-lahc": Variant(cpsat=True, lns=True, polish=True),
+    "legacy": Variant(cpsat=True, lns=True, polish=True),
+    "population": Variant(population=True),
+    "population-global": Variant(cpsat=True, lns=True, population=True),
+    "population-exact": Variant(population=True, exact=True),
+    "population-global-exact": Variant(cpsat=True, lns=True, population=True, exact=True),
+}
 OPERATORS = ("conflict", "shared", "workload", "correlated", "random", "recombine")
 #: Proposals scheduled for exact replay before the rest become reserves.
 SCHEDULE_QUOTA = 8
@@ -233,8 +265,7 @@ def reserve_alternative(state, failed):
 
 def result_values(ranking, objective):
     """Keep the exact admissible archive ordered by the selected objective."""
-    return {row.candidate_id: (row.headroom_value if objective == "headroom_value"
-                               else row.min_headroom_us)
+    return {row.candidate_id: row.objective_pair(objective)[0]
             for row in ranking.ranked if row.selectable}
 
 

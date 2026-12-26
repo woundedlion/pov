@@ -179,9 +179,7 @@ class CandidateLog:
         )
         ranked = next((x for x in report.ranked if x.candidate_id == scored.candidate_id), None)
         peaks = dict(ranked.workload_u_us) if ranked else {}
-        score = None
-        if ranked:
-            score = ranked.headroom_value if objective == "headroom_value" else ranked.min_headroom_us
+        score = ranked.objective_pair(objective)[0] if ranked else None
         exact_windows = {
             wid: {str(frame): value for frame, value in zip(
                 windows[wid], prediction.frame_predictions_us, strict=True
