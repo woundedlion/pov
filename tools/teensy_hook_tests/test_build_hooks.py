@@ -574,6 +574,11 @@ class TestHotLayoutLink(unittest.TestCase):
                     apply.assert_called_once_with("tools", "firmware.elf", order)
                     self.assertEqual("sentinel" in output.getvalue(), error is not None)
 
+    def test_misspelled_recipe_key_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                self.assertRaisesRegex(Exception, "unknown recipe keys: placement_sha"):
+            self._stub_order_hook(directory, placement_sha="0" * 64)
+
     def test_recipe_without_a_stub_order_keeps_the_linkers(self):
         with tempfile.TemporaryDirectory() as directory:
             hook, env = self._stub_order_hook(directory)

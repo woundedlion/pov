@@ -43,6 +43,7 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
         recipe_path = os.environ.get("HS_HOT_LAYOUT_RECIPE") or hot_layout.SHIPPING_RECIPE
         with open(recipe_path, encoding="utf-8") as handle:
             recipe = json.load(handle)
+        hot_layout.check_recipe_keys(recipe)
         _expected_placement = recipe.get("placement_sha256")
         _stub_order = recipe.get("stub_order")
         # A negative group size puts the stub island after its callers.

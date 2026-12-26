@@ -1518,9 +1518,24 @@ def _validate_complete_recipe(recipe):
             raise LayoutError(f"invalid fingerprint for {label}")
 
 
+#: Top-level recipe keys, including the metadata that search and qualification write.
+RECIPE_KEYS = frozenset({
+    "schema", "inputs", "intervals", "allow_gated", "departure", "zones", "phase_locks",
+    "solver_version", "stub_group_bytes", "stub_order", "placement_sha256",
+})
+
+
+def check_recipe_keys(recipe) -> None:
+    """Raise unless every top-level key of `recipe` is known."""
+    unknown = sorted(recipe.keys() - RECIPE_KEYS)
+    if unknown:
+        raise LayoutError(f"unknown recipe keys: {', '.join(unknown)}")
+
+
 def recipe_inputs(recipe, program, alignments, owners, gated):
     if type(recipe.get("schema")) is not int or recipe["schema"] not in (1, 2):
         raise LayoutError("unsupported Phantasm recipe schema")
+    check_recipe_keys(recipe)
     if recipe["schema"] == 2:
         _validate_complete_recipe(recipe)
     else:

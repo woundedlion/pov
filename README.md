@@ -1293,7 +1293,8 @@ Each input records the SHA-256 of its normalized object, archive member and
 section name joined by `|`, plus size, alignment and ranked owners. If an
 input, owner, alignment, partition or cache phase changes, or a gate no
 longer fits, the linker uses the reference layout for the entire image and
-records the reason in `hot_layout/final/recipe.txt`.
+records the reason in `hot_layout/final/recipe.txt`. An unknown top-level
+key fails the build.
 
 The linker orders the stubs that carry calls from flash to ITCM by a hash that
 unrelated source changes alter. The recipe's `stub_order` lists the stubs of

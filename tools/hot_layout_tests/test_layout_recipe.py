@@ -68,6 +68,13 @@ class Recipe(unittest.TestCase):
         with self.assertRaises(hl.LayoutError):
             self.resolve()
 
+    def test_unknown_top_level_key_is_refused(self):
+        self.policy.update(dict.fromkeys(hl.RECIPE_KEYS - self.policy.keys() - {"allow_gated"}))
+        self.resolve()
+        self.policy["stub_ordr"] = []
+        with self.assertRaisesRegex(hl.LayoutError, "unknown recipe keys: stub_ordr"):
+            self.resolve()
+
     def test_neighbor_interruption_is_atomic(self):
         self.zones["hot"].insert(2, 4)
         with self.assertRaises(hl.RecipeDrift):
@@ -204,6 +211,7 @@ class Recipe(unittest.TestCase):
 
     def test_checked_in_order_is_a_permutation(self):
         policy = json.loads((TOOLS / "phantasm_layout.json").read_text(encoding="utf-8"))
+        hl.check_recipe_keys(policy)
         if policy["schema"] == 2:
             labels = [entry for zone in ("hot", "warm", "cold")
                       for entry in policy["zones"][zone] if isinstance(entry, str)]
