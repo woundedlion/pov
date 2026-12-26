@@ -152,20 +152,18 @@ def main(unplaced=False, force=False, force_teensy_library=False,
     """Generate the selected revision's draft or fixed-placement project."""
     out, sch = schematic_generator.revision_paths(revision, output_dir)
     ctx = generation_context(revision, unplaced, out)
-    selected = ctx.revision
     if ctx.front_fixed_layout and not unplaced:
         sys.exit("ERROR revision 1.3 has a fixed placement and requires --unplaced")
-    out = ctx.out_dir
     reset_uid_sequence()
     if unplaced:
         require_writable(os.path.join(out, UNPLACED_FILE), force, UNPLACED_REASON)
     else:
         require_writable(os.path.join(out, DRAFT_FILE), force)
     nlroot = export_netlist(kicad_cli(), sch)
-    revision = check.netlist_revision(nlroot)
-    if revision != selected:
-        sys.exit(f"ERROR schematic revision {revision} does not match generator "
-                 f"revision {selected}; regenerate the schematic first")
+    schematic_revision = check.netlist_revision(nlroot)
+    if schematic_revision != revision:
+        sys.exit(f"ERROR schematic revision {schematic_revision} does not match generator "
+                 f"revision {revision}; regenerate the schematic first")
     if not check.check(check.netlist_nets(nlroot), revision):
         sys.exit("ERROR schematic does not match the electrical specification")
     pad_net, netid = pcb_model.build_nets(nlroot)
