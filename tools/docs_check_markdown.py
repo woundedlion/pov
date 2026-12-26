@@ -309,5 +309,5 @@ def inline_links(line: str, first_line: int) -> tuple[list[tuple[int, str]], lis
                 references.extend(nested_references)
                 index = ref_close + 1
                 continue
-        index = close + 1
+        index += 1
     return destinations, references

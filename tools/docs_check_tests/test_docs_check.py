@@ -79,6 +79,18 @@ class TestDocumentationChecker(unittest.TestCase):
         self.assertEqual(dc.inline_links(text, 1),
                          ([(1, r"name\>) file.md"), (1, "other.md")], []))
 
+    def test_plain_brackets_do_not_hide_links(self):
+        text = ("[see [the spec](docs/gone.md)]\n\n"
+                "Map [0, 1) as described in\n"
+                "[spec](docs/other.md) to (0, 1].\n"
+                "[see [details][missing]]")
+        source = PurePosixPath("links.md")
+        issues = dc.check_text(source, text, {source})
+        self.assertEqual([issue.line for issue in issues], [1, 4, 5])
+        self.assertIn("docs/gone.md", issues[0].message)
+        self.assertIn("docs/other.md", issues[1].message)
+        self.assertIn("undefined reference link [missing]", issues[2].message)
+
     def test_wrapped_links_report_the_opening_line(self):
         text = ("See [the sync\nspec](docs/gone.md) and [the other\nspec][missing].\n"
                 "[outer\n![image](gone.svg)](https://example.org)\n"
