@@ -805,14 +805,10 @@ def _default_relink_finalist(
     recipe_path = relink_dir / "recipe.json"
     fl.write_json(recipe_path, recipe)
 
-    # Isolate PlatformIO build outputs in `relink_dir/pio_build` so `.pio/build/phantasm`
-    # is never polluted with an unqualified candidate image.
-    src_pio_build = repo_root / ".pio" / "build" / "phantasm"
+    # The separate build directory keeps unqualified images out of `.pio/build/phantasm`.
     iso_env_dir = iso_build / "phantasm"
     if clean and iso_build.exists():
         raise RuntimeError(f"acceptance build directory already exists: {iso_build}")
-    if not clean and not iso_env_dir.exists() and src_pio_build.is_dir():
-        shutil.copytree(src_pio_build, iso_env_dir)
     manifest_src = iso_env_dir / "hot_layout" / "manifest.json"
     recipe_txt_src = iso_env_dir / "hot_layout" / "final" / "recipe.txt"
     outputs = (

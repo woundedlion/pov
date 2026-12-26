@@ -2152,7 +2152,6 @@ class LayoutPipelineTests(unittest.TestCase):
             self.assertEqual(cmd, ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"])
             seen_env.update(kwargs.get("env", {}))
             iso_dir = Path(seen_env["PLATFORMIO_BUILD_DIR"]) / "phantasm"
-            self.assertTrue((iso_dir / "hot_layout").is_dir())
             for name in (*baseline, "hot_layout/manifest.json"):
                 self.assertFalse((iso_dir / name).exists(), name)
             (iso_dir / "hot_layout" / "final").mkdir(parents=True, exist_ok=True)
