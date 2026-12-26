@@ -352,6 +352,19 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                 with self.assertRaisesRegex(at.TraceValidationError, reason):
                     at.validate_ordered_trace_against_device(trace, obs, strict=True, **kwargs)
 
+    def test_only_a_board_observation_can_validate_a_trace(self) -> None:
+        trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
+        device = {"render_hash": "a" * 64}
+        kwargs = {"recorded_render_hashes": "a" * 64}
+        for source in ("unicorn", trace.trace_source, lr.UNICORN_SAMPLING_METHOD):
+            with self.subTest(source=source):
+                result = at.validate_ordered_trace_against_device(trace, {"source": source, **device}, **kwargs)
+                self.assertFalse(result.trace.device_validated)
+                self.assertTrue(result.trace.simulator_self_check_only)
+        for source in ("emulater", ""):
+            with self.subTest(source=source), self.assertRaisesRegex(ValueError, "observation source"):
+                at.validate_ordered_trace_against_device(trace, {"source": source, **device}, **kwargs)
+
     def test_divergent_trace_records_which_check_failed(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
         trace = replace(trace, windows=(*trace.windows, replace(trace.windows[0], frame=3)))

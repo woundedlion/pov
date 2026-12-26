@@ -227,7 +227,7 @@ def _validate(out, effect, frame, elf, tracer, anchor, observed):
     runs = tuple(run(*args) for args in struct.iter_unpack("<IIII", raw))
     window = lr.FrameTraceWindow(frame, runs, phase="live")
     trace = lr.TraceRecord(diagnostic_image_sha256=elf, workload_id=lr.workload_id(effect),
-                           evidence_level="ordered", sampling_method="unicorn_cortex_m7_block",
+                           evidence_level="ordered", sampling_method=lr.UNICORN_SAMPLING_METHOD,
                            rate_hz=CPU_HZ, lost_events=lr.LostEvents(), symbols=selectors,
                            spans=(), windows=(window,), control_flow_matched=False,
                            render_output_matched=False, unknowns=(lr.HYPOTHETICAL_STREAM_UNKNOWN,))

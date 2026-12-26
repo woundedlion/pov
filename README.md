@@ -1519,7 +1519,9 @@ python tools/flash_layout.py recommend --input challenge.json --output decision.
 
 `trace` records ordered per-frame byte runs from shipping ELF instruction bytes
 through `tools/armv7m_trace.py` or on-board DebugMonitor single-stepping, and
-checks control-flow counts and render digests against device observations. A
+checks control-flow counts and render digests against device observations. An
+observation's `source` is `teensy40_hardware` (the default) or a simulator name, which
+never validates a trace; any other name is an error. A
 trace that lost samples or was truncated never validates. The default built-in emulator covers an integer Thumb-2 subset and stops on any
 other instruction; tracing whole effects needs `"mode": "unicorn"`. Unicorn
 collects FLASH block counts and render digests. Branch and instruction count checks in that mode require separate

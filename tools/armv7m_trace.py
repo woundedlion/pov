@@ -35,6 +35,8 @@ NON_DEVICE_OBSERVATION_SOURCES = frozenset({
     "simulator",
     "emulator",
     lr.EMULATOR_TRACE_SOURCE,
+    "unicorn",
+    lr.UNICORN_SAMPLING_METHOD,
     "self_check",
     "simulator_self_check",
 })
@@ -1558,8 +1560,12 @@ def validate_ordered_trace_against_device(
     else:
         obs = device_observation
 
+    observation_source = obs.source.strip().lower()
+    if observation_source != lr.DEVICE_OBSERVATION_SOURCE and observation_source not in NON_DEVICE_OBSERVATION_SOURCES:
+        raise ValueError(f"unknown device observation source {obs.source!r}; "
+                         f"board captures use {lr.DEVICE_OBSERVATION_SOURCE!r}")
     # Simulator agreement with its own input never counts as device validation.
-    if obs.source.strip().lower() in NON_DEVICE_OBSERVATION_SOURCES:
+    if observation_source in NON_DEVICE_OBSERVATION_SOURCES:
         if strict:
             raise TraceValidationError("simulator_self_check_rejected")
         base_unknowns = tuple(
@@ -2435,7 +2441,7 @@ class UnicornPhantasmTracer:
             diagnostic_image_sha256=self.elf_sha256,
             workload_id=wl_id,
             evidence_level="ordered",
-            sampling_method="unicorn_cortex_m7_block",
+            sampling_method=lr.UNICORN_SAMPLING_METHOD,
             rate_hz=CPU_HZ,
             lost_events=lr.LostEvents(),
             symbols=seen_selectors,
