@@ -23,7 +23,6 @@ from parse_phantasm_profile import (
 import qualify_phantasm
 
 PEAK_LIMIT_EXCLUSIVE_US = qualify_phantasm.LIMIT_US
-SPILL_WINDOW_US = DISPLAY_WINDOW_US
 REQUIRED_CONTROLS = ("reference", "last_qualified", "fixed_baseline")
 REPEATED_CAPTURE_ISSUE = "repeated capture"
 OVERRUN = re.compile(r"^overrun (\d+)$")
@@ -361,7 +360,7 @@ def parse_hardware_capture(
                     all(duration > 0 for duration in active_frames.values()),
                     f"{prev_effect}: invalid draw duration",
                 )
-                spills = sum(duration > SPILL_WINDOW_US for duration in active_frames.values())
+                spills = sum(duration > DISPLAY_WINDOW_US for duration in active_frames.values())
                 slot_overruns = cumulative_overruns - active_overrun_start
                 completed.append(
                     SlotCapture(
@@ -1102,8 +1101,8 @@ def _absolute_limit_violations(run: HardwareRun) -> list[LimitViolation]:
         if slot.dma_overruns > 0:
             fail(f"slot DMA overruns ({slot.dma_overruns})", slot)
         peak_us = max(slot.frames_by_number.values())
-        if slot.spills > 0 or peak_us > SPILL_WINDOW_US:
-            fail(f"frame spill over {SPILL_WINDOW_US} us", slot)
+        if slot.spills > 0 or peak_us > DISPLAY_WINDOW_US:
+            fail(f"frame spill over {DISPLAY_WINDOW_US} us", slot)
         if peak_us >= PEAK_LIMIT_EXCLUSIVE_US:
             fail(f"peak {peak_us} us fails strict < {PEAK_LIMIT_EXCLUSIVE_US} us limit", slot)
     return violations

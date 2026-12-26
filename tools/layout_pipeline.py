@@ -22,7 +22,7 @@ from typing import Any
 import armv7m_trace as at
 from device_lock_guard import guard
 import flash_layout as fl
-from flash_layout import SHIPPING_BASELINE_RECIPE, guard_output_path, load_json
+from flash_layout import guard_output_path, load_json
 import hot_layout as hl
 import layout_audit
 import layout_cache as lc
@@ -56,7 +56,6 @@ PIPELINE_STAGES: tuple[str, ...] = (
     "qualify_and_recommend",
 )
 
-DEFAULT_MODEL_PATH = layout_calibration.DEFAULT_MODEL
 DEFAULT_PORTS: tuple[str, str] = ("COM3", "COM4")
 
 TRACE_CODE: tuple[str, ...] = (
@@ -198,7 +197,7 @@ class PipelineConfig:
 
     repo_root: Path
     state_dir: Path | None = None
-    model_path: Path = DEFAULT_MODEL_PATH
+    model_path: Path = layout_calibration.DEFAULT_MODEL
     image_dir: Path | None = None
     baseline_manifest: Path | None = None
     traces_path: Path | None = None
@@ -585,8 +584,8 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
         affected = tuple(str(e) for e in manifest.get("playlist", ()))
 
     recipe_data: dict[str, Any] = {}
-    if SHIPPING_BASELINE_RECIPE.is_file():
-        recipe_data = load_json(SHIPPING_BASELINE_RECIPE)
+    if hl.SHIPPING_RECIPE.is_file():
+        recipe_data = load_json(hl.SHIPPING_RECIPE)
 
     pio_build = _phantasm_build(config.repo_root)
     _ensure_probe(config, image_fields["hex_sha256"])
@@ -1946,7 +1945,7 @@ def _build_stage(
                 lc.file_digest(config.baseline_manifest) if config.baseline_manifest is not None else None
             ),
             "shipping_recipe": (
-                lc.file_digest(SHIPPING_BASELINE_RECIPE) if SHIPPING_BASELINE_RECIPE.is_file() else None
+                lc.file_digest(hl.SHIPPING_RECIPE) if hl.SHIPPING_RECIPE.is_file() else None
             ),
             "compiler": config.compiler,
         }
@@ -3630,7 +3629,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=list(at.DEFAULT_TRACE_FRAMES),
         help="Fallback 1-based frames to trace for effects without peaks from --profile or the live baseline sweep",
     )
-    parser.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH)
+    parser.add_argument("--model", type=Path, default=layout_calibration.DEFAULT_MODEL)
     parser.add_argument("--adaptive-coverage", action="store_true", help="Expand certified live peak traces")
     parser.add_argument(
         "--coverage-phases", type=Path,

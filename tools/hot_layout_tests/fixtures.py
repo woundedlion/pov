@@ -17,6 +17,7 @@ import layout_model as lm
 import layout_qualify as lq
 import layout_records as lr
 import layout_reference as lref
+from parse_phantasm_profile import DISPLAY_WINDOW_US
 import qualify_phantasm as qp
 
 
@@ -134,7 +135,7 @@ def make_slot(
 ) -> lq.SlotCapture:
     """Build a synthetic `SlotCapture`."""
     frames = make_frames(end_frame, default_us, overrides)
-    spills = sum(duration > lq.SPILL_WINDOW_US for duration in frames.values())
+    spills = sum(duration > DISPLAY_WINDOW_US for duration in frames.values())
     return lq.SlotCapture(
         effect=effect,
         slot_index=slot_index,

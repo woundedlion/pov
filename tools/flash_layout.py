@@ -28,8 +28,6 @@ import layout_reference as lref
 import layout_search as ls
 from parse_phantasm_profile import sweep_logs
 
-SHIPPING_BASELINE_RECIPE = hl.SHIPPING_RECIPE
-
 # Trace indexes also carry live_frames and certified_frames.
 _WORKLOAD_KEYS = {field.name for field in fields(ls.SearchWorkload)} | {"live_frames", "certified_frames"}
 _TRACE_KEYS = {"mode", "device_observation", "strict_validation"}
@@ -80,8 +78,8 @@ def require_recipe_stub_group(spec: Mapping[str, Any]) -> None:
 
 def guard_output_path(path: Path) -> Path:
     resolved = path.resolve()
-    if resolved == SHIPPING_BASELINE_RECIPE or (
-        resolved.name == SHIPPING_BASELINE_RECIPE.name and resolved.parent.name == "tools"
+    if resolved == hl.SHIPPING_RECIPE or (
+        resolved.name == hl.SHIPPING_RECIPE.name and resolved.parent.name == "tools"
     ):
         raise ValueError(
             f"refusing to overwrite shipping baseline recipe: {resolved}"

@@ -23,6 +23,8 @@ sys.path.insert(0, str(TOOLS))
 
 import armv7m_trace as at  # noqa: E402
 from fixtures import TempDirCase, make_slot, two_effect_policy, write_capture, write_sweep_dir  # noqa: E402
+import hot_layout as hl  # noqa: E402
+import layout_calibration  # noqa: E402
 import layout_coverage as cov  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_pipeline as lp  # noqa: E402
@@ -893,7 +895,7 @@ class LayoutPipelineTests(TempDirCase):
         self.assertEqual(lp._fixed_ledger(path, shifted, ()).fixed_baseline, restored.fixed_baseline)
 
     def test_checked_in_icache_model_record_valid(self) -> None:
-        raw = json.loads(lp.DEFAULT_MODEL_PATH.read_text(encoding="utf-8"))
+        raw = json.loads(layout_calibration.DEFAULT_MODEL.read_text(encoding="utf-8"))
         model = lr.ModelRecord.from_dict(raw)
         self.assertEqual(model.replacement_policy, "round_robin")
         self.assertTrue(model.policy_measured)
@@ -904,7 +906,7 @@ class LayoutPipelineTests(TempDirCase):
         self.assertEqual(model.calibration_report["f_cpu_hz"], 600000000)
 
     def test_end_to_end_seven_stage_pipeline_recommends_without_touching_baseline(self) -> None:
-        baseline_before = lp.SHIPPING_BASELINE_RECIPE.read_bytes()
+        baseline_before = hl.SHIPPING_RECIPE.read_bytes()
         state_dir = self.tmp / "opt" / "run1"
         hooks, _ = self._build_hooks()
         cfg = self._full_config(state_dir)
@@ -917,7 +919,7 @@ class LayoutPipelineTests(TempDirCase):
         rec = json.loads(outcome.recommendation_path.read_text(encoding="utf-8"))
         self.assertEqual(rec["status"], "recommend")
         self.assertTrue(rec["recommend"])
-        self.assertEqual(lp.SHIPPING_BASELINE_RECIPE.read_bytes(), baseline_before)
+        self.assertEqual(hl.SHIPPING_RECIPE.read_bytes(), baseline_before)
 
     def test_resume_after_removing_baseline_manifest_keeps_completed_stages(self) -> None:
         hooks, counts = self._build_hooks()
@@ -1116,7 +1118,7 @@ class LayoutPipelineTests(TempDirCase):
         workloads = [replace(wl, predecessor=slots[1 - i].observed_predecessor)
                      for i, wl in enumerate(self.workloads)]
         policy = lp._build_default_policy(cfg, self.ref_image.playlist, workloads)
-        model = lr.ModelRecord.from_dict(json.loads(lp.DEFAULT_MODEL_PATH.read_text(encoding="utf-8")))
+        model = lr.ModelRecord.from_dict(json.loads(layout_calibration.DEFAULT_MODEL.read_text(encoding="utf-8")))
         with mock.patch.object(lp, "_find_matching_sweep_logs", return_value=[run]) as read:
             state, _ = lp._start_coverage(
                 cfg, {"key": "test", "base_floors": {}}, policy, workloads, build, model, self.tmp,
@@ -1180,7 +1182,7 @@ class LayoutPipelineTests(TempDirCase):
         cfg = self._full_config(self.tmp)
         hooks, _ = self._build_hooks()
         build = hooks.build_and_audit_fn(cfg, self.tmp)
-        model = lr.ModelRecord.from_dict(json.loads(lp.DEFAULT_MODEL_PATH.read_bytes()))
+        model = lr.ModelRecord.from_dict(json.loads(layout_calibration.DEFAULT_MODEL.read_bytes()))
         workload = self.workloads[0]
         peaks = {workload.workload_id: lm.QUALIFICATION_LIMIT_US}
         entries = [{"candidate_id": "trial", "peaks": peaks, "recipe_path": self.policy_path,
@@ -2216,7 +2218,7 @@ class LayoutPipelineTests(TempDirCase):
         self.assertEqual(validated.trace.windows[0].anchor_us, 54596.0)
 
     def test_default_relink_finalist_sets_recipe_env_and_preserves_baseline(self) -> None:
-        baseline_before = lp.SHIPPING_BASELINE_RECIPE.read_bytes()
+        baseline_before = hl.SHIPPING_RECIPE.read_bytes()
         fake_repo = self.tmp / "repo"
         pio_build = fake_repo / ".pio" / "build" / "phantasm"
         (pio_build / "hot_layout").mkdir(parents=True)
@@ -2278,7 +2280,7 @@ class LayoutPipelineTests(TempDirCase):
         for log in (art.image_dir / "build.log", state_dir / "relinks" / "cand-01" / "relink.log"):
             self.assertIn("linked \u201cfirmware\u201d", log.read_text(encoding="utf-8"))
         self.assertEqual(art.finalist_image.recipe_status, "applied")
-        self.assertEqual(lp.SHIPPING_BASELINE_RECIPE.read_bytes(), baseline_before)
+        self.assertEqual(hl.SHIPPING_RECIPE.read_bytes(), baseline_before)
 
         for name in ("manifest.json", "final/recipe.txt"):
             def missing_output(cmd, name=name, **kwargs):
