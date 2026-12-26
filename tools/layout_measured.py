@@ -4,11 +4,11 @@
 
 from __future__ import annotations
 
-import json
 import math
 
 import hot_layout as hl
 import layout_audit
+import layout_cache as lc
 import layout_model as lm
 import layout_moves
 import layout_qualify as lq
@@ -150,7 +150,7 @@ def verified_trials(ref, spec, tools, users, directories, controls, *, minimum=0
             row["eligible"] = False
             row["reasons"].append("DMA overrun")
         actual = linked_manifest(directory / "profile_image", tools, spec["effects"], playlist)
-        trial = json.loads((directory / "recipe.json").read_text(encoding="utf-8"))
+        trial = lc.read_json(directory / "recipe.json")
         require(trial.get("stub_group_bytes") == group, "different linker stub setting")
         moved, added = _verify_move(ref, recipe, trial, effect, expected,
                                     lm.placement_from_manifest(actual), users)

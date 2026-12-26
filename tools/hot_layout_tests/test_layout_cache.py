@@ -17,6 +17,9 @@ sys.path.insert(0, str(TOOLS))
 
 import armv7m_trace as at  # noqa: E402
 from fixtures import TempDirCase  # noqa: E402
+import flash_layout as fl  # noqa: E402
+import hot_layout as hl  # noqa: E402
+import layout_audit  # noqa: E402
 import layout_cache as lc  # noqa: E402
 import layout_compact as compact  # noqa: E402
 import layout_records as lr  # noqa: E402
@@ -51,6 +54,18 @@ class LayoutCacheTests(TempDirCase):
                         write(path, {"step": 2})
                     self.assertEqual(json.loads(path.read_bytes()), {"step": 1})
                     self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_json_inputs_may_start_with_a_byte_order_mark(self) -> None:
+        path = self.root / "input.json"
+        path.write_text('{"name": "\u00b5s"}', encoding="utf-8-sig")
+        for read in (lc.read_json, fl.load_json, at.read_trace_json, hl._read_recipe):
+            with self.subTest(module=read.__module__):
+                self.assertEqual(read(path), {"name": "\u00b5s"})
+        path.write_text('{"schema": 1, "playlist": [], "inputs": {}, "veneers": {}, "gates": {}, "regions": {}}',
+                        encoding="utf-8-sig")
+        command = ["layout_audit.py", "compare", str(path), str(path), "--output", str(self.root / "drift.json")]
+        with patch.object(sys, "argv", command):
+            self.assertEqual(layout_audit.main(), 0)
 
     def test_interrupted_trace_conversion_removes_its_temporary(self) -> None:
         window = {"frame": 2, "runs": [["section", 0, 2]]}

@@ -46,6 +46,11 @@ def write_json_atomic(path: Path, payload: Mapping[str, Any], *, allow_nan: bool
     write_bytes_atomic(path, encoded.encode("utf-8"))
 
 
+def read_json(path: Path) -> Any:
+    """Parse a JSON file, with or without a byte order mark."""
+    return json.loads(path.read_bytes())
+
+
 def canonical(value: Any) -> Any:
     """Convert `value` to a JSON-encodable form whose encoding is independent of insertion order."""
     if value is None or isinstance(value, (bool, int, str)):

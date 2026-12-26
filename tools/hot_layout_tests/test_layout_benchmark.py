@@ -38,7 +38,7 @@ class PairedBenchmarkTests(unittest.TestCase):
             self.assertEqual(other.read_bytes(), b"other")
             with self.assertRaises(ValueError):
                 bench.write(path, {"score": float("nan")})
-            self.assertEqual(bench.read(path), {"score": 42})
+            self.assertEqual(bench.lc.read_json(path), {"score": 42})
 
     def test_order_and_failures(self):
         """Alternating paired trials cannot cherry-pick successful runs."""
@@ -124,7 +124,7 @@ class PairedBenchmarkTests(unittest.TestCase):
                 measured = bench.measure(["solver"], path)
             self.assertEqual(measured["returncode"], 0)
             self.assertFalse(measured["timeout"])
-            samples = bench.read(path.with_suffix(".rss.json"))["time_s_and_rss_bytes"]
+            samples = bench.lc.read_json(path.with_suffix(".rss.json"))["time_s_and_rss_bytes"]
             self.assertEqual(samples[0][1], 175)
             self.assertTrue(process.children.call_args.kwargs["recursive"])
 
@@ -165,7 +165,7 @@ class PairedBenchmarkTests(unittest.TestCase):
                 before = bench.lc.code_digest(bench.CAMPAIGN_CODE)
                 with self.assertRaisesRegex(ValueError, "frozen inputs changed"):
                     bench.main(["--input", str(source), "--output-dir", str(out), "--variants", "seed"])
-                self.assertEqual(bench.read(out / "manifest.json")["code"], before)
+                self.assertEqual(bench.lc.read_json(out / "manifest.json")["code"], before)
                 self.assertNotEqual(bench.lc.code_digest(bench.CAMPAIGN_CODE), before)
 
     def test_campaign_detects_a_restored_modification_time(self):
@@ -273,14 +273,14 @@ class PairedBenchmarkTests(unittest.TestCase):
                 self.assertEqual(bench.main(opts), 0)
                 with self.assertRaises(FileExistsError):
                     bench.main(opts)
-            report = bench.read(out / "report.json")
+            report = bench.lc.read_json(out / "report.json")
             self.assertEqual(len(calls), 6)
             self.assertEqual(report["summary"]["seed"]["completed"], 5)
             self.assertEqual(report["runs"][1]["memory_gate"], "unverified")
             self.assertEqual(report["runs"][1]["excess_refills"], 7)
             self.assertEqual(report["rediscovery"]["status"], "unverified")
-            spec = bench.read(out / "input.json")
-            manifest = bench.read(out / "manifest.json")
+            spec = bench.lc.read_json(out / "input.json")
+            manifest = bench.lc.read_json(out / "manifest.json")
             self.assertEqual(spec["shortlist_size"], 4)
             self.assertEqual(manifest["time_s"], bench.TIME_LIMIT)
             self.assertLess(spec["budgets"]["time_limit_s"], manifest["time_s"])

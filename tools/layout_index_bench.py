@@ -48,11 +48,6 @@ class _Window:
     anchor: lm.TwoWayReplayState
 
 
-def _read(path):
-    """Read a persisted benchmark input."""
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
 def _load_windows(live, specs, placement, policy, crossover):
     """Index the incumbent once per window, retaining only participating selectors."""
     windows = defaultdict(list)
@@ -243,11 +238,11 @@ def benchmark(live, moves, *, crossover=512, audit_stride=1):
     """Benchmark independent packed proposals relative to the saved incumbent."""
     if not 0 <= crossover <= lm.CACHE_SETS or audit_stride < 1:
         raise ValueError("invalid crossover or audit stride")
-    model = lr.ModelRecord.from_dict(_read(live / "model.json"))
+    model = lr.ModelRecord.from_dict(lc.read_json(live / "model.json"))
     policy = model.active_policy
     if policy not in lm.PER_SET_POLICIES:
         raise ValueError("benchmark requires a per-set policy")
-    manifest = _read(live / "manifest.json")
+    manifest = lc.read_json(live / "manifest.json")
     placement = lm.placement_from_manifest(manifest)
     specs = {s.workload_id: s for s in lp.load_workloads_from_path(live / "traces")}
     if not specs:
@@ -351,7 +346,7 @@ def _branch_main(argv):
     parser.add_argument("--effect", action="append")
     parser.add_argument("--report", required=True, type=Path)
     args = parser.parse_args(argv)
-    configs = ([layout_native.Predictor(**c) for c in json.loads(args.predictors.read_text(encoding="utf-8-sig"))]
+    configs = ([layout_native.Predictor(**c) for c in lc.read_json(args.predictors)]
                if args.predictors else [layout_native.Predictor()])
     report = benchmark_branches(
         args.elf, args.manifest, args.candidate, hl.Toolchain.beside(args.compiler),

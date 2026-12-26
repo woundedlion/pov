@@ -1672,7 +1672,7 @@ def _is_phantasm(program) -> bool:
 def _read_recipe(recipe_path: str | Path | None):
     """Parsed recipe at `recipe_path`, or the shipping recipe."""
     path = SHIPPING_RECIPE if recipe_path is None else Path(recipe_path)
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(path.read_bytes())
 
 
 def apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, start,

@@ -15,6 +15,7 @@ from tempfile import TemporaryDirectory
 
 import flash_layout
 import hot_layout as hl
+import layout_cache as lc
 import layout_measured
 import layout_qualify
 from layout_records import is_sha256, json_digest
@@ -59,7 +60,7 @@ def compatibility_key(object_digests, playlist):
 def _records(paths, playlist):
     groups = {}
     for path in paths:
-        value = json.loads(Path(path).read_text(encoding="utf-8"))
+        value = lc.read_json(Path(path))
         for record in value if isinstance(value, list) else [value]:
             image = record.get("hex_sha256")
             require(is_sha256(image) and record.get("playlist") == playlist,

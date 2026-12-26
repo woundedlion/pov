@@ -23,6 +23,7 @@ from pathlib import Path
 import statistics
 
 from layout_benchmark import gate
+import layout_cache as lc
 import layout_model as lm
 from layout_records import ModelRecord, json_digest
 
@@ -218,7 +219,7 @@ def _freeze(path, record):
 
 
 def _load(path, kind):
-    record = json.loads(path.read_bytes())
+    record = lc.read_json(path)
     digest = record.pop("digest")
     if record.get("schema") != 1 or record.get("kind") != kind or digest != json_digest(record):
         raise ValueError(f"{kind} changed or invalid")
@@ -232,7 +233,7 @@ def plan(path: Path, manifest: Path, logs: list[Path], count: int = 100):
         raise ValueError("declare at least 100 proposals and distinct journals")
     if any(file.exists() or file == path.resolve() for file in paths):
         raise ValueError("audit journals must be fresh")
-    config = json.loads(manifest.read_bytes())
+    config = lc.read_json(manifest)
     if config["objective"] not in lm.OBJECTIVES or not config["coverage_revision"]:
         raise ValueError("invalid objective or coverage revision")
     _freeze(path, dict(schema=1, kind="plan", count=count, config=config,
@@ -283,7 +284,7 @@ def _journal(path, config):
 
 
 def _sample(protocol):
-    if json_digest(json.loads(Path(protocol["manifest"]).read_bytes())) != json_digest(protocol["config"]):
+    if json_digest(lc.read_json(Path(protocol["manifest"]))) != json_digest(protocol["config"]):
         raise ValueError("benchmark manifest changed")
     journals = [_journal(path, protocol["config"]) for path in protocol["logs"]]
     sample = {}

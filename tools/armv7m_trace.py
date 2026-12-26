@@ -19,7 +19,7 @@ import time
 from typing import Any
 
 from elf32 import SHT_PROGBITS, read_sections
-from layout_cache import write_bytes_atomic
+from layout_cache import read_json, write_bytes_atomic
 import layout_records as lr
 from teensy_memory import MEMORY_MAP
 
@@ -1850,9 +1850,9 @@ def read_trace_json(path: Path) -> dict[str, Any]:
     """Read a plain `.json` or gzip-compressed `.json.gz` trace record."""
     if path.suffix.lower() == ".gz":
         with gzip.open(path, "rb") as handle:
-            data = json.loads(handle.read().decode("utf-8"))
+            data = json.loads(handle.read())
     else:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = read_json(path)
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected top-level JSON object")
     return data

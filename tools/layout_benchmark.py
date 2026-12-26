@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import importlib.metadata
 import itertools
-import json
 import math
 import os
 from pathlib import Path
@@ -194,11 +193,6 @@ def summarize(runs: list[Record], variants: tuple[str, ...]) -> Record:
                             "status": gate(len(eligible) >= 3 if frozen else None)}}
 
 
-def read(path: Path) -> Record:
-    """Read one search artifact."""
-    return json.loads(path.read_bytes())
-
-
 def write(path: Path, contents: Record) -> None:
     """Publish a report atomically between runs."""
     lc.write_json_atomic(path, contents, allow_nan=False)
@@ -216,7 +210,7 @@ def pilot_identity(path: Path, manifest: Record) -> Record:
     """Recover the Schema 2 packed recipe identity independently of display labels."""
     selectors = {hl.input_digest(name): name
                  for name in lm.placement_from_manifest(manifest)}
-    recipe = read(path)
+    recipe = lc.read_json(path)
     if not all(info[0] in selectors for info in recipe["inputs"].values()):
         raise ValueError("pilot and image manifest have incompatible inputs")
     key = (2,) + tuple(tuple(
@@ -244,7 +238,7 @@ def freeze(spec: Record, args: argparse.Namespace, variants: tuple[str, ...]) ->
         else:
             trace = raw.get("trace", {})
             if isinstance(trace, str):
-                trace = read(Path(trace))
+                trace = lc.read_json(Path(trace))
             numbers = [w["frame"] for w in (trace or {}).get("windows", ())]
         if raw.get("warmup_path"):
             layout_compact.ensure_compact_trace(Path(raw["warmup_path"]), args.output_dir / "compact")
@@ -336,8 +330,8 @@ def measure(command: list[str], path: Path) -> Record:
 
 def result(directory: Path, data: Record, workloads: list[Record], spec: Record) -> None:
     """Accept only a checked, admissible shortlist winner on the frozen roster."""
-    report = read(directory / "search_report.json")
-    trial = read(directory / "trial_record.json")
+    report = lc.read_json(directory / "search_report.json")
+    trial = lc.read_json(directory / "trial_record.json")
     checks = trial["static_checks"]
     data["shortlist"] = report["shortlist_ids"]
     data["shortlist_gate"] = gate(len(data["shortlist"]) == 4)
@@ -448,7 +442,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("duplicate search arm")
     if args.target_score is not None and not math.isfinite(args.target_score):
         parser.error("target must be finite")
-    spec = read(args.input)
+    spec = lc.read_json(args.input)
     if not spec.get("workloads") or spec.get("objective", "headroom_value") != "headroom_value":
         parser.error("paired campaign requires workloads and the log-headroom objective")
     spec["shortlist_size"] = 4

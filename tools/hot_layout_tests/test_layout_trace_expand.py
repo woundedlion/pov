@@ -66,7 +66,7 @@ class PlanningTests(unittest.TestCase):
         stored = dict(boards=[{"log": "A"}], capture_source="src", image={"hex": "a", "elf": "x"},
                       frames=2, passed=False, segment=0, rpm=480)
         capture = dict(stored, image={"hex": "a", "elf": "y"})
-        with patch.object(expand, "_read", return_value=stored), patch.object(
+        with patch.object(expand.lc, "read_json", return_value=stored), patch.object(
                 expand.lq, "verified_sweep", return_value=(capture, {})):
             self.assertEqual(expand._sweep(Path("."), []), ("a", {}))
             capture["boards"] = [{"log": "B"}]
@@ -176,7 +176,7 @@ class PublicationTests(TempDirCase):
     def test_parent_with_older_compact_metadata_is_reused(self):
         meta, binary = expand._audited_compact(self.root, "Test")
         folder = meta.parent
-        old = expand._read(meta)
+        old = expand.lc.read_json(meta)
         del old["source_version"]
         expand._write(folder / "Test_0123456789abcdef.meta.json", dict(old, schema=3))
         meta.unlink()
@@ -261,12 +261,12 @@ class PublicationTests(TempDirCase):
             expand.main(["plan", *shared])
             expand.main(["publish", *shared, "--wait-seconds", "0"])
             expand.main(["verify", "--library", str(child)])
-        self.assertEqual(expand._read(child / "requests.json")["windows"], 0)
+        self.assertEqual(expand.lc.read_json(child / "requests.json")["windows"], 0)
         self.assertTrue((child / "traces_index.json").is_file())
 
     def test_resume_and_publication_require_one_tracer(self):
         frame = self.out / "raw/Test/3.json"
-        current = expand._read(frame)
+        current = expand.lc.read_json(frame)
         unmarked = {key: value for key, value in current.items() if key != "tracer"}
         for case in ("unicorn", "code", "manifest", "unmarked"):
             with self.subTest(case=case), contextlib.ExitStack() as patches:

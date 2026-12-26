@@ -40,10 +40,6 @@ from qualify_phantasm import require
 _PARENT_SCHEMAS = (3, 4)
 
 
-def _read(path):
-    return json.loads(path.read_text(encoding="utf-8-sig"))
-
-
 def _stamp(path):
     version = file_version(path)
     digest = file_digest(path)
@@ -61,7 +57,7 @@ def _write(path, value):
 
 def _audited_compact(root, effect):
     """Return the compact metadata and binary paths that the library's audit names for `effect`."""
-    names = [name.replace("\\", "/") for name in _read(root / "audit-stamp.json")["inputs"]]
+    names = [name.replace("\\", "/") for name in lc.read_json(root / "audit-stamp.json")["inputs"]]
     found = [name for name in names if re.fullmatch(rf"compact/{effect}_[0-9a-f]+\.meta\.json", name)]
     require(len(found) == 1, f"{effect}: incomplete audit")
     return root / found[0], root / (found[0].removesuffix(".meta.json") + ".runs.bin")
@@ -69,7 +65,7 @@ def _audited_compact(root, effect):
 
 def _library(root, *, full):
     """Verify the audit inputs. Only publication needs the large streams."""
-    stamp = _read(root / "audit-stamp.json")
+    stamp = lc.read_json(root / "audit-stamp.json")
     require(stamp["schema"] == 1 and not stamp["report"]["partial"], "incomplete audit")
     stamps = {k.replace("\\", "/"): v for k, v in stamp["files"].items()}
     files = {name: v["sha256"] for name, v in stamps.items()}
@@ -81,8 +77,8 @@ def _library(root, *, full):
             if name in stamps and stamps[name].get("version") == file_version(path):
                 continue
             require(file_digest(path) == digest, f"changed audit input {name}")
-    rows = _read(root / "traces_index.json")["workloads"]
-    roster = _read(root / "inputs/manifest.json")["playlist"]
+    rows = lc.read_json(root / "traces_index.json")["workloads"]
+    roster = lc.read_json(root / "inputs/manifest.json")["playlist"]
     require("traces_index.json" in small and len(rows) == stamp["effects"]
             and sum(len(r["certified_frames"]) for r in rows) == stamp["windows"]
             and len(set(roster)) == len(roster) and [r["effect"] for r in rows] == roster,
@@ -104,7 +100,7 @@ def _library(root, *, full):
 
 
 def _sweep(directory, roster):
-    archived = _read(directory / "qualification.json")
+    archived = lc.read_json(directory / "qualification.json")
     proof, slots = lq.verified_sweep(directory, roster, archived["image"]["hex"])
     # Requalified images can have a rebuilt ELF with the same HEX. Compare both upload receipts.
     keys = ("boards", "capture_source", "segment", "rpm", "frames", "passed")
@@ -158,7 +154,7 @@ def _tracer_digest(root):
 
 def _record(root, effect, frame, elf, tracer):
     folder = root / "raw" / effect
-    info = _read(folder / f"{frame}.json")
+    info = lc.read_json(folder / f"{frame}.json")
     blob = folder / f"{frame}.bin.gz"
     require(info["frame"] == frame and info["workload"] == effect and info["elf"] == elf
             and info["blob"] == file_digest(blob), f"{effect} {frame}: wrong stream or image")
@@ -208,7 +204,7 @@ def _generate(root, out, effect, frames, elf):
         else:
             missing.append(frame)
     if missing:
-        tracer = _Spool(root / "inputs/firmware.elf", _read(root / "inputs/manifest.json"))
+        tracer = _Spool(root / "inputs/firmware.elf", lc.read_json(root / "inputs/manifest.json"))
         require(tracer.elf_sha256 == elf, "changed emulator image")
         tracer.effect, tracer.elf_digest, tracer.tracer_digest, tracer.folder = effect, elf, tracer_digest, folder
         capture = tracer.trace_effect(effect, frames=missing, workload_id=effect + ":s0")
@@ -304,9 +300,9 @@ def _publish_effect(root, out, row, frames, elf, observations):
     effect = row["effect"]
     source = Path(row["trace_path"])
     meta_path, binary = _audited_compact(root, effect)
-    meta = _read(meta_path)
+    meta = lc.read_json(meta_path)
     anchors = row["live_frames"]
-    hashes = _read(root / f"{effect}.device.json")
+    hashes = lc.read_json(root / f"{effect}.device.json")
     require(meta["schema"] in _PARENT_SCHEMAS
             and meta["workload_id"] == row["workload_id"] and meta["device_validated"]
             and meta["has_device_observation"] and not meta["simulator_self_check_only"]
@@ -434,13 +430,13 @@ def main(argv=None):
     root = args.library.resolve()
     rows, elf = _library(root, full=args.action in ("publish", "verify"))
     if args.action == "verify":
-        print(json.dumps(_read(root / "audit-stamp.json")["report"]))
+        print(json.dumps(lc.read_json(root / "audit-stamp.json")["report"]))
         return
     out = args.out.resolve()
     require(not out.is_relative_to(root) and not root.is_relative_to(out), "use a separate output directory")
     roster = [r["effect"] for r in rows]
     sweeps = [_sweep(directory, roster) for directory in args.sweep]
-    report = plan(rows, sweeps, _read(args.queue) if args.queue else {}, args.band_us)
+    report = plan(rows, sweeps, lc.read_json(args.queue) if args.queue else {}, args.band_us)
     report["elf"] = elf
     report["sweep_receipts"] = {str(d.resolve()): file_digest(d / "qualification.json") for d in args.sweep}
     report["manifest_sha256"] = file_digest(root / "inputs/manifest.json")
@@ -458,7 +454,7 @@ def main(argv=None):
     else:
         if report["windows"] and not args.observations:
             parser.error("supply --observations with hardware hashes")
-        observations = _read(args.observations) if args.observations else {}
+        observations = lc.read_json(args.observations) if args.observations else {}
         if args.observations:
             report["device_observations_sha256"] = file_digest(args.observations)
         print(json.dumps(publish(root, out, rows, elf, report, observations, args.wait_seconds)))

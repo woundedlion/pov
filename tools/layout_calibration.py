@@ -41,6 +41,7 @@ from pathlib import Path
 import re
 import statistics
 
+import layout_cache as lc
 from layout_model import (
     OBJECTIVES, QUALIFICATION_LIMIT_US, control_allowance_us, default_allowance_us, identify_replacement_policy_abac,
     percentile,
@@ -102,7 +103,7 @@ def delta(frame, layout, reference):
 def prepare_manifest(plan, provisional=None):
     """Validate the experiment design and freeze an alternating capture schedule."""
     if provisional is None:
-        provisional = ModelRecord.from_dict(json.loads(DEFAULT_MODEL.read_text(encoding="utf-8")))
+        provisional = ModelRecord.from_dict(lc.read_json(DEFAULT_MODEL))
     require(not provisional.calibrated and provisional.upper_refill_cost_us() > 0,
             "supply provisional refill costs")
     require("fit_version" not in (provisional.calibration_report or {}),
@@ -525,20 +526,17 @@ def main(argv=None):
     audit.add_argument("--out", "--output", type=Path, required=True)
     args = parser.parse_args(argv)
 
-    def read(path):
-        return json.loads(path.read_text(encoding="utf-8"))
-
     try:
         status = 0
         if args.command == "prepare":
-            result = prepare_manifest(read(args.plan), ModelRecord.from_dict(read(args.model)))
+            result = prepare_manifest(lc.read_json(args.plan), ModelRecord.from_dict(lc.read_json(args.model)))
         elif args.command == "audit":
             result = audit_predictions(args.baseline, args.candidate, args.baseline_hex,
                                        args.candidate_hex, args.predictions, objective=args.objective)
             status = int(not result["passed"])
         else:
-            model = fit_model(read(args.manifest), read(args.evidence), ModelRecord.from_dict(read(args.model)),
-                              args.evidence.parent)
+            model = fit_model(lc.read_json(args.manifest), lc.read_json(args.evidence),
+                              ModelRecord.from_dict(lc.read_json(args.model)), args.evidence.parent)
             result = model.to_dict()
             status = int(not model.calibrated)
         with args.out.open("x", encoding="utf-8") as stream:

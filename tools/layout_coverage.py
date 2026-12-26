@@ -20,6 +20,7 @@ from typing import Any
 
 import armv7m_trace as at
 from elf32 import SHT_PROGBITS, read_sections
+import layout_cache as lc
 import layout_model as lm
 import layout_records as lr
 import layout_search as ls
@@ -63,7 +64,7 @@ def read_phases(path: Path, baseline_hex: str) -> dict[str, list[Phase]]:
 
 def read_failures(path: Path, baseline_hex: str) -> dict[str, list[int]]:
     """Read measured counterexamples for this benchmark image."""
-    report = json.loads(path.read_text(encoding="utf-8"))
+    report = lc.read_json(path)
     if not isinstance(report, dict):
         raise ValueError("expected a hardware audit report")
     digest = report.pop("report_sha256", None)

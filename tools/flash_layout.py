@@ -8,7 +8,6 @@ from __future__ import annotations
 import argparse
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import fields
-import json
 from pathlib import Path
 import sys
 from typing import Any
@@ -87,7 +86,7 @@ def write_json(path: Path, payload: Mapping[str, Any]) -> None:
 
 
 def load_json(path: Path) -> dict[str, Any]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = lc.read_json(path)
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected top-level JSON object")
     return data
