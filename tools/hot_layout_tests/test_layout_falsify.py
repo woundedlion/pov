@@ -135,11 +135,17 @@ class FalsificationEvaluationTests(unittest.TestCase):
                 lf.evaluate_falsification([changed])
         self.assertEqual(lf.evaluate_falsification([case], strategies=("temporal", "planner")).verdict, "advance")
 
-    def test_baseline_without_a_ranking_is_inconclusive(self) -> None:
-        case = replace(self._build_case("heldout", "ashcloud_sampler"), unknown_for=("planner",))
-        report = lf.evaluate_falsification([case], shortlist_size=1)
-        self.assertEqual(report.summaries["planner"].unknown_cases, 1)
-        self.assertEqual(report.verdict, "inconclusive")
+    def test_strategy_without_a_ranking_is_inconclusive(self) -> None:
+        strategies = ("temporal", "planner")
+        win = replace(self._build_case("gain", "ashcloud_sampler"),
+                      strategy_rankings=dict.fromkeys(strategies, ("win",)))
+        neutral = replace(win, case_id="neutral", strategy_rankings=dict.fromkeys(strategies, ("neutral",)))
+        for strategy in strategies:
+            with self.subTest(strategy=strategy):
+                cases = [win, replace(neutral, unknown_for=(strategy,))]
+                report = lf.evaluate_falsification(cases, strategies=strategies)
+                self.assertEqual(report.summaries[strategy].unknown_cases, 1)
+                self.assertEqual(report.verdict, "inconclusive")
 
 
 if __name__ == "__main__":

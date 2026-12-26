@@ -123,7 +123,7 @@ def evaluate_falsification(
 ) -> FalsificationReport:
     """Evaluate `"temporal"` against baselines at equal shortlist size and budget.
 
-    The verdict is `"inconclusive"` when no case is held out, when a baseline
+    The verdict is `"inconclusive"` when no case is held out, when a strategy
     ranked no layouts in some case, or when the strategies picked different
     unmeasured layouts.
     """
@@ -235,7 +235,7 @@ def evaluate_falsification(
         ),
     )
 
-    unranked = any(summaries[name].unknown_cases for name in baselines)
+    unranked = any(summary.unknown_cases for summary in summaries.values())
     if not active_cases or unranked or len(set(missing_layouts.values())) > 1:
         verdict = "inconclusive"
     else:
