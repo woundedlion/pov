@@ -513,6 +513,27 @@ class FlashLayoutCliTests(unittest.TestCase):
                 self.assertIn("refusing to overwrite shipping baseline recipe", stderr.getvalue())
                 self.assertEqual(shipping.read_bytes(), before)
 
+    def run_failing(self, command: str, spec: dict) -> str:
+        """Run `command` on a rejected `spec` and return its error output."""
+        spec_path = self.root / "rejected.json"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        with redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(
+                fl_cli.main([command, "--input", str(spec_path), "--output", str(self.root / "out.json")]), 2)
+        self.assertFalse((self.root / "out.json").exists())
+        return stderr.getvalue()
+
+    SCHEDULE = {
+        "policy": {"policy_id": "p", "workloads": [{"workload_id": "w", "effect": "ForkFest", "slot_index": 0}]},
+        "roster": ["ForkFest", "AshCloud"],
+        "boards": ["SER-1"],
+    }
+
+    def test_schedule_rejects_a_lone_manifest(self) -> None:
+        for key in ("before_manifest", "after_manifest"):
+            with self.subTest(key=key):
+                self.assertIn("needs both", self.run_failing("schedule", {**self.SCHEDULE, key: {}}))
+
     def test_compare_reports_the_missing_predecessor_and_its_follow_up(self) -> None:
         def capture(name: str, digit: str) -> dict:
             payload = (

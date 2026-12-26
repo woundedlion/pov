@@ -926,7 +926,9 @@ def _cmd_schedule(args: argparse.Namespace) -> int:
     spec = load_json(args.input)
     policy = parse_policy(spec["policy"])
     audit_diff = spec.get("audit_diff")
-    if audit_diff is None and "before_manifest" in spec and "after_manifest" in spec:
+    if audit_diff is None and ("before_manifest" in spec) != ("after_manifest" in spec):
+        raise ValueError("schedule needs both before_manifest and after_manifest")
+    if audit_diff is None and "before_manifest" in spec:
         before_m = (
             load_json(Path(spec["before_manifest"]))
             if isinstance(spec["before_manifest"], str)
