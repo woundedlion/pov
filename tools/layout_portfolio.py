@@ -573,7 +573,7 @@ def compose_measured(directories, ref, spec, captures, controls, users, metas, c
         combined = moves.compose(ref, parent, proposals)
     screen([combined], incumbent, controls, metas, cache, learning.fit([]), False, full=True)
     recipe = None
-    if combined["eligible"] and combined["score"] > 0:
+    if _usable(combined):
         recipe = _checked_recipe(ref, spec, incumbent, combined)
     combined.pop("recipe")
     return recipe, dict(baseline_hex=spec["hex_sha256"], components=evidence, selected=selected, requires_hardware=True,
@@ -604,6 +604,10 @@ def _bundles(singles, limit, minimum=3):
             yield path
 
 
+def _usable(trial):
+    return trial["eligible"] and trial["score"] > 0
+
+
 def run(args, ref, spec, controls, metas, users, cache, rows, validation, *, captures=()):
     recipe = spec["incumbent_recipe"]
     incumbent = flash.incumbent_placement(spec["manifest"])
@@ -623,11 +627,10 @@ def run(args, ref, spec, controls, metas, users, cache, rows, validation, *, cap
                    args.finalists * 4, lambda p: p["target"][key])
     params = incumbent, controls, metas, cache, predictor, trust
     screen(pool, *params, full=False)
-    survivors = [p for p in pool if p["eligible"] and p["score"] > 0]
+    survivors = list(filter(_usable, pool))
     finalists = diverse(survivors, args.finalists * 2, lambda p: p["utility"])
     screen(finalists, *params, full=True)
-    singles = sorted((p for p in finalists if p["eligible"] and p["score"] > 0),
-                     key=lambda p: p["utility"], reverse=True)
+    singles = sorted(filter(_usable, finalists), key=lambda p: p["utility"], reverse=True)
     challengers = []
     if active_count:
         probes = active.select(candidates, max(6, active_count * 2), args.seed, screened=False)
@@ -671,7 +674,7 @@ def run(args, ref, spec, controls, metas, users, cache, rows, validation, *, cap
                                       lambda batch: screen(batch, *params, full=True),
                                       budget=population, seed=args.seed, measured=measured))
     unmeasured = [p for p in joint if p["moved"] not in parents]
-    viable = [p for p in singles + unmeasured if p["eligible"] and p["score"] > 0]
+    viable = list(filter(_usable, singles + unmeasured))
     selected = diverse(viable, args.finalists, lambda p: p["utility"])
     for i, p in enumerate(selected):
         checked = _checked_recipe(ref, spec, incumbent, p, resolved)

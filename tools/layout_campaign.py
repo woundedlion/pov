@@ -33,9 +33,6 @@ def trace_queue(captures, metas, within_us=0):
     return {e: sorted(frames) for e, frames in sorted(missing.items()) if frames}
 
 
-healthy = peaks.healthy
-
-
 def reference_slots(captures, baseline, incumbent, effects, control_dirs=(), *, refining=False):
     sweeps = [slot for slot in captures if slot["hex"] == baseline and slot["kind"] == "full"]
     if control_dirs:
@@ -45,7 +42,7 @@ def reference_slots(captures, baseline, incumbent, effects, control_dirs=(), *, 
             sweeps = chosen
     controls = {}
     for slot in sweeps:
-        if slot["placement"] != incumbent or not healthy(slot):
+        if slot["placement"] != incumbent or not peaks.healthy(slot):
             raise ValueError("unhealthy control or mismatched control placement")
         effect = slot["effect"]
         if effect in controls and slot["frames"] != controls[effect]["frames"]:
@@ -131,8 +128,8 @@ def measurements(captures, controls, metas, users, cache):
                 observed = slot["frames"]
                 moved = _moved_users(users, incumbent, slot["placement"])
                 private = all(users[name] <= {effect} for name in moved)
-                eligible = healthy(slot) and max(observed.values()) <= peak and goal <= observed.keys()
-                failure = not healthy(slot) or max(observed.values()) > peak + lm.default_allowance_us(peak)
+                eligible = peaks.healthy(slot) and max(observed.values()) <= peak and goal <= observed.keys()
+                failure = not peaks.healthy(slot) or max(observed.values()) > peak + lm.default_allowance_us(peak)
                 for frame in results.keys() & frames.keys() & observed.keys():
                     x = results[frame][index]
                     rows.append(dict(hex=slot["hex"], effect=effect, frame=frame, placement=signature,
