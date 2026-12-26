@@ -147,7 +147,8 @@ class FinalistRelinkTests(unittest.TestCase):
 
     def test_relink_rejects_a_finalist_that_breaks_fidelity(self) -> None:
         args = self.schema1_args()
-        image, manifest = args["finalist_image"], args["finalist_manifest"]
+        image, manifest, workload = args["finalist_image"], args["finalist_manifest"], args["workloads"][0]
+        inputs = manifest["inputs"]
         self.assertTrue(layout_relink.verify_relinked_finalist(**args).passed)
         rebuilt = "relinked from identical objects"
         cases = [
@@ -172,8 +173,21 @@ class FinalistRelinkTests(unittest.TestCase):
             ("gate drift", {"finalist_manifest": {**manifest, "gates": {"ForkFest": ["a"]}}},
              "gate memberships drifted"),
             ("input set", {"finalist_manifest": {**manifest, "inputs": {
-                **manifest["inputs"], "extra": {**manifest["inputs"]["g"], "address": 0x60014020}}}},
+                **inputs, "extra": {**inputs["g"], "address": 0x60014020}}}},
              "input set differs"),
+            ("input size", {"finalist_manifest": {**manifest, "inputs": {
+                **inputs, "g": {**inputs["g"], "size": 64}}}},
+             "input 'g' changed size on relink"),
+            ("address drift", {"predicted_placement": {**args["predicted_placement"], "a": (0x60010040, 32)}},
+             "non-cold input 'a' drifted from predicted address"),
+            ("missing gated input", {"finalist_manifest": {**manifest, "inputs": {
+                sel: entry for sel, entry in inputs.items() if sel != "g"}}},
+             "ForkFest: missing gated input"),
+            ("duplicate trace", {"workloads": [workload, workload]}, "w_fork: duplicate trace identity"),
+            ("transition without warmup", {"workloads": [replace(workload, is_transition=True)]},
+             "w_fork: missing predecessor-specific warmup"),
+            ("warmup selector", {"workloads": [replace(workload, warmup_runs=(lr.ByteRun("veneer:deleted", 0, 2),))]},
+             "w_fork: invalid warmup selector 'veneer:deleted'"),
         ]
         for label, changes, reason in cases:
             with self.subTest(label):
@@ -259,8 +273,6 @@ class FinalistRelinkTests(unittest.TestCase):
             self.assertEqual(checked.recomputed_floors["w_fork"].two_way_refills, 0)
             bad_frame = replace(previous, warmup_frame=99)
             self.assertFalse(layout_relink.verify_relinked_finalist(**dict(args, workloads=[bad_frame])).passed)
-            bad = replace(warm, warmup_runs=(lr.ByteRun("veneer:deleted", 0, 2),))
-            self.assertFalse(layout_relink.verify_relinked_finalist(**dict(args, workloads=[bad])).passed)
             missing_hash = {**fin_manifest, "veneers": {"v_stub": {"address": 0x60018040, "size": 8}}}
             rejected = layout_relink.verify_relinked_finalist(**dict(args, finalist_manifest=missing_hash))
             self.assertFalse(rejected.passed)
