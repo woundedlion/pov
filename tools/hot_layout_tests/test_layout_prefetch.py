@@ -72,6 +72,6 @@ class PrefetchMoves(unittest.TestCase):
         self.assertEqual(trial["operator"], "prefetch")
         self.assertGreater(reads.saved(trial["moved"]), 0)
         self.assertEqual(reads.saved(trial["moved"]), trial["prefetch_priority_cycles"])
-        hot, warm = hl.phase_relocations(ref.program, ref.owners, ref.gated_by_effect, ref.zones["hot"], [],
-                                         ref.alignments, ref.start, trial["recipe"]["departure"]["relocations"])
+        hot, _ = hl.phase_relocations(ref.program, ref.owners, ref.gated_by_effect, ref.zones["hot"], [],
+                                      ref.alignments, ref.start, trial["recipe"]["departure"]["relocations"])
         self.assertEqual(hot.index(ref.key_by_selector["b"]), hot.index(ref.key_by_selector["a"]) + 1)

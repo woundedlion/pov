@@ -34,7 +34,7 @@ class FlashWindow(unittest.TestCase):
         window = fetch.fetch_window(self.program, ("a", "b"), self.runs)
         with patch.object(native, "fetch_replay") as simulate:
             window.simulate(self.moved)
-            runs, bases, sites, config = simulate.call_args.args
+            runs, bases, sites, _ = simulate.call_args.args
             np.testing.assert_array_equal(runs.ravel(), self.runs)
             self.assertEqual(bases.tolist(), [0x60008000, 0x60008020])
             self.assertEqual(sites.tolist(), [[0, 0, 2, 0, 0], [0, 2, 4, 2, 0x60008028],

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fixtures import campaign_slot
+from fixtures import campaign_pair, campaign_slot
 import layout_peaks as peaks
 
 
@@ -136,9 +136,7 @@ class RepeatTests(unittest.TestCase):
 
 class ForecastTests(unittest.TestCase):
     def setUp(self):
-        self.before = campaign_slot("base", {100: 58000, 101: 57500})
-        self.after = campaign_slot("alt", {100: 48000, 101: 57500}, moved=True)
-        self.meta = SimpleNamespace(selectors=["A", "B"], windows=[SimpleNamespace(frame=100)])
+        self.before, self.after, self.meta = campaign_pair()
 
     def test_peak_forecast_matches_context_and_uses_each_runs_maximum(self):
         other = campaign_slot("same", {100: 57700, 101: 58200})

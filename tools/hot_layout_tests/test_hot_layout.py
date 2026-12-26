@@ -254,7 +254,7 @@ class EffectNames(unittest.TestCase):
 def _program(functions, references, data=(), objects=None, startup_ranges=()):
     """Program with one input section per function, kind from its section name."""
     sections = []
-    for name, address, size, section, origin in functions:
+    for _, address, size, section, origin in functions:
         output = hl.ITCM_REGION if hl.region_for_address(address) == "ITCM" else hl.FLASH_OUTPUT
         sections.append(hl.Section(output, section, origin, address, size))
     return hl.Program([hl.Function(f[0], f[1], f[2]) for f in functions],
@@ -430,7 +430,7 @@ class WarmCode(unittest.TestCase):
             ".text.unlikely._ZN6Shared4rootEv"])
 
     def test_warm_code_takes_the_sets_hot_code_leaves_free(self):
-        program, keys, hot_sets, alignments = synthetic_program([32, 32])
+        program, keys, _, alignments = synthetic_program([32, 32])
         hot = hl._Planner(program, {}, alignments, 0x60008000, {})
         hot.lines = {"0": [hl.MAX_LINES_PER_SET] * hl.CACHE_SETS}
         hot.last = {"0": -1}
@@ -892,7 +892,7 @@ class PlannerFallbacks(unittest.TestCase):
         self.assertEqual(order, min(rounds, key=lambda result: result[0])[1])
 
     def test_missing_input_section_alignment_is_reported(self):
-        program, keys, _, _ = synthetic_program([32])
+        _, keys, _, _ = synthetic_program([32])
         tools = mock.Mock(objdump="objdump")
         tools.run.return_value = ""
         with self.assertRaisesRegex(hl.LayoutError, "no section alignment for .text.hot.f0"):

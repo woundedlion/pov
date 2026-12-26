@@ -9,11 +9,12 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
+from types import SimpleNamespace
 from typing import Any
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import layout_model as lm
+import hot_layout as hl
 import layout_qualify as lq
 import layout_records as lr
 import layout_reference as lref
@@ -69,7 +70,7 @@ def make_trace(
 def conflict_zones() -> dict[str, Any]:
     """Arguments of `build_reference_zones` that put `s1`, `g1` and `g2` in one cache set."""
     names = ("s1", "s2", "g1", "g2")
-    way = lm.CACHE_LINE_BYTES * lm.CACHE_SETS
+    way = hl.CACHE_WAY_BYTES
     return {
         "zones": {"hot": ["s1", "s2", way - 64, "g1", way - 32, "g2"], "warm": [], "cold": []},
         "sizes": dict.fromkeys(names, 32),
@@ -88,7 +89,7 @@ def conflict_trace(*helpers: lr.ByteRun) -> lr.TraceRecord:
 def ring_conflict(**options: Any) -> tuple[lref.ReferenceState, tuple[lr.ByteRun, ...]]:
     """Reference where `a`, `b` and `c` share one cache set, and runs that cycle through them."""
     names = ("a", "pad", "b", "c")
-    way = lm.CACHE_LINE_BYTES * lm.CACHE_SETS
+    way = hl.CACHE_WAY_BYTES
     ref = lref.build_reference_zones(
         {"hot": ["a", "pad", way - 64, "b", way - 32, "c"]},
         dict.fromkeys(names, 32), dict.fromkeys(names, 32), **options,
@@ -340,3 +341,10 @@ def campaign_slot(digest, frames, moved=False):
                 effect="E", compatibility="source", frames=frames, serial="a", predecessor="boot",
                 kind="full", segment=0, slot_index=0, mode="standalone", rpm=480, spills=0,
                 board_dma_overruns=0, dma_overruns=0, margin_us=100)
+
+
+def campaign_pair():
+    """Rows of a control and of a trial that shortens its peak, and trace data that covers the peak."""
+    return (campaign_slot("base", {100: 58000, 101: 57500}),
+            campaign_slot("alt", {100: 48000, 101: 57500}, moved=True),
+            SimpleNamespace(selectors=["A", "B"], windows=[SimpleNamespace(frame=100)]))

@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fixtures import campaign_slot, scout_runs
+from fixtures import campaign_pair, scout_runs
 import layout_campaign as campaign
 import layout_compact as compact
 import layout_features as features
@@ -28,9 +28,7 @@ def sample(gain, stress=None):
 
 class CampaignTests(unittest.TestCase):
     def setUp(self):
-        self.before = campaign_slot("base", {100: 58000, 101: 57500})
-        self.after = campaign_slot("alt", {100: 48000, 101: 57500}, moved=True)
-        self.meta = SimpleNamespace(selectors=["A", "B"], windows=[SimpleNamespace(frame=100)])
+        self.before, self.after, self.meta = campaign_pair()
         self.model = learning.fit([])
 
     def test_full_target_credit_independent_guard(self):
