@@ -1031,6 +1031,43 @@ def _group_by_context(
     return by_context, missing_board
 
 
+def _pair_runs(
+    candidate_matches: Sequence[tuple[HardwareRun, IntervalObservation]],
+    control_matches: Sequence[tuple[HardwareRun, IntervalObservation]],
+) -> tuple[list[tuple[HardwareRun, IntervalObservation, HardwareRun, IntervalObservation]], bool]:
+    """Pair observations within each context in run order and flag any unmatched runs."""
+    cand_by_ctx, cand_missing_board = _group_by_context(candidate_matches)
+    ctrl_by_ctx, ctrl_missing_board = _group_by_context(control_matches)
+    unpaired = cand_missing_board or ctrl_missing_board
+    pairs = []
+    for ctx in sorted(cand_by_ctx.keys() | ctrl_by_ctx.keys(), key=repr):
+        candidates = cand_by_ctx.get(ctx, [])
+        controls = ctrl_by_ctx.get(ctx, [])
+        if len(candidates) != len(controls):
+            unpaired = True
+        for (cand_run, cand_obs), (ctrl_run, ctrl_obs) in zip(candidates, controls):
+            pairs.append((cand_run, cand_obs, ctrl_run, ctrl_obs))
+    pairs.sort(key=lambda item: (item[0].run_order, item[2].run_order))
+    return pairs, unpaired
+
+
+def _order_alternated(pairs: Sequence[PairDelta]) -> bool | None:
+    """Whether trial order alternated, or None for too few pairs or ambiguous order."""
+    if len(pairs) < 2:
+        return None
+    distinct_orders = {p.candidate_run_order for p in pairs} | {p.control_run_order for p in pairs}
+    shares_trial_sequence = len(distinct_orders) == 2 * len(pairs) or all(
+        p.candidate_run_order > 0
+        and p.control_run_order > 0
+        and p.candidate_run_order != p.control_run_order
+        for p in pairs
+    )
+    if not shares_trial_sequence:
+        return None
+    cand_first = [p.candidate_run_order < p.control_run_order for p in pairs]
+    return all(cand_first[idx] != cand_first[idx - 1] for idx in range(1, len(cand_first)))
+
+
 def _workload_observations(
     runs: Sequence[HardwareRun], workload: ProtectedWorkload,
 ) -> tuple[list[tuple[HardwareRun, IntervalObservation]], set[str], list[tuple[HardwareRun, SlotCapture]]]:
@@ -1187,9 +1224,6 @@ def evaluate_candidate_against_controls(
             has_sibling_workload = len(slot_workloads_by_key[(workload.slot_index, workload.effect)]) > 1
             is_subgroup = workload.is_subgroup or has_sibling_workload
 
-            cand_by_ctx, cand_missing_board = _group_by_context(cand_matches)
-            ctrl_by_ctx, ctrl_missing_board = _group_by_context(ctrl_matches)
-
             if is_required and cand_matches and ctrl_matches:
                 cand_ranges = {obs.resolved_range for _, obs in cand_matches}
                 ctrl_ranges = {obs.resolved_range for _, obs in ctrl_matches}
@@ -1207,18 +1241,7 @@ def evaluate_candidate_against_controls(
                     if violation not in limit_violations:
                         limit_violations.append(violation)
 
-            raw_pairs: list[tuple[HardwareRun, IntervalObservation, HardwareRun, IntervalObservation]] = []
-            has_unpaired_context_runs = cand_missing_board or ctrl_missing_board
-            all_contexts = sorted(cand_by_ctx.keys() | ctrl_by_ctx.keys(), key=repr)
-            for ctx in all_contexts:
-                c_list = cand_by_ctx.get(ctx, [])
-                r_list = ctrl_by_ctx.get(ctx, [])
-                if len(c_list) != len(r_list):
-                    has_unpaired_context_runs = True
-                for idx in range(min(len(c_list), len(r_list))):
-                    raw_pairs.append((c_list[idx][0], c_list[idx][1], r_list[idx][0], r_list[idx][1]))
-
-            raw_pairs.sort(key=lambda item: (item[0].run_order, item[2].run_order))
+            raw_pairs, has_unpaired_context_runs = _pair_runs(cand_matches, ctrl_matches)
             pairs: list[PairDelta] = []
             for cand_run, cand_obs, ctrl_run, ctrl_obs in raw_pairs:
                 pairs.append(
@@ -1230,29 +1253,14 @@ def evaluate_candidate_against_controls(
                     )
                 )
 
-            order_alternated: bool | None = None
-            if len(pairs) >= 2:
-                distinct_orders = {p.candidate_run_order for p in pairs} | {
-                    p.control_run_order for p in pairs
-                }
-                shares_trial_sequence = len(distinct_orders) == 2 * len(pairs) or all(
-                    p.candidate_run_order > 0
-                    and p.control_run_order > 0
-                    and p.candidate_run_order != p.control_run_order
-                    for p in pairs
+            order_alternated = _order_alternated(pairs)
+            if len(pairs) >= 2 and is_required and policy.repeat_count >= 2 and not order_alternated:
+                ledger_only = all(
+                    ctrl.run_order == 0 and ctrl.scoped_workload_ids
+                    for _, _, ctrl, _ in raw_pairs
                 )
-                if shares_trial_sequence:
-                    cand_first = [p.candidate_run_order < p.control_run_order for p in pairs]
-                    order_alternated = all(
-                        cand_first[idx] != cand_first[idx - 1] for idx in range(1, len(cand_first))
-                    )
-                if is_required and policy.repeat_count >= 2 and not order_alternated:
-                    ledger_only = all(
-                        ctrl.run_order == 0 and ctrl.scoped_workload_ids
-                        for _, _, ctrl, _ in raw_pairs
-                    )
-                    if not ledger_only:
-                        order_violations.append((workload.workload_id, control_name))
+                if not ledger_only:
+                    order_violations.append((workload.workload_id, control_name))
 
             repeat_deltas = tuple(pair.delta_us for pair in pairs)
             max_delta = max(repeat_deltas) if repeat_deltas else None
