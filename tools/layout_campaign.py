@@ -288,6 +288,9 @@ def run(args):
         flash.write_json(out / "portfolio.json", result)
 
 
+_PORTFOLIO_DEFAULTS = dict(budget=8, max_effects=4, finalists=4, allocation="benchmark", history=(), repeats=32)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ("input", "db", "output-dir"):
@@ -296,9 +299,12 @@ def main():
         parser.add_argument("--" + option, type=Path)
     for option in ("scan", "records", "control-dir"):
         parser.add_argument("--" + option, type=Path, action="append", default=[])
-    for option, default in (("seed", 7), ("repeats", 32), ("workers", 3), ("within-us", 0), ("batch", 1),
-                            ("limit", 0), ("budget", 8), ("max-effects", 4), ("finalists", 4)):
+    for option, default in (("seed", 7), ("workers", 3), ("within-us", 0), ("batch", 1), ("limit", 0)):
         parser.add_argument("--" + option, type=int, default=default)
+    for option in ("budget", "max-effects", "finalists"):
+        parser.add_argument("--" + option, type=int, help="Requires --limit")
+    parser.add_argument("--repeats", type=int,
+                        help="Schedules averaged by --allocation benchmark (requires --limit)")
     parser.add_argument("--effect", action="append")
     parser.add_argument("--bundle", type=int, default=0,
                         help="Combine up to N disjoint finalists, in addition to pair trials")
@@ -322,18 +328,33 @@ def main():
                         help="Compare function spacing on discovery and followup lists of measured HEX digests")
     parser.add_argument("--repeat-pairs", type=Path,
                         help="JSON mapping audited HEX to pairs of control and trial log digests")
-    parser.add_argument("--min-pairs", type=int, default=3)
-    parser.add_argument("--scout-parts", type=int, choices=(1, 2, 4, 8, 16), default=4,
-                        help="Split the 16384-run scout budget into this many contiguous samples per target")
+    parser.add_argument("--min-pairs", type=int, help="Repeat pairs per audited image (default 3)")
+    parser.add_argument("--scout-parts", type=int, choices=(1, 2, 4, 8, 16),
+                        help="Split the 16384-run --scout budget into this many contiguous samples per target "
+                             "(default 4, not used with --adaptive-scout)")
     parser.add_argument("--audit-hex", action="append",
                         help="Replay an imported image and hold out all audited images together for validation")
     parser.add_argument("--best-per-effect", action="store_true",
                         help="Recombine disjoint improvements from the supplied measured siblings")
     parser.add_argument("--combine", type=Path, action="append",
                         help="Measured sibling recipe directory with a linked HEX and manifest")
-    parser.add_argument("--allocation", choices=("benchmark", "adaptive", "fixed"), default="benchmark")
-    parser.add_argument("--history", type=Path, action="append", default=[])
+    parser.add_argument("--allocation", choices=("benchmark", "adaptive", "fixed"), help="Requires --limit")
+    parser.add_argument("--history", type=Path, action="append",
+                        help="Prior portfolio.json with the same control (repeatable, requires --limit)")
     args = parser.parse_args()
+    unused = ["--" + name.replace("_", "-") for name in ("effect", *_PORTFOLIO_DEFAULTS)
+              if getattr(args, name) is not None]
+    if unused and not args.limit:
+        parser.error(f"{', '.join(unused)} requires --limit")
+    if args.repeats is not None and args.allocation not in (None, "benchmark"):
+        parser.error("--repeats requires --allocation benchmark")
+    if args.min_pairs is not None and not args.audit_hex:
+        parser.error("--min-pairs requires --audit-hex")
+    if args.scout_parts is not None and (args.adaptive_scout or not args.scout):
+        parser.error("--scout-parts requires --scout without --adaptive-scout")
+    for name, default in dict(_PORTFOLIO_DEFAULTS, min_pairs=3, scout_parts=4).items():
+        if getattr(args, name) is None:
+            setattr(args, name, default)
     if bool(args.trace_elf) != bool(args.trace_manifest):
         parser.error("supply both original trace ELF and manifest for branch predictions")
     if args.prefetch_bytes is not None and not args.fetch_stalls:

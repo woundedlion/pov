@@ -77,11 +77,38 @@ class ActiveSelection(unittest.TestCase):
     def test_invalid_budgets_rejected_before_import(self):
         base = ["campaign", "--input", "input", "--db", "db", "--output-dir", "out"]
         for args in ("--active 3", "--population 2", "--adaptive-scout", "--parent trial",
-                     "--min-pairs 0", "--repeat-pairs file", "--limit 2 --active -1"):
+                     "--audit-hex a --min-pairs 0", "--repeat-pairs file", "--limit 2 --active -1",
+                     "--limit 2 --budget 0"):
             with self.subTest(args=args), patch.object(sys, "argv", base + args.split()), redirect_stderr(StringIO()):
                 with self.assertRaises(SystemExit) as stop:
                     campaign.main()
                 self.assertEqual(stop.exception.code, 2)
+
+    def test_options_the_run_would_ignore_are_rejected(self):
+        base = ["campaign", "--input", "input", "--db", "db", "--output-dir", "out"]
+        for args in ("--effect A", "--budget 8", "--max-effects 4", "--finalists 4", "--allocation fixed",
+                     "--history prior.json", "--repeats 32", "--limit 2 --allocation fixed --repeats 32",
+                     "--min-pairs 3", "--limit 2 --scout-parts 4",
+                     "--limit 2 --scout 4 --adaptive-scout --scout-parts 16"):
+            with (
+                self.subTest(args=args), patch.object(sys, "argv", base + args.split()),
+                patch.object(campaign, "run") as run, redirect_stderr(StringIO()) as stderr,
+            ):
+                with self.assertRaises(SystemExit) as stop:
+                    campaign.main()
+                self.assertEqual(stop.exception.code, 2)
+                self.assertIn("requires", stderr.getvalue())
+                run.assert_not_called()
+
+    def test_omitted_options_reach_the_run_with_their_defaults(self):
+        base = ["campaign", "--input", "input", "--db", "db", "--output-dir", "out"]
+        with patch.object(sys, "argv", base + "--limit 4 --scout 8".split()), \
+                patch.object(campaign, "run") as run:
+            campaign.main()
+        args = run.call_args.args[0]
+        for name in ("budget", "max_effects", "finalists", "repeats", "min_pairs", "scout_parts"):
+            self.assertGreater(getattr(args, name), 0)
+        self.assertEqual((args.allocation, list(args.history)), ("benchmark", []))
 
 
 if __name__ == "__main__":

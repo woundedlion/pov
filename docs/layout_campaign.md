@@ -69,6 +69,8 @@ allocation rewards gain per affected effect, explores previously unseen move
 types and can use measured outcomes from earlier `--history portfolio.json`
 files. Keep the same control when loading history. `--refine` points to a
 linked recipe and manifest whose complete, compatible sweep beat the seed.
+The proposal options (`--effect`, `--budget`, `--max-effects`, `--finalists`,
+`--allocation`, `--history` and `--repeats`) require `--limit`.
 Use `--audit-hex` with an imported trial to repeat replay on expanded evidence.
 `audits.json` lists affected effects without matching measurements. Signed
 hardware deltas are trial minus control. Positive model gains mean faster.
@@ -125,7 +127,7 @@ This priority assumes the incumbent's demand misses persist. It proposes layouts
 ```
 
 - Repeat `--effect NAME` to restrict the target set. With `--max-effects 1`, each initial move affects one traced effect. Joint search can still combine these moves.
-- `--scout-parts 2` uses two long samples. `--adaptive-scout` overrides the partition count. It splits the same run budget between an initial pass and a central sample for promising or disputed candidates. Small pools and short windows use fixed sampling. The limit counts exact target replays per effect.
+- `--scout-parts 2` uses two long samples. It cannot be combined with `--adaptive-scout`, which splits the same run budget between an initial pass and a central sample for promising or disputed candidates. Small pools and short windows use fixed sampling. The limit counts exact target replays per effect.
 - `--active N` exports up to N distinct placements per effect after all-window checks. By default, the first five choices use demand, mixed fetch, corrected gain, prediction disagreement and random exploration. The sixth uses the pairwise model. With `--fetch-stalls`, the flash policy takes the first slot and shifts the others back by one. Use `--active 7` to include the pairwise model in that case. Each policy picks from the remaining candidates. Experiment recipes may have nonpositive predicted gains. Keep them separate from the positive-gain shortlist.
 - `--population N` budgets additional distinct joint trials across generations. The solver recombines parents, mutates groups, keeps feasible intermediate steps and reserves every fifth proposal for a random restart when available. Every child receives ordered replay before selection. Inspect the `joint` entries in `portfolio.json` for rejections and source images.
 
