@@ -327,13 +327,13 @@ def build(project, revision, destination=None):
     if parent:
         parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix="phantasm-release-", dir=parent))
+    output = stage / "output"
     try:
         source = stage / "source"
         hashes = snapshot(project, source)
         preflight(source, revision, check_copper=False)
         evaluated = stage / "evaluated"
         snapshot(source, evaluated)
-        output = stage / "output"
         output.mkdir()
         subprocess.run([fab.kicad_cli(), "pcb", "drc", "--refill-zones", "--save-board",
                         "--format", "json", "-o", str(output / "refill-drc.json"),
@@ -363,7 +363,10 @@ def build(project, revision, destination=None):
         verify(stage)
         stage.rename(destination)
     except BaseException:
-        print(f"Reports kept in {stage}", file=sys.stderr)
+        if output.is_dir():
+            print(f"Reports kept in {stage}", file=sys.stderr)
+        else:
+            shutil.rmtree(stage, ignore_errors=True)
         raise
     print(f"Release: {destination}\n"
           f"  fab package: {destination / 'output' / 'jlc' / fab.ARCHIVE}\n"

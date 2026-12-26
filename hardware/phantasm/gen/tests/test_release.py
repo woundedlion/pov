@@ -328,6 +328,15 @@ class ReleaseTests(unittest.TestCase):
                     release.build(self.project, "1.2", self.destination)
                 self.assertFalse(self.destination.exists())
 
+    def test_missing_project_leaves_no_stage_or_report_notice(self):
+        for destination in (None, self.destination):
+            with self.subTest(destination=destination), mock.patch.object(tempfile, "tempdir", str(self.root)):
+                with contextlib.redirect_stderr(io.StringIO()) as stderr:
+                    with self.assertRaisesRegex(ValueError, "project requires"):
+                        release.build(self.root / "missing", "1.2", destination)
+                self.assertEqual(list(self.root.glob("phantasm-release-*")), [])
+                self.assertNotIn("Reports kept", stderr.getvalue())
+
     def test_failed_validation_retains_reports_and_evaluated_board(self):
         for publish in (False, True):
             with self.subTest(publish=publish), contextlib.ExitStack() as stack:
