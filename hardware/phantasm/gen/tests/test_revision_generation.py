@@ -35,7 +35,7 @@ from constraints import (  # noqa: E402
 from courtyard_bounds import courtyard_box  # noqa: E402
 from pin_landing import dangling_pins  # noqa: E402
 from kicad_env import (  # noqa: E402
-    GENERATES, GENERATES_REASON, assert_board_id_label, committed_board_nets,
+    GENERATES, GENERATES_REASON, STOCK_SYMBOLS, assert_board_id_label, committed_board_nets,
     footprint_pose, footprints_by_ref, generate, pad_position, parity_context, read,
     refill_board, zone_polygon,
 )
@@ -442,7 +442,8 @@ class PrototypeContractTests(unittest.TestCase):
         assert_board_id_label(self, self.board, (20.0, 14.8))
 
 
-@unittest.skipUnless(GENERATES, GENERATES_REASON)
+@unittest.skipUnless(STOCK_SYMBOLS,
+                     f"KiCad stock symbol libraries not found ({sexp.KICAD_SHARE})")
 class LogicBlockPolicyTests(unittest.TestCase):
     def draw(self, revision, **changes):
         policy = replace(revision_policy.circuit_policy(revision), **changes)

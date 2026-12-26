@@ -440,8 +440,7 @@ private:
       b.swap_g = tg;
     }
     b.live = w.live != nullptr;
-    if (a.flip)
-      ++b.flips;
+    b.flips += a.flip_count;
     b.t = b.instance.frames;
     b.dark_now = w.dark;
     b.engine_dark = a.dark;

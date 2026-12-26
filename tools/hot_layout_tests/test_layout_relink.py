@@ -83,15 +83,9 @@ class FinalistRelinkTests(unittest.TestCase):
             hex_sha256="a1" * 32,
             manifest_sha256="f1" * 32,
         )
-        fin_img = lr.ImageRecord(
-            source_tree="t" * 40,
-            source_commit="c" * 40,
-            toolchain="gcc-11",
-            flags=("-O2",),
-            object_digests={"ForkFest.o": "d" * 64},
-            playlist=("ForkFest",),
+        fin_img = replace(
+            ref_img,
             recipe=recipe,
-            recipe_status="applied",
             elf_sha256="e2" * 32,
             map_sha256="m2" * 32,
             hex_sha256="a2" * 32,

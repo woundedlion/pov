@@ -18,6 +18,8 @@ void run_petal_flow_cases() {
   if (effects_full_suite()) {
     HS_RUN(run_case, test_petalflow_spawn_gap_bounded);
     HS_RUN(run_case, test_petalflow_last_free_slot);
+  } else {
+    report_omitted_full_cases("petal_flow");
   }
 }
 

@@ -112,9 +112,6 @@ inline int run_effects_tests() {
   run_shapeshifter_cases();
   run_spherical_harmonics_effect_cases();
 
-  if (!effects_full_suite())
-    std::printf("  [TIER] full effects cases omitted; set HS_EFFECTS_FULL=1\n");
-
   return fixture.result();
 }
 

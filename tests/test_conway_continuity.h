@@ -192,10 +192,7 @@ inline void test_bookend_angle_pin() {
   HankinSolids<96, 20> fx;
   fx.init();
 
-  const auto *angle = fx.getParameters().find("Angle");
-  HS_EXPECT_TRUE(angle != nullptr);
-  if (!angle)
-    return;
+  HS_REQUIRED_PARAM(angle, fx, "Angle");
 
   using FX = HankinSolids<96, 20>;
   const float near_end = conway_soak_tests::HankinWalkProbe::sweep_angle(

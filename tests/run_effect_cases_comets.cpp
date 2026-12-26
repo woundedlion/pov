@@ -20,6 +20,8 @@ void run_comets_cases() {
   HS_RUN(run_case, test_comets_palette_rolls_while_presets_paused);
   if (effects_full_suite()) {
     HS_RUN(run_case, test_comets_manual_preset_restarts_path);
+  } else {
+    report_omitted_full_cases("comets");
   }
 }
 

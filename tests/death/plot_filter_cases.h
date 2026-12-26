@@ -144,9 +144,8 @@ inline void plot_column_edge_index_fixture(bool bad_start,
 }
 
 /**
- * @brief Single-vertex mesh with a 2-gon face whose second index defaults
- *        to 130, beyond the TriangularBitset<128> capacity.
- * @details Index 1 is the first out-of-range vertex.
+ * @brief Single-vertex mesh with a 2-gon whose second index defaults to
+ *        @c Plot::Mesh::DEDUP_CAPACITY.
  */
 struct OverCapacityMockMesh {
   /**
@@ -173,7 +172,8 @@ struct OverCapacityMockMesh {
    * @details Stores the over-capacity index at runtime so the optimizer can't
    *          prove the trap at compile time and reshape the case (see opaque).
    */
-  OverCapacityMockMesh() : fc{2}, fi{0, opaque<uint16_t>(130)} {}
+  OverCapacityMockMesh()
+      : fc{2}, fi{0, opaque<uint16_t>(Plot::Mesh::DEDUP_CAPACITY)} {}
   /**
    * @brief Returns the face-counts array.
    * @return Pointer to the face-counts data.
@@ -237,19 +237,15 @@ inline void case_pose_table_rotate_before_build() {
   pose_table_unbuilt_fixture(true);
 }
 
-/**
- * @brief Death case: a face vertex index past the edge-dedup bitset must trap.
- * @details The face-walk draw() overload traps on a vertex index beyond the
- *          TriangularBitset<128> capacity.
- */
+/** @brief Face drawing rejects a vertex index equal to @c Plot::Mesh::DEDUP_CAPACITY. */
 inline void case_plot_mesh_vertex_over_capacity() {
   constexpr int W = 32, H = 16;
   OverCapacityMockMesh mesh;
   DeathEffect fx;
   Canvas c(fx);
   Pipeline<W, H> pipe;
-  Plot::Mesh::draw<W, H>(pipe, c, mesh, [](const math::Vector &, Fragment &) {
-  }); // index 130 -> trap
+  Plot::Mesh::draw<W, H>(pipe, c, mesh,
+                         [](const math::Vector &, Fragment &) {});
 }
 
 /** @brief A face cannot claim more indices than the mesh stores. */
@@ -310,12 +306,12 @@ inline void case_plot_find_missing_edge() {
   (void)index;
 }
 
-/** @brief Death case: extract_edges with an over-capacity vertex index must trap. */
+/** @brief Edge extraction rejects an index equal to @c Plot::Mesh::DEDUP_CAPACITY. */
 inline void case_plot_extract_edges_vertex_over_capacity() {
   OverCapacityMockMesh mesh;
   ArenaVector<Plot::Mesh::Edge> edges;
   edges.bind(scratch_arena_a, 8);
-  Plot::Mesh::extract_edges(mesh, edges); // index 130 -> trap
+  Plot::Mesh::extract_edges(mesh, edges);
 }
 
 /** @brief Binds a point list in scratch arena A and fills it with positions.

@@ -171,42 +171,4 @@ struct ComposedFrameWhiteBox {
   }
 };
 
-/** @brief Checks the first preset transition against an interpolation oracle.
- * @tparam FX Composed effect type.
- * @tparam Value Parameter projection type.
- * @tparam Interpolate Interpolation oracle type.
- * @param value Extracts the tested value from a parameter block.
- * @param interpolate Computes the expected value from endpoints and progress. */
-template <typename FX, typename Value, typename Interpolate>
-inline void check_preset_transition(Value value, Interpolate interpolate) {
-  using WB = ComposedFrameWhiteBox;
-  reset_globals();
-  FX effect;
-  effect.init();
-  HS_EXPECT_EQ(effect.getPresetCount(), FX::PRESET_IDS.size());
-  HS_EXPECT_TRUE(WB::advance_preset(effect));
-  HS_EXPECT_TRUE(WB::transition_active(effect));
-  HS_EXPECT_EQ(effect.getPresetIndex(), size_t{1});
-  const float from = value(FX::preset(0).params);
-  const float to = value(FX::preset(1).params);
-  uint16_t frames = 0;
-  const auto drive = [&](float amount) {
-    WB::drive_transition(effect, amount);
-    ++frames;
-  };
-  for (float progress : {0.0f, 0.25f, 0.5f, 1.0f}) {
-    drive(progress);
-    HS_EXPECT_NEAR(value(WB::params(effect)), interpolate(from, to, progress),
-                   1e-6f);
-    HS_EXPECT_TRUE(WB::transition_active(effect));
-  }
-  for (uint16_t frame = frames;
-       frame + 1 < Segue::Preset::frames(FX::preset_departure(0)); ++frame)
-    drive(0.5f);
-  HS_EXPECT_TRUE(WB::transition_active(effect));
-  drive(0.5f);
-  HS_EXPECT_NEAR(value(WB::params(effect)), to, 0.0f);
-  HS_EXPECT_FALSE(WB::transition_active(effect));
-}
-
 } // namespace hs_test

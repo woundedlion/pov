@@ -182,8 +182,9 @@ struct DynamoWhiteBox {
     constexpr int W = SMALL_W, H = SMALL_H;
     for (const bool timed : {false, true}) {
       HS_CONTEXT("timed", timed);
-      const ScopedTemporalSampling sampling(timed);
       reset_globals();
+      const ScopedTemporalSampling sampling(timed);
+      HS_EXPECT_EQ(Spacetime::flat_surface(), !timed);
       Dynamo<W, H> effect;
       effect.init();
       {

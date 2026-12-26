@@ -63,7 +63,7 @@ struct ParityRun : RenderRun {
 template <template <int, int> class E, int Frames>
 inline ParityRun render_run(bool temporal, WindowFunction window = nullptr) {
   reset_globals();
-  Spacetime::set_flat_surface(!temporal);
+  const ScopedTemporalSampling sampling(temporal);
   pin_frame_clock(0);
   E<PARITY_W, PARITY_H> effect;
   effect.init();
@@ -78,7 +78,6 @@ inline ParityRun render_run(bool temporal, WindowFunction window = nullptr) {
     draw_pinned_frame(effect, f);
     record_frame<PARITY_W, PARITY_H>(run, effect);
   }
-  Spacetime::set_flat_surface(false);
   hs::clear_mock_time();
   return run;
 }

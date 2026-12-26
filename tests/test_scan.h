@@ -42,6 +42,8 @@ inline int run_scan_tests() {
   HS_RUN(test_four_stroke_metric);
   HS_RUN(test_four_stroke_contour);
   HS_RUN(test_four_stroke_coverage);
+  HS_RUN(test_four_stroke_tangent_direction);
+  HS_RUN(test_four_stroke_resolved_age);
   HS_RUN(test_four_stroke_fragment_registers);
   HS_RUN(test_four_stroke_line_cap_material_across_seam);
   HS_RUN(test_four_stroke_antipodal_line_progress);

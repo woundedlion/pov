@@ -39,12 +39,13 @@ inline void test_retained_endpoint_lifecycle() {
   HS_EXPECT_FALSE(history.initialized);
   HS_EXPECT_TRUE(history.start({7, 0.5f}) == Endpoint(7, 0.5f));
   history.capture({7, 0.5f});
-  Spacetime::set_flat_surface(true);
-  HS_EXPECT_TRUE(history.start({8, 0.75f}) == Endpoint(8, 0.75f));
-  history.capture({8, 0.75f});
-  HS_EXPECT_TRUE(history.start({9, 1.0f}) == Endpoint(9, 1.0f));
-  history.capture({9, 1.0f});
-  Spacetime::set_flat_surface(false);
+  {
+    const ScopedTemporalSampling flat(false);
+    HS_EXPECT_TRUE(history.start({8, 0.75f}) == Endpoint(8, 0.75f));
+    history.capture({8, 0.75f});
+    HS_EXPECT_TRUE(history.start({9, 1.0f}) == Endpoint(9, 1.0f));
+    history.capture({9, 1.0f});
+  }
   HS_EXPECT_TRUE(history.start({10, 0.5f}) == Endpoint(9, 1.0f));
   History replacement;
   HS_EXPECT_FALSE(replacement.initialized);

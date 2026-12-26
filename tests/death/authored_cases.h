@@ -83,30 +83,24 @@ inline void case_authored_projected_noise_invalid_basis() {
  * @tparam Corrupt Mode writer.
  * @param corrupt Writes the invalid mode. */
 template <template <typename> class Policy, typename Corrupt>
-inline void authored_sample_apply(Corrupt corrupt) {
+inline void authored_sample_prepare(Corrupt corrupt) {
   using Family = Pullback::Source::AuthoredSpiralSampleParams;
   using Fixture = StageFrame<Family, Pullback::ResourceKind::SOURCE, "source">;
   using Provider = Pullback::SourceProvider<typename Fixture::Binding, Family>;
   typename Fixture::Frame frame{};
   corrupt(frame.params.template get<"source">());
-  Pullback::ProjectionProvenance provenance{};
-  if constexpr (requires { Policy<Provider>::prepare(frame); })
-    (void)Policy<Provider>::prepare(frame);
-  else {
-    const float result = Policy<Provider>::apply(provenance, frame);
-    (void)result;
-  }
+  (void)Policy<Provider>::prepare(frame);
 }
 
 /** @brief Death case: authored signal weighting rejects an unknown mode. */
 inline void case_authored_sample_invalid_weight_mode() {
-  authored_sample_apply<Pullback::Weight::Authored>(
+  authored_sample_prepare<Pullback::Weight::Authored>(
       [](auto &params) { params.weight_mode = opaque<uint8_t>(0xff); });
 }
 
 /** @brief Death case: authored projection coverage rejects an unknown mode. */
 inline void case_authored_sample_invalid_coverage_mode() {
-  authored_sample_apply<Pullback::ProjectionCoverage::Authored>(
+  authored_sample_prepare<Pullback::ProjectionCoverage::Authored>(
       [](auto &params) { params.coverage_mode = opaque<uint8_t>(0xff); });
 }
 

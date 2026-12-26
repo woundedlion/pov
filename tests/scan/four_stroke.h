@@ -8,6 +8,7 @@
  * @brief Forward boundary-register and material conformance tests. */
 
 #include "tests/scan/context.h"
+#include "tests/scan/circle_point.h"
 #include "tests/scan/pullback.h"
 
 namespace hs_test::scan_tests {
@@ -24,6 +25,38 @@ using FourStrokeTestArrow =
     decltype([](const math::Vector &, uint64_t) { return math::X_AXIS; });
 static_assert(BindableFourStrokeArrow<FourStrokeTestArrow &>);
 static_assert(!BindableFourStrokeArrow<FourStrokeTestArrow>);
+
+/** @brief Physical arrows follow the calibrated view's tangent directions and scale. */
+inline void test_four_stroke_tangent_direction() {
+  constexpr int W = 96, H = 20;
+  const auto view = [](float x, float y) {
+    return math::Vector(math::Spherical(
+        x * math::TWO_PI_F / W, math::DisplayGeometry<H>::row_to_phi(y)));
+  };
+  constexpr float STEP = 0.125f;
+  for (int x : {0, 37, 83}) {
+    for (int y : {3, 10, 16}) {
+      HS_CONTEXT("pixel", x, y);
+      const auto east = view(x + STEP, y) - view(x - STEP, y);
+      const auto south = view(x, y + STEP) - view(x, y - STEP);
+      const auto alignment = [&](math::Vector direction,
+                                 FourStroke::Direction n) {
+        const auto arrow = [&](const math::Vector &, uint64_t) {
+          return direction;
+        };
+        return Scan::four_stroke_tangent_direction<W, H>(arrow)(x, y, 0, n);
+      };
+      HS_EXPECT_NEAR(alignment(east, {1, 0}), 1.f, 0.001f);
+      HS_EXPECT_NEAR(alignment(-east, {1, 0}), -1.f, 0.001f);
+      HS_EXPECT_NEAR(alignment(south, {0, 1}), 1.f, 0.001f);
+      HS_EXPECT_NEAR(alignment(-south, {0, 1}), -1.f, 0.001f);
+      HS_EXPECT_NEAR(alignment(east, {0, 1}), 0.f, 0.001f);
+      HS_EXPECT_NEAR(alignment(south, {1, 0}), 0.f, 0.001f);
+      const float scale = std::hypot(east.length(), south.length());
+      HS_EXPECT_NEAR(alignment(south, {1, 1}), east.length() / scale, 0.001f);
+    }
+  }
+}
 
 /** @brief Line and star scans expose signed contour data after the base shader. */
 inline void test_four_stroke_fragment_registers() {
@@ -359,6 +392,36 @@ struct UnboundedStrokeStar : CountedStrokeStar {
     return bounds;
   }
 };
+
+/** @brief Translucent star taps preserve age at partial coverage in both rasterizers. */
+inline void test_four_stroke_resolved_age() {
+  constexpr int W = 96, H = 20;
+  constexpr float AGE = 0.25f, OPACITY = 0.5f;
+  const auto base = [](const math::Vector &, Fragment &f) {
+    f.color = Color4(Pixel(65535, 0, 0), OPACITY);
+    f.age = AGE;
+  };
+  const auto boundary = [](const math::Vector &, Fragment &) {};
+  const Scan::FourStrokeMaterial material{{}, base, boundary};
+  const auto check = [&](const char *label, const auto &shape) {
+    HS_CONTEXT(label);
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    EpilogueCapture capture;
+    Scan::rasterize<W, H>(capture, canvas, shape, material);
+    bool partial = false;
+    for (const auto &point : capture.points) {
+      HS_EXPECT_NEAR(point.age, AGE, 1.0e-6f);
+      partial |= point.alpha > 0 && point.alpha < OPACITY;
+    }
+    HS_EXPECT_TRUE(partial);
+  };
+  const auto basis = math::make_basis(math::Quaternion{}, math::X_AXIS);
+  const Render::Star star(basis, 0.31f, 5, -0.37f);
+  check("projected", SDF::Star(star));
+  check("sampled", UnboundedStrokeStar(star));
+}
+
 /// The projected star covers the same interior across the seam as the sampled SDF.
 inline void test_four_stroke_projected_star_coverage() {
   constexpr int W = 96, H = 20;

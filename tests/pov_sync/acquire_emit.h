@@ -293,26 +293,22 @@ inline void test_acquire_beacon_train_joins() {
 inline void test_emitter_on_time_pitch() {
   const Config cfg = test_config();
   bool aborted = false;
-  // On-time ZERO burst: 3 pulses at exactly 2-column pitch, ticked on an
-  // oversampled (⅛-column) grid.
-  {
-    SymbolEmitter e;
-    const uint32_t B = 1000000u;
-    HS_EXPECT_TRUE(e.schedule_boundary(Symbol::ZERO, B, B + COL / 8, cfg));
-    HS_EXPECT_FALSE(e.schedule_boundary(Symbol::HALF, B, B, cfg));
-    std::vector<uint32_t> pulses;
-    for (uint32_t t = B + COL / 8; t < B + 8 * COL; t += COL / 8) {
-      if (e.tick(t, cfg, &aborted))
-        pulses.push_back(t);
-      HS_EXPECT_FALSE(aborted);
-    }
-    HS_EXPECT_EQ(pulses.size(), static_cast<size_t>(3));
-    if (pulses.size() == 3) {
-      // Each pulse within an oversample step of its scheduled slot.
-      HS_EXPECT_LE(pulses[0] - B, COL / 8);
-      HS_EXPECT_LE(pulses[1] - (B + 2 * COL), COL / 8);
-      HS_EXPECT_LE(pulses[2] - (B + 4 * COL), COL / 8);
-    }
+  // Tick on an eighth-column grid.
+  SymbolEmitter e;
+  const uint32_t B = 1000000u;
+  HS_EXPECT_TRUE(e.schedule_boundary(Symbol::ZERO, B, B + COL / 8, cfg));
+  HS_EXPECT_FALSE(e.schedule_boundary(Symbol::HALF, B, B, cfg));
+  std::vector<uint32_t> pulses;
+  for (uint32_t t = B + COL / 8; t < B + 8 * COL; t += COL / 8) {
+    if (e.tick(t, cfg, &aborted))
+      pulses.push_back(t);
+    HS_EXPECT_FALSE(aborted);
+  }
+  HS_EXPECT_EQ(pulses.size(), static_cast<size_t>(3));
+  if (pulses.size() == 3) {
+    HS_EXPECT_LE(pulses[0] - B, COL / 8);
+    HS_EXPECT_LE(pulses[1] - (B + 2 * COL), COL / 8);
+    HS_EXPECT_LE(pulses[2] - (B + 4 * COL), COL / 8);
   }
 }
 
@@ -425,34 +421,31 @@ inline void test_emitter_drop_reporting() {
 inline void test_emitter_beacon_loopback() {
   const Config cfg = test_config();
   bool aborted = false;
-  // Beacon: emitter → mailbox → parser closes the loop; inter-burst gaps
-  // terminate digits; the decoded frame matches the encoded one.
-  {
-    SymbolEmitter e;
-    EdgeMailbox m;
-    BurstSnapshot claimed{};
-    BeaconParser p;
-    uint8_t d[5];
-    encode_beacon_digits(13, 22, d);
-    const uint32_t T0 = 5000000u;
-    e.schedule_beacon(d, T0, cfg);
-    BeaconFrame f{};
-    bool got = false, rejected = false;
-    for (uint32_t t = T0; t < T0 + 100 * COL; t += COL / 8) {
-      if (e.tick(t, cfg, &aborted))
-        m.on_edge(t, cfg.glitch_filter_cycles);
-      if (m.try_claim(t, cfg.gap_timeout_cycles(), UINT32_MAX, &claimed)) {
-        bool r = false;
-        if (p.feed(claimed, cfg, &f, &r))
-          got = true;
-        rejected = rejected || r;
-      }
+  // Inter-burst gaps terminate digits.
+  SymbolEmitter e;
+  EdgeMailbox m;
+  BurstSnapshot claimed{};
+  BeaconParser p;
+  uint8_t d[5];
+  encode_beacon_digits(13, 22, d);
+  const uint32_t T0 = 5000000u;
+  e.schedule_beacon(d, T0, cfg);
+  BeaconFrame f{};
+  bool got = false, rejected = false;
+  for (uint32_t t = T0; t < T0 + 100 * COL; t += COL / 8) {
+    if (e.tick(t, cfg, &aborted))
+      m.on_edge(t, cfg.glitch_filter_cycles);
+    if (m.try_claim(t, cfg.gap_timeout_cycles(), UINT32_MAX, &claimed)) {
+      bool r = false;
+      if (p.feed(claimed, cfg, &f, &r))
+        got = true;
+      rejected = rejected || r;
     }
-    HS_EXPECT_TRUE(got);
-    HS_EXPECT_FALSE(rejected);
-    HS_EXPECT_EQ(f.effect_index, 13);
-    HS_EXPECT_EQ(f.rev_count, 22u);
   }
+  HS_EXPECT_TRUE(got);
+  HS_EXPECT_FALSE(rejected);
+  HS_EXPECT_EQ(f.effect_index, 13);
+  HS_EXPECT_EQ(f.rev_count, 22u);
 }
 
 /** @brief Each emission fault increments only its own master counter. */

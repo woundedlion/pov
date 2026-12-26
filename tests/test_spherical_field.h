@@ -16,6 +16,9 @@
 namespace hs_test {
 namespace spherical_field_tests {
 
+/// Scalar value encoding the sampler's row and column.
+inline constexpr auto coordinate_tap = [](int x, int y) { return y * 100 + x; };
+
 inline constexpr auto bilinear_int = [](int p00, int p10, int p01, int p11,
                                         float fx, float fy) {
   const float lower =
@@ -44,6 +47,19 @@ struct Rgb {
 
   constexpr Rgb(int r = 0, int g = 0, int b = 0) : r(r), g(g), b(b) {}
 };
+
+/** @brief Builds an RGB grid with a coordinate value in the red channel.
+ * @tparam W,H Grid dimensions.
+ * @return Coordinate values with successive channel offsets. */
+template <int W, int H> inline std::array<Rgb, W * H> coordinate_image() {
+  std::array<Rgb, W * H> rgb{};
+  for (int y = 0; y < H; ++y)
+    for (int x = 0; x < W; ++x) {
+      const int value = coordinate_tap(x, y);
+      rgb[y * W + x] = Rgb(value, value + 1, value + 2);
+    }
+  return rgb;
+}
 
 /**
  * @brief Rings sit on every spacing-th row plus both endpoints, and infill
@@ -264,15 +280,11 @@ inline void test_longitude_filter_and_sampler_wrap_poles() {
     HS_EXPECT_EQ(filtered[x], 6400 / W);
 
   const int SCALAR_POLES[]{-1};
-  const int sample = LAYOUT.sample_bilinear(
-      7.0f, -1.0f, SCALAR_POLES, 0, [](int x, int y) { return y * 100 + x; },
-      bilinear_int);
+  const int sample = LAYOUT.sample_bilinear(7.0f, -1.0f, SCALAR_POLES, 0,
+                                            coordinate_tap, bilinear_int);
   HS_EXPECT_EQ(sample, 100 + 7 + W / 2);
 
-  std::array<Rgb, W * 34> rgb{};
-  for (int y = 0; y < 34; ++y)
-    for (int x = 0; x < W; ++x)
-      rgb[y * W + x] = Rgb(y * 100 + x, y * 100 + x + 1, y * 100 + x + 2);
+  const auto rgb = coordinate_image<W, 34>();
   float r, g, b;
   const Rgb POLES[]{Rgb(-1, -1, -1)};
   LAYOUT.sample_bilinear_rgb(rgb.data(), POLES, 7.0f, -1.0f, r, g, b);
@@ -286,10 +298,7 @@ inline void test_sampler_collapses_south_pole_without_virtual_rows() {
   constexpr int W = 64;
   constexpr int H = 34;
   constexpr hs::SphericalFieldLayout<W, H, 0> LAYOUT(4, 4, 4, W / 4);
-  std::array<Rgb, W * H> rgb{};
-  for (int y = 0; y < H; ++y)
-    for (int x = 0; x < W; ++x)
-      rgb[y * W + x] = Rgb(y * 100 + x, y * 100 + x + 1, y * 100 + x + 2);
+  const auto rgb = coordinate_image<W, H>();
   const Rgb POLES[]{Rgb(-1, -1, -1), Rgb(7000, 7001, 7002)};
   static_assert(decltype(LAYOUT)::POLE_COUNT == 2);
   float r, g, b;
@@ -305,9 +314,9 @@ inline void test_sampler_collapses_south_pole_without_virtual_rows() {
   HS_EXPECT_EQ(r, (H - 2) * 100 + 7);
 
   const int SCALAR_POLES[]{-1, 7000};
-  const int sample = LAYOUT.sample_bilinear(
-      7.0f, static_cast<float>(H - 1), SCALAR_POLES, 0,
-      [](int x, int y) { return y * 100 + x; }, bilinear_int);
+  const int sample =
+      LAYOUT.sample_bilinear(7.0f, static_cast<float>(H - 1), SCALAR_POLES, 0,
+                             coordinate_tap, bilinear_int);
   HS_EXPECT_EQ(sample, SCALAR_POLES[1]);
 }
 
@@ -328,9 +337,8 @@ inline void test_sampler_wraps_south_pole_with_virtual_rows() {
   HS_EXPECT_FALSE(LAYOUT.wrap_sample(col, row));
 
   const int SCALAR_POLES[]{-1};
-  const int sample = LAYOUT.sample_bilinear(
-      7.0f, 40.0f, SCALAR_POLES, 0, [](int x, int y) { return y * 100 + x; },
-      bilinear_int);
+  const int sample = LAYOUT.sample_bilinear(7.0f, 40.0f, SCALAR_POLES, 0,
+                                            coordinate_tap, bilinear_int);
   HS_EXPECT_EQ(sample, 3200 + 7 + W / 2);
 }
 
@@ -365,10 +373,7 @@ inline void expect_rgb_sampler_matches_generic() {
   constexpr int H = 34;
   constexpr hs::SphericalFieldLayout<W, H, HOffset> LAYOUT(4, 4, 1, W / 4);
   static_assert(decltype(LAYOUT)::POLE_COUNT == PoleCount);
-  std::array<Rgb, W * H> rgb{};
-  for (int y = 0; y < H; ++y)
-    for (int x = 0; x < W; ++x)
-      rgb[y * W + x] = Rgb(y * 100 + x, y * 100 + x + 1, y * 100 + x + 2);
+  const auto rgb = coordinate_image<W, H>();
   Rgb poles[PoleCount];
   poles[0] = Rgb(-1, -2, -3);
   if constexpr (PoleCount == 2)

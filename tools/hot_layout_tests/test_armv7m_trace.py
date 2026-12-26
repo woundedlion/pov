@@ -10,7 +10,6 @@ import json
 from pathlib import Path
 import struct
 import sys
-import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -18,7 +17,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
 import elf32  # noqa: E402
-from fixtures import build_minimal_elf32, make_trace, pack_thumb16  # noqa: E402
+from fixtures import TempDirCase, build_minimal_elf32, make_trace, pack_thumb16  # noqa: E402
 import flash_layout as fl_cli  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_model as lm  # noqa: E402
@@ -59,7 +58,7 @@ def _encode_movt_r5(imm16: int) -> bytes:
     return _encode_mov16_r5(0xF2C0, imm16)
 
 
-class Armv7mTraceHarnessTests(unittest.TestCase):
+class Armv7mTraceHarnessTests(TempDirCase):
     def _build_shipping_fixture(self) -> tuple[bytes, dict]:
         # Flash function at 0x60010000 calling flash veneer at 0x60010040 -> ITCM at 0x00000100.
         # Loop 4 times: call veneer (adds literal 7 to r4), store word to DTCM 0x20001000.
@@ -207,46 +206,41 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
 
     def test_sorted_trace_reads_image_from_header(self) -> None:
         digest = "a" * 64
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "trace.json.gz"
-            at.write_trace_json(path, dict(
-                schema=1, diagnostic_image_sha256=digest, control_flow_matched=True, device_validated=True,
-            ))
-            with patch.object(at, "read_trace_json", side_effect=AssertionError("decoded full trace")):
-                self.assertEqual(at.trace_image(path), digest)
+        path = self.root / "trace.json.gz"
+        at.write_trace_json(path, dict(
+            schema=1, diagnostic_image_sha256=digest, control_flow_matched=True, device_validated=True,
+        ))
+        with patch.object(at, "read_trace_json", side_effect=AssertionError("decoded full trace")):
+            self.assertEqual(at.trace_image(path), digest)
 
     def test_nested_digest_does_not_override_trace_image(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "trace.json"
-            at.write_trace_json(path, dict(
-                detail={"diagnostic_image_sha256": "a" * 64}, diagnostic_image_sha256="b" * 64,
-            ))
-            self.assertEqual(at.trace_image(path), "b" * 64)
+        path = self.root / "trace.json"
+        at.write_trace_json(path, dict(
+            detail={"diagnostic_image_sha256": "a" * 64}, diagnostic_image_sha256="b" * 64,
+        ))
+        self.assertEqual(at.trace_image(path), "b" * 64)
 
     def test_trace_image_requires_top_level_digest(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "trace.json"
-            at.write_trace_json(path, dict(detail={"diagnostic_image_sha256": "a" * 64}))
-            with self.assertRaisesRegex(ValueError, "invalid trace image digest"):
-                at.trace_image(path)
+        path = self.root / "trace.json"
+        at.write_trace_json(path, dict(detail={"diagnostic_image_sha256": "a" * 64}))
+        with self.assertRaisesRegex(ValueError, "invalid trace image digest"):
+            at.trace_image(path)
 
     def test_trace_image_past_header(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "trace.json.gz"
-            at.write_trace_json(path, dict(detail="x" * 512, diagnostic_image_sha256="c" * 64))
-            self.assertEqual(at.trace_image(path), "c" * 64)
+        path = self.root / "trace.json.gz"
+        at.write_trace_json(path, dict(detail="x" * 512, diagnostic_image_sha256="c" * 64))
+        self.assertEqual(at.trace_image(path), "c" * 64)
 
     def test_trace_gzip_is_byte_identical_for_equal_payloads(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            first = Path(tmp) / "first.json.gz"
-            second = Path(tmp) / "second.json.gz"
-            payload = {"frame": 2}
-            with patch("time.time", return_value=1):
-                at.write_trace_json(first, payload)
-            with patch("time.time", return_value=2):
-                at.write_trace_json(second, dict(payload))
-            self.assertEqual(first.read_bytes(), second.read_bytes())
-            self.assertEqual(at.read_trace_json(second), payload)
+        first = self.root / "first.json.gz"
+        second = self.root / "second.json.gz"
+        payload = {"frame": 2}
+        with patch("time.time", return_value=1):
+            at.write_trace_json(first, payload)
+        with patch("time.time", return_value=2):
+            at.write_trace_json(second, dict(payload))
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+        self.assertEqual(at.read_trace_json(second), payload)
 
     def test_memory_harness_ignores_non_allocated_elf_sections(self) -> None:
         itcm = pack_thumb16(0x4770, 0xBF00)
@@ -631,25 +625,24 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         self.assertTrue(result.trace.device_validated)
 
     def test_debug_monitor_cli_preserves_named_itcm_ranges_and_lost_events(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            spec_path = Path(tmp) / "trace-spec.json"
-            output_path = Path(tmp) / "trace.json.gz"
-            spec_path.write_text(json.dumps({
-                "mode": "debug_monitor",
-                "manifest": {"schema": 1},
-                "segments": {"0x100": "7047"},
-                "itcm_ranges": {"helper": ["0x100", 2]},
-                "lost_events": {"dropped": 1},
-                "frames": [{"frame": 2, "pcs": [0x100]}],
-                "diagnostic_image_sha256": "2" * 64,
-                "workload_id": "ForkFest",
-            }), encoding="utf-8")
-            self.assertEqual(fl_cli.main([
-                "trace", "--input", str(spec_path), "--output", str(output_path)
-            ]), 0)
-            trace = lr.TraceRecord.from_dict(at.read_trace_json(output_path))
-            self.assertEqual(trace.windows[0].runs[0].selector, "itcm:helper")
-            self.assertEqual(trace.lost_events.lost_ticks, 1)
+        spec_path = self.root / "trace-spec.json"
+        output_path = self.root / "trace.json.gz"
+        spec_path.write_text(json.dumps({
+            "mode": "debug_monitor",
+            "manifest": {"schema": 1},
+            "segments": {"0x100": "7047"},
+            "itcm_ranges": {"helper": ["0x100", 2]},
+            "lost_events": {"dropped": 1},
+            "frames": [{"frame": 2, "pcs": [0x100]}],
+            "diagnostic_image_sha256": "2" * 64,
+            "workload_id": "ForkFest",
+        }), encoding="utf-8")
+        self.assertEqual(fl_cli.main([
+            "trace", "--input", str(spec_path), "--output", str(output_path)
+        ]), 0)
+        trace = lr.TraceRecord.from_dict(at.read_trace_json(output_path))
+        self.assertEqual(trace.windows[0].runs[0].selector, "itcm:helper")
+        self.assertEqual(trace.lost_events.lost_ticks, 1)
 
     def test_debug_monitor_importer_decodes_shipping_pcs_and_checks_sha256(self) -> None:
         elf_blob, manifest = self._build_shipping_fixture()

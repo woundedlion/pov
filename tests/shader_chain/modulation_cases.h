@@ -261,14 +261,18 @@ inline void test_shader_chain_modulation_preset_morph() {
   effect.init();
   WB::ensure_modulation(effect);
   const ShaderChainParameterWrite noise[] = {
-      {"modulation.modulation-source", 0},
+      {"modulation.modulation-source",
+       static_cast<float>(Pattern::SourceKind::NOISE)},
       {"modulation.modulation-amount", .7f},
-      {"modulation.modulation-evaluation", 0},
+      {"modulation.modulation-evaluation",
+       static_cast<float>(Pattern::Evaluation::DIRECT)},
       {"modulation.pattern-speed", .0005f}};
   const ShaderChainParameterWrite path[] = {
-      {"modulation.modulation-source", 4},
+      {"modulation.modulation-source",
+       static_cast<float>(Pattern::SourceKind::DISPLACEMENT)},
       {"modulation.modulation-amount", .2f},
-      {"modulation.modulation-evaluation", 0}};
+      {"modulation.modulation-evaluation",
+       static_cast<float>(Pattern::Evaluation::DIRECT)}};
   const std::span<const ShaderChainParameterWrite> a = noise, b = path;
   PB::ColorSample input{};
   input.field = {.3f, 1.0f, math::X_AXIS, 4.7f};
@@ -358,7 +362,8 @@ inline void test_shader_chain_modulation_preset_morph() {
   const ShaderChainParameterWrite sine[] = {
       {"modulation.modulation-source",
        static_cast<float>(Pattern::SourceKind::DIRECTIONAL_SINE)},
-      {"modulation.modulation-evaluation", 0},
+      {"modulation.modulation-evaluation",
+       static_cast<float>(Pattern::Evaluation::DIRECT)},
       {"modulation.modulation-amount", .7f},
       {"modulation.sine-axis-x", 1.0f},
       {"modulation.sine-frequency", .25f}};

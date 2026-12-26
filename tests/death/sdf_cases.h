@@ -215,7 +215,7 @@ inline void case_sdf_bind_class_lut_offset_out_of_range() {
                          nullptr, nullptr, SDF::BOUNDS_MARGIN);
   static const float CANON_XY[6] = {-0.5f, -0.5f, 0.5f, -0.5f, 0.0f, 0.5f};
   SDF::ClassLut lut;
-  (void)PreparedFaceTestAccess::bind_class_lut(face, &lut, CANON_XY, opaque(7),
+  (void)PreparedFaceTestAccess::bind_class_lut(face, &lut, CANON_XY, opaque(3),
                                                false);
 }
 

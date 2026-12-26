@@ -248,7 +248,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         # `islamic_partner` belongs to `IslamicStars`, which has no validated ordered trace.
         ref = lref.build_reference_zones(
             zones={
-                "hot": ["fork_hot", "islamic_partner", 16_384 - 64, "g1", 16_384 - 32, "g2"],
+                "hot": ["fork_hot", "islamic_partner", hl.CACHE_WAY_BYTES - 64, "g1", hl.CACHE_WAY_BYTES - 32, "g2"],
                 "warm": [],
                 "cold": [],
             },
@@ -333,7 +333,11 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
 
     def test_quarantined_workload_is_excluded_from_search(self) -> None:
         ref = lref.build_reference_zones(
-            zones={"hot": ["ash_a", "ash_b", 16_384 - 64, "g1", 16_384 - 32, "g2"], "warm": [], "cold": []},
+            zones={
+                "hot": ["ash_a", "ash_b", hl.CACHE_WAY_BYTES - 64, "g1", hl.CACHE_WAY_BYTES - 32, "g2"],
+                "warm": [],
+                "cold": [],
+            },
             sizes={"ash_a": 32, "ash_b": 32, "g1": 32, "g2": 32},
             alignments={k: 32 for k in ("ash_a", "ash_b", "g1", "g2")},
             owners={"ash_a": ("AshCloud",), "ash_b": ("AshCloud",), "g1": ("AshCloud",), "g2": ("AshCloud",)},

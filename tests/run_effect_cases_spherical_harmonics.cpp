@@ -27,6 +27,8 @@ void run_spherical_harmonics_effect_cases() {
   if (effects_full_suite()) {
     HS_RUN(run_case, test_sh_pullback_matches_direct_colorize);
     HS_RUN(run_case, test_sh_morph_chain_rearms);
+  } else {
+    report_omitted_full_cases("spherical_harmonics");
   }
 }
 

@@ -649,6 +649,7 @@ inline void test_temporal_clock_sampling() {
       to.outer_conjugate = -math::make_rotation(math::Y_AXIS, angle);
       const Pullback::FrameInterval sampler(from, to);
       for (int column = 0; column <= 144; ++column) {
+        HS_CONTEXT("variant / column", variant, column);
         const float fraction = column / 144.0f;
         const auto actual = sampler.at(fraction);
         const auto expected = sample_frame_reference(from, to, fraction);
@@ -686,7 +687,10 @@ inline void test_temporal_clock_sampling() {
       }
     }
   }
+}
 
+/** @brief Surface noise phase wraps across a frame interval. */
+inline void test_temporal_surface_noise_rollover() {
   using SurfaceParams = Pullback::ComposedDetail::ParameterSet<
       Pullback::ComposedDetail::ResourceList<
           Pullback::ParameterResource<"surface", Pullback::SurfaceNoiseParams,
@@ -696,6 +700,7 @@ inline void test_temporal_clock_sampling() {
   surface_to.resources.template get<"surface">().phase = 0.01f;
   const Pullback::FrameInterval surface_sampler(surface_from, surface_to);
   for (int column = 0; column <= 144; ++column) {
+    HS_CONTEXT("column", column);
     const float fraction = column / 144.0f;
     const auto actual = surface_sampler.at(fraction);
     const auto expected =
@@ -709,7 +714,10 @@ inline void test_temporal_clock_sampling() {
                      1e-6f);
     }
   }
+}
 
+/** @brief Ripple phase wraps across fixed and changing periods. */
+inline void test_temporal_ripple_rollover() {
   using RippleParams = Pullback::ComposedDetail::ParameterSet<
       Pullback::ComposedDetail::ResourceList<
           Pullback::ParameterResource<"surface", Pullback::PeriodicRippleParams,
@@ -722,6 +730,7 @@ inline void test_temporal_clock_sampling() {
     ripple_to.params.template get<"surface">().period = period;
     const Pullback::FrameInterval sampler(ripple_from, ripple_to);
     for (int column = 0; column <= 144; ++column) {
+      HS_CONTEXT("column", column);
       const float fraction = column / 144.0f;
       const auto actual = sampler.at(fraction);
       const auto expected =
@@ -808,31 +817,28 @@ inline void test_temporal_equal_palettes_color_as_current() {
   const auto current = effect.frame_for_test();
   ComposedHistory<FX> history;
   history.capture(current, persistent_arena);
-  using PathPalette = Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
+  using Palette = Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
       FX::Binding, Pullback::Color::BrightnessEnvelope::CUP>>;
   const Pullback::FrameInterval equal(history.previous, current);
-  auto sample = equal.at(0.5f);
+  const auto sample = equal.at(0.5f);
   HS_EXPECT_TRUE(Spacetime::sample_frame(history.previous, current, 0.5f)
                      .temporal.same_palette);
   HS_EXPECT_TRUE(sample.temporal.same_palette);
-  sample.params.template get<"modulation">().modulation.mechanic.amount = 0.3f;
-  sample.params.template get<"modulation">().modulation.enabled = false;
-  const auto prepared = PathPalette::prepare(sample);
+  const auto prepared = Palette::prepare(sample);
   HS_EXPECT_NEAR(prepared.fraction, 1.0f, 0.0f);
   auto interpolated = sample;
   interpolated.temporal.same_palette = false;
   interpolated.temporal.fraction = 0.5f;
-  const auto blended = PathPalette::prepare(interpolated);
+  const auto blended = Palette::prepare(interpolated);
   HS_EXPECT_NEAR(blended.fraction, 0.5f, 0.0f);
   for (int index = 0; index < 257; ++index) {
     Pullback::FieldSample field{};
     field.value = static_cast<float>(index) / 256;
     field.coverage = 0.75f;
-    field.path_length = static_cast<float>(index) * 0.37f;
     const Color4 a = Pullback::Color::finish(
-        PathPalette::apply_endpoint(field, interpolated, blended, true));
+        Palette::apply_endpoint(field, interpolated, blended, true));
     const Color4 b = Pullback::Color::finish(
-        PathPalette::apply_endpoint(field, interpolated, blended, false));
+        Palette::apply_endpoint(field, interpolated, blended, false));
     HS_EXPECT_TRUE(a.color == b.color);
     HS_EXPECT_NEAR(a.alpha, b.alpha, 0.0f);
   }

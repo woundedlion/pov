@@ -7,6 +7,8 @@
  */
 #pragma once
 
+#include <optional>
+
 #include "tests/shader_chain_fixture.h"
 
 namespace hs_test::shader_chain_tests {
@@ -130,30 +132,30 @@ inline void test_shader_chain_snapshot_refusals() {
   HS_EXPECT_TRUE(!saved.parameters.empty() && !live.parameters.empty());
   HS_EXPECT_TRUE(!saved.chain.empty());
   HS_EXPECT_TRUE(saved.palette_bank && live.palette_bank);
-  HS_EXPECT_TRUE(saved.runtime && !saved.runtime->empty());
+  const auto walk_time =
+      [](const ChainSnapshot &snapshot) -> std::optional<uint32_t> {
+    if (!snapshot.runtime || snapshot.runtime->empty())
+      return std::nullopt;
+    if (const auto *walk = std::get_if<In::SpatialWalkSnapshot>(
+            &snapshot.runtime->front().state))
+      return walk->walk_time;
+    return std::nullopt;
+  };
+  const auto live_steps = walk_time(live);
+  const auto saved_steps = walk_time(saved);
+  HS_EXPECT_TRUE(live_steps.has_value());
+  HS_EXPECT_TRUE(saved_steps.has_value());
   if (saved.parameters.empty() || live.parameters.empty() ||
       saved.chain.empty() || !saved.palette_bank || !live.palette_bank ||
-      !saved.runtime || saved.runtime->empty())
-    return;
-  const bool has_walk = std::holds_alternative<In::SpatialWalkSnapshot>(
-      saved.runtime->front().state);
-  HS_EXPECT_TRUE(has_walk);
-  if (!has_walk)
+      !live_steps || !saved_steps)
     return;
   HS_EXPECT_EQ(effect.restore_snapshot(live),
                ChainSnapshotRestoreResult::APPLIED);
-  const auto walk_time = [](const ChainSnapshot &snapshot) {
-    if (!snapshot.runtime || snapshot.runtime->empty())
-      return std::numeric_limits<float>::quiet_NaN();
-    const auto *walk =
-        std::get_if<In::SpatialWalkSnapshot>(&(*snapshot.runtime)[0].state);
-    return walk ? walk->walk_time : std::numeric_limits<float>::quiet_NaN();
-  };
   HS_EXPECT_FALSE(
       float_identical(saved.parameters[0].value, live.parameters[0].value));
   HS_EXPECT_NE(saved.palette_bank->cycles[0].frame,
                live.palette_bank->cycles[0].frame);
-  HS_EXPECT_FALSE(float_identical(walk_time(saved), walk_time(live)));
+  HS_EXPECT_NE(*saved_steps, *live_steps);
   auto companion = saved;
   companion.modulation[0].recipe.mechanic.amount = 3.0f;
   HS_EXPECT_EQ(effect.restore_snapshot(companion),
@@ -204,7 +206,7 @@ inline void test_shader_chain_snapshot_refusals() {
     if (after.palette_bank)
       HS_EXPECT_EQ(after.palette_bank->cycles[0].frame,
                    live.palette_bank->cycles[0].frame);
-    HS_EXPECT_TRUE(float_identical(walk_time(after), walk_time(live)));
+    HS_EXPECT_TRUE(walk_time(after) == live_steps);
   };
   HS_EXPECT_NE(saved.modulation[0].recipe.mechanic.amount,
                live.modulation[0].recipe.mechanic.amount);
@@ -326,7 +328,9 @@ inline void test_shader_chain_snapshot_refusals() {
   candidate.chain[1].operator_id = In::Op::ProjectFoldedSinusoidal::ID;
   candidate.runtime.reset();
   candidate.parameters.clear();
-  candidate.parameters.push_back({"sample.coverage-mode", 3.0f});
+  candidate.parameters.push_back(
+      {"sample.coverage-mode",
+       static_cast<float>(In::Op::ProjectionCoverageMode::EDGE_FADE)});
   refused("coverage mode for folded projection", candidate,
           ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;

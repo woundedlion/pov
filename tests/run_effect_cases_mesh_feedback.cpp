@@ -21,6 +21,8 @@ void run_mesh_feedback_cases() {
     HS_RUN(run_case, test_meshfeedback_flush_precedes_mesh_draw);
     HS_RUN(run_case, test_meshfeedback_preset_rotation_syncs_noise);
     HS_RUN(run_case, test_meshfeedback_all_presets_arm_cut_steps);
+  } else {
+    report_omitted_full_cases("mesh_feedback");
   }
 }
 

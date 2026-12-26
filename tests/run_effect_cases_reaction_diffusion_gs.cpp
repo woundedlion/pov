@@ -52,6 +52,8 @@ void run_reaction_diffusion_gs_cases() {
     HS_RUN(run_case, test_gs_reaction_corner_stays_bounded);
     HS_RUN(run_case, test_gs_dissolve_clears_and_reseeds);
     HS_RUN(run_case, test_gs_staged_reseed_matches_synchronous);
+  } else {
+    report_omitted_full_cases("reaction_diffusion_gs");
   }
 }
 

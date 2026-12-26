@@ -40,6 +40,13 @@
 namespace hs_test {
 namespace effects_tests {
 
+/** @brief Reports a family's skipped FULL tier.
+ * @param family Effect family name. */
+inline void report_omitted_full_cases(const char *family) {
+  std::printf("  [TIER] %s full cases omitted; set HS_EFFECTS_FULL=1\n",
+              family);
+}
+
 /** @brief Runs an effect case from the fixture random stream.
  * @param test Case entry point. */
 inline void run_case(auto test) {

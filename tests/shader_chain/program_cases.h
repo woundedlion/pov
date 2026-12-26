@@ -219,9 +219,8 @@ inline void test_shader_chain_table_integrity() {
   if (!modulate)
     return;
   HS_EXPECT_TRUE(modulate->approximate);
-  HS_EXPECT_EQ(
-      static_cast<int>(modulate->oracle),
-      static_cast<int>(PB::ApproximationOracleId::HUE_ROTATION_AND_NOISE_LUTS));
+  HS_EXPECT_EQ(modulate->oracle,
+               PB::ApproximationOracleId::HUE_ROTATION_AND_NOISE_LUTS);
   const auto *peirce_fast_found =
       require_operator("project.peirce-square-fast.v3");
   if (!peirce_fast_found)

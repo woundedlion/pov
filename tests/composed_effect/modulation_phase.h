@@ -175,6 +175,7 @@ inline void test_millefiori_column_color_phase() {
     }
   }
   for (int change = 0; change < 8; ++change) {
+    HS_CONTEXT("change", change);
     auto changed = to;
     auto &recipe = changed.params.template get<"field">().modulation;
     if (change == 0)
@@ -382,6 +383,7 @@ inline void test_grid_worms_sine_column_phase() {
     }
   }
   for (int change = 0; change < 7; ++change) {
+    HS_CONTEXT("change", change);
     auto changed = to;
     auto &recipe = changed.params.template get<"modulation">().modulation;
     if (change == 0)
@@ -771,6 +773,7 @@ inline void test_temporal_direct_noise_endpoint_reuse() {
   Modulation::Resources<false> previous, current;
   const auto direction = Pattern::SphereDirection::admit(math::Z_AXIS);
   for (int change = 0; change < 3; ++change) {
+    HS_CONTEXT("change", change);
     bind_modulation_endpoints<"modulation">(from, to, config, previous, current,
                                             0.25f, change == 1 ? 0.5f : 0.25f);
     if (change == 2) {
@@ -1118,6 +1121,7 @@ inline void test_ash_cloud_noise_column_phase() {
     }
   }
   for (int change = 0; change < 10; ++change) {
+    HS_CONTEXT("change", change);
     auto changed = to;
     auto &recipe = changed.params.template get<"modulation">().modulation;
     if (change == 0)

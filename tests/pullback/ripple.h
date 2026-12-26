@@ -1127,8 +1127,7 @@ inline void test_pullback_radial_ripple_geometry() {
     prepare_radial_tables(params, state, tables);
     for (float fraction : {0.0f, 0.5f, 1.0f}) {
       auto sampled = state;
-      for (auto &wave : sampled.waves)
-        wave.age -= 1.0f - fraction;
+      rewind_wave_ages(sampled.waves, 1, fraction);
       auto prepared = prepare_ripples(params, sampled);
       for (int i = 0; i < 32; ++i) {
         const math::Vector view = math::fib_spiral(32, 0.5f, i);

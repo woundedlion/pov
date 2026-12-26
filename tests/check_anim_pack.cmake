@@ -28,7 +28,12 @@ if(DEFINED FIXTURE_DIR)
       "template <typename Derived, int N> class Root : public AnimationBase<Derived> {}\; class Missing : public Root<Missing, 3> {}"
       "template <typename P> class Loop : public AnimationBase<Loop<P>> {}\; using Missing = Loop<int>"
       "template <typename P> class Loop : public AnimationBase<Loop<P>> {}\;\n#include <limits>\nusing Missing = Loop<int>"
-      "template <typename P> class Loop : public AnimationBase<Loop<P>> {}\; using Missing = Animation::Loop<int>")
+      "template <typename P> class Loop : public AnimationBase<Loop<P>> {}\; using Missing = Animation::Loop<int>"
+      "template <typename P> class Loop : public AnimationBase<Loop<P>> {}\; using Missing = ::Animation::Loop<int>"
+      "class Missing : public Present {}"
+      "template <typename P> class Loop : public AnimationBase<Loop<P>> {}\; class Missing : public Loop<int> {}"
+      "template <typename P> class Child : public Animation::Present {}\; using Missing = Child<int>"
+      "class Missing : public Mixin<Other<int>, Present>, private ::Animation::Present {}\; class Unrelated : public Other::Present, public Mixin<Present> {}")
     file(WRITE "${FIXTURE_DIR}/fixture.h"
       "class Present : public AnimationBase<Present> {};\n${_declaration};\nLARGEST_CONCRETE_ANIM_SIZE = largest_sizeof<Present>();\n")
     execute_process(COMMAND "${CMAKE_COMMAND}" "-DCORE_DIR=${FIXTURE_DIR}"
@@ -63,17 +68,18 @@ set(_templated "")
 
 file(GLOB_RECURSE _headers "${CORE_DIR}/*.h")
 set(_decls "")
+set(_decl_name "^>?[ \t\r\n]*(class|struct)[ \t\r\n]+([A-Za-z0-9_]+).*")
 set(_aliases "")
 foreach(_hdr IN LISTS _headers)
   file(READ "${_hdr}" _text)
   hs_strip_cxx_noise(_text)
   string(REGEX REPLACE "#[ \t]*include[ \t]*<[^\n>]*>" "" _text "${_text}")
   string(REGEX MATCHALL
-    "(class|struct)[ \t\r\n]+[A-Za-z0-9_]+([ \t\r\n]+final)?[ \t\r\n]*:[^;{]*"
+    "(>[ \t\r\n]*)?(class|struct)[ \t\r\n]+[A-Za-z0-9_]+([ \t\r\n]+final)?[ \t\r\n]*:[^;{]*"
     _matches "${_text}")
   list(APPEND _decls ${_matches})
   string(REGEX MATCHALL
-    ">?[ \t\r\n]*using[ \t\r\n]+[A-Za-z0-9_]+[ \t\r\n]*=[ \t\r\n]*(Animation::)?[A-Za-z0-9_]+[ \t\r\n]*<"
+    ">?[ \t\r\n]*using[ \t\r\n]+[A-Za-z0-9_]+[ \t\r\n]*=[ \t\r\n]*((::)?Animation::)?[A-Za-z0-9_]+[ \t\r\n]*<"
     _matches "${_text}")
   list(APPEND _aliases ${_matches})
 endforeach()
@@ -90,7 +96,7 @@ set(_changed TRUE)
 while(_changed)
   set(_changed FALSE)
   foreach(_decl IN LISTS _decls)
-    string(REGEX REPLACE "^(class|struct)[ \t\r\n]+([A-Za-z0-9_]+).*" "\\2" _name "${_decl}")
+    string(REGEX REPLACE "${_decl_name}" "\\2" _name "${_decl}")
     string(REGEX MATCHALL "[A-Za-z0-9_]+[ \t\r\n]*<[^<>]*(<[^<>]*>)?[^<>]*>"
       _bases "${_decl}")
     foreach(_base_decl IN LISTS _bases)
@@ -119,21 +125,52 @@ while(_changed)
   endforeach()
 endwhile()
 
-# A non-template `using X = T<...>` of a templated animation names one
-# concrete instantiation, so the pack must carry it.
-foreach(_alias IN LISTS _aliases)
-  if(_alias MATCHES "^>")
-    continue()
-  endif()
-  string(REGEX REPLACE
-    "^[ \t\r\n]*using[ \t\r\n]+([A-Za-z0-9_]+)[ \t\r\n]*=[ \t\r\n]*(Animation::)?([A-Za-z0-9_]+).*$"
-    "\\1;\\3" _pair "${_alias}")
-  list(GET _pair 0 _name)
-  list(GET _pair 1 _target)
-  if(_target IN_LIST _templated AND NOT _name IN_LIST _concrete)
-    list(APPEND _concrete "${_name}")
-  endif()
-endforeach()
+# Concrete specializations and their subclasses can depend on each other.
+set(_changed TRUE)
+while(_changed)
+  set(_changed FALSE)
+  foreach(_alias IN LISTS _aliases)
+    if(_alias MATCHES "^>")
+      continue()
+    endif()
+    string(REGEX REPLACE
+      "^[ \t\r\n]*using[ \t\r\n]+([A-Za-z0-9_]+)[ \t\r\n]*=[ \t\r\n]*((::)?Animation::)?([A-Za-z0-9_]+).*$"
+      "\\1;\\4" _pair "${_alias}")
+    list(GET _pair 0 _name)
+    list(GET _pair 1 _target)
+    if(_target IN_LIST _templated AND NOT _name IN_LIST _concrete)
+      list(APPEND _concrete "${_name}")
+      set(_changed TRUE)
+    endif()
+  endforeach()
+
+  foreach(_decl IN LISTS _decls)
+    string(REGEX REPLACE "${_decl_name}" "\\2" _name "${_decl}")
+    if(_name IN_LIST _concrete OR _name IN_LIST _templated)
+      continue()
+    endif()
+    string(REGEX REPLACE "^[^:]*:(.*)$" "\\1" _bases "${_decl}")
+    while(_bases MATCHES "<[^<>]*>")
+      string(REGEX REPLACE "<[^<>]*>" "" _bases "${_bases}")
+    endwhile()
+    string(REPLACE "," ";" _bases "${_bases}")
+    foreach(_base IN LISTS _bases)
+      if(NOT _base MATCHES "^[ \t\r\n]*((private|protected|public|virtual)[ \t\r\n]+)*((::)?Animation::)?([A-Za-z0-9_]+)[ \t\r\n]*$")
+        continue()
+      endif()
+      set(_base "${CMAKE_MATCH_5}")
+      if(_base IN_LIST _concrete OR _base IN_LIST _templated)
+        if(_decl MATCHES "^>")
+          list(APPEND _templated "${_name}")
+        else()
+          list(APPEND _concrete "${_name}")
+        endif()
+        set(_changed TRUE)
+        break()
+      endif()
+    endforeach()
+  endforeach()
+endwhile()
 
 # The pack: the argument list of largest_sizeof<...>() feeding
 # LARGEST_CONCRETE_ANIM_SIZE.

@@ -578,8 +578,10 @@ inline void test_shader_chain_effect_registers_params() {
   HS_EXPECT_TRUE(std::string_view(coverage->options[3]) == "edge-fade");
   HS_EXPECT_TRUE(std::string_view(coverage->options[4]) == "edge-fade-squared");
   HS_EXPECT_EQ(
-      static_cast<int>(effect.updateParameter("sample.coverage-mode", 3.0f)),
-      static_cast<int>(ParamSetResult::APPLIED));
+      effect.updateParameter(
+          "sample.coverage-mode",
+          static_cast<float>(In::Op::ProjectionCoverageMode::EDGE_FADE)),
+      ParamSetResult::APPLIED);
   HS_EXPECT_EQ(param_as<In::Op::GridSampleParams>(
                    ShaderChainWhiteBox::program(effect), 2)
                    .coverage_mode,
@@ -603,9 +605,13 @@ inline void test_shader_chain_parameter_admission() {
   if (!expect_compiled(effect.set_chain(CHAIN)))
     return;
   ShaderChainWhiteBox::ensure_modulation(effect);
-  HS_EXPECT_EQ(effect.updateParameter("modulation.modulation-evaluation", 0.0f),
-               ParamSetResult::APPLIED);
-  HS_EXPECT_EQ(effect.updateParameter("modulation.modulation-source", 3.0f),
+  HS_EXPECT_EQ(
+      effect.updateParameter("modulation.modulation-evaluation",
+                             static_cast<float>(Pattern::Evaluation::DIRECT)),
+      ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.updateParameter(
+                   "modulation.modulation-source",
+                   static_cast<float>(Pattern::SourceKind::SPHERE_SMOOTH_GRID)),
                ParamSetResult::APPLIED);
   HS_EXPECT_EQ(effect.updateParameter("modulation.grid-axis-x", 0.5f),
                ParamSetResult::APPLIED);
@@ -714,9 +720,13 @@ inline void test_shader_chain_edge_distance_admission() {
       {"colorize", "colorize.generated-palette.v4"},
   };
   expect_compiled(effect.set_chain(CHAIN));
+  constexpr float EDGE_FADE =
+      static_cast<float>(In::Op::ProjectionCoverageMode::EDGE_FADE);
+  constexpr float FOLDED =
+      static_cast<float>(PB::Projection::CubedSphereLayout::FOLDED);
   const float accepted_coverage =
       requested_param(effect, "sample.coverage-mode");
-  HS_EXPECT_EQ(effect.updateParameter("sample.coverage-mode", 3),
+  HS_EXPECT_EQ(effect.updateParameter("sample.coverage-mode", EDGE_FADE),
                ParamSetResult::INADMISSIBLE);
   HS_EXPECT_TRUE(effect.parameter_warning("sample.coverage-mode") != nullptr);
   const ParamDef *envelope = effect.getParameters().find("warp.envelope");
@@ -726,7 +736,8 @@ inline void test_shader_chain_edge_distance_admission() {
   if (!envelope || !coverage_mode)
     return;
   const float accepted_envelope = envelope->get_requested();
-  const ShaderChainParameterWrite WRITES[] = {{"warp.envelope", 2}};
+  const ShaderChainParameterWrite WRITES[] = {
+      {"warp.envelope", static_cast<float>(PB::Warp::Envelope::EDGE_FADE)}};
   HS_EXPECT_EQ(effect.update_parameters(WRITES), ParamSetResult::INADMISSIBLE);
   HS_EXPECT_EQ(requested_param(effect, "warp.envelope"), accepted_envelope);
   HS_EXPECT_TRUE(effect.parameter_warning("warp.envelope") != nullptr);
@@ -736,15 +747,18 @@ inline void test_shader_chain_edge_distance_admission() {
   const In::ChainEntryRequest CUBE[] = {
       {"project", "project.cubed-sphere.v1"}, CHAIN[1], CHAIN[2], CHAIN[3]};
   expect_compiled(effect.set_chain(CUBE));
-  HS_EXPECT_EQ(effect.updateParameter("sample.coverage-mode", 3),
+  HS_EXPECT_EQ(effect.updateParameter("sample.coverage-mode", EDGE_FADE),
                ParamSetResult::APPLIED);
-  HS_EXPECT_EQ(effect.updateParameter("project.layout", 1),
+  HS_EXPECT_EQ(effect.updateParameter("project.layout", FOLDED),
                ParamSetResult::INADMISSIBLE);
-  HS_EXPECT_EQ(requested_param(effect, "project.layout"), 0.0f);
-  const ShaderChainParameterWrite FOLD[] = {{"project.layout", 1},
-                                            {"sample.coverage-mode", 0}};
+  HS_EXPECT_EQ(requested_param(effect, "project.layout"),
+               static_cast<float>(PB::Projection::CubedSphereLayout::UNFOLDED));
+  const ShaderChainParameterWrite FOLD[] = {
+      {"project.layout", FOLDED},
+      {"sample.coverage-mode",
+       static_cast<float>(In::Op::ProjectionCoverageMode::NONE)}};
   HS_EXPECT_EQ(effect.update_parameters(FOLD), ParamSetResult::APPLIED);
-  HS_EXPECT_EQ(effect.updateParameter("sample.coverage-mode", 3),
+  HS_EXPECT_EQ(effect.updateParameter("sample.coverage-mode", EDGE_FADE),
                ParamSetResult::INADMISSIBLE);
   HS_EXPECT_EQ(effect.update_parameters(WRITES), ParamSetResult::INADMISSIBLE);
 }

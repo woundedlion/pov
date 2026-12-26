@@ -765,10 +765,9 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                 candidate = next(iter(session.evaluated.values()))
                 self.assertEqual(session.scorer.reference.total_refills_by_workload["k"], 60)
                 self.assertEqual(candidate.total_refills_by_workload["k"], 3)
-                if wl.trace_path:
-                    ev = candidate.layout.workload_evaluations["k"]
-                    separation = (incumbent["c"][0] - incumbent["a"][0]) // hl.CACHE_LINE_BYTES
-                    self.assertEqual(ev.jump_distance, 39 * separation)
+                ev = candidate.layout.workload_evaluations["k"]
+                separation = (incumbent["c"][0] - incumbent["a"][0]) // hl.CACHE_LINE_BYTES
+                self.assertEqual(ev.jump_distance, 39 * separation)
                 peaks = {r.candidate_id: r.workload_u_us["k"] for r in result.ranking.ranked}
                 self.assertEqual(peaks, {"reference": 59712.5, "incumbent": 59000.0})
                 self.assertEqual(result.workload_floors["k"].two_way_refills, 3)
@@ -1147,23 +1146,23 @@ class CompactReplayAndMoveTests(TempDirCase):
         gc.collect()
         self.assertEqual([index() is None for index in built], [True] * 3 + [False] * 3)
 
-    def test_compact_search_checkpoints_resume(self) -> None:
+    def _compact_search_fixture(self):
         trace, trace_file, cache_dir = self._compact_trace_fixture()
-        runs = trace.windows[0].runs
         ref_state, model = _two_way_conflict()
-        wl_lazy = ls.SearchWorkload("w_fork", "ForkFest", trace=None, trace_path=trace_file)
-        cp_path = self.root / "search_cp.json"
+        workload = ls.SearchWorkload("w_fork", "ForkFest", trace_path=trace_file)
+        options = dict(
+            model=model, min_gain_us=100.0, objective="headroom_value",
+            checkpoint_path=self.root / "search_cp.json", trace_cache_dir=cache_dir,
+        )
+        return trace, ref_state, workload, options
 
+    def test_compact_search_checkpoints_resume(self) -> None:
+        _, ref_state, wl_lazy, options = self._compact_search_fixture()
+        cp_path = options["checkpoint_path"]
         _, first_session = search_session(
-            ref_state,
-            [wl_lazy],
-            model=model,
-            min_gain_us=100.0,
-            seeds=(1,),
+            ref_state, [wl_lazy], seeds=(1,),
             budgets=ls.SearchBudgets(max_candidates=1, max_steps_per_seed=2),
-            objective="headroom_value",
-            checkpoint_path=cp_path,
-            trace_cache_dir=cache_dir,
+            **options,
         )
         self.assertTrue(cp_path.is_file())
         cp_data = json.loads(cp_path.read_text(encoding="utf-8"))
@@ -1171,32 +1170,31 @@ class CompactReplayAndMoveTests(TempDirCase):
             self.assertEqual(ls._candidate_from_checkpoint(entry, candidate.resolved), candidate)
 
         res2, second_session = search_session(
-            ref_state,
-            [wl_lazy],
-            model=model,
-            min_gain_us=100.0,
-            seeds=(1,),
+            ref_state, [wl_lazy], seeds=(1,),
             budgets=ls.SearchBudgets(max_candidates=2, max_steps_per_seed=4),
-            objective="headroom_value",
-            checkpoint_path=cp_path,
-            trace_cache_dir=cache_dir,
+            **options,
         )
         self.assertGreaterEqual(len(second_session.evaluated), len(first_session.evaluated))
         self.assertEqual(res2.status, "shortlisted")
 
-        global_options = dict(
-            model=model, solver="cpsat", cpsat_time_limit_s=0, min_gain_us=100.0,
-            checkpoint_path=cp_path, trace_cache_dir=cache_dir, objective="headroom_value",
-        )
+    def _compact_global_search_fixture(self):
+        trace, ref_state, workload, options = self._compact_search_fixture()
+        return trace, ref_state, workload, dict(options, solver="cpsat", cpsat_time_limit_s=0)
+
+    def test_compact_search_resumes_exact_replay(self) -> None:
+        _, ref_state, wl_lazy, global_options = self._compact_global_search_fixture()
         first = ls.run_layout_search(ref_state, [wl_lazy], **global_options)
         self.assertTrue(first.shortlist)
         log = io.StringIO()
         resumed = ls.run_layout_search(ref_state, [wl_lazy], progress_stream=log, **global_options)
         self.assertIn("resuming exact replay", log.getvalue())
         self.assertEqual(first.ranking, resumed.ranking)
+
+    def test_compact_population_replays_warm_transitions_and_rebuilds_the_journal(self) -> None:
+        trace, ref_state, wl_lazy, global_options = self._compact_global_search_fixture()
         events = self.root / "candidates.jsonl"
         predecessor = replace(trace, windows=(
-            replace(trace.windows[0], runs=(runs[0],)),
+            replace(trace.windows[0], runs=trace.windows[0].runs[:1]),
         ))
         predecessor_path = self.root / "predecessor.json.gz"
         at.write_trace_json(predecessor_path, predecessor.to_dict())
@@ -1238,6 +1236,9 @@ class CompactReplayAndMoveTests(TempDirCase):
         events.unlink()
         ls.run_layout_search(ref_state, [warm], **experiment)
         self.assertIn('"event":"complete"', events.read_text())
+
+    def test_cache_stage_bypass_skips_compact_search_resume(self) -> None:
+        _, ref_state, wl_lazy, global_options = self._compact_global_search_fixture()
         ls.run_layout_search(ref_state, [wl_lazy], **global_options)
         for stage in ("trg", "search"):
             log = io.StringIO()

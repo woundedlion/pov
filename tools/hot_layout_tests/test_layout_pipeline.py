@@ -202,23 +202,18 @@ def _hypothetical_trace(
     base: lr.TraceRecord, workload_id: str, windows: tuple[lr.FrameTraceWindow, ...],
 ) -> lr.TraceRecord:
     """Return an emulator trace of `base` without device validation."""
-    return lr.TraceRecord(
-        diagnostic_image_sha256=base.diagnostic_image_sha256,
+    return replace(
+        base,
         workload_id=workload_id,
-        evidence_level="ordered",
         sampling_method="unicorn_cortex_m7_block",
         rate_hz=600_000_000,
-        lost_events=lr.LostEvents(),
-        symbols=base.symbols,
         spans=(),
         device_validated=False,
         has_device_observation=False,
-        simulator_self_check_only=False,
         control_flow_matched=False,
         render_output_matched=False,
         unknowns=("hypothetical_stream",),
         windows=windows,
-        trace_source="armv7em_emulator",
     )
 
 
@@ -312,13 +307,8 @@ class LayoutPipelineTests(TempDirCase):
             hex_blob = f"winner-{cand_id}".encode("utf-8")
             fin_hex = hashlib.sha256(hex_blob).hexdigest()
             self.winner_ids[fin_hex] = cand_id
-            fin_img = lr.ImageRecord(
-                source_tree=ba.image_record.source_tree,
-                source_commit=ba.image_record.source_commit,
-                toolchain=ba.image_record.toolchain,
-                flags=ba.image_record.flags,
-                object_digests=ba.image_record.object_digests,
-                playlist=ba.image_record.playlist,
+            fin_img = replace(
+                ba.image_record,
                 recipe=dict(recipe),
                 recipe_status="applied",
                 elf_sha256=hashlib.sha256(b"elf-" + hex_blob).hexdigest(),

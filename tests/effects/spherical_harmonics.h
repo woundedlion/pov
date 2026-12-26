@@ -43,9 +43,12 @@ struct SphericalHarmonicsWhiteBox {
   static constexpr float AO_RANGE = SH::AO_RANGE;
   static constexpr int spin_frames() { return SH::SPIN_FRAMES; }
   using FrameState = SH::HarmonicFrameState;
+  static void step_timeline(SH &fx, Canvas &canvas) {
+    fx.timeline.step(canvas);
+  }
   static void step_timeline(SH &fx) {
     Canvas canvas(fx);
-    fx.timeline.step(canvas);
+    step_timeline(fx, canvas);
   }
 
   static PipelineFrame prepare_pipeline(const SH &fx, int l1, int m1, int l2,
@@ -72,9 +75,6 @@ struct SphericalHarmonicsWhiteBox {
     fx.next_idx = idx;
   }
   static void set_next_idx(SH &fx, int idx) { fx.next_idx = idx; }
-  static void step_timeline(SH &fx, Canvas &canvas) {
-    fx.timeline.step(canvas);
-  }
 };
 
 /**
@@ -715,6 +715,7 @@ inline void test_sh_segmented_columns_match_single_engine() {
   expect_segments_match_single_engine<SphericalHarmonicsWhiteBox::SH, SMALL_W,
                                       SMALL_H>(70, [](auto &) {});
 }
+
 /** @brief A manual preset of the next mode resets the morph to the current
  *  endpoint while the spin keeps its sweep time, and amplitude writes
  *  interpolate. */

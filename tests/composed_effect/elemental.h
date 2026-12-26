@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -214,9 +215,12 @@ inline void test_elemental_circle_live_endpoints() {
     const auto target = render(Mode::TARGET, timed);
     const auto reveal = render(Mode::REVEAL, timed);
     const int middle = edge.frames / 2 - 1;
-    const Segue::Preset::CircleRim rim(
-        edge.easing(static_cast<float>(middle + 1) / edge.frames),
-        edge.antialias, SMALL_H);
+    const float phase =
+        edge.easing(static_cast<float>(middle + 1) / edge.frames);
+    const Segue::Preset::CircleRim rim(phase, edge.antialias, SMALL_H);
+    const float radius = math::PI_F * phase;
+    constexpr float ROW = math::PI_F / SMALL_H;
+    const float half_width = edge.antialias * 0.5f * ROW;
     size_t outgoing = 0;
     size_t incoming = 0;
     size_t blended = 0;
@@ -228,6 +232,15 @@ inline void test_elemental_circle_live_endpoints() {
         const auto &next = target[middle][index];
         const float z = math::pixel_to_vector<SMALL_W, SMALL_H>(x, y).z;
         const float weight = rim.weight(z);
+        const float offset = acosf(std::clamp(z, -1.0f, 1.0f)) - radius;
+        if (offset < -half_width - ROW) {
+          HS_EXPECT_EQ(weight, 1.0f);
+        } else if (offset > half_width + ROW) {
+          HS_EXPECT_EQ(weight, 0.0f);
+        } else if (fabsf(offset) < half_width - ROW) {
+          HS_EXPECT_GT(weight, 0.0f);
+          HS_EXPECT_LT(weight, 1.0f);
+        }
         const Pixel wanted = old.lerp16(next, frac_to_q16(weight));
         const Pixel actual = reveal[middle][index];
         worst = std::max<int>(worst, max_channel_gap(actual, wanted));

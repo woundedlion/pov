@@ -41,6 +41,8 @@ void run_displacement_field_cases() {
     HS_RUN(run_case, test_displacement_field_clip_tiles_full);
     HS_RUN(run_case, test_displacement_field_ball_pool_drains_to_noise);
     HS_RUN(run_case, test_displacement_field_ball_spans_match_field);
+  } else {
+    report_omitted_full_cases("displacement_field");
   }
 }
 

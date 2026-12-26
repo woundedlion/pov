@@ -26,6 +26,8 @@ void run_dreamballs_cases() {
     HS_RUN(run_case, test_dreamballs_respawn_fires_and_honors_pause);
     HS_RUN(run_case, test_dreamballs_select_mid_fade_in_finishes_fade);
     HS_RUN(run_case, test_dreamballs_select_mid_fade_out_respawns);
+  } else {
+    report_omitted_full_cases("dreamballs");
   }
 }
 

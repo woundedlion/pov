@@ -85,13 +85,34 @@ inline void test_kaleidoscope_smooth_identity_and_controls() {
 
 /** @brief Smooth transitions linearly interpolate source complexity. */
 inline void test_kaleidoscope_smooth_transition_contract() {
-  check_preset_transition<FX>(
-      [](const FX::Params &params) {
-        return params.template get<"source">().complexity;
-      },
-      [](float from, float to, float amount) {
-        return from + (to - from) * amount;
-      });
+  using WB = ComposedFrameWhiteBox;
+  reset_globals();
+  FX effect;
+  effect.init();
+  HS_EXPECT_EQ(effect.getPresetCount(), FX::PRESET_IDS.size());
+  HS_EXPECT_TRUE(WB::advance_preset(effect));
+  HS_EXPECT_TRUE(WB::transition_active(effect));
+  HS_EXPECT_EQ(effect.getPresetIndex(), size_t{1});
+  const float from = FX::preset(0).params.get<"source">().complexity;
+  const float to = FX::preset(1).params.get<"source">().complexity;
+  uint16_t frames = 0;
+  const auto drive = [&](float amount) {
+    WB::drive_transition(effect, amount);
+    ++frames;
+  };
+  for (float progress : {0.0f, 0.25f, 0.5f, 1.0f}) {
+    drive(progress);
+    HS_EXPECT_NEAR(WB::params(effect).get<"source">().complexity,
+                   from + (to - from) * progress, 1e-6f);
+    HS_EXPECT_TRUE(WB::transition_active(effect));
+  }
+  for (uint16_t frame = frames;
+       frame + 1 < Segue::Preset::frames(FX::preset_departure(0)); ++frame)
+    drive(0.5f);
+  HS_EXPECT_TRUE(WB::transition_active(effect));
+  drive(0.5f);
+  HS_EXPECT_NEAR(WB::params(effect).get<"source">().complexity, to, 0.0f);
+  HS_EXPECT_FALSE(WB::transition_active(effect));
 }
 
 /** @brief The exported chain renders each Smooth preset equivalently. */

@@ -65,10 +65,12 @@ def generate(out, unplaced=False, revision=board.B.REVISION):
 
 def refill_board(board_path):
     """Refill a board's zones and save it in place."""
-    subprocess.run(
+    result = subprocess.run(
         [kicad_cli(), "pcb", "drc", "--refill-zones", "--save-board",
          "-o", str(Path(board_path).with_name("refill.rpt")), str(board_path)],
-        capture_output=True, text=True, check=True)
+        capture_output=True, text=True)
+    if result.returncode:
+        raise AssertionError(result.stdout + result.stderr)
 
 
 def parity_context(board_path, warning_counts):

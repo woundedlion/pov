@@ -346,17 +346,16 @@ inline void test_pole_lod_shading_matches_undecimated() {
     });
   };
 
-  auto draw_face = [&](float lod, float tilt, float rho, int sides, float phase,
+  auto draw_face = [&](float lod, float tilt, float rho, float phase,
                        bool fused) {
     Render::pole_lod_aggressiveness = lod;
     const math::Vector axis = math::Vector(tilt, 1.0f, 0.0f).normalized();
     math::Basis basis = math::make_basis(math::Quaternion(), axis);
-    math::Vector verts[8];
-    uint16_t idx[8];
-    build_regular_face(basis, sides, rho, 0.0f, verts, idx, phase);
+    math::Vector verts[3];
+    uint16_t idx[3];
+    build_regular_face(basis, 3, rho, 0.0f, verts, idx, phase);
     return render_stub_frame<W, H>([&](auto &pipe, Canvas &canvas) {
-      draw_prepared_face(pipe, canvas, std::span(verts, sides),
-                         std::span(idx, sides), color, fused);
+      draw_prepared_face(pipe, canvas, verts, idx, color, fused);
     });
   };
 
@@ -509,8 +508,8 @@ inline void test_pole_lod_shading_matches_undecimated() {
        {FaceCase{0.10f, 0.20f, 0.0f}, FaceCase{0.05f, 0.12f, 0.40f}})
     for (bool fused : {false, true}) {
       HS_CONTEXT("face", static_cast<int>(fc.tilt * 100.0f), fused);
-      compare(draw_face(0.0f, fc.tilt, fc.rho, 3, fc.phase, fused),
-              draw_face(1.0f, fc.tilt, fc.rho, 3, fc.phase, fused));
+      compare(draw_face(0.0f, fc.tilt, fc.rho, fc.phase, fused),
+              draw_face(1.0f, fc.tilt, fc.rho, fc.phase, fused));
     }
 
   // Near-hemispherical cap off the canvas pole, so its rim crosses the

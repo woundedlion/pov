@@ -21,6 +21,8 @@ void run_raymarch_cases() {
   HS_RUN(run_case, test_raymarch_hue_noise_at_column_time);
   if (effects_full_suite()) {
     HS_RUN(run_case, test_raymarch_unit_bounds_contains_twisted_tube);
+  } else {
+    report_omitted_full_cases("raymarch");
   }
 }
 

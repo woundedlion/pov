@@ -813,36 +813,28 @@ inline void test_composed_noise_source() {
   using Projected = ProjectedNoiseProbe<SMALL_W, SMALL_H>;
   static_assert(Projected::HAS_SOURCE_NOISE);
 
-  size_t lit = 0;
-  {
-    reset_globals();
-    Projected effect;
-    effect.init();
-    HS_EXPECT_TRUE(effect.getParameters().find("Source Noise Scale") !=
-                   nullptr);
-    HS_EXPECT_TRUE(effect.getParameters().find("Source Noise Speed") !=
-                   nullptr);
-    run_frames(effect, 1);
-    using Source =
-        Pullback::SourcePolicyFor<Pullback::ProjectedNoiseSourceParams,
-                                  Projected::Binding>::Type;
-    auto frame = effect.frame_for_test();
-    auto scaled = frame;
-    scaled.params.template get<"source">().noise_scale = 4.0f;
-    const auto prepared = Source::prepare(frame);
-    bool changed = false;
-    for (float x : {0.1f, 0.25f, 0.5f}) {
-      Pullback::PlaneSample sample{};
-      sample.coords = math::Complex(x, 0.2f);
-      HS_EXPECT_TRUE(math::noise_plane_in_domain(sample.coords));
-      changed |= Source::sample(sample, frame, prepared) !=
-                 Source::sample(sample, scaled, prepared);
-    }
-    HS_EXPECT_TRUE(changed);
-    for (int i = 0; i < SMALL_W * SMALL_H; ++i)
-      lit += !is_black(effect.display_buffer()[i]);
+  reset_globals();
+  Projected effect;
+  effect.init();
+  HS_EXPECT_TRUE(effect.getParameters().find("Source Noise Scale") != nullptr);
+  HS_EXPECT_TRUE(effect.getParameters().find("Source Noise Speed") != nullptr);
+  run_frames(effect, 1);
+  using Source = Pullback::SourcePolicyFor<Pullback::ProjectedNoiseSourceParams,
+                                           Projected::Binding>::Type;
+  auto frame = effect.frame_for_test();
+  auto scaled = frame;
+  scaled.params.template get<"source">().noise_scale = 4.0f;
+  const auto prepared = Source::prepare(frame);
+  bool changed = false;
+  for (float x : {0.1f, 0.25f, 0.5f}) {
+    Pullback::PlaneSample sample{};
+    sample.coords = math::Complex(x, 0.2f);
+    HS_EXPECT_TRUE(math::noise_plane_in_domain(sample.coords));
+    changed |= Source::sample(sample, frame, prepared) !=
+               Source::sample(sample, scaled, prepared);
   }
-  HS_EXPECT_GT(lit, size_t(0));
+  HS_EXPECT_TRUE(changed);
+  HS_EXPECT_GT(count_lit_canvas(effect), size_t{0});
 }
 
 } // namespace hs_test::composed_effect_tests

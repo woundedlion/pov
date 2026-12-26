@@ -40,13 +40,16 @@ inline void test_shader_chain_palette_phase_motion() {
     return parameter.name == "colorize.phase-motion";
   });
 
-  const ShaderChainParameterWrite TRIANGLE[] = {{"colorize.phase-motion", 1}};
+  const ShaderChainParameterWrite TRIANGLE[] = {
+      {"colorize.phase-motion",
+       static_cast<float>(In::Op::PalettePhaseMotion::TRIANGLE)}};
   HS_EXPECT_EQ(effect.update_parameters(TRIANGLE), ParamSetResult::APPLIED);
   for (int frame = 0; frame < 32; ++frame)
     WB::advance_without_render(effect);
   HS_EXPECT_NEAR(offset(), .25f, 0);
   const ShaderChainParameterWrite CONTINUOUS[] = {
-      {"colorize.phase-motion", 2},
+      {"colorize.phase-motion",
+       static_cast<float>(In::Op::PalettePhaseMotion::CONTINUOUS)},
       {"colorize.phase-oscillation-speed", -1.0f / 256.0f},
   };
   HS_EXPECT_EQ(effect.update_parameters(CONTINUOUS), ParamSetResult::APPLIED);
@@ -387,9 +390,10 @@ inline void test_shader_chain_journey() {
   reset_globals();
   WB::FX effect;
   effect.init();
+  constexpr auto MODE = In::Op::PaletteMode::JOURNEY;
+  constexpr auto INDEX = static_cast<size_t>(MODE);
   const ShaderChainParameterWrite setup[] = {
-      {"colorize.palette-mode",
-       static_cast<float>(In::Op::PaletteMode::JOURNEY)},
+      {"colorize.palette-mode", static_cast<float>(MODE)},
       {"colorize.palette-diversity", 0.7f},
       {"colorize.palette-contrast", 0.4f},
       {"colorize.palette-cycle-speed", 15.5f}};
@@ -397,11 +401,11 @@ inline void test_shader_chain_journey() {
   for (int frame = 0; frame < 52; ++frame)
     WB::advance_without_render(effect);
   const auto sample = [&] {
-    return WB::frame_context(effect).palettes[3]->get(0.23f).color;
+    return WB::frame_context(effect).palettes[INDEX]->get(0.23f).color;
   };
   draw_pinned_frame(effect, 1);
-  HS_EXPECT_TRUE(WB::previous_context(effect).palettes[3]->same_entries(
-      *WB::frame_context(effect).palettes[3]));
+  HS_EXPECT_TRUE(WB::previous_context(effect).palettes[INDEX]->same_entries(
+      *WB::frame_context(effect).palettes[INDEX]));
   const auto at_draw = sample();
   const auto saved = effect.snapshot();
   const ShaderChainParameterWrite edit[] = {
@@ -412,7 +416,7 @@ inline void test_shader_chain_journey() {
   HS_EXPECT_EQ(effect.update_parameters(edit), ParamSetResult::APPLIED);
   WB::advance_without_render(effect);
   HS_EXPECT_NE(sample(), at_draw);
-  HS_EXPECT_EQ(WB::previous_context(effect).palettes[3]->get(0.23f).color,
+  HS_EXPECT_EQ(WB::previous_context(effect).palettes[INDEX]->get(0.23f).color,
                at_draw);
   HS_EXPECT_EQ(effect.restore_snapshot(saved),
                ChainSnapshotRestoreResult::APPLIED);

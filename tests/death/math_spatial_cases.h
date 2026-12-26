@@ -335,6 +335,18 @@ inline void case_make_rotation_vectors_nan() {
   (void)q;
 }
 
+/** @brief In-place normalization rejects the zero quaternion. */
+inline void case_quaternion_normalize_zero() {
+  math::Quaternion q(opaque(0.0f), 0, 0, 0);
+  q.normalize();
+}
+
+/** @brief Inversion rejects the zero quaternion. */
+inline void case_quaternion_inverse_zero() {
+  const math::Quaternion q(opaque(0.0f), 0, 0, 0);
+  (void)q.inverse();
+}
+
 /**
  * @brief Death case: make_rotation(axis, theta) with a NaN angle must trap.
  * @details The sine and cosine of a NaN poison the quaternion, and its

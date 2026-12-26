@@ -24,6 +24,8 @@ void run_dynamo_cases() {
   HS_RUN(run_case, test_dynamo_emitted_points_counts_ring_seeds);
   if (effects_full_suite()) {
     HS_RUN(run_case, test_dynamo_trail_ceiling_bounds_the_ring);
+  } else {
+    report_omitted_full_cases("dynamo");
   }
 }
 

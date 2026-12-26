@@ -5,7 +5,7 @@
 #pragma once
 
 /** @file ashcloud_shared_color.h
- * @brief AshCloud shared-column dispatch and camera qualification. */
+ * @brief AshCloud shared-column dispatch and color qualification. */
 
 #include "effects/AshCloud.h"
 #include "tests/composed_effect/float_bits.h"
@@ -30,13 +30,12 @@ using FX = AshCloud<288, 144>;
 /** @brief Typed stage sequence evaluated by the probe. */
 using Pipeline = FX::RenderPipeline;
 
-/** @brief Evaluates shared cached color stages without factoring the camera.
+/** @brief Evaluates the shared cached color through the pipeline's own stages.
  * @param view Unit view direction.
  * @param frame Frame context supplying the prepared resources.
  * @return Canonical color after the shared cached stages.
  */
-inline Color4 unfactored_shared(const math::Vector &view,
-                                const FX::Frame &frame) {
+inline Color4 staged_shared(const math::Vector &view, const FX::Frame &frame) {
   const auto rotated =
       Pipeline::NodeAt<0>::run(Pullback::SphereSample{view, 0.0f}, frame.ctx,
                                std::get<0>(frame.prepared));
@@ -59,7 +58,7 @@ inline Color4 unfactored_shared(const math::Vector &view,
 
 } // namespace ashcloud_shared_tests
 
-/** @brief The shared color path is exact before camera factoring. */
+/** @brief Staged shared color and the column shader both match the canonical shade exactly. */
 inline void test_ash_cloud_shared_color_identity() {
   using namespace ashcloud_shared_tests;
   reset_globals();
@@ -79,7 +78,7 @@ inline void test_ash_cloud_shared_color_identity() {
       for (int y = 0; y < 144; y += 18) {
         const auto view = math::pixel_to_vector<288, 144>(x, y);
         const auto expected = FX::shade(view, *frame);
-        const auto actual = unfactored_shared(view, *frame);
+        const auto actual = staged_shared(view, *frame);
         HS_EXPECT_EQ(actual.color, expected.color);
         HS_EXPECT_EQ(actual.alpha, expected.alpha);
         const auto column = shader(math::TrigLUT<288, 144>::sin_phi[y],

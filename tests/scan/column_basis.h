@@ -1654,8 +1654,7 @@ template <int W, int H> inline void test_volume_read_columns_cover_hits() {
       Scan::Volume::draw<W, H>(
           pipeline, canvas, centre, BOUNDS, volume,
           [&](const math::Vector &, Fragment &f, float time) {
-            const int column = Spacetime::SamplingSurface<W>::index(
-                Spacetime::SamplingSurface<W>::first_column_at(time));
+            const int column = Spacetime::SamplingSurface<W>::column_at(time);
             HS_EXPECT_GE(column, first);
             HS_EXPECT_LE(column, last);
             ++hits;

@@ -1155,6 +1155,12 @@ inline const Case *all_cases(int &n) {
                "(std::abs(dot(from, from) - 1.0f) < EPS_UNIT_VEC_SQ && "
                "std::abs(dot(to, to) - 1.0f) < EPS_UNIT_VEC_SQ) "
                "make_rotation(from, to): inputs must be unit vectors"},
+              {"quaternion_normalize_zero", case_quaternion_normalize_zero,
+               "core/math/quaternion_complex.h",
+               "(m2 >= EPS_NORMALIZE_SQ) Quaternion::normalize: zero magnitude"},
+              {"quaternion_inverse_zero", case_quaternion_inverse_zero,
+               "core/math/quaternion_complex.h",
+               "(sq_mag >= EPS_NORMALIZE_SQ) Quaternion::inverse: zero magnitude"},
               {"make_rotation_angle_nan", case_make_rotation_angle_nan,
                "core/math/quaternion_complex.h",
                "(m2 >= EPS_NORMALIZE_SQ) Quaternion::normalized: zero"},

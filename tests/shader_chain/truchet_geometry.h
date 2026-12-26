@@ -25,6 +25,46 @@ inline math::Vector quad_face_ray(const Pattern::QuadFaceHomography &quad,
   return ray.normalized();
 }
 
+/** @brief Random Truchet crossings track weave independently of arc orientation. */
+inline void test_truchet_random_weave() {
+  using Pattern::SphereTruchet;
+  constexpr int DENSITY = 16;
+  constexpr int CELLS = 6 * DENSITY * DENSITY;
+  SphereTruchet::Params params;
+  params.density = DENSITY;
+  params.line_thickness = 0.12f;
+  params.symmetry =
+      static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::RANDOM);
+  for (float weave : {0.25f, 0.5f, 0.75f}) {
+    HS_CONTEXT("weave percent", static_cast<int>(100 * weave));
+    params.weave = weave;
+    const auto prepared = SphereTruchet::prepare(params);
+    int crossings = 0, unflipped = 0;
+    for (int face = 0; face < 6; ++face) {
+      const auto lit = [&](float x, float y) {
+        const auto project = [](float cell) {
+          return tanf((cell / DENSITY - 0.5f) * math::PI_F * 0.5f);
+        };
+        const auto ray = math::cube_face_point(face, project(x), project(y));
+        return SphereTruchet::sample(Pattern::SphereDirection::from(ray),
+                                     prepared)
+                   .coverage > 0.5f;
+      };
+      for (int y = 0; y < DENSITY; ++y) {
+        for (int x = 0; x < DENSITY; ++x) {
+          if (lit(x + 0.5f, y + 0.5f))
+            ++crossings;
+          else if (weave == 0.5f && lit(x + 0.3536f, y + 0.3536f))
+            ++unflipped;
+        }
+      }
+    }
+    HS_EXPECT_NEAR(float(crossings) / CELLS, weave, 0.05f);
+    if (weave == 0.5f && crossings < CELLS)
+      HS_EXPECT_NEAR(float(unflipped) / (CELLS - crossings), 0.5f, 0.1f);
+  }
+}
+
 /** @brief A Truchet shadow retains the border value beyond a hard edge. */
 inline void test_truchet_shadow_border() {
   using Pattern::SphereTruchet;

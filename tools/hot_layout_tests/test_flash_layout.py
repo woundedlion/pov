@@ -1054,8 +1054,7 @@ class FlashLayoutCliTests(TempDirCase):
         for item in report["scheduled_followups"]:
             self.assertEqual((item["workload_id"], item["entry_slot_index"]), ("w_ash", 0))
 
-    def test_cli_all_eight_subcommands_end_to_end(self) -> None:
-        # 1. `trace`
+    def test_cli_replay_ranks_candidates_from_emulator_trace(self) -> None:
         code_bytes = pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
         manifest = {
             "schema": 1,
@@ -1092,7 +1091,6 @@ class FlashLayoutCliTests(TempDirCase):
         tr_json = at.read_trace_json(trace_out)
         self.assertTrue(tr_json["device_validated"])
 
-        # 2. `replay`
         replay_spec = self.root / "replay_spec.json"
         replay_out = self.root / "replay_out.json"
         replay_spec.write_text(
@@ -1113,7 +1111,7 @@ class FlashLayoutCliTests(TempDirCase):
         self.assertEqual(fl_cli.main(["replay", "--input", str(replay_spec), "--output", str(replay_out)]), 0)
         self.assertEqual(json.loads(replay_out.read_text(encoding="utf-8"))["ranking"]["status"], "ranked")
 
-        # 3. `search`
+    def test_cli_search_writes_shortlist_and_trial_intervals(self) -> None:
         search_spec = self.root / "search_spec.json"
         search_dir = self.root / "search_out"
         search_spec.write_text(json.dumps(self._search_spec()), encoding="utf-8")
@@ -1129,9 +1127,8 @@ class FlashLayoutCliTests(TempDirCase):
         self.assertEqual(best["schema"], 2)
         trial = json.loads((search_dir / "trial_record.json").read_text())
         self.assertEqual(len(trial["proposed_intervals"]), sum(map(len, best["zones"].values())))
-        self.assertTrue((search_dir / "trial_record.json").is_file())
 
-        # 4. `schedule`
+    def test_cli_schedule_assigns_workloads(self) -> None:
         policy_dict = two_effect_policy("pol-cli", [["w_fork", "*", 200], ["w_ash", "*", 200]])
         sched_spec = self.root / "sched_spec.json"
         sched_out = self.root / "sched_out.json"
@@ -1147,7 +1144,8 @@ class FlashLayoutCliTests(TempDirCase):
         self.assertEqual(fl_cli.main(["schedule", "--input", str(sched_spec), "--output", str(sched_out)]), 0)
         self.assertGreaterEqual(json.loads(sched_out.read_text(encoding="utf-8"))["count"], 1)
 
-        # 5 & 6. `select` & `compare`
+    def test_cli_select_compare_and_recommend(self) -> None:
+        policy_dict = two_effect_policy("pol-cli", [["w_fork", "*", 200], ["w_ash", "*", 200]])
         ctrl_log = self._write_log("ctrl.log", "0" * 64, 56_000, 52_000)
         winner_hex = b"win-hex-bytes"
         winner_sha = hashlib.sha256(winner_hex).hexdigest()
@@ -1233,7 +1231,7 @@ class FlashLayoutCliTests(TempDirCase):
             0,
         )
 
-        # 7. `recommend` uses sweep logs outside the selection ledger.
+        # `recommend` uses sweep logs outside the selection ledger.
         ev_dir = self.root / "fresh_sweep"
         build_meta = {"commit": "a" * 40, "key": "win"}
         write_sweep_dir(
@@ -1392,7 +1390,7 @@ class FlashLayoutCliTests(TempDirCase):
             self.assertEqual(fl_cli.main(recommend), 2)
         self.assertIn("reused or copied tuning/prior capture", stderr.getvalue())
 
-        # 8. `falsify`
+    def test_cli_falsify_advances_the_safer_strategy(self) -> None:
         fals_spec = self.root / "fals_spec.json"
         fals_out = self.root / "fals_out.json"
         fals_spec.write_text(

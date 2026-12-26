@@ -749,13 +749,12 @@ inline void test_radial_surface_edge_pair_corner() {
   surface.prepare(scratch_arena_a, 4, .382f, KNOTS);
   Scan::RadialSurfaceEdgeAA<Surface> aa;
   Scan::SurfaceAreaStats stats;
-  const auto color = aa.sample(
-      surface, {.98f, 0}, {.1f, 0}, {0, .1f}, 0, 0,
-      [](const Surface::Hit &) { return Scan::SurfaceColor{1, 1, 1}; }, &stats);
+  const auto shade = [](const auto &) { return Scan::SurfaceColor{1, 1, 1}; };
+  const auto color =
+      aa.sample(surface, {.98f, 0}, {.1f, 0}, {0, .1f}, 0, 0, shade, &stats);
   const float inner = .382f * sqrtf(.5f);
   const float half_plane = .5f + .02f * inner / (.1f * (1 - inner));
   HS_EXPECT_EQ(stats.clips, 1u);
-  const auto shade = [](const auto &) { return Scan::SurfaceColor{1, 1, 1}; };
   const double reference =
       area_reference(surface, {.98f, 0}, {.1f, 0}, {0, .1f}, 128, shade);
   std::printf("  terminal corner coverage %.6f area %.6f\n", color.r,

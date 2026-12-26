@@ -1162,10 +1162,8 @@ inline void test_scan_branch_forest_batched_growth_matches_single_members() {
 
   const ScopedTemporalSampling sampling(true);
   ScratchScope storage(persistent_arena);
-  auto *forest = persistent_arena.make<FX::Forest>();
-  forest->init(persistent_arena, 16.0f);
   const auto params = branch_configs::ROMANESCO_PARAMS;
-  forest->regrow(params);
+  auto *forest = branch_forest_detail::grown_forest<FX::Forest>(params, 0);
 
   const Scan::BranchScanStyle style{params.line_width, params.width_taper,
                                     params.glow_intensity};
@@ -1215,14 +1213,12 @@ inline void test_scan_branch_forest_owns_joined_members() {
   using Forest = FX::Forest;
   const ScopedTemporalSampling sampling(true);
   ScratchScope persist_scope(persistent_arena);
-  auto *forest = persistent_arena.make<Forest>();
-  forest->init(persistent_arena, 16.0f);
   auto params = branch_configs::RELAY_PARAMS;
   params.stroke = Animation::BranchStroke::SCAN;
   params.span_arc = 1.6f;
   params.growth_speed = 0.6f;
   params.speed_scale = 3.0f;
-  forest->regrow(params);
+  auto *forest = branch_forest_detail::grown_forest<Forest>(params, 0);
 
   bool saw_nested_join = false;
   bool saw_growing_parent = false;
@@ -1324,13 +1320,11 @@ inline void test_scan_branch_forest_joins_forked_child() {
   using Forest = ForkFest<W, H>::Forest;
   const ScopedTemporalSampling sampling(true);
   ScratchScope storage(persistent_arena);
-  auto *forest = persistent_arena.make<Forest>();
-  forest->init(persistent_arena, 16.0f);
   auto params = branch_configs::RELAY_PARAMS;
   params.stroke = Animation::BranchStroke::SCAN;
   params.termination_chance = 0.0f;
   params.growth_speed = 4.0f;
-  forest->regrow(params);
+  auto *forest = branch_forest_detail::grown_forest<Forest>(params, 0);
 
   const Scan::BranchScanStyle style{params.line_width, params.width_taper,
                                     params.glow_intensity};
@@ -1405,13 +1399,11 @@ inline void test_scan_branch_forest_joined_clip() {
   using Forest = ForkFest<W, H>::Forest;
   const ScopedTemporalSampling sampling(true);
   ScratchScope storage(persistent_arena);
-  auto *forest = persistent_arena.make<Forest>();
-  forest->init(persistent_arena, 16.0f);
   auto params = branch_configs::RELAY_PARAMS;
   params.stroke = Animation::BranchStroke::SCAN;
   params.subdivisions = 2u;
   params.growth_speed = 4.0f;
-  forest->regrow(params);
+  auto *forest = branch_forest_detail::grown_forest<Forest>(params, 0);
 
   bool saw_outside = false;
   for (int frame = 1; frame <= 24; ++frame) {
@@ -1477,8 +1469,6 @@ inline void test_scan_branch_forest_joined_continuation_split() {
   constexpr int W = 192, H = 96;
   const ScopedTemporalSampling sampling(true);
   ScratchScope storage(persistent_arena);
-  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
-  forest->init(persistent_arena, 16.0f);
   auto p = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
   p.stroke = Animation::BranchStroke::SCAN;
@@ -1495,7 +1485,9 @@ inline void test_scan_branch_forest_joined_continuation_split() {
   p.fade_seconds = 10.0f;
   p.fork_ttl = 1.0f;
   p.noise_type = Animation::BranchNoiseType::NONE;
-  forest->regrow(p);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          p, 0);
 
   constexpr float NEIGHBORHOOD = 0.15f;
   int joints = 0;
@@ -1547,8 +1539,6 @@ inline void test_scan_branch_forest_wide_graft_clip() {
   constexpr int W = 96, H = 48;
   const ScopedTemporalSampling sampling(true);
   ScratchScope storage(persistent_arena);
-  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
-  forest->init(persistent_arena, 16.0f);
   auto p = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::RELAY, Animation::BranchRootLayout::SINGLE);
   p.stroke = Animation::BranchStroke::SCAN;
@@ -1565,7 +1555,9 @@ inline void test_scan_branch_forest_wide_graft_clip() {
   p.fade_seconds = 10.0f;
   p.fork_ttl = 1.0f;
   p.noise_type = Animation::BranchNoiseType::NONE;
-  forest->regrow(p);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          p, 0);
 
   int grafts = 0;
   for (int frame = 1; frame <= 64; ++frame) {
@@ -1593,8 +1585,6 @@ inline void test_scan_branch_forest_folded_run_coverage() {
   constexpr int W = 96, H = 48;
   const ScopedTemporalSampling sampling(true);
   ScratchScope storage(persistent_arena);
-  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
-  forest->init(persistent_arena, 16.0f);
   auto p = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
   p.stroke = Animation::BranchStroke::SCAN;
@@ -1611,7 +1601,9 @@ inline void test_scan_branch_forest_folded_run_coverage() {
   p.span_arc = 0.75f;
   p.growth_speed = 8.0f;
   p.spawn_rate = 0.0f;
-  forest->regrow(p);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          p, 0);
   forest->advance(36.0f);
   forest->advance(1.0f);
 

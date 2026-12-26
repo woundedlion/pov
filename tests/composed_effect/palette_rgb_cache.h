@@ -172,6 +172,7 @@ inline void test_palette_rgb_cache_lazy_guards() {
                Pixel(1111, 2222, 3333));
   HS_EXPECT_EQ(Pullback::finish_color_sample(sample).alpha, .37f);
   for (int change = 0; change < 3; ++change) {
+    HS_CONTEXT("change", change);
     auto candidate = sample;
     if (change == 0)
       candidate.pending_lift = .2f;

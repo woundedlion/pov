@@ -142,6 +142,7 @@ inline void test_modulation_stack_direct_sample_counts() {
   const std::array<const Color::ModulationState *, 3> layers{&hue, &lift,
                                                              &mask};
   for (int change = 0; change < 3; ++change) {
+    HS_CONTEXT("change", change);
     if (change == 1)
       mask.current = &distinct;
     if (change == 2)

@@ -439,7 +439,32 @@ constexpr size_t MAX_LOWERED_STEPS = [] {
   return longest;
 }();
 
-inline void check_lowered_replay(const Solids::Recipe &recipe);
+/**
+ * @brief Asserts lowered replay equals authored recipe replay bitwise.
+ * @param recipe Recipe to replay.
+ */
+inline void check_lowered_replay(const Solids::Recipe &recipe) {
+  Solids::OpStep lowered[MAX_LOWERED_STEPS];
+  size_t n = Solids::expand_to_primitives(recipe, lowered, MAX_LOWERED_STEPS);
+  HS_EXPECT_EQ(n, Solids::lowered_step_count(recipe));
+  Arena geom1(solids_geom_a, sizeof(solids_geom_a));
+  PolyMesh authored;
+  {
+    Arena a(solids_scratch_a, sizeof(solids_scratch_a));
+    Arena b(solids_scratch_b, sizeof(solids_scratch_b));
+    authored =
+        Solids::finalize_solid(Solids::build_recipe(recipe, a, b), geom1);
+  }
+  Arena geom2(solids_geom_b, sizeof(solids_geom_b));
+  PolyMesh low;
+  {
+    Arena a(solids_scratch_a, sizeof(solids_scratch_a));
+    Arena b(solids_scratch_b, sizeof(solids_scratch_b));
+    low = Solids::finalize_solid(
+        Solids::build_steps(recipe.seed, lowered, n, a, b), geom2);
+  }
+  check_bitwise_equal_meshes(authored, low);
+}
 
 /**
  * @brief Verifies lowered replay (expand_to_primitives + build_steps) matches
@@ -480,33 +505,6 @@ inline void test_shipping_recipe_lowering_is_identity() {
       HS_EXPECT_EQ(lowered[i].twist, e->recipe->steps[i].twist);
     }
   }
-}
-
-/**
- * @brief Asserts lowered replay equals authored recipe replay bitwise.
- * @param recipe Recipe to replay.
- */
-inline void check_lowered_replay(const Solids::Recipe &recipe) {
-  Solids::OpStep lowered[MAX_LOWERED_STEPS];
-  size_t n = Solids::expand_to_primitives(recipe, lowered, MAX_LOWERED_STEPS);
-  HS_EXPECT_EQ(n, Solids::lowered_step_count(recipe));
-  Arena geom1(solids_geom_a, sizeof(solids_geom_a));
-  PolyMesh authored;
-  {
-    Arena a(solids_scratch_a, sizeof(solids_scratch_a));
-    Arena b(solids_scratch_b, sizeof(solids_scratch_b));
-    authored =
-        Solids::finalize_solid(Solids::build_recipe(recipe, a, b), geom1);
-  }
-  Arena geom2(solids_geom_b, sizeof(solids_geom_b));
-  PolyMesh low;
-  {
-    Arena a(solids_scratch_a, sizeof(solids_scratch_a));
-    Arena b(solids_scratch_b, sizeof(solids_scratch_b));
-    low = Solids::finalize_solid(
-        Solids::build_steps(recipe.seed, lowered, n, a, b), geom2);
-  }
-  check_bitwise_equal_meshes(authored, low);
 }
 
 /** @brief Checks an authored composite operation against its lowered replay. */

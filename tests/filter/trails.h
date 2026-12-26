@@ -436,7 +436,18 @@ inline void test_screen_trails_set_lifetime_caps_ttl() {
   HS_EXPECT_EQ(ages[1], 0.5f);
 }
 
-/** @brief Pins screen seeding and both domains' emission alpha floors. */
+/** @brief Records opacities downstream of both trail stages. */
+struct TrailAlphaProbe : Filter::Is2D {
+  std::vector<float> alphas; ///< Opacities in emission order.
+
+  /** @brief Captures one emission.
+   * @param alpha Effective opacity. */
+  void plot(float, float, const Pixel &, float, float alpha, auto &&) {
+    alphas.push_back(alpha);
+  }
+};
+
+/** @brief Checks trail seeding, emission floors and global opacity. */
 inline void test_trails_alpha_gates() {
   alignas(std::max_align_t)
       uint8_t screen_buf[Filter::Screen::Trails<4>::STORAGE_BYTES];
@@ -444,8 +455,12 @@ inline void test_trails_alpha_gates() {
       uint8_t world_buf[Filter::World::Trails<4>::STORAGE_BYTES];
   Arena screen_arena(screen_buf, sizeof(screen_buf));
   Arena world_arena(world_buf, sizeof(world_buf));
-  Filter::Screen::Trails<4> screen(10);
-  Filter::World::Trails<4> world(10);
+  using Screen = Filter::Screen::Trails<4>;
+  using World = Filter::World::Trails<4>;
+  Pipeline<32, 8, World, Screen, TrailAlphaProbe> pipe{World(10), Screen(10),
+                                                       TrailAlphaProbe{}};
+  auto &screen = pipe.get<Screen>();
+  auto &world = pipe.get<World>();
   screen.init_storage(screen_arena);
   world.init_storage(world_arena);
   hs_test::StubEffect fx(32, 8);
@@ -480,6 +495,33 @@ inline void test_trails_alpha_gates() {
         [&](const math::Vector &, const Pixel &, float, float) { ++emitted; });
     HS_EXPECT_EQ(emitted, alpha == 1.0f ? 2 : 0);
   }
+
+  auto half_screen = [](float, float, float) {
+    return Color4(Pixel(1, 2, 3), 0.5f);
+  };
+  auto half_world = [](const math::Vector &, float) {
+    return Color4(Pixel(1, 2, 3), 0.5f);
+  };
+  emitted = 0;
+  world.flush(WorldTrailRef(half_world), 0.5f,
+              [&](const math::Vector &, const Pixel &, float, float alpha) {
+                ++emitted;
+                HS_EXPECT_EQ(alpha, 0.25f);
+              });
+  HS_EXPECT_EQ(emitted, 1);
+  screen.flush(canvas, ScreenTrailRef(half_screen), 0.5f,
+               [&](float, float, const Pixel &, float, float alpha) {
+                 ++emitted;
+                 HS_EXPECT_EQ(alpha, 0.25f);
+               });
+  HS_EXPECT_EQ(emitted, 2);
+
+  pipe.flush(canvas, WorldTrailRef(half_world), ScreenTrailRef(half_screen),
+             0.5f);
+  const auto &alphas = pipe.get<TrailAlphaProbe>().alphas;
+  HS_EXPECT_EQ(alphas.size(), size_t{3}); // World replay also seeds the screen.
+  for (float alpha : alphas)
+    HS_EXPECT_EQ(alpha, 0.25f);
 }
 
 /** @brief Drains a pipeline carrying history in both domains, world first. */

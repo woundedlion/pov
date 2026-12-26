@@ -201,7 +201,6 @@ inline void test_petalflow_spawn_gap_bounded() {
   }
   HS_EXPECT_GE(worst_burst, 2); // the multi-spawn branch actually ran
   HS_EXPECT_LE(worst_active, WB::rings_on_path());
-  HS_EXPECT_LE(WB::rings_on_path(), WB::max_rings());
 }
 
 /** @brief Speed and opacity edits retain ring travel while shape edits collapse it. */

@@ -118,8 +118,10 @@ inline void test_shader_chain_axis_ranges() {
   };
   HS_EXPECT_EQ(effect.set_chain(CHAIN).code, In::ChainStatus::OK);
   const ShaderChainParameterWrite DIRECTION[] = {
-      {"modulation.modulation-source", 1.0f},
-      {"modulation.modulation-evaluation", 0.0f},
+      {"modulation.modulation-source",
+       static_cast<float>(Pattern::SourceKind::DIRECTIONAL_SINE)},
+      {"modulation.modulation-evaluation",
+       static_cast<float>(Pattern::Evaluation::DIRECT)},
       {"modulation.sine-axis-x", 1.0f},
       {"modulation.sine-axis-y", 0.0f},
       {"modulation.sine-axis-z", 0.0f}};

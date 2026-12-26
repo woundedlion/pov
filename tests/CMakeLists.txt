@@ -7,15 +7,6 @@
 #   cmake --preset tests
 #   cmake --build --preset tests
 #   ctest --preset tests
-#
-# Emscripten configurations are excluded.
-if(EMSCRIPTEN)
-  return()
-endif()
-
-# The native-clang toolchain sets CMAKE_LINKER_TYPE (CMake 3.29+), which older
-# CMake silently ignores.
-cmake_minimum_required(VERSION 3.29)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   message(FATAL_ERROR
@@ -25,9 +16,6 @@ endif()
 # Python is required; optional generator dependencies may skip locally.
 option(HS_REQUIRE_GENERATORS
     "Fail rather than skip when optional generator dependencies are missing" OFF)
-
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # The native-clang toolchain may fall back to an unversioned `clang` from PATH;
 # refuse anything older than 22.
@@ -44,7 +32,6 @@ if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 22)
 endif()
 
 set(HS_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
-include(${HS_ROOT}/cmake/engine_sources.cmake)
 set(HS_ENGINE_INCLUDES ${HS_ROOT})
 
 # The host configuration widens inline/arena budgets because 64-bit pointers
@@ -286,8 +273,6 @@ if(HS_COVERAGE)
     target_link_options(${_target} PRIVATE -fprofile-instr-generate)
   endforeach()
 endif()
-
-enable_testing()
 
 # One CTest test per module so CI shards (and local `ctest -R <name>`) can
 # target subsets without re-running everything.

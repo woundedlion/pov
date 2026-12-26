@@ -72,6 +72,8 @@ void run_effect_case_islamicstars_cases() {
     HS_RUN(run_case, test_islamicstars_roster_cycle_fits_budget);
     HS_RUN(run_case, test_islamicstars_dual_bridge_fits_budget);
     HS_RUN(run_case, test_islamicstars_motion_fits_scratch);
+  } else {
+    report_omitted_full_cases("mesh_effect");
   }
 }
 

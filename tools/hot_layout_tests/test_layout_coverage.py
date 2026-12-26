@@ -11,7 +11,6 @@ from pathlib import Path
 import struct
 import subprocess
 import sys
-import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -25,7 +24,7 @@ import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
 
 
-class AuthoredTimingTests(unittest.TestCase):
+class AuthoredTimingTests(TempDirCase):
     def test_timing_tables_must_exist_and_match_the_preset_count(self) -> None:
         blob = build_minimal_elf32([
             (".timing.Fixed", 0, struct.pack("<I", 0)),
@@ -43,40 +42,38 @@ class AuthoredTimingTests(unittest.TestCase):
     def test_export_needs_the_captured_checkout_and_warns_of_a_missing_schedule(self):
         import qualify_phantasm as qp
 
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            output = root / "phases.csv"
-            names = ["Fixed", "Dynamic"]
-            boards = []
-            for i, name in enumerate(names):
-                (root / f"full-sweep-{i}.log").write_text("build idx=0\nbuild idx=1\n")
-                boards.append({"slots": [{"effect": name, "frames": 8}]})
-            errors = io.StringIO()
-            head = {"rev-parse": "tree", "status": ""}
+        output = self.root / "phases.csv"
+        names = ["Fixed", "Dynamic"]
+        boards = []
+        for i, name in enumerate(names):
+            (self.root / f"full-sweep-{i}.log").write_text("build idx=0\nbuild idx=1\n")
+            boards.append({"slots": [{"effect": name, "frames": 8}]})
+        errors = io.StringIO()
+        head = {"rev-parse": "tree", "status": ""}
 
-            def git(_root, command, *args):
-                if args[-1] == "gone^{tree}":
-                    raise subprocess.CalledProcessError(1, "git")
-                return "other" if args[-1] == "edited^{tree}" else head[command]
+        def git(_root, command, *args):
+            if args[-1] == "gone^{tree}":
+                raise subprocess.CalledProcessError(1, "git")
+            return "other" if args[-1] == "edited^{tree}" else head[command]
 
-            certificate = {"boards": boards, "capture_source": "captured"}
-            with patch.object(sys, "argv", ["export", "--profile", temp, "--output", str(output)]), \
-                    patch.object(hl, "phantasm_playlist", return_value=names), \
-                    patch.object(qp, "digest", return_value="image"), \
-                    patch.object(qp, "certificate", return_value=certificate), \
-                    patch.object(layout_audit, "git", side_effect=git), \
-                    patch.object(cov, "authored_timings", return_value={"Fixed": [], "Dynamic": None}), \
-                    redirect_stderr(errors):
-                for source, status in (("edited", ""), ("gone", ""), ("captured", " M effects/Show.h")):
-                    with self.subTest(source=source, status=status), patch.dict(head, status=status), \
-                            patch.dict(certificate, capture_source=source), self.assertRaises(SystemExit):
-                        cov.main()
-                    self.assertIn(f"captured at commit {source}", errors.getvalue())
-                    self.assertFalse(output.exists())
-                cov.main()
-            self.assertIn("Dynamic: no static preset schedule", errors.getvalue())
-            self.assertNotIn("Fixed", errors.getvalue())
-            self.assertEqual(cov.read_phases(output, "image")["Dynamic"], [cov.Phase(None, "slot", 2, 9)])
+        certificate = {"boards": boards, "capture_source": "captured"}
+        with patch.object(sys, "argv", ["export", "--profile", str(self.root), "--output", str(output)]), \
+                patch.object(hl, "phantasm_playlist", return_value=names), \
+                patch.object(qp, "digest", return_value="image"), \
+                patch.object(qp, "certificate", return_value=certificate), \
+                patch.object(layout_audit, "git", side_effect=git), \
+                patch.object(cov, "authored_timings", return_value={"Fixed": [], "Dynamic": None}), \
+                redirect_stderr(errors):
+            for source, status in (("edited", ""), ("gone", ""), ("captured", " M effects/Show.h")):
+                with self.subTest(source=source, status=status), patch.dict(head, status=status), \
+                        patch.dict(certificate, capture_source=source), self.assertRaises(SystemExit):
+                    cov.main()
+                self.assertIn(f"captured at commit {source}", errors.getvalue())
+                self.assertFalse(output.exists())
+            cov.main()
+        self.assertIn("Dynamic: no static preset schedule", errors.getvalue())
+        self.assertNotIn("Fixed", errors.getvalue())
+        self.assertEqual(cov.read_phases(output, "image")["Dynamic"], [cov.Phase(None, "slot", 2, 9)])
 
 
 class ProfilePeakTests(TempDirCase):
@@ -190,7 +187,7 @@ class PlanTests(unittest.TestCase):
         self.assertIsNone(cov.untraced_peak(times, context["certified"]))
 
 
-class PhaseScheduleTests(unittest.TestCase):
+class PhaseScheduleTests(TempDirCase):
     def test_preset_schedule_handles_timed_departures_snaps_and_shape_markers(self):
         self.assertEqual(cov.estimate_phases("Knotwork", 11, [(4, 2), (5, 0)]), [
             cov.Phase(0, "dwell", 2, 3), cov.Phase(1, "transition", 4, 5),
@@ -226,10 +223,7 @@ class PhaseScheduleTests(unittest.TestCase):
             cov.required_frames(times, phases, 2, [1])
 
     def test_preset_schedule_and_failure_report_reject_mismatch_or_corruption(self):
-        fixture = tempfile.TemporaryDirectory()
-        self.addCleanup(fixture.cleanup)
-        root = Path(fixture.name)
-        path = root / "phases.csv"
+        path = self.root / "phases.csv"
         path.write_text(
             "effect,preset_index,phase,first,last,baseline_hex\n"
             "ShapeShifter,0,dwell,2,5,abc\nShapeShifter,1,transition,7,9,abc\n",
@@ -239,7 +233,7 @@ class PhaseScheduleTests(unittest.TestCase):
             cov.read_phases(path, "abc")
         with self.assertRaisesRegex(ValueError, "baseline image"):
             cov.read_phases(path, "def")
-        path = root / "report.json"
+        path = self.root / "report.json"
         report = {"baseline_hex": "abc", "retrace_frames": {"ForkFest": [2]}}
         report["report_sha256"] = lr.record_digest(report)
         path.write_text(json.dumps(report))

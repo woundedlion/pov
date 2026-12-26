@@ -15,6 +15,7 @@
 #include "core/math/lenses.h"
 #include "core/math/reflection_group.h"
 #include "core/math/spherical.h"
+#include "core/render/pullback/tangent_surface.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include "tests/vec_test_util.h"
@@ -386,11 +387,9 @@ inline void test_rossby_haurwitz_matches_spherical_stream_function() {
       const double second = r * y * std::pow(radius, r - 1);
       peak = std::max(peak, std::max(std::abs(first), std::abs(second)));
     }
-    const TF::PotentialTerm terms[] = {
-        {TF::TermType::MODE, TF::Kind::TOROIDAL, 1, 0, -0.3f},
-        {TF::TermType::MODE, TF::Kind::TOROIDAL, uint8_t(r + 1), uint8_t(r),
-         (r % 2 ? -0.7f : 0.7f)}};
-    const TF::PotentialField field({terms[0], terms[1], {}, {}}, 0.37f);
+    const auto field =
+        Pullback::Surface::rossby_haurwitz_field(0.3f, 0.7f, r - 1, 0.37f);
+    const Pullback::Surface::RossbyVelocity rossby(field);
     for (int index = 1; index < 1000; ++index) {
       const auto p = direction(index, 1001);
       const double longitude = std::atan2(p.z, p.x), latitude = std::asin(p.y);
@@ -404,8 +403,9 @@ inline void test_rossby_haurwitz_matches_spherical_stream_function() {
       const math::Vector e_lon(-std::sin(longitude), 0, std::cos(longitude));
       const math::Vector e_lat(-y * std::cos(longitude), radius,
                                -y * std::sin(longitude));
-      HS_EXPECT_VEC(field.velocity(p),
-                    e_lon * float(d_lat) - e_lat * float(d_lon), 5e-5f);
+      const auto expected = e_lon * float(d_lat) - e_lat * float(d_lon);
+      HS_EXPECT_VEC(field.velocity(p), expected, 5e-5f);
+      HS_EXPECT_VEC(rossby.velocity(p), expected, 5e-5f);
     }
   }
 }
