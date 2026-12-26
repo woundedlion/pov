@@ -6,7 +6,7 @@ of two lines, one 16 KiB way. Code outside ITCM runs from flash through it, so
 an effect slows when its hot flash code maps more lines to one set than the
 cache has ways.
 
-`plan` reads a probe link (ELF, linker map and object section tables), derives
+`write_plan` reads a probe link (ELF, linker map and object section tables), derives
 each effect's hot set and writes the linker-script fragments that
 tools/phantasm.ld INCLUDEs: the hot fragment places every hot set, and the warm
 fragment follows it with the column-rate code outside every hot set and the
@@ -114,6 +114,10 @@ WARM_FRAGMENT_NAME = "phantasm_warm_layout.ld"
 COLD_FRAGMENT_NAME = "phantasm_cold_layout.ld"
 #: Linker symbol tools/phantasm.ld defines where the fragment starts.
 START_SYMBOL = "hs_hot_layout_start"
+#: Recipe of the shipping Phantasm image.
+SHIPPING_RECIPE = Path(__file__).resolve().with_name("phantasm_layout.json")
+#: Object file whose sections mark a Phantasm link.
+PHANTASM_OBJECT = "Phantasm.ino.cpp.o"
 #: Linker ranges whose startup code retains its graph role after leaving ITCM.
 STARTUP_RANGE_SYMBOLS = (
     ("hs_hot_layout_startup_ctors_start", "hs_hot_layout_startup_ctors_end"),
@@ -170,6 +174,11 @@ class Origin:
     def archive(self) -> str:
         """Archive file name, or empty for a plain object."""
         return _basename(self.path) if self.member else ""
+
+    @property
+    def is_stub(self) -> bool:
+        """True for the linker's own call stubs."""
+        return self.path == "linker stubs"
 
 
 @dataclass(frozen=True)
@@ -330,6 +339,13 @@ def parse_references(text: str, function_starts: set[int] | None = None
     references: list[tuple[int, int]] = []
     data: list[tuple[int, int]] = []
     low_halves: dict[str, int] = {}
+
+    def record(site: int, value: int) -> None:
+        if not value & 1:
+            data.append((site, value))
+        elif function_starts is None or (value & ~1) in function_starts:
+            references.append((site, value & ~1))
+
     for line in text.splitlines():
         insn = _INSN.match(line)
         if not insn:
@@ -341,12 +357,7 @@ def parse_references(text: str, function_starts: set[int] | None = None
         if mnemonic == ".word":
             word = _WORD.match(operands)
             if word:
-                value = int(word.group(1), 16)
-                if value & 1:
-                    if function_starts is None or (value & ~1) in function_starts:
-                        references.append((site, value & ~1))
-                else:
-                    data.append((site, value))
+                record(site, int(word.group(1), 16))
         elif mnemonic.startswith(("b", "cb")):
             target = _BRANCH_TARGET.match(operands)
             if target:
@@ -358,12 +369,7 @@ def parse_references(text: str, function_starts: set[int] | None = None
                 if mnemonic == "movw":
                     low_halves[register] = value
                 elif register in low_halves:
-                    full = (value << 16) | low_halves.pop(register)
-                    if full & 1:
-                        if function_starts is None or (full & ~1) in function_starts:
-                            references.append((site, full & ~1))
-                    else:
-                        data.append((site, full))
+                    record(site, (value << 16) | low_halves.pop(register))
     return references, data
 
 
@@ -407,6 +413,16 @@ def mangled_identifiers(name: str) -> set[str]:
         if len(word) == length and _IDENTIFIER.fullmatch(word):
             found.add(word)
     return found
+
+
+def effect_identifiers(effect: str) -> tuple[str, str]:
+    """Source identifiers that root `effect`: its class and `<Class>Spec`."""
+    return effect, effect + "Spec"
+
+
+def gate_effect(name: str) -> str:
+    """Effect that owns the hot set `name`, such as `Knotwork.columns`."""
+    return name.partition(".")[0]
 
 
 def parse_effect_list(text: str, macro: str) -> list[str]:
@@ -492,7 +508,7 @@ class Program:
             return SETUP
         if any(start <= function.address < end for start, end in self.startup_ranges):
             return STARTUP
-        if section.origin.path == "linker stubs":
+        if section.origin.is_stub:
             return VENEER
         if section.name.startswith(".text.hot"):
             return HOT
@@ -570,6 +586,12 @@ class Program:
                     stack.append(iter(self.calls.get(callee, ())))
         return index
 
+    def veneer_sets(self, addresses) -> set[int]:
+        """Cache sets of the flash veneers called directly from `addresses`."""
+        return {a // CACHE_LINE_BYTES % CACHE_SETS for caller in addresses
+                for a in self.calls.get(caller, ())
+                if self.kind[a] == VENEER and region_for_address(a) == "FLASH"}
+
     def count_budget(self, group: EffectHotSet) -> None:
         """Split an effect's ranked list at the existing flash gate budget."""
         total = 0
@@ -586,7 +608,7 @@ class Program:
     def hot_set(self, effect: str, driver: list[int]) -> EffectHotSet:
         """Placed members reachable from `effect`'s roots and `driver`."""
         result = EffectHotSet(effect)
-        roots = self.roots((effect, effect + "Spec"))
+        roots = self.roots(effect_identifiers(effect))
         if not roots:
             return result
         depth = self.depths(roots + driver)
@@ -629,7 +651,7 @@ class Program:
         if column_range:
             low, high = column_range
             keys.update(s.key for s in self.sections if s.output == FLASH_OUTPUT
-                        and low <= s.address < high and s.origin.path != "linker stubs")
+                        and low <= s.address < high and not s.origin.is_stub)
         return sorted(keys - members, key=lambda key: self.by_key[key].address)
 
     def warm_sets(self, effects: list[str], warm: list[tuple[Origin, str]],
@@ -651,7 +673,7 @@ class Program:
         driver = self.roots(DRIVER_CLASSES)
         sets = {}
         for effect in effects:
-            roots = self.roots((effect, effect + "Spec"))
+            roots = self.roots(effect_identifiers(effect))
             if not roots:
                 continue
             hot = hot_sets.get(effect, EffectHotSet(effect))
@@ -662,11 +684,7 @@ class Program:
             from_hot = self._section_depths(self.depths(sources, also), keys)
             from_roots = self._section_depths(self.depths(roots + driver, also), keys)
             visit = self.call_order(roots + driver, also)
-            first: dict[tuple[Origin, str], int] = {}
-            for function, index in visit.items():
-                section = self.section_of[function]
-                if section is not None and section.key in from_roots:
-                    first[section.key] = min(index, first.get(section.key, index))
+            first = self._section_depths(visit, from_roots.keys())
             ranked = sorted(from_roots, key=lambda key: (
                 key not in from_hot and key not in seeded, not key[1].startswith(".text.hot"),
                 from_hot.get(key, from_roots[key]), first.get(key, len(visit)), key[1], key[0]))
@@ -685,7 +703,7 @@ class Program:
 
     def _section_depths(self, depth: dict[int, int],
                         keys: set[tuple[Origin, str]]) -> dict[tuple[Origin, str], int]:
-        """Least depth per section of `keys` among the functions in `depth`."""
+        """Least `depth` value per section of `keys`."""
         found: dict[tuple[Origin, str], int] = {}
         for function, level in depth.items():
             section = self.section_of[function]
@@ -879,7 +897,7 @@ class _Planner:
         self.filler = sorted(
             (s.key for s in program.sections
              if s.output == FLASH_OUTPUT and s.key not in members
-             and s.origin.path != "linker stubs"
+             and not s.origin.is_stub
              and s.key not in reserved and not FRAME_ENTRY.search(s.name)
              and s.name.startswith((".text.hot", ".text.unlikely"))),
             key=lambda k: (-program.by_key[k].size, k[1], k[0]))
@@ -1060,11 +1078,10 @@ class _Planner:
         return self.order
 
 
-def plan(program: Program, hot_sets: dict[str, EffectHotSet],
-         alignments: dict[tuple[Origin, str], int], start: int,
-         reserved: frozenset[tuple[Origin, str]] = frozenset()
-         ) -> list[tuple[Origin, str] | int]:
-    """Order of the gated sections, filler and padding byte counts from `start`.
+def _plan_hot(program: Program, hot_sets: dict[str, EffectHotSet],
+              alignments: dict[tuple[Origin, str], int], start: int,
+              reserved: frozenset[tuple[Origin, str]]) -> _Planner:
+    """Planner holding the gated sections, filler and padding byte counts from `start`.
 
     Every hot-set member groups into units by the set of effects whose hot sets
     hold it, in the first such effect's depth-first call order, split at one
@@ -1079,12 +1096,6 @@ def plan(program: Program, hot_sets: dict[str, EffectHotSet],
     While lines exceed the bound, the plan repeats with the units holding them
     moved ahead, up to `PLAN_ROUNDS` times; the plan with fewest such lines wins.
     """
-    return _plan_hot(program, hot_sets, alignments, start, reserved).order
-
-
-def _plan_hot(program: Program, hot_sets: dict[str, EffectHotSet],
-              alignments: dict[tuple[Origin, str], int], start: int,
-              reserved: frozenset[tuple[Origin, str]]) -> _Planner:
     promoted: dict[tuple[Origin, str], int] = {}
     best: tuple[int, _Planner] | None = None
     for _ in range(PLAN_ROUNDS):
@@ -1104,7 +1115,7 @@ def plan_layout(program: Program, hot_sets: dict[str, EffectHotSet],
                 warm: list[tuple[Origin, str]], warm_sets: dict[str, EffectHotSet],
                 alignments: dict[tuple[Origin, str], int], start: int
                 ) -> tuple[list[tuple[Origin, str] | int], list[tuple[Origin, str] | int]]:
-    """Hot order from `start` as `plan` makes it with `warm` reserved, then the warm order.
+    """Hot order from `start` as `_plan_hot` makes it with `warm` reserved, then the warm order.
 
     The warm order plans `warm_sets` the same way from the end of the hot code,
     against each effect's hot lines and with the remaining filler, so warm code
@@ -1154,6 +1165,18 @@ def render_fragment(program: Program, order: list[tuple[Origin, str] | int], end
     out.append(f"ASSERT(ABSOLUTE(.) == 0x{end:08x}, "
                f"\"{subject} differs from its plan\");")
     return "\n".join(out) + "\n"
+
+
+def placed(program: Program, entries: list[tuple[Origin, str] | int],
+           alignments: dict[tuple[Origin, str], int], at: int):
+    """(section, address) of each section of `entries` placed from `at`."""
+    for key in entries:
+        if isinstance(key, int):
+            at += key
+        else:
+            at = align_up(at, alignments[key])
+            yield key, at
+            at += program.by_key[key].size
 
 
 def planned_end(program: Program, order: list[tuple[Origin, str] | int],
@@ -1258,21 +1281,13 @@ def section_owners(*groups):
     for sets in groups:
         for effect, group in sets.items():
             for _, key in group.ranked:
-                owners.setdefault(key, set()).add(effect.partition(".")[0])
+                owners.setdefault(key, set()).add(gate_effect(effect))
     return owners
 
 
 def section_addresses(program, order, alignments, start):
     """Section starts after explicit padding and input alignment."""
-    addresses = {}
-    at = start
-    for key in order:
-        if isinstance(key, int):
-            at += key
-        else:
-            addresses[key] = align_up(at, alignments[key])
-            at = addresses[key] + program.by_key[key].size
-    return addresses
+    return dict(placed(program, order, alignments, start))
 
 
 def group_sampling_callbacks(program: Program, hot_sets: dict[str, EffectHotSet],
@@ -1316,10 +1331,8 @@ def group_sampling_callbacks(program: Program, hot_sets: dict[str, EffectHotSet]
         roots = {program.by_key[k].address for k in phase.gated if k != key}
         roots.update(f.address for f in program.functions
                      if "17shade_column_time" in f.name
-                     and program.identifiers[f.address] & {effect, effect + "Spec"})
-        stubs = {a // CACHE_LINE_BYTES % CACHE_SETS for r in roots
-                 for a in program.calls.get(r, ())
-                 if program.kind[a] == VENEER and region_for_address(a) == "FLASH"}
+                     and program.identifiers[f.address].intersection(effect_identifiers(effect)))
+        stubs = program.veneer_sets(roots)
         if not stubs:
             continue
         at = planned_end(program, order[:left], alignments, start)
@@ -1386,9 +1399,7 @@ def group_shared_shaders(program: Program, hot_sets: dict[str, EffectHotSet],
         end = planned_end(program, candidate, alignments, at)
         if end != planned_end(program, order[gap:right], alignments, at):
             continue
-        stubs = {a // CACHE_LINE_BYTES % CACHE_SETS
-                 for a in program.calls.get(program.by_key[shader].address, ())
-                 if program.kind[a] == VENEER and region_for_address(a) == "FLASH"}
+        stubs = program.veneer_sets([program.by_key[shader].address])
 
         def conflicts(entries):
             begin = section_addresses(program, entries, alignments, at)[shader]
@@ -1434,13 +1445,13 @@ COLD_EXCLUDED_LIBRARIES = frozenset({
 def flash_keys(program):
     """Input sections with alignment data in the flash output."""
     return {s.key for s in program.sections
-            if s.output == FLASH_OUTPUT and s.origin.path != "linker stubs"}
+            if s.output == FLASH_OUTPUT and not s.origin.is_stub}
 
 
 def probe_intermediate(program, start):
     """Probe-order library, constructor and init selectors after the warm fragment."""
     return tuple(s.key for s in sorted(program.sections, key=lambda sec: sec.address)
-                 if s.output == FLASH_OUTPUT and s.address >= start and s.origin.path != "linker stubs"
+                 if s.output == FLASH_OUTPUT and s.address >= start and not s.origin.is_stub
                  and ((s.origin.archive in COLD_EXCLUDED_LIBRARIES
                        and (s.name == ".text" or s.name.startswith(".text.")))
                       or (s.name.startswith(".text.") and "construct_effect" in s.name)
@@ -1450,7 +1461,7 @@ def probe_intermediate(program, start):
 def cold_sections(program, used):
     """Cold wildcard inputs left after the hot, warm and intermediate blocks."""
     return [s.key for s in sorted(program.sections, key=lambda sec: sec.address)
-            if s.output == FLASH_OUTPUT and s.origin.path != "linker stubs"
+            if s.output == FLASH_OUTPUT and not s.origin.is_stub
             and s.key not in used and s.name.startswith(".text.unlikely")
             and "construct_effect" not in s.name and s.origin.archive not in COLD_EXCLUDED_LIBRARIES]
 
@@ -1633,18 +1644,27 @@ def recipe_order(recipe, keys, program, alignments, zones, start):
     return result
 
 
+def _is_phantasm(program) -> bool:
+    return any(_basename(s.origin.path) == PHANTASM_OBJECT for s in program.sections)
+
+
+def _read_recipe(recipe_path: str | Path | None):
+    """Parsed recipe at `recipe_path`, or the shipping recipe."""
+    path = SHIPPING_RECIPE if recipe_path is None else Path(recipe_path)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, start,
                  recipe_path: str | Path | None = None, *, recipe=None):
-    if not any(_basename(s.origin.path) == "Phantasm.ino.cpp.o" for s in program.sections):
+    if not _is_phantasm(program):
         return order, warm_order, [], "not applicable"
     owners = section_owners(hot_sets, warm_sets)
     gated = {key for group in hot_sets.values() for key in group.gated}
     used = set(order) | set(warm_order)
     cold = cold_sections(program, used)
-    target = Path(__file__).with_name("phantasm_layout.json") if recipe_path is None else Path(recipe_path)
     try:
         if recipe is None:
-            recipe = json.loads(target.read_text(encoding="utf-8"))
+            recipe = _read_recipe(recipe_path)
         keys = recipe_inputs(recipe, program, alignments, owners, gated)
         zones = {"hot": order, "warm": warm_order, "cold": cold}
         if recipe["schema"] == 2:
@@ -1690,7 +1710,7 @@ def phase_intervals(program, groups, order, alignments, start, intervals):
                 raise RecipeDrift(f"{effect}: changed render interval")
             if sorted(name for name, g in groups.items() if key in g.gated) != gated:
                 raise RecipeDrift(f"{effect}: changed render membership")
-            if any(name.partition(".")[0] != effect and any(k == key for _, k in group.ranked)
+            if any(gate_effect(name) != effect and any(k == key for _, k in group.ranked)
                    for name, group in groups.items()):
                 raise RecipeDrift(f"{effect}: shared render input")
             keys[role] = key
@@ -1902,10 +1922,10 @@ def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *,
 
 def measured_order(program, hot_sets, warm_sets, warm, alignments, start, *, recipe_path=None):
     reason = ""
-    if any(_basename(s.origin.path) == "Phantasm.ino.cpp.o" for s in program.sections):
+    policy = None
+    if _is_phantasm(program):
         try:
-            target = Path(__file__).with_name("phantasm_layout.json") if recipe_path is None else Path(recipe_path)
-            policy = json.loads(target.read_text(encoding="utf-8"))
+            policy = _read_recipe(recipe_path)
             phase = policy.get("departure") if policy.get("schema") == 1 else None
             if phase and phase["effect"] in hot_sets:
                 return phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase,
@@ -1918,7 +1938,8 @@ def measured_order(program, hot_sets, warm_sets, warm, alignments, start, *, rec
     group_sampling_callbacks(program, hot_sets, order, alignments, start)
     group_shared_shaders(program, hot_sets, order, alignments, start)
     hot, timed, cold, status = apply_recipe(
-        program, hot_sets, warm_sets, order, warm_order, alignments, start, recipe_path=recipe_path)
+        program, hot_sets, warm_sets, order, warm_order, alignments, start,
+        recipe_path=recipe_path, recipe=policy)
     return hot, timed, cold, status + reason
 
 

@@ -68,25 +68,16 @@ def seed_colors(ref_state: ls.ReferenceState, active: set[str]) -> dict[str, int
         ref_state.program, hot_sets, ref_state.warm or [], ref_state.warm_sets or {},
         alignments, ref_state.start,
     )
-    cursor = ref_state.start
+    order = hot + warm
+    addresses = hl.section_addresses(ref_state.program, order, alignments, ref_state.start)
+    rest = [key for key, sel in ref_state.selector_by_key.items() if key not in addresses and sel in active]
+    cold = hl.planned_end(ref_state.program, order, alignments, ref_state.start) + ref_state.cold_offset
+    addresses.update(hl.placed(ref_state.program, rest, alignments, cold))
     colors = {}
-    used = set()
-    for entry in hot + warm:
-        if isinstance(entry, int):
-            cursor += entry
-            continue
-        used.add(entry)
-        cursor = hl.align_up(cursor, alignments[entry])
-        sel = ref_state.selector_by_key.get(entry)
+    for key, address in addresses.items():
+        sel = ref_state.selector_by_key.get(key)
         if sel in active:
-            colors[sel] = (cursor >> 5) % hl.CACHE_SETS
-        cursor += ref_state.program.by_key[entry].size
-    cursor += ref_state.cold_offset
-    for key, sel in ref_state.selector_by_key.items():
-        if key not in used and sel in active:
-            cursor = hl.align_up(cursor, alignments[key])
-            colors[sel] = (cursor >> 5) % hl.CACHE_SETS
-            cursor += ref_state.program.by_key[key].size
+            colors[sel] = (address >> 5) % hl.CACHE_SETS
     for name, gate in ref_state.gated_by_effect.items():
         depth = Counter(
             (colors[ref_state.selector_by_key[key]] + k) % hl.CACHE_SETS

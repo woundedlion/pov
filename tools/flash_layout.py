@@ -22,13 +22,13 @@ import layout_qualify as lq
 import layout_records as lr
 import layout_search as ls
 
-SHIPPING_BASELINE_RECIPE = Path(__file__).resolve().with_name("phantasm_layout.json")
+SHIPPING_BASELINE_RECIPE = hl.SHIPPING_RECIPE
 
 
 def guard_output_path(path: Path) -> Path:
     resolved = path.resolve()
     if resolved == SHIPPING_BASELINE_RECIPE or (
-        resolved.name == "phantasm_layout.json" and resolved.parent.name == "tools"
+        resolved.name == SHIPPING_BASELINE_RECIPE.name and resolved.parent.name == "tools"
     ):
         raise ValueError(
             f"refusing to overwrite shipping baseline recipe: {resolved}"

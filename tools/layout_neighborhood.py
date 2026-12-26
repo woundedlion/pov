@@ -359,8 +359,7 @@ def _private_orders(ref, hot, placement, effect, executed, shared, seed):
     spans = [(left, right + 1) for run in runs for left in run
              for right in run if left < right <= left + 15]
     random.Random(seed).shuffle(spans)
-    gates = {name: group for name, group in ref.gated_by_effect.items()
-             if name.partition(".")[0] == effect}
+    gates = ref.gates_of(effect)
     fixed = {key: placement[ref.selector_by_key[key]][0]
              for group in gates.values() for key in group}
     for left, stop in spans:
@@ -371,13 +370,8 @@ def _private_orders(ref, hot, placement, effect, executed, shared, seed):
         if len(before) > 2:
             choices.extend([before[1:] + before[:1], before[-1:] + before[:-1]])
         for after in choices:
-            addresses = {}
-            cursor = at
-            for key in after:
-                address = hl.align_up(cursor, ref.alignments[key])
-                addresses[key] = address
-                cursor = address + ref.program.by_key[key].size
-            if cursor != end:
+            addresses = dict(hl.placed(ref.program, after, ref.alignments, at))
+            if addresses[after[-1]] + ref.program.by_key[after[-1]].size != end:
                 continue
             moved = {ref.selector_by_key[k]: (addr, ref.program.by_key[k].size)
                      for k, addr in addresses.items() if placement[ref.selector_by_key[k]][0] != addr}
@@ -468,8 +462,7 @@ def _unique_singles(orders, executed, limit):
 
 def _joint_orders(ref, placement, effect, singles, seed, budget):
     """Try disjoint permutations together before scoring either component."""
-    gates = {name: group for name, group in ref.gated_by_effect.items()
-             if name.partition(".")[0] == effect}
+    gates = ref.gates_of(effect)
     rng = random.Random(seed)
     seen = set()
     for _ in range(budget * 8):

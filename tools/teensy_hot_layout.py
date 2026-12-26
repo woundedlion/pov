@@ -40,8 +40,7 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     _expected_placement = None
     _stub_order = None
     if env["PIOENV"] == "phantasm":
-        recipe_path = os.environ.get("HS_HOT_LAYOUT_RECIPE") or os.path.join(
-            _ROOT, "tools", "phantasm_layout.json")
+        recipe_path = os.environ.get("HS_HOT_LAYOUT_RECIPE") or hot_layout.SHIPPING_RECIPE
         with open(recipe_path, encoding="utf-8") as handle:
             recipe = json.load(handle)
         _expected_placement = recipe.get("placement_sha256")

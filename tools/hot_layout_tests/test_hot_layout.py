@@ -729,7 +729,7 @@ class Planner(unittest.TestCase):
         hot_sets = program.hot_sets(["Alpha", "Beta", "Gamma"])
         self.assertGreater(max(_worst(program, h.gated) for h in hot_sets.values()), 2)
         alignments = {s.key: 4 for s in program.sections}
-        order = hl.plan(program, hot_sets, alignments, 0x60008010)
+        order = hl._plan_hot(program, hot_sets, alignments, 0x60008010, frozenset()).order
         self.assertLessEqual({k for h in hot_sets.values() for k in h.gated}, set(order))
         relocated = self._relocated(program, order, 0x60008010)
         self.assertEqual({e: _worst(relocated, h.gated) <= 2 for e, h in hot_sets.items()},
@@ -741,7 +741,7 @@ class Planner(unittest.TestCase):
             "program = shared_program()\n"
             "hot_sets = program.hot_sets(['Alpha', 'Beta', 'Gamma'])\n"
             "alignments = {s.key: 4 for s in program.sections}\n"
-            "print(hl.plan(program, hot_sets, alignments, 0x60008010))\n"
+            "print(hl._plan_hot(program, hot_sets, alignments, 0x60008010, frozenset()).order)\n"
         )
         orders = []
         for seed in ("1", "2"):
@@ -894,7 +894,7 @@ class PlannerFallbacks(unittest.TestCase):
                 return over, units
 
         with mock.patch.object(hl, "_Planner", RecordingPlanner):
-            order = hl.plan(program, hot_sets, alignments, 0x60008010)
+            order = hl._plan_hot(program, hot_sets, alignments, 0x60008010, frozenset()).order
         self.assertGreater(min(over for over, _ in rounds), 0)
         self.assertGreater(rounds[-1][0], rounds[0][0])
         self.assertEqual(order, min(rounds, key=lambda result: result[0])[1])

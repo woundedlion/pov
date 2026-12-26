@@ -108,17 +108,10 @@ def _adjacent(ref, zones, reads):
 def _changes(ref, placement, edits):
     changed = {}
     for slot, after in edits:
-        at = slot.start
-        for key in after:
-            if isinstance(key, int):
-                at += key
-                continue
-            at = hl.align_up(at, ref.alignments[key])
-            size = ref.program.by_key[key].size
+        for key, at in hl.placed(ref.program, after, ref.alignments, slot.start):
             selector = ref.selector_by_key[key]
             if placement[selector][0] != at:
-                changed[selector] = (at, size)
-            at += size
+                changed[selector] = (at, ref.program.by_key[key].size)
     return changed
 
 

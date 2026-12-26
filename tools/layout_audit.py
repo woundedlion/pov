@@ -51,10 +51,10 @@ def manifest(program, hot, symbols, elf, playlist):
     for group in (hot, program.warm_sets(playlist, warm, hot)):
         for effect, members in group.items():
             for _, key in members.ranked:
-                owners[key].add(effect.partition(".")[0])
+                owners[key].add(hl.gate_effect(effect))
     driver = program.roots(hl.DRIVER_CLASSES)
     for effect in sorted(set(playlist)):
-        roots = program.roots((effect, effect + "Spec"))
+        roots = program.roots(hl.effect_identifiers(effect))
         for address in program.depths(roots + driver):
             if program.kind[address] == hl.VENEER:
                 callers[address].add(effect)
@@ -77,10 +77,10 @@ def manifest(program, hot, symbols, elf, playlist):
                            sha256=hashlib.sha256(blob[start:start + size]).hexdigest())
 
     for s in program.sections:
-        if s.output == hl.FLASH_OUTPUT and s.origin.path != "linker stubs":
+        if s.output == hl.FLASH_OUTPUT and not s.origin.is_stub:
             record(inputs, hl.input_name(s.key), s.address, s.size, owners[s.key])
     islands = [s for s in program.sections
-               if s.output == hl.FLASH_OUTPUT and s.origin.path == "linker stubs" and s.size]
+               if s.output == hl.FLASH_OUTPUT and s.origin.is_stub and s.size]
     for f in program.functions:
         if program.kind[f.address] == hl.VENEER and flash[0] <= f.address < flash[0] + flash[1]:
             name = _veneer_name(f, islands)
@@ -111,7 +111,7 @@ def compare(before, after):
             if old == new:
                 continue
             if group == "gates":
-                affected.add(key.partition(".")[0])
+                affected.add(hl.gate_effect(key))
             if group in ("inputs", "veneers"):
                 owners = {owner for item in (old, new) if item for owner in item.get("owners", ())}
                 affected.update(owners)

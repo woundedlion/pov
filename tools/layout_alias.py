@@ -170,14 +170,9 @@ def _pivot_orders(ref, plan, pivot, effect, shared):
         order = before + [pivot] + after
         if order == keys:
             continue
-        cursor = base
-        positions = {}
-        for key in order:
-            cursor = hl.align_up(cursor, ref.alignments[key])
-            size = ref.program.by_key[key].size
-            positions[ref.selector_by_key[key]] = (cursor, size)
-            cursor += size
-        if cursor == limit:
+        positions = {ref.selector_by_key[key]: (address, ref.program.by_key[key].size)
+                     for key, address in hl.placed(ref.program, order, ref.alignments, base)}
+        if sum(positions[ref.selector_by_key[order[-1]]]) == limit:
             yield left, order, positions
 
 

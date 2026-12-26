@@ -98,7 +98,7 @@ class FeedbackTests(unittest.TestCase):
         second = {"a": (0, 4), "b": (8, 4), "c": (4, 4)}
         seen = {signature(center["moved"])}
         proposals = [(revert, "reverse"), (second, "extend"), (second, "duplicate")]
-        ref = SimpleNamespace(gated_by_effect={})
+        ref = SimpleNamespace(gates_of=lambda effect: {})
         orders = neighborhood._neighbors(ref, proposals, base, base | center["moved"], "A", set(base),
                                          center, 1, 3, signature, seen)
         self.assertEqual(orders, [({"b": (8, 4), "c": (4, 4)}, ["one", "extend"])])

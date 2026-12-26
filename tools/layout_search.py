@@ -123,6 +123,11 @@ class ReferenceState:
     def relocation_index(self) -> dict[str, SectionKey | None]:
         return hl._input_index(self.program, self.alignments)
 
+    def gates_of(self, effect: str) -> dict[str, frozenset[SectionKey]]:
+        """Gated sections of `effect`'s own hot sets by gate name."""
+        return {name: group for name, group in self.gated_by_effect.items()
+                if hl.gate_effect(name) == effect}
+
 
 def _assign_unique_labels(
     keys: Sequence[SectionKey],
@@ -362,7 +367,7 @@ def _parse_selector_to_key(selector: str) -> SectionKey:
     if selector.count("|") == 2:
         path, member, sec_name = selector.split("|")
         return (hl.Origin(path, member), sec_name)
-    return (hl.Origin("src/Phantasm.ino.cpp.o", ""), selector)
+    return (hl.Origin(f"src/{hl.PHANTASM_OBJECT}", ""), selector)
 
 
 def build_reference_zones(
@@ -428,13 +433,13 @@ def build_reference_zones(
 
     # Ensure Phantasm marker section exists if callers run hl.apply_recipe directly.
     has_phantasm_obj = any(
-        s.origin.path.replace("\\", "/").endswith("Phantasm.ino.cpp.o") for s in sections
+        s.origin.path.replace("\\", "/").endswith(hl.PHANTASM_OBJECT) for s in sections
     )
     if not has_phantasm_obj:
         marker = hl.Section(
             ".data",
             ".data.phantasm_marker",
-            hl.Origin("src/Phantasm.ino.cpp.o", ""),
+            hl.Origin(f"src/{hl.PHANTASM_OBJECT}", ""),
             0,
             4,
         )
