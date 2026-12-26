@@ -1450,21 +1450,26 @@ class LayoutPipelineTests(TempDirCase):
         self.assertEqual(fork.anchor_peak_us, 58_000)
         self.assertEqual(fork.untraced_anchor_peak_us, 58_000)
 
-    def test_floor_excludes_windows_that_device_validation_discarded(self) -> None:
-        path = self.tmp / "observations.json"
+    def _two_frame_fixture(
+        self, name: str, calls: dict[str, int]
+    ) -> tuple[lp.PipelineConfig, lp.PipelineHooks, dict[str, Any]]:
+        """Return a dry run that traces frames 2 and 3, its hooks and observations matching both frames."""
         cfg = self._full_config(
-            self.tmp / "opt" / "discarded", dry_run=True, trace_frames=(2, 3),
-            device_observations_path=path, seeds=(1,), max_candidates=12,
+            self.tmp / "opt" / name, dry_run=True, trace_frames=(2, 3),
+            device_observations_path=self.tmp / "observations.json", seeds=(1,), max_candidates=12,
         )
         trace = self.workloads[0].trace
         windows = (trace.windows[0], replace(trace.windows[0], frame=3))
         self.workloads[0] = replace(self.workloads[0], trace=replace(trace, windows=windows))
         hooks, _ = self._build_hooks(supply_workloads=False)
-        hooks.trace_effect_fn, observe = self._unvalidated_trace_hooks({})
+        hooks.trace_effect_fn, observe = self._unvalidated_trace_hooks(calls)
         requests = [(i, wl.effect, cfg.trace_frames) for i, wl in enumerate(self.workloads)]
-        observations = observe(cfg.repo_root, "COM3", self.tmp, self.tmp, requests)
+        return cfg, hooks, observe(cfg.repo_root, "COM3", self.tmp, self.tmp, requests)
+
+    def test_floor_excludes_windows_that_device_validation_discarded(self) -> None:
+        cfg, hooks, observations = self._two_frame_fixture("discarded", {})
         observations["w_fork"]["frames"]["3"]["render_hash"] = "0" * 64
-        path.write_text(json.dumps(observations), encoding="utf-8")
+        cfg.device_observations_path.write_text(json.dumps(observations), encoding="utf-8")
         # The second run restores the floor from the trace cache.
         for run in (cfg, replace(cfg, reset=True)):
             with self.subTest(reset=run.reset):
@@ -1473,7 +1478,7 @@ class LayoutPipelineTests(TempDirCase):
                 stage = json.loads(outcome.checkpoint_path.read_bytes())["stages"]["traces_and_floors"]
                 self.assertEqual(stage["traced_effects"]["ForkFest"]["traced_frames"], [2])
                 floor = json.loads((cfg.state_dir / "floors.json").read_bytes())["floors"]["w_fork"]
-                self.assertEqual(floor["vs_optimal"]["accesses"], len(windows[0].runs))
+                self.assertEqual(floor["vs_optimal"]["accesses"], len(self.workloads[0].trace.windows[0].runs))
 
     def test_partly_certified_trace_leaves_the_cached_frames_complete(self) -> None:
         path = self.tmp / "observations.json"
@@ -1511,26 +1516,15 @@ class LayoutPipelineTests(TempDirCase):
             self.assertEqual(calls["trace"], 4)
 
     def test_cached_traces_refresh_only_observed_window_timings(self) -> None:
-        path = self.tmp / "observations.json"
-        cfg = self._full_config(
-            self.tmp / "opt" / "observed", dry_run=True, trace_frames=(2, 3),
-            device_observations_path=path, seeds=(1,), max_candidates=12,
-        )
-        trace = self.workloads[0].trace
-        windows = (trace.windows[0], replace(trace.windows[0], frame=3))
-        self.workloads[0] = replace(self.workloads[0], trace=replace(trace, windows=windows))
-        hooks, _ = self._build_hooks(supply_workloads=False)
-        calls = {}
-        hooks.trace_effect_fn, observe = self._unvalidated_trace_hooks(calls)
-        requests = [(i, wl.effect, cfg.trace_frames) for i, wl in enumerate(self.workloads)]
-        observations = observe(cfg.repo_root, "COM3", self.tmp, self.tmp, requests)
+        calls: dict[str, int] = {}
+        cfg, hooks, observations = self._two_frame_fixture("observed", calls)
         observations["w_fork"]["frames"]["2"]["anchor_us"] = 56_000
-        path.write_text(json.dumps(observations), encoding="utf-8")
+        cfg.device_observations_path.write_text(json.dumps(observations), encoding="utf-8")
         first = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(first.status, "dry_run_ready")
 
         update = {"w_fork": {"frames": {"2": {"anchor_us": 57_000}}}}
-        path.write_text(json.dumps(update), encoding="utf-8")
+        cfg.device_observations_path.write_text(json.dumps(update), encoding="utf-8")
         resumed = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(resumed.status, "dry_run_ready")
         self.assertEqual(calls["trace"], 2)
