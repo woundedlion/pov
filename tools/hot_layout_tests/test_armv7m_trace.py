@@ -498,6 +498,16 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         self.assertTrue(lm.trace_device_validated(result.trace))
         self.assertEqual(result.trace.unknowns, ())
 
+    def test_observation_naming_another_frame_is_refused(self) -> None:
+        trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
+        kwargs = {"recorded_render_hashes": {2: "a" * 64}}
+        frames = {"2": {"frame": 7, "render_hash": "a" * 64}}
+        with self.assertRaisesRegex(ValueError, "frame 2: observation names frame 7"):
+            at.validate_ordered_trace_against_device(trace, {"frames": frames}, **kwargs)
+        frames["2"]["frame"] = 2
+        result = at.validate_ordered_trace_against_device(trace, {"frames": frames}, strict=True, **kwargs)
+        self.assertTrue(result.trace.device_validated)
+
     def test_recorded_frame_hash_stands_for_the_workload_only_when_it_covers_the_whole_trace(self) -> None:
         single = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
         window = single.windows[0]

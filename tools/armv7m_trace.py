@@ -1523,7 +1523,6 @@ def ingest_debug_monitor_trace(
 class DeviceFrameObservation:
     """Measured on-device control-flow counts, render digest and anchor timing for one frame."""
 
-    frame: int
     anchor_us: float | None = None
     branch_counts: Mapping[str, int] | None = None
     block_counts: Mapping[str, int] | None = None
@@ -1557,8 +1556,9 @@ class TraceValidationResult:
 def _coerce_frame_obs(frame_num: int, raw: DeviceFrameObservation | Mapping[str, Any]) -> DeviceFrameObservation:
     if isinstance(raw, DeviceFrameObservation):
         return raw
+    if int(raw.get("frame", frame_num)) != frame_num:
+        raise ValueError(f"frame {frame_num}: observation names frame {raw['frame']!r}")
     return DeviceFrameObservation(
-        frame=int(raw.get("frame", frame_num)),
         anchor_us=raw.get("anchor_us"),
         branch_counts=raw.get("branch_counts"),
         block_counts=raw.get("block_counts"),
