@@ -91,11 +91,13 @@ def load_peak_frames_from_profile(
 
     Supports:
     - Profile CSVs (`Effect`, `Peak frame` columns).
-    - Real Phantasm serial logs (`build idx=<N>` mapped via `roster`, or `# effect <name>`)
-      with `ft <us> <frame>` lines.
+    - Phantasm serial logs (`build idx=<N>` mapped via `roster`) with `ft <us> <frame>` lines.
     - Sweep directories containing `full-sweep-*.log` files.
 
-    Raises ValueError for a malformed row, a row outside `roster` or a screening capture.
+    CSV rows without an effect or a live peak frame are skipped.
+
+    Raises ValueError for a malformed row, a row outside `roster`, a repeated CSV effect or a
+    screening capture.
     """
     path = Path(profile_path)
     if not path.exists():
@@ -127,21 +129,18 @@ def load_peak_frames_from_profile(
                     raise ValueError(f"{path}: {effect} is not in the playlist")
                 if peak < lr.FIRST_LIVE_FRAME:
                     continue
+                if effect in out:
+                    raise ValueError(f"{path}: {effect} has more than one peak frame, expected one row per effect")
                 out[effect] = peak_trace_frames(peak)
         return out
 
-    # Raw serial log with `build idx=<N>` (real Phantasm firmware) or `# effect <name>`.
     current_effect: str | None = None
     best_by_effect: dict[str, tuple[int, int]] = {}
     body = path.read_text(encoding="utf-8", errors="replace")
     require_continuous_capture(body, path)
     for raw_line in body.splitlines():
         line = raw_line.strip()
-        if line.startswith(("effect ", "# effect ")):
-            current_effect = line.split()[-1]
-            if roster is not None and current_effect not in roster:
-                raise ValueError(f"{path}: {current_effect} is not in the playlist")
-        elif line.startswith("profile selected "):
+        if line.startswith("profile selected "):
             selected = SELECTION.fullmatch(line)
             if selected is None:
                 raise ValueError(f"{path}: malformed selection {line!r}")
@@ -474,6 +473,7 @@ def estimate_phases(
 def main() -> None:
     """Export phase boundaries from paired baseline captures and the matching checkout."""
     import hot_layout
+    import layout_audit
     import qualify_phantasm as qp
 
     parser = argparse.ArgumentParser(description=main.__doc__)
@@ -487,6 +487,15 @@ def main() -> None:
         parser.error("expected two full-sweep logs")
     build = qp.image_digests(qp.archive_dir(logs[0]))
     certificate = qp.certificate(args.profile, roster, dict(build, commit=""), "")
+    source = certificate["capture_source"]
+    try:
+        captured_tree = layout_audit.git(root, "rev-parse", "--verify", "--quiet", f"{source}^{{tree}}")
+    except subprocess.CalledProcessError:
+        captured_tree = None
+    if (captured_tree != layout_audit.git(root, "rev-parse", "HEAD^{tree}")
+            or layout_audit.git(root, "status", "--porcelain", "--untracked-files=no")):
+        parser.error(f"--profile {args.profile} was captured at commit {source}, "
+                     "expected a checkout of its tree without uncommitted changes")
     timings = authored_timings(root, roster)
     rows = []
     for board, log in zip(certificate["boards"], logs, strict=True):

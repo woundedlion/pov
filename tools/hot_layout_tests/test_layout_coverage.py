@@ -9,6 +9,7 @@ import io
 import json
 from pathlib import Path
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,6 +19,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 from fixtures import TempDirCase, build_minimal_elf32  # noqa: E402
 import hot_layout as hl  # noqa: E402
+import layout_audit  # noqa: E402
 import layout_coverage as cov  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
@@ -38,7 +40,7 @@ class AuthoredTimingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Short: invalid timing table"):
             cov._decode_timings(blob, ["Short"])
 
-    def test_missing_preset_schedule_warns_and_exports_slot(self):
+    def test_export_needs_the_captured_checkout_and_warns_of_a_missing_schedule(self):
         import qualify_phantasm as qp
 
         with tempfile.TemporaryDirectory() as temp:
@@ -50,12 +52,27 @@ class AuthoredTimingTests(unittest.TestCase):
                 (root / f"full-sweep-{i}.log").write_text("build idx=0\nbuild idx=1\n")
                 boards.append({"slots": [{"effect": name, "frames": 8}]})
             errors = io.StringIO()
+            head = {"rev-parse": "tree", "status": ""}
+
+            def git(_root, command, *args):
+                if args[-1] == "gone^{tree}":
+                    raise subprocess.CalledProcessError(1, "git")
+                return "other" if args[-1] == "edited^{tree}" else head[command]
+
+            certificate = {"boards": boards, "capture_source": "captured"}
             with patch.object(sys, "argv", ["export", "--profile", temp, "--output", str(output)]), \
                     patch.object(hl, "phantasm_playlist", return_value=names), \
                     patch.object(qp, "digest", return_value="image"), \
-                    patch.object(qp, "certificate", return_value={"boards": boards}), \
+                    patch.object(qp, "certificate", return_value=certificate), \
+                    patch.object(layout_audit, "git", side_effect=git), \
                     patch.object(cov, "authored_timings", return_value={"Fixed": [], "Dynamic": None}), \
                     redirect_stderr(errors):
+                for source, status in (("edited", ""), ("gone", ""), ("captured", " M effects/Show.h")):
+                    with self.subTest(source=source, status=status), patch.dict(head, status=status), \
+                            patch.dict(certificate, capture_source=source), self.assertRaises(SystemExit):
+                        cov.main()
+                    self.assertIn(f"captured at commit {source}", errors.getvalue())
+                    self.assertFalse(output.exists())
                 cov.main()
             self.assertIn("Dynamic: no static preset schedule", errors.getvalue())
             self.assertNotIn("Fixed", errors.getvalue())
@@ -81,16 +98,21 @@ class ProfilePeakTests(TempDirCase):
                 with self.assertRaisesRegex(ValueError, "peaks.csv: expected Effect and Peak frame"):
                     cov.load_peak_frames_from_profile(self.path)
 
-    def test_csv_rows_that_name_no_usable_peak_are_rejected(self) -> None:
+    def test_malformed_unknown_and_repeated_csv_rows_are_rejected(self) -> None:
         roster = ("AshCloud", "ForkFest")
         for row, message in (("AshCloud,409.0", "AshCloud: peak frame '409.0' is not an integer"),
-                             ("AshClowd,409", "AshClowd is not in the playlist")):
+                             ("AshClowd,409", "AshClowd is not in the playlist"),
+                             ("ForkFest,90", "ForkFest has more than one peak frame")):
             with self.subTest(row=row):
                 self.path.write_text(f"Effect,Peak frame\nForkFest,498\n{row}\n", encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, f"peaks.csv: {message}"):
                     cov.load_peak_frames_from_profile(self.path, roster=roster)
-        self.path.write_text("Effect,Peak frame\nForkFest,498\nAshCloud,\n", encoding="utf-8")
-        self.assertEqual(cov.load_peak_frames_from_profile(self.path, roster=roster), {"ForkFest": (497, 498)})
+
+    def test_csv_rows_without_a_live_peak_are_skipped(self) -> None:
+        for row in ("AshCloud,", ",409", "AshCloud,1", "ForkFest,1"):
+            with self.subTest(row=row):
+                self.path.write_text(f"Effect,Peak frame\nForkFest,498\n{row}\n", encoding="utf-8")
+                self.assertEqual(cov.load_peak_frames_from_profile(self.path), {"ForkFest": (497, 498)})
 
     def test_load_peak_frames_from_profile_csv_and_log(self) -> None:
         tmp = self.path.parent
@@ -100,28 +122,19 @@ class ProfilePeakTests(TempDirCase):
         self.assertEqual(from_csv["AshCloud"], (408, 409))
         self.assertEqual(from_csv["Involution"], (2,))
 
-        log_path = tmp / "p.log"
+        sweep_dir = tmp / "sweep"
+        sweep_dir.mkdir()
+        log_path = sweep_dir / "full-sweep-com3.log"
         log_path.write_text(
-            "# effect ForkFest\n"
+            "build idx=0 build=7500 window=7500 budget=62500 margin=55000 us\n"
             "ft 41000 10\n"
-            "ft 54596 498\n"
+            "ft 55000 498\n"
             "ft 43000 499\n",
             encoding="utf-8",
         )
-        from_log = cov.load_peak_frames_from_profile(log_path)
-        self.assertEqual(from_log["ForkFest"], (497, 498))
-
-        # Real Phantasm serial log format (`build idx=<N>` + sweep directory).
-        sweep_dir = tmp / "sweep"
-        sweep_dir.mkdir()
-        (sweep_dir / "full-sweep-com3.log").write_text(
-            "build idx=0 build=7500 window=7500 budget=62500 margin=55000 us\n"
-            "ft 41000 10\n"
-            "ft 55000 498\n",
-            encoding="utf-8",
-        )
-        from_sweep = cov.load_peak_frames_from_profile(sweep_dir, roster=("ForkFest", "AshCloud"))
-        self.assertEqual(from_sweep["ForkFest"], (497, 498))
+        for path in (log_path, sweep_dir):
+            peaks = cov.load_peak_frames_from_profile(path, roster=("ForkFest", "AshCloud"))
+            self.assertEqual(peaks, {"ForkFest": (497, 498)})
 
     def test_serial_logs_that_do_not_fit_the_playlist_are_rejected(self) -> None:
         log = self.root / "p.log"
@@ -136,7 +149,6 @@ class ProfilePeakTests(TempDirCase):
             (build.replace("idx=1", "idx=2") + "ft 55000 498\n", "names no effect"),
             (build + "ft 55000 49\ufffd8\n", "malformed or misplaced draw"),
             ("ft 55000 498\n" + build, "malformed or misplaced draw"),
-            ("# effect ForkFset\nft 55000 498\n", "ForkFset is not in the playlist"),
             ("profile screening through=9\n" + selected + build + "ft 55000 9\n", "screening data"),
         ):
             with self.subTest(message=message):

@@ -2255,7 +2255,8 @@ class LayoutPipelineTests(TempDirCase):
         empty = self.tmp / "empty_sweep"
         empty.mkdir()
         truncated = self.tmp / "truncated.log"
-        truncated.write_text("# effect ForkFest\n", encoding="utf-8")
+        truncated.write_text(
+            "build idx=0 build=7500 window=7500 budget=62500 margin=55000 us\n", encoding="utf-8")
         hooks, _ = self._build_hooks(supply_workloads=False)
         hooks.trace_effect_fn = mock.Mock()
         for profile in (empty, truncated):
