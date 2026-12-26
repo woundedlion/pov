@@ -2433,10 +2433,9 @@ private:
         finished.block_slot = 0xFFFFu;
       }
 
-      const bool split = finished.can_apical_split() &&
-                         finished.generation + 1u < params.max_depth;
-      if (!split && !(params.growth_mode == BranchGrowthMode::RELAY &&
-                      finished.is_relay_leader()))
+      const bool split =
+          can_split_at_end(finished.can_apical_split(), finished.generation);
+      if (!split && !can_graft_at_end(finished.is_relay_leader()))
         break;
       if (growing_chain_count >= params.max_active_tips) {
         ++stats_data.dropped_spawns;
@@ -2770,8 +2769,8 @@ private:
               ? *launch.fixed_end
               : project_span_endpoint(p, h, launch.target_arc,
                                       loop_offset_at(launch.start_q8));
-      const uint8_t main_end_joins =
-          apical_join_need(launch.can_apical_split, launch.is_relay_leader);
+      const uint8_t main_end_joins = apical_join_need(
+          launch.can_apical_split, launch.generation, launch.is_relay_leader);
       const PlannedChain chain =
           write_planned_block(p, end_p, launch, serial, main_end_joins);
       if (chain.slot == 0xFFFFu) {
@@ -2823,9 +2822,19 @@ private:
     return tip_idx;
   }
 
-  // Joined children an apical split or relay graft adds at the chain end.
-  uint8_t apical_join_need(bool can_apical, bool is_relay) const {
-    return can_apical ? params.branches : (is_relay ? 1u : 0u);
+  bool can_split_at_end(bool can_apical, uint8_t generation) const {
+    return can_apical && generation + 1u < params.max_depth;
+  }
+
+  bool can_graft_at_end(bool is_relay) const {
+    return is_relay && params.growth_mode == BranchGrowthMode::RELAY;
+  }
+
+  uint8_t apical_join_need(bool can_apical, uint8_t generation,
+                           bool is_relay) const {
+    return can_split_at_end(can_apical, generation)
+               ? params.branches
+               : (can_graft_at_end(is_relay) ? 1u : 0u);
   }
 
   // Joins child_slot only while more than keep_free parent-run slots are empty.
@@ -2881,6 +2890,7 @@ private:
                       scan_join_limit,
                       std::max(side_join_res, scan_sideshoot_reserve) +
                           apical_join_need(launch.can_apical_split,
+                                           launch.generation,
                                            launch.is_relay_leader)))
                 : 0u;
     // The stop test can end a chain one hop short of its reservation; when the
@@ -3081,7 +3091,7 @@ private:
               // The chain can still end in this run: keep its end joins free.
               const uint8_t join_keep =
                   tip.reserved_nodes + prh.node_count <= tip.run_cap + 1
-                      ? apical_join_need(tip.can_apical_split(),
+                      ? apical_join_need(tip.can_apical_split(), tip.generation,
                                          tip.is_relay_leader())
                       : 0u;
               const uint16_t child = launch_chain(

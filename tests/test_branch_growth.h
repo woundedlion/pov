@@ -2163,6 +2163,52 @@ inline void test_steered_scan_capped_joins_keep_apical_slots() {
   HS_EXPECT_GE(end_run_shoots, 2u);
 }
 
+/** @brief Terminal planned runs reserve only the relay graft, if any. */
+inline void test_planned_scan_terminal_joins() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  auto p = forced_side_shoot_scan_params();
+  p.max_depth = 1u;
+  p.span_arc = 0.12f;
+  p.subdivisions = 2u;
+  p.fork_depth = 0u;
+  for (auto mode : {BranchGrowthMode::BURST, BranchGrowthMode::RELAY}) {
+    p.growth_mode = mode;
+    sim.regrow(p);
+    const auto *root = sim.first_block();
+    HS_EXPECT_TRUE(root && root->run_count == 1u);
+    if (!root || root->run_count != 1u)
+      return;
+    HS_EXPECT_EQ(sim.scan_group_record(*root, 0u).joined_cap,
+                 mode == BranchGrowthMode::RELAY ? 1u : 0u);
+  }
+}
+
+/** @brief Terminal steered runs leave the end joins open for side shoots. */
+inline void test_steered_scan_terminal_joins() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  auto p = forced_side_shoot_scan_params();
+  p.max_depth = 1u;
+  p.branches = 6u;
+  sim.regrow(p);
+  const auto *root = grow_forced_side_shoot_root(sim);
+  if (!root)
+    return;
+  const uint8_t last_run = root->run_count - 1u;
+  HS_EXPECT_EQ(sim.scan_group_record(*root, last_run).joined_cap,
+               sim.scan_group_record(*root, 0u).joined_cap);
+  uint32_t shoots = 0u;
+  for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
+    if (!b->is_live() || b->parent_slot != root->slot ||
+        b->parent_run != last_run)
+      continue;
+    ++shoots;
+    HS_EXPECT_TRUE(scan_run_joins(sim, *root, last_run, b->slot));
+  }
+  HS_EXPECT_GE(shoots, 2u);
+}
+
 /** @brief A planned chain splits at its last stored node across the time window. */
 inline void test_planned_scan_split_keeps_visible_endpoint() {
   OwnedSim<TestSim> owned;
@@ -2699,6 +2745,8 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_steered_scan_limit_change_keeps_layout);
   HS_RUN(test_steered_scan_side_shoots_all_joined);
   HS_RUN(test_steered_scan_capped_joins_keep_apical_slots);
+  HS_RUN(test_planned_scan_terminal_joins);
+  HS_RUN(test_steered_scan_terminal_joins);
   HS_RUN(test_relay_stagger);
   HS_RUN(test_adaptive_subdivisions);
   HS_RUN(test_planned_scan_split_keeps_visible_endpoint);
