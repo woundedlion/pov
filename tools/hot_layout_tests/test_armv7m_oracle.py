@@ -61,7 +61,7 @@ def value(rng: random.Random) -> int:
 
 
 def pointer(rng: random.Random, align: int = 1) -> int:
-    return SP + rng.randrange(-64, 64) * 4 // align * align
+    return SP + rng.randrange(-256, 253) // align * align
 
 
 def reg_list(rng: random.Random, pool: range, least: int = 1) -> list[int]:
