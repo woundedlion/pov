@@ -333,7 +333,8 @@ def parse_references(text: str, function_starts: set[int] | None = None
     """(site, target) code and data references in `objdump -d` output.
 
     Branch targets and odd literal-pool words or movw/movt pairs are code
-    references; even ones are data references. Targets are raw values,
+    references; even ones are data references. With `function_starts`, an odd
+    value that is not a function start is ignored. Targets are raw values,
     resolved against functions and data objects by the caller.
     """
     references: list[tuple[int, int]] = []

@@ -26,7 +26,7 @@ class _Slot:
 
 
 def _slots(ref, zones):
-    """Index distant equal-size destinations, including unexecuted filler."""
+    """Yield each hot or warm run of up to six entries that starts at a section, with its span."""
     at = ref.start
     for zone in ("hot", "warm"):
         order = zones[zone]
