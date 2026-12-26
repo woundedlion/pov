@@ -88,7 +88,6 @@ def metrics(predictions, results):
         elif prediction["admissible"]:
             false_accepts += 1
         errors.extend(abs(prediction["peaks"][w] - actual["peaks"][w]) for w in roster)
-    errors.sort()
     p_order, p = _ranks(estimates)
     e_order, e = _ranks(exact)
     rho = statistics.correlation(p, e) if len(set(p)) > 1 and len(set(e)) > 1 else None
@@ -98,7 +97,7 @@ def metrics(predictions, results):
         false_rejects=false_rejects, spearman=rho, top_four_overlap=overlap,
         top_four_recall=overlap / 4 if overlap is not None else None,
         predicted_order=p_order, exact_order=e_order,
-        absolute_peak_error_us={f"p{k}": errors[math.ceil(k * len(errors) / 100) - 1]
+        absolute_peak_error_us={f"p{k}": lm.percentile(errors, k / 100)
                                 for k in (50, 95, 100)},
     )
 

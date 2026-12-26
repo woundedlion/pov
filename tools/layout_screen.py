@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 
 from hot_layout import phantasm_playlist
+import layout_model as lm
 from layout_records import FIRST_LIVE_FRAME, SHIPPING_RPM, is_commit, is_sha256
 from parse_phantasm_profile import (
     DISPLAY_WINDOW_US, FRAME, PROVENANCE, SCREEN_MARKER, SELECTION, require_continuous_capture,
@@ -107,7 +108,7 @@ def compare(continuous, screen, roster, *, targets=(), candidate=None):
     frames = sorted(set(targets) or {prefix["through"]})
     require(all(f in measured for f in frames), "Target outside measured prefix")
     errors = {f: abs(t - reference[f]) for f, t in measured.items()}
-    p95 = sorted(errors.values())[(95 * len(errors) - 1) // 100]
+    p95 = lm.percentile(errors.values(), 0.95)
     worst_target = max(errors[f] for f in frames)
     calibrated = max(p95, worst_target) <= MAX_ERROR_US
     speedup = (full["wall_us"] / prefix["wall_us"]
