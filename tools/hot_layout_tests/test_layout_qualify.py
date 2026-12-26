@@ -8,6 +8,7 @@ from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import sys
 import unittest
@@ -914,7 +915,17 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
         return lq.verify_acceptance_challenge(challenge, **(args | changes))
 
     def test_regression_is_bound_to_fresh_paired_captures_and_calibrated_boards(self):
-        ctrl = self.write_sweep_dir("reference", draw_a=55_000, draw_b=52_100, hex_content=b"baseline")
+        def write_controls(name: str, serials: tuple[str, str] = ("SER-1", "SER-2")) -> Path:
+            directory = self.write_sweep_dir(name, draw_a=55_000, draw_b=52_100, hex_content=b"baseline")
+            for port, serial in zip(("COM3", "COM4"), serials, strict=True):
+                receipt = directory / f"full-sweep-{port}.run.log"
+                text = re.sub(r"serial=\S+", f"serial={serial}", receipt.read_text(encoding="utf-8"), count=1)
+                receipt.write_text(text, encoding="utf-8")
+            return directory
+
+        ctrl = write_controls("reference")
+        other_boards = write_controls("other_boards", ("SER-3", "SER-4"))
+        other_schedule = write_controls("other_schedule", ("SER-2", "SER-1"))
         self.baseline_hex = self.build_meta["hex_sha256"]
         winner = self.write_sweep_dir("winner")
         self.policy = replace(self.policy, workloads=(
@@ -931,37 +942,51 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
         report = lq.evaluate_candidate_against_controls(self.policy, candidates, table, roster=self.roster)
         self.assertTrue(report.recommend, report)
         ledger = lq.CaptureLedger()
-        args = dict(
-            build_meta=self.build_meta, evidence_dir=winner, roster=self.roster, capture_ledger=ledger,
-            regression_report=report, current_source_tree=self.tree_sha, current_source_commit=self.commit_sha,
-            current_baseline_hex_sha256=self.baseline_hex, candidate_runs=candidates, fresh_controls=table,
-            eligible_boards=frozenset({"SER-1", "SER-2"}), minimum_margin_us=7_000,
-        )
-        decision = lq.verify_acceptance_challenge(challenge, **args)
+        gates = dict(candidate_runs=candidates, fresh_controls=table,
+                     eligible_boards=frozenset({"SER-1", "SER-2"}), minimum_margin_us=7_000)
+
+        def verify(**changes) -> lq.AcceptanceDecision:
+            return self.verify(challenge, winner, ledger, report, **(gates | changes))
+
+        decision = verify()
         self.assertTrue(decision.recommend, decision.reason)
         self.assertFalse(decision.certificate["reused"])
-        other = lq.evaluate_candidate_against_controls(
-            self.policy, read(self.write_sweep_dir("other", draw_a=52_900), 1), table, roster=self.roster,
-        )
+        other_candidates = read(self.write_sweep_dir("other", draw_a=52_900), 1)
+        other = lq.evaluate_candidate_against_controls(self.policy, other_candidates, table, roster=self.roster)
         self.assertTrue(other.recommend, other)
-        unbound = lq.verify_acceptance_challenge(challenge, **(args | {"regression_report": other}))
-        self.assertFalse(unbound.recommend)
-        self.assertEqual(unbound.reason, "regression report differs from fresh evidence")
-        for change in (
-            {"eligible_boards": frozenset({"SER-1", "SER-3"})},
-            {"minimum_margin_us": 7_001},
-            {"fresh_controls": {}},
-            {"candidate_runs": [replace(run, slots=()) for run in candidates]},
-            {"build_meta": dict(self.build_meta, map_sha256="0" * 64)},
+
+        def reference(*runs: lq.HardwareRun) -> dict[str, dict]:
+            return {"fresh_controls": {**table, "reference": runs}}
+
+        for changes, reason in (
+            ({"regression_report": other}, "regression report differs from fresh evidence"),
+            ({"eligible_boards": frozenset({"SER-1", "SER-3"})}, "acceptance board outside calibration set"),
+            ({"minimum_margin_us": 7_001}, "fresh sweep below frozen minimum margin"),
+            ({"build_meta": dict(self.build_meta, map_sha256="0" * 64)}, "fresh sweep differs from pinned build"),
+            ({"candidate_runs": candidates[:1]}, "missing candidate board sweep"),
+            ({"fresh_controls": {}}, "missing reference board sweep"),
+            (reference(controls[0]), "missing reference board sweep"),
+            *((reference(controls[0], replace(controls[1], **{field: None})), "missing reference receipt or serial")
+              for field in ("log_path", "receipt_sha256", "board_serial")),
+            ({"candidate_runs": [replace(run, slots=()) for run in candidates]},
+             "winner regression evidence differs from captured sweep"),
+            (reference(*candidates), "reference regression evidence differs from captured sweep"),
+            ({"candidate_runs": other_candidates}, "winner regression evidence differs from certified sweep"),
+            (reference(*read(other_boards, 2)), "control board or schedule mismatch"),
+            (reference(*read(other_schedule, 2)), "control board or schedule mismatch"),
+            (reference(controls[0], controls[0]), "expected distinct reference boards"),
         ):
-            self.assertFalse(lq.verify_acceptance_challenge(challenge, **(args | change)).recommend)
+            with self.subTest(reason=reason, changes=list(changes)):
+                refused = verify(**changes)
+                self.assertFalse(refused.recommend)
+                self.assertIn(reason, refused.reason)
         for run in (candidates[0], controls[1]):
             for digest in (run.log_sha256, run.raw_payload_sha256, run.receipt_sha256):
-                rejected = lq.verify_acceptance_challenge(challenge, **args, calibration_digests=frozenset({digest}))
+                rejected = verify(calibration_digests=frozenset({digest}))
                 self.assertFalse(rejected.recommend)
                 self.assertTrue(rejected.rejected_reuse)
         ledger.register_run(controls[0])
-        self.assertTrue(lq.verify_acceptance_challenge(challenge, **args).rejected_reuse)
+        self.assertTrue(verify().rejected_reuse)
 
     def test_copied_tuning_log_rejected_for_acceptance_despite_passing_limits(self) -> None:
         tuning_dir = self.write_sweep_dir("tuning", draw_a=53_000, draw_b=52_000)
