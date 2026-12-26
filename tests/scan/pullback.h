@@ -94,6 +94,24 @@ template <int W, int H> struct PulledDraws {
   }
 };
 
+/** @brief The folded sweep bounds static turns near zero and a half turn. */
+inline void test_scan_pulled_copy_sweep_bound() {
+  constexpr int W = 4, H = 4;
+  hs_test::StubEffect fx(W, H);
+  Canvas canvas(fx);
+  for (const float angle : {2e-4f, math::PI_F - 0.006f, math::PI_F - 2e-4f}) {
+    math::Orientation<> orientation(math::make_rotation(math::Y_AXIS, angle));
+    Pipeline<W, H, Filter::World::Orient> oriented(orientation);
+    float arc = 0.0f;
+    Scan::for_each_pulled_copy<W, H>(oriented, canvas,
+                                     [&](Scan::ScanRef &, auto &) {
+                                       arc = canvas.column_basis()->sweep_arc;
+                                     });
+    HS_EXPECT_GE(arc, angle);
+    HS_EXPECT_LT(arc, angle + 2e-4f);
+  }
+}
+
 /**
  * @brief Scans through World::Orient match the shapes turned by its pose, at
  *        frame time and at each column's sweep time.

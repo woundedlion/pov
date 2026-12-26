@@ -444,7 +444,8 @@ public:
     const float *cos_theta = math::TrigLUT<W, H>::cos_theta_data();
     const float *sin_theta = math::TrigLUT<W, H>::sin_theta.data();
     const bool turned = time && time->azimuth;
-    float largest = 0.0f;
+    float max_chord_sq = 0.0f;
+    float min_sine_sq = 1.0f;
     for (int c = 0; c < HALF; ++c) {
       const math::Vector e(cos_theta[c], 0.0f, sin_theta[c]);
       const math::Vector y(0.0f, 1.0f, 0.0f);
@@ -455,10 +456,21 @@ public:
       up[c] = turned ? turn_by_column<W, H>(*time, c, b.at[0]) : b.at[0];
       if (bound_rotation) {
         const math::Vector t = math::cross(e, y);
-        const float trace = math::dot(azimuth[c], e) + up[c].y +
-                            math::dot(math::cross(azimuth[c], up[c]), t);
-        largest = fmaxf(largest,
-                        acosf(hs::clamp(0.5f * (trace - 1.0f), -1.0f, 1.0f)));
+        const math::Vector tangent = math::cross(azimuth[c], up[c]);
+        const math::Vector da = azimuth[c] - e;
+        const math::Vector du = up[c] - y;
+        const math::Vector dt = tangent - t;
+        // The squared frame chord is 8 sin^2(angle / 2).
+        const float chord_sq =
+            math::dot(da, da) + math::dot(du, du) + math::dot(dt, dt);
+        if (chord_sq > 7.98f) {
+          // Near a half turn the skew still resolves 2 sin(angle).
+          const auto skew = math::cross(e, azimuth[c]) + math::cross(y, up[c]) +
+                            math::cross(t, tangent);
+          min_sine_sq = fminf(min_sine_sq, 0.25f * math::dot(skew, skew));
+        } else {
+          max_chord_sq = fmaxf(max_chord_sq, chord_sq);
+        }
       }
     }
     ColumnBasis view;
@@ -472,9 +484,14 @@ public:
     }
     view.azimuth = azimuth;
     view.up = up;
-    view.sweep_arc = bound_rotation
-                         ? largest + ColumnBasisTable<W, H>::SWEEP_PAD
-                         : view.sweep_arc + arc;
+    if (bound_rotation) {
+      const float largest = min_sine_sq < 1.0f
+                                ? math::PI_F - asinf(sqrtf(min_sine_sq))
+                                : 2.0f * asinf(sqrtf(0.125f * max_chord_sq));
+      view.sweep_arc = largest + ColumnBasisTable<W, H>::SWEEP_PAD;
+    } else {
+      view.sweep_arc += arc;
+    }
     view.sweep_rate += rate;
     if (time && (view.sweep_arc != time->sweep_arc ||
                  view.sweep_rate != time->sweep_rate)) {

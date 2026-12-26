@@ -141,6 +141,7 @@ inline int run_scan_tests() {
   HS_RUN(test_column_basis_ring_stack_matches_pole_rows);
 #endif
   HS_RUN(test_column_basis_matches_rotated_solids);
+  HS_RUN(test_scan_pulled_copy_sweep_bound);
   HS_RUN(test_scan_pulls_back_through_orient);
   HS_RUN(test_scan_pulls_back_through_replicas);
   HS_RUN(test_scan_pulls_back_through_orient_slice);
