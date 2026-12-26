@@ -92,23 +92,11 @@ bool Effect::s_alive = false;
  * @details Flushes the log then traps.
  */
 extern "C" void __cxa_pure_virtual() {
+  // no death case: the host runtime supplies its own pure-virtual handler
   hs::check_fail(HS_CHECK_SITE("device runtime termination"),
-                 "pure virtual call or termination");
+                 "pure virtual call");
 }
-#if TEENSYDUINO < 162
-namespace __gnu_cxx {
-/**
- * @brief Fail-fast terminate handler for the device.
- * @details Flushes the log then traps; avoids linking the C++ demangler.
- */
-void __verbose_terminate_handler() {
-  hs::check_fail(HS_CHECK_SITE("device runtime termination"),
-                 "pure virtual call or termination");
-}
-} // namespace __gnu_cxx
-#else
-// Teensyduino >= 1.62 supplies a strong handler; override it via set_terminate
-// before setup().
+// Teensyduino supplies a strong handler. Override it before setup().
 namespace {
 const std::terminate_handler REPLACED_TERMINATE_HANDLER =
     std::set_terminate([] {
@@ -116,7 +104,6 @@ const std::terminate_handler REPLACED_TERMINATE_HANDLER =
                      "C++ termination");
     });
 } // namespace
-#endif
 #endif
 
 namespace hs {
