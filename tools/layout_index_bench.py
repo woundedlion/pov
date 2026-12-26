@@ -261,7 +261,7 @@ def benchmark(live, moves, *, crossover=512, audit_stride=1):
     return {
         "schema": 1, "index_version": li.INDEX_VERSION, "policy": policy, "initial_state": "cold",
         "inputs": {
-            name: hashlib.sha256((live / name).read_bytes()).hexdigest()
+            name: lc.file_digest(live / name)
             for name in ("manifest.json", "model.json", "traces_index.json") if (live / name).is_file()
         },
         "backend": layout_native.build_digest() if native else "python",
@@ -297,7 +297,7 @@ def _branch_windows(workloads, cache, image, targets_only):
 
 def benchmark_branches(elf, manifest, candidates, tools, trace_index, cache, configs, *, effects=(), targets_only=False):
     """Measure address-sensitive predictor changes without modifying search scores."""
-    image = hashlib.sha256(elf.read_bytes()).hexdigest()
+    image = lc.file_digest(elf)
     program = layout_replay.BranchProgram.load(elf, at.read_trace_json(manifest), tools)
     paths = [manifest, *candidates]
     placements = [program.placement]
@@ -321,8 +321,8 @@ def benchmark_branches(elf, manifest, candidates, tools, trace_index, cache, con
                            decoded=len(window.kind), excluded=window.excluded,
                            results=layout_replay.compare_branches(window, placements, configs)))
     return dict(schema=1, diagnostic_only=True, elf_sha256=image, native_sha256=layout_native.build_digest(),
-                trace_index_sha256=hashlib.sha256(trace_index.read_bytes()).hexdigest(),
-                placements=[dict(path=str(p), sha256=hashlib.sha256(p.read_bytes()).hexdigest()) for p in paths],
+                trace_index_sha256=lc.file_digest(trace_index),
+                placements=[dict(path=str(p), sha256=lc.file_digest(p)) for p in paths],
                 predictors=[asdict(c) for c in configs], frames=frames)
 
 

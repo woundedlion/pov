@@ -116,6 +116,8 @@ COLD_FRAGMENT_NAME = "phantasm_cold_layout.ld"
 START_SYMBOL = "hs_hot_layout_start"
 #: Recipe of the shipping Phantasm image.
 SHIPPING_RECIPE = Path(__file__).resolve().with_name("phantasm_layout.json")
+#: Environment variable naming a recipe that replaces `SHIPPING_RECIPE`.
+RECIPE_ENV = "HS_HOT_LAYOUT_RECIPE"
 #: Object file whose sections mark a Phantasm link.
 PHANTASM_OBJECT = "Phantasm.ino.cpp.o"
 #: Linker ranges whose startup code retains its graph role after leaving ITCM.
@@ -1667,6 +1669,11 @@ def recipe_order(recipe, keys, program, alignments, zones, start):
 
 def _is_phantasm(program) -> bool:
     return any(_basename(s.origin.path) == PHANTASM_OBJECT for s in program.sections)
+
+
+def recipe_override() -> str | None:
+    """Recipe path that the environment substitutes for `SHIPPING_RECIPE`."""
+    return os.environ.get(RECIPE_ENV) or None
 
 
 def _read_recipe(recipe_path: str | Path | None):

@@ -26,6 +26,7 @@ from functools import cache
 from pathlib import Path
 
 from elf32 import ElfFormatError, read_sections
+from hot_layout import RECIPE_ENV
 from teensy_warnings import CaptureError, declared_environments
 
 # ---------------------------------------------------------------------------
@@ -82,7 +83,7 @@ PLATFORMIO_BUILD_OVERRIDES = (
     "PLATFORMIO_LIB_DIR",
     "PLATFORMIO_BOARDS_DIR",
 )
-BUILD_OVERRIDES = PLATFORMIO_BUILD_OVERRIDES + ("HS_HOT_LAYOUT_RECIPE",)
+BUILD_OVERRIDES = PLATFORMIO_BUILD_OVERRIDES + (RECIPE_ENV,)
 
 ELF_NAME = "firmware.elf"
 BUILD_INPUTS = (

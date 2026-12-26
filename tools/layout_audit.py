@@ -191,7 +191,8 @@ def cached_image(image, root):
             git("status", "--porcelain")):
         raise ValueError("Phantasm cache requires the corresponding clean checkout")
     for ext in ("elf", "map", "hex"):
-        digest = hashlib.sha256((image / f"firmware.{ext}").read_bytes()).hexdigest()
+        with open(image / f"firmware.{ext}", "rb") as handle:
+            digest = hashlib.file_digest(handle, "sha256").hexdigest()
         if fields.get(f"{ext}_sha256") != digest:
             raise ValueError(f"missing or stale {ext} cache hash")
     return fields

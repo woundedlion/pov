@@ -511,7 +511,7 @@ def _ensure_probe(config: PipelineConfig, hex_sha256: str) -> tuple[Path, Path]:
         and lc.file_digest(firmware) == hex_sha256
     ):
         env = {**os.environ, "HS_HOT_LAYOUT_FORCE_PROBE": "1"}
-        env.pop("HS_HOT_LAYOUT_RECIPE", None)
+        env.pop(hl.RECIPE_ENV, None)
         env.pop("PLATFORMIO_BUILD_DIR", None)
         trh.run_phantasm_build(config.repo_root, env).check_returncode()
         if not (elf.is_file() and link_map.is_file()):
@@ -835,7 +835,7 @@ def _default_relink_finalist(
         stale.unlink(missing_ok=True)
 
     env = os.environ.copy()
-    env["HS_HOT_LAYOUT_RECIPE"] = str(recipe_path.resolve())
+    env[hl.RECIPE_ENV] = str(recipe_path.resolve())
     env["PLATFORMIO_BUILD_DIR"] = str(iso_build.resolve())
     relink_log = relink_dir / "relink.log"
     proc = trh.run_phantasm_build(repo_root, env, relink_log)

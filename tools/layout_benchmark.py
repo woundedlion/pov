@@ -29,6 +29,7 @@ import hot_layout as hl
 import layout_cache as lc
 import layout_compact
 import layout_model as lm
+import layout_native
 import layout_search as ls
 
 CAMPAIGN_CODE = sorted({
@@ -249,7 +250,7 @@ def freeze(spec: Record, args: argparse.Namespace, variants: tuple[str, ...]) ->
             "warmup_digest": lc.digest([item.get("warmup_path"), item.get("warmup_runs"),
                                         item.get("warmup_lines")]),
         }
-    native = os.getenv("HS_LAYOUT_NATIVE")
+    native = layout_native.library_path()
     for value in (spec.get("elf"), spec.get("map"), args.pilot):
         if value:
             path = Path(value).resolve()

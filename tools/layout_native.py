@@ -9,14 +9,17 @@ from array import array
 import ctypes as ct
 from dataclasses import dataclass
 from functools import lru_cache
-import hashlib
 import logging
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 
+import layout_cache as lc
 import layout_model as lm
+
+# Names the compiled library for native replay.
+LIBRARY_ENV = "HS_LAYOUT_NATIVE"
 
 _U32 = ct.c_uint32
 _U64 = ct.c_uint64
@@ -46,7 +49,7 @@ def _load(name):
     if name:
         try:
             path = Path(name).resolve(strict=True)
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            digest = lc.file_digest(path)
             lib = ct.CDLL(str(path))
             if lib.layout_abi() != 1:
                 raise ValueError("unsupported layout ABI")
@@ -66,21 +69,26 @@ def _load(name):
     return None, "python"
 
 
+def library_path() -> str | None:
+    """Library that the environment selects, if any."""
+    return os.environ.get(LIBRARY_ENV)
+
+
 def enabled() -> bool:
     """Whether a compatible native backend is explicitly selected."""
-    return _load(os.environ.get("HS_LAYOUT_NATIVE"))[0] is not None
+    return _load(library_path())[0] is not None
 
 
 def build_digest() -> str:
     """Identify the loaded binary or the Python fallback for checkpoint keys."""
-    return _load(os.environ.get("HS_LAYOUT_NATIVE"))[1]
+    return _load(library_path())[1]
 
 
 def _backend():
     """Require an active library for a direct native call."""
-    lib, _ = _load(os.environ.get("HS_LAYOUT_NATIVE"))
+    lib, _ = _load(library_path())
     if lib is None:
-        raise RuntimeError("HS_LAYOUT_NATIVE must name a compatible shared library")
+        raise RuntimeError(f"{LIBRARY_ENV} must name a compatible shared library")
     return lib
 
 
@@ -258,7 +266,7 @@ def predict_branches(events, config=Predictor()):
     try:
         fn = _backend().layout_predict_v1
     except AttributeError as exc:
-        raise RuntimeError("rebuild HS_LAYOUT_NATIVE with branch support") from exc
+        raise RuntimeError(f"rebuild {LIBRARY_ENV} with branch support") from exc
     fn.argtypes = [ct.c_void_p, ct.c_size_t, *([_U32] * 6), ct.POINTER(_U64)]
     counts = (_U64 * 7)()
     status = fn(events.ctypes.data, len(events), *args, counts)
@@ -331,7 +339,7 @@ def fetch_replay(runs, bases, sites, config=FetchConfig()):
     try:
         fn = _backend().layout_fetch_v1
     except AttributeError as exc:
-        raise RuntimeError("rebuild HS_LAYOUT_NATIVE with ordered fetch support") from exc
+        raise RuntimeError(f"rebuild {LIBRARY_ENV} with ordered fetch support") from exc
     fn.argtypes = [ct.c_void_p, _SIZE] * 3 + [_WORDS, _EVENTS]
     counts = (_U64 * 9)()
     status = fn(runs.ctypes.data, len(runs), bases.ctypes.data, len(bases), sites.ctypes.data, len(sites),

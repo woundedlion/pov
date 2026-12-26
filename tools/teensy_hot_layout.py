@@ -40,7 +40,7 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     _expected_placement = None
     _stub_order = None
     if env["PIOENV"] == "phantasm":
-        recipe_path = os.environ.get("HS_HOT_LAYOUT_RECIPE") or hot_layout.SHIPPING_RECIPE
+        recipe_path = hot_layout.recipe_override() or hot_layout.SHIPPING_RECIPE
         with open(recipe_path, "rb") as handle:
             recipe = json.load(handle)
         hot_layout.check_recipe_keys(recipe)
@@ -93,7 +93,7 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
 
     def _plan(target, source, env):
         try:
-            recipe_override = os.environ.get("HS_HOT_LAYOUT_RECIPE") or None
+            recipe_override = hot_layout.recipe_override()
             kwargs = {"recipe_path": recipe_override} if recipe_override else {}
             hot_layout.write_plan(
                 _toolchain(env), _PROBE_ELF, _PROBE_MAP, hot_layout.roster(_ROOT),
@@ -156,7 +156,7 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
              for name in ("cpp_roster.py", "elf32.py", "hot_layout.py", "layout_audit.py", "teensy_gate.py",
                           "teensy_budget_schema.py", "teensy_memory.py",
                           "teensy_hot_layout.py", "stub_order.py", "phantasm_layout.json", "phantasm.ld")]
-    _recipe_override = os.environ.get("HS_HOT_LAYOUT_RECIPE")
+    _recipe_override = hot_layout.recipe_override()
     if _recipe_override:
         _deps.append(_recipe_override)
     env.Depends("$BUILD_DIR/firmware.elf", _deps)
