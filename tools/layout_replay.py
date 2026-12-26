@@ -275,6 +275,33 @@ def _branch_sites(text):
         yield int(address, 16), 4 if wide else 2, kind, target
 
 
+def checked_runs(runs, sizes) -> np.ndarray:
+    """Return compact runs as rows of 32-bit words. Reject a run outside its selector's size."""
+    import numpy as np
+
+    raw = np.asarray(runs)
+    if raw.dtype.kind not in "iu" or not raw.size or raw.size % 4 or raw.min() < 0 or raw.max() > 0xffffffff:
+        raise ValueError("invalid compact runs")
+    rows = np.ascontiguousarray(raw, dtype=np.uint32).reshape(-1, 4)
+    sid, offset, length, repeat = rows.T
+    if (sid.max() >= len(sizes) or not length.all() or not repeat.all()
+            or ((offset | length) & 1).any()
+            or (offset.astype(np.uint64) + length > np.asarray(sizes)[sid]).any()):
+        raise ValueError("invalid compact span")
+    return rows
+
+
+def relocated_bases(selectors, sizes, placement) -> tuple[int, ...]:
+    """Return each selector's address. Reject a changed size or a span outside flash code."""
+    bases = []
+    for name, expected in zip(selectors, sizes, strict=True):
+        address, size = placement[name]
+        if size != expected or not is_flash_code_span(address, size):
+            raise ValueError(f"invalid relocated flash span {name!r}")
+        bases.append(address)
+    return tuple(bases)
+
+
 @dataclass
 class BranchWindow:
     """Selector-relative executed edges and counts of excluded transfers."""
@@ -293,11 +320,7 @@ class BranchWindow:
         """Remap both endpoints without changing branch order or outcomes."""
         import numpy as np
 
-        spans = [placement[s] for s in self.selectors]
-        if any(size != expected or not is_flash_code_span(addr, size)
-               for (addr, size), expected in zip(spans, self.sizes, strict=True)):
-            raise ValueError("invalid relocated span")
-        bases = np.asarray([a for a, _ in spans], dtype=np.uint32)
+        bases = np.asarray(relocated_bases(self.selectors, self.sizes, placement), dtype=np.uint32)
         rows = np.empty((len(self.kind), 3), dtype=np.uint32)
         rows[:, 0] = bases[self.source] + self.offset
         rows[:, 1] = np.where(self.taken, bases[self.dest] + self.dest_offset, 0)
@@ -341,19 +364,14 @@ class BranchProgram:
         """Recover outcomes inside merged runs and at repeated block boundaries."""
         import numpy as np
 
-        if not len(runs) or len(runs) % 4:
-            raise ValueError("invalid compact runs")
-        raw = np.asarray(runs, dtype=np.uint32).reshape(-1, 4)
-        sid, off, length, repeat = raw.T
         if any(s not in self.placement for s in selectors):
             raise ValueError("expected flash-only selectors from the source image")
         spans = [self.placement[s] for s in selectors]
         if not spans:
             raise ValueError("missing trace selectors")
         bases, sizes = np.asarray(spans, dtype=np.uint32).T
-        if (sid.max() >= len(bases) or not length.all() or not repeat.all()
-                or ((off | length) & 1).any() or np.any(off.astype(np.uint64) + length > sizes[sid])):
-            raise ValueError("invalid compact span")
+        raw = checked_runs(runs, sizes)
+        sid, off, length, repeat = raw.T
         start = bases[sid] + off
         end = start + length
         first = np.searchsorted(self.pc, start)

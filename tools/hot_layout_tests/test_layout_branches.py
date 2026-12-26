@@ -84,6 +84,9 @@ class BranchTrace(unittest.TestCase):
                       (0, 0, 4), (0, 0, 4, 0), (0, 0, 2, 0xffffffff)]:
             with self.subTest(words=words), self.assertRaises(ValueError):
                 self.window(*words)
+        for word in (1 - (1 << 32), 1 + (1 << 32)):
+            with self.subTest(repeat=word), self.assertRaises(ValueError):
+                self.program.window(("a", "b"), np.array([1, 0, 2, word]))
         with self.assertRaises(ValueError):
             self.window(1, 0, 2, 1).events(dict(self.base, a=(0x60003000, 32)))
 

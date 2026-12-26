@@ -8,7 +8,7 @@ from bisect import bisect_right
 
 import layout_native as native
 import layout_replay as replay
-from teensy_memory import CPU_CYCLES_PER_US, is_flash_code_span
+from teensy_memory import CPU_CYCLES_PER_US
 
 
 class FetchWindow:
@@ -25,15 +25,7 @@ class FetchWindow:
         starts = [source[name][0] for name in selectors]
         order = sorted(range(len(starts)), key=starts.__getitem__)
         addresses = [starts[i] for i in order]
-        raw = np.asarray(runs)
-        if raw.dtype.kind not in "iu" or not raw.size or raw.min() < 0 or raw.max() > 0xffffffff:
-            raise ValueError("invalid compact runs")
-        self.runs = np.ascontiguousarray(raw, dtype=np.uint32).reshape(-1, 4)
-        sid, offset, length, repeat = self.runs.T
-        if (sid.max() >= len(selectors) or not length.all() or not repeat.all()
-                or ((offset | length) & 1).any()
-                or (offset.astype(np.uint64) + length > np.asarray(self.sizes)[sid]).any()):
-            raise ValueError("invalid compact span")
+        self.runs = replay.checked_runs(runs, self.sizes)
 
         sites = []
         targets = []
@@ -58,14 +50,8 @@ class FetchWindow:
         self.control = None
 
     def _bases(self, placement):
-        spans = replay.trace_placement(self.selectors, placement)
-        bases = []
-        for name, size in zip(self.selectors, self.sizes, strict=True):
-            addr, extent = spans[name]
-            if size != extent or not is_flash_code_span(addr, size):
-                raise ValueError(f"invalid relocated flash span {name!r}")
-            bases.append(addr)
-        return tuple(bases)
+        return replay.relocated_bases(self.selectors, self.sizes,
+                                      replay.trace_placement(self.selectors, placement))
 
     def _simulate(self, bases, config):
         import numpy as np
