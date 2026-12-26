@@ -17,6 +17,15 @@ def mixed_gain(features):
     return features["replay_gain_us"] + learning.fetch_correction(features)
 
 
+def target_scores(windows, ranker):
+    """Score a placement by its weakest target, because tied targets all need to improve."""
+    scores = dict(demand=min(x["replay_gain_us"] for x in windows), mixed=min(map(mixed_gain, windows)),
+                  pairwise=min(map(ranker.score, windows)))
+    if all("flash_stall_us_saved" in x for x in windows):
+        scores["flash"] = min(x["flash_stall_us_saved"] for x in windows)
+    return scores
+
+
 # Fixed soft limits keep outlier swaps from dominating preference differences.
 _SCALE = dict(replay_gain_us=500, fetch16_gain_us=500, stress32_gain_us=500,
               stress64_gain_us=500, conflict_pressure=500, excess_lines=10,
@@ -208,10 +217,7 @@ def evaluate(rows, seed=1, budget=1, holdout=()):
             scores.append(dict(placement=placement[1], actual=actual, unsafe=(pool, placement) in unsafe,
                                failure=(pool, placement) in failures if complete else None,
                                reward=0 if (pool, placement) in unsafe else max(0, actual),
-                               demand=min(x["replay_gain_us"] for x in features),
-                               mixed=min(map(mixed_gain, features)), pairwise=min(map(model.score, features))))
-            if "flash" in methods:
-                scores[-1]["flash"] = min(x["flash_stall_us_saved"] for x in features)
+                               **target_scores(features, model)))
         if len(scores) <= budget:
             continue
         rng.shuffle(scores)

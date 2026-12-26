@@ -10,18 +10,12 @@ from layout_records import json_digest
 
 
 def predictions(windows, predictor, ranker):
-    """Tied targets all need to improve. Ordinal utility has no time units."""
+    """Extend the target scores. Disagreement omits the pairwise utility, which has no time units."""
     xs = list(windows)
-    demand = min(x["replay_gain_us"] for x in xs)
-    mixed = min(map(rank.mixed_gain, xs))
-    residual = min(x["replay_gain_us"] + predictor.predict(x)[0] for x in xs)
-    estimates = [demand, mixed, residual]
-    flash = {}
-    if all("flash_stall_us_saved" in x for x in xs):
-        flash["flash"] = min(x["flash_stall_us_saved"] for x in xs)
-        estimates.append(flash["flash"])
-    return dict(demand=demand, mixed=mixed, residual=residual, pairwise=min(map(ranker.score, xs)),
-                disagreement=max(estimates) - min(estimates), **flash)
+    scores = rank.target_scores(xs, ranker)
+    scores["residual"] = min(x["replay_gain_us"] + predictor.predict(x)[0] for x in xs)
+    estimates = [score for name, score in scores.items() if name != "pairwise"]
+    return dict(scores, disagreement=max(estimates) - min(estimates))
 
 
 def select(candidates, count, seed, *, screened=True):
