@@ -19,6 +19,9 @@ MEMORY_MAP: tuple[tuple[str, int, int], ...] = (
 #: Half-open bounds of each `MEMORY_MAP` region.
 REGION_BOUNDS = {name: (lo, hi) for name, lo, hi in MEMORY_MAP}
 
+#: Output section that holds the code in the ITCM region.
+ITCM_REGION = ".text.itcm"
+
 
 def region_for_address(addr: int) -> str:
     """Bucket a runtime address (VMA) into a Teensy 4 memory region, or 'OTHER'."""

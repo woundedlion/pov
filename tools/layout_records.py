@@ -14,6 +14,8 @@ import math
 import re
 from typing import Any
 
+from teensy_memory import ITCM_REGION
+
 SCHEMA_VERSION = 1
 LIVE_PEAK_LIMIT_US = 60_000
 SHIPPING_RPM = 480
@@ -21,7 +23,6 @@ SHIPPING_RPM = 480
 FIRST_LIVE_FRAME = 2
 #: Frame range of a whole slot; a null last frame is unbounded.
 ALL_LIVE_FRAMES: tuple[int, int | None] = (FIRST_LIVE_FRAME, None)
-ITCM_REGION = ".text.itcm"
 ITCM_PREFIX = "itcm:"
 EVIDENCE_LEVELS = ("static", "sampled", "ordered")
 EMULATOR_TRACE_SOURCE = "armv7em_emulator"

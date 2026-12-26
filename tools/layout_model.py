@@ -18,7 +18,7 @@ from layout_records import (
     LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES, is_itcm, manifest_spans, refill_cost_bounds,
     require_cost_interval, require_nonnegative,
 )
-from teensy_memory import MEMORY_MAP, region_for_address
+from teensy_memory import REGION_BOUNDS, region_for_address
 
 if TYPE_CHECKING:
     from layout_compact import CompactTraceMeta
@@ -42,7 +42,7 @@ EVIDENCE_LEVELS = (*RECORDED_EVIDENCE_LEVELS, "missing")
 PER_SET_POLICIES = ("lru", "round_robin", "fifo", "plru")
 INITIAL_CACHE_STATES = ("cold", "warmup", "adversarial")
 
-_ITCM_WINDOW_BYTES = next(hi - lo for name, lo, hi in MEMORY_MAP if name == "ITCM")
+_ITCM_WINDOW_BYTES = REGION_BOUNDS["ITCM"][1] - REGION_BOUNDS["ITCM"][0]
 # A replay step key holds the repetition index above the line index within one run.
 STEP_KEY_SHIFT = 16
 _MAX_INTRA_RUN_LINES = 1 << STEP_KEY_SHIFT

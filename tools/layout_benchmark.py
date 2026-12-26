@@ -218,7 +218,7 @@ def pilot_identity(path: Path, manifest: Record) -> Record:
     key = (2,) + tuple(tuple(
         (0, value) if isinstance(value, int) else (1, selectors[recipe["inputs"][value][0]])
         for value in recipe["zones"][name]
-    ) for name in ("hot", "warm", "cold"))
+    ) for name in hl.ZONES)
     return {"file_sha256": PILOT_FILE, "canonical_key": lc.digest(key)}
 
 

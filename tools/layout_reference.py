@@ -14,7 +14,7 @@ from typing import Any
 
 import hot_layout as hl
 import layout_cache as lc
-from layout_intervals import SectionKey, ZONE_NAMES, ZONE_RANK, ZoneEntry, empty_recipe
+from layout_intervals import SectionKey, ZONE_RANK, ZoneEntry, empty_recipe
 import layout_model as lm
 from layout_records import check_keys, is_itcm, json_digest
 from teensy_memory import region_for_address
@@ -310,7 +310,7 @@ def build_reference_state(
         program, zones, align_dict, start,
         selector_by_key={
             entry: hl.input_name(entry)
-            for zone_name in ZONE_NAMES for entry in zones[zone_name] if not isinstance(entry, int)
+            for zone_name in hl.ZONES for entry in zones[zone_name] if not isinstance(entry, int)
         },
         owners=hl.section_owners(hot_sets, warm_sets),
         gated_by_effect={name: frozenset(hs.gated) for name, hs in hot_sets.items()},
@@ -340,7 +340,7 @@ def build_reference_zones(
     extra_placement: Mapping[str, tuple[int, int]] | None = None,
 ) -> ReferenceState:
     """Construct a `ReferenceState` directly from zone lists without invoking binutils."""
-    check_keys(zones, ZONE_NAMES, "reference zones")
+    check_keys(zones, hl.ZONES, "reference zones")
     if gated and gated_by_effect is not None:
         raise ValueError("gated and gated_by_effect exclude each other")
     norm_zones: dict[str, list[ZoneEntry]] = {"hot": [], "warm": [], "cold": []}
@@ -348,7 +348,7 @@ def build_reference_zones(
     key_by_raw: dict[str | SectionKey, SectionKey] = {}
     ordered_keys: list[SectionKey] = []
 
-    for zone_name in ZONE_NAMES:
+    for zone_name in hl.ZONES:
         for item in zones.get(zone_name, ()):
             if isinstance(item, int):
                 norm_zones[zone_name].append(item)
@@ -529,7 +529,7 @@ def resolve_recipe_against_reference(
         canonical_key = (2,) + tuple(tuple(
             (0, key) if isinstance(key, int) else (1, ref_state.selector_by_key[key])
             for key in resolved_zones[name]
-        ) for name in ZONE_NAMES)
+        ) for name in hl.ZONES)
     else:
         resolved_zones = hl.recipe_order(
             recipe, keys, ref_state.program, ref_state.alignments, ref_state.zones, ref_state.start,

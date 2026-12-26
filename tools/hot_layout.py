@@ -64,7 +64,7 @@ from cpp_roster import (PHANTASM_PLAYLIST_SOURCE, macro_body, named_rows,
                         playlist_shows)
 from elf32 import ElfFormatError, SHT_PROGBITS, read_sections
 from teensy_gate import parse_readelf_symbols, region_for_address, sibling_tool
-from teensy_memory import MEMORY_MAP
+from teensy_memory import ITCM_REGION, REGION_BOUNDS
 
 #: Instruction-cache line size in bytes.
 CACHE_LINE_BYTES = 32
@@ -154,9 +154,10 @@ LIBC_ARCHIVE = "libc_nano.a"
 #: Mangled class names of the code every effect runs.
 DRIVER_CLASSES = ("POVSegmented",)
 
-FLASH_START = next(lo for name, lo, _ in MEMORY_MAP if name == "FLASH")
+FLASH_START = REGION_BOUNDS["FLASH"][0]
 FLASH_OUTPUT = ".text.code"
-ITCM_OUTPUT = ".text.itcm"
+#: Zones of a recipe in link order.
+ZONES = ("hot", "warm", "cold")
 
 # Function kinds.
 ITCM = "itcm"
@@ -294,7 +295,7 @@ def parse_map(text: str) -> tuple[list[Section], dict[str, int]]:
 
 def _add_section(sections, output, name, address, size, origin):
     size = int(size, 16)
-    if size and output in (FLASH_OUTPUT, ITCM_OUTPUT):
+    if size and output in (FLASH_OUTPUT, ITCM_REGION):
         sections.append(Section(output, name, parse_origin(origin),
                                 int(address, 16), size))
 
@@ -666,8 +667,7 @@ class Program:
                 if self.kind[f] in (HOT, COLD) and self.section_of[f].output == FLASH_OUTPUT}
         if column_range:
             low, high = column_range
-            keys.update(s.key for s in self.sections if s.output == FLASH_OUTPUT
-                        and low <= s.address < high and not s.origin.is_stub)
+            keys.update(s.key for s in flash_sections(self) if low <= s.address < high)
         return sorted(keys - members, key=lambda key: self.by_key[key].address)
 
     def warm_sets(self, effects: list[str], warm: list[tuple[Origin, str]],
@@ -883,12 +883,10 @@ class _Planner:
         self.address = start
         self.order: list[tuple[Origin, str] | int] = []
         members: dict[tuple[Origin, str], set[str]] = {}
-        self.gates: dict[tuple[Origin, str], frozenset[str]] = {}
+        self.gates = gate_owners(hot_sets)
         for effect, hot in hot_sets.items():
             for _, key in hot.ranked:
                 members.setdefault(key, set()).add(effect)
-            for key in hot.gated:
-                self.gates[key] = self.gates.get(key, frozenset()) | {effect}
         grouped: dict[frozenset[str], list[tuple[Origin, str]]] = {}
         for key, effects in members.items():
             grouped.setdefault(frozenset(effects), []).append(key)
@@ -911,10 +909,8 @@ class _Planner:
                                           unit.serial))
         self.unit_of = {key: unit.keys[0] for unit in self.units for key in unit.keys}
         self.filler = sorted(
-            (s.key for s in program.sections
-             if s.output == FLASH_OUTPUT and s.key not in members
-             and not s.origin.is_stub
-             and s.key not in reserved and not FRAME_ENTRY.search(s.name)
+            (s.key for s in flash_sections(program)
+             if s.key not in members and s.key not in reserved and not FRAME_ENTRY.search(s.name)
              and s.name.startswith((".text.hot", ".text.unlikely"))),
             key=lambda k: (-program.by_key[k].size, k[1], k[0]))
         self.lines = {effect: [0] * CACHE_SETS for effect in hot_sets}
@@ -1266,7 +1262,7 @@ def load_program(tools: Toolchain, elf: str, map_path: str) -> tuple[Program, di
     functions = parse_functions(symbol_table)
     references, data = parse_references(tools.run(
         [tools.objdump, "-d", "--no-show-raw-insn", "-j", FLASH_OUTPUT,
-         "-j", ITCM_OUTPUT, elf]), {f.address for f in functions})
+         "-j", ITCM_REGION, elf]), {f.address for f in functions})
     objects = parse_objects(symbol_table)
     try:
         words = read_words(Path(elf).read_bytes(), objects)
@@ -1298,6 +1294,15 @@ def section_owners(*groups):
         for effect, group in sets.items():
             for _, key in group.ranked:
                 owners.setdefault(key, set()).add(gate_effect(effect))
+    return owners
+
+
+def gate_owners(hot_sets):
+    """Gates that measure each gated section."""
+    owners = {}
+    for gate, group in hot_sets.items():
+        for key in group.gated:
+            owners[key] = owners.get(key, frozenset()) | {gate}
     return owners
 
 
@@ -1381,11 +1386,8 @@ def group_shared_shaders(program: Program, hot_sets: dict[str, EffectHotSet],
     Do this only where the repeated shader escapes direct flash veneers and
     no gated section outside the effect moves. Recheck the original bound.
     """
-    gates = {}
+    gates = gate_owners(hot_sets)
     owners = section_owners(hot_sets)
-    for name, hot in hot_sets.items():
-        for k in hot.gated:
-            gates.setdefault(k, set()).add(name)
     for effect, hot in hot_sets.items():
         shaders = [k for k in hot.gated if "shade_shared" in mangled_identifiers(k[1])]
         if len(shaders) != 1:
@@ -1463,16 +1465,20 @@ def input_digest(name: str) -> str:
     return hashlib.sha256(name.encode()).hexdigest()
 
 
+def flash_sections(program):
+    """Input sections in the flash output, without linker stubs."""
+    return (s for s in program.sections if s.output == FLASH_OUTPUT and not s.origin.is_stub)
+
+
 def flash_keys(program):
     """Input sections with alignment data in the flash output."""
-    return {s.key for s in program.sections
-            if s.output == FLASH_OUTPUT and not s.origin.is_stub}
+    return {s.key for s in flash_sections(program)}
 
 
 def probe_intermediate(program, start):
     """Probe-order library, constructor and init selectors after the warm fragment."""
-    return tuple(s.key for s in sorted(program.sections, key=lambda sec: sec.address)
-                 if s.output == FLASH_OUTPUT and s.address >= start and not s.origin.is_stub
+    return tuple(s.key for s in sorted(flash_sections(program), key=lambda sec: sec.address)
+                 if s.address >= start
                  and ((s.origin.archive in COLD_EXCLUDED_LIBRARIES
                        and (s.name == ".text" or s.name.startswith(".text.")))
                       or (s.name.startswith(".text.") and "construct_effect" in s.name)
@@ -1481,9 +1487,8 @@ def probe_intermediate(program, start):
 
 def cold_sections(program, used):
     """Cold wildcard inputs left after the hot, warm and intermediate blocks."""
-    return [s.key for s in sorted(program.sections, key=lambda sec: sec.address)
-            if s.output == FLASH_OUTPUT and not s.origin.is_stub
-            and s.key not in used and s.name.startswith(".text.unlikely")
+    return [s.key for s in sorted(flash_sections(program), key=lambda sec: sec.address)
+            if s.key not in used and s.name.startswith(".text.unlikely")
             and "construct_effect" not in s.name and s.origin.archive not in COLD_EXCLUDED_LIBRARIES]
 
 
@@ -1517,7 +1522,7 @@ def _validate_complete_recipe(recipe):
     inputs = recipe.get("inputs")
     locks = recipe.get("phase_locks")
     if (not isinstance(inputs, dict) or not isinstance(zones, dict)
-            or set(zones) != {"hot", "warm", "cold"} or not isinstance(locks, dict)):
+            or set(zones) != set(ZONES) or not isinstance(locks, dict)):
         raise LayoutError("Schema 2 requires inputs, hot/warm/cold zones and phase_locks")
     for name in ("hot_start_mod_16k", "warm_end_mod_16k", "cold_end_mod_16k"):
         if type(locks.get(name)) is not int or not 0 <= locks[name] < CACHE_WAY_BYTES:

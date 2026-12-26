@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import hot_layout as hl
-from layout_intervals import SectionKey, ZONE_NAMES
+from layout_intervals import SectionKey
 from layout_polish import color_stride
 from layout_records import SearchDefaults
 import layout_reference as lref
@@ -30,14 +30,14 @@ class _Packer:
         """
         self.ref = ref
         self.at = ref.start
-        self.zones = {zone: [] for zone in ZONE_NAMES}
-        self.buckets = {zone: defaultdict(list) for zone in ZONE_NAMES}
+        self.zones = {zone: [] for zone in hl.ZONES}
+        self.buckets = {zone: defaultdict(list) for zone in hl.ZONES}
         self.fillers = defaultdict(list)
         self.pins: list[tuple[int, SectionKey]] = []
         self.adjacency = defaultdict(float)
         for src, dst, weight in edges:
             self.adjacency[src, dst] += weight
-        for zone in ZONE_NAMES:
+        for zone in hl.ZONES:
             for key in ref.zones[zone]:
                 if isinstance(key, int):
                     continue

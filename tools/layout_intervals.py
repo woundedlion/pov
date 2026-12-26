@@ -14,8 +14,7 @@ import hot_layout as hl
 if TYPE_CHECKING:
     from layout_reference import ReferenceState
 
-ZONE_NAMES = ("hot", "warm", "cold")
-ZONE_RANK = {"hot": 0, "warm": 1, "cold": 2}
+ZONE_RANK = {zone: rank for rank, zone in enumerate(hl.ZONES)}
 #: Distance at which a call edge stops contributing to a chain's score.
 EDGE_REACH_BYTES = 1024.0
 SectionKey = tuple[hl.Origin, str]
@@ -478,7 +477,7 @@ class _MoveProposals:
 def _movable_spans(ref_state: ReferenceState, *, allow_gated: bool) -> list[MovableSpan]:
     """Return the maximal runs of sections that intervals may move."""
     movable_spans: list[MovableSpan] = []
-    for zone_name in ZONE_NAMES:
+    for zone_name in hl.ZONES:
         entries = ref_state.zones[zone_name]
         run_start: int | None = None
         run_keys: list[SectionKey] = []

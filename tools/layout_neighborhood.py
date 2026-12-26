@@ -20,9 +20,9 @@ import layout_records as lr
 import layout_replay
 import layout_reference as lref
 import layout_search as ls
-from teensy_memory import MEMORY_MAP
+from teensy_memory import REGION_BOUNDS
 
-_FLASH = next((lo, hi) for name, lo, hi in MEMORY_MAP if name == "FLASH")
+_FLASH = REGION_BOUNDS["FLASH"]
 
 
 def _project(placement, name, color):
