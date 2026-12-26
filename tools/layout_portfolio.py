@@ -28,7 +28,7 @@ def score_window(frames, rows, model, trust):
     goal = peaks.targets(frames)
     if not goal <= rows.keys():
         raise ValueError("missing measured peak")
-    limit = min(lm.QUALIFICATION_LIMIT_US, peak + lm.default_allowance_us(peak))
+    limit = min(lm.QUALIFICATION_LIMIT_US, lm.regression_ceiling_us(peak))
     demand, estimates, stressed, uncertainty = [], [], [], []
     worst = 0
     for frame, x in rows.items():

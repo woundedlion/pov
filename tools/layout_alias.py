@@ -19,8 +19,6 @@ import layout_replay as replay
 
 # Bound the added search work to recurring conflicts on the busiest paths.
 MIN_SWITCHES = 4096
-# Lowest workload anchor peak worth repairing.
-MIN_ANCHOR_PEAK_US = 55_000
 
 
 @dataclass(frozen=True)
@@ -249,7 +247,7 @@ def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *,
            policy="round_robin", allow_gated=False):
     """Repair the measured image in place without rounding every active address.
 
-    Workloads whose anchor peak is unknown or below MIN_ANCHOR_PEAK_US are skipped.
+    Workloads whose anchor peak is unknown or below `lm.TARGET_PEAK_US` are skipped.
     Private ungated sections trade places with untraced filler. allow_gated
     also permits reordering private gated sections of a workload whose anchor
     peak is at or above the qualification limit.
@@ -264,7 +262,7 @@ def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *,
         wl = workloads[wid]
         if expired():
             return
-        if (wl.anchor_peak_us or 0) < MIN_ANCHOR_PEAK_US:
+        if (wl.anchor_peak_us or 0) < lm.TARGET_PEAK_US:
             continue
         shared = {s for other, trace in traces.items() if workloads[other].effect != wl.effect
                   for s in trace.selectors}

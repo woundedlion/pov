@@ -1084,6 +1084,11 @@ def default_allowance_us(peak_us: float | None, *, objective: str = "headroom_va
     return max(MIN_ALLOWANCE_US, round(margin))
 
 
+def regression_ceiling_us(peak_us: float, *, objective: str = "headroom_value") -> float:
+    """Highest peak the default allowance permits for a control measured at `peak_us`."""
+    return peak_us + default_allowance_us(peak_us, objective=objective)
+
+
 def control_allowance_us(
     name: str,
     peak: float,

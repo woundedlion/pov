@@ -43,8 +43,8 @@ import statistics
 
 import layout_cache as lc
 from layout_model import (
-    OBJECTIVES, QUALIFICATION_LIMIT_US, control_allowance_us, default_allowance_us, identify_replacement_policy_abac,
-    percentile,
+    OBJECTIVES, QUALIFICATION_LIMIT_US, control_allowance_us, identify_replacement_policy_abac, percentile,
+    regression_ceiling_us,
 )
 from layout_qualify import REQUIRED_CONTROLS, parse_hardware_capture, slice_interval, verified_sweep
 from layout_records import ModelRecord, is_sha256, record_digest
@@ -430,7 +430,7 @@ def _effect_audit(name, before, after, predictions, objective):
     predicted = max((predictions[f] for f in matched), default=None)
     forecast = max(predictions.values())
     actual = candidate[peak]
-    limit = baseline[target] + default_allowance_us(baseline[target], objective=objective)
+    limit = regression_ceiling_us(baseline[target], objective=objective)
     shared = baseline.keys() & candidate.keys()
     regression = max(sorted(shared), key=lambda f: candidate[f] - baseline[f])
     worst_error = max(sorted(matched), key=lambda f: candidate[f] - predictions[f], default=None)
