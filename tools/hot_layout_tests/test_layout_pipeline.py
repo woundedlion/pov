@@ -2032,6 +2032,15 @@ class LayoutPipelineTests(TempDirCase):
                     self.assertEqual(lp.main([*flags, *enabler]), 0)
                     self.assertEqual(getattr(run.call_args.args[0], name), value)
 
+    def test_cli_rejects_a_worker_count_below_one(self) -> None:
+        for count in ("0", "-2"):
+            errors = io.StringIO()
+            with (self.subTest(count), mock.patch.object(sys, "stderr", errors),
+                  mock.patch.object(lp, "_run_pipeline_pass") as run):
+                self.assertEqual(lp.main(["--dry-run", "--workers", count]), lp.EXIT_USAGE)
+                self.assertIn("workers must be positive", errors.getvalue())
+                run.assert_not_called()
+
     def test_cli_reports_missing_or_malformed_elite_recipe(self) -> None:
         recipe = self.tmp / "elite.json"
         for expected in (lp.EXIT_FAILED, lp.EXIT_USAGE):

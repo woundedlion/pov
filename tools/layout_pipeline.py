@@ -1860,6 +1860,8 @@ def run_pipeline(
     config: PipelineConfig, *, hooks: PipelineHooks | None = None, stream: Any | None = None,
 ) -> PipelineOutcome:
     """Continue through committed coverage revisions until terminal or blocked."""
+    if config.workers < 1:
+        raise ValueError("workers must be positive")
     if config.coverage_bins < 0:
         raise ValueError("coverage bins must be nonnegative")
     if config.coverage_phases or config.coverage_failures:
@@ -3806,7 +3808,7 @@ def _pipeline_config(args: argparse.Namespace) -> PipelineConfig:
         max_episodes_per_window=args.max_episodes_per_window,
         allow_gated=not bool(args.no_allow_gated),
         device_budget_minutes=args.device_budget_minutes,
-        workers=max(1, int(args.workers)),
+        workers=args.workers,
         compiler=str(args.compiler),
         cache_dir=args.cache_dir,
         no_cache=bool(args.no_cache),
