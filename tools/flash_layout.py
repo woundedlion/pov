@@ -545,6 +545,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         if wl.trace_path is not None or wl.warmup_runs or wl.warmup_path is not None or wl.is_transition:
             raise ValueError(f"{wl.workload_id}: replay does not support trace_path, warmup_runs, warmup_path, or transitions")
     quarantined = _spec_quarantine(spec, workloads)
+    quarantined.update((model.calibration_report or {}).get("quarantined_workloads", ()))
 
     raw_candidates: dict[str, Mapping[str, Any]] = {"reference": ref_raw}
     if "reference" in spec.get("candidates", {}):

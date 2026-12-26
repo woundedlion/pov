@@ -123,7 +123,8 @@ class FlashLayoutCliTests(TempDirCase):
                 },
             }
 
-        for quarantined in (False, True):
+        quarantine = {"quarantined_workloads": [unknown.workload_id]}
+        for quarantined in ({}, quarantine, {"model": {"calibration_report": quarantine}}):
             with self.subTest(quarantined=quarantined):
                 ranking = self.replay({
                     "reference": manifest(base, base + 64),
@@ -136,7 +137,7 @@ class FlashLayoutCliTests(TempDirCase):
                         {"workload_id": trace.workload_id, "trace": trace.to_dict()},
                         {"workload_id": unknown.workload_id, "trace": unknown.to_dict() if quarantined else None},
                     ],
-                    "quarantined_workloads": [unknown.workload_id] if quarantined else [],
+                    **quarantined,
                 })["ranking"]
                 self.assertCountEqual(ranking["held_candidates"], ["moved", "shared"])
                 self.assertEqual(ranking["scheduled_measurements"], [unknown.workload_id])
