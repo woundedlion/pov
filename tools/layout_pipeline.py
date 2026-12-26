@@ -1341,14 +1341,15 @@ def _build_default_policy(
     protected: list[lq.ProtectedWorkload] = []
     allowances: dict[tuple[str, str], int] = {}
     roster_index = {eff: idx for idx, eff in enumerate(roster)}
+    if unknown := sorted({wl.effect for wl in workloads} - roster_index.keys()):
+        raise ValueError(f"workload effects not in the playlist: {', '.join(unknown)}")
 
     for wl in workloads:
-        slot_idx = roster_index.get(wl.effect, 0)
         protected.append(
             lq.ProtectedWorkload(
                 workload_id=wl.workload_id,
                 effect=wl.effect,
-                slot_index=slot_idx,
+                slot_index=roster_index[wl.effect],
                 required_predecessor=wl.predecessor,
             )
         )

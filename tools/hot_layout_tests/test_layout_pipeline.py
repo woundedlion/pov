@@ -856,6 +856,13 @@ class LayoutPipelineTests(TempDirCase):
                 ledger = json.loads((cfg.state_dir / "baseline_ledger.json").read_bytes())
                 self.assertEqual(set(ledger["fixed_baseline"]), {"w_fork", "AshCloud:s0"})
 
+    def test_default_policy_rejects_a_workload_of_an_unknown_effect(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "foreign", dry_run=True, policy_path=None)
+        self.workloads[1] = replace(self.workloads[1], effect="Dynamo")
+        hooks, _ = self._build_hooks()
+        with self.assertRaisesRegex(ValueError, "not in the playlist: Dynamo$"):
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+
     def test_untraced_effect_allowances_follow_each_control(self) -> None:
         cfg = lp.PipelineConfig(self.tmp)
         traced = [ls.SearchWorkload("target", "ForkFest", anchor_peak_us=59_000)]
