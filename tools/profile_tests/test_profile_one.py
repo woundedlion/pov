@@ -202,6 +202,20 @@ class ProfileSweepTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), ["profile_one.sh", "Effect"])
 
+    def test_group_stops_on_interrupt_but_records_ordinary_failures(self):
+        run = shell_function("run", REPO / "tools/profile_sweep.sh")
+        script = ("set -uo pipefail\n" + run
+                  + 'P=profile_one.sh; FAILED=(); bash() { return "$code"; }\n'
+                  'trap \'echo "${FAILED[*]}"\' EXIT\n'
+                  'code=$1; run First; code=0; run Second; echo done\n')
+        for code, status, output in ((130, 130, ""), (143, 143, ""), (1, 0, "done\nFirst")):
+            with self.subTest(code=code):
+                result = subprocess.run(
+                    ["bash", "-c", script, "sweep-test", str(code)], capture_output=True, text=True,
+                    env=dict(isolated_env(), HS_PROFILE_ROSTER_DUMP="0"))
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertEqual(result.stdout.strip(), output)
+
     def test_missing_and_invalid_groups_report_usage_on_stderr(self):
         sweep = (REPO / "tools" / "profile_sweep.sh").as_posix()
         for args in ([], ["invalid"]):

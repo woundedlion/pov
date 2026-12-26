@@ -86,12 +86,16 @@ check_roster() {
 }
 
 run() {
-  local effect=$1
+  local effect=$1 status=0
   if [ "${HS_PROFILE_ROSTER_DUMP:-0}" = 1 ]; then
     printf '%s\n' "$effect"
     return 0
   fi
-  if ! bash "$P" "$effect"; then
+  bash "$P" "$effect" || status=$?
+  if [[ $status == 130 || $status == 143 ]]; then
+    exit "$status"
+  fi
+  if [[ $status != 0 ]]; then
     echo ">>> FAILED: $effect — continuing with the rest of the group" >&2
     FAILED+=("$effect")
   fi
