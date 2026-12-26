@@ -155,17 +155,13 @@ public:
    * @brief Acceptance gate + re-base (spec §4.2, §5.3).
    * @param b Boundary the incoming symbol marks.
    * @param edge_cycles First-edge timestamp to re-base onto, in cycles.
-   * @param error_cols Out: implied correction distance, in columns (may be
-   * null).
    * @return ACCEPTED, REJECTED, or REJECTED_FELL_BACK.
    * @details LOCKED: accept only if the implied correction is ≤ G columns;
    * since G < W/4 this also checks boundary identity. reject_fallback
    * consecutive rejections fall back to ACQUIRE. ACQUIRE: hard snap, no gate.
    */
-  SnapOutcome snap(Boundary b, uint32_t edge_cycles, int32_t *error_cols) {
+  SnapOutcome snap(Boundary b, uint32_t edge_cycles) {
     const int32_t err = correction(edge_cycles, &b);
-    if (error_cols)
-      *error_cols = err;
     if (lock_state == LockState::LOCKED && err > gate_cols) {
       return note_rejection() ? SnapOutcome::REJECTED_FELL_BACK
                               : SnapOutcome::REJECTED;

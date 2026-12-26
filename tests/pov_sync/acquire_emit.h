@@ -53,11 +53,9 @@ inline void test_snap_gate() {
     Flywheel f(cfg);
     f.seed(1000000u);
     f.force_lock();
-    int32_t err = 0;
     // True HALF arrives 2 columns "early" by local reckoning: accept.
-    HS_EXPECT_EQ(f.snap(Boundary::HALF, 1000000u + PERIOD - 2 * COL, &err),
+    HS_EXPECT_EQ(f.snap(Boundary::HALF, 1000000u + PERIOD - 2 * COL),
                  Flywheel::SnapOutcome::ACCEPTED);
-    HS_EXPECT_EQ(err, 2);
     HS_EXPECT_EQ(f.position(1000000u + PERIOD - 2 * COL), 144);
 
     // Forged ZERO at HALF triggers ACQUIRE after `reject_fallback` rejections.
@@ -65,14 +63,13 @@ inline void test_snap_gate() {
     Flywheel::SnapOutcome last = Flywheel::SnapOutcome::ACCEPTED;
     for (int i = 0; i < cfg.reject_fallback; ++i) {
       t += 10 * COL;
-      last = f.snap(Boundary::ZERO, t, &err);
+      last = f.snap(Boundary::ZERO, t);
     }
     HS_EXPECT_EQ(last, Flywheel::SnapOutcome::REJECTED_FELL_BACK);
     HS_EXPECT_EQ(f.lock(), LockState::ACQUIRE);
     // ACQUIRE: hard snap, relocks.
     t += 10 * COL;
-    HS_EXPECT_EQ(f.snap(Boundary::ZERO, t, &err),
-                 Flywheel::SnapOutcome::ACCEPTED);
+    HS_EXPECT_EQ(f.snap(Boundary::ZERO, t), Flywheel::SnapOutcome::ACCEPTED);
     HS_EXPECT_EQ(f.lock(), LockState::LOCKED);
     HS_EXPECT_EQ(f.position(t), 0);
   }
@@ -83,16 +80,15 @@ inline void test_snap_gate() {
     Flywheel f(cfg);
     // Corrupt: hard-snap to a bogus mid-rev edge (simulates a forged burst
     // accepted during ACQUIRE).
-    int32_t err = 0;
     f.seed(1000000u);
-    f.snap(Boundary::HALF, 1000000u + 72 * COL, &err); // W/4 off
+    f.snap(Boundary::HALF, 1000000u + 72 * COL); // W/4 off
     f.force_lock();
     // Real boundary stream: ZERO at k·rev, HALF at k·rev + half.
     uint32_t t = 1000000u + PERIOD; // true HALF instant
     Boundary b = Boundary::HALF;
     int accepted_at = -1;
     for (int i = 0; i < cfg.reject_fallback + 1; ++i) {
-      if (f.snap(b, t, &err) == Flywheel::SnapOutcome::ACCEPTED) {
+      if (f.snap(b, t) == Flywheel::SnapOutcome::ACCEPTED) {
         accepted_at = i;
         break;
       }

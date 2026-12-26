@@ -524,7 +524,7 @@ private:
   void accept_boundary(Symbol sym, uint32_t first_cycles, TickActions &a) {
     const Boundary b = symbol_boundary(sym);
     const bool was_locked = fly.lock() == LockState::LOCKED;
-    const Flywheel::SnapOutcome r = fly.snap(b, first_cycles, nullptr);
+    const Flywheel::SnapOutcome r = fly.snap(b, first_cycles);
     if (r != Flywheel::SnapOutcome::ACCEPTED) {
       saturating_increment(telemetry_counters.symbols_rejected_gate);
       if (r == Flywheel::SnapOutcome::REJECTED_FELL_BACK)
