@@ -623,6 +623,8 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
             with self.subTest(limit=name):
                 report = lq.evaluate_candidate_against_controls(policy, [run], controls)
                 self.assertFalse(report.absolute_limits_passed)
+                if name == "setup":
+                    self.assertIn("setup 0 us", report.limit_violations[0].reason)
         for changes in ({"rpm": 240}, {"mode": "synchronized"}):
             run = make_run([slot(**changes)], hex_char="2")
             same_context = make_run(

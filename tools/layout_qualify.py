@@ -1140,7 +1140,7 @@ def evaluate_candidate_against_controls(
                         run.board_serial,
                         slot.slot_index,
                         slot.effect,
-                        f"non-positive setup margin ({slot.margin_us} us)",
+                        f"non-positive setup time or margin (setup {slot.setup_us} us, margin {slot.margin_us} us)",
                     )
                 )
             if slot.dma_overruns > 0:
