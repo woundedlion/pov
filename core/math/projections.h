@@ -148,6 +148,16 @@ inline float wrap_longitude(float longitude) {
          math::PI_F;
 }
 
+/** @brief Rotates a direction into the central meridian's frame.
+ * @param v Direction in the sphere frame.
+ * @param cosine Cosine of the central meridian.
+ * @param sine Sine of the central meridian.
+ * @return Direction with longitude relative to the central meridian. */
+HS_HOT_INLINE constexpr math::Vector
+rotate_to_meridian(const math::Vector &v, float cosine, float sine) {
+  return {v.x * cosine + v.z * sine, v.y, v.z * cosine - v.x * sine};
+}
+
 /**
  * @brief Folded sinusoidal (Sanson-Flamsteed) pseudocylindrical projection.
  * @param v Unit direction on the sphere.
@@ -1133,7 +1143,8 @@ inline constexpr auto AIROCEAN_FADE_MASKS = [] {
 HS_O3_FN inline ProjectionKernelResult
 airocean_projection(const math::Vector &v, float c, float s, bool horizontal,
                     bool calculate_edge_distance) {
-  const AiroceanVector p{v.x * c + v.z * s, v.z * c - v.x * s, v.y};
+  const auto rotated = rotate_to_meridian(v, c, s);
+  const AiroceanVector p{rotated.x, rotated.z, rotated.y};
   uint8_t face = 0;
   for (; face < AIROCEAN_FACE_COUNT; ++face)
     if (airocean_contains(p, face))

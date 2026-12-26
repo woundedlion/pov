@@ -276,8 +276,7 @@ HS_O3_FN inline ProjectionKernelResult polyhedral_atlas_projection(
     const PolyhedralAtlas<FACES, MAX_SIDES, PAIRS> &atlas,
     const math::Vector &v, float meridian_cos, float meridian_sin,
     float area_correction) {
-  const math::Vector p(v.x * meridian_cos + v.z * meridian_sin, v.y,
-                       v.z * meridian_cos - v.x * meridian_sin);
+  const auto p = rotate_to_meridian(v, meridian_cos, meridian_sin);
   uint8_t face = 0;
   float nearest;
   if constexpr (PAIRS != 0) {
