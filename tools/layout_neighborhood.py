@@ -56,7 +56,7 @@ def _counts(runs, names, layouts, policy, warm):
 class _WindowReplay:
     """Frame anchors and placement-dependent predictions for one workload."""
 
-    def __init__(self, meta, wl, anchors, model, policy, expired, trace_cache_dir, alternates=None):
+    def __init__(self, meta, wl, anchors, model, policy, expired, trace_cache_dir, alternates):
         self.wl = wl
         self.names = meta.selectors
         self.policy = policy
@@ -68,8 +68,6 @@ class _WindowReplay:
             nonseq_cost_us=model.nonsequential_refill_cost_us,
         )
         self.windows = []
-        if alternates is None:
-            alternates = {}
         self.target_us = max(ls.workload_anchor_for_window(wl, win) for win in meta.windows)
         for win in meta.windows:
             if expired():
@@ -215,10 +213,9 @@ def _joint_move(moves, users, results, limits, objective):
 def propose(
     ref_state, colors, placement, traces, wl_by_id, anchor_replays, limits, model, *,
     objective=lr.SearchDefaults.objective, policy="round_robin", workers=1, random_seed=1,
-    expired=lambda: False, rounds=4, shared_step=True, telemetry=None,
-    trace_cache_dir=None,
+    shared, expired=lambda: False, telemetry=None, trace_cache_dir=None,
 ):
-    """Yield private and shared color plans for full packed-layout evaluation."""
+    """Yield a color plan of private or `shared` sections for full packed-layout evaluation."""
     if expired() or not traces:
         return
     users = defaultdict(set)
@@ -231,8 +228,6 @@ def propose(
 
     native = layout_native.enabled()
     probes, width = (12, 6) if native else (3, 2)
-    if not native:
-        rounds = min(rounds, 1)
 
     alternates = {wid: {} for wid in traces}
 
@@ -255,7 +250,7 @@ def propose(
         path = []
         changed = {}
         count = 0
-        for _ in range(rounds):
+        for _ in range(4 if native else 1):
             state = workload.inspect(layout, limits[wid])
             if not state:
                 break
@@ -287,7 +282,7 @@ def propose(
             return list(pool.map(fn, tasks))
 
     ordered = sorted(traces)
-    if rounds:
+    if not shared:
         batch = parallel(private, ordered)
         plan = colors.copy()
         cap = Capacity(ref_state, plan)
@@ -302,16 +297,14 @@ def propose(
                             changed=sum(plan[n] != colors[n] for n in plan))
         if plan != colors and not expired():
             yield dict(colors=plan, operator="exact-private")
-
-    if not shared_step or expired():
         return
 
-    def shared(wid):
+    def pressure(wid):
         if expired():
             return None
         return replay(wid).inspect(subset(wid), limits[wid])
 
-    states = dict(zip(ordered, parallel(shared, ordered), strict=True))
+    states = dict(zip(ordered, parallel(pressure, ordered), strict=True))
     if expired() or not all(states.values()):
         return
     cap = Capacity(ref_state, colors)
@@ -390,7 +383,7 @@ def private_targets(wl, meta):
     return {w.frame for w, a in zip(meta.windows, anchors, strict=True) if a == wl.anchor_peak_us}
 
 
-def _private_scores(wl, meta, layouts, model, workers, measured_frames=None):
+def _private_scores(wl, meta, layouts, model, workers, measured_frames):
     """Preserve the original scoring target and check all captured contenders."""
     seq = model.sequential_refill_cost_us
     nonseq = model.nonsequential_refill_cost_us
@@ -563,9 +556,9 @@ def _climb(propose_orders, replay, signature, residual, best, limit, hill_steps,
     return trials, steps
 
 
-def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
-                    limit=64, workers=1, seed=1, measured_frames=None, feedback=(),
-                    hill_steps=0, exploration=lr.SearchDefaults.exploration, diagnostics=None, evidence=None, margin=0):
+def isolated_search(ref, workloads, recipe, placement, effect, model, *,
+                    evidence, limit=64, workers=1, seed=1, measured_frames=None, feedback=(),
+                    hill_steps=0, exploration=lr.SearchDefaults.exploration, diagnostics=None, margin=0):
     """Screen private permutations against the measured Schema 1 baseline."""
     layout_moves.require_departure(recipe)
     if limit < 1 or workers < 1:
@@ -581,7 +574,7 @@ def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
     if len(targets) != 1:
         raise ValueError("expected one standalone target workload")
     wl = targets[0]
-    metas, users = evidence if evidence is not None else private_evidence(workloads, cache)
+    metas, users = evidence
     target_meta = metas[wl.workload_id]
     shared = {name for name, owners in users.items() if owners - {effect}}
     executed = set(target_meta.selectors)

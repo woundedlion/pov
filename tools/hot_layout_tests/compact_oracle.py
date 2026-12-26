@@ -35,7 +35,7 @@ def full_replay_compact_two_way(
         runs_arr,
         selectors,
         placement,
-        target_sets=None,
+        target_sets=frozenset(range(lm.CACHE_SETS)),
         compute_locality=compute_locality,
     )
     first_touches_list = [0] * lm.CACHE_SETS

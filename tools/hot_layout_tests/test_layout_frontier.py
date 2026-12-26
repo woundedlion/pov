@@ -179,9 +179,12 @@ class RankTests(unittest.TestCase):
     def test_forkfest_nominal_and_peak_opportunities(self):
         model = lr.ModelRecord(nonsequential_refill_cost_us=(0.8952, 0.8952))
 
+        def evaluation(peaks, gaps):
+            deltas = tuple(lm.FrameRefillDelta(i, 59958.0, 0, 0, 0, 0) for i in range(len(peaks)))
+            return replace(_evaluation(max(peaks), gaps), frame_predictions_us=peaks, window_deltas=deltas)
+
         def audit(peaks, gaps):
-            ev = replace(_evaluation(max(peaks), gaps), frame_predictions_us=peaks)
-            return lf.opportunity(ev, 55174, model)
+            return lf.opportunity(evaluation(peaks, gaps), 55174, model)
 
         original = audit((50995.0, 59619.0), (15627 - 1470, 16442 - 1376))
         selected = audit((47771.6554, 56204.0679), (9730 - 1450, 10291 - 1354))
@@ -193,7 +196,9 @@ class RankTests(unittest.TestCase):
         self.assertEqual(pilot["aggregate_gap_refills"], 2682)
         self.assertEqual(pilot["conservative_peak_opportunity_us"], 0)
         self.assertAlmostEqual(pilot["optimistic_peak_opportunity_us"], 1320 * 1.119)
-        full = replace(_evaluation(600, (0, 0)), frame_predictions_us=(599, 600))
+        full = evaluation((599, 600), (0, 0))
         self.assertEqual(lf.opportunity(full, None, model)["optimistic_peak_opportunity_us"], 0)
-        with self.assertRaises(ValueError):
-            lf.opportunity(replace(full, window_refill_gaps=(0,)), None, model)
+        with self.assertRaisesRegex(ValueError, "exact gap"):
+            lf.opportunity(replace(full, window_refill_gaps=(0,), window_deltas=()), None, model)
+        with self.assertRaisesRegex(ValueError, "measured anchor"):
+            lf.opportunity(replace(full, window_deltas=()), None, model)

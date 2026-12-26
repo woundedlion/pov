@@ -26,9 +26,9 @@ def opportunity(
     if anchors:
         lr.require_nonnegative(anchors[0], "untraced peak")
     deltas = evaluation.window_deltas
-    if deltas and len(deltas) != len(peaks):
+    if len(deltas) != len(peaks):
         raise ValueError("each targeted window needs a measured anchor")
-    indices = lm.peak_indices([d.anchor_us for d in deltas]) if deltas else range(len(peaks))
+    indices = lm.peak_indices([d.anchor_us for d in deltas])
     peak = max(peaks[i] for i in indices)
     traced = max(peaks)
     conservative = max((*peaks, *anchors))
@@ -37,8 +37,8 @@ def opportunity(
     estimates = [p - rate * gap for p, gap in zip(peaks, gaps, strict=True)]
     return {
         "peak_us": peak,
-        "target_frames": [deltas[i].frame for i in indices] if deltas else [],
-        "target_gain_us": max(d.anchor_us for d in deltas) - peak if deltas else None,
+        "target_frames": [deltas[i].frame for i in indices],
+        "target_gain_us": max(d.anchor_us for d in deltas) - peak,
         "traced_peak_us": traced,
         "aggregate_gap_refills": sum(gaps),
         "window_gap_refills": list(gaps),

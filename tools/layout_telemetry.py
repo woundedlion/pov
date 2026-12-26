@@ -210,7 +210,7 @@ class CandidateLog:
             window_refills={
                 wid: {str(d.frame): dict(sequential=d.candidate_seq_refills,
                                          nonsequential=d.candidate_nonseq_refills)
-                      for d in getattr(ev, "window_deltas", ())}
+                      for d in ev.window_deltas}
                 for wid, ev in scored.layout.workload_evaluations.items()
             },
             admissible=bool(ranked and ranked.selectable),

@@ -348,7 +348,7 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
         ring = _Ring(cp, ref_state, colors, moving, domains)
         stats = dict(solution_count=0, first_feasible_s=None, objective_value=None,
                      best_bound=None, solve_s=0.0, moving=len(moving),
-                     minimum_changes=ring.require_distance(distance) if distance else 0)
+                     minimum_changes=ring.require_distance(distance))
 
         def report(status):
             """Record construction failures as well as completed solver calls."""

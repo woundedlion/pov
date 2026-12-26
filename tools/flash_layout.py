@@ -793,7 +793,7 @@ def _search_private(
     steps = args.hill_steps if args.hill_steps is not None else (2 if feedback else 0)
     trials = layout_neighborhood.isolated_search(
         ref_state, workloads, recipe, incumbent, args.isolate_effect, model,
-        cache, limit=budgets.max_candidates, evidence=evidence,
+        evidence=evidence, limit=budgets.max_candidates,
         workers=args.workers, seed=seeds[0], measured_frames=measured_frames,
         feedback=feedback, hill_steps=steps, diagnostics=diagnostics,
         exploration=args.exploration if args.exploration is not None else lr.SearchDefaults.exploration,

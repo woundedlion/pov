@@ -164,19 +164,17 @@ def estimate(windows, seed, colors, anchors, limits, untraced, *, cost, calibrat
     peaks = evaluator.peaks(controls)
     rank = evaluator.rank(limits, objective)
     predictions = {}
-    deltas = {}
     for state in evaluator.windows:
         wid, frame = state.graph.workload_id, str(state.graph.frame)
         predictions.setdefault(wid, {})[frame] = state.predicted
-        deltas.setdefault(wid, {})[frame] = state.delta
     return dict(
         rank=rank, score=rank[1], admissible=rank[0] == 0, peaks=peaks,
-        windows=predictions, miss_deltas=deltas,
+        windows=predictions,
         slack={wid: limits[wid] - peak for wid, peak in controls.items()},
     )
 
 
-def worst_sets(windows, seed, colors, anchors, untraced, *, cost, calibrated, count=16,
+def worst_sets(windows, seed, colors, anchors, untraced, *, cost, calibrated, count,
                target_frames=None) -> list[int]:
     """Select a large neighborhood by marginal loss of peak headroom."""
     evaluator = _Evaluator(windows, seed, anchors, untraced, cost, calibrated, target_frames)

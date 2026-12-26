@@ -119,10 +119,8 @@ def _interval_fits(
     new_keys: Sequence[SectionKey],
     anchor: str,
     *,
-    allow_gated: bool = False,
+    allow_gated: bool,
 ) -> bool:
-    if not old_keys or not new_keys:
-        return False
     if not allow_gated and (
         any(k in ref_state.gated for k in old_keys) or any(k in ref_state.gated for k in new_keys)
     ):
@@ -159,7 +157,7 @@ def find_aligned_hole_fill(
     start_cursor: int,
     target_end: int,
     *,
-    require_all: bool = False,
+    require_all: bool,
     complement_check: tuple[int, int] | None = None,
     max_states: int = 4096,
 ) -> tuple[SectionKey, ...] | None:
@@ -192,8 +190,6 @@ def find_aligned_hole_fill(
     def dfs(used_mask: int, cursor: int, rem_sum: int) -> list[int] | None:
         nonlocal states
         if cursor == target_end and (not require_all or used_mask == full_mask):
-            if used_mask == 0:
-                return None
             if complement_check is not None:
                 comp_start, comp_end = complement_check
                 comp_keys = [keys[idx] for idx in range(n) if not ((used_mask >> idx) & 1)]
@@ -348,7 +344,7 @@ def _extract_slot_keys(
     active: ActiveIntervals,
     slot: IntervalSlot,
     *,
-    allow_gated: bool = False,
+    allow_gated: bool,
 ) -> tuple[SectionKey, ...] | None:
     """Return the current keys in `slot`.
 
@@ -502,8 +498,6 @@ def _propose_swaps(
 ) -> None:
     """Record up to `limit` contiguous swaps, block rotations and ExtTSP chain seedings."""
     stop = min(moves.cap, len(moves.proposals) + limit)
-    if len(moves.proposals) >= stop:
-        return
     for span in spans:
         n = len(span.keys)
         if n < 2:
@@ -597,8 +591,6 @@ def _propose_exchanges(
 ) -> None:
     """Record up to `limit` distant slot exchanges, preferring destinations in free sets."""
     stop = min(moves.cap, len(moves.proposals) + limit)
-    if len(moves.proposals) >= stop:
-        return
     for slot1 in focus_slots[:24]:
         keys1 = moves.current_keys(slot1)
         if keys1 is None:

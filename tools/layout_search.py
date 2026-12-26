@@ -116,34 +116,27 @@ def _bucket_compact_runs(
     selectors: Sequence[str],
     placement: Mapping[str, tuple[int, int]],
     *,
-    target_sets: frozenset[int] | None = None,
+    target_sets: frozenset[int],
     compute_locality: bool = False,
 ) -> tuple[int, dict[int, list[tuple[int, int]]], int, int]:
-    """Fast tight-loop bucketing of a compact `array('I')` run stream into cache sets."""
+    """Fast tight-loop bucketing of a compact `array('I')` run stream into `target_sets`."""
     line_shift, set_mask = hl.CACHE_LINE_SHIFT, hl.CACHE_SET_MASK
     sel_base = lm.flash_bases(selectors, placement)
     sel_dirty = [False] * len(selectors)
     for idx, addr in enumerate(sel_base):
         if addr is None:
             continue
-        if target_sets is None:
+        first_l = addr >> line_shift
+        last_l = (addr + placement[selectors[idx]][1] - 1) >> line_shift
+        if last_l - first_l + 1 >= lm.CACHE_SETS:
             sel_dirty[idx] = True
         else:
-            first_l = addr >> line_shift
-            last_l = (addr + max(1, placement[selectors[idx]][1]) - 1) >> line_shift
-            if last_l - first_l + 1 >= lm.CACHE_SETS:
-                sel_dirty[idx] = True
-            else:
-                for line in range(first_l, last_l + 1):
-                    if (line & set_mask) in target_sets:
-                        sel_dirty[idx] = True
-                        break
+            for line in range(first_l, last_l + 1):
+                if (line & set_mask) in target_sets:
+                    sel_dirty[idx] = True
+                    break
 
-    buckets: dict[int, list[tuple[int, int]]] = (
-        {s: [] for s in target_sets}
-        if target_sets is not None
-        else {s: [] for s in range(lm.CACHE_SETS)}
-    )
+    buckets: dict[int, list[tuple[int, int]]] = {s: [] for s in target_sets}
     total_accesses = 0
     base_rep = 0
     line_crossings = 0
@@ -177,19 +170,13 @@ def _bucket_compact_runs(
         if sel_dirty[sid]:
             if line_count == 1:
                 cs = first_line & set_mask
-                if target_sets is None or cs in target_sets:
+                if cs in target_sets:
                     b = buckets[cs]
                     if rep == 1:
                         b.append((base_rep << shift, first_line))
                     else:
                         for r in range(rep):
                             b.append(((base_rep + r) << shift, first_line))
-            elif target_sets is None:
-                for r in range(rep):
-                    rep_prefix = (base_rep + r) << shift
-                    for sub_idx in range(line_count):
-                        line = first_line + sub_idx
-                        buckets[line & set_mask].append((rep_prefix + sub_idx, line))
             else:
                 filtered = [
                     (sub_idx, first_line + sub_idx, (first_line + sub_idx) & set_mask)
@@ -250,7 +237,7 @@ def _incremental_replay_compact_two_way(
     return state, line_crossings, jump_distance
 
 
-def warmup_selectors(wl: SearchWorkload, trace_cache_dir: Path | None = None) -> frozenset[str]:
+def warmup_selectors(wl: SearchWorkload, trace_cache_dir: Path | None) -> frozenset[str]:
     """Return the sections that a workload's predecessor executes."""
     selectors = frozenset(run.selector for run in wl.warmup_runs)
     if wl.warmup_path:
@@ -261,9 +248,9 @@ def warmup_selectors(wl: SearchWorkload, trace_cache_dir: Path | None = None) ->
 def build_dependencies(
     ref_state: ReferenceState,
     *,
-    workloads: Sequence[SearchWorkload] = (),
+    workloads: Sequence[SearchWorkload],
+    compact_meta_by_id: Mapping[str, compact.CompactTraceMeta],
     manifest: Mapping[str, Any] | None = None,
-    compact_meta_by_id: Mapping[str, compact.CompactTraceMeta] | None = None,
     trace_cache_dir: Path | None = None,
 ) -> LayoutDependencies:
     """Map sections to consumer workloads and track their shared flash lines."""
@@ -292,7 +279,7 @@ def build_dependencies(
             touched_sels.update(span.selector for span in wl.trace.spans)
             for win in wl.trace.windows:
                 touched_sels.update(run.selector for run in win.runs)
-        elif compact_meta_by_id and wl.workload_id in compact_meta_by_id:
+        elif wl.workload_id in compact_meta_by_id:
             touched_sels.update(compact_meta_by_id[wl.workload_id].selectors)
         for sel in touched_sels:
             if not sel.startswith(compact.NON_SECTION_PREFIXES):
@@ -988,11 +975,7 @@ def _prepare_search_baseline(
         tot_refills = 0
         tot_lc = 0
         tot_jd = 0
-        pre_fl = (
-            precomputed_floors.get(wl.workload_id)
-            if isinstance(precomputed_floors, Mapping)
-            else None
-        )
+        pre_fl = (precomputed_floors or {}).get(wl.workload_id)
         incoming = physical_warmup(wl, anchor_placement, trace_cache_dir)
         warm_selectors = warmup_selectors(wl, trace_cache_dir)
         if warm_selectors:
@@ -2071,16 +2054,14 @@ class _LocalSearch:
         """Return the workload's movable sections, narrowed to its conflicting sets unless reopened."""
         ref_state = self.scorer.ref_state
         dependencies = self.scorer.corpus.dependencies
-        used = set(self.scorer.baseline.trace_selectors_by_wl.get(target_id, ())) or {
-            s for s, users in dependencies.section_workloads.items() if target_id in users
-        }
+        used = self.scorer.baseline.trace_selectors_by_wl[target_id]
         nearby = used.union(*(dependencies.shared_line_neighbors.get(s, ()) for s in used))
         movable = frozenset(
             key for s in nearby
             if (key := ref_state.key_by_selector.get(s)) is not None
             and (self.options.allow_gated or key not in ref_state.gated)
         )
-        conflicts = candidate.conflicting_sets_by_workload.get(target_id, frozenset())
+        conflicts = candidate.conflicting_sets_by_workload[target_id]
         if reopen or not conflicts:
             return movable
         focused = frozenset(
@@ -2102,8 +2083,8 @@ class _LocalSearch:
             edge_weights=self.edges,
             rng=walk.rng,
             max_proposals=28 if reopen else 16,
-            conflicting_sets=walk.current.conflicting_sets_by_workload.get(target_id, frozenset()),
-            free_sets=self.scorer.baseline.free_sets_by_wl.get(target_id, frozenset()),
+            conflicting_sets=walk.current.conflicting_sets_by_workload[target_id],
+            free_sets=self.scorer.baseline.free_sets_by_wl[target_id],
             allow_gated=self.options.allow_gated,
         )
         moves: dict[tuple[Any, ...], LocalMove] = {}
@@ -2672,8 +2653,8 @@ class _PopulationSearch:
             scorer.corpus.by_id, scorer.baseline.anchor_replays, self.ring.coloring.limits, scorer.model,
             objective=self.options.objective, policy=scorer.policy, workers=self.options.workers,
             random_seed=self.options.random_seed + batch // 2,
-            expired=lambda: self.ring.expired(self.carried_s), rounds=0 if shared else 4,
-            shared_step=shared, telemetry=self.session.journal, trace_cache_dir=scorer.trace_cache_dir,
+            expired=lambda: self.ring.expired(self.carried_s), shared=shared,
+            telemetry=self.session.journal, trace_cache_dir=scorer.trace_cache_dir,
         ), None)
 
     def evolve(self) -> bool:

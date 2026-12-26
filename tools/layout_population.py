@@ -77,7 +77,7 @@ def _perturb(ref, seed, rng, names, donor=None):
     return colors
 
 
-def starts(ref, seed, sources, random_seed, *, prioritize_solver=False):
+def starts(ref, seed, sources, random_seed, *, prioritize_solver):
     """Construct independent feasible trajectories with a bounded retry count."""
     rng = random.Random(random_seed)
     result = []
@@ -181,7 +181,7 @@ def _draw_operator(state, rng):
 
 def make_state(trajectories, random_seed, archive):
     """Create the serializable population and independent sampler stream."""
-    return dict(schema=1, trajectories=trajectories, archive=archive, batch=0, stale=0,
+    return dict(trajectories=trajectories, archive=archive, batch=0, stale=0,
                 draws=0, operators={name: dict(count=0, accepted=0, reward=0.0) for name in OPERATORS},
                 rng=random.Random(random_seed).getstate(), pending=[], observations=[],
                 revision=0, repairs=[], anchor=None, elapsed_s=0.0, attempt=0)

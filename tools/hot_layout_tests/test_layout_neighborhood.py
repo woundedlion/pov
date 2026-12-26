@@ -96,7 +96,7 @@ class ExactNeighborhoodTests(TempDirCase):
         with patch.object(lref, "check_incumbent_recipe", return_value=incumbent):
             trials = ln.isolated_search(
                 ref, [ls.SearchWorkload("A", "A", anchor_peak_us=59000)],
-                {"schema": 1, "departure": {"effect": "A"}}, placement, "A", self.model, self.root,
+                {"schema": 1, "departure": {"effect": "A"}}, placement, "A", self.model,
                 evidence=(self.traces, {}),
             )
         self.assertEqual(len(trials), 1)
@@ -106,15 +106,15 @@ class ExactNeighborhoodTests(TempDirCase):
         self.workload("A", 0, 10, 59000)
         workload = ln._WindowReplay(
             self.traces["A"], self.workloads["A"], self.anchors,
-            self.model, "round_robin", lambda: False, None,
+            self.model, "round_robin", lambda: False, None, {},
         )
         self.assertEqual(workload.inspect(self.placement)[0][0], 59000)
         move = "a", 256
         self.assertEqual(workload.score(self.placement, [move])[move][0], 58973)
         expected = [dict(operator="exact-private", colors={"a": 256})]
-        self.assertEqual(self.proposals(workers=2), expected)
+        self.assertEqual(self.proposals(shared=False, workers=2), expected)
         with patch.dict(os.environ, HS_LAYOUT_NATIVE=""):
-            self.assertEqual(self.proposals(), expected)
+            self.assertEqual(self.proposals(shared=False), expected)
         self.assertEqual(self.colors, {"a": 0})
         self.assertEqual(self.placement["a"], (0x60010000, 32))
 
@@ -127,13 +127,13 @@ class ExactNeighborhoodTests(TempDirCase):
         )[0]
         workload = ln._WindowReplay(
             self.traces["A"], self.workloads["A"], self.anchors,
-            self.model, "round_robin", lambda: False, None,
+            self.model, "round_robin", lambda: False, None, {},
         )
         move = "a", 256
         self.assertEqual(workload.score(self.placement, [move])[move], (58973, 58999))
-        self.assertEqual(self.proposals()[0]["colors"], {"a": 256})
+        self.assertEqual(self.proposals(shared=False)[0]["colors"], {"a": 256})
         self.traces["A"] = replace(self.traces["A"], windows=(window, compact.CompactWindowMeta(101, 59000, 0, 1)))
-        self.assertEqual(self.proposals(), [])
+        self.assertEqual(self.proposals(shared=False), [])
 
     def test_shared_focus_repairs_overruns_before_maximizing_target_gain(self):
         feasible = ln._priority((59900, 59940), 60000)
@@ -151,9 +151,9 @@ class ExactNeighborhoodTests(TempDirCase):
             self.anchors["A", win.frame] = layout_replay.replay(
                 compact.load_compact_window_runs(meta, win), meta.selectors, anchor, policy="round_robin",
             )[0]
-        self.assertEqual(self.proposals(), [])
+        self.assertEqual(self.proposals(shared=False), [])
         self.limits["A"] = 59005
-        self.assertEqual(self.proposals(), [dict(operator="exact-private", colors={"a": 256})])
+        self.assertEqual(self.proposals(shared=False), [dict(operator="exact-private", colors={"a": 256})])
 
     def test_private_trial_budget_counts_executed_placements(self):
         first = {"a": (32, 16)}
@@ -166,18 +166,21 @@ class ExactNeighborhoodTests(TempDirCase):
     def test_shared_benefit(self):
         self.workload("A", 0, 10, 59000)
         self.workload("B", 0, 50, 58000)
-        self.assertEqual(self.proposals(), [dict(operator="exact-shared", colors={"a": 256})])
+        self.assertEqual(self.proposals(shared=True), [dict(operator="exact-shared", colors={"a": 256})])
 
     def test_shared_cost_outweighs_target(self):
         self.workload("A", 0, 10, 59000)
         self.workload("B", 256, 100, 58000)
-        self.assertEqual(self.proposals(), [])
+        self.assertEqual(self.proposals(shared=True), [])
 
     def test_no_pressure_or_budget(self):
         self.workload("A", 256, 50, 58000)
-        self.assertEqual(self.proposals(), [])
+        self.assertEqual(self.proposals(shared=False), [])
+        self.workload("B", 256, 50, 58000)
+        self.assertEqual(self.proposals(shared=True), [])
         self.workload("B", 0, 100, 59000)
-        self.assertEqual(self.proposals(expired=lambda: True), [])
+        self.assertTrue(self.proposals(shared=True))
+        self.assertEqual(self.proposals(shared=True, expired=lambda: True), [])
 
     def test_partial_shared_replay_is_ineligible(self):
         move = ("a", 42)
