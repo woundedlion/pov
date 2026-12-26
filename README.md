@@ -1523,9 +1523,10 @@ CSV `--profile`. Without adaptive coverage it also rejects `--rebuild traces` an
 
 For individual offline stages, `tools/flash_layout.py` drives candidate
 exploration and qualification comparisons directly without modifying
-`tools/phantasm_layout.json`. Every command rejects input keys that it or its
-selected mode does not read. `stub_group_bytes` may differ from the incumbent
-recipe only in a private search.
+`tools/phantasm_layout.json`. Every command rejects unknown input keys and keys
+of another mode. Experiment cost, trace index and capture context keys are
+accepted and ignored. `stub_group_bytes` may differ from the incumbent recipe
+only in a private search.
 
 ```
 python tools/flash_layout.py search --input problem.json --output-dir trial_out

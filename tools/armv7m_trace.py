@@ -1422,7 +1422,7 @@ def read_step_counts(data: Mapping[str, Any], prefix: str = "") -> Mapping[Any, 
     return alias if counts is None else counts
 
 
-# The capture context keys are accepted but never compared.
+# `frame_draw_counts` is an alias of `frame_step_counts`. The other three keys are accepted but never compared.
 _OBSERVATION_KEYS = {field.name for field in fields(DeviceWorkloadObservation)} | {
     "frame_draw_counts", "predecessor", "setup_us", "complete",
 }

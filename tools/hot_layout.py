@@ -1481,7 +1481,7 @@ def flash_sections(sections):
 
 
 def flash_keys(program):
-    """Input sections with alignment data in the flash output."""
+    """Keys of the input sections in the flash output, without linker stubs."""
     return {s.key for s in flash_sections(program.sections)}
 
 
