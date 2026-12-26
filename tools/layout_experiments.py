@@ -29,7 +29,9 @@ from teensy_gate import sibling_tool
 #: Sources under `tools/` that determine the placement stored with an image.
 PLACEMENT_CODE = (*layout_audit.MANIFEST_CODE, "layout_measured.py", "layout_model.py")
 #: Sources under `tools/` that parse a capture into its stored slots and frames.
-CAPTURE_CODE = ("layout_qualify.py", "parse_phantasm_profile.py", "qualify_phantasm.py")
+CAPTURE_CODE = (
+    "layout_qualify.py", "layout_records.py", "parse_phantasm_profile.py", "parse_profile.py", "qualify_phantasm.py",
+)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS image (

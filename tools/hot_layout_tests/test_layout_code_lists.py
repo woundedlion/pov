@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import layout_audit
 import layout_benchmark
+import layout_experiments
 import layout_pipeline
 import layout_search
 import layout_trg
@@ -94,6 +95,16 @@ class CodeListTests(unittest.TestCase):
                 "layout_compact.py": "compact copies carry their own schema and source version",
                 "layout_cache.py": "writes the trace without changing it",
                 "layout_calibration.py": "a trace does not depend on refill costs",
+            }),
+            ("archived captures", layout_experiments.CAPTURE_CODE, ("layout_qualify.py",), {
+                "cpp_roster.py": "the playlist is in the evidence digest",
+                "hot_layout.py": "the roster and playlist are in the evidence digest",
+                "layout_audit.py": "looks up the image for a new run",
+                "layout_cache.py": "digests the files in the evidence key",
+                "layout_calibration.py": "validates calibration models independently of capture parsing",
+                "layout_model.py": "scores layouts after parsing",
+                "phantasm_report.py": "formats a finished sweep",
+                "teensy_memory.py": "defines memory regions for placement records",
             }),
             ("manifests", layout_audit.MANIFEST_CODE, ("layout_audit.py",), _MANIFEST_READERS),
             ("relinks", layout_pipeline.RELINK_CODE, _BUILD_HOOKS, _MANIFEST_READERS),
