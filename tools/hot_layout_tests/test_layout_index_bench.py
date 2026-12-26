@@ -15,10 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_compact as compact
 import layout_index_bench as bench
 import layout_records as lr
+from layout_reference import DEFAULT_HOT_START as FLASH
 import layout_search as ls
-
-
-FLASH = 0x60010000
 
 
 class IndexBenchmarkTests(unittest.TestCase):

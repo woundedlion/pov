@@ -74,14 +74,6 @@ def _splice(
     return tuple(result), sequential
 
 
-def _warm_sets(lines: Sequence[int]) -> dict[int, list[int]]:
-    """Preserve replacement order independently for each warm set."""
-    grouped: dict[int, list[int]] = {}
-    for line in lines:
-        grouped.setdefault(line % lm.CACHE_SETS, []).append(line)
-    return grouped
-
-
 class ReplayIndex:
     """Index a certified compact window and stage one reversible placement change at a time."""
 
@@ -94,20 +86,18 @@ class ReplayIndex:
         policy: str = "lru",
         warmup_lines: Sequence[int] = (),
         initial_state: str | None = None,
-        compute_locality: bool = True,
         crossover: int = lm.CACHE_SETS,
     ) -> None:
         if not 0 <= crossover <= lm.CACHE_SETS:
             raise ValueError("dirty-set crossover outside cache geometry")
         self._selectors = tuple(selectors)
         self._policy = policy
-        self._locality = compute_locality
         self._crossover = crossover
         self._runs = array("I", runs_arr)
         self._positions = tuple(array("I") for _ in selectors)
         self._steps = array("Q")
         step = 0
-        for i, (sid, _, length, repeat) in enumerate(struct.iter_unpack("4I", self._runs)):
+        for i, (sid, _, length, repeat) in enumerate(lm.RUN.iter_unpack(self._runs)):
             if not length or not repeat:
                 raise ValueError("compact run length and repeat must be positive")
             self._positions[sid].append(i)
@@ -156,7 +146,7 @@ class ReplayIndex:
         """Create a full replay anchor for initialization or a crossover."""
         result = layout_replay.replay(
             self._runs, self._selectors, placement, policy=self._policy,
-            warmup_lines=warm, initial_state=state, compute_locality=self._locality,
+            warmup_lines=warm, initial_state=state,
         )
         if sections is None:
             sections = tuple(self._section(i, base) for i, base in enumerate(bases))
@@ -202,12 +192,6 @@ class ReplayIndex:
         child._pending = None
         return child
 
-    def commit(self) -> None:
-        """Accept the staged change and release its predecessor."""
-        if self._pending is None:
-            raise RuntimeError("no placement staged")
-        self._current, self._pending = self._pending, None
-
     def undo(self) -> None:
         """Discard the staged change, including locality updates."""
         if self._pending is None:
@@ -242,7 +226,7 @@ class ReplayIndex:
     def apply(self, new_placement: _Placement) -> _Result:
         """Stage the complete packed placement."""
         if self._pending is not None:
-            raise RuntimeError("commit or undo the current placement first")
+            raise RuntimeError("undo or fork the current placement first")
         current = self._current
         old, crossings, distance = current.result
         bases = lm.flash_bases(self._selectors, new_placement)
@@ -253,7 +237,6 @@ class ReplayIndex:
             return self.result
         streams = list(current.streams)
         dirty: set[int] = set()
-        by_set = _warm_sets(warm) if state == "warmup" else {}
         sections = list(current.sections)
         accesses = old.accesses
         for i in changed:
@@ -268,17 +251,15 @@ class ReplayIndex:
                     del streams[s][i]
                 dirty.add(s)
             accesses += after.accesses - before.accesses
-            if self._locality:
-                crossings += after.crossings - before.crossings
-                distance += after.jumps - before.jumps
+            crossings += after.crossings - before.crossings
+            distance += after.jumps - before.jumps
         if len(dirty) >= self._crossover:
             self._pending = self._build(
                 new_placement, bases, warm, state, "dirty-set crossover", tuple(sections),
                 frozenset(dirty),
             )
             return self.result
-        if self._locality:
-            distance += self._edge_delta(changed, bases)
+        distance += self._edge_delta(changed, bases)
         touches = list(old.first_touches_by_set)
         counts = list(old.refills_by_set)
         events = list(old.refill_events_by_set)
@@ -288,6 +269,7 @@ class ReplayIndex:
             layout_native.replay_set if layout_native.enabled()
             else lm.replay_single_two_way_set
         )
+        by_set = lm.lines_by_set(warm, dirty) if state == "warmup" else {}
         for s in dirty:
             sources = [_ACCESS.iter_unpack(stream) for stream in streams[s].values()]
             accesses_s = list(heapq.merge(*sources))

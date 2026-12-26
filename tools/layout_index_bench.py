@@ -61,7 +61,7 @@ def _load_windows(live, specs, placement, policy, crossover):
             raise ValueError(f"uncertified trace for {wid}")
         if len(set(w.frame for w in meta.windows)) != len(meta.windows):
             raise ValueError(f"duplicate window for {wid}")
-        sub = {key: placement[key] for key in meta.selectors if not key.startswith("itcm:")}
+        sub = {key: placement[key] for key in meta.selectors if not lr.is_itcm(key)}
         for frame in meta.windows:
             if frame.anchor_us is None:
                 raise ValueError(f"missing measured anchor for {wid}/{frame.frame}")

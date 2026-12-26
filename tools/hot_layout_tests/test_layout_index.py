@@ -13,10 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from compact_oracle import full_replay_compact_two_way
 from layout_index import ReplayIndex
 import layout_model as lm
+from layout_reference import DEFAULT_HOT_START as FLASH
 import layout_replay
-
-
-FLASH = 0x60010000
 
 
 class ReplayIndexTests(unittest.TestCase):
@@ -54,7 +52,7 @@ class ReplayIndexTests(unittest.TestCase):
         moved = dict(place, b=(FLASH + 49152, 4))
         index.apply(moved)
         self.assert_replay(index, runs, selectors, moved)
-        index.commit()
+        index = index.fork()
         index.apply(dict(place, a=(FLASH, 16400)))
         self.assertEqual(index.fallback_reason, "dirty-set crossover")
         self.assert_replay(index, runs, selectors, dict(place, a=(FLASH, 16400)))
@@ -81,8 +79,6 @@ class ReplayIndexTests(unittest.TestCase):
         self.assert_replay(index, original, selectors, place, warmup_lines=warm)
         self.assert_replay(other, original, selectors, moved, warmup_lines=warm)
         with self.assertRaises(RuntimeError):
-            index.commit()
-        with self.assertRaises(RuntimeError):
             index.undo()
         with self.assertRaises(KeyError):
             index.apply({})
@@ -104,10 +100,10 @@ class ReplayIndexTests(unittest.TestCase):
         runs = array("I", (0, 0, 32, 2**31, 1, 0, 8, 3))
         place = {"a": (FLASH, 64), "b": (FLASH + 64, 8)}
         selectors = tuple(place)
-        index = ReplayIndex(runs, selectors, place, compute_locality=False)
+        index = ReplayIndex(runs, selectors, place)
         moved = dict(place, a=(FLASH + 2, 64))
         state, lc, jd = index.apply(moved)
-        self.assertEqual((lc, jd), (0, 0))
+        self.assertEqual((lc, jd), layout_replay.replay(runs, selectors, moved)[1:])
         self.assertEqual(state.accesses, 2**32 + 3)
         self.assertEqual(state.refill_events_by_set[2], ((2**47, (FLASH >> 5) + 2),))
 
@@ -149,4 +145,4 @@ class ReplayIndexTests(unittest.TestCase):
                             index.undo()
                             self.assertIs(index.result, old)
                         else:
-                            index.commit()
+                            index = index.fork()
