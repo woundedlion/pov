@@ -709,6 +709,26 @@ private:
   }
 
   /**
+   * @brief Selects the rotated or fixed meridian for one column.
+   * @tparam W,H Canvas dimensions in pixels.
+   * @param c First-arm column.
+   * @param azimuth Rotated azimuths, or null for the fixed meridian.
+   * @param up Rotated up directions, read only with @p azimuth.
+   * @param e Receives the column's azimuth direction.
+   * @param v Receives the column's up direction.
+   */
+  template <int W, int H>
+  HS_HOT_INLINE static void column_axes(int c, const math::Vector *azimuth,
+                                        const math::Vector *up, math::Vector &e,
+                                        math::Vector &v) {
+    using Lut = math::TrigLUT<W, H>;
+    e = azimuth
+            ? azimuth[c]
+            : math::Vector(Lut::cos_theta_data()[c], 0.0f, Lut::sin_theta[c]);
+    v = azimuth ? up[c] : math::Vector(0.0f, 1.0f, 0.0f);
+  }
+
+  /**
    * @brief Fills each column's ring-axis terms for the column-time scan.
    * @tparam W Canvas width in pixels.
    * @tparam H Canvas height in pixels.
@@ -730,8 +750,6 @@ private:
   fill_column_axes(float *terms, const SDF::Ring *shapes, int n,
                    const math::Vector *azimuth, const math::Vector *up,
                    const math::Vector *previous_normals) {
-    const float *cos_theta = math::TrigLUT<W, H>::cos_theta_data();
-    const float *sin_theta = math::TrigLUT<W, H>::sin_theta.data();
     // Slot s at fraction u has axis (start + u * motion) / |start + u * motion|.
     math::Vector start[MAX_RINGS], motion[MAX_RINGS];
     float length_terms[MAX_RINGS][3];
@@ -743,9 +761,8 @@ private:
       length_terms[s][2] = math::dot(motion[s], motion[s]);
     }
     for (int c = 0; c < W / 2; ++c) {
-      const math::Vector e =
-          azimuth ? azimuth[c] : math::Vector(cos_theta[c], 0.0f, sin_theta[c]);
-      const math::Vector v = azimuth ? up[c] : math::Vector(0.0f, 1.0f, 0.0f);
+      math::Vector e, v;
+      column_axes<W, H>(c, azimuth, up, e, v);
       const float u = Spacetime::SamplingSurface<W>::time(c);
       float *out = terms + 2 * n * c;
       for (int s = 0; s < n; ++s) {
@@ -786,8 +803,6 @@ private:
   turn_fast_axes(float *terms, const SDF::Ring *shapes, int n,
                  const math::Vector *azimuth, const math::Vector *up,
                  const math::Vector *previous_normals) {
-    const float *cos_theta = math::TrigLUT<W, H>::cos_theta_data();
-    const float *sin_theta = math::TrigLUT<W, H>::sin_theta.data();
     constexpr float TOLERANCE = MAX_AXIS_ERROR_PX * math::RADIANS_PER_COLUMN<W>;
     for (int s = 0; previous_normals && s < n; ++s) {
       const math::Vector &start = previous_normals[s];
@@ -808,10 +823,8 @@ private:
       const double step_cos = cos(step), step_sin = sin(step);
       double turn_cos = 1.0, turn_sin = 0.0;
       for (int c = 0; c < W / 2; ++c) {
-        const math::Vector e =
-            azimuth ? azimuth[c]
-                    : math::Vector(cos_theta[c], 0.0f, sin_theta[c]);
-        const math::Vector v = azimuth ? up[c] : math::Vector(0.0f, 1.0f, 0.0f);
+        math::Vector e, v;
+        column_axes<W, H>(c, azimuth, up, e, v);
         const math::Vector axis = frame.start * static_cast<float>(turn_cos) +
                                   frame.tangent * static_cast<float>(turn_sin);
         float *out = terms + 2 * (n * c + s);
