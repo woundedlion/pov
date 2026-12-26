@@ -2742,7 +2742,7 @@ class _PopulationSearch:
                     state, self.scorer.ref_state, model.windows, model.colors, model.anchors,
                     model.limits, model.untraced, model.parameters, journal)
                 self.save()
-            while state["pending"] and len(state["observations"]) < 8:
+            while state["pending"] and len(state["observations"]) < layout_population.SCHEDULE_QUOTA:
                 if self.out_of_budget():
                     return False
                 self._replay_pending()
@@ -2766,7 +2766,7 @@ class _PopulationSearch:
             state["observations"].append(observation)
         else:
             stats = state["operators"][item["operator"]]
-            stats["reward"] *= 0.75
+            layout_population.decay_reward(stats)
             stats["failed_s"] = stats.get("failed_s", 0) + duration
             layout_population.reserve_alternative(state, item)
 

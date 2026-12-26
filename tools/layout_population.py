@@ -269,6 +269,11 @@ def result_values(ranking, objective):
             for row in ranking.ranked if row.selectable}
 
 
+def decay_reward(stats, rate=0.0):
+    """Smooth an operator's reward toward the gain per second of its latest proposal."""
+    stats["reward"] = 0.75 * stats["reward"] + 0.25 * rate
+
+
 def update(state, ranking, objective, journal):
     """Credit completed operators, re-anchor and retain every exact admissible layout."""
     archive = result_values(ranking, objective)
@@ -286,7 +291,7 @@ def update(state, ranking, objective, journal):
         delta = archive[cid] - archive[parent] if accepted and parent in archive else 0
         cost = observation["duration_s"] + stats.pop("failed_s", 0.0)
         rate = max(0, delta) / max(1e-9, cost)
-        stats["reward"] = 0.75 * stats["reward"] + 0.25 * rate
+        decay_reward(stats, rate)
         stats["accepted"] += int(accepted)
         journal.event("reward", candidate_id=cid, operator=observation["operator"],
                       improvement=delta, duration_s=cost, **stats)
