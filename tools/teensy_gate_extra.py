@@ -15,9 +15,10 @@ Import("env")
 # project dir to import the toolchain-free gate logic.
 _TOOLS_DIR = os.path.join(env.subst("$PROJECT_DIR"), "tools")
 sys.path.insert(0, _TOOLS_DIR)
+import teensy_budget_schema  # noqa: E402
 import teensy_gate  # noqa: E402
 
-BUDGETS = os.path.join(_TOOLS_DIR, "teensy_budgets.json")
+BUDGETS = str(teensy_budget_schema.BUDGETS)
 GATE_SOURCES = [BUDGETS,
                 os.path.join(_TOOLS_DIR, "teensy_gate.py"),
                 os.path.join(_TOOLS_DIR, "teensy_budget_schema.py"),

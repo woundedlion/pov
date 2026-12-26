@@ -11,7 +11,7 @@ sys.path.insert(0, str(TOOLS))
 import hot_layout as hl  # noqa: E402
 from layout_pack import pack_colored_zones  # noqa: E402
 import layout_reference as lref  # noqa: E402
-from teensy_budget_schema import load_budgets  # noqa: E402
+from teensy_budget_schema import BUDGETS, load_budgets  # noqa: E402
 
 
 class RingPacking(unittest.TestCase):
@@ -64,7 +64,7 @@ class RingPacking(unittest.TestCase):
         """Charge an entire extra phase to both budgets."""
         ref = lref.build_reference_zones({"hot": ["A"]}, {"A": 32}, {"A": 4}, gated=["A"])
         page = hl.CACHE_WAY_BYTES
-        limit = load_budgets(TOOLS / "teensy_budgets.json")["phantasm"]["regions"]["flash"]["max_bytes"]
+        limit = load_budgets(BUDGETS)["phantasm"]["regions"]["flash"]["max_bytes"]
         with self.assertRaisesRegex(hl.LayoutError, "padding budget"):
             pack_colored_zones(ref, {"A": 1}, max_added_padding_bytes=page - 1)
         with self.assertRaisesRegex(hl.LayoutError, "flash budget"):

@@ -249,6 +249,10 @@ def _unique_object(pairs):
     return result
 
 
+#: The shipping memory-budget declarations.
+BUDGETS = Path(__file__).with_name("teensy_budgets.json")
+
+
 def load_budgets(path: str | Path) -> dict:
     """Load tools/teensy_budgets.json with optional line comments."""
     raw = Path(path).read_text(encoding="utf-8")

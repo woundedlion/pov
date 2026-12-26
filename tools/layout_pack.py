@@ -8,7 +8,6 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 import math
-from pathlib import Path
 from typing import Any
 
 import hot_layout as hl
@@ -16,7 +15,7 @@ from layout_intervals import SectionKey
 from layout_polish import color_stride
 from layout_records import SearchDefaults
 import layout_reference as lref
-from teensy_budget_schema import load_budgets
+from teensy_budget_schema import BUDGETS, load_budgets
 
 
 class _Packer:
@@ -192,8 +191,7 @@ def pack_colored_zones(
     added = packer.at - ref.ref_cold_end
     if added > max_added_padding_bytes:
         raise hl.LayoutError(f"layout adds {added} bytes, padding budget is {max_added_padding_bytes}")
-    budgets = load_budgets(Path(__file__).with_name("teensy_budgets.json"))
-    limit = budgets["phantasm"]["regions"]["flash"]["max_bytes"]
+    limit = load_budgets(BUDGETS)["phantasm"]["regions"]["flash"]["max_bytes"]
     if flash_bytes + added >= limit:
         raise hl.LayoutError(f"layout exceeds flash budget ({flash_bytes + added} >= {limit})")
 
