@@ -1476,10 +1476,15 @@ cannot certify a protected transition.
 Run paired experiments on a frozen search input with
 `python tools/layout_benchmark.py --input problem.json --output-dir experiment`.
 Use a new output directory and install `psutil` to measure aggregate memory.
+The campaign sets the seeds, shortlist size and time limit itself. An input
+with another `seeds`, `shortlist_size` or `budgets.time_limit_s` is refused.
+`--variants` accepts every search variant, and the exact population variants
+run only when named.
 For an independent ranking audit, run `tools/layout_rank_audit.py plan`
 with a manifest and fresh journal paths before search. Run `lock` and `score`
 afterward. The manifest must specify the same objective and nonempty
-`coverage_revision` as the search input.
+`coverage_revision` as the search input. It may list the allowed `seeds` and
+takes no other key.
 
 The optional `--indexed-replay` caches ordered accesses during compact
 search. To try native replay on Windows, build the offline library with
