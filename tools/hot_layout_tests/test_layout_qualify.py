@@ -873,6 +873,11 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
             forecasts.write_text(header + rows, encoding="utf-8")
             with self.assertRaises(ValueError):
                 run()
+        for column, message in (("baseline_hex", "wrong prediction HEX"), ("baseline-hex", "baseline-hex")):
+            forecasts.write_text("".join(f"{line},{field}\n" for line, field in zip(
+                (header + fork + ash).splitlines(), (column, trial_hex, trial_hex))), encoding="utf-8")
+            with self.subTest(column), self.assertRaisesRegex(ValueError, message):
+                run()
         forecasts.write_text(header + fork + ash, encoding="utf-8")
         self.assertTrue(run()["passed"])
         with self.assertRaisesRegex(ValueError, "different HEX"):

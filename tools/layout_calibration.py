@@ -60,6 +60,7 @@ PLAN_KEYS = {"source_sha", "f_cpu_hz", "boards", "roster", "objective", "referen
 WORKLOAD_KEYS = {"slot", "predecessor", "segment", "rpm", "mode", "last_qualified_us", "fixed_baseline_us",
                  "frame_range", "allowances_us", "frames"}
 FRAME_KEYS = {*HASHES, "refills", "warmup_sha256", "warmup_runs"}
+PREDICTION_COLUMNS = {"effect", "frame", "incumbent_us", "new_us", "baseline_hex", "candidate_hex"}
 
 
 def finite(value):
@@ -411,6 +412,7 @@ def _read_predictions(path, baseline_hex, candidate_hex, control):
     require(len(headers) == len(set(headers))
             and {"effect", "frame", "incumbent_us", "new_us"} <= set(headers),
             "expected unique prediction columns effect, frame, incumbent_us, new_us")
+    check_keys(headers, PREDICTION_COLUMNS, "prediction columns")
     for row in rows:
         require(None not in row.values(), f"missing field at row {rows.line_num}")
         name, frame = row["effect"], int(row["frame"])
