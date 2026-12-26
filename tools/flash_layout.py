@@ -18,6 +18,7 @@ import hot_layout as hl
 import layout_audit
 import layout_cache as lc
 import layout_model as lm
+import layout_moves
 import layout_qualify as lq
 import layout_records as lr
 import layout_search as ls
@@ -660,15 +661,12 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None)
         if (not trial["eligible"] or trial["target_gain_us"] < minimum
                 or trial["corrected_gain_us"] < minimum):
             continue
-        phase = recipe["departure"]
-        candidate = {**recipe, "stub_group_bytes": group_bytes,
-                     "placement_sha256": layout_audit.placement_digest(spec["manifest"], trial["moved"]),
-                     "departure": {
-            **phase, "intervals": [*phase.get("intervals", ()), *trial["intervals"]],
-        }}
-        plan = ls.check_incumbent_recipe(ref, candidate).resolved
-        if plan is None or {s: plan.placement[s] for s in ref.key_by_selector
-                            if plan.placement[s] != incumbent[s]} != trial["moved"]:
+        stamped = {**recipe, "stub_group_bytes": group_bytes,
+                   "placement_sha256": layout_audit.placement_digest(spec["manifest"], trial["moved"])}
+        try:
+            candidate, _ = layout_moves.with_intervals(
+                ref, stamped, trial["intervals"], {**incumbent, **trial["moved"]})
+        except layout_moves.PlacementMismatch:
             trial["eligible"] = False
             continue
         path = out / f"isolated-{len(selected)}.json"

@@ -13,6 +13,7 @@ import hot_layout as hl
 import layout_compact as compact
 import layout_feedback
 import layout_model as lm
+import layout_moves
 import layout_native
 from layout_polish import Capacity
 import layout_replay
@@ -424,7 +425,6 @@ def _private_scores(wl, meta, layouts, model, workers, measured_frames=None):
     def predict(length):
         counts = layout_replay.fetch_footprint_counts(
             runs, meta.selectors, layouts, policy=policy, extra_bytes=length,
-            warmup_lines=wl.warmup_lines,
         )
         return [lm.predict_workload_headroom(
             [lm.FrameRefillDelta(window.frame, anchor, *counts[0], *count)],
@@ -589,8 +589,7 @@ def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
                     limit=64, workers=1, seed=1, measured_frames=None, feedback=(),
                     hill_steps=0, exploration=0.25, diagnostics=None, evidence=None, margin=0):
     """Screen private permutations against the measured Schema 1 baseline."""
-    if recipe.get("schema") != 1 or not recipe.get("departure"):
-        raise ValueError("isolated search requires a departure recipe")
+    layout_moves.require_departure(recipe)
     if limit < 1 or workers < 1:
         raise ValueError("positive search budget and worker count required")
     if hill_steps < 0 or not math.isfinite(exploration) or exploration < 0:
@@ -637,12 +636,7 @@ def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
             current = placement | center["moved"]
             key = signature(center["moved"])
             if key not in centers:
-                phase = recipe["departure"]
-                blocks = [*phase.get("intervals", ()), *center["intervals"]]
-                candidate = {**recipe, "departure": {**phase, "intervals": blocks}}
-                plan = ls.check_incumbent_recipe(ref, candidate).resolved
-                if plan is None or any(plan.placement[s] != current[s] for s in ref.key_by_selector):
-                    raise ValueError("hill center does not reproduce its placement")
+                _, plan = layout_moves.with_intervals(ref, recipe, center["intervals"], current)
                 centers[key] = plan.zones["hot"]
             hot = centers[key]
         proposals = _private_orders(ref, hot, current, effect, executed, shared, seed + step)

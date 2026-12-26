@@ -129,9 +129,32 @@ def _record(ref, edits):
     )
 
 
-def _base(ref, recipe, resolved):
+class PlacementMismatch(ValueError):
+    """A recipe that does not resolve to the expected section addresses."""
+
+
+def require_departure(recipe):
+    """Raise unless `recipe` is a Schema 1 departure recipe."""
     if recipe.get("schema") != 1 or not recipe.get("departure"):
-        raise ValueError("relocation search requires a departure recipe")
+        raise ValueError("expected a Schema 1 departure recipe")
+
+
+def with_intervals(ref, recipe, intervals, expected):
+    """Append departure `intervals` and return the new recipe with its resolved plan.
+
+    Raises `PlacementMismatch` unless every section of `ref` lands on its `expected` span.
+    """
+    phase = recipe["departure"]
+    candidate = {**recipe, "departure": {
+        **phase, "intervals": [*phase.get("intervals", ()), *intervals]}}
+    plan = ls.check_incumbent_recipe(ref, candidate).resolved
+    if plan is None or any(plan.placement[s] != expected[s] for s in ref.key_by_selector):
+        raise PlacementMismatch("recipe does not reproduce the expected placement")
+    return candidate, plan
+
+
+def _base(ref, recipe, resolved):
+    require_departure(recipe)
     if resolved is None:
         resolved = ls.check_incumbent_recipe(ref, recipe).resolved
     if resolved is None or resolved.recipe != recipe:

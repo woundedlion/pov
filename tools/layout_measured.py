@@ -10,8 +10,8 @@ import math
 import hot_layout as hl
 import layout_audit
 import layout_model as lm
+import layout_moves
 import layout_qualify as lq
-import layout_search as ls
 import qualify_phantasm as qp
 from qualify_phantasm import require
 
@@ -98,18 +98,15 @@ def _choose(rows):
 def _combine(ref, recipe, manifest, winners, group):
     """Resolve once more and check that every component retained its measured addresses."""
     moved = {}
-    intervals = list(recipe["departure"].get("intervals", []))
+    intervals = []
     for row in winners:
         require(moved.keys().isdisjoint(row["moved"]), "overlapping private changes")
         moved.update(row["moved"])
         intervals.extend(row["intervals"])
-    result = {**recipe, "stub_group_bytes": group,
-              "placement_sha256": layout_audit.placement_digest(manifest, moved),
-              "departure": {**recipe["departure"], "intervals": intervals}}
-    plan = ls.check_incumbent_recipe(ref, result).resolved
-    expected = lm.placement_from_manifest(manifest) | moved
-    require(plan and all(plan.placement[s] == expected[s] for s in ref.key_by_selector),
-            "combined recipe does not reproduce measured inputs")
+    stamped = {**recipe, "stub_group_bytes": group,
+               "placement_sha256": layout_audit.placement_digest(manifest, moved)}
+    result, _ = layout_moves.with_intervals(
+        ref, stamped, intervals, lm.placement_from_manifest(manifest) | moved)
     return result
 
 
@@ -130,7 +127,7 @@ def verified_trials(ref, spec, tools, users, directories, controls, *, minimum=0
     """Bind focused measurements to private moves and optionally to the replay targets."""
     require(all(math.isfinite(x) and x >= 0 for x in (minimum, margin)), "invalid gain or margin")
     manifest, recipe = spec["manifest"], spec["incumbent_recipe"]
-    require(recipe.get("schema") == 1 and recipe.get("departure"), "expected a departure recipe")
+    layout_moves.require_departure(recipe)
     playlist = manifest["playlist"]
     group = hl.stub_group_bytes(recipe, spec)
     expected = lm.placement_from_manifest(manifest)
