@@ -84,6 +84,8 @@ RECIPE_STATUS_FILES: tuple[str, ...] = ("hot_layout/final/recipe.txt", "recipe.t
 # `PipelineConfig` budgets that take effect only with adaptive coverage.
 COVERAGE_BUDGETS: tuple[str, ...] = ("coverage_rounds", "coverage_frames", "coverage_error_us")
 
+NO_GAIN_TARGET_REASON = "no gain target remains after applying workload floors"
+
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
@@ -157,7 +159,6 @@ class QualificationArtifact:
     build_meta: dict[str, Any]
     candidate_runs: tuple[lq.HardwareRun, ...]
     control_runs: Mapping[str, Sequence[lq.HardwareRun]]
-    segment_captures: Mapping[int, Sequence[lq.HardwareRun]] | None = None
 
 
 @dataclass(frozen=True)
@@ -263,7 +264,6 @@ class PipelineOutcome:
     ledger_path: Path
     recommendation_path: Path | None = None
     winner_recipe_path: Path | None = None
-    message: str = ""
 
 
 def _empty_checkpoint(source_tree: str, source_commit: str) -> dict[str, Any]:
@@ -512,10 +512,10 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
         image_dir = Path(out).resolve()
 
     if (image_dir / "meta").is_file():
-        fields = layout_audit.cached_image(image_dir, config.repo_root)
+        image_fields = layout_audit.cached_image(image_dir, config.repo_root)
     else:
         tree, commit = _default_git_state(config.repo_root)
-        fields = {
+        image_fields = {
             "tree": tree,
             "commit": commit,
             "elf_sha256": lc.file_digest(image_dir / "firmware.elf"),
@@ -558,21 +558,21 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
         recipe_data = load_json(SHIPPING_BASELINE_RECIPE)
 
     pio_build = config.repo_root / ".pio" / "build" / "phantasm"
-    _ensure_probe(config, fields["hex_sha256"])
+    _ensure_probe(config, image_fields["hex_sha256"])
     recipe_status = _read_recipe_status(image_dir, pio_build)
 
     image_record = lr.ImageRecord(
-        source_tree=fields["tree"],
-        source_commit=fields["commit"],
-        toolchain=_resolve_arm_compiler(config.compiler),
+        source_tree=image_fields["tree"],
+        source_commit=image_fields["commit"],
+        toolchain=compiler,
         flags=(),
         object_digests=_collect_object_digests(pio_build, manifest),
         playlist=tuple(str(e) for e in manifest["playlist"]),
         recipe=recipe_data,
         recipe_status=recipe_status,
-        elf_sha256=fields["elf_sha256"],
-        map_sha256=fields["map_sha256"],
-        hex_sha256=fields["hex_sha256"],
+        elf_sha256=image_fields["elf_sha256"],
+        map_sha256=image_fields["map_sha256"],
+        hex_sha256=image_fields["hex_sha256"],
         manifest_sha256=lr.record_digest(manifest),
     )
     return BuildAuditResult(
@@ -2169,7 +2169,7 @@ def _auto_trace_workloads(
     floors_out: dict[str, dict[str, Any]] = {}
     skipped_below_floor: list[str] = []
 
-    for pos, eff in enumerate(target_effects, start=1):
+    for eff in target_effects:
         meta = traced_effects[eff]
         slot_idx = int(meta["slot_index"])
         trace_file = Path(meta["trace_path"])
@@ -2334,7 +2334,7 @@ def _search_stage(
     hooks: PipelineHooks,
     cache: lc.StageCache,
     checkpoint: dict[str, Any],
-    stage_inputs_unchanged: Callable[[str, str], bool],
+    reset_stages_if_changed: Callable[[str, str], None],
     save_cp: Callable[[], None],
     workloads: Sequence[ls.SearchWorkload],
     image_digest: str,
@@ -2372,7 +2372,7 @@ def _search_stage(
         "workers": config.workers,
         "incumbent": incumbent,
     }
-    stage_inputs_unchanged("search", lc.digest({**search_material, "candidate_log": str(candidate_log.resolve())}))
+    reset_stages_if_changed("search", lc.digest({**search_material, "candidate_log": str(candidate_log.resolve())}))
     st4 = checkpoint["stages"]["search"]
     shortlist_meta_path = state_dir / "shortlist.json"
     if st4.get("status") == "done" and shortlist_meta_path.is_file() and candidate_log.is_file():
@@ -2608,7 +2608,6 @@ def _relink_finalists(
                     else None
                 ),
             }
-            stage["relinked_finalists"] = relinked_map
             save_cp()
 
         stage["status"] = "done"
@@ -2750,7 +2749,6 @@ def _select_on_device(
                 "extra_controls": dict(reused.get("extra_controls", {})),
                 "reused_capture": capture_key,
             }
-            stage["captures"] = saved_captures
             save_cp()
             reused_cand, reused_ctrl = _deserialize_capture(reused)
             for run in [*reused_cand, *(r for v in reused_ctrl.values() for r in v)]:
@@ -2799,7 +2797,6 @@ def _select_on_device(
                 for k, v in extra_ctrl.items()
             },
         }
-        stage["captures"] = saved_captures
         save_cp()
         entry_dir = cache.entry_dir("captures", capture_key)
         entry_files: dict[str, Path] = {}
@@ -2839,7 +2836,7 @@ def _select_on_device(
 
     selection_payload = selection.to_dict()
     if not policy.target_min_gains_us:
-        selection_payload["reason"] = "no gain target remains after applying workload floors"
+        selection_payload["reason"] = NO_GAIN_TARGET_REASON
     fl.write_json(state_dir / "selection_report.json", selection_payload)
     stage.update(
         {
@@ -3008,14 +3005,13 @@ def _run_pipeline_pass(
     def save_cp() -> None:
         fl.write_json(checkpoint_path, checkpoint)
 
-    def stage_inputs_unchanged(name: str, key: str) -> bool:
+    def reset_stages_if_changed(name: str, key: str) -> None:
         """Record `key` for stage `name`; a changed key resets it and every later stage."""
         if checkpoint["stages"][name].get("key") == key:
-            return True
+            return
         reset_from(name)
         checkpoint["stages"][name]["key"] = key
         save_cp()
-        return False
 
     # Stage 1: model_params
     st1 = checkpoint["stages"]["model_params"]
@@ -3157,7 +3153,7 @@ def _run_pipeline_pass(
             raise FileNotFoundError(f"--traces path not found: {config.traces_path}")
         supplied_workloads = _load_workloads_from_path(config.traces_path)
         _require_trace_image(supplied_workloads, build_audit.image_record.elf_sha256)
-    stage_inputs_unchanged(
+    reset_stages_if_changed(
         "traces_and_floors",
         lc.digest(
             {
@@ -3244,8 +3240,7 @@ def _run_pipeline_pass(
             )
             checkpoint["status"] = "blocked"
             save_cp()
-            msg = f"traces_and_floors blocked: {reason}"
-            print(msg, file=out)
+            print(f"traces_and_floors blocked: {reason}", file=out)
             print(cache.summary(), file=out)
             return PipelineOutcome(
                 exit_code=EXIT_BLOCKED,
@@ -3253,7 +3248,6 @@ def _run_pipeline_pass(
                 state_dir=state_dir,
                 checkpoint_path=checkpoint_path,
                 ledger_path=ledger_path,
-                message=msg,
             )
 
         if not use_auto_trace:
@@ -3319,7 +3313,7 @@ def _run_pipeline_pass(
         hooks=active_hooks,
         cache=cache,
         checkpoint=checkpoint,
-        stage_inputs_unchanged=stage_inputs_unchanged,
+        reset_stages_if_changed=reset_stages_if_changed,
         save_cp=save_cp,
         workloads=workloads,
         image_digest=image_digest,
@@ -3343,12 +3337,12 @@ def _run_pipeline_pass(
             save_cp()
             return PipelineOutcome(
                 EXIT_BLOCKED if blocked else EXIT_OK, checkpoint["status"], state_dir,
-                checkpoint_path, ledger_path, message=msg,
+                checkpoint_path, ledger_path,
             )
         save_cp()
 
     # Stage 5: relink_finalists (checkpointed per finalist, relinks cached by base image and recipe)
-    stage_inputs_unchanged(
+    reset_stages_if_changed(
         "relink_finalists",
         lc.digest({
             "search": checkpoint["stages"]["search"].get("key"),
@@ -3377,7 +3371,7 @@ def _run_pipeline_pass(
     no_gain_target = not policy.target_min_gains_us
     finalists_to_measure = () if no_gain_target else verified_finalists
     if not config.dry_run:
-        stage_inputs_unchanged(
+        reset_stages_if_changed(
             "device_select",
             lc.digest(
                 {
@@ -3528,7 +3522,7 @@ def _qualify_and_recommend(
                 "preserve_baseline": True,
             }
             if not policy.target_min_gains_us:
-                recommendation["reason"] = "no gain target remains after applying workload floors"
+                recommendation["reason"] = NO_GAIN_TARGET_REASON
             elif not shortlist_entries:
                 recommendation["reason"] = "search produced an empty shortlist"
             elif not verified_finalists:
@@ -3642,7 +3636,6 @@ def _qualify_and_recommend(
             current_source_tree=qualification_tree,
             current_source_commit=qualification_commit,
             current_baseline_hex_sha256=build_audit.image_record.hex_sha256,
-            segment_captures=qual_art.segment_captures,
             calibration_digests=calibration_digests,
             eligible_boards=eligible_boards,
             minimum_margin_us=margin,
