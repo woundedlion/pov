@@ -1,5 +1,6 @@
 """Address-free layout recipe contracts."""
 
+from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
@@ -102,13 +103,19 @@ class Recipe(unittest.TestCase):
             bundle=["b", "a"], tail=["c"])
         return self.policy["departure"]
 
+    @contextmanager
+    def planned(self, order):
+        """Keep the real gate budget and have the planner and recipe place `order`."""
+        self.program.count_budget = lambda g: hl.Program.count_budget(self.program, g)
+        with mock.patch.object(hl, "plan_layout", return_value=(list(order), [])) as plan, \
+                mock.patch.object(hl, "apply_recipe", return_value=(list(order), [], [], "applied")) as apply:
+            yield plan, apply
+
     def test_departure_expansion_preserves_alignment_and_original_gate(self):
         a, b, c = self.keys.values()
         phase = self.phase()
         group = hl.EffectHotSet("Alpha", [(0, a), (0, b), (1, c)], [a, b, c])
-        self.program.count_budget = lambda g: hl.Program.count_budget(self.program, g)
-        with mock.patch.object(hl, "plan_layout", return_value=([b], [])) as plan, \
-                mock.patch.object(hl, "apply_recipe", return_value=([b], [], [], "applied")):
+        with self.planned([b]) as (plan, _):
             result = hl.phase_order(self.program, {"Alpha": group}, {}, [], self.align, 4, phase)
         self.assertEqual(result[:3], ([4, b, a], [c], []))
         self.assertEqual(group.gated, [a, b, c])
@@ -133,9 +140,7 @@ class Recipe(unittest.TestCase):
         phase["steady"] = dict(inputs={"a": phase["inputs"].pop("a")},
                                blocks=[dict(members=["a"], slots=[["a", 16]])])
         group = hl.EffectHotSet("Alpha", [(0, a), (0, b), (1, c)], [a, b, c])
-        self.program.count_budget = lambda g: hl.Program.count_budget(self.program, g)
-        with mock.patch.object(hl, "plan_layout", return_value=([a, b], [])) as plan, \
-                mock.patch.object(hl, "apply_recipe", return_value=([a, b], [], [], "applied")):
+        with self.planned([a, b]) as (plan, _):
             result = hl.phase_order(self.program, {"Alpha": group}, {}, [], self.align, 0, phase)
         self.assertEqual(result[:3], ([a, 8, b], [c], []))
         self.assertEqual(plan.call_args.args[0].by_key[a].size, 16)
@@ -227,12 +232,10 @@ class Recipe(unittest.TestCase):
         a, b, c = self.keys.values()
         self.phase()
         group = hl.EffectHotSet("Alpha", [(0, a), (0, b), (1, c)], [a, b, c])
-        self.program.count_budget = lambda g: hl.Program.count_budget(self.program, g)
         with tempfile.TemporaryDirectory() as tmp:
             trial = Path(tmp) / "trial_recipe.json"
             trial.write_text(json.dumps(self.policy), encoding="utf-8")
-            with mock.patch.object(hl, "plan_layout", return_value=([b], [])), \
-                    mock.patch.object(hl, "apply_recipe", return_value=([b], [], [], "applied")) as apply:
+            with self.planned([b]) as (_, apply):
                 result = hl.measured_order(self.program, {"Alpha": group}, {}, [], self.align, 4,
                                            recipe_path=trial)
         self.assertEqual(result[:3], ([4, b, a], [c], []))
