@@ -126,6 +126,71 @@ inline void test_column_long_polar_edge_finishes() {
   }
 }
 
+/**
+ * @brief Renders one moving edge for clip comparisons.
+ * @tparam W,H Canvas dimensions.
+ * @param geometry Paths of the two endpoints.
+ * @param motion Maximum angular displacement in radians.
+ * @param window Display clip, or null for the full frame.
+ * @return One displayed frame.
+ */
+template <int W, int H>
+inline RenderRun render_timed_edge(const Plot::GeometryCallback &geometry,
+                                   float motion,
+                                   const ClipWindow *window = nullptr) {
+  StubEffect effect(W, H);
+  if (window)
+    effect.set_clip(window->y0, window->y1, window->x0, window->x1);
+  Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipeline;
+  {
+    Canvas canvas(effect);
+    ScratchScope a(scratch_arena_a), b(scratch_arena_b);
+    auto edges = single_edge(scratch_arena_b);
+    const TimedMeshFixture mesh{
+        {geometry.evaluate(0, 1.0f), geometry.evaluate(1, 1.0f), {}}};
+    const auto shade = [](const math::Vector &, Fragment &f, float) {
+      f.color = Color4(Pixel(65535, 65535, 65535), 0.25f);
+    };
+    Plot::Mesh::draw_timed<W, H>(pipeline, canvas, mesh, edges, shade, geometry,
+                                 motion);
+  }
+  effect.advance_display();
+  RenderRun result;
+  record_frame<W, H>(result, effect);
+  return result;
+}
+
+/** @brief Each arm can finish a dense polar edge crossing the seam. */
+inline void test_column_polar_edge_budget_per_arm() {
+  constexpr int W = 288, H = 144;
+  constexpr ClipWindow WINDOW{0, H, W / 2, W};
+  constexpr float MOTION = 0.5f, HALF_LENGTH = 0.6f, TILT = 0.05f;
+  const ScopedTemporalSampling sampling(true);
+  const math::Vector mid(0.0f, cosf(TILT), sinf(TILT));
+  const auto at = [&](size_t i, float t) {
+    const auto p = mid * cosf(HALF_LENGTH) +
+                   math::X_AXIS * (i ? sinf(HALF_LENGTH) : -sinf(HALF_LENGTH));
+    return math::rotate(p,
+                        math::make_rotation(math::Y_AXIS, (t - 0.5f) * MOTION));
+  };
+  const Plot::GeometryCallback geometry{
+      at, Spacetime::PathBound::rotation(MOTION), false};
+  const auto arc = Plot::EdgeWorldsheet::arc(at(0, 1.0f), at(1, 1.0f));
+  const float pieces = Plot::EdgeWorldsheet::pieces_of<W, H>(arc);
+  HS_EXPECT_GT(pieces, Plot::rasterize_step_budget<W>());
+  HS_EXPECT_LT(pieces, 2 * Plot::rasterize_step_budget<W>());
+  Spacetime::geometry_counters = {};
+  hs::g_scan_metrics = {};
+  const auto full = render_timed_edge<W, H>(geometry, MOTION);
+  HS_EXPECT_GT(Spacetime::geometry_counters.column_generated_samples,
+               2 * Plot::rasterize_step_budget<W>());
+  HS_EXPECT_EQ(hs::g_scan_metrics.plot_backstop_hits, uint64_t{0});
+  expect_clip_matches_full<W, H>(
+      "dense polar edge", full,
+      render_timed_edge<W, H>(geometry, MOTION, &WINDOW),
+      [&](int) { return WINDOW; });
+}
+
 /** @brief Polar arcs cover their independently intersected meridians. */
 inline void test_column_polar_arc_coverage() {
   constexpr int W = 288, H = 144;
@@ -644,25 +709,8 @@ inline void test_column_walk_reversing_longitude() {
              : math::pixel_to_vector<W, H>(142.0f + 2.3f * t, 26.0f);
   };
   const auto render = [&](const auto &at, bool clipped) {
-    StubEffect effect(W, H);
-    if (clipped)
-      effect.set_clip(WINDOW.y0, WINDOW.y1, WINDOW.x0, WINDOW.x1);
-    Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipeline;
-    {
-      Canvas canvas(effect);
-      ScratchScope a(scratch_arena_a), b(scratch_arena_b);
-      auto edges = single_edge(scratch_arena_b);
-      TimedMeshFixture mesh{{at(0, 1.0f), at(1, 1.0f), {}}};
-      const auto shade = [](const math::Vector &, Fragment &f, float) {
-        f.color = Color4(Pixel(65535, 65535, 65535), 0.25f);
-      };
-      Plot::Mesh::draw_timed<W, H>(pipeline, canvas, mesh, edges, shade,
-                                   {at, {}, false}, 0.2f);
-    }
-    effect.advance_display();
-    RenderRun result;
-    record_frame<W, H>(result, effect);
-    return result;
+    return render_timed_edge<W, H>({at, {}, false}, 0.2f,
+                                   clipped ? &WINDOW : nullptr);
   };
   const auto window = [&](int) { return WINDOW; };
   expect_clip_matches_full<W, H>("polar reversal", render(polar, false),

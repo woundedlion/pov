@@ -39,10 +39,10 @@ HS_HOT_INLINE void walk_edge_columns(const ColumnWalk<W> &state) {
     return edge % (W / 2) == 0;
   };
   const bool fractional_lattice = LOCAL_LATTICE && !state.chained;
-  size_t sample_count = 0;
   int lattice_count = 0;
   float lattice_step = 1.0f;
   for (int segment = 0; segment < state.segment_count; ++segment) {
+    size_t sample_count = 0;
     const detail::ColumnSegment &walk = state.segments[segment];
     int x = walk.start;
     bool seen = false;

@@ -402,13 +402,20 @@ struct Mesh {
     size_t offset = 0;
     for (size_t face = 0; face < mesh.get_face_counts_size(); ++face) {
       const int count = counts[face];
-      for (int i = 0; i < count; ++i) {
-        const uint16_t a = faces[offset + i];
-        const uint16_t b = faces[offset + (i + 1) % count];
-        const uint16_t c = faces[offset + (i + 2) % count];
-        medial_edges.push_back({find_edge_index(original_edges, a, b),
-                                find_edge_index(original_edges, b, c)});
+      if (!count)
+        continue;
+      const auto edge_at = [&](int i) {
+        return find_edge_index(original_edges, faces[offset + i],
+                               faces[offset + (i + 1) % count]);
+      };
+      const uint16_t first = edge_at(0);
+      uint16_t previous = first;
+      for (int i = 1; i < count; ++i) {
+        const uint16_t next = edge_at(i);
+        medial_edges.push_back({previous, next});
+        previous = next;
       }
+      medial_edges.push_back({previous, first});
       offset += count;
     }
   }
