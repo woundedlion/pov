@@ -578,7 +578,7 @@ def _score_compact_wl_worker(
             )
         del arr
         win_results.append(
-            (frame, cand_st.refills, cand_st.sequential_refills, cand_st.nonsequential_refills)
+            (frame, cand_st.refills, *cand_st.refill_counts)
         )
         conflicts.update(_conflicting_sets_from_replay(cand_st))
         tot_lc += w_lc
@@ -720,7 +720,7 @@ def assumption_worker(args):
                     replay = (layout_replay.replay(
                         runs, meta.selectors, pl, compute_locality=False, **options
                     )[0] if meta else lm.full_replay_two_way(runs, pl, **options))
-                    return replay.sequential_refills, replay.nonsequential_refills
+                    return replay.refill_counts
 
                 key = policy, state, win.frame
                 if key not in cached:
@@ -728,11 +728,7 @@ def assumption_worker(args):
                 a = cached[key]
                 b = alternates.get(key) or counts(candidate, candidate_warm)
                 deltas[policy, state].append(lm.FrameRefillDelta(
-                    frame=win.frame, anchor_us=workload_anchor_for_window(wl, win),
-                    anchor_seq_refills=a[0],
-                    anchor_nonseq_refills=a[1],
-                    candidate_seq_refills=b[0],
-                    candidate_nonseq_refills=b[1],
+                    win.frame, workload_anchor_for_window(wl, win), *a, *b,
                 ))
         if model.policy_measured:
             if meta:
@@ -1635,7 +1631,7 @@ class _CandidateScorer:
             locality = _trace_locality(wl.trace, resolved.placement)
         return self._pair_with_anchor(
             wl,
-            [(win.frame, st.refills, st.sequential_refills, st.nonsequential_refills)
+            [(win.frame, st.refills, *st.refill_counts)
              for win, st in zip(windows, states, strict=True)],
             frozenset().union(*map(_conflicting_sets_from_replay, states)),
             *locality,
@@ -1652,15 +1648,10 @@ class _CandidateScorer:
         """Pair each window's (frame, refills, sequential, nonsequential) row with the measured image."""
         windows = (self.corpus.compact_traces.get(wl.workload_id) or wl.trace).windows
         deltas = []
-        for window, (frame, _, sequential, nonsequential) in zip(windows, rows, strict=True):
+        for window, (frame, _, *counts) in zip(windows, rows, strict=True):
             anchor = self.baseline.anchor_replays[wl.workload_id, frame]
             deltas.append(lm.FrameRefillDelta(
-                frame=frame,
-                anchor_us=workload_anchor_for_window(wl, window),
-                anchor_seq_refills=anchor.sequential_refills,
-                anchor_nonseq_refills=anchor.nonsequential_refills,
-                candidate_seq_refills=sequential,
-                candidate_nonseq_refills=nonsequential,
+                frame, workload_anchor_for_window(wl, window), *anchor.refill_counts, *counts,
             ))
         return _WorkloadReplay(
             tuple(deltas), sum(row[1] for row in rows), conflicts, line_crossings, jump_distance,
@@ -1747,16 +1738,9 @@ class _CandidateScorer:
             affected = is_trial and bool(changed & dependencies.unowned_selectors or changed & used)
             shared = is_trial and bool(_flash_lines(resolved.placement, used - changed) & changed_lines)
             source = wl.trace or self.corpus.compact_traces.get(wl.workload_id)
-            evaluations[wl.workload_id] = lm.WorkloadEvaluation(
-                evidence_level="missing", validated=False, affected=affected, touches_shared_line=shared,
-            ) if source is None else lm.WorkloadEvaluation(
-                evidence_level=source.evidence_level,
-                validated=lm.trace_device_validated(source) and bool(source.windows),
-                trace_source=source.trace_source,
-                prediction_falsified=(wl.workload_id in self.rules.quarantined),
-                affected=affected,
-                touches_shared_line=shared,
-                unknowns=source.unknowns,
+            evaluations[wl.workload_id] = lm.WorkloadEvaluation.unranked(
+                source, falsified=wl.workload_id in self.rules.quarantined,
+                affected=affected, touches_shared_line=shared,
             )
         return evaluations
 
@@ -2410,9 +2394,7 @@ def _coloring_model(
         for win, ((state, _, _), _) in zip(meta.windows, states, strict=True):
             measured = scorer.baseline.anchor_replays[wid, win.frame]
             delta = lm.FrameRefillDelta(
-                win.frame, workload_anchor_for_window(wl, win),
-                measured.sequential_refills, measured.nonsequential_refills,
-                state.sequential_refills, state.nonsequential_refills,
+                win.frame, workload_anchor_for_window(wl, win), *measured.refill_counts, *state.refill_counts,
             )
             anchors[wid, win.frame] = lm.predict_workload_headroom(
                 [delta], calibrated=scorer.calibrated and wl.calibrated is not False,

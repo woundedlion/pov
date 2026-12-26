@@ -323,12 +323,6 @@ def verify_relinked_finalist(
     affected_wl_ids: list[str] = []
     unknown_required_ids: list[str] = []
 
-    def record_unranked(wid: str, affected: bool, **evidence: Any) -> None:
-        ref_evals[wid] = lm.WorkloadEvaluation(**evidence)
-        fin_evals[wid] = lm.WorkloadEvaluation(**evidence, affected=affected)
-        if affected:
-            unknown_required_ids.append(wid)
-
     def evaluate(
         wl: ls.SearchWorkload, deltas: Sequence[lm.FrameRefillDelta], trace_source: str, *, affected: bool,
     ) -> tuple[lm.WorkloadHeadroomPrediction, lm.WorkloadEvaluation]:
@@ -349,20 +343,15 @@ def verify_relinked_finalist(
 
         cmeta = compact.get(wl.workload_id)
         trace = wl.trace if wl.trace is not None else cmeta
-        if trace is None:
-            record_unranked(wl.workload_id, wl_affected, evidence_level="missing", validated=False)
-            continue
-
         falsified = wl.workload_id in quarantine_set
-        if lm.trace_evidence(trace, prediction_falsified=falsified) != "ordered" or not trace.windows:
-            record_unranked(
-                wl.workload_id,
-                wl_affected,
-                evidence_level=trace.evidence_level,
-                validated=lm.trace_device_validated(trace) and bool(trace.windows),
-                trace_source=trace.trace_source,
-                prediction_falsified=falsified,
+        if (trace is None or lm.trace_evidence(trace, prediction_falsified=falsified) != "ordered"
+                or not trace.windows):
+            fin_evals[wl.workload_id] = evaluation = lm.WorkloadEvaluation.unranked(
+                trace, falsified=falsified, affected=wl_affected,
             )
+            ref_evals[wl.workload_id] = replace(evaluation, affected=False)
+            if wl_affected:
+                unknown_required_ids.append(wl.workload_id)
             continue
 
         ref_deltas: list[lm.FrameRefillDelta] = []
@@ -398,11 +387,7 @@ def verify_relinked_finalist(
             del lines
             for deltas, state in ((ref_deltas, r_st), (fin_deltas, f_st)):
                 deltas.append(lm.FrameRefillDelta(
-                    frame=win.frame, anchor_us=ls.workload_anchor_for_window(wl, win),
-                    anchor_seq_refills=r_st.sequential_refills,
-                    anchor_nonseq_refills=r_st.nonsequential_refills,
-                    candidate_seq_refills=state.sequential_refills,
-                    candidate_nonseq_refills=state.nonsequential_refills,
+                    win.frame, ls.workload_anchor_for_window(wl, win), *r_st.refill_counts, *state.refill_counts,
                 ))
         recomputed_floors[wl.workload_id] = lm.combine_floors(window_floors, len(distinct))
 

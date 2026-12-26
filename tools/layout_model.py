@@ -241,6 +241,11 @@ class TwoWayReplayState:
     placement: Mapping[str, tuple[int, int]] | None = None
     warmup_lines: tuple[int, ...] = ()
 
+    @property
+    def refill_counts(self) -> tuple[int, int]:
+        """The (sequential, nonsequential) refill counts."""
+        return self.sequential_refills, self.nonsequential_refills
+
 
 @dataclass(frozen=True)
 class CacheReplayComparison:
@@ -1278,6 +1283,28 @@ class WorkloadEvaluation:
             affected=affected,
             untraced_frames_unverified=prediction.untraced_frames_unverified,
             frame_predictions_us=prediction.frame_predictions_us,
+        )
+
+    @classmethod
+    def unranked(
+        cls,
+        source: TraceRecord | CompactTraceMeta | None,
+        *,
+        falsified: bool,
+        affected: bool,
+        touches_shared_line: bool = False,
+    ) -> WorkloadEvaluation:
+        """Describe a workload whose trace, if any, supports no ordered prediction."""
+        if source is None:
+            return cls("missing", validated=False, affected=affected, touches_shared_line=touches_shared_line)
+        return cls(
+            source.evidence_level,
+            validated=trace_device_validated(source) and bool(source.windows),
+            trace_source=source.trace_source,
+            prediction_falsified=falsified,
+            affected=affected,
+            touches_shared_line=touches_shared_line,
+            unknowns=source.unknowns,
         )
 
 

@@ -622,18 +622,9 @@ def _cmd_replay(args: argparse.Namespace) -> int:
                 affected = {wl.effect for wl in workloads}
 
         for wl in workloads:
-            if wl.trace is None:
-                evals[wl.workload_id] = lm.WorkloadEvaluation(
-                    evidence_level="missing", validated=False, affected=wl.effect in affected
-                )
-                continue
-            if evidence[wl.workload_id] != "ordered" or not wl.trace.windows:
-                evals[wl.workload_id] = lm.WorkloadEvaluation(
-                    evidence_level=wl.trace.evidence_level,
-                    validated=lm.trace_device_validated(wl.trace) and bool(wl.trace.windows),
-                    trace_source=wl.trace.trace_source,
-                    prediction_falsified=(wl.workload_id in quarantined),
-                    affected=wl.effect in affected,
+            if wl.trace is None or evidence[wl.workload_id] != "ordered" or not wl.trace.windows:
+                evals[wl.workload_id] = lm.WorkloadEvaluation.unranked(
+                    wl.trace, falsified=wl.workload_id in quarantined, affected=wl.effect in affected,
                 )
                 continue
 
@@ -652,12 +643,8 @@ def _cmd_replay(args: argparse.Namespace) -> int:
                 )
                 deltas.append(
                     lm.FrameRefillDelta(
-                        frame=win.frame,
-                        anchor_us=ls.workload_anchor_for_window(wl, win),
-                        anchor_seq_refills=ref_st.sequential_refills,
-                        anchor_nonseq_refills=ref_st.nonsequential_refills,
-                        candidate_seq_refills=cand_st.sequential_refills,
-                        candidate_nonseq_refills=cand_st.nonsequential_refills,
+                        win.frame, ls.workload_anchor_for_window(wl, win),
+                        *ref_st.refill_counts, *cand_st.refill_counts,
                     )
                 )
             pred = lm.predict_for_workload(deltas, model, wl)

@@ -69,7 +69,7 @@ class IndexBenchmarkTests(unittest.TestCase):
     def test_workload_can_disable_calibrated_prediction(self):
         model = SimpleNamespace(calibrated=True, sequential_refill_cost_us=(1, 1),
                                 nonsequential_refill_cost_us=(2, 2))
-        state = SimpleNamespace(sequential_refills=1, nonsequential_refills=0)
+        state = SimpleNamespace(refill_counts=(1, 0))
         window = bench._Window(0, 58000, SimpleNamespace(result=(state,)), state)
         for flag in (None, True, False):
             workload = ls.SearchWorkload("sample", "sample", calibrated=flag)

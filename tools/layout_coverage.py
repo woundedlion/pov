@@ -354,6 +354,7 @@ def replay_peaks(
             prior = streams[0]
         trace = read_trace(wl)
         deltas: dict[str, list[lm.FrameRefillDelta]] = {key: [] for key in placements}
+        anchors: list[tuple[int, int]] = []
         for key in ("reference", *(k for k in placements if k != "reference")):
             placement = placements[key]
             warm = lm.resolve_run_lines(prior, placement) if prior else ()
@@ -361,12 +362,10 @@ def replay_peaks(
                 raise ValueError(f"{wid}: empty predecessor stream")
             for i, win in enumerate(trace.windows):
                 replay = lm.full_replay_two_way(win.runs, placement, policy=policy, warmup_lines=warm)
-                seq, nonseq = replay.sequential_refills, replay.nonsequential_refills
-                ref = deltas["reference"][i] if key != "reference" else None
+                if key == "reference":
+                    anchors.append(replay.refill_counts)
                 deltas[key].append(lm.FrameRefillDelta(
-                    win.frame, contexts[wid]["timings"][str(win.frame)],
-                    ref.anchor_seq_refills if ref else seq, ref.anchor_nonseq_refills if ref else nonseq,
-                    seq, nonseq,
+                    win.frame, contexts[wid]["timings"][str(win.frame)], *anchors[i], *replay.refill_counts,
                 ))
             out[key][wid] = lm.predict_for_workload(deltas[key], model, wl).predicted_peak_u_us
     return out

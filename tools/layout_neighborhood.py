@@ -48,7 +48,7 @@ def _counts(runs, names, layouts, policy, warm):
     if layout_native.enabled():
         primary = layout_native.replay_batch(runs, names, layouts, counts_only=True, **options)
     else:
-        primary = [(state.sequential_refills, state.nonsequential_refills)
+        primary = [state.refill_counts
                    for state, _, _ in layout_replay.replay_batch(runs, names, layouts, **options)]
     return list(zip(primary, alt, strict=True))
 
@@ -80,7 +80,7 @@ class _WindowReplay:
             if win.frame not in alternates:
                 alternates[win.frame] = _counts(arr, self.names, [anchor.placement], policy, ())[0][1]
             self.windows.append((arr, win.frame, ls.workload_anchor_for_window(wl, win), (
-                (anchor.sequential_refills, anchor.nonsequential_refills),
+                anchor.refill_counts,
                 alternates[win.frame],
             )))
 
@@ -104,7 +104,7 @@ class _WindowReplay:
                 runs, self.names, layout, policy=self.policy, warmup_lines=warm,
                 compute_locality=False, adversarial_counts=alt,
             )[0]
-            counts = (state.sequential_refills, state.nonsequential_refills), alt[0]
+            counts = state.refill_counts, alt[0]
             value, risk = self._predict(frame, anchor, baseline, counts)
             adverse = max(adverse, value, risk)
             if anchor == self.target_us:

@@ -114,10 +114,7 @@ def fetch_footprint_counts(
     options = dict(policy=policy, initial_state=initial_state, warmup_lines=warmup_lines, compute_locality=False)
     if layout_native.enabled():
         return layout_native.replay_batch(runs, selectors, resolved, counts_only=True, **options)
-    return [
-        (state.sequential_refills, state.nonsequential_refills)
-        for state, _, _ in replay_batch(runs, selectors, resolved, **options)
-    ]
+    return [state.refill_counts for state, _, _ in replay_batch(runs, selectors, resolved, **options)]
 
 
 def replay_python(

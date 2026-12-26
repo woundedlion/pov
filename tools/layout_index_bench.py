@@ -108,9 +108,7 @@ def _prediction(windows, workload, model):
     for window in windows:
         state = window.index.result[0]
         deltas.append(lm.FrameRefillDelta(
-            window.frame, window.anchor_us,
-            window.anchor.sequential_refills, window.anchor.nonsequential_refills,
-            state.sequential_refills, state.nonsequential_refills,
+            window.frame, window.anchor_us, *window.anchor.refill_counts, *state.refill_counts,
         ))
     return lm.predict_for_workload(deltas, model, workload, targeted=True)
 
