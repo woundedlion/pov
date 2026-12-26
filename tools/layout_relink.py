@@ -147,11 +147,9 @@ def _relink_fidelity(
     workloads: Sequence[ls.SearchWorkload],
     cold_selectors: Iterable[str],
     schema2_extra_placement: lm.Placement | None,
-    hot_layout_passed: bool,
-    memory_gates_passed: bool,
     trace_cache_dir: Path | None,
 ) -> tuple[list[str], dict[str, layout_compact.CompactTraceMeta]]:
-    """Check objects, recipe, gates, placement and trace transfer.
+    """Check objects, recipe, gate membership, placement and trace transfer.
 
     Return the failure reasons and the compact traces.
     """
@@ -171,11 +169,6 @@ def _relink_fidelity(
 
     if dict(finalist_image.recipe) != dict(proposed_recipe):
         reasons.append("finalist image recipe differs from proposed recipe")
-
-    if not hot_layout_passed:
-        reasons.append("finalist failed hot-layout gate")
-    if not memory_gates_passed:
-        reasons.append("finalist failed memory or size gate")
 
     if finalist_manifest.get("gates") != reference_manifest.get("gates"):
         reasons.append("finalist gate memberships drifted from same-source reference")
@@ -269,8 +262,6 @@ def verify_relinked_finalist(
     model: lr.ModelRecord,
     cold_selectors: Iterable[str] = (),
     schema2_extra_placement: lm.Placement | None = None,
-    hot_layout_passed: bool = True,
-    memory_gates_passed: bool = True,
     trace_cache_dir: Path | None = None,
     objective: str,
     minimum_margin_us: float | None = None,
@@ -291,8 +282,6 @@ def verify_relinked_finalist(
         workloads=workloads,
         cold_selectors=cold_selectors,
         schema2_extra_placement=schema2_extra_placement,
-        hot_layout_passed=hot_layout_passed,
-        memory_gates_passed=memory_gates_passed,
         trace_cache_dir=trace_cache_dir,
     )
     if reasons:

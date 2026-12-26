@@ -170,7 +170,6 @@ class FinalistRelinkTests(unittest.TestCase):
             ("another recipe",
              {"finalist_image": replace(image, recipe={"schema": 1, "inputs": {}, "intervals": []})},
              "differs from proposed recipe"),
-            ("memory gate", {"memory_gates_passed": False}, "failed memory or size gate"),
             ("gate drift", {"finalist_manifest": {**manifest, "gates": {"ForkFest": ["a"]}}},
              "gate memberships drifted"),
             ("input set", {"finalist_manifest": {**manifest, "inputs": {

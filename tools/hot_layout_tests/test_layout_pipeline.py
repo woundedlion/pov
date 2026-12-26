@@ -190,7 +190,7 @@ def _write_sweep_logs(
     draw_fork: int,
     draw_ash: int,
     hex_bytes: bytes,
-    tag: str = "accept",
+    tag: str,
 ) -> tuple[dict[str, Any], list[Path]]:
     build_meta = {"commit": commit_sha, "key": tag}
     artifacts = {"hex": hex_bytes, "elf": b"elf-" + hex_bytes, "map": b"map-" + hex_bytes}
@@ -652,16 +652,37 @@ class LayoutPipelineTests(TempDirCase):
                 lp._ensure_probe(cfg, "f" * 64)
             self.assertEqual(run.call_count, 2)
 
-    def test_qualification_rejects_changed_clean_build_before_capture(self) -> None:
-        """A changed clean build cannot supply acceptance evidence."""
-        challenge = lq.FrozenChallenge("a" * 64, {}, self.tree_sha, self.commit_sha, "b" * 64, "c" * 64)
-        for ext in qp.ARTIFACTS:
-            (self.tmp / f"firmware.{ext}").write_bytes(b"changed")
-        build = lp.BuildAuditResult(self.tmp, self.ref_image, self.manifest)
-        with mock.patch.object(qp, "run_pair") as capture:
-            with self.assertRaisesRegex(RuntimeError, "changed the selected HEX"):
-                lp._default_qualify(challenge, self.tmp, build, self.tmp, lp.DEFAULT_PORTS, ())
+    def test_qualification_rejects_a_bad_clean_build_without_using_the_boards(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "clean_build", seeds=(1,), max_candidates=16, shortlist_size=1)
+        hooks, _ = self._build_hooks()
+        hooks.qualify_fn = None
+        links = []
+
+        def link(cand_id: str, recipe: dict[str, Any], build: lp.BuildAuditResult, state_dir: Path,
+                 *_args: Any, clean: bool) -> lp.RelinkArtifact:
+            links.append(clean)
+            art = hooks.relink_fn(cand_id, recipe, build, state_dir)
+            return replace(art, image_dir=self.tmp, failure_note=note,
+                           finalist_image=replace(art.finalist_image, **image))
+
+        for name, image, note, message in (
+            ("failed link or gate", {}, "exit code 1", "clean qualification build failed: exit code 1"),
+            ("another HEX", {"hex_sha256": "9" * 64}, None, "did not reproduce the selected image"),
+            ("unapplied recipe", {"recipe_status": "reference layout, requalify"}, None,
+             "did not reproduce the selected image"),
+        ):
+            with (
+                self.subTest(name),
+                mock.patch.object(lp, "_default_relink_finalist", side_effect=link),
+                mock.patch.object(qp, "run_pair") as capture,
+                mock.patch.object(lp, "_restore_baseline_boards") as restore,
+                self.assertRaisesRegex(RuntimeError, message),
+            ):
+                lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
             capture.assert_not_called()
+            restore.assert_not_called()
+            self.assertFalse((cfg.state_dir / lp.WINNER_RECIPE_FILE).exists())
+        self.assertEqual(links, [True] * 3)
 
     def test_qualification_reports_bad_candidate_and_control_sweeps(self) -> None:
         for ext in ("hex", "elf", "map"):
@@ -724,7 +745,7 @@ class LayoutPipelineTests(TempDirCase):
         hooks, counts = self._build_hooks()
         relink = hooks.relink_fn
         failure = "PlatformIO exited with code 2. See relink.log"
-        hooks.relink_fn = lambda *args: replace(relink(*args), hot_layout_passed=False, failure_note=failure)
+        hooks.relink_fn = lambda *args: replace(relink(*args), failure_note=failure)
         outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(counts["measure_total"], 0)
         recommendation = json.loads(outcome.recommendation_path.read_bytes())
@@ -734,8 +755,11 @@ class LayoutPipelineTests(TempDirCase):
         total = len(counts["relink"])
         self.assertIn(f"0/{total} verified, 0 relinked", lp.format_status_table(checkpoint, cfg.state_dir))
         for reasons in recommendation["relink_reasons"].values():
-            self.assertIn("finalist failed hot-layout gate", reasons)
-            self.assertIn(failure, reasons)
+            self.assertEqual(reasons, [failure])
+        for record in checkpoint["stages"]["relink_finalists"]["relinked_finalists"].values():
+            self.assertEqual((record["passed"], record["completed"], record["shortlist_finalist"]),
+                             (False, False, None))
+        self.assertFalse(list((cfg.state_dir.parent / "cache").glob("relink/*/entry.json")))
 
         hooks.relink_fn = relink
         outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
@@ -2408,7 +2432,6 @@ class LayoutPipelineTests(TempDirCase):
                 fake_repo,
             )
 
-        self.assertTrue(art.hot_layout_passed)
         self.assertIsNone(art.failure_note)
         self.assertEqual(art.finalist_image.source_commit, self.commit_sha)
         self.assertTrue(seen_env["HS_HOT_LAYOUT_RECIPE"].endswith("recipe.json"))
@@ -2440,7 +2463,6 @@ class LayoutPipelineTests(TempDirCase):
                     "cand-01", {"schema": 1, "blocks": []}, ba, state_dir, "arm-none-eabi-gcc", fake_repo
                 )
 
-        # Failed gate relink returns hot_layout_passed=False cleanly.
         def fake_fail(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
             return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="gate failed")
 
@@ -2453,7 +2475,6 @@ class LayoutPipelineTests(TempDirCase):
                 "arm-none-eabi-gcc",
                 fake_repo,
             )
-        self.assertFalse(bad.hot_layout_passed)
         self.assertIn("exit code 1", bad.failure_note)
         self.assertIn(str(state_dir / "relinks" / "cand-fail" / "relink.log"), bad.failure_note)
 

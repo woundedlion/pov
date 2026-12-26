@@ -191,9 +191,7 @@ class RelinkArtifact:
     finalist_image: lr.ImageRecord
     finalist_manifest: dict[str, Any]
     image_dir: Path | None = None
-    hot_layout_passed: bool = True
-    memory_gates_passed: bool = True
-    #: Why the finalist must be linked again before it counts as relinked.
+    #: Why the finalist must be linked again before it counts as relinked. It cannot pass while this is set.
     failure_note: str | None = None
 
 
@@ -261,7 +259,7 @@ class PipelineConfig:
 
 @dataclass
 class PipelineHooks:
-    """Injectable callbacks for build, relink, workload screening, and acceptance."""
+    """Injectable replacements for the pipeline's source, build, trace, board and qualification steps."""
 
     git_state_fn: Callable[[Path], tuple[str, str]] | None = None
     build_and_audit_fn: Callable[[PipelineConfig, Path], BuildAuditResult] | None = None
@@ -846,8 +844,6 @@ def _default_relink_finalist(
             finalist_image=build_audit.image_record,
             finalist_manifest=build_audit.manifest,
             image_dir=image_out,
-            hot_layout_passed=False,
-            memory_gates_passed=False,
             failure_note=f"PlatformIO relink failed with exit code {proc.returncode}. See {relink_log}",
         )
 
@@ -898,8 +894,6 @@ def _default_relink_finalist(
         finalist_image=finalist_image,
         finalist_manifest=finalist_manifest,
         image_dir=image_out,
-        hot_layout_passed=True,
-        memory_gates_passed=True,
         failure_note=failure_note,
     )
 
@@ -1052,8 +1046,6 @@ def _default_qualify(
         raise RuntimeError(f"missing winning finalist image at {winner_image_dir}")
     digests = qp.image_digests(winner_image_dir)
     winner_hex = digests["hex_sha256"]
-    if winner_hex != challenge.winner_hex_sha256:
-        raise RuntimeError("clean qualification build changed the selected HEX")
     winner_meta = _build_meta_from_image(winner_image_dir, replace(
         build_audit.image_record,
         source_commit=challenge.source_commit,
@@ -2129,8 +2121,6 @@ def _auto_trace_workloads(
     traces_dir = state_dir / "traces"
     traces_dir.mkdir(parents=True, exist_ok=True)
     manifest_for_workers = state_dir / lc.MANIFEST_FILE
-    if not manifest_for_workers.is_file():
-        fl.write_json(manifest_for_workers, build_audit.manifest)
 
     trace_code = lc.code_digest(TRACE_CODE)
     tracer_id = "hook" if hooks.trace_effect_fn is not None else unicorn_identity()
@@ -2630,7 +2620,7 @@ def _relink_finalists(
                     art = _default_relink_finalist(
                         cand_id, recipe, build_audit, state_dir, config.compiler, config.repo_root
                     )
-                if art.hot_layout_passed and art.memory_gates_passed and art.failure_note is None:
+                if art.failure_note is None:
                     image_files = (
                         {"image": art.image_dir}
                         if art.image_dir is not None and qp.artifact_path(art.image_dir, "hex").is_file()
@@ -2659,21 +2649,20 @@ def _relink_finalists(
                 model=model,
                 cold_selectors=() if recipe["schema"] == 2 else cold_selectors_for_verify,
                 schema2_extra_placement=extra_placement if recipe["schema"] == 2 else None,
-                hot_layout_passed=art.hot_layout_passed,
-                memory_gates_passed=art.memory_gates_passed,
                 minimum_margin_us=margin,
                 trace_cache_dir=cache.compact_traces,
                 objective=config.objective,
             )
-            reasons = list(ver.reasons)
-            if art.failure_note:
-                reasons.append(art.failure_note)
+            if art.failure_note is not None:
+                ver = replace(
+                    ver, passed=False, reasons=(*ver.reasons, art.failure_note), shortlist_finalist=None,
+                )
             relinked_map[cand_id] = {
                 "completed": art.failure_note is None,
                 "relink_key": rkey,
                 "passed": ver.passed,
                 "recomputed_floors": {wid: asdict(floor) for wid, floor in ver.recomputed_floors.items()},
-                "reasons": reasons,
+                "reasons": list(ver.reasons),
                 "finalist_hex_sha256": art.finalist_image.hex_sha256,
                 "shortlist_finalist": (
                     ver.shortlist_finalist.to_dict()
@@ -2944,8 +2933,8 @@ def _run_pipeline_pass(
     config: PipelineConfig,
     *,
     baseline_memo: dict[Path, list[lq.HardwareRun]],
-    hooks: PipelineHooks | None = None,
-    stream: Any | None = None,
+    hooks: PipelineHooks | None,
+    stream: Any | None,
 ) -> PipelineOutcome:
     """Execute or resume the 7-stage checkpointed Phantasm layout optimization workflow."""
     out = stream if stream is not None else sys.stdout
@@ -3534,12 +3523,10 @@ def _qualify_and_recommend(
                     config.repo_root,
                     clean=True,
                 )
-                if clean.failure_note:
+                if clean.failure_note is not None:
                     raise RuntimeError(f"clean qualification build failed: {clean.failure_note}")
                 if not (
                     clean.image_dir
-                    and clean.hot_layout_passed
-                    and clean.memory_gates_passed
                     and lr.is_applied_recipe_status(clean.finalist_image.recipe_status)
                     and clean.finalist_image.hex_sha256 == challenge.winner_hex_sha256
                 ):

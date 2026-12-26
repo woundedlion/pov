@@ -172,8 +172,6 @@ def phase_peaks(
     """Select each preset and transition peak plus local maxima across the slot."""
     lr.require_nonnegative(bins, "coverage bins")
     frames = sorted(times)
-    if not frames:
-        return {}
     if phases and (not lq.are_contiguous_live(frames) or phases[-1].last != frames[-1]):
         raise ValueError("coverage phases and benchmark live timeline differ")
 
@@ -292,7 +290,6 @@ def plan(
         ]
         risk[wid] = (
             min(lm.QUALIFICATION_LIMIT_US, *(a + b for a, b in limits)) - max(values),
-            -abs(context.get("observed_trial_peak_us", values[-1]) - values[-1]),
             wid,
         )
         for frame, trigger in context.get("required_frames", []):
