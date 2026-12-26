@@ -922,6 +922,15 @@ class PlannerFallbacks(unittest.TestCase):
                 hl.write_plan(mock.Mock(), "fixture.elf", "fixture.map", [], directory, ".")
 
 
+class LinkerScript(unittest.TestCase):
+    def test_cold_exclusions_match_the_archives_linked_before_cold_code(self):
+        script = Path(hl.__file__).with_name("phantasm.ld").read_text(encoding="utf-8")
+        block = re.search(rf"INCLUDE {hl.WARM_FRAGMENT_NAME}\n(.*?)INCLUDE {hl.COLD_FRAGMENT_NAME}\n",
+                          script, re.DOTALL)
+        archives = re.findall(r"^\s*\*(lib[^:\s]*\.a):\*\(\.text \.text\.\*\)", block[1], re.MULTILINE)
+        self.assertEqual(set(archives), hl.COLD_EXCLUDED_LIBRARIES)
+
+
 class CheckVerdict(unittest.TestCase):
     def test_unreadable_map_is_a_tooling_error(self):
         with tempfile.TemporaryDirectory() as directory, \
