@@ -2147,6 +2147,8 @@ class LayoutPipelineTests(unittest.TestCase):
         )
         state_dir = self.tmp / "state_relink"
         seen_env: dict[str, str] = {}
+        spawn = subprocess.run
+        quoted = "import sys; sys.stdout.buffer.write('linked \u201cfirmware\u201d'.encode())"
 
         def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
             self.assertEqual(cmd, ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"])
@@ -2163,7 +2165,7 @@ class LayoutPipelineTests(unittest.TestCase):
             (iso_dir / "hot_layout" / "final" / "recipe.txt").write_text(
                 "applied\n", encoding="utf-8"
             )
-            return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+            return spawn([sys.executable, "-c", quoted], **{**kwargs, "cwd": None})
 
         with mock.patch("layout_pipeline.subprocess.run", side_effect=fake_run):
             art = lp._default_relink_finalist(
@@ -2185,7 +2187,8 @@ class LayoutPipelineTests(unittest.TestCase):
             self.assertEqual((pio_build / name).read_bytes(), baseline[name])
         self.assertEqual(art.finalist_image.hex_sha256, hashlib.sha256(candidate["firmware.hex"]).hexdigest())
         self.assertTrue((art.image_dir / "meta").is_file())
-        self.assertTrue((art.image_dir / "build.log").is_file())
+        for log in (art.image_dir / "build.log", state_dir / "relinks" / "cand-01" / "relink.log"):
+            self.assertIn("linked \u201cfirmware\u201d", log.read_text(encoding="utf-8"))
         self.assertEqual(art.finalist_image.recipe_status, "applied")
         self.assertEqual(lp.SHIPPING_BASELINE_RECIPE.read_bytes(), baseline_before)
 

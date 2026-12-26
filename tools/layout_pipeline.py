@@ -824,16 +824,16 @@ def _default_relink_finalist(
     env = os.environ.copy()
     env["HS_HOT_LAYOUT_RECIPE"] = str(recipe_path.resolve())
     env["PLATFORMIO_BUILD_DIR"] = str(iso_build.resolve())
-    proc = subprocess.run(
-        ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"],
-        cwd=str(repo_root),
-        env=env,
-        capture_output=True,
-        text=True,
-    )
-    build_log_text = (proc.stdout or "") + "\n" + (proc.stderr or "")
     relink_log = relink_dir / "relink.log"
-    relink_log.write_text(build_log_text, encoding="utf-8")
+    with relink_log.open("wb") as log:
+        proc = subprocess.run(
+            ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"],
+            cwd=str(repo_root),
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
+    build_log_text = relink_log.read_text(encoding="utf-8", errors="replace")
     if proc.returncode == TREE_LOCK_UNAVAILABLE:
         raise RuntimeError(f"could not claim the checkout build lock to relink {candidate_id}. See {relink_log}")
     if proc.returncode != 0:
