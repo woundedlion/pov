@@ -1533,7 +1533,7 @@ plan alternating AB/BA board runs, screen finalist shortlists on affected
 workloads, enforce three-control interval allowances (`reference`,
 `last_qualified`, `fixed_baseline`) and verify fresh acceptance captures
 distinct from tuning logs. `falsify` compares ranking strategies on held-out
-cases (`tools/layout_model.py`). Each case must set `held_out`. The verdict is
+cases (`tools/layout_falsify.py`). Each case must set `held_out`. The verdict is
 `inconclusive` when a baseline did not rank every case.
 
 Trace validation and the `replay` and `search` workloads accept an inline
@@ -2263,6 +2263,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── armv7m_trace.py         Shipping-object ARMv7E-M Thumb trace harness, DebugMonitor importer and device validator
 │   ├── layout_records.py       Immutable flash layout records and byte-run trace transfer
 │   ├── layout_model.py         Incremental 512x2 instruction-cache replay, Belady floors and headroom ranker
+│   ├── layout_falsify.py       Held-out comparison of ranking strategies
 │   ├── layout_reference.py     Reference layout state and recipe resolution against it
 │   ├── layout_search.py        Global flash coloring and local interval search
 │   ├── layout_intervals.py     Schema 1 interval recipes and their swap, exchange and hole-fill moves

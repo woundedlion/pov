@@ -17,6 +17,7 @@ import armv7m_trace as at
 import hot_layout as hl
 import layout_audit
 import layout_cache as lc
+import layout_falsify as lf
 import layout_measured
 import layout_model as lm
 import layout_moves
@@ -1224,13 +1225,13 @@ def _cmd_falsify(args: argparse.Namespace) -> int:
     guard_output_path(args.output)
     spec = load_json(args.input)
     check_keys(spec, _FALSIFY_KEYS, "falsify keys")
-    cases: list[lm.FalsificationCase] = []
+    cases: list[lf.FalsificationCase] = []
     for raw_case in spec.get("cases", ()):
-        check_keys(raw_case, {field.name for field in fields(lm.FalsificationCase)}, "falsify case keys")
+        check_keys(raw_case, {field.name for field in fields(lf.FalsificationCase)}, "falsify case keys")
         for lay in raw_case.get("layouts", ()):
-            check_keys(lay, {field.name for field in fields(lm.FalsificationLayout)}, "falsify layout keys")
+            check_keys(lay, {field.name for field in fields(lf.FalsificationLayout)}, "falsify layout keys")
         layouts = tuple(
-            lm.FalsificationLayout(
+            lf.FalsificationLayout(
                 layout_id=str(lay["layout_id"]),
                 worst_peak_us=(
                     float(lay["worst_peak_us"])
@@ -1255,7 +1256,7 @@ def _cmd_falsify(args: argparse.Namespace) -> int:
             for lay in raw_case.get("layouts", ())
         )
         cases.append(
-            lm.FalsificationCase(
+            lf.FalsificationCase(
                 case_id=str(raw_case["case_id"]),
                 family=str(raw_case["family"]),
                 layouts=layouts,
@@ -1274,7 +1275,7 @@ def _cmd_falsify(args: argparse.Namespace) -> int:
     unknown = set(map(str, spec.get("held_out_families") or ())) - {case.family for case in cases}
     if unknown:
         raise ValueError(f"held_out_families without a case: {', '.join(sorted(unknown))}")
-    report = lm.evaluate_falsification(
+    report = lf.evaluate_falsification(
         cases,
         shortlist_size=int(spec.get("shortlist_size", 1)),
         device_budget_minutes=(
@@ -1287,7 +1288,7 @@ def _cmd_falsify(args: argparse.Namespace) -> int:
             if spec.get("held_out_families") is not None
             else None
         ),
-        strategies=tuple(spec.get("strategies", lm.FALSIFICATION_STRATEGIES)),
+        strategies=tuple(spec.get("strategies", lf.FALSIFICATION_STRATEGIES)),
     )
     write_json(
         args.output,

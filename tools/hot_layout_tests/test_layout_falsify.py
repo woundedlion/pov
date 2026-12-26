@@ -1,0 +1,114 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Contracts for the held-out comparison of ranking strategies."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+import sys
+import unittest
+
+TOOLS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS))
+
+import layout_falsify as lf  # noqa: E402
+
+
+class FalsificationEvaluationTests(unittest.TestCase):
+    def _build_case(
+        self,
+        case_id: str,
+        family: str,
+        *,
+        held_out: bool = True,
+        unmeasured_bad: bool = False,
+    ) -> lf.FalsificationCase:
+        win = lf.FalsificationLayout(
+            layout_id="win",
+            worst_peak_us=54_600.0,
+            predicted_peak_us=54_850.0,
+            safe_gain=True,
+            independently_qualified=True,
+            device_minutes=5.0,
+            strategy_scores={"temporal": 0, "planner": 2, "locality": 2, "static_occupancy": 3},
+        )
+        masked_regression = lf.FalsificationLayout(
+            layout_id="masked_regression",
+            worst_peak_us=59_000.0,
+            predicted_peak_us=56_000.0,
+            safe_gain=True,
+            independently_qualified=False,
+            allowance_violated=True,
+            device_minutes=5.0,
+            strategy_scores={"temporal": 3, "planner": 3, "locality": 0, "static_occupancy": 1},
+        )
+        exact_limit = lf.FalsificationLayout(
+            layout_id="exact_60ms",
+            worst_peak_us=None if unmeasured_bad else 60_000.0,
+            predicted_peak_us=58_000.0,
+            safe_gain=False,
+            independently_qualified=False,
+            device_minutes=5.0,
+            strategy_scores={"temporal": 2, "planner": 1, "locality": 1, "static_occupancy": 0},
+        )
+        neutral = lf.FalsificationLayout(
+            layout_id="neutral",
+            worst_peak_us=58_000.0,
+            predicted_peak_us=57_900.0,
+            safe_gain=False,
+            independently_qualified=False,
+            device_minutes=5.0,
+            strategy_scores={"temporal": 1, "planner": 0, "locality": 3, "static_occupancy": 2},
+        )
+        return lf.FalsificationCase(
+            case_id=case_id,
+            family=family,
+            layouts=(win, masked_regression, exact_limit, neutral),
+            held_out=held_out,
+        )
+
+    def test_held_out_advancement_reports_prediction_error_and_flags_harmful_picks(self) -> None:
+        dev_case = self._build_case("dev_forkfest", "forkfest_writer", held_out=False)
+        held_out_case = self._build_case("heldout_ashcloud", "ashcloud_sampler", held_out=True)
+
+        report = lf.evaluate_falsification(
+            [dev_case, held_out_case],
+            shortlist_size=1,
+            device_budget_minutes=10.0,
+        )
+        self.assertEqual(report.verdict, "advance")
+        self.assertEqual(report.evaluated_cases, ("heldout_ashcloud",))
+        self.assertEqual(report.held_out_families, ("ashcloud_sampler",))
+
+        temporal = report.summaries["temporal"]
+        self.assertEqual(temporal.safe_gains_shortlisted, 1)
+        self.assertEqual(temporal.qualified_improvements, 1)
+        self.assertEqual(temporal.harmful_recommendations, 0)
+        self.assertAlmostEqual(temporal.worst_headroom_us, 5_400.0)
+        self.assertAlmostEqual(temporal.safe_gains_per_device_minute, 0.2)
+        self.assertAlmostEqual(temporal.prediction_error_us, 250.0)
+
+        self.assertEqual(report.summaries["locality"].harmful_recommendations, 1)
+        self.assertEqual(report.summaries["static_occupancy"].harmful_recommendations, 1)
+        self.assertAlmostEqual(report.summaries["static_occupancy"].worst_headroom_us, 0.0)
+
+        dev_only = lf.evaluate_falsification([dev_case], shortlist_size=1)
+        self.assertEqual(dev_only.verdict, "retain_manual")
+
+    def test_missing_measurement_coverage_mismatch_is_inconclusive(self) -> None:
+        case = self._build_case("heldout_unmeasured", "knotwork_cb", unmeasured_bad=True)
+        report = lf.evaluate_falsification([case], shortlist_size=1)
+        self.assertEqual(report.summaries["temporal"].missing_measurements, 0)
+        self.assertEqual(report.summaries["static_occupancy"].missing_measurements, 1)
+        self.assertEqual(report.verdict, "inconclusive")
+
+    def test_baseline_without_a_ranking_is_inconclusive(self) -> None:
+        case = replace(self._build_case("heldout", "ashcloud_sampler"), unknown_for=("planner",))
+        report = lf.evaluate_falsification([case], shortlist_size=1)
+        self.assertEqual(report.summaries["planner"].unknown_cases, 1)
+        self.assertEqual(report.verdict, "inconclusive")
+
+
+if __name__ == "__main__":
+    unittest.main()
