@@ -466,6 +466,15 @@ async function main(probe) {
           duration: 2, evaluation: 1, opacity: 1, height_scale: 1,
         };
         const writes = (value) => [{ name: 'sample.pattern-freq', value }];
+        for (const field of ['duration', 'evaluation', 'opacity', 'height_scale']) {
+          const submit = (value) => chainCall(engine, method, writes(2), { ...edge, [field]: value }, null, [], null);
+          for (const value of [NaN, Infinity, -Infinity]) {
+            if (submit(value) !== Module.ParamSetResult.NON_FINITE)
+              fail(`departure: ${field}=${value} did not report NON_FINITE`);
+          }
+          if (submit(Number.MAX_VALUE) !== Module.ParamSetResult.INADMISSIBLE)
+            fail(`departure: out-of-range ${field} did not report INADMISSIBLE`);
+        }
         for (const palette of [null, { instance: 'colorize', from: {}, to: {}, mix: 0.5 }]) {
           const label = palette ? 'departure with palette' : 'departure without palette';
           const accepted = chainCall(engine, method, writes(2), edge, null, [], palette);

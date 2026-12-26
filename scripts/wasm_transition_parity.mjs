@@ -225,10 +225,14 @@ export function verifyWasmPresetTransition(compiledModule, interpreterModule, co
       }
     }
     const writes = transitionWrites(descriptor, values);
-    for (const [opacity, height] of [[-1, 1], [1, 1.1], [NaN, 1], [1, NaN]])
-      require(bindings.setShaderChainDepartureParameters(writes, { ...quarter, opacity, height_scale: height },
-        null, [], null) ===
-        interpreterModule.ParamSetResult.INADMISSIBLE, 'Chain accepted an invalid preview envelope');
+    const { INADMISSIBLE, NON_FINITE } = interpreterModule.ParamSetResult;
+    for (const [opacity, height, expected] of [
+      [-1, 1, INADMISSIBLE], [1, 1.1, INADMISSIBLE], [NaN, 1, NON_FINITE], [1, NaN, NON_FINITE],
+    ]) {
+      const result = bindings.setShaderChainDepartureParameters(writes,
+        { ...quarter, opacity, height_scale: height }, null, [], null);
+      require(result === expected, `Unexpected preview result for opacity=${opacity}, height=${height}`);
+    }
     return { frames: edge.duration, originDifference };
   } finally {
     bindings?.delete();

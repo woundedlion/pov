@@ -373,11 +373,18 @@ private:
         (!value["hold"].isUndefined() &&
          !hs_wasm::is_js_boolean(value["hold"])))
       return ParamSetResult::MALFORMED_PAYLOAD;
-    if (!hs_wasm::exact_integer(value["duration"].as<double>(),
-                                edge.duration) ||
-        !hs_wasm::exact_integer(value["evaluation"].as<double>(),
-                                edge.evaluation) ||
-        edge.duration == 0 || edge.evaluation > edge.duration)
+    const double duration = value["duration"].as<double>();
+    const double evaluation = value["evaluation"].as<double>();
+    const double opacity_value = value["opacity"].as<double>();
+    const double height_value = value["height_scale"].as<double>();
+    if (!std::isfinite(duration) || !std::isfinite(evaluation) ||
+        !std::isfinite(opacity_value) || !std::isfinite(height_value))
+      return ParamSetResult::NON_FINITE;
+    if (!hs_wasm::exact_integer(duration, edge.duration) ||
+        !hs_wasm::exact_integer(evaluation, edge.evaluation) ||
+        edge.duration == 0 || edge.evaluation > edge.duration ||
+        hs_wasm::finite_float_out_of_range(opacity_value) ||
+        hs_wasm::finite_float_out_of_range(height_value))
       return ParamSetResult::INADMISSIBLE;
     const auto kind = value["segue"].as<std::string>();
     if (kind == "CRUMBLE")
@@ -397,8 +404,8 @@ private:
     edge.freeze_outgoing = value["freeze_outgoing"].as<bool>();
     edge.adopted = value["adopted"].as<bool>();
     edge.hold = !value["hold"].isUndefined() && value["hold"].as<bool>();
-    opacity = value["opacity"].as<float>();
-    height = value["height_scale"].as<float>();
+    opacity = static_cast<float>(opacity_value);
+    height = static_cast<float>(height_value);
     const bool circle = edge.kind == Kind::CIRCLE;
     if (circle && (edge.adopted != (edge.evaluation == edge.duration) ||
                    opacity != 1.0f || height != 1.0f))
