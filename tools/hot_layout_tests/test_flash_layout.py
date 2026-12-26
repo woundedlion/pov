@@ -249,6 +249,19 @@ class FlashLayoutCliTests(TempDirCase):
             "candidates": {"reference": {"a": [0x60010020, 32]}},
         }))
 
+    def test_replay_rejects_a_relinked_finalist_without_manifests_to_compare(self) -> None:
+        placement = {"a": [0x60010000, 32]}
+        image = {"schema": 1, "inputs": {}, "veneers": {}, "regions": {}}
+        for reference, candidates in (
+            (placement, {"c": placement}), (placement, {"c": image}), (image, {"c": image, "d": placement}),
+            (image, {}),
+        ):
+            with self.subTest(reference=reference, candidates=candidates):
+                self.assertIn("relinked_finalist needs manifests", self.run_failing("replay", {
+                    "reference": reference, "candidates": candidates, "relinked_finalist": True,
+                }))
+        self.replay({"reference": image, "candidates": {"c": image}, "relinked_finalist": True})
+
     def test_replay_applies_the_requested_and_calibrated_margins(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=59_900)
         spec = {

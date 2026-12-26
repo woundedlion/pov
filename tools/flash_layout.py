@@ -558,6 +558,8 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         raise ValueError("candidate ID 'reference' is reserved for the baseline")
     for cand_id, cand_payload in dict(spec.get("candidates", {})).items():
         raw_candidates[str(cand_id)] = cand_payload
+    if relinked_finalist and (len(raw_candidates) < 2 or not all("inputs" in raw for raw in raw_candidates.values())):
+        raise ValueError("relinked_finalist needs manifests for the reference and every candidate")
 
     ref_replays: dict[tuple[str, int], lm.TwoWayReplayState] = {}
     floors_out: dict[str, dict[str, Any]] = {}
