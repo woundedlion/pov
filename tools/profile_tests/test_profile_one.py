@@ -36,6 +36,19 @@ def write_firmware_entry(entry):
 
 
 class ProfileArguments(unittest.TestCase):
+    def test_default_log_distinguishes_segments_and_synchronized_capture(self):
+        source = (REPO / "tools/profile_one.sh").read_text(encoding="utf-8")
+        script = ("set -euo pipefail\n"
+                  "effect=Comets; slots=1; through=; segment=$1; HS_PROFILE_LABEL=; HS_PROFILE_OUT=\n"
+                  + source[source.index("suffix=full"):source.index("artifact=")]
+                  + 'echo "$out"\n')
+        for segment, suffix in (("0", ""), ("1", "_seg1"), ("2", "_seg2"), ("3", "_seg3"), ("", "_sync")):
+            with self.subTest(segment=segment):
+                result = subprocess.run(["bash", "-c", script, "profile-test", segment],
+                                        capture_output=True, text=True, env=isolated_env())
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), f"build/prof/comets_full{suffix}.log")
+
     def test_dry_run_rejects_a_segment_outside_the_shipping_image(self):
         result = subprocess.run(
             ["bash", "tools/profile_one.sh", "--dry-run", "--segment", "4", "Comets"],

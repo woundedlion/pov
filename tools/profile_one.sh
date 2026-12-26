@@ -120,6 +120,11 @@ fi
 suffix=full
 if [[ $slots != 1 ]]; then suffix=full_${slots}slots; fi
 if [[ -n $through ]]; then suffix=screen_$through; fi
+if [[ -z $segment ]]; then
+  suffix+=_sync
+elif [[ $segment != 0 ]]; then
+  suffix+=_seg$segment
+fi
 out=${HS_PROFILE_OUT:-build/prof/${effect,,}${HS_PROFILE_LABEL:+_$HS_PROFILE_LABEL}_$suffix.log}
 artifact=${out%.log}_image
 if [[ $mode == build-only ]]; then artifact=${out%.log}_build_image; fi

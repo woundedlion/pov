@@ -336,7 +336,9 @@ full-1` and `full-2` from separate checkouts at the same commit to cover the
 playlist on two boards. Captures use complete authored slots and record the
 full firmware hash. The checkout build lock is released once a cached image
 is staged, or after flashing when the image is uncached.
-Concurrent captures of the same effect in one checkout need distinct
+Default log and image names add `_seg1`, `_seg2` or `_seg3` for those segments
+and `_sync` for synchronized captures. Segment 0 has no extra suffix.
+Concurrent captures with the same default path need distinct
 `HS_PROFILE_LABEL` or `HS_PROFILE_OUT` values. For `g1_ship` through `g6_ship`,
 leave `HS_PROFILE_OUT` unset and use `HS_PROFILE_LABEL` to label each effect's log.
 Use `tools/parse_profile.py` to read archived logs from standalone images.
