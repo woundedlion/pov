@@ -28,7 +28,7 @@ EXCLUDED_DIRS = {".history", "out", ".git", "releases", "routed", "candidates"}
 SOURCE_SUFFIXES = {".kicad_pcb", ".kicad_pro", ".kicad_sch", ".kicad_sym",
                    ".kicad_mod", ".kicad_dru", ".kicad_wks", ".wrl", ".step", ".stp"}
 TABLES = {"fp-lib-table", "sym-lib-table"}
-CANDIDATE = Path(__file__).resolve().parents[1] / "1.2" / "routed"
+PHANTASM_ROOT = Path(__file__).resolve().parents[1]
 
 GENERATOR_STACKUP = sexp.parse("(stackup " + " ".join(pcb_model.STACKUP) + ")")[0]
 GENERATOR_COPPER_STACKUP = board_metadata.copper_stackup(GENERATOR_STACKUP)
@@ -418,8 +418,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "check-candidates":
-            projects = sorted(CANDIDATE.parents[1].glob("*/routed"))
-            if not projects or list(CANDIDATE.parents[1].glob("*/final")):
+            projects = sorted(PHANTASM_ROOT.glob("*/routed"))
+            if not projects or list(PHANTASM_ROOT.glob("*/final")):
                 raise ValueError("expected routed candidates with provenance; final directories are forbidden")
             for project in projects:
                 check_candidate(project)

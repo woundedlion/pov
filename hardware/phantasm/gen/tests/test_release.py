@@ -119,7 +119,7 @@ class ReleaseTests(unittest.TestCase):
     def test_candidate_check_forbids_final_directories(self):
         self.status()
         stderr = io.StringIO()
-        with mock.patch.object(release, "CANDIDATE", self.project), \
+        with mock.patch.object(release, "PHANTASM_ROOT", self.project.parents[1]), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
             self.assertIsNone(release.main(["check-candidates"]))
             (self.project.parent / "final").mkdir()
@@ -189,13 +189,14 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse((destination / name).exists())
 
     def test_real_candidate_reports_finish_and_zone_failures_without_mutation(self):
-        before = release.sources(release.CANDIDATE)
-        release.check_candidate(release.CANDIDATE)
+        candidate = release.PHANTASM_ROOT / "1.2" / "routed"
+        before = release.sources(candidate)
+        release.check_candidate(candidate)
         with self.assertRaises(ValueError) as caught:
-            release.preflight(release.CANDIDATE, "1.2")
+            release.preflight(candidate, "1.2")
         self.assertIn("requires ENIG", str(caught.exception))
         self.assertIn("min_thickness 0.0254", str(caught.exception))
-        self.assertEqual(release.sources(release.CANDIDATE), before)
+        self.assertEqual(release.sources(candidate), before)
 
     def test_revision_context_does_not_leak_historical_allowances(self):
         original = fab.KNOWN_PARITY_WARNING_COUNTS
