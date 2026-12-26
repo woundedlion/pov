@@ -498,16 +498,25 @@ class LayoutPipelineTests(TempDirCase):
             ("--trace-frames", {"trace_frames": (2,)}),
             ("--device-observations", {"device_observations_path": self.policy_path}),
             ("a CSV --profile", {"profile_path": self.tmp / "peaks.CSV"}),
+            ("--rebuild traces", {"rebuild": ("traces",)}),
+            ("--rebuild render_hashes", {"rebuild": ("render_hashes",)}),
         ):
             with self.subTest(flag), self.assertRaisesRegex(ValueError, f"--traces.*{flag}"):
                 lp.run_pipeline(replace(cfg, **options), hooks=hooks, stream=io.StringIO())
         self.assertEqual(counts["build"], 0)
         adaptive = replace(cfg, device_observations_path=self.policy_path, adaptive_coverage=True)
         log = replace(cfg, profile_path=self.tmp / "sweep.log")
+        retraced = replace(cfg, rebuild=("traces", "render_hashes"), adaptive_coverage=True)
         with mock.patch.object(lp, "_run_pipeline_pass", return_value=mock.Mock(status="done")) as run:
-            for accepted in (adaptive, log):
+            for accepted in (adaptive, log, retraced):
                 lp.run_pipeline(accepted, hooks=hooks, stream=io.StringIO())
-        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_count, 3)
+
+    def test_supplied_observations_exclude_rebuilt_render_hashes(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "observed", rebuild=("render_hashes",),
+                                device_observations_path=self.policy_path)
+        with self.assertRaisesRegex(ValueError, "--device-observations.*--rebuild render_hashes"):
+            lp.run_pipeline(cfg, stream=io.StringIO())
 
     def test_missing_traces_path_is_named(self) -> None:
         hooks, _ = self._build_hooks(supply_workloads=False)
@@ -1192,7 +1201,7 @@ class LayoutPipelineTests(TempDirCase):
     def test_rebuilt_traces_discard_the_expanded_coverage(self) -> None:
         cfg, hooks, calls = self._adaptive_fixture()
         for options, traces in (({}, 4), ({}, 4), ({"rebuild": ("search",)}, 4), ({"rebuild": ("traces",)}, 8),
-                                ({"rebuild": ("render_hashes",)}, 10), ({"no_cache": True}, 14)):
+                                ({"no_cache": True}, 12)):
             with self.subTest(options=options):
                 outcome = lp.run_pipeline(replace(cfg, **options), hooks=hooks, stream=io.StringIO())
                 self.assertEqual(outcome.status, "dry_run_ready")

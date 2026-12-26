@@ -1871,9 +1871,14 @@ def run_pipeline(
             ("--device-observations without adaptive coverage",
              config.device_observations_path is not None and not config.adaptive_coverage),
             ("a CSV --profile", config.profile_path is not None and config.profile_path.suffix.lower() == ".csv"),
+            *((f"--rebuild {kind} without adaptive coverage",
+               kind in config.rebuild and not config.adaptive_coverage) for kind in ("traces", "render_hashes")),
         ) if given]
         if ignored:
             raise ValueError(f"--traces supplies the traces, so it cannot be combined with {', '.join(ignored)}")
+    if config.device_observations_path is not None and "render_hashes" in config.rebuild:
+        raise ValueError("--device-observations supplies the render hashes, "
+                         "so it cannot be combined with --rebuild render_hashes")
     bypass = set(lc.CACHED_STAGES if config.no_cache else config.rebuild)
     for stage, kinds in (
         ("traces_and_floors", {"traces", "render_hashes", "baseline"}),
