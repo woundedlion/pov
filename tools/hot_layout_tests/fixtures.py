@@ -132,7 +132,6 @@ def make_slot(
     setup_us: int = 4_000,
     margin_us: int = 50_000,
     dma_overruns: int = 0,
-    complete: bool = True,
 ) -> lq.SlotCapture:
     """Build a synthetic `SlotCapture`."""
     frames = make_frames(end_frame, default_us, overrides)
@@ -151,7 +150,6 @@ def make_slot(
         dma_overruns=dma_overruns,
         window_us=setup_us + 500,
         budget_us=setup_us + 500 + margin_us,
-        complete=complete,
     )
 
 
@@ -163,7 +161,6 @@ def make_run(
     dma_overruns: int = 0,
     seed: int | None = None,
     run_order: int = 0,
-    complete: bool = True,
 ) -> lq.HardwareRun:
     """Build a synthetic `HardwareRun`."""
     return lq.HardwareRun(
@@ -175,7 +172,6 @@ def make_run(
         dma_overruns=dma_overruns,
         seed=seed,
         run_order=run_order,
-        complete=complete,
     )
 
 

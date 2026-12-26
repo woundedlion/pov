@@ -180,7 +180,7 @@ def read_capture(plan, item, image, capture, base, digests):
     for digest in (run.receipt_sha256, run.log_sha256, run.raw_payload_sha256):
         require(is_sha256(digest) and digest not in digests, "missing or reused receipt or capture")
         digests.add(digest)
-    require(run.complete and run.dma_overruns == 0, "incomplete capture or DMA overrun")
+    require(run.dma_overruns == 0, "DMA overrun")
     observations = {}
     for name in item["workloads"]:
         w = plan["workloads"][name]

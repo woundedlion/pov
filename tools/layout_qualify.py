@@ -146,7 +146,6 @@ class SlotCapture:
     dma_overruns: int = 0
     window_us: int = 0
     budget_us: int = 0
-    complete: bool = True
 
     def __post_init__(self) -> None:
         ordered = dict(sorted((int(frame), int(render)) for frame, render in self.frames_by_number.items()))
@@ -159,7 +158,7 @@ class SlotCapture:
 
     def has_contiguous_live_frames(self) -> bool:
         """Whether live frames form `[2, 3, ..., N + 1]` with positive durations."""
-        if not self.complete or not self.frames_by_number:
+        if not self.frames_by_number:
             return False
         return are_contiguous_live(self.frames_by_number) and all(
             duration > 0 for duration in self.frames_by_number.values())
@@ -179,7 +178,6 @@ class SlotCapture:
             "dma_overruns": self.dma_overruns,
             "window_us": self.window_us,
             "budget_us": self.budget_us,
-            "complete": self.complete,
         }
 
     @classmethod
@@ -198,7 +196,6 @@ class SlotCapture:
             dma_overruns=int(data["dma_overruns"]),
             window_us=int(data.get("window_us", 0)),
             budget_us=int(data.get("budget_us", 0)),
-            complete=bool(data["complete"]),
         )
 
 
@@ -226,7 +223,6 @@ class HardwareRun:
     seed: int | None = None
     run_order: int = 0
     log_path: Path | None = None
-    complete: bool = True
     scoped_workload_ids: frozenset[str] | None = None
 
     def __post_init__(self) -> None:
@@ -245,7 +241,6 @@ class HardwareRun:
             "seed": self.seed,
             "run_order": self.run_order,
             "log_path": str(self.log_path) if self.log_path is not None else None,
-            "complete": self.complete,
             "scoped_workload_ids": (
                 sorted(self.scoped_workload_ids) if self.scoped_workload_ids is not None else None
             ),
@@ -268,7 +263,6 @@ class HardwareRun:
             seed=int(data["seed"]) if data.get("seed") is not None else None,
             run_order=int(data.get("run_order", 0)),
             log_path=Path(data["log_path"]) if data.get("log_path") else None,
-            complete=bool(data["complete"]),
             scoped_workload_ids=frozenset(str(x) for x in scoped) if scoped is not None else None,
         )
 
@@ -402,7 +396,6 @@ def parse_hardware_capture(
                         dma_overruns=slot_overruns,
                         window_us=prev_window,
                         budget_us=prev_budget,
-                        complete=True,
                     )
                 )
                 active_predecessor = prev_effect
@@ -448,7 +441,6 @@ def parse_hardware_capture(
         seed=seed,
         run_order=run_order,
         log_path=log_path,
-        complete=True,
     )
 
 
@@ -478,7 +470,7 @@ def read_focused(
     run = parse_hardware_capture(log, roster)
     board = qualify_phantasm.inspect_log(log, roster, expected_hex or run.hex_sha256)
     qualify_phantasm.require(
-        run.complete and len(run.slots) == len(board["slots"]) == 1
+        len(run.slots) == len(board["slots"]) == 1
         and run.log_sha256 == board["log_sha256"] and run.receipt_sha256 == board["receipt_sha256"],
         f"{log}: inconsistent focused capture",
     )
@@ -1093,8 +1085,6 @@ def _workload_observations(
             continue
         if workload.seed is not None and run.seed != workload.seed:
             continue
-        if not run.complete:
-            continue
         for slot in run.slots:
             if not workload.matches_slot(slot, check_predecessor=False):
                 continue
@@ -1123,7 +1113,7 @@ def _absolute_limit_violations(run: HardwareRun) -> list[LimitViolation]:
             reason=reason,
         ))
 
-    if not run.complete or not run.slots:
+    if not run.slots:
         fail("incomplete candidate capture")
     if run.dma_overruns > 0:
         fail(f"reported DMA overruns ({run.dma_overruns})")

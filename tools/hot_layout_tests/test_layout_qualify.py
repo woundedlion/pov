@@ -96,19 +96,14 @@ class CaptureParsingAndIntervalTests(TempDirCase):
         with self.assertRaisesRegex(ValueError, "missing live frame"):
             lq.parse_hardware_capture(bad_gapped, ["A", "B"])
 
-    def test_stored_runs_must_state_completeness_and_overruns(self) -> None:
+    def test_stored_runs_must_state_overruns(self) -> None:
         run = make_run([make_slot()])
         self.assertEqual(lq.HardwareRun.from_dict(run.to_dict()), run)
-        for field in ("complete", "dma_overruns"):
-            stored = run.to_dict()
-            del stored[field]
-            slot = run.slots[0].to_dict()
-            del slot[field]
-            with self.subTest(field=field):
-                with self.assertRaises(KeyError):
-                    lq.HardwareRun.from_dict(stored)
-                with self.assertRaises(KeyError):
-                    lq.SlotCapture.from_dict(slot)
+        for record in (run, run.slots[0]):
+            stored = record.to_dict()
+            del stored["dma_overruns"]
+            with self.subTest(record=type(record).__name__), self.assertRaises(KeyError):
+                type(record).from_dict(stored)
 
     def test_slice_interval_finds_peak_and_rejects_truncated_slot(self) -> None:
         slot = make_slot("ForkFest", 0, "boot", end_frame=101, default_us=40_000, overrides={90: 58_500})
@@ -418,8 +413,8 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
             ("margin", make_run([slot(margin_us=0)], hex_char="2")),
             ("setup", make_run([slot(setup_us=0)], hex_char="2")),
             ("slot overruns", make_run([slot(dma_overruns=1)], hex_char="2")),
-            ("incomplete run", make_run([slot()], hex_char="2", complete=False)),
-            ("incomplete slot", make_run([slot(complete=False)], hex_char="2")),
+            ("no slots", make_run([], hex_char="2")),
+            ("missing frame", make_run([replace(slot(), frames_by_number={2: 55_000, 4: 55_000})], hex_char="2")),
         ):
             with self.subTest(limit=name):
                 report = lq.evaluate_candidate_against_controls(policy, [run], controls)
@@ -1113,7 +1108,6 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
         for name, run, gates in (
             ("segment", segment_run({"segment": 0}), {}),
             ("image", segment_run({}, hex_sha256="e" * 64), {}),
-            ("incomplete run", segment_run({}, complete=False), {}),
             ("run overruns", segment_run({}, dma_overruns=1), {}),
             ("setup margin", segment_run({"margin_us": 0}), {}),
             ("spill", segment_run({"spills": 1}), {}),
