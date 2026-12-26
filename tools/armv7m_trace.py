@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import bisect
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 import gzip
 import hashlib
@@ -138,6 +138,17 @@ class SelectorAddressMap:
                 )
 
 
+def _page_chunks(address: int, size: int) -> Iterator[tuple[int, int, int, int]]:
+    """Split a range at 4 KiB pages into (page id, page offset, position in the range, length)."""
+    pos = 0
+    while pos < size:
+        cur = address + pos
+        page_off = cur & 0xFFF
+        chunk = min(size - pos, 0x1000 - page_off)
+        yield cur >> 12, page_off, pos, chunk
+        pos += chunk
+
+
 class MemoryHarness:
     """Deterministic memory and MMIO backing store for shipping ARMv7E-M objects."""
 
@@ -175,16 +186,9 @@ class MemoryHarness:
         if not data:
             return
         self._mapped_spans.append((address, address + len(data)))
-        pos = 0
-        total = len(data)
-        while pos < total:
-            cur = address + pos
-            page_id = cur >> 12
-            page_off = cur & 0xFFF
-            chunk = min(total - pos, 0x1000 - page_off)
+        for page_id, page_off, pos, chunk in _page_chunks(address, len(data)):
             page = self._pages.setdefault(page_id, bytearray(0x1000))
             page[page_off : page_off + chunk] = data[pos : pos + chunk]
-            pos += chunk
 
     def _is_writable(self, address: int, size: int) -> bool:
         end = address + size
@@ -208,15 +212,10 @@ class MemoryHarness:
                 if not self._is_readable(address + off, 1):
                     raise TraceCaptureError(f"unmapped memory read at 0x{address + off:08x}")
         out = bytearray(size)
-        pos = 0
-        while pos < size:
-            cur = address + pos
-            page = self._pages.get(cur >> 12)
-            page_off = cur & 0xFFF
-            chunk = min(size - pos, 0x1000 - page_off)
+        for page_id, page_off, pos, chunk in _page_chunks(address, size):
+            page = self._pages.get(page_id)
             if page is not None:
                 out[pos : pos + chunk] = page[page_off : page_off + chunk]
-            pos += chunk
         return bytes(out)
 
     def write_bytes(self, address: int, payload: bytes) -> None:
@@ -229,14 +228,9 @@ class MemoryHarness:
             return
         if not self._is_writable(address, size):
             raise TraceCaptureError(f"write to non-writable address 0x{address:08x} ({size} B)")
-        pos = 0
-        while pos < size:
-            cur = address + pos
-            page = self._pages.setdefault(cur >> 12, bytearray(0x1000))
-            page_off = cur & 0xFFF
-            chunk = min(size - pos, 0x1000 - page_off)
+        for page_id, page_off, pos, chunk in _page_chunks(address, size):
+            page = self._pages.setdefault(page_id, bytearray(0x1000))
             page[page_off : page_off + chunk] = payload[pos : pos + chunk]
-            pos += chunk
 
     def read_u8(self, address: int) -> int:
         return self.read_bytes(address, 1)[0]
