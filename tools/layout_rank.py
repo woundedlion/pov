@@ -74,8 +74,6 @@ def _validate(rows):
             raise ValueError("inconsistent features on repeated placement")
         if row["features"]["replay_gain_us"] != row["replay_gain_us"]:
             raise ValueError("inconsistent demand replay")
-        if any(type(row[key]) is not bool for key in ("target", "eligible")):
-            raise ValueError("target and eligible must be booleans")
 
 
 def fit(rows):

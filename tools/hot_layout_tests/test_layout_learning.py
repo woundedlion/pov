@@ -25,9 +25,9 @@ def examples():
 
 class LearningTests(unittest.TestCase):
     def test_expected_improvement(self):
-        self.assertEqual(learning.acquisition(30, 0, 20), 10)
-        self.assertEqual(learning.acquisition(5, 0, 20), 0)
-        self.assertAlmostEqual(learning.acquisition(10, 12, 10), 12 / math.sqrt(2 * math.pi))
+        self.assertEqual(learning.acquisition(10, 0), 10)
+        self.assertEqual(learning.acquisition(-15, 0), 0)
+        self.assertAlmostEqual(learning.acquisition(0, 12), 12 / math.sqrt(2 * math.pi))
         self.assertGreater(learning.acquisition(-1, 10), learning.acquisition(-1, 1))
         for sigma in (-1, math.inf, math.nan):
             with self.assertRaises(ValueError):

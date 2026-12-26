@@ -14,17 +14,16 @@ import random
 import numpy as np
 
 
-def acquisition(gain_us, uncertainty_us, best_us=0):
-    """Gaussian expected improvement of corrected gain over the incumbent."""
-    if not all(map(math.isfinite, (gain_us, uncertainty_us, best_us))) or uncertainty_us < 0:
+def acquisition(gain_us, uncertainty_us):
+    """Expected improvement of a Gaussian gain over the incumbent."""
+    if not all(map(math.isfinite, (gain_us, uncertainty_us))) or uncertainty_us < 0:
         raise ValueError("invalid acquisition inputs")
-    delta = gain_us - best_us
     if uncertainty_us == 0:
-        return max(0.0, delta)
-    z = delta / uncertainty_us
+        return max(0.0, gain_us)
+    z = gain_us / uncertainty_us
     cdf = 0.5 * math.erfc(-z / math.sqrt(2))
     density = math.exp(-0.5 * z * z) / math.sqrt(2 * math.pi)
-    return max(0.0, delta * cdf + uncertainty_us * density)
+    return max(0.0, gain_us * cdf + uncertainty_us * density)
 
 
 def row_placement(row):
@@ -42,6 +41,8 @@ def validate_rows(rows):
         if not all(map(math.isfinite, (row["actual_gain_us"], row["replay_gain_us"],
                                        *row["features"].values()))):
             raise ValueError("nonfinite training data")
+        if any(type(row[key]) is not bool for key in ("target", "eligible")):
+            raise ValueError("target and eligible must be booleans")
 
 
 def _weights(rows):
@@ -316,8 +317,6 @@ def evaluate(rows, seed=1, budget=1):
     check_budget(budget)
     rows = list(rows)
     validate_rows(rows)
-    if any(type(row[key]) is not bool for row in rows for key in ("target", "eligible")):
-        raise ValueError("target and eligible must be booleans")
 
     def report(subset):
         samples = _Samples(subset)
