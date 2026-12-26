@@ -433,6 +433,10 @@ class LostEvents:
     def lost_ticks(self) -> int:
         return self.deferred + self.missed + self.dropped
 
+    @property
+    def any_lost(self) -> bool:
+        return self.lost_ticks > 0 or self.truncated
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "deferred": self.deferred,
@@ -528,6 +532,8 @@ class TraceRecord:
                 "device_validated requires a real device observation with matching "
                 "control flow and render output"
             )
+        if self.device_validated and self.lost_events.any_lost:
+            raise ValueError("device_validated requires a trace without lost or truncated samples")
         object.__setattr__(self, "unknowns", tuple(dict.fromkeys(unknowns)))
 
     def to_dict(self) -> dict[str, Any]:

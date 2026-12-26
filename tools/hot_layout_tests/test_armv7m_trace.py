@@ -443,6 +443,25 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                 self.assertEqual(result.trace.control_flow_matched, cf_ok)
                 self.assertEqual(result.trace.render_output_matched, render_ok)
 
+    def test_incomplete_trace_is_not_validated_by_a_matching_observation(self) -> None:
+        trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
+        trace = replace(trace, device_validated=False, has_device_observation=False)
+        obs = {"render_hash": "a" * 64}
+        kwargs = {"recorded_render_hashes": "a" * 64}
+        for lost in ({"dropped": 1}, {"deferred": 1}, {"missed": 1}, {"truncated": True}):
+            with self.subTest(lost=lost):
+                lossy = replace(trace, lost_events=lr.LostEvents(**lost))
+                result = at.validate_ordered_trace_against_device(lossy, obs, **kwargs)
+                self.assertEqual(result.status, "divergent")
+                self.assertEqual(result.reasons, ("trace lost samples or was truncated",))
+                self.assertEqual(result.trace.windows, ())
+                self.assertFalse(lm.trace_device_validated(result.trace))
+                with self.assertRaisesRegex(at.TraceValidationError, "trace lost samples or was truncated"):
+                    at.validate_ordered_trace_against_device(lossy, obs, strict=True, **kwargs)
+                with self.assertRaisesRegex(ValueError, "without lost or truncated samples"):
+                    lr.TraceRecord.from_dict({**lossy.to_dict(), "device_validated": True,
+                                              "has_device_observation": True})
+
     def test_recorded_frame_hash_stands_for_the_workload_only_when_it_covers_the_whole_trace(self) -> None:
         single = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
         window = single.windows[0]

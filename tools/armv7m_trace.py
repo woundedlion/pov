@@ -1851,6 +1851,11 @@ def validate_ordered_trace_against_device(
         divergent_frames.update(unchecked)
         reasons.extend(f"frame {frame}: no device check" for frame in sorted(unchecked))
         kept = [win for win in kept if win.frame not in unchecked]
+    if has_device_check and trace.lost_events.any_lost:
+        cf_ok_global = cf_ok_all = False
+        divergent_frames.update(win.frame for win in trace.windows)
+        reasons.append("trace lost samples or was truncated")
+        kept = []
 
     divergent_sorted = tuple(sorted(divergent_frames))
     if strict and (divergent_sorted or not cf_ok_global or not render_ok_global):
