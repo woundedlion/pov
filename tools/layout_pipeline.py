@@ -3320,6 +3320,7 @@ def _run_pipeline_pass(
                     "ports": list(config.ports),
                     "budget_minutes": config.device_budget_minutes,
                     "measurer": measurer_id,
+                    "code": capture_code,
                 }
             ),
         )

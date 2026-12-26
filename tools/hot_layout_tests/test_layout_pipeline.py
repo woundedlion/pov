@@ -1877,6 +1877,20 @@ class LayoutPipelineTests(TempDirCase):
         )
         self.assertEqual(aged_counts["measure_total"], measured)
 
+    def test_edited_capture_code_measures_completed_finalists_again(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "capture_code")
+        hooks, counts = self._build_hooks()
+        lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        measured = counts["measure_total"]
+        self.assertGreater(measured, 0)
+        digest = lp.lc.file_digest
+        with mock.patch.object(
+            lp.lc, "file_digest",
+            side_effect=lambda path: "f" * 64 if path.name == "profile_one.sh" else digest(path),
+        ):
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(counts["measure_total"], 2 * measured)
+
     def test_rebuild_bypasses_cached_relinks(self) -> None:
         state_dir = self.tmp / "opt" / "rebuild"
         hooks, counts = self._build_hooks()
