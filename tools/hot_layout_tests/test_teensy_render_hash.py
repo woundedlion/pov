@@ -55,6 +55,14 @@ class ProbeBuildTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "did not produce firmware.hex"):
                 trh.build_render_hash_probe(root, build)
 
+    def test_names_a_checkout_lock_held_by_another_session(self):
+        locked = trh.subprocess.CompletedProcess([], trh.TREE_LOCK_UNAVAILABLE)
+        with tempfile.TemporaryDirectory() as temp, patch.object(trh.subprocess, "run", return_value=locked):
+            root = Path(temp)
+            (root / ".pio/libdeps/phantasm/FastLED").mkdir(parents=True)
+            with self.assertRaisesRegex(RuntimeError, "checkout build lock"):
+                trh.build_render_hash_probe(root, root / "build")
+
     def test_worktree_copies_cached_fastled_from_its_own_primary_checkout(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

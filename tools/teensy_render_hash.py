@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -20,6 +20,7 @@ from typing import Any
 
 _RHASH_RE = re.compile(r"^RHASH\s+(\d+)\s+(\d+)\s+([0-9a-f]{64})$")
 _RDONE_RE = re.compile(r"^RDONE\s+(\d+)$")
+TREE_LOCK_UNAVAILABLE = 75  # `device_lock.sh tree` could not claim the checkout build lock.
 _MAX_COMMAND_BYTES = 255
 _MAX_COMMAND_FRAMES = 32
 
@@ -74,6 +75,26 @@ hs_teensy_flash "$2" </dev/null >&2
                 raise RuntimeError(f"Could not restore {restore_dir} on {port} (exit {status})")
 
 
+def run_phantasm_build(
+    repo_root: Path, env: Mapping[str, str], log: Path | None = None,
+) -> subprocess.CompletedProcess[bytes]:
+    """Run the `phantasm` build under the checkout build lock, sending its output to `log` when given.
+
+    Raises RuntimeError when the lock cannot be claimed. The caller checks any other exit status.
+    """
+    with log.open("wb") if log is not None else nullcontext() as stream:
+        proc = subprocess.run(
+            ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"],
+            cwd=str(repo_root),
+            env=env,
+            stdout=stream,
+            stderr=subprocess.STDOUT if log is not None else None,
+        )
+    if proc.returncode == TREE_LOCK_UNAVAILABLE:
+        raise RuntimeError(f"could not claim the checkout build lock{f'. See {log}' if log is not None else ''}")
+    return proc
+
+
 def build_render_hash_probe(
     repo_root: Path,
     probe_build_dir: Path,
@@ -99,12 +120,7 @@ def build_render_hash_probe(
     env["PLATFORMIO_BUILD_FLAGS"] = (
         f"{existing_flags} -D HS_RENDER_HASH_PROBE".strip()
     )
-    subprocess.run(
-        ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"],
-        cwd=str(repo_root),
-        env=env,
-        check=True,
-    )
+    run_phantasm_build(repo_root, env).check_returncode()
     out_dir = probe_build_dir / "phantasm"
     if not (out_dir / "firmware.hex").is_file():
         raise RuntimeError(f"render_hash probe build did not produce firmware.hex under {out_dir}")

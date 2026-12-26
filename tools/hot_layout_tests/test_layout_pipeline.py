@@ -2224,12 +2224,14 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertIn("exit code 1", bad.failure_note)
         self.assertIn(str(state_dir / "relinks" / "cand-fail" / "relink.log"), bad.failure_note)
 
-        locked = subprocess.CompletedProcess([], lp.TREE_LOCK_UNAVAILABLE, stdout="", stderr="already claimed")
+        locked = subprocess.CompletedProcess([], lp.trh.TREE_LOCK_UNAVAILABLE)
         with mock.patch.object(lp.subprocess, "run", return_value=locked):
             with self.assertRaisesRegex(RuntimeError, "build lock.*relink.log"):
                 lp._default_relink_finalist(
                     "cand-locked", {"schema": 1, "blocks": []}, ba, state_dir, "arm-none-eabi-gcc", fake_repo,
                 )
+            with self.assertRaisesRegex(RuntimeError, "build lock"):
+                lp._ensure_probe(lp.PipelineConfig(fake_repo), "0" * 64)
 
     def test_recipe_status_comes_from_the_first_directory_that_records_one(self) -> None:
         image, build = self.tmp / "status_image", self.tmp / "status_build"

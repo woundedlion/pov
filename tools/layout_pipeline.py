@@ -85,7 +85,6 @@ EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
 EXIT_BLOCKED = 3
-TREE_LOCK_UNAVAILABLE = 75  # `device_lock.sh tree` could not claim the checkout build lock.
 
 
 def _default_git_state(repo_root: Path) -> tuple[str, str]:
@@ -484,10 +483,7 @@ def _ensure_probe(config: PipelineConfig, hex_sha256: str) -> tuple[Path, Path]:
         env = {**os.environ, "HS_HOT_LAYOUT_FORCE_PROBE": "1"}
         env.pop("HS_HOT_LAYOUT_RECIPE", None)
         env.pop("PLATFORMIO_BUILD_DIR", None)
-        subprocess.run(
-            ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"],
-            cwd=config.repo_root, env=env, check=True,
-        )
+        trh.run_phantasm_build(config.repo_root, env).check_returncode()
         if not (elf.is_file() and link_map.is_file()):
             raise hl.LayoutError(f"missing hot-layout probe ELF or map in {probe_dir}")
         if not firmware.is_file() or lc.file_digest(firmware) != hex_sha256:
@@ -825,17 +821,8 @@ def _default_relink_finalist(
     env["HS_HOT_LAYOUT_RECIPE"] = str(recipe_path.resolve())
     env["PLATFORMIO_BUILD_DIR"] = str(iso_build.resolve())
     relink_log = relink_dir / "relink.log"
-    with relink_log.open("wb") as log:
-        proc = subprocess.run(
-            ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"],
-            cwd=str(repo_root),
-            env=env,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-        )
+    proc = trh.run_phantasm_build(repo_root, env, relink_log)
     build_log_text = relink_log.read_text(encoding="utf-8", errors="replace")
-    if proc.returncode == TREE_LOCK_UNAVAILABLE:
-        raise RuntimeError(f"could not claim the checkout build lock to relink {candidate_id}. See {relink_log}")
     if proc.returncode != 0:
         return RelinkArtifact(
             finalist_image=build_audit.image_record,
