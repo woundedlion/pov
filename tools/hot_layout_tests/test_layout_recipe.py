@@ -243,6 +243,16 @@ class Recipe(unittest.TestCase):
             self.assertCountEqual(list(policy["inputs"]),
                                   [k for group in policy["intervals"] for k in group[side]])
 
+    def test_recipe_read_errors_are_distinct_from_departure_errors(self):
+        trial = Path(self.enterContext(tempfile.TemporaryDirectory())) / "trial.json"
+        for text, kind in ((None, "Phantasm"), ("{", "Phantasm"), ("[]", "Phantasm"),
+                           ('{"schema": 1, "departure": {"bundle": []}}', "departure")):
+            with self.subTest(text=text):
+                if text is not None:
+                    trial.write_text(text, encoding="utf-8")
+                with self.assertRaisesRegex(hl.LayoutError, f"^invalid {kind} recipe:"):
+                    hl.measured_order(self.program, {}, {}, [], self.align, 0, recipe_path=trial)
+
     def test_trial_recipe_path_reaches_departure_placement(self):
         a, b, c = self.keys.values()
         self.phase()

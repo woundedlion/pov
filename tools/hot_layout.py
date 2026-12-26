@@ -2016,6 +2016,11 @@ def measured_order(program, hot_sets, warm_sets, warm, alignments, start, *, rec
     if is_phantasm(program.sections):
         try:
             policy = _read_recipe(recipe_path)
+            if not isinstance(policy, dict):
+                raise ValueError("expected a JSON object")
+        except (OSError, ValueError) as exc:
+            raise LayoutError(f"invalid Phantasm recipe: {exc}") from exc
+        try:
             phase = policy.get("departure") if policy.get("schema") == 1 else None
             if phase:
                 if phase["effect"] not in hot_sets:
