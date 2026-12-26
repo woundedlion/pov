@@ -1748,6 +1748,7 @@ def _probe_render_hashes(
 def _expand_coverage(
     config: PipelineConfig, hooks: PipelineHooks, state_dir: Path, build: BuildAuditResult,
     workloads: Sequence[ls.SearchWorkload], model: lr.ModelRecord, state: dict[str, Any], out: Any,
+    *, trace_cache_dir: Path | None = None,
 ) -> None:
     """Certify and commit pending requests per workload before the next search."""
     path = state_dir / lc.COVERAGE_FILE
@@ -1792,9 +1793,10 @@ def _expand_coverage(
             fl.write_json(path, state)
             continue
         stored = _store_coverage_trace(state_dir, merged, state["identity"], wid, state["rounds"])
+        placement = lm.incumbent_placement(build.manifest)
         floor = lm.trace_floor(
-            merged, lm.incumbent_placement(build.manifest),
-            model.active_policy, model.upper_refill_cost_us(),
+            merged, placement, model.active_policy, model.upper_refill_cost_us(),
+            warmup_lines=ls.physical_warmup(wl, placement, trace_cache_dir),
         )
         ctx.update(stored, floor=floor, certified=sorted(w.frame for w in merged.windows))
         state["revision"] = lc.digest([state["revision"], wid, lr.record_digest(merged)])
@@ -1810,6 +1812,7 @@ def _advance_coverage(
     config: PipelineConfig, hooks: PipelineHooks, state_dir: Path, build: BuildAuditResult,
     workloads: Sequence[ls.SearchWorkload], model: lr.ModelRecord, state: dict[str, Any],
     entries: Sequence[Mapping[str, Any]], out: Any,
+    *, trace_cache_dir: Path | None = None,
 ) -> str:
     """Check all finalists, scheduling only previously uncaptured live windows."""
     path = state_dir / lc.COVERAGE_FILE
@@ -1878,7 +1881,9 @@ def _advance_coverage(
                     "trigger": reason, "round": state["rounds"], "status": "pending",
                 })
         fl.write_json(path, state)
-        _expand_coverage(config, hooks, state_dir, build, workloads, model, state, out)
+        _expand_coverage(
+            config, hooks, state_dir, build, workloads, model, state, out, trace_cache_dir=trace_cache_dir,
+        )
         return "expanding"
     fl.write_json(path, state)
     return state["status"]
@@ -3267,7 +3272,10 @@ def _run_pipeline_pass(
         if coverage["status"] == "incomplete" and config.coverage_rounds > coverage["round_limit"]:
             coverage["status"] = "new"
         if coverage["status"] == "expand":
-            _expand_coverage(config, active_hooks, state_dir, build_audit, workloads, model, coverage, out)
+            _expand_coverage(
+                config, active_hooks, state_dir, build_audit, workloads, model, coverage, out,
+                trace_cache_dir=cache.compact_traces,
+            )
             return PipelineOutcome(EXIT_OK, "expanding", state_dir, checkpoint_path, ledger_path)
     baseline_path = (state_dir if config.state_dir else state_dir.parent) / BASELINE_LEDGER_FILE
     control_runs: dict[str, list[lq.HardwareRun]] = {}
@@ -3312,6 +3320,7 @@ def _run_pipeline_pass(
     if config.adaptive_coverage:
         status = _advance_coverage(
             config, active_hooks, state_dir, build_audit, workloads, model, coverage, shortlist_entries, out,
+            trace_cache_dir=cache.compact_traces,
         )
         st3["coverage_status"] = status
         if status != "converged":

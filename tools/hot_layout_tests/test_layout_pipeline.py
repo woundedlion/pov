@@ -1256,6 +1256,24 @@ class LayoutPipelineTests(TempDirCase):
                                           lr.ModelRecord(), self.tmp)
             self.assertEqual(bool(state["contexts"]["w_fork"].get("incomplete")), incomplete)
 
+    def test_expanded_coverage_preserves_supplied_warmup_lines(self) -> None:
+        cfg, hooks, _ = self._adaptive_fixture()
+        fork, ash = self.workloads
+        placement = lm.incumbent_placement(self.manifest)
+        warmup = tuple(lm.resolve_run_lines(fork.trace.windows[0].runs[:1], placement))
+        hooks.workloads_override = [replace(fork, warmup_lines=warmup), ash]
+        lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+
+        ctx = self._coverage(cfg)["contexts"][fork.workload_id]
+        merged = at.read_trace_record(Path(ctx["path"]))
+        self.assertGreater(len(merged.windows), len(fork.trace.windows))
+        model = lr.ModelRecord.from_dict(json.loads(layout_calibration.DEFAULT_MODEL.read_bytes()))
+        expected = lm.trace_floor(
+            merged, placement, model.active_policy, model.upper_refill_cost_us(), warmup_lines=warmup,
+        )
+        floors = json.loads((cfg.state_dir / lp.FLOORS_FILE).read_bytes())["floors"]
+        self.assertEqual(floors[fork.workload_id], expected)
+
     def test_adaptive_capture_resumes_without_repeating_completed_windows(self) -> None:
         cfg, hooks, calls = self._adaptive_fixture()
         capture = hooks.trace_effect_fn
