@@ -1362,8 +1362,11 @@ each stage's inputs and the tool sources it runs, so a new commit reuses
 everything its inputs leave unchanged. Unicorn traces are keyed by the shipping
 ELF, HEX, manifest, effect, slot, frames, tracer and tracer code. Render hashes depend
 on the HEX and the probe code. A live run compares a validated trace again when
-the probe code has changed. A baseline sweep is reused for the same HEX when it was captured on
-the configured ports and, for a cached sweep, within `--capture-max-age-days`.
+the probe code has changed or when only `--device-observations` validated it. A supplied
+file with counts or render hashes for a traced frame is always compared, and one with
+timings alone keeps the validation. A complete `--profile` sweep of the same HEX on the
+configured ports supplies the baseline. Otherwise a sweep cached within
+`--capture-max-age-days` is reused. `--rebuild baseline` captures a new sweep instead of either.
 Search depends on the reference state, traces,
 model and search options. Relinks depend on the base image and recipe. A relink
 whose PlatformIO build fails is reported and runs again on the next resume.

@@ -1388,6 +1388,13 @@ class DeviceFrameObservation:
     step_count: int | None
     render_hash: str | None
 
+    @property
+    def has_check(self) -> bool:
+        """Whether the frame holds a control-flow count or render hash, not only a timing."""
+        return bool(
+            self.branch_counts or self.block_counts or self.render_hash or self.step_count is not None
+        )
+
 
 @dataclass(frozen=True)
 class DeviceWorkloadObservation:
@@ -1399,6 +1406,18 @@ class DeviceWorkloadObservation:
     block_counts: Mapping[str, int] | None
     frame_step_counts: Mapping[int, int] | None
     render_hash: str | None
+
+    @property
+    def has_check(self) -> bool:
+        """Whether the workload holds counts or a render hash that apply to all of its frames."""
+        return bool(self.branch_counts or self.block_counts or self.render_hash)
+
+    def checks_any(self, frames: Iterable[int]) -> bool:
+        """Whether board counts or render hashes cover one of `frames`."""
+        if self.source.strip().lower() in NON_DEVICE_OBSERVATION_SOURCES:
+            return False
+        checked = {number for number, frame in self.frames.items() if frame.has_check}
+        return self.has_check or not checked.union(self.frame_step_counts or ()).isdisjoint(frames)
 
 
 @dataclass(frozen=True)
@@ -1435,6 +1454,20 @@ def _parse_frame_obs(frame_num: int, raw: Mapping[str, Any]) -> DeviceFrameObser
         branch_counts=raw.get("branch_counts"),
         block_counts=raw.get("block_counts"),
         step_count=raw.get("step_count"),
+        render_hash=raw.get("render_hash"),
+    )
+
+
+def read_device_observation(raw: Mapping[str, Any]) -> DeviceWorkloadObservation:
+    """Parse a JSON device observation, rejecting unknown keys."""
+    lr.check_keys(raw, _OBSERVATION_KEYS, "device observation keys")
+    steps = read_step_counts(raw)
+    return DeviceWorkloadObservation(
+        source=str(raw.get("source", lr.DEVICE_OBSERVATION_SOURCE)),
+        frames={int(k): _parse_frame_obs(int(k), v) for k, v in raw.get("frames", {}).items()},
+        branch_counts=raw.get("branch_counts"),
+        block_counts=raw.get("block_counts"),
+        frame_step_counts=None if steps is None else {int(k): int(v) for k, v in steps.items()},
         render_hash=raw.get("render_hash"),
     )
 
@@ -1548,20 +1581,7 @@ def validate_ordered_trace_against_device(
         )
 
     if isinstance(device_observation, Mapping):
-        lr.check_keys(device_observation, _OBSERVATION_KEYS, "device observation keys")
-        observed_steps = read_step_counts(device_observation)
-        obs = DeviceWorkloadObservation(
-            source=str(device_observation.get("source", lr.DEVICE_OBSERVATION_SOURCE)),
-            frames={int(k): _parse_frame_obs(int(k), v) for k, v in device_observation.get("frames", {}).items()},
-            branch_counts=device_observation.get("branch_counts"),
-            block_counts=device_observation.get("block_counts"),
-            frame_step_counts=(
-                {int(k): int(v) for k, v in observed_steps.items()}
-                if observed_steps is not None
-                else None
-            ),
-            render_hash=device_observation.get("render_hash"),
-        )
+        obs = read_device_observation(device_observation)
     else:
         obs = device_observation
 
@@ -1613,7 +1633,7 @@ def validate_ordered_trace_against_device(
     divergent_frames: set[int] = set()
     cf_ok_global = True
     render_ok_global = True
-    has_workload_check = bool(obs.branch_counts or obs.block_counts or obs.render_hash)
+    has_workload_check = obs.has_check
     unchecked: set[int] = set()
 
     if unicorn:
@@ -1659,9 +1679,7 @@ def validate_ordered_trace_against_device(
             f_obs = obs.frames[f_num]
             if f_obs.anchor_us is not None:
                 anchor_us = float(f_obs.anchor_us)
-            has_frame_check = has_frame_check or bool(
-                f_obs.branch_counts or f_obs.block_counts or f_obs.render_hash or f_obs.step_count is not None
-            )
+            has_frame_check = has_frame_check or f_obs.has_check
             f_rec = frame_by_num.get(f_num)
             if f_obs.branch_counts:
                 if unicorn and recorded_branch_counts is None:
@@ -1853,6 +1871,9 @@ def trace_image(path: Path) -> str:
     return image
 
 
+UNICORN_MISSING = "unicorn is not installed; install unicorn>=2.1 to trace shipping ARMv7E-M ELFs"
+
+
 def unicorn_available() -> bool:
     """Return True when the optional `unicorn` ARMv7E-M JIT engine is importable."""
     try:
@@ -1867,9 +1888,7 @@ def _import_unicorn() -> tuple[Any, Any]:
         import unicorn
         from unicorn import arm_const
     except ImportError as exc:
-        raise TraceCaptureError(
-            "unicorn is not installed; install unicorn>=2.1 to trace shipping ARMv7E-M ELFs"
-        ) from exc
+        raise TraceCaptureError(UNICORN_MISSING) from exc
     return unicorn, arm_const
 
 

@@ -331,7 +331,7 @@ def _resolve_cache(config: PipelineConfig, state_dir: Path) -> lc.StageCache:
     return lc.StageCache(
         root,
         bypass=lc.CACHED_STAGES if config.no_cache else config.rebuild,
-        max_capture_age_s=max(0.0, config.max_capture_age_days) * 86400.0,
+        max_capture_age_s=config.max_capture_age_days * 86400.0,
     )
 
 
@@ -752,7 +752,7 @@ def _profile_baseline_runs(
         return runs
     print(
         f"warning: --profile {profile_path} cannot supply the baseline ({'; '.join(rejected)}); "
-        "capturing a fresh sweep",
+        "using a cached or fresh sweep",
         file=sys.stderr,
     )
     return []
@@ -768,23 +768,29 @@ def _default_baseline_runs(
     force_fresh: bool = False,
     max_age_s: float | None = None,
 ) -> list[lq.HardwareRun]:
-    """Reuse a full-roster baseline of this HEX captured on `ports`, or capture one."""
+    """Return the full-roster sweep of this HEX on `ports` from the profile, the cache or a new capture.
+
+    `force_fresh` always captures one.
+    """
     expected_hex = build_audit.image_record.hex_sha256
 
-    if not force_fresh:
-        # 1. Reuse a complete baseline capture of this exact HEX younger than `max_age_s`.
-        if baseline_root.is_dir():
-            for cand_dir in [baseline_root, *sorted(baseline_root.glob("attempt_*"), reverse=True)]:
-                cached = _find_matching_sweep_logs(cand_dir, expected_hex, roster, max_age_s=max_age_s)
-                if _covers_full_roster(cached, roster) and _on_ports(cached, ports):
-                    return cached
+    if profile_path is not None and (profile_path.is_dir() or profile_path.suffix.lower() != ".csv"):
+        if force_fresh:
+            print(
+                f"warning: --profile {profile_path} does not supply the baseline, because "
+                "--rebuild baseline or --no-cache requires a fresh sweep",
+                file=sys.stderr,
+            )
+        elif matched := _profile_baseline_runs(profile_path, expected_hex, roster, ports):
+            return matched
 
-        # 2. Reuse --profile if it is a complete matching-HEX sweep directory or serial log.
-        if profile_path is not None and (profile_path.is_dir() or profile_path.suffix.lower() != ".csv"):
-            if matched := _profile_baseline_runs(profile_path, expected_hex, roster, ports):
-                return matched
+    if not force_fresh and baseline_root.is_dir():
+        for cand_dir in [baseline_root, *sorted(baseline_root.glob("attempt_*"), reverse=True)]:
+            cached = _find_matching_sweep_logs(cand_dir, expected_hex, roster, max_age_s=max_age_s)
+            if _covers_full_roster(cached, roster) and _on_ports(cached, ports):
+                return cached
 
-    # 3. Capture a fresh paired baseline sweep in a new attempt directory using the real fw_cache key.
+    # Capture a paired sweep in a new attempt directory using the real fw_cache key.
     baseline_root.mkdir(parents=True, exist_ok=True)
     _, attempt_dir = _next_attempt(baseline_root)
     qp.run_pair(
@@ -1181,14 +1187,23 @@ def load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
 
         workloads: list[ls.SearchWorkload] = []
         unused: list[Path] = []
+        sources: dict[str, Path] = {}
         for path in paths:
             data = at.read_trace_json(path)
             if "workloads" in data:
-                workloads.extend(fl.parse_search_workloads(data["workloads"]))
+                found = fl.parse_search_workloads(data["workloads"])
             elif "windows" in data and "workload_id" in data:
-                workloads.append(_trace_workload(data))
+                found = [_trace_workload(data)]
             else:
                 unused.append(path)
+                continue
+            for workload in found:
+                first = sources.setdefault(workload.workload_id, path)
+                if first != path:
+                    raise ValueError(
+                        f"{path}: {first.name} already holds workload {workload.workload_id}, expected one file per ID"
+                    )
+            workloads.extend(found)
         _warn_unused_traces(traces_path, unused)
         return workloads
 
@@ -1451,6 +1466,8 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
         traces = stages.get("traces_and_floors", {})
         if traces.get("status") == "done" and traces.get("coverage_status") == "incomplete":
             lines.append(f"Next action: review {lc.COVERAGE_FILE} and measure directly or increase --coverage-rounds.")
+        elif traces.get("status") == "blocked" and _validation_failures(traces.get("traced_effects", {})):
+            lines.append(f"Next action: correct the image or the device checks, because {traces['reason']}.")
         elif traces.get("status") == "blocked" and traces.get("traced_effects"):
             lines.append(
                 "Next action: re-run without --dry-run on connected boards, or supply --device-observations, "
@@ -1467,6 +1484,15 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
             f"Next action: pipeline complete; review {RECOMMENDATION_FILE} before updating {SHIPPING_RECIPE_NAME}."
         )
     return "\n".join(lines)
+
+
+def _validation_failures(traced_effects: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
+    """Why the device comparison certified no frame, by workload."""
+    return {
+        str(meta["workload_id"]): ", ".join(meta["validation_reasons"])
+        for meta in traced_effects.values()
+        if not meta.get("validated") and meta.get("validation_reasons")
+    }
 
 
 def _write_floors(
@@ -1862,6 +1888,7 @@ def run_pipeline(
     if config.workers < 1:
         raise ValueError("workers must be positive")
     lr.require_nonnegative(config.coverage_bins, "coverage bins")
+    lr.require_nonnegative(config.max_capture_age_days, "--capture-max-age-days")
     if config.coverage_phases or config.coverage_failures:
         config = replace(config, adaptive_coverage=True)
     if config.traces_path is not None:
@@ -2143,7 +2170,7 @@ def _auto_trace_workloads(
         cache.put(
             "traces",
             tkey,
-            {k: v for k, v in meta.items() if k != "trace_path"},
+            {k: v for k, v in meta.items() if k not in ("trace_path", "validation_reasons")},
             files={"trace.json.gz": trace_file, "blocks.gz": payloads.block_counts_path(trace_file)},
             replace=True,
         )
@@ -2156,7 +2183,7 @@ def _auto_trace_workloads(
         tkey = cache.key(
             "traces",
             {
-                "schema": 2,
+                "schema": 3,
                 "elf": base_rec.elf_sha256,
                 "hex": base_rec.hex_sha256,
                 "manifest": base_rec.manifest_sha256,
@@ -2274,17 +2301,28 @@ def _auto_trace_workloads(
     probe_hashes = not config.dry_run and config.device_observations_path is None
     refresh_hashes = probe_hashes and "render_hashes" in cache.bypass
 
-    def needs_comparison(meta: Mapping[str, Any]) -> bool:
-        """Whether the hashes are being refreshed or other probe code validated the trace."""
-        return refresh_hashes or bool(
-            not config.dry_run and meta.get("validated") and meta.get("render_hash_code") != render_hash_code
-        )
+    def supplied_check(eff: str, meta: Mapping[str, Any]) -> bool:
+        """Whether the supplied observations check the trace of `eff` rather than only time it."""
+        obs = _observation(supplied_obs, str(meta.get("workload_id")), eff)
+        return obs is not None and at.read_device_observation(obs).checks_any(meta["traced_frames"])
+
+    def needs_comparison(eff: str, meta: Mapping[str, Any]) -> bool:
+        """Whether a validated trace has device evidence that it was not compared with in this stage."""
+        if refresh_hashes:
+            return True
+        if not meta.get("validated") or "validation_reasons" in meta:
+            return False
+        if supplied_check(eff, meta):
+            return True
+        # An unstamped trace was validated by a supplied file, which only a probe run compares again.
+        probe_code = meta.get("render_hash_code")
+        return not config.dry_run and probe_code != render_hash_code and (probe_hashes or probe_code is not None)
 
     if probe_hashes:
         need_rhash: list[tuple[int, str, tuple[int, ...]]] = []
         for eff in target_effects:
             meta = traced_effects.get(eff, {})
-            if meta.get("validated") and not needs_comparison(meta):
+            if meta.get("validated") and not needs_comparison(eff, meta):
                 continue
             wl_id = str(meta.get("workload_id") or lr.workload_id(eff))
             existing_obs = _observation(device_obs_map, wl_id, eff)
@@ -2324,7 +2362,7 @@ def _auto_trace_workloads(
 
     for eff in target_effects:
         meta = traced_effects[eff]
-        recheck = needs_comparison(meta)
+        recheck = needs_comparison(eff, meta)
         slot_idx = int(meta["slot_index"])
         trace_file = Path(meta["trace_path"])
         fl_dict = dict(meta.get("floor", {}))
@@ -2345,7 +2383,7 @@ def _auto_trace_workloads(
             trace_obj = at.read_trace_record(trace_file)
             wl_id = trace_obj.workload_id
             traced_set = {w.frame for w in trace_obj.windows}
-            if recheck or not payloads.is_valid_ordered_trace(trace_obj):
+            if recheck or (trace_obj.windows and not payloads.is_valid_ordered_trace(trace_obj)):
                 obs = _observation(device_obs_map, wl_id, eff)
                 if recheck and obs is None:
                     raise RuntimeError(f"missing fresh render hashes for {wl_id}")
@@ -2361,6 +2399,13 @@ def _auto_trace_workloads(
                         recorded_render_hashes=rec_rhashes_int or None,
                     )
                     narrowed = len(validated_res.trace.windows) < len(trace_obj.windows)
+                    tkey_eff = str(meta.get("trace_key") or "")
+                    if recheck and narrowed and tkey_eff:
+                        # Withdraw the certification that the cache holds for every frame.
+                        uncertified = at.validate_ordered_trace_against_device(trace_obj, None).trace
+                        at.write_trace_json(trace_file, uncertified.to_dict())
+                        traced_effects[eff] = {**meta, "validated": False}
+                        store_trace(eff, tkey_eff)
                     if narrowed and validated_res.trace.windows:
                         fl_dict = lm.trace_floor(
                             validated_res.trace, ref_placement, active_policy, upper_cost,
@@ -2370,9 +2415,9 @@ def _auto_trace_workloads(
                     at.write_trace_json(trace_file, trace_obj.to_dict())
                     traced_effects[eff] = {
                         **payloads.validated_trace_payload(meta, trace_obj, fl_dict),
-                        "render_hash_code": render_hash_code,
+                        "render_hash_code": None if supplied_check(eff, meta) else render_hash_code,
+                        "validation_reasons": list(validated_res.reasons),
                     }
-                    tkey_eff = str(meta.get("trace_key") or "")
                     if traced_effects[eff]["validated"] and tkey_eff and not narrowed:
                         store_trace(eff, tkey_eff)
                     else:
@@ -3115,14 +3160,14 @@ def _run_pipeline_pass(
         st3["status"] = "in_progress"
         save_cp()
 
-    use_auto_trace = (
-        run_stage3
-        and supplied_workloads is None
-        and (
-            active_hooks.trace_effect_fn is not None
-            or (at.unicorn_available() and qp.artifact_path(build_audit.image_dir, "elf").is_file())
-        )
-    )
+    untraced_reason = ""
+    if run_stage3 and supplied_workloads is None and active_hooks.trace_effect_fn is None:
+        elf = qp.artifact_path(build_audit.image_dir, "elf")
+        if not at.unicorn_available():
+            untraced_reason = at.UNICORN_MISSING
+        elif not elf.is_file():
+            untraced_reason = f"missing {elf}"
+    use_auto_trace = run_stage3 and supplied_workloads is None and not untraced_reason
     if use_auto_trace:
         workloads, skipped_below_floor = _auto_trace_workloads(
             config,
@@ -3141,22 +3186,32 @@ def _run_pipeline_pass(
         workloads = list(supplied_workloads)
     else:
         workloads = load_workloads_from_path(state_dir / "traces")
+        if untraced_reason and workloads:
+            print(f"traces_and_floors: reusing {state_dir / 'traces'}, because {untraced_reason}", file=out)
+            _require_trace_image(workloads, build_audit.image_record.elf_sha256)
 
     if run_stage3:
         compact_traces_dir = cache.compact_traces
+        failures = _validation_failures(st3.get("traced_effects", {}))
         valid_workloads = [
             wl for wl in workloads if _is_valid_ordered_workload(wl, compact_traces_dir)
         ]
         if not valid_workloads:
             target_missing = list(build_audit.affected) if build_audit.affected else list(roster)
             traced_n = len(st3.get("traced_effects", {}))
-            if traced_n > 0:
+            if failures:
+                reason = "device validation failed for " + "; ".join(
+                    f"{wid} ({why})" for wid, why in sorted(failures.items())
+                )
+            elif traced_n > 0:
                 reason = (
                     f"captured shipping Unicorn traces and Belady floors for {traced_n} effects; "
                     f"supply --device-observations with control-flow/render checks to validate before search"
                 )
             else:
                 reason = "no validated shipping ordered traces available for current image"
+                if untraced_reason:
+                    reason += f": {untraced_reason}"
             st3.update(
                 {
                     "status": "blocked",
@@ -3185,7 +3240,8 @@ def _run_pipeline_pass(
         valid_ids = {wl.workload_id for wl in valid_workloads}
         unvalidated = [wl.workload_id for wl in workloads if wl.workload_id not in valid_ids]
         if unvalidated:
-            print(f"traces_and_floors: no validated trace for {', '.join(unvalidated)}", file=out)
+            named = (f"{wid} ({failures[wid]})" if wid in failures else wid for wid in unvalidated)
+            print(f"traces_and_floors: no validated trace for {', '.join(named)}", file=out)
         st3.update(
             {
                 "status": "done",
@@ -3642,7 +3698,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help=("CSV, serial log or paired-sweep directory. Selects peak frames. "
-              "A complete sweep of the same HEX and roster also supplies the baseline controls."),
+              "A complete sweep of the same HEX and roster on --ports also supplies the baseline controls, "
+              "unless --rebuild baseline or --no-cache requires a fresh sweep."),
     )
     parser.add_argument(
         "--device-observations",

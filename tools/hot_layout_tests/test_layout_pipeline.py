@@ -466,8 +466,8 @@ class LayoutPipelineTests(TempDirCase):
     def test_trace_directory_names_the_files_it_does_not_use(self) -> None:
         traces, index = self.tmp / "traces", self.tmp / "traces_index.json"
         traces.mkdir()
-        for name in ("w_ash.json", "added.json.gz"):
-            at.write_trace_json(traces / name, self.workloads[1].trace.to_dict())
+        for name, workload in (("w_ash.json", self.workloads[1]), ("added.json.gz", self.workloads[0])):
+            at.write_trace_json(traces / name, workload.trace.to_dict())
         (traces / "notes.json").write_text("{}", encoding="utf-8")
         for indexed, unused, loaded in ((True, {"added.json.gz", "notes.json"}, 1), (False, {"notes.json"}, 2)):
             index.unlink(missing_ok=True)
@@ -478,6 +478,21 @@ class LayoutPipelineTests(TempDirCase):
             with self.subTest(indexed=indexed), mock.patch.object(sys, "stderr", io.StringIO()) as errors:
                 self.assertEqual(len(lp.load_workloads_from_path(traces)), loaded)
                 self.assertEqual({p.name for p in traces.iterdir() if p.name in errors.getvalue()}, unused)
+
+    def test_trace_directory_rejects_a_workload_repeated_across_files(self) -> None:
+        traces = self.tmp / "traces"
+        traces.mkdir()
+        trace = self.workloads[1].trace.to_dict()
+        at.write_trace_json(traces / "a.json", trace)
+        for name, data in (
+            ("b.json.gz", trace),
+            ("index.json", {"workloads": [{"workload_id": "w_ash", "trace_path": str(traces / "a.json")}]}),
+        ):
+            at.write_trace_json(traces / name, data)
+            with self.subTest(name), self.assertRaisesRegex(ValueError, f"{name}: a.json already holds workload w_ash"):
+                lp.load_workloads_from_path(traces)
+            (traces / name).unlink()
+        self.assertEqual([w.workload_id for w in lp.load_workloads_from_path(traces)], ["w_ash"])
 
     def _stamp_traces(self, elf_sha256: str) -> None:
         self.workloads = [
@@ -1650,6 +1665,117 @@ class LayoutPipelineTests(TempDirCase):
         self.assertEqual(meta["frame_anchors_us"], {"2": 57_000, "3": 56_000})
         self.assertEqual(meta["anchor_peak_us"], 57_000)
 
+    def _stage3(self, outcome: lp.PipelineOutcome) -> dict[str, Any]:
+        return json.loads(outcome.checkpoint_path.read_bytes())["stages"]["traces_and_floors"]
+
+    def test_supplied_checks_that_contradict_a_cached_trace_withdraw_its_validation(self) -> None:
+        wrong_hash = {"frames": {str(f): {"render_hash": "0" * 64} for f in (2, 3)}}
+        for name, contradiction, reason in (
+            ("render_hash", wrong_hash, "frame 2: render_hash diverged"),
+            ("block_counts", {"block_counts": {"ForkFest+0": 21}}, "workload block_counts diverged"),
+            ("step_counts", {"frame_step_counts": {"2": 1, "3": 1}}, "frame 2: step count diverged"),
+        ):
+            calls: dict[str, int] = {}
+            cfg, hooks, observations = self._two_frame_fixture(f"contradicted_{name}", calls)
+            cfg = replace(cfg, cache_dir=self.tmp / "cache" / name)
+
+            def run(observed: dict[str, Any] | None) -> tuple[dict[str, Any], str]:
+                cfg.device_observations_path.write_text(json.dumps(observed), encoding="utf-8")
+                given = cfg if observed is not None else replace(cfg, device_observations_path=None)
+                log = io.StringIO()
+                return self._stage3(lp.run_pipeline(given, hooks=hooks, stream=log)), log.getvalue()
+
+            with self.subTest(name):
+                stage, _ = run(observations)
+                self.assertEqual(stage["missing_workloads"], [])
+                stage, log = run({**observations, "w_fork": contradiction, "ForkFest": contradiction})
+                self.assertEqual(stage["missing_workloads"], ["w_fork"])
+                self.assertFalse(stage["traced_effects"]["ForkFest"]["validated"])
+                self.assertRegex(log, rf"no validated trace for w_fork \({reason}")
+                # The cache keeps the frames for a later comparison, but not their validation.
+                stage, _ = run(None)
+                self.assertEqual(stage["missing_workloads"], ["w_fork"])
+                stage, _ = run(observations)
+                self.assertEqual(stage["missing_workloads"], [])
+                self.assertEqual(stage["traced_effects"]["ForkFest"]["traced_frames"], [2, 3])
+                self.assertEqual(calls["trace"], 2)
+
+    def test_simulator_observations_leave_a_validated_trace_unchanged(self) -> None:
+        cfg, hooks, observations = self._two_frame_fixture("simulated", {})
+        for source in ({}, {"source": "simulator"}):
+            observed = {key: {**entry, **source} for key, entry in observations.items()}
+            cfg.device_observations_path.write_text(json.dumps(observed), encoding="utf-8")
+            with self.subTest(source=source):
+                stage = self._stage3(lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO()))
+                self.assertEqual(stage["missing_workloads"], [])
+
+    def test_live_run_probes_a_trace_that_only_a_supplied_file_validated(self) -> None:
+        calls: dict[str, int] = {}
+        cfg, hooks, observations = self._two_frame_fixture("supplied_then_live", calls)
+        _, hooks.render_hash_fn = self._unvalidated_trace_hooks(calls)
+        cfg.device_observations_path.write_text(json.dumps(observations), encoding="utf-8")
+        lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        supplied_only = calls["rhash"]
+        timings = {wl.workload_id: {"frames": {"2": {"anchor_us": 56_000}}} for wl in self.workloads}
+        cfg.device_observations_path.write_text(json.dumps(timings), encoding="utf-8")
+        live = replace(cfg, dry_run=False)
+        for run, probes in ((live, 0), (replace(live, device_observations_path=None), 1),
+                            (replace(live, device_observations_path=None, reset=True), 1)):
+            with self.subTest(supplied=run.device_observations_path is not None, reset=run.reset):
+                stage = self._stage3(lp.run_pipeline(run, hooks=hooks, stream=io.StringIO()))
+                self.assertEqual(stage["validated_count"], 2)
+                self.assertEqual(calls["rhash"] - supplied_only, probes)
+        self.assertEqual(calls["trace"], 2)
+
+    def test_failed_device_validation_is_the_reason_of_a_blocked_run(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "mismatch", seeds=(1,), max_candidates=12, trace_frames=(2,))
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        hooks.trace_effect_fn, probe = self._unvalidated_trace_hooks({})
+        hooks.render_hash_fn = lambda *args: {
+            key: {"frames": {"2": {"render_hash": "0" * 64}}} for key in probe(*args)
+        }
+        failure = "w_ash (frame 2: render_hash diverged from device); w_fork (frame 2: render_hash diverged"
+        # The second run resumes the blocked stage.
+        for attempt in range(2):
+            with self.subTest(attempt=attempt):
+                log = io.StringIO()
+                outcome = lp.run_pipeline(cfg, hooks=hooks, stream=log)
+                self.assertEqual(outcome.status, "blocked")
+                self.assertIn(failure, log.getvalue())
+                self.assertIn(failure, self._stage3(outcome)["reason"])
+                checkpoint = json.loads(outcome.checkpoint_path.read_bytes())
+                action = lp.format_status_table(checkpoint, cfg.state_dir).splitlines()[-1]
+                self.assertIn(failure, action)
+                self.assertNotIn("--dry-run", action)
+
+    def test_untraceable_image_names_the_cause_and_checks_reused_traces(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "untraceable", dry_run=True, seeds=(1,), max_candidates=12)
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        image = hooks.build_and_audit_fn(cfg, cfg.state_dir).image_dir
+        for available, reason in ((False, "unicorn is not installed; install unicorn>=2.1"),
+                                  (True, "missing .*firmware.elf")):
+            with self.subTest(available=available), mock.patch.object(at, "unicorn_available", return_value=available):
+                outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+                self.assertEqual(outcome.status, "blocked")
+                self.assertRegex(self._stage3(outcome)["reason"], f"available for current image: {reason}")
+            (image / "firmware.elf").unlink(missing_ok=True)
+
+        traces = cfg.state_dir / "traces"
+        traces.mkdir()
+        with mock.patch.object(at, "unicorn_available", return_value=False):
+            for elf, matches in (("a" * 64, False), (self.ref_image.elf_sha256, True)):
+                self._stamp_traces(elf)
+                for wl in self.workloads:
+                    at.write_trace_json(traces / f"{wl.effect}.json.gz", wl.trace.to_dict())
+                log = io.StringIO()
+                with self.subTest(matches=matches):
+                    if matches:
+                        self.assertEqual(lp.run_pipeline(cfg, hooks=hooks, stream=log).status, "dry_run_ready")
+                    else:
+                        with self.assertRaisesRegex(ValueError, "trace image a+ does not match"):
+                            lp.run_pipeline(cfg, hooks=hooks, stream=log)
+                    self.assertIn("because unicorn is not installed", log.getvalue())
+
     def test_cached_traces_use_window_timings_from_the_current_sweep(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "refresh", workers=1, trace_frames=(2,))
         hooks, control = self._baseline_fixture(cfg)
@@ -1879,6 +2005,30 @@ class LayoutPipelineTests(TempDirCase):
                 with self.assertRaisesRegex(RuntimeError, "fresh sweep"):
                     lp._default_baseline_runs(build, root, ("COM5", "COM6"), roster, profile_path=source)
 
+    def test_profile_sweep_supplies_the_baseline_before_the_cache_unless_rebuilt(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "profile_first")
+        build = self._build_hooks()[0].build_and_audit_fn(cfg, cfg.state_dir)
+        root, profile = self.tmp / "cached", self.tmp / "sweep"
+        self._baseline_sweep(root / "attempt_01")
+        self._baseline_sweep(profile)
+
+        def sources(**options: Any) -> set[Path]:
+            runs = lp._default_baseline_runs(
+                build, root, cfg.ports, self.ref_image.playlist, profile_path=profile, **options)
+            return {run.log_path.parent for run in runs}
+
+        self.assertEqual(sources(), {profile})
+        errors = io.StringIO()
+        with (mock.patch.object(sys, "stderr", errors),
+              mock.patch.object(qp, "run_pair", side_effect=RuntimeError("fresh sweep")),
+              self.assertRaisesRegex(RuntimeError, "fresh sweep")):
+            sources(force_fresh=True)
+        self.assertRegex(errors.getvalue(), "--profile .*sweep does not supply the baseline.*--rebuild baseline")
+        shutil.rmtree(profile)
+        profile.mkdir()
+        with mock.patch.object(sys, "stderr", errors):
+            self.assertEqual(sources(), {root / "attempt_01"})
+
     def test_unusable_profile_is_explained_before_a_fresh_baseline_sweep(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "profile")
         build = self._build_hooks()[0].build_and_audit_fn(cfg, cfg.state_dir)
@@ -2085,6 +2235,15 @@ class LayoutPipelineTests(TempDirCase):
                 self.assertEqual(lp.main(["--dry-run", "--workers", count]), lp.EXIT_USAGE)
                 self.assertIn("workers must be positive", errors.getvalue())
                 run.assert_not_called()
+
+    def test_cli_rejects_a_negative_or_nan_capture_age(self) -> None:
+        for value in ("-1", "nan"):
+            errors = io.StringIO()
+            with (self.subTest(value=value), mock.patch.object(sys, "stderr", errors),
+                  mock.patch.object(lp, "_run_pipeline_pass") as run):
+                self.assertEqual(lp.main([f"--capture-max-age-days={value}"]), lp.EXIT_USAGE)
+                run.assert_not_called()
+                self.assertIn("--capture-max-age-days must be finite and non-negative", errors.getvalue())
 
     def test_cli_reports_missing_or_malformed_elite_recipe(self) -> None:
         recipe = self.tmp / "elite.json"
