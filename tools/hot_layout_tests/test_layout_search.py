@@ -239,6 +239,18 @@ class SearchPhaseTests(TempDirCase):
         self.assertEqual(moved.layout.moved_unknown_workloads, ("unseen",))
         self.assertTrue(moved.layout.workload_evaluations["unseen"].affected)
 
+    def test_moving_a_predecessors_section_holds_an_unordered_transition(self):
+        path = self.root / "previous.json"
+        at.write_trace_json(path, self.workload("previous", "Tight", ("idle",), 1.0).trace.to_dict())
+        for warmup in (dict(warmup_runs=(lr.ByteRun("idle", 0, 32),)), dict(warmup_path=path, warmup_frame=0)):
+            with self.subTest(warmup=list(warmup)):
+                entry = ls.SearchWorkload("entry", "Entry", is_transition=True, **warmup)
+                scorer = self.scorer(workloads=[*self.workloads, entry])
+                scorer.score_reference(self.plan({}))
+                self.assertEqual(scorer.score("kept", self.plan(self.swap())).layout.moved_unknown_workloads, ())
+                self.assertEqual(scorer.score("moved", self.plan(self.retire())).layout.moved_unknown_workloads,
+                                 ("entry",))
+
     def test_measured_incumbent_that_moves_an_untraced_section_is_not_held(self):
         result = ls.run_seeded_local_search(
             self.ref, [*self.workloads, ls.SearchWorkload("unseen", "Unseen")], model=self.MODEL,

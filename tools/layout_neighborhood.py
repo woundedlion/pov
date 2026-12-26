@@ -224,10 +224,7 @@ def propose(
     users = defaultdict(set)
     names = {}
     for wid, meta in traces.items():
-        wl = wl_by_id[wid]
-        active = set(meta.selectors) | {run.selector for run in wl.warmup_runs}
-        if wl.warmup_path:
-            active.update(compact.ensure_compact_trace(wl.warmup_path, trace_cache_dir).selectors)
+        active = ls.warmup_selectors(wl_by_id[wid], trace_cache_dir).union(meta.selectors)
         names[wid] = sorted(active)
         for name in active:
             users[name].add(wid)
@@ -500,11 +497,7 @@ def private_evidence(workloads, cache):
         if other.workload_id in metas:
             raise ValueError(f"duplicate workload {other.workload_id}")
         metas[other.workload_id] = meta
-        names = set(meta.selectors)
-        names.update(run.selector for run in other.warmup_runs)
-        if other.warmup_path:
-            names.update(compact.ensure_compact_trace(other.warmup_path, cache).selectors)
-        for name in names:
+        for name in ls.warmup_selectors(other, cache).union(meta.selectors):
             users[name].add(other.effect)
     return metas, users
 

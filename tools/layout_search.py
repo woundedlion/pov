@@ -248,12 +248,21 @@ def _incremental_replay_compact_two_way(
     return state, line_crossings, jump_distance
 
 
+def warmup_selectors(wl: SearchWorkload, trace_cache_dir: Path | None = None) -> frozenset[str]:
+    """Return the sections that a workload's predecessor executes."""
+    selectors = frozenset(run.selector for run in wl.warmup_runs)
+    if wl.warmup_path:
+        selectors |= frozenset(compact.ensure_compact_trace(wl.warmup_path, trace_cache_dir).selectors)
+    return selectors
+
+
 def build_dependencies(
     ref_state: ReferenceState,
     *,
     workloads: Sequence[SearchWorkload] = (),
     manifest: Mapping[str, Any] | None = None,
     compact_meta_by_id: Mapping[str, compact.CompactTraceMeta] | None = None,
+    trace_cache_dir: Path | None = None,
 ) -> LayoutDependencies:
     """Map sections to consumer workloads and track their shared flash lines."""
     workloads_by_effect: dict[str, set[str]] = defaultdict(set)
@@ -276,7 +285,7 @@ def build_dependencies(
                 sec_users[sel].add(eff)
 
     for wl in workloads:
-        touched_sels: set[str] = set()
+        touched_sels = set(warmup_selectors(wl, trace_cache_dir))
         if wl.trace is not None:
             touched_sels.update(span.selector for span in wl.trace.spans)
             for path in wl.trace.sampled_paths:
@@ -285,8 +294,6 @@ def build_dependencies(
                 touched_sels.update(run.selector for run in win.runs)
         elif compact_meta_by_id and wl.workload_id in compact_meta_by_id:
             touched_sels.update(compact_meta_by_id[wl.workload_id].selectors)
-        if not touched_sels:
-            continue
         for sel in touched_sels:
             if not sel.startswith(("veneer:", "itcm:")):
                 sec_users[sel].add(wl.workload_id)
@@ -1017,10 +1024,7 @@ def _prepare_search_baseline(
             else None
         )
         incoming = physical_warmup(wl, anchor_placement, trace_cache_dir)
-        warm_selectors = frozenset(run.selector for run in wl.warmup_runs)
-        if wl.warmup_path:
-            warm_selectors |= frozenset(
-                compact.ensure_compact_trace(wl.warmup_path, trace_cache_dir).selectors)
+        warm_selectors = warmup_selectors(wl, trace_cache_dir)
         if warm_selectors:
             pre_fl = None
         if cmeta is not None:
@@ -3072,6 +3076,7 @@ def run_seeded_local_search(
     compact_traces = _compact_workload_traces(workloads, trace_cache_dir)
     dependencies = build_dependencies(
         ref_state, workloads=workloads, manifest=manifest, compact_meta_by_id=compact_traces,
+        trace_cache_dir=trace_cache_dir,
     )
     incumbent = check_incumbent_recipe(ref_state, incumbent_recipe) if incumbent_recipe is not None else None
     ref_state, incumbent, anchor_placement = _measured_anchor(
