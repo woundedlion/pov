@@ -28,6 +28,9 @@ import layout_search as ls
 #: Search input keys that a campaign has an option for or does not use.
 UNUSED_SEARCH_KEYS = {"objective", "seeds", "budgets", "min_gain_us", "shortlist_size"}
 
+#: Results that a run never overwrites.
+RESULT_FILES = PORTFOLIO, COMPOSITION, COMBINED = "portfolio.json", "composition.json", "combined.json"
+
 
 def trace_queue(captures, metas, within_us=0):
     """Union of observed peaks including tied counterexamples on rejected images."""
@@ -194,7 +197,7 @@ def run(args):
     flash.require_recipe_stub_group(spec)
     spec["manifest"] = flash.load_manifest(spec["manifest"])
     tools = hl.Toolchain.beside(spec["compiler"])
-    if (args.limit or args.combine) and any((out / p).exists() for p in ("portfolio.json", "composition.json", "combined.json")):
+    if (args.limit or args.combine) and any((out / p).exists() for p in RESULT_FILES):
         raise ValueError("use a fresh output directory to preserve prior portfolios")
     if args.scan or args.records:
         experiments.scan(args.db, args.scan, spec["compiler"], records=args.records)
@@ -275,10 +278,10 @@ def run(args):
         recipe, comparison = layout_portfolio.compose_measured(
             args.combine, ref, spec, captures, controls, users, metas, cache, margin,
             best_per_effect=args.best_per_effect)
-        flash.write_json(out / "composition.json", comparison)
+        flash.write_json(out / COMPOSITION, comparison)
         if recipe is None:
-            raise ValueError("combined trial failed replay, see composition.json")
-        flash.write_json(out / "combined.json", recipe)
+            raise ValueError(f"combined trial failed replay, see {COMPOSITION}")
+        flash.write_json(out / COMBINED, recipe)
     if args.limit:
         result = layout_portfolio.run(args, ref, spec, controls, metas, users, cache, margin, rows, validation,
                                       captures=captures)
@@ -294,7 +297,7 @@ def run(args):
                 flash.write_json(out / "spacing_forecasts.json",
                                   dict(baseline_hex=baseline, schedule_sha256=plan["schedule_sha256"],
                                        diagnostic_only=True, discovery=protocol["discovery"], forecasts=forecasts))
-        flash.write_json(out / "portfolio.json", result)
+        flash.write_json(out / PORTFOLIO, result)
 
 
 _PORTFOLIO_DEFAULTS = dict(budget=8, max_effects=4, finalists=4, allocation="benchmark", history=(), repeats=32)
