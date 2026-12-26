@@ -567,7 +567,7 @@ draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
     motion.bind(scratch_arena_b, count);
     auto *vertices = scratch_arena_b.allocate_n<math::Vector>(count);
     auto *edges = scratch_arena_b.allocate_n<MeshEdge>(count);
-    float motion_bound = sqrtf(geometry.path.second);
+    float motion_bound = geometry.path.displacement();
     motion.begin_frame(count, false);
     for (size_t i = 0; i < count; ++i) {
       Spacetime::count_geometry<
@@ -582,7 +582,7 @@ draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
       motion.capture_end(i, vertices[i]);
       const auto bound = geometry.vertex_path ? geometry.vertex_path(i * stride)
                                               : geometry.path;
-      motion_bound = fmaxf(motion_bound, sqrtf(bound.second));
+      motion_bound = fmaxf(motion_bound, bound.displacement());
       motion.choose(i, bound, 0.0f, true);
       edges[i] = {static_cast<uint16_t>(i),
                   static_cast<uint16_t>((i + 1) % count)};

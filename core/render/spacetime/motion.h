@@ -104,6 +104,10 @@ struct PathBound {
   float second = 0.0f; ///< Bound on `|p''(t)|` for t in [0, 1].
   float third = 0.0f;  ///< Bound on `|p'''(t)|` for t in [0, 1].
 
+  /** @return Displacement bound over one frame in radians for a unit-sphere
+   * path, where `|p''| >= |p'|^2`. */
+  HS_HOT_INLINE float displacement() const { return sqrtf(second); }
+
   /**
    * @brief Bounds of a rigid rotation at a constant rate.
    * @param angle Rotation over the frame, radians.
