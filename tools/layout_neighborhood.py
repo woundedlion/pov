@@ -496,9 +496,7 @@ def private_evidence(workloads, cache):
         if other.trace_path is None:
             raise ValueError(f"{other.workload_id}: missing trace file")
         meta = compact.ensure_compact_trace(other.trace_path, cache)
-        if not meta.windows or lm.classify_trace_evidence(
-                meta.evidence_level, trace_source=meta.trace_source,
-                validated=lm.trace_device_validated(meta)) != "ordered":
+        if not meta.windows or lm.trace_evidence(meta) != "ordered":
             raise ValueError(f"{other.workload_id}: ordered hardware-validated trace required")
         if other.workload_id in metas:
             raise ValueError(f"duplicate workload {other.workload_id}")

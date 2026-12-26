@@ -21,16 +21,7 @@ if TYPE_CHECKING:
 
 
 def is_valid_ordered_trace(trace: lr.TraceRecord | compact.CompactTraceMeta | None) -> bool:
-    if trace is None or not trace.windows:
-        return False
-    is_valid = lm.trace_device_validated(trace)
-    eff = lm.classify_trace_evidence(
-        trace.evidence_level,
-        trace_source=trace.trace_source,
-        validated=is_valid,
-        prediction_falsified=False,
-    )
-    return eff == "ordered"
+    return trace is not None and bool(trace.windows) and lm.trace_evidence(trace) == "ordered"
 
 
 def block_counts_path(trace_file: Path) -> Path:

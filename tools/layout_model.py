@@ -1169,6 +1169,16 @@ def classify_trace_evidence(
     return "static" if validated else "unvalidated_static"
 
 
+def trace_evidence(trace: TraceRecord | CompactTraceMeta, *, prediction_falsified: bool = False) -> str:
+    """Classify the effective evidence tier of a trace from its own validation record."""
+    return classify_trace_evidence(
+        trace.evidence_level,
+        trace_source=trace.trace_source,
+        validated=trace_device_validated(trace),
+        prediction_falsified=prediction_falsified,
+    )
+
+
 @dataclass(frozen=True)
 class WorkloadEvaluation:
     """Per-workload trace classification, predicted peak `U`, and control allowances."""

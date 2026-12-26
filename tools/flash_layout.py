@@ -520,17 +520,12 @@ def _cmd_replay(args: argparse.Namespace) -> int:
 
     ref_replays: dict[tuple[str, int], lm.TwoWayReplayState] = {}
     floors_out: dict[str, dict[str, Any]] = {}
+    evidence = {
+        wl.workload_id: lm.trace_evidence(wl.trace, prediction_falsified=wl.workload_id in quarantined)
+        for wl in workloads if wl.trace is not None
+    }
     for wl in workloads:
-        if wl.trace is None or not wl.trace.windows:
-            continue
-        is_valid = lm.trace_device_validated(wl.trace)
-        eff = lm.classify_trace_evidence(
-            wl.trace.evidence_level,
-            trace_source=wl.trace.trace_source,
-            validated=is_valid,
-            prediction_falsified=(wl.workload_id in quarantined),
-        )
-        if eff != "ordered":
+        if wl.trace is None or not wl.trace.windows or evidence[wl.workload_id] != "ordered":
             continue
         for win in wl.trace.windows:
             ref_replays[(wl.workload_id, win.frame)] = lm.full_replay_two_way(
@@ -587,17 +582,10 @@ def _cmd_replay(args: argparse.Namespace) -> int:
                     evidence_level="missing", validated=False, affected=wl.effect in affected
                 )
                 continue
-            is_valid = lm.trace_device_validated(wl.trace)
-            eff = lm.classify_trace_evidence(
-                wl.trace.evidence_level,
-                trace_source=wl.trace.trace_source,
-                validated=is_valid,
-                prediction_falsified=(wl.workload_id in quarantined),
-            )
-            if eff != "ordered" or not wl.trace.windows:
+            if evidence[wl.workload_id] != "ordered" or not wl.trace.windows:
                 evals[wl.workload_id] = lm.WorkloadEvaluation(
                     evidence_level=wl.trace.evidence_level,
-                    validated=is_valid and bool(wl.trace.windows),
+                    validated=lm.trace_device_validated(wl.trace) and bool(wl.trace.windows),
                     trace_source=wl.trace.trace_source,
                     prediction_falsified=(wl.workload_id in quarantined),
                     affected=wl.effect in affected,

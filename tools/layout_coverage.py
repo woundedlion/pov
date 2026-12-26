@@ -205,10 +205,8 @@ def merge_certified(
     """Append only complete, disjoint certified windows of the same image."""
     for trace in (base, addition):
         if not (
-            lm.trace_device_validated(trace)
+            lm.trace_evidence(trace) == "ordered"
             and not trace.lost_events.lost_ticks and not trace.lost_events.truncated
-            and trace.evidence_level == "ordered"
-            and trace.trace_source in lr.SHIPPING_ORDERED_SOURCES
             and trace.workload_id == base.workload_id
             and trace.diagnostic_image_sha256 == base.diagnostic_image_sha256
         ):

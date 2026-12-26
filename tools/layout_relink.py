@@ -362,36 +362,20 @@ def verify_relinked_finalist(
             affected_wl_ids.append(wl.workload_id)
 
         cmeta = compact.get(wl.workload_id)
-        if wl.trace is None and cmeta is None:
+        trace = wl.trace if wl.trace is not None else cmeta
+        if trace is None:
             record_unranked(wl.workload_id, wl_affected, evidence_level="missing", validated=False)
             continue
 
-        if wl.trace is not None:
-            is_valid = lm.trace_device_validated(wl.trace)
-            ev_level = wl.trace.evidence_level
-            tr_src = wl.trace.trace_source
-            has_wins = bool(wl.trace.windows)
-        else:
-            assert cmeta is not None
-            is_valid = lm.trace_device_validated(cmeta)
-            ev_level = cmeta.evidence_level
-            tr_src = cmeta.trace_source
-            has_wins = bool(cmeta.windows)
-
-        eff_class = lm.classify_trace_evidence(
-            ev_level,
-            trace_source=tr_src,
-            validated=is_valid,
-            prediction_falsified=(wl.workload_id in quarantine_set),
-        )
-        if eff_class != "ordered" or not has_wins:
+        falsified = wl.workload_id in quarantine_set
+        if lm.trace_evidence(trace, prediction_falsified=falsified) != "ordered" or not trace.windows:
             record_unranked(
                 wl.workload_id,
                 wl_affected,
-                evidence_level=ev_level,
-                validated=is_valid and has_wins,
-                trace_source=tr_src,
-                prediction_falsified=(wl.workload_id in quarantine_set),
+                evidence_level=trace.evidence_level,
+                validated=lm.trace_device_validated(trace) and bool(trace.windows),
+                trace_source=trace.trace_source,
+                prediction_falsified=falsified,
             )
             continue
 
@@ -437,8 +421,8 @@ def verify_relinked_finalist(
                 ))
         recomputed_floors[wl.workload_id] = lm.combine_floors(window_floors, len(distinct))
 
-        r_pred, ref_eval = evaluate(wl, ref_deltas, tr_src, affected=False)
-        f_pred, fin_eval = evaluate(wl, fin_deltas, tr_src, affected=wl_affected)
+        r_pred, ref_eval = evaluate(wl, ref_deltas, trace.trace_source, affected=False)
+        f_pred, fin_eval = evaluate(wl, fin_deltas, trace.trace_source, affected=wl_affected)
         qualification_headrooms[wl.workload_id] = f_pred.predicted_headroom_us
         protected[wl.workload_id] = wl
         reference_jobs[wl.workload_id] = (wl, cmeta, ref_placement, trace_cache_dir)

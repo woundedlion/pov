@@ -1351,12 +1351,8 @@ def _split_by_evidence(
     unknown: list[SearchWorkload] = []
     for wl in workloads:
         source = wl.trace or compact_traces.get(wl.workload_id)
-        ordered = source is not None and lm.classify_trace_evidence(
-            source.evidence_level,
-            trace_source=source.trace_source,
-            validated=lm.trace_device_validated(source),
-            prediction_falsified=(wl.workload_id in quarantined),
-        ) == "ordered"
+        ordered = source is not None and lm.trace_evidence(
+            source, prediction_falsified=wl.workload_id in quarantined) == "ordered"
         (modeled if ordered and source.windows else unknown).append(wl)
     return modeled, unknown
 
@@ -3155,10 +3151,7 @@ def physical_warmup(
         cache = trace_cache_dir or wl.warmup_path.parent / ".compact_traces"
         meta = compact.ensure_compact_trace(wl.warmup_path, cache)
         windows = [w for w in meta.windows if w.frame == wl.warmup_frame]
-        if (len(windows) != 1 or not lm.trace_device_validated(meta)
-                or meta.unknowns or wl.warmup_runs
-                or lm.classify_trace_evidence(meta.evidence_level, trace_source=meta.trace_source,
-                                              validated=True) != "ordered"):
+        if len(windows) != 1 or meta.unknowns or wl.warmup_runs or lm.trace_evidence(meta) != "ordered":
             raise ValueError(f"{wl.workload_id}: invalid predecessor trace")
         lines = tuple(compact_lines(meta, windows[0], placement))
     elif wl.warmup_runs:
