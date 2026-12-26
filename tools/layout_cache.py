@@ -197,7 +197,7 @@ class StageCache:
         files: Mapping[str, Path] | None = None,
         *,
         replace: bool = False,
-    ) -> Path:
+    ) -> None:
         """Publish `payload` and copies of `files` (entry-relative name -> source) as `stage`/`key`.
 
         A complete entry is kept unless `replace` is set or the stage is bypassed.
@@ -216,13 +216,13 @@ class StageCache:
                     shutil.copytree(src, dst)
                 else:
                     shutil.copy2(src, dst)
-            body = {"created": time.time(), "stage": stage, "key": key, "payload": dict(payload)}
+            body = {"created": time.time(), "payload": dict(payload)}
             (tmp / "entry.json").write_text(
                 json.dumps(body, indent=2, sort_keys=True) + "\n", encoding="utf-8"
             )
             if final.exists():
                 if not replace and stage not in self.bypass and (final / "entry.json").is_file():
-                    return final
+                    return
                 os.replace(final, old)
             try:
                 os.replace(tmp, final)
@@ -232,7 +232,6 @@ class StageCache:
                 raise
         finally:
             shutil.rmtree(staging, ignore_errors=True)
-        return final
 
     def summary(self) -> str:
         """One line of per-stage hit/miss counts for this run."""

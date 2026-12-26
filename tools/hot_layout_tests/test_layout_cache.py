@@ -28,7 +28,6 @@ import layout_trace_expand as expand  # noqa: E402
 
 @dataclass(frozen=True)
 class _Workload:
-    workload_id: str
     frame_range: tuple[int, int]
 
 
@@ -62,10 +61,10 @@ class LayoutCacheTests(TempDirCase):
             self.assertEqual(layout_audit.main(), 0)
 
     def test_interrupted_trace_conversion_removes_its_temporary(self) -> None:
-        window = {"frame": 2, "runs": [["section", 0, 2]]}
+        window = {"frame": 2, "runs": [{"selector": "section", "offset": 0, "length": 2}]}
         for name, windows, patched, error in (
             ("interrupted", [window], {"side_effect": KeyboardInterrupt}, KeyboardInterrupt),
-            ("malformed", [window, {"frame": 3, "runs": [["section", -1, 2]]}], {}, OverflowError),
+            ("malformed", [window, {"frame": 3, "runs": [dict(window["runs"][0], offset=-1)]}], {}, OverflowError),
         ):
             source, cache_dir = self.root / f"{name}.json", self.root / name
             at.write_trace_json(source, _trace_payload(windows=windows))
@@ -85,6 +84,17 @@ class LayoutCacheTests(TempDirCase):
         after = source.stat()
         self.assertEqual((after.st_size, after.st_mtime_ns), (before.st_size, before.st_mtime_ns))
         self.assertEqual(compact.ensure_compact_trace(source, cache).windows[0].frame, 3)
+
+    def test_damaged_compact_metadata_is_refused(self) -> None:
+        source, cache = self.root / "trace.json", self.root / "compact"
+        at.write_trace_json(source, _trace_payload())
+        compact.ensure_compact_trace(source, cache)
+        path, = cache.glob("*.meta.json")
+        stored = json.loads(path.read_bytes())
+        for key in ("windows", "selectors", "edges", "unknowns"):
+            path.write_text(json.dumps({k: v for k, v in stored.items() if k != key}), encoding="utf-8")
+            with self.subTest(key), self.assertRaisesRegex(ValueError, f"meta.json: missing key '{key}'"):
+                compact.ensure_compact_trace(source, cache)
 
     def test_compact_and_full_loaders_read_the_same_header(self) -> None:
         fields = ("workload_id", "evidence_level", "trace_source", "device_validated", "has_device_observation",
@@ -128,8 +138,8 @@ class LayoutCacheTests(TempDirCase):
         self.assertNotEqual(lc.digest({"b": [2, 1]}), lc.digest({"b": [1, 2]}))
 
     def test_digest_covers_dataclass_fields(self) -> None:
-        self.assertEqual(lc.digest(_Workload("w", (2, 9))), lc.digest(_Workload("w", (2, 9))))
-        self.assertNotEqual(lc.digest(_Workload("w", (2, 9))), lc.digest(_Workload("w", (2, 10))))
+        self.assertEqual(lc.digest(_Workload((2, 9))), lc.digest(_Workload((2, 9))))
+        self.assertNotEqual(lc.digest(_Workload((2, 9))), lc.digest(_Workload((2, 10))))
 
     def test_put_then_get_returns_payload_and_files(self) -> None:
         cache = lc.StageCache(self.root / "cache")
@@ -165,7 +175,8 @@ class LayoutCacheTests(TempDirCase):
     def test_failed_replacement_restores_entry(self) -> None:
         cache = lc.StageCache(self.root / "cache")
         key = cache.key("search", {})
-        entry = cache.put("search", key, {"score": 1})
+        entry = cache.entry_dir("search", key)
+        cache.put("search", key, {"score": 1})
         rename = lc.os.replace
         locked = True
 

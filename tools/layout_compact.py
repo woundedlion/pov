@@ -54,10 +54,10 @@ class CompactTraceMeta:
 
 
 def compact_trace_paths(
-    trace_path: Path, cache_dir: Path, *, version: list[int] | None = None
+    trace_path: Path, cache_dir: Path, *, version: list[int]
 ) -> tuple[Path, Path]:
     """Return metadata and binary paths for this `file_version` of a source trace."""
-    key = [str(trace_path.resolve()), version if version is not None else lc.file_version(trace_path)]
+    key = [str(trace_path.resolve()), version]
     digest = lc.digest(key)[:16]
     stem = f"{trace_path.name.split('.')[0]}_{digest}"
     meta_path = cache_dir / f"{stem}.meta.json"
@@ -79,20 +79,18 @@ def _compact_meta_from_dict(meta: Mapping[str, Any], runs_path: Path) -> Compact
         control_flow_matched=bool(meta["control_flow_matched"]),
         render_output_matched=bool(meta["render_output_matched"]),
         simulator_self_check_only=bool(meta["simulator_self_check_only"]),
-        unknowns=tuple(str(u) for u in meta.get("unknowns", ())),
-        selectors=tuple(str(s) for s in meta.get("selectors", ())),
+        unknowns=tuple(str(u) for u in meta["unknowns"]),
+        selectors=tuple(str(s) for s in meta["selectors"]),
         windows=tuple(
             CompactWindowMeta(
                 frame=int(w["frame"]),
-                anchor_us=float(w["anchor_us"]) if w.get("anchor_us") is not None else None,
+                anchor_us=float(w["anchor_us"]) if w["anchor_us"] is not None else None,
                 byte_offset=int(w["byte_offset"]),
                 n_runs=int(w["n_runs"]),
             )
-            for w in meta.get("windows", ())
+            for w in meta["windows"]
         ),
-        edges=tuple(
-            (str(e[0]), str(e[1]), float(e[2])) for e in meta.get("edges", ())
-        ),
+        edges=tuple((str(e[0]), str(e[1]), float(e[2])) for e in meta["edges"]),
         runs_bin_path=runs_path,
     )
 
@@ -125,7 +123,10 @@ def ensure_compact_trace(trace_path: Path, cache_dir: Path | None = None) -> Com
             meta.get("schema") == COMPACT_TRACE_SCHEMA
             and meta.get("source_version") == version
         ):
-            return _compact_meta_from_dict(meta, runs_path)
+            try:
+                return _compact_meta_from_dict(meta, runs_path)
+            except KeyError as exc:
+                raise ValueError(f"{meta_path}: missing key {exc}; delete the file to rebuild it") from exc
 
     raw = at.read_trace_json(trace_path)
     header = lr.TraceRecord.header_from_dict(raw)
@@ -146,11 +147,6 @@ def ensure_compact_trace(trace_path: Path, cache_dir: Path | None = None) -> Com
     for span in raw.get("spans", ()):
         if isinstance(span, Mapping) and span.get("selector"):
             intern_sel(str(span["selector"]))
-    for spath in raw.get("sampled_paths", ()):
-        if isinstance(spath, Mapping):
-            for span in spath.get("spans", ()):
-                if isinstance(span, Mapping) and span.get("selector"):
-                    intern_sel(str(span["selector"]))
 
     edge_counts: Counter[tuple[int, int]] = Counter()
     win_metas: list[dict[str, Any]] = []
@@ -164,16 +160,10 @@ def ensure_compact_trace(trace_path: Path, cache_dir: Path | None = None) -> Com
                 arr = array("I")
                 n_runs = 0
                 for item in raw_runs:
-                    if isinstance(item, Mapping):
-                        sid = intern_sel(str(item["selector"]))
-                        off = int(item["offset"])
-                        length = int(item["length"])
-                        rep = int(item.get("repeat", 1))
-                    else:
-                        sid = intern_sel(str(item[0]))
-                        off = int(item[1])
-                        length = int(item[2])
-                        rep = int(item[3]) if len(item) > 3 else 1
+                    sid = intern_sel(str(item["selector"]))
+                    off = int(item["offset"])
+                    length = int(item["length"])
+                    rep = int(item.get("repeat", 1))
                     lm.check_compact_run(selectors[sid], length, rep)
                     arr.append(sid)
                     arr.append(off)
