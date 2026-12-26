@@ -423,6 +423,18 @@ class FlashLayoutCliTests(unittest.TestCase):
             ("compare", {"policy": {"policy_id": "p", "repeats": 2}, "roster": []}, "policy keys: repeats"),
             ("compare", {"policy": {"policy_id": "p", "workloads": [workload | {"frames": [2, 9]}]}, "roster": []},
              "policy workload keys: frames"),
+            ("compare", {"control_log": {}}, "compare keys: control_log"),
+            ("compare", {"policy": {"policy_id": "p"}, "roster": [], "candidate_logs": [{"path": "a", "order": 1}]},
+             "capture keys: order"),
+            ("schedule", {"board": []}, "schedule keys: board"),
+            ("select", {"min_margin_us": 5}, "select keys: min_margin_us"),
+            ("select", {"policy": {"policy_id": "p"}, "roster": [], "finalists": [{"id": "c"}]}, "finalist keys: id"),
+            ("recommend", {"margin": 5}, "recommend keys: margin"),
+            ("recommend", {"roster": [], "challenge": {"segments": [0]}}, "challenge keys: segments"),
+            ("recommend", {"roster": [], "regression": {"roster": []}}, "regression keys: roster"),
+            ("falsify", {"strategy": []}, "falsify keys: strategy"),
+            ("falsify", {"cases": [{"heldout": True}]}, "falsify case keys: heldout"),
+            ("falsify", {"cases": [{"layouts": [{"peak_us": 1}]}]}, "falsify layout keys: peak_us"),
         ):
             with self.subTest(command=command, message=message), redirect_stderr(io.StringIO()) as stderr:
                 path = self.root / "spec.json"
@@ -745,6 +757,21 @@ class FlashLayoutCliTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertIn("needs both", self.run_failing("schedule", {**self.SCHEDULE, key: {}}))
 
+    def test_schedule_reads_manifests_from_paths_or_objects(self) -> None:
+        manifest = {"inputs": {}, "relocations": {}, "veneers": {}, "regions": {}}
+        path = self.root / "manifest.json"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        reports = []
+        for value in (manifest, str(path)):
+            spec, out = self.root / "spec.json", self.root / "schedule.json"
+            spec.write_text(json.dumps({**self.SCHEDULE, "before_manifest": value, "after_manifest": value}),
+                            encoding="utf-8")
+            with patch.object(fl_cli.layout_audit, "compare", return_value={"affected": ["AshCloud"]}) as compare:
+                self.assertEqual(fl_cli.main(["schedule", "--input", str(spec), "--output", str(out)]), 0)
+            compare.assert_called_once_with(manifest, manifest)
+            reports.append(json.loads(out.read_bytes()))
+        self.assertEqual(*reports)
+
     def test_schedule_rejects_unknown_names(self) -> None:
         for key in ("high_risk_workloads", "displaced_effects", "unknown_static_workloads", "stable_controls"):
             with self.subTest(key=key):
@@ -943,8 +970,9 @@ class FlashLayoutCliTests(unittest.TestCase):
 
         def rerun(command: str, spec_path: Path, **gates) -> dict:
             gated, report = self.root / "gated.json", self.root / "gated_out.json"
-            gated.write_text(json.dumps(dict(json.loads(spec_path.read_bytes()), ledger_out=None, **gates)),
-                             encoding="utf-8")
+            spec = json.loads(spec_path.read_bytes()) | gates
+            spec.pop("ledger_out", None)
+            gated.write_text(json.dumps(spec), encoding="utf-8")
             self.assertEqual(fl_cli.main([command, "--input", str(gated), "--output", str(report)]), 0)
             return json.loads(report.read_bytes())
 

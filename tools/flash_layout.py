@@ -30,8 +30,8 @@ SHIPPING_BASELINE_RECIPE = hl.SHIPPING_RECIPE
 # Trace indexes also carry live_frames and certified_frames.
 _WORKLOAD_KEYS = {field.name for field in fields(ls.SearchWorkload)} | {"live_frames", "certified_frames"}
 _TRACE_KEYS = {"mode", "device_observation", "strict_validation"}
-_RECORDED_KEYS = {"recorded_branch_counts", "recorded_block_counts",
-                  "recorded_frame_draw_counts", "recorded_render_hashes"}
+_STEP_COUNT_KEYS = {"recorded_frame_step_counts", "recorded_frame_draw_counts"}
+_RECORDED_KEYS = _STEP_COUNT_KEYS | {"recorded_branch_counts", "recorded_block_counts", "recorded_render_hashes"}
 _REPLAY_KEYS = {"model", "reference", "candidates", "workloads", "quarantined_workloads",
                 "relinked_finalist", "objective", "minimum_margin_us"}
 # trace_acquisition_s and hardware_s record experiment cost and do not affect the search.
@@ -42,6 +42,22 @@ _SEARCH_KEYS = {
 }
 _ZONE_KEYS = {"zones", "sizes", "alignments", "owners", "gated", "gated_by_effect", "start", "cold_offset",
               "extra_placement"}
+_SCHEDULE_KEYS = {
+    "policy", "audit_diff", "before_manifest", "after_manifest", "roster", "boards", "high_risk_workloads",
+    "displaced_effects", "unknown_static_workloads", "stable_controls", "control_name",
+}
+_GATE_KEYS = {"minimum_margin_us", "eligible_boards", "calibration_digests"}
+_SELECT_KEYS = _GATE_KEYS | {
+    "policy", "roster", "finalists", "control_logs", "candidate_logs_by_workload", "ledger_out", "objective",
+    "device_budget_minutes", "repeatability_us",
+}
+_COMPARISON_KEYS = {"policy", "candidate_logs", "control_logs"}
+_RECOMMEND_KEYS = _GATE_KEYS | {
+    "roster", "challenge", "prior_capture_logs", "ledger_file", "regression", "build_meta", "evidence_dir",
+    "segment_logs", "current_source_tree", "current_source_commit", "current_baseline_hex_sha256",
+    "job_interrupted", "job_reconciled",
+}
+_FALSIFY_KEYS = {"cases", "shortlist_size", "device_budget_minutes", "held_out_families", "strategies"}
 PROBE_SEARCH_KEYS = _SEARCH_KEYS | {"elf", "map", "root", "compiler", "effects"}
 
 
@@ -139,6 +155,7 @@ def _parse_hardware_runs(
         if isinstance(entry, str):
             runs.append(lq.parse_hardware_capture(Path(entry), roster, run_order=idx + 1))
         elif isinstance(entry, Mapping):
+            check_keys(entry, {"path", "seed", "run_order"}, "capture keys")
             runs.append(
                 lq.parse_hardware_capture(
                     Path(entry["path"]),
@@ -395,9 +412,9 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         return 0
 
     if mode == "unicorn":
-        check_keys(spec, _TRACE_KEYS | {
+        check_keys(spec, _TRACE_KEYS | _STEP_COUNT_KEYS | {
             "elf", "manifest", "segment", "rpm", "verify_digests", "frame_numbers", "effect", "workload_id",
-            "recorded_branch_counts", "recorded_frame_draw_counts",
+            "recorded_branch_counts",
         }, "unicorn trace keys")
         tracer = at.UnicornPhantasmTracer(
             Path(spec["elf"]),
@@ -1011,22 +1028,14 @@ def _acceptance_gates(spec: Mapping[str, Any]) -> dict[str, Any]:
 def _cmd_schedule(args: argparse.Namespace) -> int:
     guard_output_path(args.output)
     spec = load_json(args.input)
+    check_keys(spec, _SCHEDULE_KEYS, "schedule keys")
     policy = parse_policy(spec["policy"])
     audit_diff = spec.get("audit_diff")
     if audit_diff is None and ("before_manifest" in spec) != ("after_manifest" in spec):
         raise ValueError("schedule needs both before_manifest and after_manifest")
     if audit_diff is None and "before_manifest" in spec:
-        before_m = (
-            load_json(Path(spec["before_manifest"]))
-            if isinstance(spec["before_manifest"], str)
-            else dict(spec["before_manifest"])
-        )
-        after_m = (
-            load_json(Path(spec["after_manifest"]))
-            if isinstance(spec["after_manifest"], str)
-            else dict(spec["after_manifest"])
-        )
-        audit_diff = layout_audit.compare(before_m, after_m)
+        audit_diff = layout_audit.compare(
+            _load_manifest(spec["before_manifest"]), _load_manifest(spec["after_manifest"]))
 
     scheduled = lq.plan_measurements(
         policy,
@@ -1053,8 +1062,11 @@ def _cmd_schedule(args: argparse.Namespace) -> int:
 def _cmd_select(args: argparse.Namespace) -> int:
     guard_output_path(args.output)
     spec = load_json(args.input)
+    check_keys(spec, _SELECT_KEYS, "select keys")
     policy = parse_policy(spec["policy"])
     roster = tuple(spec["roster"])
+    for raw in spec.get("finalists", ()):
+        check_keys(raw, {field.name for field in fields(lq.ShortlistFinalist)}, "finalist keys")
     finalists = [lq.ShortlistFinalist.from_dict(f) for f in spec.get("finalists", ())]
     control_runs = {
         str(ctrl): _parse_hardware_runs(paths, roster)
@@ -1104,6 +1116,7 @@ def _cmd_select(args: argparse.Namespace) -> int:
 def _cmd_compare(args: argparse.Namespace) -> int:
     guard_output_path(args.output)
     spec = load_json(args.input)
+    check_keys(spec, _COMPARISON_KEYS | {"roster"}, "compare keys")
     policy = parse_policy(spec["policy"])
     roster = tuple(spec["roster"])
     cand_runs = _parse_hardware_runs(spec.get("candidate_logs", ()), roster)
@@ -1141,11 +1154,13 @@ def _require_challenge_evidence(
 def _cmd_recommend(args: argparse.Namespace) -> int:
     guard_output_path(args.output)
     spec = load_json(args.input)
+    check_keys(spec, _RECOMMEND_KEYS, "recommend keys")
     roster = tuple(spec["roster"])
 
     challenge: lq.FrozenChallenge | None = None
     if spec.get("challenge") is not None:
         ch = spec["challenge"]
+        check_keys(ch, {field.name for field in fields(lq.FrozenChallenge)}, "challenge keys")
         challenge = lq.FrozenChallenge(
             winner_hex_sha256=str(ch["winner_hex_sha256"]),
             winner_recipe=dict(ch.get("winner_recipe", {})),
@@ -1165,6 +1180,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
     reg_report: lq.RegressionReport | None = None
     if spec.get("regression") is not None:
         reg_spec = spec["regression"]
+        check_keys(reg_spec, _COMPARISON_KEYS, "regression keys")
         policy = parse_policy(reg_spec["policy"])
         cand_runs = _parse_hardware_runs(reg_spec.get("candidate_logs", ()), roster)
         ledger.check_fresh_acceptance_logs([run.log_path for run in cand_runs])
@@ -1206,8 +1222,12 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
 def _cmd_falsify(args: argparse.Namespace) -> int:
     guard_output_path(args.output)
     spec = load_json(args.input)
+    check_keys(spec, _FALSIFY_KEYS, "falsify keys")
     cases: list[lm.FalsificationCase] = []
     for raw_case in spec.get("cases", ()):
+        check_keys(raw_case, {field.name for field in fields(lm.FalsificationCase)}, "falsify case keys")
+        for lay in raw_case.get("layouts", ()):
+            check_keys(lay, {field.name for field in fields(lm.FalsificationLayout)}, "falsify layout keys")
         layouts = tuple(
             lm.FalsificationLayout(
                 layout_id=str(lay["layout_id"]),
