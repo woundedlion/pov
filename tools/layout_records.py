@@ -454,7 +454,7 @@ def downgrade_trace_evidence(trace_source: str, offered_level: str) -> tuple[str
 
 @dataclass(frozen=True)
 class LostEvents:
-    """Deferred, missed or truncated sample accounting for a trace capture."""
+    """Deferred, missed, dropped and truncated sample accounting for a trace capture."""
 
     deferred: int = 0
     missed: int = 0
