@@ -198,14 +198,6 @@ def _measured_priors(rows, receipts):
     return priors
 
 
-def _sample_gain(model, base, candidate):
-    result = lm.predict_workload_headroom(
-        [lm.FrameRefillDelta(0, 0, *base, *candidate)], calibrated=False,
-        seq_cost_us=model.sequential_refill_cost_us,
-        nonseq_cost_us=model.nonsequential_refill_cost_us)
-    return -result.predicted_peak_u_us
-
-
 def _refinement_indices(gains, disagreement):
     slots = len(gains) // 2
     winners = sorted(range(len(gains)), key=gains.__getitem__, reverse=True)
@@ -259,14 +251,14 @@ def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4, adaptive
             counts = replay.fetch_footprint_counts(
                 sample, selectors, layouts, policy=policy, extra_bytes=0)
             if refine:
-                samples.append([_sample_gain(model, counts[0], c) for c in counts[1:]])
+                samples.append([lm.replay_gain_us(model, counts[0], c) for c in counts[1:]])
             for total, (seq, other) in zip(totals, counts, strict=True):
                 total[0] += seq
                 total[1] += other
         if fetch_program is not None:
             values = [sum(group) for group in zip(*samples, strict=True)]
         else:
-            values = [_sample_gain(model, totals[0], c) for c in totals[1:]]
+            values = [lm.replay_gain_us(model, totals[0], c) for c in totals[1:]]
         if adaptive is not None:
             adaptive["layout_runs"] += parts * width * len(layouts)
         if refine:
@@ -288,7 +280,7 @@ def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4, adaptive
                 base = [a + b for a, b in zip(totals[0], counts[0], strict=True)]
                 for i, row in zip(indices, counts[1:], strict=True):
                     combined = [a + b for a, b in zip(totals[i + 1], row, strict=True)]
-                    values[i] = _sample_gain(model, base, combined)
+                    values[i] = lm.replay_gain_us(model, base, combined)
             for i in indices:
                 sampled[i] += extra
         for i, value in enumerate(values):

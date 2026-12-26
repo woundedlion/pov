@@ -73,10 +73,7 @@ def extract(runs, selectors, layouts, model, program=None):
     for extra in (0, 16, 32, 64):
         counts = replay.fetch_footprint_counts(runs, selectors, layouts, policy=policy, extra_bytes=extra)
         for row, count in zip(features, counts, strict=True):
-            gain = -lm.predict_workload_headroom(
-                [lm.FrameRefillDelta(0, 0, *counts[0], *count)], calibrated=False,
-                seq_cost_us=model.sequential_refill_cost_us, nonseq_cost_us=model.nonsequential_refill_cost_us,
-            ).predicted_peak_u_us
+            gain = lm.replay_gain_us(model, counts[0], count)
             if extra:
                 row["fetch16_gain_us" if extra == 16 else f"stress{extra}_gain_us"] = gain
             else:

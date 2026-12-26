@@ -202,7 +202,7 @@ def _stats(values):
     """Return observed median and nearest-rank 95th percentile in milliseconds."""
     if not values:
         return None
-    return {"count": len(values), "p50": median(values), "p95": sorted(values)[math.ceil(.95 * len(values)) - 1]}
+    return {"count": len(values), "p50": median(values), "p95": lm.percentile(values, .95)}
 
 
 def _summary(rows, complete_corpus):

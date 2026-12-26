@@ -43,6 +43,7 @@ import statistics
 
 from layout_model import (
     OBJECTIVES, QUALIFICATION_LIMIT_US, control_allowance_us, default_allowance_us, identify_replacement_policy_abac,
+    percentile,
 )
 from layout_qualify import REQUIRED_CONTROLS, parse_hardware_capture, slice_interval, verified_sweep
 from layout_records import ModelRecord, is_sha256, record_digest
@@ -189,11 +190,6 @@ def read_capture(plan, item, image, capture, base, digests):
                         "missing warm predecessor capture")
         observations[name] = observed
     return observations
-
-
-def percentile(values, p):
-    """Return a nearest-rank percentile."""
-    return sorted(values)[math.ceil(p * len(values)) - 1]
 
 
 def paired_peak(w, anchor, trial, reference, layout, costs, provisional):

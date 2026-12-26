@@ -18,7 +18,7 @@ from teensy_memory import MEMORY_MAP, region_for_address
 
 if TYPE_CHECKING:
     from layout_compact import CompactTraceMeta
-    from layout_records import TraceRecord
+    from layout_records import ModelRecord, TraceRecord
     from layout_search import SearchWorkload
 
 # A 32 KiB separation produced more interference than 16 KiB on the board.
@@ -1046,6 +1046,20 @@ def predict_workload_headroom(
         target_indices=peak_indices(frame_anchors),
     )
     return prediction.targeted_frames() if targeted else prediction
+
+
+def percentile(values: Iterable[float], p: float) -> float:
+    """Return a nearest-rank percentile."""
+    ordered = sorted(values)
+    return ordered[math.ceil(p * len(ordered)) - 1]
+
+
+def replay_gain_us(model: ModelRecord, base: Sequence[int], candidate: Sequence[int]) -> float:
+    """Price the change between two (sequential, nonsequential) refill counts. Positive is faster."""
+    return -predict_workload_headroom(
+        [FrameRefillDelta(0, 0, *base, *candidate)], calibrated=False,
+        seq_cost_us=model.sequential_refill_cost_us, nonseq_cost_us=model.nonsequential_refill_cost_us,
+    ).predicted_peak_u_us
 
 
 @dataclass(frozen=True)
