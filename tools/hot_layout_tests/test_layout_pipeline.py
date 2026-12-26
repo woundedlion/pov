@@ -696,7 +696,7 @@ class LayoutPipelineTests(TempDirCase):
         protected, _ = lp._protected_search_inputs(cfg, policy, workloads, None, ["0", "1", "2"])
         self.assertEqual(dict(protected.target_min_gains_us), {"3": 250, "4": 250})
 
-    def test_failed_relinks_report_gate_reasons_before_screening(self) -> None:
+    def test_failed_relinks_report_gate_reasons_and_run_again(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "failed_relinks")
         hooks, counts = self._build_hooks()
         relink = hooks.relink_fn
@@ -709,10 +709,18 @@ class LayoutPipelineTests(TempDirCase):
         self.assertEqual(set(recommendation["relink_reasons"]), set(counts["relink"]))
         checkpoint = json.loads(outcome.checkpoint_path.read_bytes())
         total = len(counts["relink"])
-        self.assertIn(f"0/{total} verified, {total} relinked", lp.format_status_table(checkpoint, cfg.state_dir))
+        self.assertIn(f"0/{total} verified, 0 relinked", lp.format_status_table(checkpoint, cfg.state_dir))
         for reasons in recommendation["relink_reasons"].values():
             self.assertIn("finalist failed hot-layout gate", reasons)
             self.assertIn(failure, reasons)
+
+        hooks.relink_fn = relink
+        outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(set(counts["relink"].values()), {2})
+        self.assertGreater(counts["measure_total"], 0)
+        self.assertTrue(json.loads(outcome.recommendation_path.read_bytes())["recommend"])
+        lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(set(counts["relink"].values()), {2})
 
     def test_restore_warns_per_failed_port_and_continues_headless(self) -> None:
         hooks, _ = self._build_hooks()

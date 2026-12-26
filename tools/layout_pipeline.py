@@ -181,6 +181,7 @@ class RelinkArtifact:
     image_dir: Path | None = None
     hot_layout_passed: bool = True
     memory_gates_passed: bool = True
+    #: Why the finalist must be linked again before it counts as relinked.
     failure_note: str | None = None
 
 
@@ -2632,7 +2633,7 @@ def _relink_finalists(
             if art.failure_note:
                 reasons.append(art.failure_note)
             relinked_map[cand_id] = {
-                "completed": True,
+                "completed": art.failure_note is None,
                 "relink_key": rkey,
                 "passed": ver.passed,
                 "recomputed_floors": {wid: asdict(floor) for wid, floor in ver.recomputed_floors.items()},
@@ -2646,7 +2647,8 @@ def _relink_finalists(
             }
             save_cp()
 
-        stage["status"] = "done"
+        if all(relinked_map[str(entry["candidate_id"])]["completed"] for entry in shortlist_entries):
+            stage["status"] = "done"
         save_cp()
 
     verified_finalists: list[lq.ShortlistFinalist] = []

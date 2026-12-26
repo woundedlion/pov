@@ -1364,7 +1364,8 @@ on the HEX and the probe code. A live run compares a validated trace again when
 the probe code has changed. A baseline sweep is reused for the same HEX when it was captured on
 the configured ports and, for a cached sweep, within `--capture-max-age-days`.
 Search depends on the reference state, traces,
-model and search options. Relinks depend on the base image and recipe.
+model and search options. Relinks depend on the base image and recipe. A relink
+whose PlatformIO build fails is reported and runs again on the next resume.
 A Stage 6 selection capture is reused when the finalist HEX, workload,
 baseline controls and board match and the capture is younger
 than `--capture-max-age-days` (7 by default; 0 disables reuse). Stage 7
