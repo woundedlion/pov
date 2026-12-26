@@ -30,10 +30,9 @@ DOWNGRADED_TRACE_UNKNOWN = "non_shipping_trace_downgraded_to_sampled"
 HYPOTHETICAL_STREAM_UNKNOWN = "hypothetical_stream"
 
 
-def _require_schema(schema: object) -> int:
+def _require_schema(schema: object) -> None:
     if isinstance(schema, bool) or not isinstance(schema, int) or schema != SCHEMA_VERSION:
         raise ValueError(f"unsupported record schema: {schema!r}")
-    return schema
 
 
 def _require_str(value: object, field_name: str) -> str:
@@ -42,7 +41,8 @@ def _require_str(value: object, field_name: str) -> str:
     return value
 
 
-def _require_int(value: object, field_name: str, *, minimum: int | None = None) -> int:
+def require_int(value: object, field_name: str, *, minimum: int | None = None) -> int:
+    """Return an integer, rejecting other types and values below `minimum`."""
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{field_name} must be an integer")
     if minimum is not None and value < minimum:
@@ -50,10 +50,10 @@ def _require_int(value: object, field_name: str, *, minimum: int | None = None) 
     return value
 
 
-def _require_bool(value: object, field_name: str) -> bool:
+def require_bool(value: object, field_name: str) -> None:
+    """Reject a value that is not a bool."""
     if not isinstance(value, bool):
         raise ValueError(f"{field_name} must be a bool")
-    return value
 
 
 def check_keys(raw: Mapping[str, Any], allowed: Collection[str], what: str) -> None:
@@ -213,7 +213,7 @@ class ImageRecord:
 
 def thumb_instruction_size(first_halfword: int) -> int:
     """Return byte width (2 or 4) of a Thumb/Thumb-2 instruction from its first halfword."""
-    hw = _require_int(first_halfword, "first_halfword", minimum=0)
+    hw = require_int(first_halfword, "first_halfword", minimum=0)
     if hw > 0xFFFF:
         raise ValueError(f"first_halfword out of 16-bit range: {first_halfword:#x}")
     return 4 if (hw & 0xF800) in (0xE800, 0xF000, 0xF800) else 2
@@ -233,13 +233,13 @@ class InstructionSpan:
 
     def __post_init__(self) -> None:
         _require_str(self.selector, "selector")
-        _require_int(self.offset, "offset", minimum=0)
-        _require_int(self.size, "size", minimum=1)
-        _require_int(self.diagnostic_address, "diagnostic_address", minimum=0)
+        require_int(self.offset, "offset", minimum=0)
+        require_int(self.size, "size", minimum=1)
+        require_int(self.diagnostic_address, "diagnostic_address", minimum=0)
         object.__setattr__(self, "call_targets", _str_tuple(self.call_targets, "call_targets"))
         object.__setattr__(self, "indirect_targets",
                            _str_tuple(self.indirect_targets, "indirect_targets"))
-        _require_bool(self.unresolved_call, "unresolved_call")
+        require_bool(self.unresolved_call, "unresolved_call")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -317,15 +317,15 @@ class ByteRun:
 
     def __post_init__(self) -> None:
         _require_str(self.selector, "selector")
-        _require_int(self.offset, "offset", minimum=0)
-        _require_int(self.length, "length", minimum=1)
-        _require_int(self.repeat, "repeat", minimum=1)
+        require_int(self.offset, "offset", minimum=0)
+        require_int(self.length, "length", minimum=1)
+        require_int(self.repeat, "repeat", minimum=1)
         if self.diagnostic_address is not None:
-            _require_int(self.diagnostic_address, "diagnostic_address", minimum=0)
+            require_int(self.diagnostic_address, "diagnostic_address", minimum=0)
         object.__setattr__(self, "call_targets", _str_tuple(self.call_targets, "call_targets"))
         object.__setattr__(self, "indirect_targets",
                            _str_tuple(self.indirect_targets, "indirect_targets"))
-        _require_bool(self.unresolved_call, "unresolved_call")
+        require_bool(self.unresolved_call, "unresolved_call")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -372,9 +372,9 @@ def compress_executed_pc_runs(
     contiguous: list[ByteRun] = []
     for selector, offset, insn_size, diag_addr in events:
         sel = _require_str(selector, "selector")
-        off = _require_int(offset, "offset", minimum=0)
-        width = _require_int(insn_size, "insn_size", minimum=1)
-        addr = _require_int(diag_addr, "diagnostic_address", minimum=0)
+        off = require_int(offset, "offset", minimum=0)
+        width = require_int(insn_size, "insn_size", minimum=1)
+        addr = require_int(diag_addr, "diagnostic_address", minimum=0)
         if contiguous:
             prev = contiguous[-1]
             assert prev.diagnostic_address is not None
@@ -410,7 +410,7 @@ class FrameTraceWindow:
     phase: str | None = None
 
     def __post_init__(self) -> None:
-        _require_int(self.frame, "frame", minimum=2)
+        require_int(self.frame, "frame", minimum=2)
         runs = tuple(self.runs)
         if any(not isinstance(item, ByteRun) for item in runs):
             raise ValueError("runs entries must be ByteRun instances")
@@ -462,10 +462,10 @@ class LostEvents:
     truncated: bool = False
 
     def __post_init__(self) -> None:
-        _require_int(self.deferred, "deferred", minimum=0)
-        _require_int(self.missed, "missed", minimum=0)
-        _require_int(self.dropped, "dropped", minimum=0)
-        _require_bool(self.truncated, "truncated")
+        require_int(self.deferred, "deferred", minimum=0)
+        require_int(self.missed, "missed", minimum=0)
+        require_int(self.dropped, "dropped", minimum=0)
+        require_bool(self.truncated, "truncated")
 
     @property
     def lost_ticks(self) -> int:
@@ -531,7 +531,7 @@ class TraceRecord:
             )
         _require_str(self.sampling_method, "sampling_method")
         if self.rate_hz is not None:
-            _require_int(self.rate_hz, "rate_hz", minimum=1)
+            require_int(self.rate_hz, "rate_hz", minimum=1)
         if not isinstance(self.lost_events, LostEvents):
             raise ValueError("lost_events must be a LostEvents instance")
         object.__setattr__(self, "symbols", _str_tuple(self.symbols, "symbols"))
@@ -545,7 +545,7 @@ class TraceRecord:
         object.__setattr__(self, "windows", windows)
         for flag in ("device_validated", "has_device_observation", "simulator_self_check_only",
                      "control_flow_matched", "render_output_matched"):
-            _require_bool(getattr(self, flag), flag)
+            require_bool(getattr(self, flag), flag)
 
         unknowns = list(_str_tuple(self.unknowns, "unknowns"))
         effective_level, downgraded = downgrade_trace_evidence(
@@ -745,7 +745,7 @@ def transfer_trace(
     relinked_finalist: bool = False,
 ) -> None:
     """Raise TraceTransferError unless `trace` applies unchanged to `target_manifest`."""
-    _require_bool(relinked_finalist, "relinked_finalist")
+    require_bool(relinked_finalist, "relinked_finalist")
     if not is_applied_recipe_status(recipe_status):
         raise TraceTransferError(f"inactive or unapplied recipe: {recipe_status}")
     if diagnostic_manifest.get("schema") != SCHEMA_VERSION or target_manifest.get("schema") != SCHEMA_VERSION:
@@ -825,7 +825,7 @@ class ModelRecord:
         _require_schema(self.schema)
         if self.replacement_policy not in REPLACEMENT_POLICIES:
             raise ValueError(f"unsupported replacement_policy: {self.replacement_policy!r}")
-        _require_bool(self.policy_measured, "policy_measured")
+        require_bool(self.policy_measured, "policy_measured")
         if self.policy_measured and self.replacement_policy == "unmeasured":
             raise ValueError("measured replacement_policy cannot be 'unmeasured'")
         seq = _normalize_cost_interval(
@@ -834,7 +834,7 @@ class ModelRecord:
         nonseq = _normalize_cost_interval(
             self.nonsequential_refill_cost_us, "nonsequential_refill_cost_us"
         )
-        _require_bool(self.refill_cost_measured, "refill_cost_measured")
+        require_bool(self.refill_cost_measured, "refill_cost_measured")
         if self.refill_cost_measured and (seq[0] != seq[1] or nonseq[0] != nonseq[1]):
             raise ValueError("measured refill costs require equal low and high bounds")
         object.__setattr__(self, "sequential_refill_cost_us", seq)
@@ -861,8 +861,8 @@ class ModelRecord:
         return validation_passed(self)
 
     def cost_for_delta(self, delta_refills: int, *, sequential: bool) -> float:
-        delta = _require_int(delta_refills, "delta_refills")
-        _require_bool(sequential, "sequential")
+        delta = require_int(delta_refills, "delta_refills")
+        require_bool(sequential, "sequential")
         costs = self.sequential_refill_cost_us if sequential else self.nonsequential_refill_cost_us
         low_us, high_us = refill_cost_bounds(*costs, calibrated=self.calibrated)
         if delta > 0:
@@ -949,7 +949,7 @@ class TrialRecord:
         if isinstance(self.seeds, (str, bytes)) or not isinstance(self.seeds, Iterable):
             raise ValueError("seeds must be a sequence of integers")
         object.__setattr__(self, "seeds",
-                           tuple(_require_int(seed, "seed") for seed in self.seeds))
+                           tuple(require_int(seed, "seed") for seed in self.seeds))
         if not isinstance(self.budgets, Mapping):
             raise ValueError("budgets must be a mapping")
         budgets: dict[str, int | float] = {}
