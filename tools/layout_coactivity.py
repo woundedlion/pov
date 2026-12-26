@@ -10,15 +10,17 @@ import layout_model as lm
 
 FIELDS = ("indirect_overlap", "excess", "indirect_excess", "triple_excess")
 LOOKAHEAD = (0, lm.CACHE_LINE_BYTES)
+#: Most windows sampled from a frame.
+WINDOWS = 64
 
 
-def _sample(raw, ids, group, windows, width):
+def _sample(raw, ids, group, width):
     """Sample contiguous dynamic runs, retaining clusters present in both halves."""
     ends = np.cumsum(raw[:, 3], dtype=np.int64)
     width = min(int(ends[-1]), width)
     if width < 2:
         return np.empty((0, 4), dtype=np.int64), np.empty(0)
-    count = min(windows, int(ends[-1]) // width)
+    count = min(WINDOWS, int(ends[-1]) // width)
     # Center one window per stratum. Repetitions may cross a window boundary.
     starts = ((2 * np.arange(count) + 1) * ends[-1] // count - width) // 2
     positions = np.searchsorted(ends, starts[:, None] + np.arange(width), side="right")
@@ -64,8 +66,8 @@ def _pressure(window, line, owner, weight, linked):
 
 
 class Coactivity:
-    def __init__(self, raw, ids, group, transfers, *, windows=64, width=1024):
-        spans, self.weight = _sample(raw, ids, group, windows, width)
+    def __init__(self, raw, ids, group, transfers, *, width=1024):
+        spans, self.weight = _sample(raw, ids, group, width)
         self.window, self.section, self.offset, self.length = spans.T
         self.owner = group[self.section]
         self.linked = (transfers + transfers.T) > 0

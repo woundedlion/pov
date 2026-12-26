@@ -8,11 +8,15 @@ import layout_features as features
 import layout_moves as moves
 
 
+#: Most children per generation and combinations kept between generations.
+WIDTH = 8
+
+
 def _changes(trial):
     return frozenset((name, tuple(span)) for name, span in trial["moved"].items())
 
 
-def _survivors(scores, width):
+def _survivors(scores):
     """Keep the best, a feasible non-improvement and distinct combinations of moves."""
     ranked = sorted(scores, key=lambda genes: scores[genes]["utility"], reverse=True)
     chosen = ranked[:1]
@@ -22,12 +26,12 @@ def _survivors(scores, width):
             break
     covered = set().union(*chosen)
     for genes in ranked:
-        if len(chosen) == width:
+        if len(chosen) == WIDTH:
             break
         if not covered.issuperset(genes):
             chosen.append(genes)
             covered.update(genes)
-    return (chosen + [genes for genes in ranked if genes not in chosen])[:width]
+    return (chosen + [genes for genes in ranked if genes not in chosen])[:WIDTH]
 
 
 def _offspring(rng, population, count, limit, operator):
@@ -98,14 +102,14 @@ def _proposals(slot, rng, population, count, limit, first):
 
 
 def evolve(ref, recipe, resolved, incumbent, metas, finalists, joint, screen, *,
-           budget, seed, measured=(), width=8, max_members=8):
+           budget, seed, measured=(), max_members=8):
     """Return up to budget distinct new trials, including rejected screens for audit.
 
     Finalists and joints have full replay scores. Measured seeds come from
     layout_portfolio._measured_choices. The callback screens a batch in place.
     """
-    if budget < 0 or width < 2 or max_members < 2:
-        raise ValueError("evolution requires a nonnegative budget, width and member limit >= 2")
+    if budget < 0 or max_members < 2:
+        raise ValueError("evolution requires a nonnegative budget and a member limit >= 2")
     if not budget:
         return []
     rng = random.Random(seed)
@@ -115,11 +119,11 @@ def evolve(ref, recipe, resolved, incumbent, metas, finalists, joint, screen, *,
         return []
     first = _measured_seed(atoms, measured_count, limit)
     evaluated = []
-    batch_size = min(width, (budget + 2) // 3)
+    batch_size = min(WIDTH, (budget + 2) // 3)
     generation = 0
     while len(evaluated) < budget:
         generation += 1
-        population = _survivors(scores, width)
+        population = _survivors(scores)
         children = {}
         for slot in range(len(evaluated), min(budget, len(evaluated) + batch_size)):
             for operator, indices in _proposals(slot, rng, population, len(atoms), limit, first):
