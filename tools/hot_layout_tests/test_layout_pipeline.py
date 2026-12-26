@@ -2048,14 +2048,31 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(blocked.exit_code, lp.EXIT_BLOCKED)
 
         for wl in self.workloads:
-            observations[wl.workload_id]["frames"] = {
+            observations[wl.workload_id] = {"frames": {
                 str(w.frame): {"render_hash": hashlib.sha256(f"{wl.effect}:{w.frame}".encode()).hexdigest()}
                 for w in wl.trace.windows
-            }
+            }}
         obs_path.write_text(json.dumps(observations), encoding="utf-8")
         resumed_out = lp.run_pipeline(resumed_cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(resumed_out.exit_code, lp.EXIT_OK)
         self.assertEqual(resumed_out.status, "dry_run_ready")
+        self.assertEqual(calls["trace"], 2)
+
+    def test_block_count_observations_validate_a_stored_trace(self) -> None:
+        path = self.tmp / "observations.json"
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        calls: dict[str, int] = {}
+        hooks.trace_effect_fn, _ = self._unvalidated_trace_hooks(calls)
+        for count, status in ((21, "blocked"), (20, "dry_run_ready")):
+            path.write_text(json.dumps({
+                wl.workload_id: {"block_counts": {f"{wl.effect}+0": count}} for wl in self.workloads
+            }), encoding="utf-8")
+            cfg = self._full_config(
+                self.tmp / "opt" / str(count), dry_run=True, trace_frames=(2, 3),
+                device_observations_path=path, seeds=(1,), max_candidates=12,
+            )
+            with self.subTest(count=count):
+                self.assertEqual(lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO()).status, status)
         self.assertEqual(calls["trace"], 2)
 
     def test_observations_and_peaks_from_hardware_runs_validates_unicorn_trace(self) -> None:
@@ -2319,7 +2336,7 @@ class LayoutPipelineTests(unittest.TestCase):
                     window=w,
                     return_value=0,
                     branch_counts={},
-                    block_counts={},
+                    block_counts={f"{effect}+0": 10},
                     render_hash=hashlib.sha256(f"{effect}:{w.frame}".encode()).hexdigest(),
                 )
                 for w in windows

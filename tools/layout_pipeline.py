@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field, fields, replace
@@ -1121,6 +1122,11 @@ def _trace_effect_worker(
     )
 
 
+def _block_counts_path(trace_file: Path) -> Path:
+    """Path of the executed block counts recorded beside `trace_file`."""
+    return trace_file.with_name(f"{trace_file.name.split('.')[0]}.blocks.gz")
+
+
 def _write_trace_result(
     trace: lr.TraceRecord,
     frame_records: Sequence[at.FrameExecutionResult],
@@ -1132,8 +1138,12 @@ def _write_trace_result(
     active_policy: str,
     upper_cost: float,
 ) -> dict[str, Any]:
-    """Persist one trace and return its checkpoint metadata."""
+    """Persist one trace with its block counts and return its checkpoint metadata."""
     at.write_trace_json(trace_file, trace.to_dict())
+    block_counts: Counter[str] = Counter()
+    for rec in frame_records:
+        block_counts.update(rec.block_counts)
+    at.write_trace_json(_block_counts_path(trace_file), block_counts)
     return {
         "completed": True,
         "slot_index": slot_idx,
@@ -1983,13 +1993,14 @@ def _auto_trace_workloads(
 
     def store_trace(eff: str, tkey: str) -> None:
         meta = traced_effects[eff]
+        trace_file = Path(meta["trace_path"])
         meta.update({"trace_key": tkey, "floor_key": floor_key})
         save_cp()
         cache.put(
             "traces",
             tkey,
             {k: v for k, v in meta.items() if k != "trace_path"},
-            files={"trace.json.gz": Path(meta["trace_path"])},
+            files={"trace.json.gz": trace_file, "blocks.gz": _block_counts_path(trace_file)},
             replace=True,
         )
 
@@ -2001,6 +2012,7 @@ def _auto_trace_workloads(
         tkey = cache.key(
             "traces",
             {
+                "schema": 2,
                 "hex": base_rec.hex_sha256,
                 "manifest": base_rec.manifest_sha256,
                 "effect": eff,
@@ -2030,6 +2042,7 @@ def _auto_trace_workloads(
             continue
         trace_file = traces_dir / f"{eff}.json.gz"
         shutil.copyfile(cache.entry_dir("traces", tkey) / "trace.json.gz", trace_file)
+        shutil.copyfile(cache.entry_dir("traces", tkey) / "blocks.gz", _block_counts_path(trace_file))
         if cached_meta.get("floor_key") != floor_key:
             cached_meta["floor"] = lm.trace_floor(
                 lr.TraceRecord.from_dict(at.read_trace_json(trace_file)),
@@ -2189,6 +2202,7 @@ def _auto_trace_workloads(
                     validated_res = at.validate_ordered_trace_against_device(
                         trace_obj,
                         obs,
+                        recorded_block_counts=at.read_trace_json(_block_counts_path(trace_file)),
                         recorded_render_hashes=rec_rhashes_int or None,
                     )
                     narrowed = len(validated_res.trace.windows) < len(trace_obj.windows)
