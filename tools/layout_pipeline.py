@@ -1845,6 +1845,15 @@ def run_pipeline(
         raise ValueError("coverage bins must be nonnegative")
     if config.coverage_phases or config.coverage_failures:
         config = replace(config, adaptive_coverage=True)
+    if config.traces_path is not None:
+        ignored = [flag for flag, given in (
+            ("--effects", bool(config.effects)),
+            ("--trace-frames", config.trace_frames != at.DEFAULT_TRACE_FRAMES),
+            ("--device-observations without adaptive coverage",
+             config.device_observations_path is not None and not config.adaptive_coverage),
+        ) if given]
+        if ignored:
+            raise ValueError(f"--traces supplies the traces, so it cannot be combined with {', '.join(ignored)}")
     bypass = set(lc.CACHED_STAGES if config.no_cache else config.rebuild)
     for stage, kinds in (
         ("traces_and_floors", {"traces", "render_hashes", "baseline"}),
@@ -3696,7 +3705,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--state-dir", type=Path, default=None)
     parser.add_argument("--image", type=Path, default=None)
     parser.add_argument("--baseline-manifest", type=Path, default=None)
-    parser.add_argument("--traces", type=Path, default=None)
+    parser.add_argument(
+        "--traces",
+        type=Path,
+        default=None,
+        help=("Trace, index or directory to use instead of tracing. Excludes --effects and --trace-frames, "
+              "and --device-observations unless adaptive coverage is enabled."),
+    )
     parser.add_argument(
         "--profile",
         type=Path,

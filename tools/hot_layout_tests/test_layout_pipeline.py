@@ -503,6 +503,22 @@ class LayoutPipelineTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "w_fork: trace image"):
                     lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
 
+    def test_supplied_traces_exclude_the_tracing_options(self) -> None:
+        hooks, counts = self._build_hooks()
+        cfg = self._full_config(self.tmp / "opt" / "conflict", dry_run=True, traces_path=self.tmp)
+        for flag, options in (
+            ("--effects", {"effects": ("ForkFest",)}),
+            ("--trace-frames", {"trace_frames": (2,)}),
+            ("--device-observations", {"device_observations_path": self.policy_path}),
+        ):
+            with self.subTest(flag), self.assertRaisesRegex(ValueError, f"--traces.*{flag}"):
+                lp.run_pipeline(replace(cfg, **options), hooks=hooks, stream=io.StringIO())
+        self.assertEqual(counts["build"], 0)
+        adaptive = replace(cfg, device_observations_path=self.policy_path, adaptive_coverage=True)
+        with mock.patch.object(lp, "_run_pipeline_pass", return_value=mock.Mock(status="done")) as run:
+            lp.run_pipeline(adaptive, hooks=hooks, stream=io.StringIO())
+        run.assert_called_once()
+
     def test_missing_traces_path_is_named(self) -> None:
         hooks, _ = self._build_hooks(supply_workloads=False)
         missing = self.tmp / "mistyped"
