@@ -1275,7 +1275,8 @@ class LayoutPipelineTests(TempDirCase):
                 frames = [(r["workload_id"], r["frame"]) for r in state["requests"]]
                 self.assertCountEqual(frames, set(frames))
                 self.assertIn("w_fork", state["missing"])
-                self.assertEqual(cov.untraced_peak(state["contexts"]["w_fork"]), 55900)
+                context = state["contexts"]["w_fork"]
+                self.assertEqual(cov.untraced_peak(context["timings"], context["certified"]), 55900)
 
     def test_rebuilt_image_invalidates_build_checkpoint(self) -> None:
         image = self.tmp / "image"

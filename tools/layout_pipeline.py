@@ -1613,7 +1613,7 @@ def _start_coverage(
             if "floor" in ctx:
                 floors[wl.workload_id] = ctx["floor"]
         if not ctx.get("incomplete"):
-            wl = replace(wl, untraced_anchor_peak_us=cov.untraced_peak(ctx))
+            wl = replace(wl, untraced_anchor_peak_us=cov.untraced_peak(ctx["timings"], ctx["certified"]))
         updated.append(wl)
     if any(ctx.get("warm_predecessor_id") for ctx in state["contexts"].values()):
         by_id = {wl.workload_id: wl for wl in updated}
@@ -2329,11 +2329,7 @@ def _auto_trace_workloads(
         if sl_cap is not None and sl_cap.frames_by_number:
             pred_name = sl_cap.observed_predecessor
             anchor_peak_us = float(max(sl_cap.frames_by_number.values()))
-            untraced_vals = [
-                v for fn, v in sl_cap.frames_by_number.items() if fn not in traced_set
-            ]
-            if untraced_vals:
-                untraced_peak_us = float(max(untraced_vals))
+            untraced_peak_us = cov.untraced_peak(sl_cap.frames_by_number, traced_set)
             ctrl_peaks = {
                 "reference": anchor_peak_us,
                 "last_qualified": anchor_peak_us,
@@ -2348,7 +2344,7 @@ def _auto_trace_workloads(
         if not sl_cap and timings:
             pred_name = context["predecessor"]
             anchor_peak_us = max(timings.values())
-            untraced_peak_us = max((v for k, v in timings.items() if int(k) not in traced_set), default=None)
+            untraced_peak_us = cov.untraced_peak(timings, traced_set)
         stage.setdefault("slots", {})[wl_id] = context
         collected_workloads.append(
             ls.SearchWorkload(

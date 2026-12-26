@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import argparse
 import csv
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 import json
 from pathlib import Path
@@ -228,13 +228,10 @@ def merge_certified(
     )
 
 
-def untraced_peak(context: Mapping[str, Any]) -> float | None:
-    """Maximum measured live time outside the certified frame set."""
-    done = set(context["certified"])
-    return max(
-        (v for k, v in context["timings"].items() if int(k) not in done),
-        default=None,
-    )
+def untraced_peak(timings: Mapping[Any, float], certified: Collection[int]) -> float | None:
+    """Maximum measured live time outside the certified frames; `timings` keys may be decimal strings."""
+    done = set(certified)
+    return max((float(us) for frame, us in timings.items() if int(frame) not in done), default=None)
 
 
 def required_frames(
@@ -293,7 +290,7 @@ def plan(
         for frame, trigger in context.get("required_frames", []):
             if frame not in certified:
                 requests.setdefault(wid, {})[frame] = trigger
-        anchor = untraced_peak(context)
+        anchor = untraced_peak(context["timings"], certified)
         if anchor is not None and anchor >= min(values) - max(error_us, *(b for _, b in limits)):
             ties = sorted(f for f, t in times.items() if f not in certified and t == anchor)
             reason = "binding" if anchor >= min(values) else "within_band"

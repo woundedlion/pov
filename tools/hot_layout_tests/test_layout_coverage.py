@@ -133,7 +133,7 @@ class PlanTests(unittest.TestCase):
         times = {"2": 56000, "3": 55174, "4": 55000, "5": 55174, "6": 55200}
         context = {"timings": times, "certified": [2]}
         for expected in (55200, 55174, 55000):
-            self.assertEqual(cov.untraced_peak(context), expected)
+            self.assertEqual(cov.untraced_peak(times, context["certified"]), expected)
             requested, missing = cov.plan(
                 {"w_fork": context}, [wl], {"pilot": {"w_fork": expected}}, 0, "headroom_value",
             )
@@ -143,7 +143,7 @@ class PlanTests(unittest.TestCase):
                 self.assertEqual(ties, [3, 5])
                 self.assertEqual(requested["w_fork"][4], "neighbor")
             context["certified"].extend(ties)
-        self.assertIsNone(cov.untraced_peak(context))
+        self.assertIsNone(cov.untraced_peak(times, context["certified"]))
 
 
 class PhaseScheduleTests(unittest.TestCase):

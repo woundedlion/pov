@@ -30,6 +30,7 @@ import armv7m_trace as at
 import layout_cache as lc
 from layout_cache import file_digest, file_version, write_bytes_atomic
 import layout_compact as compact
+import layout_coverage as cov
 import layout_pipeline as lp
 import layout_qualify as lq
 import layout_records as lr
@@ -344,7 +345,7 @@ def _publish_effect(root, out, row, frames, elf, observations):
             and sum(w.n_runs for w in stored.windows) * 16 == new_binary.stat().st_size
             and all(w.anchor_us == anchors[str(w.frame)] for w in stored.windows),
             f"{effect}: compact readback failed")
-    remaining = max((us for f, us in anchors.items() if int(f) not in certified), default=None)
+    remaining = cov.untraced_peak(anchors, certified)
     index = dict(row, trace_path=str(path), certified_frames=certified, untraced_anchor_peak_us=remaining)
     return index, (new_meta, observed), (new_binary, path)
 
