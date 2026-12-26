@@ -31,11 +31,13 @@ def members(window: TrgWindow, mask: int) -> Iterator[VirtualLine]:
 class _Window:
     """Window-local virtual line masks and conflict misses per physical set."""
 
-    def __init__(self, window: TrgWindow, seed: dict[str, int], anchor: float, costs: tuple[float, float]):
+    def __init__(self, window: TrgWindow, seed: dict[str, int], anchor: float, costs: tuple[float, float],
+                 *, targeted: bool):
         """Index each active selector by its virtual lines in this window."""
         self.graph = window
         self.anchor = anchor
         self.costs = costs
+        self.targeted = targeted
         self.masks = [0] * CACHE_SETS
         self.sections = defaultdict(list)
         for index, (owner, offset) in enumerate(window.lines):
@@ -82,9 +84,9 @@ class _Evaluator:
         self.fallback = dict(untraced)
         costs = refill_cost_bounds(cost, cost, calibrated=calibrated)
         for graph in windows:
-            state = _Window(graph, seed, anchors[graph.workload_id, graph.frame], costs)
+            key = (graph.workload_id, graph.frame)
+            state = _Window(graph, seed, anchors[key], costs, targeted=target_frames is None or key in target_frames)
             self.windows.append(state)
-            state.targeted = target_frames is None or (graph.workload_id, graph.frame) in target_frames
             self.fallback.pop(graph.workload_id, None)
             for name, lines in state.sections.items():
                 self.index[name].append((state, lines))
