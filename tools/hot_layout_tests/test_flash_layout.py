@@ -574,6 +574,19 @@ class FlashLayoutCliTests(unittest.TestCase):
             ):
                 self.assertEqual(self._private_margins({}, *options), [margin] * 3)
 
+    def test_search_reads_the_margin_from_its_input_unless_overridden(self) -> None:
+        for options, margin in (((), 40), (("--minimum-margin-us", "25"), 25)):
+            with self.subTest(options=options):
+                self.assertEqual(self._private_margins({"minimum_margin_us": 40}, *options), [margin] * 3)
+                spec, out = self.root / "spec.json", self.root / f"out{margin}"
+                spec.write_text(json.dumps(self._search_spec() | {"minimum_margin_us": 40}), encoding="utf-8")
+                self.assertEqual(fl_cli.main([
+                    "search", "--input", str(spec), "--output-dir", str(out),
+                    "--cpsat-time-limit-s", "0", *options,
+                ]), 0)
+                report = json.loads((out / "search_report.json").read_text(encoding="utf-8"))
+                self.assertEqual(report["frontier"]["minimum_margin_us"], margin)
+
     def test_measured_search_leaves_no_recipe_from_an_earlier_run(self) -> None:
         spec_path = self.root / "spec.json"
         spec_path.write_text(json.dumps(self._private_spec()), encoding="utf-8")

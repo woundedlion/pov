@@ -687,6 +687,11 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None)
     return 0 if selected else 1
 
 
+def _requested_margin(args: argparse.Namespace, spec: Mapping[str, Any]) -> float | None:
+    """Return the margin from the command line, falling back to the search input."""
+    return args.minimum_margin_us if args.minimum_margin_us is not None else spec.get("minimum_margin_us")
+
+
 def _search_private(
     args: argparse.Namespace,
     spec: Mapping[str, Any],
@@ -709,7 +714,7 @@ def _search_private(
     if args.isolate_effect and args.isolate_effect not in manifest["playlist"]:
         raise ValueError("isolated effect missing from playlist")
     recipe = spec["incumbent_recipe"]
-    margin = ls.effective_margin(model, args.minimum_margin_us) or 0.0
+    margin = ls.effective_margin(model, _requested_margin(args, spec)) or 0.0
     if args.measured_private:
         _, users = layout_neighborhood.private_evidence(workloads, out_dir / "cache" / "compact_traces")
         selected, report = layout_measured.select(
@@ -864,7 +869,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         elite_recipes=tuple(load_json(path) for path in args.elite_recipe),
         candidate_log_path=log_path,
         coverage_revision=str(spec.get("coverage_revision", "")),
-        minimum_margin_us=args.minimum_margin_us,
+        minimum_margin_us=_requested_margin(args, spec),
         indexed_replay=args.indexed_replay,
         max_added_padding_bytes=args.max_added_padding_bytes,
         cpsat_time_limit_s=args.cpsat_time_limit_s,
