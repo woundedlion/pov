@@ -43,9 +43,9 @@ def relink_qualification(
     gates = set(manifest.get("gates", ()))
     effects = set(manifest.get("playlist", ()))
     ids = {wl.workload_id for wl in workloads}
-    expected_gates = effects | ({"Knotwork.columns"} if "Knotwork" in effects else set())
+    expected_gates = effects | {f"{effect}.columns" for effect in hl.COLUMN_CALLEES if effect in effects}
     if not effects or gates != expected_gates:
-        roster_reasons.append("expected an incumbent gate for every playlist effect and Knotwork column path")
+        roster_reasons.append("expected an incumbent gate for every playlist effect and column path")
     if not ids or len(ids) != len(workloads) or {wl.effect for wl in workloads} != effects:
         roster_reasons.append("incomplete or ambiguous protected workload roster")
     if any(wl.is_transition and not wl.warmup_runs and wl.warmup_path is None for wl in workloads):

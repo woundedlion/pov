@@ -10,6 +10,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -54,6 +55,16 @@ class FinalistRelinkTests(unittest.TestCase):
         self.assertEqual(layout_relink.relink_qualification(reports, manifest, workloads)["status"], "fail")
         del reports["0"]
         self.assertEqual(layout_relink.relink_qualification(reports, manifest, workloads)["status"], "unverified")
+
+    def test_relink_requires_column_gates_for_configured_playlist_effects(self):
+        workloads = [ls.SearchWorkload("demo", "Demo")]
+        manifest = {"playlist": ["Demo"], "gates": {"Demo": ["g"]}}
+        with patch.dict(hl.COLUMN_CALLEES, {"Demo": {}, "OffPlaylist": {}}):
+            missing = layout_relink.relink_qualification({}, manifest, workloads)
+            self.assertTrue(missing["roster_reasons"])
+            manifest["gates"]["Demo.columns"] = ["g"]
+            complete = layout_relink.relink_qualification({}, manifest, workloads)
+            self.assertFalse(complete["roster_reasons"])
 
     def test_relinked_gates_count_distinct_physical_lines(self):
         manifest = {"inputs": {s: {} for s in "abc"}, "gates": {"Knotwork.columns": list("abc")}}
