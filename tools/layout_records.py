@@ -502,6 +502,8 @@ class TraceRecord:
         windows = tuple(self.windows)
         if any(not isinstance(win, FrameTraceWindow) for win in windows):
             raise ValueError("windows entries must be FrameTraceWindow instances")
+        if len({win.frame for win in windows}) != len(windows):
+            raise ValueError("windows must have distinct frame numbers")
         object.__setattr__(self, "windows", windows)
         for flag in ("device_validated", "has_device_observation", "simulator_self_check_only",
                      "control_flow_matched", "render_output_matched"):

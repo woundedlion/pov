@@ -3,7 +3,7 @@
 """Contracts for flash layout records and diagnostic trace transfer."""
 
 import copy
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 import json
 from pathlib import Path
 import sys
@@ -465,6 +465,14 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             moved["regions"][".text.itcm"][field] += 4
             with self.assertRaisesRegex(lr.TraceTransferError, "ITCM region changed"):
                 lr.transfer_trace(itcm_trace, diag, moved, relinked_finalist=True)
+
+    def test_repeated_frame_windows_are_rejected(self):
+        window = lr.FrameTraceWindow(frame=2, runs=(lr.ByteRun("a", 0, 2),))
+        trace = _trace(windows=(window, replace(window, frame=3)))
+        payload = trace.to_dict()
+        payload["windows"][1]["frame"] = 2
+        with self.assertRaisesRegex(ValueError, "distinct frame numbers"):
+            lr.TraceRecord.from_dict(payload)
 
     def test_host_or_instrumented_trace_offered_as_ordered_downgrades_to_sampled(self):
         for source in ("host", "host_build", "instrumented", "instrumented_build", "pc_sampler"):
