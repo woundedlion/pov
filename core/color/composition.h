@@ -13,7 +13,6 @@
 #include "core/math/3dmath.h"
 #include <tuple>
 #include "core/color/palette.h"
-#include "core/color/palette_recipe.h"
 #include "core/color/color_space.h"
 #include "core/math/periodic.h"
 

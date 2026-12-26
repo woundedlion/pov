@@ -363,8 +363,8 @@ static_assert(sizeof(BranchRunHeader) == 8);
 
 /** @brief 12-byte Scan group bounding record stored ahead of a Scan run's nodes. */
 struct BranchScanGroupRecord {
-  int16_t phi_min_i16; ///< Minimum latitude band bound.
-  int16_t phi_max_i16; ///< Maximum latitude band bound.
+  int16_t lat_min_i16; ///< Minimum latitude band bound.
+  int16_t lat_max_i16; ///< Maximum latitude band bound.
   int16_t cap_oct_x;   ///< Group bounding cap axis octahedral x.
   int16_t cap_oct_y;   ///< Group bounding cap axis octahedral y.
   uint16_t
@@ -1184,8 +1184,8 @@ inline float decode_arc_unit(uint8_t code) {
 HS_FLASH_MEMBER inline void seed_scan_group(BranchScanGroupRecord &grp,
                                             const math::Vector &origin) {
   const float lat = asinf(hs::clamp(origin.y, -1.0f, 1.0f));
-  grp.phi_min_i16 = encode_lat_min_i16(lat - LAT_QUANTUM);
-  grp.phi_max_i16 = encode_lat_max_i16(lat + LAT_QUANTUM);
+  grp.lat_min_i16 = encode_lat_min_i16(lat - LAT_QUANTUM);
+  grp.lat_max_i16 = encode_lat_max_i16(lat + LAT_QUANTUM);
   branch_encode_octahedral(origin, grp.cap_oct_x, grp.cap_oct_y);
   grp.cap_radius_u16 = 0u;
   grp.arc_unit_code = choose_arc_unit_code(BRANCH_SCAN_SIMPLIFY_MAX_ARC);

@@ -49,18 +49,16 @@ public:
    * @param a,b,c Coefficients of a*x+b*y+c >= 0.
    * @return Exact straight-line coverage, apart from floating rounding. */
   static HS_HOT_FLASH_MEMBER float coverage(float a, float b, float c) {
-    const float a_value = fabsf(a), b_value = fabsf(b),
-                h = .5f * (a_value + b_value);
+    const float abs_a = fabsf(a), abs_b = fabsf(b), h = .5f * (abs_a + abs_b);
     if (c >= h)
       return 1;
     if (c <= -h)
       return 0;
-    const float large = fmaxf(a_value, b_value),
-                small = fminf(a_value, b_value);
+    const float large = fmaxf(abs_a, abs_b), small = fminf(abs_a, abs_b);
     if (fabsf(c) <= .5f * (large - small) || small == 0)
       return .5f + c / large;
     const float t = h - fabsf(c);
-    const float corner = t * t / (2 * a_value * b_value);
+    const float corner = t * t / (2 * abs_a * abs_b);
     return c > 0 ? 1 - corner : corner;
   }
 
@@ -412,11 +410,11 @@ private:
             hs::clamp(dot(offset, e) + u * x + v * y, -h, h) / length;
         return {p.x + t * e.x, p.y + t * e.y};
       }
-      const float u_value = radial_cross(offset, dy) / det + u;
-      const float v_value = radial_cross(dx, offset) / det + v;
-      if (fabsf(u_value) <= .5f && fabsf(v_value) <= .5f)
+      const float moved_u = radial_cross(offset, dy) / det + u;
+      const float moved_v = radial_cross(dx, offset) / det + v;
+      if (fabsf(moved_u) <= .5f && fabsf(moved_v) <= .5f)
         return {q.x + u * dx.x + v * dy.x, q.y + u * dx.y + v * dy.y};
-      return point(u_value, v_value);
+      return point(moved_u, moved_v);
     }
     /** @brief Samples prescribed sides of two intersecting footprint lines.
      * @param first_side,second_side Signed offsets in pixel coordinates.

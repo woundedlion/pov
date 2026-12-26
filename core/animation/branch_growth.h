@@ -1869,9 +1869,9 @@ private:
       if (r > max_rad)
         max_rad = r;
     }
-    grp->phi_min_i16 =
+    grp->lat_min_i16 =
         detail::encode_lat_min_i16(lat_min - detail::LAT_QUANTUM);
-    grp->phi_max_i16 =
+    grp->lat_max_i16 =
         detail::encode_lat_max_i16(lat_max + detail::LAT_QUANTUM);
     branch_encode_octahedral(cap_axis, grp->cap_oct_x, grp->cap_oct_y);
     grp->cap_radius_u16 = detail::encode_cap_radius_u16(max_rad, max_arc);
@@ -3250,8 +3250,8 @@ private:
     const uint8_t idx = rh.node_count++;
     if (is_scan) {
       auto *grp = reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + base_off);
-      float lat_min = detail::decode_lat_i16(grp->phi_min_i16);
-      float lat_max = detail::decode_lat_i16(grp->phi_max_i16);
+      float lat_min = detail::decode_lat_i16(grp->lat_min_i16);
+      float lat_max = detail::decode_lat_i16(grp->lat_max_i16);
       const float lat = asinf(hs::clamp(tip.pos.y, -1.0f, 1.0f));
       const int16_t lat_i16 = detail::encode_lat_i16(lat);
       if (lat - detail::LAT_QUANTUM < lat_min)
@@ -3319,8 +3319,8 @@ private:
         lat_min -= detail::LAT_QUANTUM;
         lat_max += detail::LAT_QUANTUM;
       }
-      grp->phi_min_i16 = detail::encode_lat_min_i16(lat_min);
-      grp->phi_max_i16 = detail::encode_lat_max_i16(lat_max);
+      grp->lat_min_i16 = detail::encode_lat_min_i16(lat_min);
+      grp->lat_max_i16 = detail::encode_lat_max_i16(lat_max);
       const math::Vector cap_axis =
           branch_decode_octahedral(grp->cap_oct_x, grp->cap_oct_y);
       const float dist = detail::unit_arc(cap_axis, tip.pos);

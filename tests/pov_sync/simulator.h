@@ -383,7 +383,7 @@ private:
         b.sync_pulse, b.submit_gate, b.handoff,
         pov::WakeHooks{
             .tick = [&] { return a = b.board.tick(now, sp); },
-            .wire_gen =
+            .build_gen =
                 [&] {
                   // Foreground picks up a build at a flip and publishes it.
                   const uint32_t bw = b.board.build_word();

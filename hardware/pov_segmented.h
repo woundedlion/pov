@@ -686,7 +686,7 @@ private:
                     bp = &burst;
                   return sync.tick(now, bp);
                 },
-            .wire_gen =
+            .build_gen =
                 [] {
                   return pov::sync::SyncBoard::build_gen_of(sync.build_word());
                 },

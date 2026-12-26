@@ -193,7 +193,7 @@ public:
       : Choreography(W, H,
                      pipeline_config<decltype(filters)>({.strobe = true})),
         filters(Filter::Screen::AntiAlias<W, H>()),
-        path([](float) { return math::Vector(0, 1, 0); }), orientation(),
+        path([](float) { return math::Vector(0, 1, 0); }),
         fire_palette({{0.00f, CPixel{0x000000}},
                       {0.18f, CPixel{0x260000}},
                       {0.40f, CPixel{0xD01000}},
@@ -201,7 +201,7 @@ public:
                       {0.78f, CPixel{0xFFE080}},
                       {0.84f, CPixel{0xFFF8E8}},
                       {1.00f, CPixel{0x000000}}}),
-        cycle_phase(0.0f), noise_xform(timeline) {}
+        noise_xform(timeline) {}
 
   /** @brief Trail vertices one column walk draws. */
   static constexpr size_t COLUMN_CHUNK_VERTICES = 256;

@@ -1431,9 +1431,9 @@ inline void test_scan_branch_forest_joined_clip() {
           math::PI_F / H + SDF::BOUNDS_MARGIN + Animation::detail::LAT_QUANTUM;
       const auto rows = SDF::phi_bounds_to_rows<H>(
           math::PI_F * 0.5f -
-              Animation::detail::decode_lat_i16(run.group.phi_max_i16) - PAD,
+              Animation::detail::decode_lat_i16(run.group.lat_max_i16) - PAD,
           math::PI_F * 0.5f -
-              Animation::detail::decode_lat_i16(run.group.phi_min_i16) + PAD);
+              Animation::detail::decode_lat_i16(run.group.lat_min_i16) + PAD);
 
       for (uint8_t r = block->retired_count; r < block->run_count; ++r) {
         const auto &child = forest->run_header(*block, r);

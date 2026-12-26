@@ -304,7 +304,7 @@ enum class WakeStep : uint8_t {
   LOW,
   TICK,
   HIGH,
-  WIRE_GEN,
+  BUILD_GEN,
   ADVANCE,
   ENVELOPE,
   SUBMIT,
@@ -382,9 +382,7 @@ inline void test_release_backlog_reconciles() {
 }
 
 /**
- * @brief Commit path: publish then adopt with a matching generation.
- * @details committable() is true only when the pending slot holds an effect
- * whose generation matches the wire's advertised build.
+ * @brief Commit adopts the pending effect matching the local build request.
  */
 inline void test_commit_adopt_matching_gen() {
   EffectHandoff<FakeEffect> h;
@@ -395,7 +393,7 @@ inline void test_commit_adopt_matching_gen() {
   HS_EXPECT_EQ(p.effect, &e);
   HS_EXPECT_EQ(p.gen, 42u);
   HS_EXPECT_TRUE(h.committable(p, 42));
-  HS_EXPECT_FALSE(h.committable(p, 43)); // stale wire generation
+  HS_EXPECT_FALSE(h.committable(p, 43));
 
   h.adopt(p.effect, p.gen);
   HS_EXPECT_EQ(h.live(), &e);
@@ -421,7 +419,7 @@ inline void test_commit_guard_rejects_empty_and_cleared() {
 }
 
 /**
- * @brief Join path: adopt only a present, unconsumed, wire-matching generation.
+ * @brief Join adopts the requested build only once.
  */
 inline void test_join_adopt_and_gen_gating() {
   EffectHandoff<FakeEffect> h;
@@ -429,7 +427,7 @@ inline void test_join_adopt_and_gen_gating() {
   h.publish(&e, 9);
 
   const auto p = h.pending_acquire();
-  HS_EXPECT_FALSE(h.joinable(p, 8)); // wire advertises a different generation
+  HS_EXPECT_FALSE(h.joinable(p, 8));
   HS_EXPECT_TRUE(h.joinable(p, 9));
 
   h.adopt(p.effect, p.gen);
@@ -464,7 +462,7 @@ inline void test_full_handoff_cycle() {
         HS_EXPECT_FALSE(h.release_complete());
         HS_EXPECT_EQ(h.pending_acquire().effect, nullptr);
         h.service_release();
-        const auto wake = h.apply_wake({.commit = true, .wire_gen = 1});
+        const auto wake = h.apply_wake({.commit = true, .build_gen = 1});
         HS_EXPECT_FALSE(wake.adopted);
         HS_EXPECT_EQ(h.live(), nullptr);
       },
@@ -519,7 +517,7 @@ inline void test_apply_wake_sequence() {
     h.adopt(&e1, 1);
     h.request_release();
     h.publish(&e2, 2);
-    const auto w = h.apply_wake({.commit = true, .wire_gen = 2});
+    const auto w = h.apply_wake({.commit = true, .build_gen = 2});
     HS_EXPECT_TRUE(h.release_complete());
     HS_EXPECT_TRUE(w.commit_ok);
     HS_EXPECT_TRUE(w.adopted);
@@ -531,7 +529,8 @@ inline void test_apply_wake_sequence() {
     EffectHandoff<FakeEffect> h;
     h.adopt(&e1, 41);
     h.publish(&e2, 42);
-    const auto w = h.apply_wake({.commit = true, .dark = true, .wire_gen = 42});
+    const auto w =
+        h.apply_wake({.commit = true, .dark = true, .build_gen = 42});
     HS_EXPECT_TRUE(w.commit_ok);
     HS_EXPECT_TRUE(w.adopted);
     HS_EXPECT_EQ(w.live, &e2);
@@ -542,32 +541,31 @@ inline void test_apply_wake_sequence() {
   // Commit deadline with nothing committable: no adopt, caller traps.
   {
     EffectHandoff<FakeEffect> h;
-    const auto w = h.apply_wake({.commit = true, .wire_gen = 3});
+    const auto w = h.apply_wake({.commit = true, .build_gen = 3});
     HS_EXPECT_FALSE(w.commit_ok);
     HS_EXPECT_FALSE(w.adopted);
     HS_EXPECT_EQ(w.live, nullptr);
     HS_EXPECT_TRUE(w.dark);
   }
 
-  // Join arm: gated on dark, on emptiness, and on the wire generation.
   {
     EffectHandoff<FakeEffect> h;
     h.publish(&e1, 4);
     const auto blocked =
-        h.apply_wake({.join_boundary = true, .dark = true, .wire_gen = 4});
+        h.apply_wake({.join_boundary = true, .dark = true, .build_gen = 4});
     HS_EXPECT_FALSE(blocked.adopted);
     HS_EXPECT_EQ(h.live(), nullptr);
 
-    const auto stale = h.apply_wake({.join_boundary = true, .wire_gen = 5});
+    const auto stale = h.apply_wake({.join_boundary = true, .build_gen = 5});
     HS_EXPECT_FALSE(stale.adopted);
 
-    const auto joined = h.apply_wake({.join_boundary = true, .wire_gen = 4});
+    const auto joined = h.apply_wake({.join_boundary = true, .build_gen = 4});
     HS_EXPECT_TRUE(joined.adopted);
     HS_EXPECT_EQ(joined.live, &e1);
     HS_EXPECT_FALSE(joined.dark);
 
     // Already consumed: an occupied board does not re-join.
-    const auto again = h.apply_wake({.join_boundary = true, .wire_gen = 4});
+    const auto again = h.apply_wake({.join_boundary = true, .build_gen = 4});
     HS_EXPECT_FALSE(again.adopted);
   }
 
@@ -575,7 +573,7 @@ inline void test_apply_wake_sequence() {
     EffectHandoff<FakeEffect> h;
     h.adopt(&e1, 4);
     h.publish(&e2, 5);
-    const auto occupied = h.apply_wake({.join_boundary = true, .wire_gen = 5});
+    const auto occupied = h.apply_wake({.join_boundary = true, .build_gen = 5});
     HS_EXPECT_FALSE(occupied.adopted);
     HS_EXPECT_TRUE(occupied.dark);
     HS_EXPECT_EQ(h.live(), &e1);
@@ -587,18 +585,18 @@ inline void test_apply_wake_sequence() {
     EffectHandoff<FakeEffect> h;
     h.adopt(&e1, 6);
     const auto half =
-        h.apply_wake({.flip = true, .zero_crossing = false, .wire_gen = 6});
+        h.apply_wake({.flip = true, .zero_crossing = false, .build_gen = 6});
     HS_EXPECT_TRUE(half.advance);
     HS_EXPECT_FALSE(h.current_window().arm_a_left);
     HS_EXPECT_EQ(h.current_window().index, 1u);
     const auto zero = h.apply_wake(
-        {.flip = true, .zero_crossing = true, .wire_gen = 6, .flip_count = 3});
+        {.flip = true, .zero_crossing = true, .build_gen = 6, .flip_count = 3});
     HS_EXPECT_TRUE(zero.advance);
     HS_EXPECT_TRUE(h.current_window().arm_a_left);
     HS_EXPECT_EQ(h.current_window().index, 4u);
 
     // A wake with no flip neither advances nor republishes the window.
-    const auto still = h.apply_wake({.wire_gen = 6});
+    const auto still = h.apply_wake({.build_gen = 6});
     HS_EXPECT_FALSE(still.advance);
     HS_EXPECT_TRUE(h.current_window().arm_a_left);
     HS_EXPECT_EQ(h.current_window().index, 4u);
@@ -607,7 +605,7 @@ inline void test_apply_wake_sequence() {
     const auto commit = h.apply_wake({.commit = true,
                                       .flip = true,
                                       .zero_crossing = false,
-                                      .wire_gen = 7,
+                                      .build_gen = 7,
                                       .flip_count = 3,
                                       .adoption_flip = 2});
     HS_EXPECT_TRUE(commit.adopted);
@@ -624,21 +622,21 @@ inline void test_apply_wake_sequence() {
                                  .dark = false,
                                  .flip = true,
                                  .zero_crossing = true,
-                                 .wire_gen = 7});
+                                 .build_gen = 7});
     HS_EXPECT_TRUE(w.adopted);
     HS_EXPECT_TRUE(w.advance);
     HS_EXPECT_FALSE(w.dark);
 
     // A live effect still flips through the dark commit window.
     const auto blanked =
-        h.apply_wake({.dark = true, .flip = true, .wire_gen = 7});
+        h.apply_wake({.dark = true, .flip = true, .build_gen = 7});
     HS_EXPECT_TRUE(blanked.advance);
     HS_EXPECT_TRUE(blanked.dark);
 
     // Released: nothing to advance, and the gate goes dark.
     h.request_release();
     const auto empty =
-        h.apply_wake({.flip = true, .zero_crossing = true, .wire_gen = 7});
+        h.apply_wake({.flip = true, .zero_crossing = true, .build_gen = 7});
     HS_EXPECT_FALSE(empty.advance);
     HS_EXPECT_TRUE(empty.dark);
     HS_EXPECT_EQ(empty.live, nullptr);
@@ -668,9 +666,9 @@ inline void test_composed_wake_sequence() {
                                    .zero_crossing = true,
                                    .render_column = 17};
               },
-          .wire_gen =
+          .build_gen =
               [&] {
-                steps.push_back(WakeStep::WIRE_GEN);
+                steps.push_back(WakeStep::BUILD_GEN);
                 return 9u;
               },
           .drive_sync =
@@ -696,9 +694,9 @@ inline void test_composed_wake_sequence() {
       });
 
   const std::vector<WakeStep> expected = {
-      WakeStep::LOW,      WakeStep::TICK,    WakeStep::HIGH,
-      WakeStep::WIRE_GEN, WakeStep::ADVANCE, WakeStep::ENVELOPE,
-      WakeStep::SUBMIT,   WakeStep::LOW,
+      WakeStep::LOW,       WakeStep::TICK,    WakeStep::HIGH,
+      WakeStep::BUILD_GEN, WakeStep::ADVANCE, WakeStep::ENVELOPE,
+      WakeStep::SUBMIT,    WakeStep::LOW,
   };
   HS_EXPECT_EQ(steps.size(), expected.size());
   for (size_t i = 0; i < steps.size() && i < expected.size(); ++i)
@@ -721,7 +719,7 @@ inline void test_commit_failure_settles_sync_pulse() {
         sync_pulse, submit_gate, handoff,
         pov::WakeHooks{
             .tick = [] { return WakeActions{.pulse = true, .commit = true}; },
-            .wire_gen = [] { return 4u; },
+            .build_gen = [] { return 4u; },
             .drive_sync = [&](bool high) { sync_high = high; },
             .commit_failure =
                 [&] { settled_before_failure = sync_pulse.low_deferred(); },
@@ -756,7 +754,7 @@ inline void test_commit_failure_settles_sync_pulse() {
           sync_pulse, submit_gate, handoff,
           pov::WakeHooks{
               .tick = [] { return WakeActions{.pulse = true, .commit = true}; },
-              .wire_gen = [] { return 4u; },
+              .build_gen = [] { return 4u; },
               .drive_sync = [](bool) {},
               .commit_failure =
                   NoreturnCommitFailure{&sync_pulse, &settled_before_failure},
@@ -957,7 +955,7 @@ inline PhaseRun run_phase_scheduler(bool post_wait, bool clipped_clear) {
 
     const bool zero_crossing = (flip % 2) == 0;
     handoff.apply_wake(
-        {.flip = true, .zero_crossing = zero_crossing, .wire_gen = 1});
+        {.flip = true, .zero_crossing = zero_crossing, .build_gen = 1});
     effect.advance_display();
     foreground.join();
 
@@ -1094,7 +1092,7 @@ inline void test_late_segment_publication() {
                                                .zero_crossing = left,
                                                .render_column = 1};
                           },
-                      .wire_gen = [] { return 1u; },
+                      .build_gen = [] { return 1u; },
                       .drive_sync = [](bool) {},
                       .commit_failure = [] {},
                       .set_envelope = [](Effect *, int32_t) {},
@@ -1342,7 +1340,7 @@ inline HandoffRun run_concurrent_handoff(int generations) {
   HandoffRun result;
   EffectHandoff<HandoffCell> handoff;
   HandoffCell cell;
-  std::atomic<uint32_t> wire_gen{0};
+  std::atomic<uint32_t> build_gen{0};
   std::atomic<bool> stop{false};
   std::atomic<int> adopted{0};
   std::atomic<int> live_reads{0};
@@ -1354,7 +1352,7 @@ inline HandoffRun run_concurrent_handoff(int generations) {
           {.join_boundary = true,
            .flip = true,
            .zero_crossing = true,
-           .wire_gen = wire_gen.load(std::memory_order_relaxed)});
+           .build_gen = build_gen.load(std::memory_order_relaxed)});
       if (wake.adopted)
         adopted.fetch_add(1, std::memory_order_relaxed);
       if (wake.live != nullptr) {
@@ -1396,7 +1394,7 @@ inline HandoffRun run_concurrent_handoff(int generations) {
         [&] {
           cell.gen = gen;
           cell.check = handoff_check(gen);
-          wire_gen.store(gen, std::memory_order_relaxed);
+          build_gen.store(gen, std::memory_order_relaxed);
           return &cell;
         },
         [](auto &&publish) { publish(); });
@@ -1528,7 +1526,7 @@ struct SyncPinTrace {
   explicit SyncPinTrace(bool adopt = true) {
     if (adopt) {
       handoff.publish(&effect, 1u);
-      handoff.apply_wake({.commit = true, .wire_gen = 1u});
+      handoff.apply_wake({.commit = true, .build_gen = 1u});
     }
   }
 
@@ -1544,7 +1542,7 @@ struct SyncPinTrace {
                   return WakeActions{.pulse = pulse,
                                      .render_column = render_column};
                 },
-            .wire_gen = [] { return 1u; },
+            .build_gen = [] { return 1u; },
             .drive_sync = [this](bool level) { drive(level); },
             .commit_failure = [] {},
             .set_envelope = [](WakeEffect *, int32_t) {},

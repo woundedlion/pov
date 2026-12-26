@@ -154,7 +154,7 @@ public:
     for (int endpoint : {0, count})
       for (int edge = 0; edge < 2; ++edge) {
         const auto a = surface.vertex(edge), b = surface.vertex(edge + 1);
-        const Point a_value{a.x, a.y}, e{b.x - a.x, b.y - a.y};
+        const Point start{a.x, a.y}, e{b.x - a.x, b.y - a.y};
         float low = 0, high = 1;
         if (endpoint > 0) {
           const auto &k = surface.knot(endpoint),
@@ -175,9 +175,9 @@ public:
         }
         visit(Candidate{
             transform(surface.knot(endpoint),
-                      {a_value.x + low * e.x, a_value.y + low * e.y}),
+                      {start.x + low * e.x, start.y + low * e.y}),
             transform(surface.knot(endpoint),
-                      {a_value.x + high * e.x, a_value.y + high * e.y}),
+                      {start.x + high * e.x, start.y + high * e.y}),
             surface.knot(endpoint).phase + edge * period * .5f,
             surface.knot(endpoint).phase + (edge + 1) * period * .5f,
             low == 0 && high == 1, false,
@@ -195,16 +195,16 @@ public:
       const auto &previous = surface.knot(i - 1), &next = surface.knot(i + 1);
       const Point left{c.real - previous.real, c.imag - previous.imag};
       const Point right{next.real - c.real, next.imag - c.imag};
-      const Point c_value{c.real, c.imag};
-      const float left_spin = radial_cross(c_value, left),
-                  right_spin = radial_cross(c_value, right);
-      const float left_radial = c_value.x * left.x + c_value.y * left.y;
-      const float right_radial = c_value.x * right.x + c_value.y * right.y;
+      const Point center{c.real, c.imag};
+      const float left_spin = radial_cross(center, left),
+                  right_spin = radial_cross(center, right);
+      const float left_radial = center.x * left.x + center.y * left.y;
+      const float right_radial = center.x * right.x + center.y * right.y;
       for (int edge = 0; edge < 2; ++edge) {
         const float h = edge == 0 ? h0 : h1;
         const Point shape = edge == 0 ? shape0 : shape1;
         const float local_radius2 = fmaxf(
-            c_value.x * c_value.x + c_value.y * c_value.y,
+            center.x * center.x + center.y * center.y,
             fmaxf(previous.real * previous.real + previous.imag * previous.imag,
                   next.real * next.real + next.imag * next.imag));
         float low = 0.0f, high = 1.0f;

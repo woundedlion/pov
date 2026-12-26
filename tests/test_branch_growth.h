@@ -1709,7 +1709,7 @@ inline void test_scan_metadata_invariants() {
         if (rh.is_dead() || rh.node_count == 0u)
           continue;
         const BranchScanGroupRecord &grp = o.sim->scan_group_record(*b, r);
-        HS_EXPECT_LE(grp.phi_min_i16, grp.phi_max_i16);
+        HS_EXPECT_LE(grp.lat_min_i16, grp.lat_max_i16);
         const math::Vector cap_axis =
             Animation::branch_decode_octahedral(grp.cap_oct_x, grp.cap_oct_y);
         const float cap_rad =
@@ -1742,8 +1742,8 @@ inline void test_scan_metadata_invariants() {
             }
             member_start = sn.base.pos();
           }
-          HS_EXPECT_GE(sn.lat_i16, grp.phi_min_i16 - 2);
-          HS_EXPECT_LE(sn.lat_i16, grp.phi_max_i16 + 2);
+          HS_EXPECT_GE(sn.lat_i16, grp.lat_min_i16 - 2);
+          HS_EXPECT_LE(sn.lat_i16, grp.lat_max_i16 + 2);
           const float d =
               acosf(hs::clamp(math::dot(cap_axis, sn.base.pos()), -1.0f, 1.0f));
           HS_EXPECT_LE(d, cap_rad);

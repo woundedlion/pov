@@ -504,7 +504,7 @@ retain_shell_candidate(const PreparedPeriodicShells &prepared,
  * @param prepared Prepared shell constants.
  * @param camera Prepared view embedding.
  * @param local Cell-relative ray origin.
- * @param direction_value Ambient ray direction.
+ * @param ambient Ambient ray direction.
  * @param b Ray-origin dot direction.
  * @param inverse_a Reciprocal squared direction.
  * @param start Cell interval start.
@@ -517,8 +517,8 @@ template <int DIMENSIONS>
 HS_O3_FN __attribute__((always_inline)) inline float
 admit_shell_tangent(const PreparedPeriodicShells &prepared,
                     const Raycast::PreparedCamera &camera,
-                    const math::Vec4 &local, const math::Vec4 &direction_value,
-                    float b, float inverse_a, float start, float end,
+                    const math::Vec4 &local, const math::Vec4 &ambient, float b,
+                    float inverse_a, float start, float end,
                     PeriodicShells::Intersections &roots) {
   float filtered_coverage = 0;
   if (!roots.hit && prepared.footprint.angular_span > 0) {
@@ -527,7 +527,7 @@ admit_shell_tangent(const PreparedPeriodicShells &prepared,
       float squared = 0;
       math::Vec4 gradient{};
       for (int k = 0; k < DIMENSIONS; ++k) {
-        const float p = local[k] + t * direction_value[k];
+        const float p = local[k] + t * ambient[k];
         squared += p * p;
         gradient[k] = p;
       }
@@ -558,7 +558,7 @@ admit_shell_tangent(const PreparedPeriodicShells &prepared,
  * @param verified Whether roots are exact.
  * @param filtered_coverage Tangent coverage.
  * @param local Cell-relative ray origin.
- * @param direction_value Ambient ray direction.
+ * @param ambient Ambient ray direction.
  * @param a Squared direction length.
  * @param b Ray-origin dot direction.
  * @param start Cell interval start.
@@ -574,9 +574,9 @@ HS_O3_FN __attribute__((always_inline)) inline bool composite_shell_cell(
     const Raycast::PreparedCamera &camera, const Raycast::TraceLimits &limits,
     const Raycast::Appearance &appearance,
     const PeriodicShells::Intersections &roots, bool verified,
-    float filtered_coverage, const math::Vec4 &local,
-    const math::Vec4 &direction_value, float a, float b, float start, float end,
-    Raycast::ShadedTrace &result, LayerComposite &composite) {
+    float filtered_coverage, const math::Vec4 &local, const math::Vec4 &ambient,
+    float a, float b, float start, float end, Raycast::ShadedTrace &result,
+    LayerComposite &composite) {
 
   const float times[2] = {roots.near, roots.far};
   for (int root = 0; root < 2; ++root) {
@@ -596,7 +596,7 @@ HS_O3_FN __attribute__((always_inline)) inline bool composite_shell_cell(
     hit.verified = verified;
     math::Vec4 gradient{};
     for (int k = 0; k < DIMENSIONS; ++k)
-      gradient[k] = local[k] + t * direction_value[k];
+      gradient[k] = local[k] + t * ambient[k];
     float inverse_length;
     hit.has_normal = camera.project_normal_dimension<DIMENSIONS>(
         gradient, hit.normal, inverse_length);
@@ -925,29 +925,27 @@ HS_HOT_FLASH_MEMBER Raycast::ShadedTrace shade_periodic_shells_dimension(
     return result;
   }
   const auto origin = camera.point4(direction * camera.radial_start);
-  math::Vec4 direction_value{};
+  math::Vec4 ambient{};
   float a = 0;
   for (int k = 0; k < DIMENSIONS; ++k) {
     const auto &row = camera.embedding.m[k];
-    direction_value[k] =
+    ambient[k] =
         row[0] * direction.x + row[1] * direction.y + row[2] * direction.z;
-    a += direction_value[k] * direction_value[k];
+    a += ambient[k] * ambient[k];
   }
   const float inverse_a = 1 / a;
   math::Vec4 cell{}, boundary{}, step{};
   for (int k = 0; k < DIMENSIONS; ++k) {
-    const float p = origin[k] + camera.interval.near * direction_value[k];
+    const float p = origin[k] + camera.interval.near * ambient[k];
     cell[k] = floorf(p / cell_size + .5f);
-    if (direction_value[k] < 0 && p == (cell[k] - .5f) * cell_size)
+    if (ambient[k] < 0 && p == (cell[k] - .5f) * cell_size)
       --cell[k];
     boundary[k] =
-        direction_value[k] == 0
+        ambient[k] == 0
             ? INFINITY
-            : ((cell[k] + copysignf(.5f, direction_value[k])) * cell_size -
-               origin[k]) /
-                  direction_value[k];
-    step[k] = direction_value[k] == 0 ? INFINITY
-                                      : cell_size / fabsf(direction_value[k]);
+            : ((cell[k] + copysignf(.5f, ambient[k])) * cell_size - origin[k]) /
+                  ambient[k];
+    step[k] = ambient[k] == 0 ? INFINITY : cell_size / fabsf(ambient[k]);
   }
   LayerComposite composite;
   float start = camera.interval.near;
@@ -965,17 +963,16 @@ HS_HOT_FLASH_MEMBER Raycast::ShadedTrace shade_periodic_shells_dimension(
     }
     float b = 0;
     for (int k = 0; k < DIMENSIONS; ++k)
-      b += local[k] * direction_value[k];
+      b += local[k] * ambient[k];
     PeriodicShells::Intersections roots =
-        prepared.geometry.intersect(local, direction_value, DIMENSIONS);
+        prepared.geometry.intersect(local, ambient, DIMENSIONS);
     const bool verified = roots.hit;
     const float filtered_coverage = admit_shell_tangent<DIMENSIONS>(
-        prepared, camera, local, direction_value, b, inverse_a, start, end,
-        roots);
+        prepared, camera, local, ambient, b, inverse_a, start, end, roots);
     if (roots.hit && !composite_shell_cell<DIMENSIONS>(
                          prepared, camera, limits, appearance, roots, verified,
-                         filtered_coverage, local, direction_value, a, b, start,
-                         end, result, composite))
+                         filtered_coverage, local, ambient, a, b, start, end,
+                         result, composite))
       return result;
     if (end >= camera.interval.far)
       break;
@@ -985,7 +982,7 @@ HS_HOT_FLASH_MEMBER Raycast::ShadedTrace shade_periodic_shells_dimension(
     }
     for (int k = 0; k < DIMENSIONS; ++k)
       if (boundary[k] <= end) {
-        cell[k] += copysignf(1.0f, direction_value[k]);
+        cell[k] += copysignf(1.0f, ambient[k]);
         boundary[k] += step[k];
       }
     start = end;

@@ -694,16 +694,17 @@ public:
     }
   }
   /** @brief Widens primary bounds by the retained alternate, if present.
-   * @param ring Authored ring index.
+   * @param ring_index Authored ring index.
    * @param knot Knot index.
    * @param lo Primary lower bound, widened in place.
    * @param hi Primary upper bound, widened in place. */
-  HS_HOT_INLINE void widen(int ring, int knot, float &lo, float &hi) const {
-    const uint32_t *mask = masks + ring * WORDS;
+  HS_HOT_INLINE void widen(int ring_index, int knot, float &lo,
+                           float &hi) const {
+    const uint32_t *mask = masks + ring_index * WORDS;
     const uint32_t bit = uint32_t{1} << (knot % 32);
     if (!(mask[knot / 32] & bit))
       return;
-    int index = starts[ring * WORDS + knot / 32];
+    int index = starts[ring_index * WORDS + knot / 32];
     index += std::popcount(mask[knot / 32] & (bit - 1));
     lo = fminf(lo, values[index]);
     hi = fmaxf(hi, values[index]);

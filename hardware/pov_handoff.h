@@ -40,7 +40,7 @@ struct WakeInputs {
   bool dark = false;          /**< The sync layer wants black this wake. */
   bool flip = false;          /**< A display window opened this wake. */
   bool zero_crossing = false; /**< The opening flip crossed ZERO. */
-  uint32_t wire_gen = 0;      /**< This board's build-request generation. */
+  uint32_t build_gen = 0;     /**< This board's build-request generation. */
   uint32_t flip_count = 1;    /**< Accepted boundaries when a flip occurs. */
   uint32_t adoption_flip =
       1; /**< One-based index of the commit or join flip. */
@@ -81,7 +81,7 @@ public:
                                 committable: the caller must trap. */
     bool adopted = false;  /**< An effect was taken live this wake. */
     bool advance = false;  /**< Run the advance hook on `live`. */
-    bool dark = false; /**< Output blocked until the wire generation is live. */
+    bool dark = false; /**< Output blocked until the requested build is live. */
   };
 
   // ── Foreground side ────────────────────────────────────────────────────
@@ -173,26 +173,26 @@ public:
   /**
    * @brief Whether a pending snapshot may be committed at the epoch deadline.
    * @param p A snapshot from pending_acquire().
-   * @param wire_gen Build-request generation from this board's SyncBoard::build_word().
+   * @param build_gen Build-request generation from this board's SyncBoard::build_word().
    * @return True when the pending effect matches the current build request.
    * @details The caller's HS_CHECK traps when effect init overruns its window.
    */
-  bool committable(const Pending &p, uint32_t wire_gen) const {
-    return p.effect != nullptr && p.gen == wire_gen;
+  bool committable(const Pending &p, uint32_t build_gen) const {
+    return p.effect != nullptr && p.gen == build_gen;
   }
 
   /**
    * @brief Whether a pending snapshot may be adopted at a join boundary.
    * @param p A snapshot from pending_acquire().
-   * @param wire_gen Build-request generation from this board's SyncBoard::build_word().
+   * @param build_gen Build-request generation from this board's SyncBoard::build_word().
    * @return True when an unconsumed pending effect matches the current build request.
    * @details A visibility lag that fails the generation check delays join one grid
    *          step later — join is conditional where commit traps.
    */
-  bool joinable(const Pending &p, uint32_t wire_gen) const {
+  bool joinable(const Pending &p, uint32_t build_gen) const {
     return p.effect != nullptr &&
            p.gen != consumed_gen.load(std::memory_order_relaxed) &&
-           p.gen == wire_gen;
+           p.gen == build_gen;
   }
 
   /**
@@ -229,14 +229,14 @@ public:
     Wake out;
     if (in.commit) {
       const Pending p = pending_acquire();
-      out.commit_ok = committable(p, in.wire_gen);
+      out.commit_ok = committable(p, in.build_gen);
       if (out.commit_ok) {
         adopt(p.effect, p.gen);
         out.adopted = true;
       }
     } else if (in.join_boundary && !in.dark && live_effect == nullptr) {
       const Pending p = pending_acquire();
-      if (joinable(p, in.wire_gen)) {
+      if (joinable(p, in.build_gen)) {
         adopt(p.effect, p.gen);
         out.adopted = true;
       }
@@ -250,7 +250,7 @@ public:
     out.live = live_effect;
     out.advance = in.flip && out.live != nullptr;
     out.dark = in.dark || out.live == nullptr ||
-               in.wire_gen != consumed_gen.load(std::memory_order_relaxed);
+               in.build_gen != consumed_gen.load(std::memory_order_relaxed);
     return out;
   }
 

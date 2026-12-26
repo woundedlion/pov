@@ -643,9 +643,9 @@ struct BranchForest {
               gen_glow + SDF::BOUNDS_MARGIN + sweep_pad + LAT_QUANTUM;
           if (!rot_active) {
             const float lmin =
-                Animation::detail::decode_lat_i16(grp.phi_min_i16);
+                Animation::detail::decode_lat_i16(grp.lat_min_i16);
             const float lmax =
-                Animation::detail::decode_lat_i16(grp.phi_max_i16);
+                Animation::detail::decode_lat_i16(grp.lat_max_i16);
             g_phi_lo = fmaxf(0.0f, (0.5f * math::PI_F - lmax) - pad);
             g_phi_hi = fminf(math::PI_F, (0.5f * math::PI_F - lmin) + pad);
           } else {

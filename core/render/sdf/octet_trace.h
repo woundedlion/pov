@@ -174,7 +174,7 @@ trace_3d(const math::Vector &direction, const Raycast::PreparedCamera &camera,
             const float speed = speeds[owner];
             if (speed == 0.0f)
               return true;
-            const float numerator_value = speed * speed * projection.spacing2;
+            const float residual_scale = speed * speed * projection.spacing2;
             std::array<float, PAIRS> denominators, bases, rates;
             for (size_t pair = 0; pair < PAIRS; ++pair) {
               const uint8_t other = others[pair];
@@ -203,7 +203,7 @@ trace_3d(const math::Vector &direction, const Raycast::PreparedCamera &camera,
               for (size_t pair = 0; pair < PAIRS; ++pair) {
                 const float u = bases[pair] + t * rates[pair];
                 const float residual = u - roundf(u);
-                const float n = residual * residual * numerator_value;
+                const float n = residual * residual * residual_scale;
                 if (n * denominator < numerator * denominators[pair]) {
                   numerator = n;
                   denominator = denominators[pair];
@@ -315,7 +315,7 @@ struct OctetWalk4 {
   const std::array<float, 4> &positions; ///< Plane positions at the near bound.
   const std::array<float, 4> &speeds;    ///< Plane crossing rates.
   const std::array<float, 4> &inverses;  ///< Reciprocal plane rates.
-  float near_value;                      ///< Near ray bound.
+  float near;                            ///< Near ray bound.
   float span;                          ///< Length of the admitted ray interval.
   float inverse_scale;                 ///< Reciprocal framework scale.
   float scale;                         ///< Framework world scale.
@@ -386,7 +386,7 @@ retain_octet_crossing(const OctetWalk4 &state, float sign,
     return;
   const float field =
       state.scale * sqrtf(numerator / denominator) - state.wire_radius;
-  const float t = state.near_value + offset;
+  const float t = state.near + offset;
   const float width = state.footprint.at(t);
   const float coverage = footprint_coverage(width, field);
   // The counted walk can round its last crossing past the far bound.
@@ -518,8 +518,8 @@ trace_4d(const math::Vector &direction, const Raycast::PreparedCamera &camera,
          const Raycast::Footprint &footprint,
          const Raycast::TraceLimits &limits,
          const Raycast::Appearance &appearance, CrossingStorage &storage) {
-  const float near_value = camera.interval.near;
-  const float span = camera.interval.far - near_value;
+  const float near = camera.interval.near;
+  const float span = camera.interval.far - near;
   const float inverse_scale = projection.inverse_scale;
   const float scale = SDF::OctetFramework4::HALF_CUBE * framework.cell_size;
   const float wire_radius = framework.wire_radius;
@@ -528,11 +528,11 @@ trace_4d(const math::Vector &direction, const Raycast::PreparedCamera &camera,
     ambient[axis] = math::dot(direction, projection.embedding[axis]);
   const auto fallback = [&]() HS_HOT_FLASH_MEMBER {
     const SDF::OctetEvents4 events(framework, projection, direction,
-                                   camera.radial_start, near_value, footprint);
+                                   camera.radial_start, near, footprint);
     return trace_events(events, camera.interval, limits, appearance);
   };
   const auto order = canonical_octet_order(ambient);
-  const float near_start = camera.radial_start + near_value;
+  const float near_start = camera.radial_start + near;
   std::array<float, 4> components, rates, origins;
   for (int m = 0; m < 4; ++m) {
     const uint8_t axis = order[m];
@@ -552,13 +552,12 @@ trace_4d(const math::Vector &direction, const Raycast::PreparedCamera &camera,
   if (!Raycast::finite(positions[0])) [[unlikely]]
     return fallback();
   const float support_rate = .5f * footprint.angular_span * inverse_scale;
-  const float support_base =
-      wire_radius * inverse_scale +
-      support_rate * (footprint.radial_start + near_value);
+  const float support_base = wire_radius * inverse_scale +
+                             support_rate * (footprint.radial_start + near);
   CoveredCrossings covered(storage.distances, storage.coverages);
   int crossings = 0;
   const OctetWalk4 walk{components,    rates,     origins,     positions,
-                        speeds,        inverses,  near_value,  span,
+                        speeds,        inverses,  near,        span,
                         inverse_scale, scale,     wire_radius, support_base,
                         support_rate,  footprint, crossings,   budget,
                         covered};

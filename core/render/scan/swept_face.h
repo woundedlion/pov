@@ -298,25 +298,25 @@ public:
     };
     crossed[0] = crossed[1] = 0;
     // Each edge's extent along the line, by the projection on its direction.
-    const float along_x_value = -lb, along_y_value = la;
+    const float line_x = -lb, line_y = la;
     if (!convex) {
-      along_x = along_x_value;
-      along_y = along_y_value;
+      along_x = line_x;
+      along_y = line_y;
     }
     const float pole_depth = math::dot(axis, up);
     const float pole_along = pole_depth != 0.0f
-                                 ? (along_x_value * math::dot(basis_u, up) +
-                                    along_y_value * math::dot(basis_w, up)) /
+                                 ? (line_x * math::dot(basis_u, up) +
+                                    line_y * math::dot(basis_w, up)) /
                                        pole_depth
                                  : FLT_MAX;
     bool touches_pole = false;
     float from_line = la * edges[0].x + lb * edges[0].y + le;
-    float from_along = along_x_value * edges[0].x + along_y_value * edges[0].y;
+    float from_along = line_x * edges[0].x + line_y * edges[0].y;
     for (int k = 0; k < count; ++k) {
       Edge &e = edges[k];
       const Edge &next = edges[k + 1 == count ? 0 : k + 1];
       const float to_line = la * next.x + lb * next.y + le;
-      const float to_along = along_x_value * next.x + along_y_value * next.y;
+      const float to_along = line_x * next.x + line_y * next.y;
       if (!convex)
         span[k] = {fminf(from_along, to_along), fmaxf(from_along, to_along)};
       if (fabsf(from_line) <= REACH)

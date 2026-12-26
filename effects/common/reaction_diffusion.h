@@ -204,9 +204,7 @@ protected:
       }
     }
   }
-#endif
 
-#if HS_ENABLE_TEST_ORACLES
   /**
    * @brief Refines a cubemap-LUT seed by argmin over the seed and its one-ring.
    * @param rv Query direction (unit vector on the sphere).

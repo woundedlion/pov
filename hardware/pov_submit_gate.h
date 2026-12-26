@@ -184,7 +184,7 @@ concept WakeTick = requires(T t) {
 
 /** @brief Reads this board's build-request generation. */
 template <class T>
-concept WakeWireGen = requires(T t) {
+concept WakeBuildGen = requires(T t) {
   { t() } -> std::convertible_to<uint32_t>;
 };
 
@@ -211,18 +211,18 @@ concept WakeSubmit =
 /**
  * @brief Required hooks for one run_wake_sequence() call.
  * @tparam Tick Flywheel tick callable.
- * @tparam WireGen Local build-request generation reader.
+ * @tparam BuildGen Local build-request generation reader.
  * @tparam DriveSync Sync-pin driver.
  * @tparam CommitFailure Missed-commit handler.
  * @tparam SetEnvelope Output-envelope setter.
  * @tparam Submit LED transport action.
  * @tparam Advance Display-boundary publisher.
  */
-template <class Tick, class WireGen, class DriveSync, class CommitFailure,
+template <class Tick, class BuildGen, class DriveSync, class CommitFailure,
           class SetEnvelope, class Submit, class Advance>
 struct WakeHooks {
-  Tick tick;        ///< Claims pending sync input and advances the flywheel.
-  WireGen wire_gen; ///< Reads the local build-request generation.
+  Tick tick;          ///< Claims pending sync input and advances the flywheel.
+  BuildGen build_gen; ///< Reads the local build-request generation.
   DriveSync drive_sync;         ///< Drives the sync pin to the requested level.
   CommitFailure commit_failure; ///< Handles a missed epoch commit deadline.
   SetEnvelope set_envelope; ///< Applies the current column's output envelope.
@@ -237,7 +237,7 @@ struct WakeHooks {
  * @param handoff Effect ownership and display-window state.
  * @param hooks Callables the wake invokes.
  */
-template <WakeHandoff Handoff, WakeTick Tick, WakeWireGen WireGen,
+template <WakeHandoff Handoff, WakeTick Tick, WakeBuildGen BuildGen,
           WakeDriveSync DriveSync, WakeCommitFailure CommitFailure,
           typename SetEnvelope, typename Submit, typename Advance>
   requires WakeSetEnvelope<SetEnvelope, WakeEffectPtr<Handoff>> &&
@@ -245,11 +245,11 @@ template <WakeHandoff Handoff, WakeTick Tick, WakeWireGen WireGen,
 __attribute__((always_inline)) inline void
 run_wake_sequence(SyncPulseGate &sync_pulse, SubmitGate &submit_gate,
                   Handoff &handoff,
-                  const WakeHooks<Tick, WireGen, DriveSync, CommitFailure,
+                  const WakeHooks<Tick, BuildGen, DriveSync, CommitFailure,
                                   SetEnvelope, Submit, Advance> &hooks) {
   // Per-hook locals: a hook called out of line escapes only its own object.
   Tick tick = hooks.tick;
-  WireGen wire_gen = hooks.wire_gen;
+  BuildGen build_gen = hooks.build_gen;
   DriveSync drive_sync = hooks.drive_sync;
   CommitFailure commit_failure = hooks.commit_failure;
   SetEnvelope set_envelope = hooks.set_envelope;
@@ -263,14 +263,14 @@ run_wake_sequence(SyncPulseGate &sync_pulse, SubmitGate &submit_gate,
   if (actions.pulse)
     drive_sync(true);
 
-  const uint32_t generation = wire_gen();
+  const uint32_t generation = build_gen();
   const auto wake =
       handoff.apply_wake({.commit = actions.commit,
                           .join_boundary = actions.join_boundary,
                           .dark = actions.dark,
                           .flip = actions.flip,
                           .zero_crossing = actions.zero_crossing,
-                          .wire_gen = generation,
+                          .build_gen = generation,
                           .flip_count = actions.flip_count,
                           .adoption_flip = actions.adoption_flip});
   if (!wake.commit_ok) {
