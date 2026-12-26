@@ -692,6 +692,7 @@ inline void test_composed_wake_sequence() {
                 steps.push_back(WakeStep::SUBMIT);
                 return true;
               },
+          .advance = [](WakeEffect *effect) { effect->advance_display(); },
       });
 
   const std::vector<WakeStep> expected = {
@@ -731,6 +732,7 @@ inline void test_commit_failure_settles_sync_pulse() {
                   HS_EXPECT_TRUE(false);
                   return false;
                 },
+            .advance = [](WakeEffect *effect) { effect->advance_display(); },
         });
 
     HS_EXPECT_TRUE(settled_before_failure);
@@ -765,6 +767,7 @@ inline void test_commit_failure_settles_sync_pulse() {
                     HS_EXPECT_TRUE(false);
                     return false;
                   },
+              .advance = [](WakeEffect *effect) { effect->advance_display(); },
           });
     } catch (const CommitFailureExit &) {
       escaped = true;
@@ -1551,6 +1554,7 @@ struct SyncPinTrace {
                   HS_EXPECT_EQ(action, expected);
                   return accepted;
                 },
+            .advance = [](WakeEffect *effect) { effect->advance_display(); },
         });
     HS_EXPECT_EQ(submits, expected == SubmitAction::NONE ? 0 : 1);
   }

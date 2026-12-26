@@ -208,23 +208,8 @@ concept WakeSubmit =
       { t(action, effect, column) } -> std::convertible_to<bool>;
     };
 
-/** @brief Default advance hook: publishes the queued frame. */
-struct AdvanceDisplay {
-  /**
-   * @brief Calls advance_display() on @p effect.
-   * @tparam Effect Live effect type.
-   * @param effect Live effect.
-   */
-  template <class Effect> void operator()(Effect *effect) const {
-    effect->advance_display();
-  }
-};
-
 /**
- * @brief Callables one run_wake_sequence() call drives, set by designated
- * initializer.
- * @details Every hook but advance is required; class template argument
- * deduction fails when one is omitted.
+ * @brief Required hooks for one run_wake_sequence() call.
  * @tparam Tick Flywheel tick callable.
  * @tparam WireGen Local build-request generation reader.
  * @tparam DriveSync Sync-pin driver.
@@ -234,7 +219,7 @@ struct AdvanceDisplay {
  * @tparam Advance Display-boundary publisher.
  */
 template <class Tick, class WireGen, class DriveSync, class CommitFailure,
-          class SetEnvelope, class Submit, class Advance = AdvanceDisplay>
+          class SetEnvelope, class Submit, class Advance>
 struct WakeHooks {
   Tick tick;        ///< Claims pending sync input and advances the flywheel.
   WireGen wire_gen; ///< Reads the local build-request generation.
@@ -242,7 +227,7 @@ struct WakeHooks {
   CommitFailure commit_failure; ///< Handles a missed epoch commit deadline.
   SetEnvelope set_envelope; ///< Applies the current column's output envelope.
   Submit submit;            ///< Performs the selected LED transport action.
-  Advance advance = {}; ///< Publishes a queued frame at the display boundary.
+  Advance advance; ///< Publishes a queued frame at the display boundary.
 };
 
 /**

@@ -433,6 +433,7 @@ private:
                   }
                   return !reject;
                 },
+            .advance = [](SimEffect *effect) { effect->advance_display(); },
         });
     const auto &w = b.handoff.last;
     if (w.adopted) {
