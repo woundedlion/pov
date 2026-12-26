@@ -152,12 +152,12 @@ class SearchPhaseTests(TempDirCase):
         self.addCleanup(scorer.close)
         return scorer
 
-    def session(self, *, path=None, identity="search", journal_path=None, workloads=None, **changes):
+    def session(self, *, path=None, journal_path=None, **changes):
         options = self.options(**changes)
         session = ls._SearchSession(
-            options, self.scorer(options, workloads),
+            options, self.scorer(options),
             telemetry.CandidateLog(journal_path, "key", 1, "", rebuild=False),
-            ls._SearchCheckpoint(path, {"search_key": identity}), started_at=ls.time.monotonic(),
+            ls._SearchCheckpoint(path, {"search_key": "search"}), started_at=ls.time.monotonic(),
         )
         session.score_reference(self.plan({}))
         return session

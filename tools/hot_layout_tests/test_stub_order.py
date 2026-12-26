@@ -12,9 +12,9 @@ BASE = 0x60001400
 BL, B_W = 0xD000, 0x9000
 
 
-def _image(stubs, calls, size=0x4000):
+def _image(stubs, calls):
     """ELF with 8-byte stubs {offset: (name, target)} and calls [(offset, stub offset, kind)]."""
-    code = bytearray(size)
+    code = bytearray(0x4000)
     for offset, (_, target) in stubs.items():
         struct.pack_into("<HHI", code, offset, 0xF8DF, 0xF000, target)
     lines = []
