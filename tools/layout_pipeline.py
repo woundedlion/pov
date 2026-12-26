@@ -72,18 +72,19 @@ RELINK_CODE: tuple[str, ...] = (
     "teensy_gate.py", "teensy_gate_extra.py", "teensy_budget_schema.py", "teensy_budgets.json", "teensy_memory.py",
     "teensy_pre.py", "teensy_map.py", "teensy_isystem.py", "teensy_nano.py", "../platformio.ini",
 )
+UPLOAD_CODE = ("teensy_flash.sh", "teensy_upload.py")
 CAPTURE_CODE: tuple[str, ...] = (
     "profile_one.sh",
     "profile_capture.py",
     "profile_sweep.sh",
     "parse_phantasm_profile.py",
     "parse_profile.py",
-    "teensy_flash.sh",
+    *UPLOAD_CODE,
     "qualify_phantasm.py",
     "layout_qualify.py",
 )
 RENDER_HASH_CODE: tuple[str, ...] = (
-    "teensy_render_hash.py", "layout_records.py", "teensy_flash.sh",
+    "teensy_render_hash.py", "layout_records.py", *UPLOAD_CODE,
     "../hardware/pov_render_hash_probe.h", "../hardware/pov_segmented.h", "../hardware/pov_handoff.h",
     "../targets/Phantasm/Phantasm.ino",
 )
