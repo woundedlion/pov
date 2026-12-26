@@ -41,14 +41,21 @@ _hs_lock_dir() {
 }
 _hs_now() { date +%s; }
 
+hs_pio_packages() {
+  printf '%s\n' "${PLATFORMIO_PACKAGES_DIR:-${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages}"
+}
+
+hs_teensy_tools() {
+  printf '%s\n' "${HS_TEENSY_TOOLS:-$(hs_pio_packages)/tool-teensy}"
+}
+
 # Attached Teensys, one COM name per line, in teensy_ports.exe's enumeration
 # order (the authority the flash resolves against). A caller-set HS_TEENSY_PORT
 # is checked against it. rc 1 = the pin is not attached (reported unless
 # _HS_PIN_QUIET is set); rc 2 = enumeration failed.
 hs_device_ports() {
-  local packages=${PLATFORMIO_PACKAGES_DIR:-${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages}
-  local tools=${HS_TEENSY_TOOLS:-$packages/tool-teensy}
-  local attached="" listing rc=0 enumerated=0
+  local tools attached="" listing rc=0 enumerated=0
+  tools=$(hs_teensy_tools) || return 2
   if [ -x "$tools/teensy_ports.exe" ]; then
     enumerated=1
     listing=$("$tools/teensy_ports.exe" -L 2>/dev/null) || rc=$?

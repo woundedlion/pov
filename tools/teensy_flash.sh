@@ -13,8 +13,6 @@ _HS_FLASH_HELPER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/teensy_upload.py
 # hs_teensy_flash <image-dir>: uploads <image-dir>/firmware.hex.
 hs_teensy_flash() {
   local image=$1
-  local packages=${PLATFORMIO_PACKAGES_DIR:-${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages}
-  local teensy_tools=${HS_TEENSY_TOOLS:-$packages/tool-teensy}
   [ -n "${_HS_TOKEN:-}" ] || { echo "flash requires a device lock" >&2; return 1; }
   [ -n "${HS_TEENSY_PORT:-}" ] ||
     { echo "device lock did not pin a Teensy port" >&2; return 1; }
@@ -51,6 +49,8 @@ hs_teensy_flash() {
       "$(hs_native_path "$image/firmware.hex")"
     return $?
   fi
+  local teensy_tools
+  teensy_tools=$(hs_teensy_tools) || return 2
   if [ ! -x "$teensy_tools/teensy_ports.exe" ] ||
      [ ! -x "$teensy_tools/teensy_post_compile.exe" ]; then
     echo "Teensy vendor upload tools are missing from $teensy_tools" >&2

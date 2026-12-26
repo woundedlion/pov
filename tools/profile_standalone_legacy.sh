@@ -158,7 +158,7 @@ ARTIFACT_BASE=$(dirname "$STEM")/artifacts/$(basename "$STEM")
 ATTEST_DIR=$(dirname "$STEM")/attest/$(basename "$STEM")
 PHANTASM_ELF=$ATTEST_DIR/phantasm.elf
 PHANTASM_MAP=$ATTEST_DIR/phantasm.map
-TOOLCHAIN=${PLATFORMIO_PACKAGES_DIR:-${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages}/toolchain-gccarmnoneeabi-teensy
+TOOLCHAIN=$(hs_pio_packages)/toolchain-gccarmnoneeabi-teensy
 ARM_READELF=
 ATTESTED_COMPILER=
 
