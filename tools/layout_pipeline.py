@@ -232,7 +232,7 @@ class PipelineConfig:
     time_limit_s: float | None = None
     min_gain_us: float = lr.SearchDefaults.min_gain_us
     shortlist_size: int = lr.SearchDefaults.shortlist_size
-    objective: str = "headroom_value"
+    objective: str = lr.SearchDefaults.objective
     solver: str = "cpsat"
     search_variant: str = "legacy"
     candidate_log_path: Path | None = None
@@ -3718,7 +3718,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--objective",
         choices=lm.OBJECTIVES,
         default=PipelineConfig.objective,
-        help="Candidate ranking objective (default: headroom_value = sum ln(headroom))",
+        help="Candidate ranking objective (default: %(default)s; headroom_value = sum ln(headroom))",
     )
     parser.add_argument(
         "--no-allow-gated",

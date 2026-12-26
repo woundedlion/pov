@@ -43,13 +43,13 @@ import statistics
 import layout_cache as lc
 from layout_model import (
     OBJECTIVES, QUALIFICATION_LIMIT_US, control_allowance_us, identify_replacement_policy_abac, percentile,
-    regression_ceiling_us,
+    regression_ceiling_us, require_objective,
 )
 from layout_qualify import (
     REQUIRED_CONTROLS, check_frame_range, parse_hardware_capture, ran_clean, slice_interval, verified_sweep,
 )
 from layout_records import (
-    ALL_LIVE_FRAMES, ModelRecord, check_keys, is_commit, is_sha256, record_digest,
+    ALL_LIVE_FRAMES, ModelRecord, SearchDefaults, check_keys, is_commit, is_sha256, record_digest,
 )
 from qualify_phantasm import ROOT, phantasm_playlist, require
 
@@ -82,7 +82,7 @@ def validate_split(plan):
     require(all(map(is_sha256, images)) and len(set(images)) == len(images),
             "invalid or overlapping layout HEX digests")
     require(type(plan["pairs"]) is int and plan["pairs"] >= 3, "need three or more pairs")
-    require(plan["objective"] in OBJECTIVES, "unknown objective")
+    require_objective(plan["objective"])
     require(type(plan["f_cpu_hz"]) is int and plan["f_cpu_hz"] > 0, "invalid CPU frequency")
     return images
 
@@ -476,9 +476,9 @@ def _effect_audit(name, before, after, predictions, objective):
 
 
 def audit_predictions(baseline, candidate, baseline_hex, candidate_hex, predictions, *,
-                      roster=None, objective="headroom_value"):
+                      roster=None, objective=SearchDefaults.objective):
     """Screen a complete predicted layout against paired captures without authorizing promotion."""
-    require(objective in OBJECTIVES, "unknown objective")
+    require_objective(objective)
     require(is_sha256(baseline_hex) and is_sha256(candidate_hex) and baseline_hex != candidate_hex,
             "expected two distinct HEX digests")
     if roster is None:
@@ -533,7 +533,7 @@ def main(argv=None):
     audit.add_argument("--baseline-hex", required=True)
     audit.add_argument("--candidate-hex", required=True)
     audit.add_argument("--predictions", type=Path, required=True)
-    audit.add_argument("--objective", choices=sorted(OBJECTIVES), default="headroom_value")
+    audit.add_argument("--objective", choices=sorted(OBJECTIVES), default=SearchDefaults.objective)
     audit.add_argument("--out", "--output", type=Path, required=True)
     args = parser.parse_args(argv)
 

@@ -272,7 +272,7 @@ def verify_relinked_finalist(
     hot_layout_passed: bool = True,
     memory_gates_passed: bool = True,
     trace_cache_dir: Path | None = None,
-    objective: str = "max_min",
+    objective: str,
     minimum_margin_us: float | None = None,
 ) -> FinalistRelinkVerification:
     """Verify a relinked finalist built from identical objects and recompute scores and floors."""

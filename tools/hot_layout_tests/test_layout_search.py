@@ -247,7 +247,7 @@ class SearchPhaseTests(TempDirCase):
     def test_a_missing_trace_file_stops_the_search(self):
         absent = ls.SearchWorkload("absent", "Unseen", trace_path=self.root / "absent.json")
         with self.assertRaisesRegex(FileNotFoundError, "absent: missing trace"):
-            ls.run_seeded_local_search(self.ref, [*self.workloads, absent], model=self.MODEL)
+            ls.run_seeded_local_search(self.ref, [*self.workloads, absent], model=self.MODEL, objective="max_min")
 
     def test_moving_a_section_of_an_untraced_workload_holds_the_candidate(self):
         scorer = self.scorer(workloads=[*self.workloads, ls.SearchWorkload("unseen", "Unseen")])
@@ -579,6 +579,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                                                  "stub_group_bytes": 1164008,
                                                  "stub_order": [["0011223344"]]},
                 budgets=ls.SearchBudgets(max_candidates=2, max_steps_per_seed=4),
+                objective="max_min",
             )
         self.assertTrue(result.shortlist)
         self.assertEqual(result.shortlist[0].resolved.recipe["stub_group_bytes"], 1164008)
@@ -646,6 +647,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                 ref, [ls.SearchWorkload("w_fork", "ForkFest", trace=conflict_trace())], progress_stream=log,
                 model=model, incumbent_recipe=incumbent, checkpoint_path=Path(tmp) / "search.json",
                 budgets=ls.SearchBudgets(max_candidates=2, max_steps_per_seed=4),
+                objective="max_min",
             )
         self.assertEqual(result.status, "shortlisted")
         self.assertFalse(result.incumbent_check.compatible)
@@ -661,6 +663,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         result = ls.run_seeded_local_search(
             ref, [ls.SearchWorkload("w", "W", trace=replace(trace, windows=()))],
             model=lr.ModelRecord("lru", True, (10, 10), (10, 10), False),
+            objective="max_min",
         )
         self.assertEqual(result.ranking.unknown_workloads, ("w",))
         self.assertFalse(result.reference_candidate.layout.workload_evaluations["w"].validated)
@@ -678,6 +681,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
             result = ls.run_seeded_local_search(
                 ref, [ls.SearchWorkload("w", "W", trace_path=path)],
                 model=lr.ModelRecord("lru", True, (10, 10), (10, 10), False),
+                objective="max_min",
             )
         ev = result.reference_candidate.layout.workload_evaluations["w"]
         self.assertEqual(result.ranking.unknown_workloads, ("w",))
@@ -707,6 +711,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                 result = ls.run_seeded_local_search(
                     ref, [workload], model=lr.ModelRecord("lru", True, (10, 10), (10, 10), True),
                     incumbent_recipe=incumbent, budgets=ls.SearchBudgets(max_candidates=1),
+                    objective="max_min",
                 )
                 scored = (result.reference_candidate, *result.evaluated_candidates)
                 evs = [item.layout.workload_evaluations["w"] for item in scored]
@@ -730,6 +735,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                     ref, [wl], model=model, incumbent_placement=incumbent,
                     incumbent_recipe={"schema": 1, "inputs": {}, "intervals": []},
                     budgets=ls.SearchBudgets(max_candidates=1),
+                    objective="max_min",
                 )
                 self.assertEqual(result.reference_candidate.total_refills_by_workload["k"], 60)
                 self.assertEqual(result.evaluated_candidates[0].total_refills_by_workload["k"], 3)
@@ -761,6 +767,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
             ls.run_seeded_local_search(
                 ref, [ls.SearchWorkload("w", "W", trace=trace)], model=model,
                 min_gain_us=1, budgets=ls.SearchBudgets(max_steps_per_seed=2),
+                objective="max_min",
             )
         self.assertEqual(propose.call_args_list[1].args[1], trials[1])
 
@@ -805,6 +812,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
             min_gain_us=500.0,
             seeds=(1, 2),
             budgets=ls.SearchBudgets(max_candidates=20, max_steps_per_seed=8),
+            objective="max_min",
         )
         self.assertEqual(res_fork.status, "shortlisted")
         best_fork = res_fork.shortlist[0]
@@ -864,6 +872,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
             min_gain_us=500.0,
             seeds=(3, 5),
             budgets=ls.SearchBudgets(max_candidates=32, max_steps_per_seed=10),
+            objective="max_min",
         )
         self.assertEqual(res_ash.status, "shortlisted")
         self.assertEqual(res_ash.shortlist[0].total_refills_by_workload["w_ash"], 3)
@@ -955,6 +964,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
             seeds=(1, 2, 3),
             shortlist_size=3,
             budgets=ls.SearchBudgets(max_candidates=24, max_steps_per_seed=8),
+            objective="max_min",
         )
         self.assertIn("w_sat", res.skipped_below_floor_workloads)
         wider_ids = [w.workload_id for w in res.wider_moves_candidates]
@@ -1222,6 +1232,7 @@ class CompactReplayAndMoveTests(TempDirCase):
                 ls.run_seeded_local_search(
                     ref_state, [ls.SearchWorkload("w_fork", "ForkFest", trace_path=trace_file)],
                     model=model, workers=2, trace_cache_dir=cache_dir,
+                    objective="max_min",
                 )
             pool.shutdown.assert_called_once_with(wait=True)
 

@@ -462,7 +462,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.target_score is not None and not math.isfinite(args.target_score):
         parser.error("target must be finite")
     spec = lc.read_json(args.input)
-    if not spec.get("workloads") or spec.get("objective", "headroom_value") != "headroom_value":
+    if not spec.get("workloads") or spec.get("objective", SearchDefaults.objective) != "headroom_value":
         parser.error("paired campaign requires workloads and the log-headroom objective")
     if isinstance(spec.get("manifest"), str):
         spec["manifest"] = lc.read_json(Path(spec["manifest"]))

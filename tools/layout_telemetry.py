@@ -13,6 +13,7 @@ from typing import Any
 
 from layout_cache import digest
 from layout_model import rank_candidates
+from layout_records import SearchDefaults
 
 
 def _resident_bytes():
@@ -75,7 +76,7 @@ class CandidateLog:
     """Single-writer journal keyed by frozen search configuration and proposal ID."""
 
     def __init__(self, path: Path | None, search_key: str, seed: int, coverage_revision: str,
-                 *, rebuild=False, objective="headroom_value", started_at=None,
+                 *, rebuild=False, objective=SearchDefaults.objective, started_at=None,
                  quarantined_workloads=(), minimum_margin_us=None, required_assumptions=()):
         """Resume matching evidence or begin a new run without discarding older records."""
         self.path = Path(path) if path is not None else None

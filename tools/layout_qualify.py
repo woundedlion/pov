@@ -15,7 +15,7 @@ from types import MappingProxyType
 from typing import Any
 
 import layout_cache as lc
-from layout_model import OBJECTIVES, objective_statistics
+from layout_model import objective_statistics, require_objective
 from layout_records import (
     ALL_LIVE_FRAMES, FIRST_LIVE_FRAME, SHIPPING_RPM, check_keys, frame_period_us, is_commit, is_sha256,
     json_digest, require_bool, require_int, require_nonnegative,
@@ -2042,14 +2042,14 @@ def evaluate_device_shortlist(
     ]
     | None = None,
     device_budget_minutes: float | None = None,
-    objective: str = "max_min",
+    objective: str,
     calibration_digests: frozenset[str] = frozenset(),
     eligible_boards: frozenset[str] = frozenset(),
     repeatability_us: float = 0.0,
     minimum_margin_us: float | None = None,
 ) -> DeviceSelectionReport:
     """Measure shortlist finalists least-headroom-first, dropping on first violation and registering captures."""
-    qualify_phantasm.require(objective in OBJECTIVES, f"unsupported objective {objective!r}")
+    require_objective(objective)
     require_nonnegative(repeatability_us, "repeatability bound")
     if minimum_margin_us is not None:
         require_nonnegative(minimum_margin_us, "minimum margin")

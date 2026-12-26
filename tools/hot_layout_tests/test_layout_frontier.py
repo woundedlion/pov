@@ -64,7 +64,7 @@ class RankTests(unittest.TestCase):
         partial = replace(reference, workload_evaluations={
             **reference.workload_evaluations, "x": _evaluation(59958, ()),
         })
-        self.assertEqual(lm.rank_candidates([partial, fewer]).ranked[0].candidate_id, "reference")
+        self.assertEqual(lm.rank_candidates([partial, fewer], objective="max_min").ranked[0].candidate_id, "reference")
 
     def test_secondary_objective_controls_and_holds_take_precedence(self):
         reference = lm.CandidateLayout("reference", {
@@ -94,7 +94,7 @@ class RankTests(unittest.TestCase):
         dominated = candidate("dominated", 59955, 59971)
         inferior = candidate("tied", 59948.05, 59975)
         pool = [ref, dominated, inferior, pilot]
-        report = lf.frontier_report(lm.rank_candidates(pool), minimum_margin_us=50)
+        report = lf.frontier_report(lm.rank_candidates(pool, objective="max_min"), minimum_margin_us=50)
         self.assertEqual([p["candidate_id"] for p in report["points"]], ["pilot", "reference"])
         self.assertAlmostEqual(report["points"][0]["worst_margin_us"], 30.79)
         self.assertAlmostEqual(report["points"][0]["objective"], 51.95)
@@ -105,11 +105,11 @@ class RankTests(unittest.TestCase):
         sweep = report["sweep"]
         for left, right in itertools.pairwise(sweep):
             self.assertTrue(set(right["feasible"]).issubset(left["feasible"]))
-        ranking = lm.rank_candidates(pool, minimum_margin_us=50)
+        ranking = lm.rank_candidates(pool, minimum_margin_us=50, objective="max_min")
         self.assertTrue(all(not r.admissible for r in ranking.ranked))
         with self.assertRaises(ValueError):
             lf.frontier_report(ranking)
-        missing = lm.rank_candidates(pool, required_assumptions=("rr/warmup",))
+        missing = lm.rank_candidates(pool, required_assumptions=("rr/warmup",), objective="max_min")
         self.assertTrue(all(not r.admissible and r.worst_margin_us is None for r in missing.ranked))
 
     def test_physical_floor_depends_on_line_sharing(self):
@@ -138,6 +138,7 @@ class RankTests(unittest.TestCase):
         result = ls.run_seeded_local_search(
             ref, [wl], model=lr.ModelRecord(), minimum_margin_us=50,
             budgets=ls.SearchBudgets(max_candidates=1),
+            objective="max_min",
         )
         self.assertTrue(result.frontier["empty_tested_pool"])
         self.assertEqual(len(result.reference_candidate.layout.workload_evaluations["x"].assumption_peaks_us), 9)
@@ -157,6 +158,7 @@ class RankTests(unittest.TestCase):
                 result = ls.run_seeded_local_search(
                     ref, [workload], model=model, min_gain_us=1,
                     budgets=ls.SearchBudgets(max_candidates=4, max_steps_per_seed=4),
+                    objective="max_min",
                 )
                 self.assertTrue(result.shortlist)
                 top = result.ranking.ranked[0]

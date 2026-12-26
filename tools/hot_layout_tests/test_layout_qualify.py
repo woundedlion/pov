@@ -571,6 +571,7 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
                     selection = lq.evaluate_device_shortlist(
                         policy, [finalist], control_runs=control_runs, capture_ledger=lq.CaptureLedger(),
                         candidate_runs_by_workload={("c", "w"): runs},
+                        objective="max_min",
                     )
                     self.assertIsNone(selection.winner_id)
                     self.assertIn("repeated capture", selection.trials[0].drop_reason)
@@ -1294,6 +1295,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
             control_runs=self.controls,
             capture_ledger=ledger,
             measurement_provider=provider,
+            objective="max_min",
         )
 
         dropped_trial = trial_of(result, "cand-regress")
@@ -1322,6 +1324,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
             result = lq.evaluate_device_shortlist(
                 self.policy, [finalist], control_runs=self.controls, capture_ledger=lq.CaptureLedger(),
                 candidate_runs_by_workload={("a", "w_tight"): [candidate]},
+                objective="max_min",
             )
             return trial_of(result, "a")
 
@@ -1349,7 +1352,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
         def select(**kwargs):
             return lq.evaluate_device_shortlist(
                 self.policy, [finalist], control_runs=self.controls, capture_ledger=lq.CaptureLedger(),
-                candidate_runs_by_workload=captures, **kwargs,
+                candidate_runs_by_workload=captures, objective="max_min", **kwargs,
             )
 
         self.assertTrue(select(eligible_boards=frozenset({"OTHER"})).retain_incumbent)
@@ -1364,6 +1367,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
         checked = lq.evaluate_device_shortlist(
             self.policy, [earlier, finalist], control_runs=self.controls, capture_ledger=lq.CaptureLedger(),
             candidate_runs_by_workload=captures, repeatability_us=100,
+            objective="max_min",
         )
         held = trial_of(checked, "earlier")
         self.assertEqual(held.status, "held_pending_measurement")
@@ -1404,6 +1408,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
             self.policy, [finalist], control_runs=self.controls, capture_ledger=lq.CaptureLedger(),
             candidate_runs_by_workload={("a", "w_tight"): [capture], ("a", "w_mid"): [replace(capture)]},
             device_budget_minutes=minutes,
+            objective="max_min",
         )
         self.assertFalse(result.budget_exhausted)
         self.assertEqual(result.winner_id, "a")
@@ -1420,6 +1425,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
         result = lq.evaluate_device_shortlist(
             self.policy, [finalist], control_runs=controls, capture_ledger=lq.CaptureLedger(),
             measurement_provider=lambda finalist, workload: [candidate], device_budget_minutes=1.5,
+            objective="max_min",
         )
 
         self.assertFalse(result.budget_exhausted)
@@ -1438,6 +1444,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
                     policy, [finalist], control_runs=self.controls, capture_ledger=lq.CaptureLedger(),
                     measurement_provider=lambda *_: self.fail("over-budget capture requested"),
                     device_budget_minutes=minutes,
+                    objective="max_min",
                 )
                 self.assertTrue(result.budget_exhausted)
                 self.assertEqual(result.board_minutes_spent, 0)
@@ -1461,6 +1468,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
             control_runs=self.controls,
             capture_ledger=lq.CaptureLedger(),
             candidate_runs_by_workload={("cand-unknown", "w_tight"): [tight_run]},
+            objective="max_min",
         )
         trial_held = trial_of(held, "cand-unknown")
         self.assertEqual(trial_held.evaluation_order, ("w_unknown", "w_tight"))
@@ -1483,6 +1491,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
                 ("cand-unknown", "w_tight"): [tight_run],
             },
             device_budget_minutes=1.5,
+            objective="max_min",
         )
         self.assertTrue(budget_blocked.budget_exhausted)
         self.assertEqual(trial_of(budget_blocked, "cand-unknown").status, "budget_exhausted")
@@ -1498,6 +1507,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
                 ("cand-unknown", "w_tight"): [tight_run],
             },
             device_budget_minutes=3.0,
+            objective="max_min",
         )
         self.assertEqual(qualified.winner_id, "cand-unknown")
         self.assertEqual(qualified.winner_min_headroom_us, 2_800)
@@ -1551,6 +1561,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
                 ("winner-1", "w_fork"): [parsed_selection_runs[0]],
                 ("winner-1", "w_ash"): [parsed_selection_runs[1]],
             },
+            objective="max_min",
         )
         self.assertEqual(selection.winner_id, "winner-1")
 

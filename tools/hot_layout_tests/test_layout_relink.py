@@ -143,6 +143,7 @@ class FinalistRelinkTests(unittest.TestCase):
             predicted_placement=predicted_pl,
             workloads=[ls.SearchWorkload("w_fork", "ForkFest", trace=trace, allowances_us=200.0)],
             model=model,
+            objective="max_min",
         )
 
     def test_relink_rejects_a_finalist_that_breaks_fidelity(self) -> None:
@@ -257,6 +258,7 @@ class FinalistRelinkTests(unittest.TestCase):
                 predicted_placement=placement, cold_selectors=("a", "b"),
                 workloads=[ls.SearchWorkload("w_fork", "ForkFest", trace_path=path)],
                 schema2_extra_placement={"veneer:v_stub": placement["veneer:v_stub"]}, model=model,
+                objective="max_min",
             )
             checked = layout_relink.verify_relinked_finalist(**args)
             self.assertTrue(checked.passed, checked.reasons)

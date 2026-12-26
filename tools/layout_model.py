@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAYS
 from layout_records import (
     EMULATOR_TRACE_SOURCE, EVIDENCE_LEVELS as RECORDED_EVIDENCE_LEVELS, ITCM_PREFIX, ITCM_REGION,
-    LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES, is_itcm, manifest_spans, refill_cost_bounds,
+    LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES, SearchDefaults, is_itcm, manifest_spans, refill_cost_bounds,
     require_cost_interval, require_nonnegative,
 )
 from teensy_memory import REGION_BOUNDS, region_for_address
@@ -1073,10 +1073,15 @@ class AssumptionHoldReport:
     failing_assumptions: tuple[str, ...]
 
 
-def default_allowance_us(peak_us: float | None, *, objective: str = "headroom_value") -> int:
-    """Default maximum regression relative to one control peak in microseconds."""
+def require_objective(objective: str) -> None:
+    """Reject an objective that the ranking does not implement."""
     if objective not in OBJECTIVES:
-        raise ValueError(f"unsupported objective {objective!r}")
+        raise ValueError(f"unsupported objective {objective!r}; expected one of {OBJECTIVES}")
+
+
+def default_allowance_us(peak_us: float | None, *, objective: str = SearchDefaults.objective) -> int:
+    """Default maximum regression relative to one control peak in microseconds."""
+    require_objective(objective)
     if peak_us is None or peak_us >= TARGET_PEAK_US:
         return MIN_ALLOWANCE_US
     margin = TARGET_PEAK_US - peak_us
@@ -1085,7 +1090,7 @@ def default_allowance_us(peak_us: float | None, *, objective: str = "headroom_va
     return max(MIN_ALLOWANCE_US, round(margin))
 
 
-def regression_ceiling_us(peak_us: float, *, objective: str = "headroom_value") -> float:
+def regression_ceiling_us(peak_us: float, *, objective: str = SearchDefaults.objective) -> float:
     """Highest peak the default allowance permits for a control measured at `peak_us`."""
     return peak_us + default_allowance_us(peak_us, objective=objective)
 
@@ -1109,8 +1114,7 @@ def check_assumption_predictions(
     objective: str,
 ) -> AssumptionHoldReport:
     """Check each policy/state's full set of peak predictions against controls and the objective."""
-    if objective not in OBJECTIVES:
-        raise ValueError(f"unsupported objective {objective!r}")
+    require_objective(objective)
     if not predictions or not workloads:
         raise ValueError("assumptions and workloads must be non-empty")
     failures: list[str] = []
@@ -1342,11 +1346,10 @@ class RankedCandidate:
 
     def objective_pair(self, objective: str) -> tuple[float, float]:
         """Return the two full-precision headroom statistics in descending priority."""
+        require_objective(objective)
         if objective == "headroom_value":
             return self.headroom_value, self.min_headroom_us
-        if objective == "max_min":
-            return self.min_headroom_us, self.bottom_three_mean_headroom_us
-        raise ValueError(f"unsupported objective {objective!r}")
+        return self.min_headroom_us, self.bottom_three_mean_headroom_us
 
 
 @dataclass(frozen=True)
@@ -1594,7 +1597,7 @@ def rank_candidates(
     candidates: Sequence[CandidateLayout],
     *,
     quarantined_workloads: Iterable[str] = (),
-    objective: str = "max_min",
+    objective: str,
     minimum_margin_us: float | None = None,
     required_assumptions: Iterable[str] = (),
 ) -> RankingReport:
@@ -1602,8 +1605,7 @@ def rank_candidates(
     if minimum_margin_us is not None:
         require_nonnegative(minimum_margin_us, "minimum_margin_us")
     required = set(required_assumptions)
-    if objective not in OBJECTIVES:
-        raise ValueError(f"unsupported objective {objective!r}; expected one of {OBJECTIVES}")
+    require_objective(objective)
     seen_ids: set[str] = set()
     reference: CandidateLayout | None = None
     for candidate in candidates:

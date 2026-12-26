@@ -928,6 +928,7 @@ class ModelRecord:
 class SearchDefaults:
     """Budgets and thresholds that each search front end uses for omitted options."""
 
+    objective: str = "headroom_value"
     min_gain_us: float = 250.0
     shortlist_size: int = 4
     max_added_padding_bytes: int = 65_536

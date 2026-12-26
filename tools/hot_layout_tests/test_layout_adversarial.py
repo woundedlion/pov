@@ -87,6 +87,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         with patch.object(ls, "propose_neighbor_moves", return_value=trials):
             search_res = ls.run_seeded_local_search(
                 ref, workloads, model=model, budgets=ls.SearchBudgets(max_steps_per_seed=1),
+                objective="max_min",
             )
         self.assertTrue(search_res.shortlist)
         self.assertIn(res_m12.canonical_key, {c.resolved.canonical_key for c in search_res.evaluated_candidates})
@@ -197,6 +198,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             predicted_placement={"a": (0x60010000, 32), "b": (0x60014000, 32)},
             workloads=[ls.SearchWorkload("w_fork", "ForkFest", trace=trace, allowances_us=100.0)],
             model=lr.ModelRecord("lru", True, (25.0, 25.0), (25.0, 25.0), True),
+            objective="max_min",
         )
         self.assertFalse(ver.passed)
 
@@ -212,6 +214,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             [ls.SearchWorkload("w0", "ForkFest", trace=tr)],
             model=lr.ModelRecord("lru", True, (5.0, 5.0), (5.0, 5.0), True),
             budgets=ls.SearchBudgets(max_candidates=0, max_steps_per_seed=5),
+            objective="max_min",
         )
         self.assertEqual(exhausted.status, "unresolved")
         self.assertEqual(exhausted.decision, "unresolved_budget_exhausted")
@@ -245,6 +248,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
                 ref,
                 [ls.SearchWorkload("w_fork", "ForkFest", trace=offered)],
                 model=lr.ModelRecord("lru", True, (5.0, 5.0), (5.0, 5.0), True),
+                objective="max_min",
             )
             self.assertEqual(res.status, "insufficient_evidence")
             self.assertEqual(res.ranking.status, "insufficient_evidence")
@@ -288,6 +292,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             min_gain_us=100.0,
             seeds=(1,),
             budgets=ls.SearchBudgets(max_candidates=12, max_steps_per_seed=5),
+            objective="max_min",
         )
         self.assertEqual(res.shortlist, ())
         self.assertGreaterEqual(len(res.held_candidates), 1)
@@ -330,6 +335,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             control_runs={c: [ctrl] for c in lq.REQUIRED_CONTROLS},
             capture_ledger=lq.CaptureLedger(),
             candidate_runs_by_workload={(held_cand.candidate_id, "w_fork"): [fork_only_cand]},
+            objective="max_min",
         )
         self.assertTrue(sel.retain_incumbent)
         self.assertEqual(sel.trials[0].status, "held_pending_measurement")
@@ -357,6 +363,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             [ls.SearchWorkload("w_ash", "AshCloud", trace=make_trace("w_ash", ash_runs, anchor_us=57_500.0))],
             model=lr.ModelRecord("lru", True, (10.0, 10.0), (10.0, 10.0), True),
             quarantined_workloads=("w_ash",),
+            objective="max_min",
         )
         self.assertEqual(res.status, "insufficient_evidence")
         self.assertIn("w_ash", res.ranking.quarantined_workloads)

@@ -610,7 +610,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
     ranking = lm.rank_candidates(
         candidate_layouts,
         quarantined_workloads=quarantined,
-        objective=spec.get("objective", "headroom_value"),
+        objective=spec.get("objective", lr.SearchDefaults.objective),
         minimum_margin_us=ls.effective_margin(model, spec_margin(spec)),
     )
     write_json(
@@ -932,7 +932,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         max_added_padding_bytes=args.max_added_padding_bytes,
         cpsat_time_limit_s=args.cpsat_time_limit_s,
         max_episodes_per_window=args.max_episodes_per_window,
-        objective=args.objective or spec.get("objective", "headroom_value"),
+        objective=args.objective or spec.get("objective", lr.SearchDefaults.objective),
         workers=args.workers,
         cache=cache,
         trace_cache_dir=cache.compact_traces,
@@ -1062,7 +1062,7 @@ def _cmd_select(args: argparse.Namespace) -> int:
         control_runs=control_runs,
         capture_ledger=ledger,
         candidate_runs_by_workload=cand_runs_by_wl,
-        objective=spec.get("objective", "headroom_value"),
+        objective=spec.get("objective", lr.SearchDefaults.objective),
         device_budget_minutes=(
             float(spec["device_budget_minutes"])
             if spec.get("device_budget_minutes") is not None

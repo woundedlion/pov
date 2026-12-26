@@ -1275,8 +1275,7 @@ class _SearchOptions:
         lr.require_nonnegative(self.min_gain_us, "min_gain_us")
         if self.shortlist_size <= 0:
             raise ValueError("shortlist_size must be positive")
-        if self.objective not in lm.OBJECTIVES:
-            raise ValueError(f"unsupported objective {self.objective!r}; expected one of {lm.OBJECTIVES}")
+        lm.require_objective(self.objective)
         if self.workers < 1:
             raise ValueError("workers must be positive")
         if self.solver not in ("local", "cpsat", "local-trg"):
@@ -3008,7 +3007,7 @@ def run_seeded_local_search(
     shortlist_size: int = lr.SearchDefaults.shortlist_size,
     policy_version: str = DEFAULT_POLICY_VERSION,
     manifest: Mapping[str, Any] | None = None,
-    objective: str = "max_min",
+    objective: str,
     checkpoint_path: Path | None = None,
     trace_cache_dir: Path | None = None,
     progress_stream: Any = None,

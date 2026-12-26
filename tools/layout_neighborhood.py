@@ -214,7 +214,7 @@ def _joint_move(moves, users, results, limits, objective):
 
 def propose(
     ref_state, colors, placement, traces, wl_by_id, anchor_replays, limits, model, *,
-    objective="headroom_value", policy="round_robin", workers=1, random_seed=1,
+    objective=lr.SearchDefaults.objective, policy="round_robin", workers=1, random_seed=1,
     expired=lambda: False, rounds=4, shared_step=True, telemetry=None,
     trace_cache_dir=None,
 ):

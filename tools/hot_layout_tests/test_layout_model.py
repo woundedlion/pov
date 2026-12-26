@@ -511,7 +511,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
             },
             moved_bytes=64,
         )
-        report = lm.rank_candidates([reference, challenger])
+        report = lm.rank_candidates([reference, challenger], objective="max_min")
         self.assertEqual(report.status, "insufficient_evidence")
         self.assertEqual(report.ranked, ())
         self.assertEqual(report.modeled_workloads, ())
@@ -554,6 +554,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
         report = lm.rank_candidates(
             [reference, cand_fake],
             quarantined_workloads=("ForkFest",),
+            objective="max_min",
         )
         self.assertEqual(report.quarantined_workloads, ("ForkFest",))
         self.assertEqual(report.modeled_workloads, ("AshCloud",))
@@ -597,7 +598,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
             moved_bytes=64,
         )
 
-        report = lm.rank_candidates([reference, touches_unknown, clean_gain])
+        report = lm.rank_candidates([reference, touches_unknown, clean_gain], objective="max_min")
         self.assertEqual(report.held_candidates, ("cand_touches_unknown",))
         self.assertEqual(report.scheduled_measurements, ("UntracedSlot",))
         self.assertEqual(
@@ -636,7 +637,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
             },
             moved_bytes=32,
         )
-        report = lm.rank_candidates([reference, tradeoff])
+        report = lm.rank_candidates([reference, tradeoff], objective="max_min")
         self.assertEqual([r.candidate_id for r in report.ranked], ["reference", "cand_tradeoff"])
         self.assertTrue(report.ranked[1].admissible)
         self.assertAlmostEqual(report.ranked[0].min_headroom_us, 500.0)
@@ -686,7 +687,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
                 "AshCloud": lm.WorkloadEvaluation("ordered", True, predicted_peak_u_us=55_000.0),
             },
         )
-        report = lm.rank_candidates([reference, cumulative_loss, degraded])
+        report = lm.rank_candidates([reference, cumulative_loss, degraded], objective="max_min")
         self.assertEqual(report.exploratory, ("cand_degraded",))
         self.assertEqual(report.inadmissible_candidates, ("cand_second_150us_loss",))
         self.assertEqual(
@@ -706,7 +707,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
             layout("reference", (58_000, 57_000, 56_000, 50_000)),
             layout("fast_effect", (57_000, 56_500, 55_500, 40_000), moved_bytes=32),
             layout("tight_effects", (57_000, 55_000, 55_000, 50_000), moved_bytes=128),
-        ])
+        ], objective="max_min")
         self.assertEqual([r.candidate_id for r in report.ranked], ["tight_effects", "fast_effect", "reference"])
 
     def test_requires_reference_and_breaks_ties_by_moved_bytes(self) -> None:
@@ -717,7 +718,8 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
                         "cand_only",
                         {"w1": lm.WorkloadEvaluation("ordered", True, predicted_peak_u_us=50_000.0)},
                     )
-                ]
+                ],
+                objective="max_min",
             )
 
         reference = lm.CandidateLayout(
@@ -743,7 +745,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
             },
             moved_bytes=128,
         )
-        report = lm.rank_candidates([reference, tie_more_bytes, tie_few_bytes])
+        report = lm.rank_candidates([reference, tie_more_bytes, tie_few_bytes], objective="max_min")
         self.assertEqual(
             [r.candidate_id for r in report.ranked],
             ["cand_small_move", "cand_large_move", "reference"],

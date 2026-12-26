@@ -220,7 +220,8 @@ class FlashLayoutCliTests(TempDirCase):
                 "ordered", predicted_peak_u_us=57_000, anchor_peak_us=57_000, validated=validated,
             )})
 
-        report = fl_cli._serialize_ranking(lm.rank_candidates([layout("reference", True), layout("gap", False)]))
+        report = fl_cli._serialize_ranking(
+            lm.rank_candidates([layout("reference", True), layout("gap", False)], objective="max_min"))
         self.assertEqual(report["exploratory"], ["gap"])
         self.assertRegex(report["exploratory_reasons"]["gap"][0], "^x: degraded ordered coverage")
 

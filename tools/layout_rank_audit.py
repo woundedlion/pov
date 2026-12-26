@@ -236,8 +236,9 @@ def plan(path: Path, manifest: Path, logs: list[Path], count: int = 100):
         raise ValueError("audit journals must be fresh")
     config = lc.read_json(manifest)
     check_keys(config, {"objective", "coverage_revision", "seeds"}, "benchmark manifest keys")
-    if config["objective"] not in lm.OBJECTIVES or not config["coverage_revision"]:
-        raise ValueError("invalid objective or coverage revision")
+    lm.require_objective(config["objective"])
+    if not config["coverage_revision"]:
+        raise ValueError("invalid coverage revision")
     _freeze(path, dict(schema=1, kind="plan", count=count, config=config,
                        manifest=str(manifest.resolve()), logs=list(map(str, paths))))
 
