@@ -300,13 +300,13 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             _trace(device_validated=True, has_device_observation=True, render_output_matched=False)
 
         hypo = _trace(has_device_observation=False)
-        self.assertFalse(lm.trace_device_validated(hypo))
+        self.assertFalse(lr.trace_device_validated(hypo))
         sim_only = _trace(has_device_observation=True, simulator_self_check_only=True)
-        self.assertFalse(lm.trace_device_validated(sim_only))
+        self.assertFalse(lr.trace_device_validated(sim_only))
         divergent = _trace(has_device_observation=True, render_output_matched=False)
-        self.assertFalse(lm.trace_device_validated(divergent))
+        self.assertFalse(lr.trace_device_validated(divergent))
         valid = _trace(device_validated=True, has_device_observation=True)
-        self.assertTrue(lm.trace_device_validated(valid))
+        self.assertTrue(lr.trace_device_validated(valid))
 
     def test_transfer_trace_checks_sampled_paths_callees_and_addresses(self):
         diag, targ = _sample_manifests()
@@ -502,7 +502,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             self.assertEqual(trace.offered_evidence_level, "ordered")
             self.assertFalse(trace.device_validated)
             self.assertIn("non_shipping_trace_downgraded_to_sampled", trace.unknowns)
-            self.assertFalse(lm.trace_device_validated(trace))
+            self.assertFalse(lr.trace_device_validated(trace))
             reloaded = lr.TraceRecord.from_dict(json.loads(json.dumps(trace.to_dict())))
             self.assertEqual(reloaded, trace)
 
@@ -518,7 +518,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             )
             self.assertEqual(valid.evidence_level, "ordered")
             self.assertIsNone(valid.offered_evidence_level)
-            self.assertTrue(lm.trace_device_validated(valid))
+            self.assertTrue(lr.trace_device_validated(valid))
 
     def test_byte_runs_compression_and_two_byte_shift_line_splitting(self):
         sel = "src/ForkFest.cpp.o||.text.hot.step"

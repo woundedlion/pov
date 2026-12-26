@@ -143,7 +143,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         self.assertEqual(lm.instruction_flash_lines(base + 30, 4), (line0, line1))
 
         replay = lm.full_replay_two_way(frame_res.window.runs, placement)
-        self.assertEqual(replay.first_touches, 2)
+        self.assertEqual(sum(replay.first_touches_by_set), 2)
         self.assertEqual(replay.refills, 2)
 
     def test_displaced_veneer_or_inactive_recipe_rejected(self) -> None:

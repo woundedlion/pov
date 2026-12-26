@@ -21,7 +21,7 @@ import layout_model as lm
 import layout_records as lr
 
 COMPACT_TRACE_SCHEMA = 4
-NON_SECTION_PREFIXES = ("veneer:", "itcm:")
+NON_SECTION_PREFIXES = (lr.VENEER_PREFIX, lr.ITCM_PREFIX)
 
 
 @dataclass(frozen=True)

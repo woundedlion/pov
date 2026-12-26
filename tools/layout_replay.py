@@ -46,15 +46,14 @@ def selector_resolver(placement: Mapping[str, tuple[int, int]]) -> Callable[[str
         nonlocal stubs
         if name in placement:
             return name
-        if not name.startswith("veneer:"):
+        if not name.startswith(lr.VENEER_PREFIX):
             raise ValueError(f"missing trace selector {name!r}")
-        target = name.removeprefix("veneer:").rsplit("|", 1)[-1]
+        target = lr.veneer_symbol(name)
         if stubs is None:
             stubs = {}
             for key in placement:
-                if key.startswith("veneer:"):
-                    symbol = key.removeprefix("veneer:").rsplit("|", 1)[-1]
-                    stubs.setdefault(symbol, []).append(key)
+                if key.startswith(lr.VENEER_PREFIX):
+                    stubs.setdefault(lr.veneer_symbol(key), []).append(key)
         matches = stubs.get(target, [])
         if not target or len(matches) != 1:
             raise ValueError(f"expected a unique relinked veneer for {name!r}")
@@ -100,13 +99,13 @@ def fetch_footprint_counts(
             import numpy as np
         except ImportError:
             lengths = runs[2::4]
-            if lengths and (not min(lengths) or max(lengths) + extra_bytes > 0xFFFFFFFF):
+            if lengths and (not min(lengths) or max(lengths) + extra_bytes > lm.MAX_RUN_WORD):
                 raise ValueError("invalid compact run length")
             runs[2::4] = array("I", (size + extra_bytes for size in lengths))
         else:
             lengths = np.frombuffer(runs, dtype=np.uint32)[2::4]
             if lengths.size:
-                if not lengths.min() or int(lengths.max()) + extra_bytes > 0xFFFFFFFF:
+                if not lengths.min() or int(lengths.max()) + extra_bytes > lm.MAX_RUN_WORD:
                     raise ValueError("invalid compact run length")
                 lengths += extra_bytes
     options = dict(policy=policy, compute_locality=False)
@@ -130,8 +129,7 @@ def replay_python(
     lm.require_per_set_policy(policy)
     warm = tuple(int(line) for line in warmup_lines)
     state = lm.normalize_initial_state(initial_state, warm)
-    # Two-way tree PLRU and LRU have the same victim bit.
-    promote = policy in ("lru", "plru")
+    promote = policy in lm.PROMOTING_POLICIES
     adversarial = state == "adversarial"
     n_sets, set_mask, line_shift = hl.CACHE_SETS, hl.CACHE_SET_MASK, hl.CACHE_LINE_SHIFT
     older: list[int | None] = [None] * n_sets
@@ -280,7 +278,7 @@ def checked_runs(runs, sizes) -> np.ndarray:
     import numpy as np
 
     raw = np.asarray(runs)
-    if raw.dtype.kind not in "iu" or not raw.size or raw.size % 4 or raw.min() < 0 or raw.max() > 0xffffffff:
+    if raw.dtype.kind not in "iu" or not raw.size or raw.size % 4 or raw.min() < 0 or raw.max() > lm.MAX_RUN_WORD:
         raise ValueError("invalid compact runs")
     rows = np.ascontiguousarray(raw, dtype=np.uint32).reshape(-1, 4)
     sid, offset, length, repeat = rows.T

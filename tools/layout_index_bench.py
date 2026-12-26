@@ -54,7 +54,7 @@ def _certified_windows(work, cache):
         raise ValueError(f"{wid}: benchmarks require cold windows")
     meta = compact.ensure_compact_trace(work.trace_path, cache)
     if (meta.workload_id != wid or meta.trace_source != lr.EMULATOR_TRACE_SOURCE
-            or meta.evidence_level != "ordered" or not lm.trace_device_validated(meta) or meta.unknowns):
+            or meta.evidence_level != "ordered" or not lr.trace_device_validated(meta) or meta.unknowns):
         raise ValueError(f"{wid}: expected certified ordered emulator trace")
     if len({w.frame for w in meta.windows}) != len(meta.windows):
         raise ValueError(f"{wid}: duplicate window")

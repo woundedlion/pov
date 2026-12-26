@@ -73,8 +73,8 @@ def _spec_quarantine(spec: Mapping[str, Any], workloads: Sequence[ls.SearchWorkl
 
 def require_no_quarantine(spec: Mapping[str, Any], action: str) -> None:
     """Refuse `action` while the input or its model's calibration quarantines a workload."""
-    report = spec.get("model", {}).get("calibration_report") or {}
-    if spec.get("quarantined_workloads") or report.get("quarantined_workloads"):
+    model = lr.ModelRecord.from_dict(spec.get("model", {}))
+    if spec.get("quarantined_workloads") or model.quarantined_workloads:
         raise ValueError(f"resolve quarantined workloads before {action}")
 
 
@@ -516,7 +516,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         if wl.trace_path is not None or wl.warmup_runs or wl.warmup_path is not None or wl.is_transition:
             raise ValueError(f"{wl.workload_id}: replay does not support trace_path, warmup_runs, warmup_path, or transitions")
     quarantined = _spec_quarantine(spec, workloads)
-    quarantined.update((model.calibration_report or {}).get("quarantined_workloads", ()))
+    quarantined.update(model.quarantined_workloads)
 
     raw_candidates: dict[str, Mapping[str, Any]] = {"reference": ref_raw}
     if "reference" in spec.get("candidates", {}):

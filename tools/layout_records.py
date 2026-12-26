@@ -12,9 +12,12 @@ from itertools import groupby
 import json
 import math
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from teensy_memory import ITCM_REGION
+
+if TYPE_CHECKING:
+    from layout_compact import CompactTraceMeta
 
 SCHEMA_VERSION = 1
 LIVE_PEAK_LIMIT_US = 60_000
@@ -25,13 +28,15 @@ FIRST_LIVE_FRAME = 2
 #: Frame range of a whole slot; a null last frame is unbounded.
 ALL_LIVE_FRAMES: tuple[int, int | None] = (FIRST_LIVE_FRAME, None)
 ITCM_PREFIX = "itcm:"
+VENEER_PREFIX = "veneer:"
 EVIDENCE_LEVELS = ("static", "sampled", "ordered")
 EMULATOR_TRACE_SOURCE = "armv7em_emulator"
 SHIPPING_ORDERED_SOURCES = (EMULATOR_TRACE_SOURCE, "debug_monitor", "debug_monitor_step")
 #: `source` of an observation captured on the board.
 DEVICE_OBSERVATION_SOURCE = "teensy40_hardware"
 UNICORN_SAMPLING_METHOD = "unicorn_cortex_m7_block"
-REPLACEMENT_POLICIES = ("lru", "round_robin", "plru", "unmeasured")
+MEASURABLE_POLICIES = ("lru", "round_robin", "plru")
+REPLACEMENT_POLICIES = (*MEASURABLE_POLICIES, "unmeasured")
 DOWNGRADED_TRACE_UNKNOWN = "non_shipping_trace_downgraded_to_sampled"
 #: `unknowns` marker of a trace that no device observation has validated.
 HYPOTHETICAL_STREAM_UNKNOWN = "hypothetical_stream"
@@ -503,6 +508,17 @@ class LostEvents:
         )
 
 
+def trace_device_validated(trace: TraceRecord | CompactTraceMeta) -> bool:
+    """Report whether the trace has matching device control flow and render output."""
+    return (
+        trace.device_validated
+        and trace.has_device_observation
+        and not trace.simulator_self_check_only
+        and trace.control_flow_matched
+        and trace.render_output_matched
+    )
+
+
 @dataclass(frozen=True)
 class TraceRecord:
     """Diagnostic instruction evidence for one workload."""
@@ -572,12 +588,7 @@ class TraceRecord:
             object.__setattr__(self, "device_validated", False)
             unknowns.append(DOWNGRADED_TRACE_UNKNOWN)
 
-        if self.device_validated and not (
-            self.has_device_observation
-            and not self.simulator_self_check_only
-            and self.control_flow_matched
-            and self.render_output_matched
-        ):
+        if self.device_validated and not trace_device_validated(self):
             raise ValueError(
                 "device_validated requires a real device observation with matching "
                 "control flow and render output"
@@ -651,7 +662,12 @@ def is_itcm(selector: str) -> bool:
 
 def veneer_selector(name: str) -> str:
     """Return the placement selector of a manifest veneer."""
-    return name if name.startswith("veneer:") else f"veneer:{name}"
+    return name if name.startswith(VENEER_PREFIX) else f"{VENEER_PREFIX}{name}"
+
+
+def veneer_symbol(selector: str) -> str:
+    """Return the function that a veneer selector targets, without its linker island label."""
+    return selector.removeprefix(VENEER_PREFIX).rsplit("|", 1)[-1]
 
 
 def require_manifest_schema(manifest: Mapping[str, Any]) -> None:
@@ -692,7 +708,7 @@ def _resolve_manifest_selector(
         return ("itcm", name, None)
     veneers = manifest.get("veneers", {})
     inputs = manifest.get("inputs", {})
-    if selector.startswith("veneer:"):
+    if selector.startswith(VENEER_PREFIX):
         name = selector.partition(":")[2]
         if not name or name not in veneers:
             raise TraceTransferError(f"missing veneer selector {selector!r} in {label}")
@@ -879,6 +895,11 @@ class ModelRecord:
         from layout_calibration import validation_passed
 
         return validation_passed(self)
+
+    @property
+    def quarantined_workloads(self) -> tuple[str, ...]:
+        """Workloads that the calibration excludes from ranking."""
+        return tuple((self.calibration_report or {}).get("quarantined_workloads", ()))
 
     def cost_for_delta(self, delta_refills: int, *, sequential: bool) -> float:
         delta = require_int(delta_refills, "delta_refills")

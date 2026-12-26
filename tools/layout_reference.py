@@ -16,7 +16,7 @@ import hot_layout as hl
 import layout_cache as lc
 from layout_intervals import SectionKey, ZONE_RANK, ZoneEntry, empty_recipe
 import layout_model as lm
-from layout_records import check_keys, is_itcm, json_digest
+from layout_records import VENEER_PREFIX, check_keys, is_itcm, json_digest
 from teensy_memory import region_for_address
 
 SCHEMA2_SOLVER_VERSION = "trg-cpsat-2.0"
@@ -216,7 +216,7 @@ def _reference_extras(program, incumbent, movable, alignments, start, probe_inte
         shift = hl.align_up(max(fini), 8) - hl.align_up(max(
             addr + size for sel, (addr, size) in incumbent.items() if sel.endswith("|.fini")), 8)
         for sel, (addr, size) in incumbent.items():
-            if sel.startswith("veneer:") or sel.endswith(("|.preinit_array", "|.init_array")):
+            if sel.startswith(VENEER_PREFIX) or sel.endswith(("|.preinit_array", "|.init_array")):
                 extras[sel] = (addr + shift, size)
     return extras
 

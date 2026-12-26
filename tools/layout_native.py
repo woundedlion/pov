@@ -105,7 +105,7 @@ def _options(policy, initial_state, warm):
     """Encode the hit policy and initial state for the C ABI."""
     lm.require_per_set_policy(policy)
     state = lm.normalize_initial_state(initial_state, warm)
-    flags = (PROMOTE if policy in ("lru", "plru") else 0) | (ADVERSE if state == "adversarial" else 0)
+    flags = (PROMOTE if policy in lm.PROMOTING_POLICIES else 0) | (ADVERSE if state == "adversarial" else 0)
     return state, flags, _words(warm if state == "warmup" else ())
 
 

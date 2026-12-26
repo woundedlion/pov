@@ -48,7 +48,7 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
             lr.ByteRun("sec_comp", 0, 4),
         ]
         replay = lm.full_replay_two_way(runs, placement, policy="lru")
-        self.assertEqual(replay.first_touches, 2)
+        self.assertEqual(sum(replay.first_touches_by_set), 2)
         self.assertEqual(replay.refills, 2)
 
     def test_adversarial_two_byte_shift_splits_executed_run_into_new_line(self) -> None:
@@ -66,7 +66,7 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
         self.assertEqual(len(aligned_lines), 40)
         self.assertEqual(len(set(aligned_lines)), 1)
         aligned_replay = lm.full_replay_two_way(window, aligned)
-        self.assertEqual(aligned_replay.first_touches, 1)
+        self.assertEqual(sum(aligned_replay.first_touches_by_set), 1)
         self.assertEqual(aligned_replay.refills, 1)
 
         shifted_lines = lm.resolve_run_lines(window, shifted_two_bytes)
@@ -77,7 +77,7 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
             window,
             shifted_two_bytes,
         )
-        self.assertEqual(shifted_replay.first_touches, 2)
+        self.assertEqual(sum(shifted_replay.first_touches_by_set), 2)
         self.assertEqual(shifted_replay.refills, 2)
         self.assertEqual(shifted_replay.sequential_refills, 1)
         self.assertEqual(shifted_replay.nonsequential_refills, 1)
@@ -176,7 +176,7 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
 
         def conflicts(stream, placement):
             replay = lm.full_replay_two_way(stream, placement, policy="lru")
-            return replay.refills - replay.first_touches
+            return replay.refills - sum(replay.first_touches_by_set)
 
         for stream in (consumer_one, consumer_two):
             for placement in (reference, move_one, move_two):
@@ -235,7 +235,7 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
                 )
                 self.assertLess(len(inc_state.replayed_sets), 10)
                 self.assertEqual(inc_state.accesses, full_state.accesses)
-                self.assertEqual(inc_state.first_touches, full_state.first_touches)
+                self.assertEqual(inc_state.first_touches_by_set, full_state.first_touches_by_set)
                 self.assertEqual(inc_state.refills, full_state.refills)
                 self.assertEqual(inc_state.first_touches_by_set, full_state.first_touches_by_set)
                 self.assertEqual(inc_state.refills_by_set, full_state.refills_by_set)
@@ -265,7 +265,7 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
             ("b0", 0, 4),
         ] * 15
         two_way = lm.full_replay_two_way(pattern, placement, policy="lru")
-        self.assertEqual(two_way.refills - two_way.first_touches, 2 + 14 * 3)
+        self.assertEqual(two_way.refills - sum(two_way.first_touches_by_set), 2 + 14 * 3)
 
     def test_warmed_floor_bounds_every_incoming_state(self) -> None:
         rng = random.Random(17)

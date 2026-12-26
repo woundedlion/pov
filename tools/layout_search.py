@@ -630,7 +630,7 @@ def optimal_counts(args):
 
 
 def _protected_policies(model: lr.ModelRecord) -> tuple[str, ...]:
-    return (model.replacement_policy,) if model.policy_measured else ("lru", "round_robin", "plru")
+    return (model.replacement_policy,) if model.policy_measured else lr.MEASURABLE_POLICIES
 
 
 def assumption_label(policy: str, state: str) -> str:
@@ -1023,10 +1023,9 @@ def _prepare_search_baseline(
         warm_selectors = warmup_selectors(wl, trace_cache_dir)
         if warm_selectors:
             pre_fl = None
+        floors = lm.FloorAccumulator(active_policy, incoming, upper_cost)
         if cmeta is not None:
             result.trace_selectors_by_wl[wl.workload_id] = frozenset(cmeta.selectors) | warm_selectors
-            win_floors: list[lm.WorkloadFloor] = []
-            distinct_all: set[int] = set()
             anchor_lc = anchor_jd = 0
             for cwin, (baseline, measured) in zip(cmeta.windows, next(baselines), strict=True):
                 st, w_lc, w_jd = baseline
@@ -1039,17 +1038,7 @@ def _prepare_search_baseline(
                 tot_lc += w_lc
                 tot_jd += w_jd
                 if pre_fl is None:
-                    win_lines = compact_lines(cmeta, cwin, anchor_placement)
-                    distinct_all.update(win_lines)
-                    win_floors.append(
-                        lm.compute_workload_floor(
-                            win_lines,
-                            two_way_policy=active_policy,
-                            warmup_lines=incoming,
-                            upper_refill_cost_us=upper_cost,
-                        )
-                    )
-                    del win_lines
+                    floors.add(compact_lines(cmeta, cwin, anchor_placement))
             result.ref_total_refills[wl.workload_id] = tot_refills
             result.ref_locality[wl.workload_id] = (tot_lc, tot_jd)
             result.anchor_locality[wl.workload_id] = (anchor_lc, anchor_jd)
@@ -1058,8 +1047,6 @@ def _prepare_search_baseline(
             result.trace_selectors_by_wl[wl.workload_id] = frozenset(
                 run.selector for win in wl.trace.windows for run in win.runs
             ) | warm_selectors
-            win_floors = []
-            distinct_all = set()
             same_placement = anchor_placement == ref_state.reference_placement
             ref_warmup = incoming if same_placement else physical_warmup(
                 wl, ref_state.reference_placement, trace_cache_dir
@@ -1079,21 +1066,12 @@ def _prepare_search_baseline(
                 )
                 tot_refills += st.refills
                 if pre_fl is None:
-                    win_lines = lm.resolve_run_lines(win.runs, anchor_placement)
-                    distinct_all.update(win_lines)
-                    win_floors.append(
-                        lm.compute_workload_floor(
-                            win_lines,
-                            two_way_policy=active_policy,
-                            warmup_lines=incoming,
-                            upper_refill_cost_us=upper_cost,
-                        )
-                    )
+                    floors.add(lm.resolve_run_lines(win.runs, anchor_placement))
             result.ref_total_refills[wl.workload_id] = tot_refills
             result.ref_locality[wl.workload_id] = _trace_locality(wl.trace, ref_state.reference_placement)
 
         result.floors[wl.workload_id] = (
-            lm.combine_floors(win_floors, len(distinct_all)) if pre_fl is None
+            floors.result() if pre_fl is None
             else _floor_from_precomputed_dict(pre_fl, upper_cost=upper_cost)
         )
 
@@ -3045,8 +3023,7 @@ def run_seeded_local_search(
     ).validated()
     started_at = time.monotonic()
 
-    quarantined = {str(w) for w in quarantined_workloads}
-    quarantined.update((model.calibration_report or {}).get("quarantined_workloads", ()))
+    quarantined = {str(w) for w in (*quarantined_workloads, *model.quarantined_workloads)}
     compact_traces = _compact_workload_traces(workloads, trace_cache_dir)
     dependencies = build_dependencies(
         ref_state, workloads=workloads, manifest=manifest, compact_meta_by_id=compact_traces,

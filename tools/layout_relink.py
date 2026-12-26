@@ -305,7 +305,7 @@ def verify_relinked_finalist(
 
     active_policy = model.active_policy
     upper_cost = model.upper_refill_cost_us()
-    quarantine_set = set((model.calibration_report or {}).get("quarantined_workloads", ()))
+    quarantine_set = set(model.quarantined_workloads)
     minimum_margin_us = ls.effective_margin(model, minimum_margin_us)
     ref_evals: dict[str, lm.WorkloadEvaluation] = {}
     fin_evals: dict[str, lm.WorkloadEvaluation] = {}
@@ -353,8 +353,6 @@ def verify_relinked_finalist(
 
         ref_deltas: list[lm.FrameRefillDelta] = []
         fin_deltas: list[lm.FrameRefillDelta] = []
-        window_floors = []
-        distinct = set()
         try:
             ref_warmup = ls.physical_warmup(wl, ref_placement, trace_cache_dir)
             fin_warmup = ls.physical_warmup(wl, fin_placement, trace_cache_dir)
@@ -362,6 +360,7 @@ def verify_relinked_finalist(
             return FinalistRelinkVerification(
                 False, (f"{wl.workload_id}: invalid predecessor ({exc})",), recomputed_floors, None,
             )
+        floors = lm.FloorAccumulator(active_policy, fin_warmup, upper_cost)
         for win in (cmeta or wl.trace).windows:
             if cmeta:
                 runs = layout_compact.load_compact_window_runs(cmeta, win)
@@ -376,17 +375,13 @@ def verify_relinked_finalist(
                 r_st = lm.full_replay_two_way(win.runs, ref_placement, policy=active_policy, warmup_lines=ref_warmup)
                 f_st = lm.full_replay_two_way(win.runs, fin_placement, policy=active_policy, warmup_lines=fin_warmup)
                 lines = lm.resolve_run_lines(win.runs, fin_placement)
-            distinct.update(lines)
-            window_floors.append(lm.compute_workload_floor(
-                lines, two_way_policy=active_policy, warmup_lines=fin_warmup,
-                upper_refill_cost_us=upper_cost,
-            ))
+            floors.add(lines)
             del lines
             for deltas, state in ((ref_deltas, r_st), (fin_deltas, f_st)):
                 deltas.append(lm.FrameRefillDelta(
                     win.frame, ls.workload_anchor_for_window(wl, win), *r_st.refill_counts, *state.refill_counts,
                 ))
-        recomputed_floors[wl.workload_id] = lm.combine_floors(window_floors, len(distinct))
+        recomputed_floors[wl.workload_id] = floors.result()
 
         r_pred, ref_eval = evaluate(wl, ref_deltas, trace.trace_source, affected=False)
         f_pred, fin_eval = evaluate(wl, fin_deltas, trace.trace_source, affected=wl_affected)
@@ -401,7 +396,7 @@ def verify_relinked_finalist(
             assumption_peaks_us=dict.fromkeys(ls.required_assumptions(model), r_pred.anchor_peak_us),
         )
         fin_evals[wl.workload_id] = replace(
-            fin_eval, window_refill_gaps=tuple(fl.refills_above_floor for fl in window_floors),
+            fin_eval, window_refill_gaps=tuple(fl.refills_above_floor for fl in floors.windows),
         )
 
     if alternative_predictions:

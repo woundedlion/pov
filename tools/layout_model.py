@@ -16,7 +16,7 @@ from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAYS
 from layout_records import (
     EMULATOR_TRACE_SOURCE, EVIDENCE_LEVELS as RECORDED_EVIDENCE_LEVELS, ITCM_PREFIX, ITCM_REGION,
     LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES, SearchDefaults, is_itcm, manifest_spans, refill_cost_bounds,
-    require_cost_interval, require_nonnegative,
+    require_cost_interval, require_nonnegative, trace_device_validated,
 )
 from teensy_memory import REGION_BOUNDS, region_for_address
 
@@ -31,6 +31,7 @@ ALIAS_BYTES = 1 << 15
 ALIAS_LINES = ALIAS_BYTES // CACHE_LINE_BYTES
 #: One packed run: selector index, byte offset, length and repeat count.
 RUN = struct.Struct("<4I")
+MAX_RUN_WORD = 0xFFFFFFFF
 FULL_CACHE_LINES = CACHE_SETS * CACHE_WAYS
 #: Bytes of sequential fetch past a run that a layout must also tolerate.
 FETCH_EXTENSIONS = (CACHE_LINE_BYTES, 2 * CACHE_LINE_BYTES)
@@ -42,6 +43,8 @@ TARGET_PEAK_US = 55_000
 MIN_ALLOWANCE_US = 150
 EVIDENCE_LEVELS = (*RECORDED_EVIDENCE_LEVELS, "missing")
 PER_SET_POLICIES = ("lru", "round_robin", "fifo", "plru")
+# Two-way tree PLRU and LRU have the same victim bit.
+PROMOTING_POLICIES = ("lru", "plru")
 INITIAL_CACHE_STATES = ("cold", "warmup", "adversarial")
 
 _ITCM_WINDOW_BYTES = REGION_BOUNDS["ITCM"][1] - REGION_BOUNDS["ITCM"][0]
@@ -125,7 +128,7 @@ def incumbent_placement(manifest: Mapping[str, Any]) -> Placement:
     placement = placement_from_manifest(manifest)
     itcm = manifest.get("regions", {}).get(ITCM_REGION)
     if itcm and int(itcm[1]) > 0:
-        placement[f"itcm:{ITCM_REGION}"] = (int(itcm[0]), int(itcm[1]))
+        placement[f"{ITCM_PREFIX}{ITCM_REGION}"] = (int(itcm[0]), int(itcm[1]))
     return placement
 
 
@@ -245,11 +248,6 @@ class TwoWayReplayState:
     def refill_counts(self) -> tuple[int, int]:
         """The (sequential, nonsequential) refill counts."""
         return self.sequential_refills, self.nonsequential_refills
-
-    @property
-    def first_touches(self) -> int:
-        """Distinct lines accessed across every set."""
-        return sum(self.first_touches_by_set)
 
 
 @dataclass(frozen=True)
@@ -603,6 +601,12 @@ def normalize_initial_state(
     return initial_state
 
 
+def _require_lines(lines: Iterable[int], kind: str = "") -> None:
+    """Reject a negative cache line number."""
+    if (lowest := min(lines, default=0)) < 0:
+        raise ValueError(f"negative {kind}cache line {lowest}")
+
+
 def full_replay_two_way(
     runs_or_lines: object,
     placement: Mapping[str, tuple[int, int]] | None = None,
@@ -614,9 +618,7 @@ def full_replay_two_way(
     """Replay a 512-set two-way cache from scratch and classify merged refills."""
     require_per_set_policy(policy)
     warm_tuple = tuple(int(line) for line in warmup_lines)
-    for line in warm_tuple:
-        if line < 0:
-            raise ValueError(f"negative warmup cache line {line}")
+    _require_lines(warm_tuple, "warmup ")
     effective_state = normalize_initial_state(initial_state, warm_tuple)
 
     if placement is not None:
@@ -624,9 +626,8 @@ def full_replay_two_way(
     else:
         buckets = {s: [] for s in range(CACHE_SETS)}
         raw_lines = [int(x) for x in runs_or_lines]  # type: ignore[attr-defined]
+        _require_lines(raw_lines)
         for idx, line in enumerate(raw_lines):
-            if line < 0:
-                raise ValueError(f"negative cache line {line}")
             buckets[line % CACHE_SETS].append((idx << STEP_KEY_SHIFT, line))
         total_accesses = len(raw_lines)
 
@@ -798,12 +799,8 @@ def compute_workload_floor(
     if capacity_lines <= 0:
         raise ValueError(f"capacity_lines must be positive, got {capacity_lines}")
     require_nonnegative(upper_refill_cost_us, "upper_refill_cost_us")
-    for line in warmup_lines:
-        if line < 0:
-            raise ValueError(f"negative warmup cache line {line}")
-    for line in lines:
-        if line < 0:
-            raise ValueError(f"negative cache line {line}")
+    _require_lines(warmup_lines, "warmup ")
+    _require_lines(lines)
 
     two_way_hits = _replay_online_stream(
         CACHE_SETS,
@@ -841,36 +838,52 @@ def compute_workload_floor(
     )
 
 
-def combine_floors(windows: Sequence[WorkloadFloor], distinct: int) -> WorkloadFloor:
-    """Aggregate independent window floors and their per-access comparisons."""
-    def combine(parts: list[CacheReplayComparison]) -> CacheReplayComparison:
-        return CacheReplayComparison(
-            policy=parts[0].policy,
-            warmed_lines=parts[0].warmed_lines,
-            accesses=sum(p.accesses for p in parts),
-            two_way_misses=sum(p.two_way_misses for p in parts),
-            fully_associative_misses=sum(p.fully_associative_misses for p in parts),
-            both_miss=sum(p.both_miss for p in parts),
-            both_hit=sum(p.both_hit for p in parts),
-            two_way_miss_fa_hit=sum(p.two_way_miss_fa_hit for p in parts),
-            two_way_hit_fa_miss=sum(p.two_way_hit_fa_miss for p in parts),
-        )
+class FloorAccumulator:
+    """Refill floors of one workload's windows, each replayed from the same incoming lines."""
 
-    two_way = sum(w.two_way_refills for w in windows)
-    lru = sum(w.fa_lru_refills for w in windows)
-    return WorkloadFloor(
-        capacity_lines=windows[0].capacity_lines,
-        accesses=sum(w.accesses for w in windows),
-        distinct_lines=distinct,
-        two_way_refills=two_way,
-        optimal_refills=sum(w.optimal_refills for w in windows),
-        fa_lru_refills=lru,
-        beats_fa_lru=two_way < lru,
-        refills_above_floor=sum(w.refills_above_floor for w in windows),
-        recoverable_us=sum(w.recoverable_us for w in windows),
-        vs_optimal=combine([w.vs_optimal for w in windows]),
-        vs_fa_lru=combine([w.vs_fa_lru for w in windows]),
-    )
+    def __init__(self, policy: str, warmup_lines: Sequence[int], upper_refill_cost_us: float) -> None:
+        self.windows: list[WorkloadFloor] = []
+        self._distinct: set[int] = set()
+        self._options = dict(
+            two_way_policy=policy, warmup_lines=warmup_lines, upper_refill_cost_us=upper_refill_cost_us)
+
+    def add(self, lines: Sequence[int]) -> None:
+        """Compute the floor of the next window from its resolved cache lines."""
+        self._distinct.update(lines)
+        self.windows.append(compute_workload_floor(lines, **self._options))
+
+    def result(self) -> WorkloadFloor:
+        """Aggregate the window floors and their per-access comparisons."""
+        windows = self.windows
+
+        def combine(parts: list[CacheReplayComparison]) -> CacheReplayComparison:
+            return CacheReplayComparison(
+                policy=parts[0].policy,
+                warmed_lines=parts[0].warmed_lines,
+                accesses=sum(p.accesses for p in parts),
+                two_way_misses=sum(p.two_way_misses for p in parts),
+                fully_associative_misses=sum(p.fully_associative_misses for p in parts),
+                both_miss=sum(p.both_miss for p in parts),
+                both_hit=sum(p.both_hit for p in parts),
+                two_way_miss_fa_hit=sum(p.two_way_miss_fa_hit for p in parts),
+                two_way_hit_fa_miss=sum(p.two_way_hit_fa_miss for p in parts),
+            )
+
+        two_way = sum(w.two_way_refills for w in windows)
+        lru = sum(w.fa_lru_refills for w in windows)
+        return WorkloadFloor(
+            capacity_lines=windows[0].capacity_lines,
+            accesses=sum(w.accesses for w in windows),
+            distinct_lines=len(self._distinct),
+            two_way_refills=two_way,
+            optimal_refills=sum(w.optimal_refills for w in windows),
+            fa_lru_refills=lru,
+            beats_fa_lru=two_way < lru,
+            refills_above_floor=sum(w.refills_above_floor for w in windows),
+            recoverable_us=sum(w.recoverable_us for w in windows),
+            vs_optimal=combine([w.vs_optimal for w in windows]),
+            vs_fa_lru=combine([w.vs_fa_lru for w in windows]),
+        )
 
 
 def trace_floor(
@@ -882,20 +895,12 @@ def trace_floor(
     warmup_lines: Sequence[int] = (),
 ) -> dict[str, Any]:
     """Sum per-window Belady and two-way refill floors of `trace` under `placement`."""
-    windows = []
-    distinct: set[int] = set()
-    for win in trace.windows:
-        lines = resolve_run_lines(win.runs, placement)
-        distinct.update(lines)
-        windows.append(compute_workload_floor(
-            lines,
-            two_way_policy=policy,
-            warmup_lines=warmup_lines,
-            upper_refill_cost_us=upper_cost,
-        ))
-    if not windows:
+    if not trace.windows:
         raise ValueError(f"{trace.workload_id}: cannot compute a floor without traced windows")
-    return asdict(combine_floors(windows, len(distinct)))
+    floors = FloorAccumulator(policy, warmup_lines, upper_cost)
+    for win in trace.windows:
+        floors.add(resolve_run_lines(win.runs, placement))
+    return asdict(floors.result())
 
 
 # ---------------------------------------------------------------------------
@@ -995,12 +1000,8 @@ def predict_workload_headroom(
             raise ValueError("refill counts must be non-negative")
         d_seq = c_seq - a_seq
         d_nonseq = c_nonseq - a_nonseq
-        if calibrated:
-            seq_term = d_seq * seq_high
-            nonseq_term = d_nonseq * nonseq_high
-        else:
-            seq_term = d_seq * (seq_high if d_seq > 0 else seq_low)
-            nonseq_term = d_nonseq * (nonseq_high if d_nonseq > 0 else nonseq_low)
+        seq_term = d_seq * (seq_high if d_seq > 0 else seq_low)
+        nonseq_term = d_nonseq * (nonseq_high if d_nonseq > 0 else nonseq_low)
         frame_anchors.append(anchor_us)
         frame_preds.append(anchor_us + seq_term + nonseq_term)
 
@@ -1147,17 +1148,6 @@ def check_assumption_predictions(
 # ---------------------------------------------------------------------------
 # Trace classification and headroom ranking
 # ---------------------------------------------------------------------------
-def trace_device_validated(trace: TraceRecord | CompactTraceMeta) -> bool:
-    """Report whether the trace has matching device control flow and render output."""
-    return (
-        trace.device_validated
-        and trace.has_device_observation
-        and not trace.simulator_self_check_only
-        and trace.control_flow_matched
-        and trace.render_output_matched
-    )
-
-
 def classify_trace_evidence(
     evidence_level: str,
     *,

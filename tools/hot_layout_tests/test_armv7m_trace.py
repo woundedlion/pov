@@ -168,7 +168,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         self.assertEqual(
             lm.classify_trace_evidence(
                 hypo.trace.evidence_level, trace_source=hypo.trace.trace_source,
-                validated=lm.trace_device_validated(hypo.trace),
+                validated=lr.trace_device_validated(hypo.trace),
             ),
             "unvalidated_ordered",
         )
@@ -413,7 +413,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                 self.assertEqual(result.status, "divergent")
                 self.assertEqual(result.reasons, ("trace lost samples or was truncated",))
                 self.assertEqual(result.trace.windows, ())
-                self.assertFalse(lm.trace_device_validated(result.trace))
+                self.assertFalse(lr.trace_device_validated(result.trace))
                 with self.assertRaisesRegex(at.TraceValidationError, "trace lost samples or was truncated"):
                     at.validate_ordered_trace_against_device(lossy, obs, strict=True, **kwargs)
                 with self.assertRaisesRegex(ValueError, "without lost or truncated samples"):
@@ -453,7 +453,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         checked = at.validate_ordered_trace_against_device(trace, {"source": "emulator", **obs}, **kwargs).trace
         self.assertIn("simulator_self_check_only", checked.unknowns)
         result = at.validate_ordered_trace_against_device(checked, obs, strict=True, **kwargs)
-        self.assertTrue(lm.trace_device_validated(result.trace))
+        self.assertTrue(lr.trace_device_validated(result.trace))
         self.assertEqual(result.trace.unknowns, ())
 
     def test_observation_naming_another_frame_is_refused(self) -> None:

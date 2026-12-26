@@ -1065,7 +1065,7 @@ class CompactReplayAndMoveTests(TempDirCase):
                     state, runs, selectors, moved, changed_selectors={"s1"})
                 full = ls.layout_replay.replay_python(runs, selectors, moved)
                 self.assertEqual(partial[1:], full[1:])
-                for name in ("accesses", "first_touches", "refills", "refill_events_by_set"):
+                for name in ("accesses", "first_touches_by_set", "refills", "refill_events_by_set"):
                     self.assertEqual(getattr(partial[0], name), getattr(full[0], name), name)
 
     def test_indexed_replay_reuses_every_window_of_the_current_workload(self) -> None:
