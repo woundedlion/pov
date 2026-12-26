@@ -1036,32 +1036,31 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
         self.assertFalse(missing_seg1.recommend)
         self.assertIn("segment 1", missing_seg1.reason)
 
-        wrong_seg_run = replace(
-            make_run([make_slot("ForkFest", 0, "boot", segment=0, default_us=50_000)]),
-            hex_sha256=challenge.winner_hex_sha256,
-        )
-        wrong_seg = self.verify(
-            challenge, fresh_dir, ledger, reg_report, segment_captures={1: [wrong_seg_run]},
-        )
-        self.assertFalse(wrong_seg.recommend)
-
         def segment_run(slot_changes: dict, **run_changes) -> lq.HardwareRun:
             slot = make_slot("ForkFest", 0, "boot", segment=1, default_us=51_000)
-            return replace(make_run([replace(slot, **slot_changes)]),
-                           hex_sha256=challenge.winner_hex_sha256, **run_changes)
+            changes = {"hex_sha256": challenge.winner_hex_sha256, "board_serial": "SER-1", **run_changes}
+            return replace(make_run([replace(slot, **slot_changes)]), **changes)
 
-        for name, run in (
-            ("incomplete run", segment_run({}, complete=False)),
-            ("run overruns", segment_run({}, dma_overruns=1)),
-            ("margin", segment_run({"margin_us": 0})),
-            ("spill", segment_run({"spills": 1})),
-            ("slot overruns", segment_run({"dma_overruns": 1})),
-            ("peak", segment_run({"frames_by_number": make_frames(10, 51_000, {5: 60_000})})),
+        ash_run = segment_run({"effect": "AshCloud", "slot_index": 1, "observed_predecessor": "ForkFest"})
+        boards, margin = {"eligible_boards": frozenset({"SER-1", "SER-2"})}, {"minimum_margin_us": 7_000}
+        for name, run, gates in (
+            ("segment", segment_run({"segment": 0}), {}),
+            ("image", segment_run({}, hex_sha256="e" * 64), {}),
+            ("incomplete run", segment_run({}, complete=False), {}),
+            ("run overruns", segment_run({}, dma_overruns=1), {}),
+            ("setup margin", segment_run({"margin_us": 0}), {}),
+            ("spill", segment_run({"spills": 1}), {}),
+            ("slot overruns", segment_run({"dma_overruns": 1}), {}),
+            ("peak", segment_run({"frames_by_number": make_frames(10, 51_000, {5: 60_000})}), {}),
+            ("board", segment_run({}, board_serial="SER-3"), boards),
+            ("minimum margin", segment_run({"frames_by_number": make_frames(10, 53_001)}), margin),
         ):
             with self.subTest(limit=name):
-                decision = self.verify(challenge, fresh_dir, ledger, reg_report, segment_captures={1: [run]})
+                decision = self.verify(
+                    challenge, fresh_dir, ledger, reg_report, segment_captures={1: [run, ash_run]}, **gates,
+                )
                 self.assertFalse(decision.recommend)
-                self.assertIn("segment 1", decision.reason)
+                self.assertEqual(decision.reason, "segment 1 acceptance evidence failed limits or identity")
 
         partial = self.verify(
             challenge, fresh_dir, ledger, reg_report, segment_captures={1: [segment_run({})]},
@@ -1070,9 +1069,9 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
         self.assertEqual(partial.verified_segments, (0,))
         self.assertIn("segment 1 acceptance evidence does not cover the roster", partial.reason)
 
-        ash_run = segment_run({"effect": "AshCloud", "slot_index": 1, "observed_predecessor": "ForkFest"})
         passed_seg1 = self.verify(
             challenge, fresh_dir, ledger, reg_report, segment_captures={1: [segment_run({}), ash_run]},
+            **boards, **margin,
         )
         self.assertTrue(passed_seg1.recommend)
         self.assertEqual(passed_seg1.verified_segments, (0, 1))
