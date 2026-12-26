@@ -3,7 +3,7 @@
 # Licensed under the PolyForm Noncommercial License 1.0.0
 """Expand a certified segment-zero library with observed peak frames.
 
-Run plan, generate and publish with the same arguments. Plan emits requests
+Give plan, generate and publish the same selection arguments. Plan emits requests
 for teensy_render_hash.py. Generate needs Unicorn but no board. Publish needs
 the hardware observations, never substitutes emulator digests, and writes
 the new index last. Use a fresh output directory for each expansion.
@@ -404,25 +404,38 @@ def publish(root, out, rows, elf, report, observations, wait_seconds=0):
     return summary
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("plan", "generate", "publish", "verify"))
-    parser.add_argument("--library", required=True, type=Path)
-    parser.add_argument("--out", type=Path)
-    parser.add_argument("--sweep", action="append", type=Path, default=[])
-    parser.add_argument("--queue", type=Path, help="JSON object mapping effect names to frame lists")
-    parser.add_argument("--band-us", type=int, default=0)
-    parser.add_argument("--jobs", type=int, default=3)
-    parser.add_argument("--wait-seconds", type=int, default=0, help="Wait for pending emulator jobs during publish")
-    parser.add_argument("--observations", type=Path, help="Output of teensy_render_hash.py")
-    args = parser.parse_args()
+    actions = parser.add_subparsers(dest="action", required=True)
+    for action, text in (("plan", "List the frames to trace and hash"),
+                         ("generate", "Trace the planned frames in Unicorn"),
+                         ("publish", "Certify the generated frames in a new library"),
+                         ("verify", "Check a published library")):
+        command = actions.add_parser(action, help=text, description=text)
+        command.add_argument("--library", required=True, type=Path)
+        if action == "verify":
+            continue
+        command.add_argument("--out", required=True, type=Path)
+        command.add_argument("--sweep", action="append", type=Path, default=[])
+        command.add_argument("--queue", type=Path, help="JSON object mapping effect names to frame lists")
+        command.add_argument("--band-us", type=int, default=0,
+                             help="Also select frames this close to each sweep's peak")
+        if action == "generate":
+            command.add_argument("--jobs", type=int, default=3)
+        if action == "publish":
+            command.add_argument("--wait-seconds", type=int, default=0, help="Wait for pending emulator jobs")
+            command.add_argument("--observations", type=Path, help="Output of teensy_render_hash.py")
+    args = parser.parse_args(argv)
+    if args.action != "verify":
+        if not (args.sweep or args.queue):
+            parser.error("supply at least one --sweep or --queue")
+        if args.band_us and not args.sweep:
+            parser.error("--band-us needs --sweep")
     root = args.library.resolve()
     rows, elf = _library(root, full=args.action in ("publish", "verify"))
     if args.action == "verify":
         print(json.dumps(_read(root / "audit-stamp.json")["report"]))
         return
-    if not args.out or not (args.sweep or args.queue):
-        parser.error("supply --out and at least one --sweep or --queue")
     out = args.out.resolve()
     require(not out.is_relative_to(root) and not root.is_relative_to(out), "use a separate output directory")
     roster = [r["effect"] for r in rows]

@@ -5,6 +5,7 @@
 import contextlib
 from dataclasses import replace
 import gzip
+import io
 from pathlib import Path
 import struct
 import sys
@@ -70,6 +71,26 @@ class PlanningTests(unittest.TestCase):
             capture["boards"] = [{"log": "B"}]
             with self.assertRaisesRegex(ValueError, "different certificate"):
                 expand._sweep(Path("."), [])
+
+
+class CommandTests(unittest.TestCase):
+    def test_options_an_action_does_not_use_are_refused(self):
+        plan = ["--library", "lib", "--out", "out", "--queue", "queue.json"]
+        for argv, message in (
+            (["verify", "--library", "lib", "--out", "out"], "unrecognized arguments: --out"),
+            (["plan", *plan, "--jobs", "2"], "unrecognized arguments: --jobs"),
+            (["generate", *plan, "--observations", "hashes.json"], "unrecognized arguments: --observations"),
+            (["generate", *plan, "--wait-seconds", "1"], "unrecognized arguments: --wait-seconds"),
+            (["publish", *plan, "--jobs", "2"], "unrecognized arguments: --jobs"),
+            (["plan", *plan, "--band-us", "5"], "--band-us needs --sweep"),
+            (["plan", *plan[:4]], "at least one --sweep or --queue"),
+        ):
+            error = io.StringIO()
+            with (self.subTest(argv=argv), contextlib.redirect_stderr(error),
+                  patch.object(expand, "_library", side_effect=AssertionError("ran"))):
+                with self.assertRaises(SystemExit):
+                    expand.main(argv)
+                self.assertIn(message, error.getvalue())
 
 
 class PublicationTests(unittest.TestCase):
@@ -230,6 +251,18 @@ class PublicationTests(unittest.TestCase):
             self.publish()
         self.assertFalse((self.out / "traces_index.json").exists())
 
+
+    def test_command_line_publishes_and_verifies(self):
+        self.publish()
+        queue, child = self.out.parent / "queue.json", self.out.parent / "child-of-child"
+        expand._write(queue, {"Test": [3]})
+        shared = ["--library", str(self.out), "--out", str(child), "--queue", str(queue)]
+        with contextlib.redirect_stdout(io.StringIO()):
+            expand.main(["plan", *shared])
+            expand.main(["publish", *shared, "--wait-seconds", "0"])
+            expand.main(["verify", "--library", str(child)])
+        self.assertEqual(expand._read(child / "requests.json")["windows"], 0)
+        self.assertTrue((child / "traces_index.json").is_file())
 
     def test_resume_and_publication_require_one_tracer(self):
         frame = self.out / "raw/Test/3.json"

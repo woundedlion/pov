@@ -44,8 +44,8 @@ leave-one-image-out error summary that `validation.json` repeats as
 `stationary_peaks`. Missing measured maxima block the affected proposals.
 Pass `trace_queue.json` to `tools/layout_trace_expand.py plan` with `--library`,
 `--out` and `--queue`. Alternatively supply one or more `--sweep` directories
-to restrict expansion to recent full sweeps. Use the same arguments with
-`generate`, then `publish --observations hashes.json` after collecting device
+to restrict expansion to recent full sweeps. `--band-us`, which needs `--sweep`,
+also selects near peaks. Use the same arguments with `generate`, then `publish --observations hashes.json` after collecting device
 hashes for the requested frames. Both steps refuse frames generated with
 another Unicorn version, tracer source or manifest. Use `verify --library` on
 the new library.
