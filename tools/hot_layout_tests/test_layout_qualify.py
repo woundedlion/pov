@@ -801,6 +801,17 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         self.assertFalse(rep_zero.recommend)
         self.assertFalse(rep_zero.target_gains_met)
 
+    def test_entry_slot_requires_the_predecessor_to_precede_the_workload(self) -> None:
+        roster = ["Knotwork", "ForkFest", "AshCloud"]
+        for slot, predecessor, entry in ((1, "Knotwork", 0), (0, "AshCloud", 2), (1, "boot", 1), (1, "any", 1)):
+            workload = lq.ProtectedWorkload("w", roster[slot], slot, predecessor)
+            with self.subTest(slot=slot, predecessor=predecessor):
+                self.assertEqual(lq.entry_slot_for_workload(workload, roster), entry)
+        for predecessor in ("Knotwork", "Retired"):
+            workload = lq.ProtectedWorkload("w", "AshCloud", 2, predecessor)
+            with self.subTest(predecessor=predecessor), self.assertRaisesRegex(ValueError, "does not immediately precede"):
+                lq.entry_slot_for_workload(workload, roster)
+
     def test_plan_measurements_widens_when_owner_becomes_empty_and_alternates_repeats(self) -> None:
         roster = ["Knotwork", "ForkFest", "AshCloud"]
         workloads = (

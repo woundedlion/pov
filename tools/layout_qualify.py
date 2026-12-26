@@ -865,13 +865,13 @@ def entry_slot_for_workload(workload: ProtectedWorkload, roster: Sequence[str] |
     """Return the selection slot index needed to enter `workload` with `required_predecessor`."""
     if workload.required_predecessor in ("boot", "any") or not roster:
         return workload.slot_index
-    if len(roster) > 1:
-        prev_idx = (workload.slot_index - 1) % len(roster)
-        if roster[prev_idx] == workload.required_predecessor:
-            return prev_idx
-    if workload.required_predecessor in roster:
-        return list(roster).index(workload.required_predecessor)
-    return workload.slot_index
+    prev_idx = (workload.slot_index - 1) % len(roster)
+    qualify_phantasm.require(
+        roster[prev_idx] == workload.required_predecessor,
+        f"{workload.workload_id}: {workload.required_predecessor!r} does not immediately precede "
+        f"slot {workload.slot_index}",
+    )
+    return prev_idx
 
 
 def audit_requires_full_roster(audit_diff: Mapping[str, Any]) -> bool:
