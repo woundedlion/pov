@@ -115,7 +115,7 @@ _METHODS = ("demand", "mixed", "pairwise")
 
 
 def _selection(scores, method, budget):
-    chosen = sorted(scores, key=lambda row: row[method], reverse=True)[:budget]
+    chosen = learning.top_scores(scores, method, budget)
     correct = []
     for a, b in combinations(scores, 2):
         if a["actual"] != b["actual"]:
@@ -175,8 +175,7 @@ def evaluate(rows, seed=1, budget=1, holdout=()):
     evaluated separately for diagnostics. Only a held-out round can pass the
     selection gate. Equal placement budgets assume equal slot costs.
     """
-    if type(budget) is not int or budget < 1:
-        raise ValueError("budget must be a positive integer")
+    learning.check_budget(budget)
     rows, holdout = list(rows), frozenset(holdout)
     _validate(rows)
     test = [r for r in rows if not holdout or r["hex"] in holdout]
@@ -184,23 +183,13 @@ def evaluate(rows, seed=1, budget=1, holdout=()):
     if test and all("flash_stall_us_saved" in r["features"] for r in test):
         methods += ("flash",)
     complete = bool(test) and all(type(r.get("allowance_failure")) is bool for r in test)
-    pools = defaultdict(lambda: defaultdict(list))
-    unsafe, failures = set(), set()
-    for row in test:
-        key = _pool(row), row["placement"]
-        if not row["eligible"]:
-            unsafe.add(key)
-        if row.get("allowance_failure"):
-            failures.add(key)
-        if row["target"]:
-            pools[_pool(row)][row["placement"]].append(row)
+    pools, unsafe = learning.contested_pools(test, _pool, budget)
+    failures = {(_pool(row), learning._placement(row)) for row in test if row.get("allowance_failure")}
 
     rng = random.Random(seed)
     details = []
     folds = {}
-    for pool, rivals in sorted(pools.items()):
-        if len(rivals) <= budget:
-            continue
+    for pool, rivals in pools:
         effect, campaign, serial = pool
         images = holdout or frozenset(r["hex"] for group in rivals.values() for r in group)
         if images not in folds:
@@ -218,7 +207,7 @@ def evaluate(rows, seed=1, budget=1, holdout=()):
                 continue
             features = [items[0]["features"] for items in repeats.values()]
             actual = min(_outcome(items) for items in repeats.values())
-            scores.append(dict(placement=placement, actual=actual, unsafe=(pool, placement) in unsafe,
+            scores.append(dict(placement=placement[1], actual=actual, unsafe=(pool, placement) in unsafe,
                                failure=(pool, placement) in failures if complete else None,
                                reward=0 if (pool, placement) in unsafe else max(0, actual),
                                demand=min(x["replay_gain_us"] for x in features),

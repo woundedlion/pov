@@ -237,22 +237,37 @@ def _random_best(rewards, budget):
                      for i, value in enumerate(sorted(rewards)))
 
 
-def _selection(samples, seed, budget):
-    rows = samples.rows
+def check_budget(budget):
+    if type(budget) is not int or budget < 1:
+        raise ValueError("budget must be a positive integer")
+
+
+def contested_pools(rows, pool_of, budget):
+    """Group target rows by pool and placement, keeping pools with more placements than `budget`.
+
+    Return sorted (pool, placements) pairs and the set of ineligible (pool, placement) keys.
+    """
     pools = defaultdict(lambda: defaultdict(list))
     unsafe = set()
     for row in rows:
-        pool = row["effect"], row.get("campaign", "")
+        pool, placement = pool_of(row), _placement(row)
         if not row["eligible"]:
-            unsafe.add((pool, _placement(row)))
+            unsafe.add((pool, placement))
         if row["target"]:
-            pools[pool][_placement(row)].append(row)
+            pools[pool][placement].append(row)
+    return [item for item in sorted(pools.items()) if len(item[1]) > budget], unsafe
 
+
+def top_scores(scores, method, budget):
+    """Pick the `budget` highest scores of one method. Ties keep the given order."""
+    return sorted(scores, key=lambda score: score[method], reverse=True)[:budget]
+
+
+def _selection(samples, seed, budget):
+    pools, unsafe = contested_pools(samples.rows, lambda row: (row["effect"], row.get("campaign", "")), budget)
     rng = random.Random(seed)
     details = []
-    for (effect, campaign), candidates in sorted(pools.items()):
-        if len(candidates) <= budget:
-            continue
+    for (effect, campaign), candidates in pools:
         frames = set.intersection(*({row["frame"] for row in group} for group in candidates.values()))
         if not frames:
             continue
@@ -280,7 +295,7 @@ def _selection(samples, seed, budget):
                       best_available_us=max(score["reward"] for score in scores),
                       random_pick_us=_random_best([score["reward"] for score in scores], budget))
         for method in ("replay", "learned"):
-            selected = sorted(scores, key=lambda score: score[method], reverse=True)[:budget]
+            selected = top_scores(scores, method, budget)
             report[method + "_placements"] = [score["placement"] for score in selected]
             report[method + "_pick_us"] = max(score["reward"] for score in selected)
         details.append(report)
@@ -298,8 +313,7 @@ def evaluate(rows, seed=1, budget=1):
     placement, and the worst gain over common target frames and repeats.
     Unsafe choices consume budget but earn zero. Random reports its exact mean.
     """
-    if type(budget) is not int or budget < 1:
-        raise ValueError("budget must be a positive integer")
+    check_budget(budget)
     rows = list(rows)
     _validate(rows)
     if any(type(row[key]) is not bool for row in rows for key in ("target", "eligible")):
