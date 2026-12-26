@@ -132,19 +132,6 @@ inline RotationMatrix rotation_between(const RotationMatrix &from,
 }
 
 /**
- * @brief Calculates the Euclidean distance between two vectors.
- * @param a First vector.
- * @param b Second vector.
- * @return The distance (scalar).
- */
-inline float distance_between(const Vector &a, const Vector &b) {
-  float dx = b.x - a.x;
-  float dy = b.y - a.y;
-  float dz = b.z - a.z;
-  return sqrtf(dx * dx + dy * dy + dz * dz);
-}
-
-/**
  * @brief Calculates the square of the Euclidean distance between two vectors.
  * Useful for efficient comparisons without square root.
  * @param a First vector.
@@ -156,6 +143,16 @@ constexpr float distance_squared(const Vector &a, const Vector &b) {
   float dy = b.y - a.y;
   float dz = b.z - a.z;
   return dx * dx + dy * dy + dz * dz;
+}
+
+/**
+ * @brief Calculates the Euclidean distance between two vectors.
+ * @param a First vector.
+ * @param b Second vector.
+ * @return The distance (scalar).
+ */
+inline float distance_between(const Vector &a, const Vector &b) {
+  return sqrtf(distance_squared(a, b));
 }
 
 /**
