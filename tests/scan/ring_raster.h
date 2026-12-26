@@ -57,11 +57,8 @@ inline void test_ring_rasterize_produces_bounded_output() {
   constexpr float RADIUS = 0.5f, THICKNESS = 0.4f;
   const auto frame = render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
     math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
-    Scan::Ring::draw<W, H, false>(
-        pipe, c, Render::Ring(basis, RADIUS), THICKNESS,
-        [](const math::Vector &, Fragment &f) {
-          f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-        });
+    Scan::Ring::draw<W, H, false>(pipe, c, Render::Ring(basis, RADIUS),
+                                  THICKNESS, shade_near_white);
   });
 
   const float TARGET = RADIUS * (math::PI_F / 2.0f); // ring-centre polar angle
@@ -166,34 +163,28 @@ inline void test_ring_rasterize_lights_expected_row() {
     const auto frame = render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
       math::Basis basis = math::make_basis(
           math::Quaternion(), math::Y_AXIS); // axis = north pole (+Y)
-      Scan::Ring::draw<W, H, false>(
-          pipe, c, Render::Ring(basis, radius), /*thickness=*/0.05f,
-          [](const math::Vector &, Fragment &f) {
-            f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-          });
+      Scan::Ring::draw<W, H, false>(pipe, c, Render::Ring(basis, radius),
+                                    /*thickness=*/0.05f, shade_near_white);
     });
 
-    int lit[H] = {0};
-    long total = 0, weighted = 0;
-    for (int y = 0; y < H; ++y)
-      for (int x = 0; x < W; ++x)
-        if (!is_black(frame[y * W + x])) {
-          lit[y]++;
-          total++;
-          weighted += y;
-        }
-    /** @brief Per-radius result: lit-pixel centroid row, total lit count, and per-row lit counts. */
-    struct R {
+    /** @brief Lit pixels in a ring band. */
+    struct RingBand {
       float centroid;
       int total;
       int lit[H];
     };
-    R r;
-    r.centroid = total ? static_cast<float>(weighted) / total : -1.0f;
-    r.total = static_cast<int>(total);
+    RingBand band{};
+    long weighted = 0;
     for (int y = 0; y < H; ++y)
-      r.lit[y] = lit[y];
-    return r;
+      for (int x = 0; x < W; ++x)
+        if (!is_black(frame[y * W + x])) {
+          ++band.lit[y];
+          ++band.total;
+          weighted += y;
+        }
+    band.centroid =
+        band.total ? static_cast<float>(weighted) / band.total : -1.0f;
+    return band;
   };
 
   for (float radius : {0.5f, 1.0f}) {

@@ -72,10 +72,7 @@ inline void test_star_pixel_placement() {
   const math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
   const auto frame = render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
     Scan::Star::draw<W, H, false>(
-        pipe, c, Render::Star(basis, RADIUS, /*sides=*/5),
-        [](const math::Vector &, Fragment &f) {
-          f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-        });
+        pipe, c, Render::Star(basis, RADIUS, /*sides=*/5), shade_near_white);
   });
   // Tips at the circumradius, notches at Render::STAR_INNER_RATIO of it.
   const float R_MAX = RADIUS * (math::PI_F / 2.0f);
@@ -104,10 +101,7 @@ inline void test_planar_polygon_pixel_placement() {
   const auto frame = render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
     math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
     Scan::PlanarPolygon::draw<W, H, false>(
-        pipe, c, Render::Polygon(basis, RADIUS, SIDES),
-        [](const math::Vector &, Fragment &f) {
-          f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-        });
+        pipe, c, Render::Polygon(basis, RADIUS, SIDES), shade_near_white);
   });
   // Vertices at the circumradius, edge midpoints at the apothem.
   const float R_MAX = RADIUS * (math::PI_F / 2.0f);
@@ -126,10 +120,7 @@ inline void test_flower_pixel_placement() {
   const auto frame = render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
     math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
     Scan::Flower::draw<W, H, false>(
-        pipe, c, Render::Flower(basis, RADIUS, SIDES),
-        [](const math::Vector &, Fragment &f) {
-          f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-        });
+        pipe, c, Render::Flower(basis, RADIUS, SIDES), shade_near_white);
   });
   // Petal boundary (PI - r) * cos(local) == PI - r_max: the tip at local 0,
   // narrowest at the sector edge.

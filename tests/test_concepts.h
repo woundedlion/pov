@@ -308,6 +308,14 @@ inline void test_fn_copy_move_empty() {
   Fn<int(int), 16> null = nullptr;
   HS_EXPECT_FALSE((bool)null);
 
+  int (*null_pointer)(int) = nullptr;
+  Fn<int(int), 16> empty = null_pointer;
+  HS_EXPECT_FALSE((bool)empty);
+  Fn<int(int), 16> pointer = &plus_two;
+  HS_EXPECT_EQ(pointer(5), 7);
+  pointer = null_pointer;
+  HS_EXPECT_FALSE((bool)pointer);
+
   int base = 10;
   Fn<int(int), 16> f = [base](int x) { return base + x; };
   HS_EXPECT_TRUE((bool)f);

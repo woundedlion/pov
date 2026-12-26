@@ -294,10 +294,11 @@ inline void test_authored_surface_noise_topology() {
         AuthoredSurfaceProvider<AuthoredDirectSurfaceParams>>;
     const auto prepared = Directed::prepare(direct);
     const auto actual = Directed::apply(input, direct, prepared);
+    const auto steering = Surface::prepare_direct(resource.phase, p.direction);
     const auto expected = Surface::direct_noise(
         input, noise, static_cast<math::NoiseBasis>(basis), p.scale,
-        prepared.loop_offset, p.strength, prepared.direction_cos,
-        prepared.direction_sin, true);
+        steering.loop_offset, p.strength, steering.direction_cos,
+        steering.direction_sin, true);
     expect_tangent_step_near(actual, expected);
     for (uint8_t integrator = 0;
          integrator < std::size(Pullback::Surface::AUTHORED_INTEGRATOR_IDS);
@@ -311,8 +312,9 @@ inline void test_authored_surface_noise_topology() {
         params.basis = basis;
         params.integrator = integrator;
         params.limit = limit;
-        curl.resources.template get<"surface">().phase = 0.27f;
-        curl.resources.template get<"surface">().noise = &noise;
+        auto &curl_resource = curl.resources.template get<"surface">();
+        curl_resource.phase = 0.27f;
+        curl_resource.noise = &noise;
         using Curled = Surface::ConfiguredCurl<
             AuthoredSurfaceProvider<AuthoredSurfaceNoiseParams>>;
         const auto prepare = Curled::prepare(curl);
@@ -321,7 +323,8 @@ inline void test_authored_surface_noise_topology() {
             input, noise, static_cast<math::NoiseBasis>(basis),
             static_cast<Surface::Integrator>(integrator),
             static_cast<math::TangentLimit>(limit), params.scale,
-            prepare.loop_offset, params.strength, true);
+            Surface::prepare(curl_resource.phase).loop_offset, params.strength,
+            true);
         expect_tangent_step_near(output, reference);
       }
   }

@@ -6,7 +6,7 @@ from pathlib import Path
 GEN = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(GEN))
 
-from committed_boards import committed_project  # noqa: E402
+from committed_boards import committed_project, compliant_project  # noqa: E402
 from constraints import (DEFAULT_CLASS_MINIMUMS, NEW_LAYOUT_RULES, REQUIRED_SEVERITIES,  # noqa: E402
                          ERROR_IF_PRESENT, PARITY_IF_PRESENT, RULE_MINIMUMS,
                          UNPLACED_DEFAULT_CLASS, UNPLACED_RULES,
@@ -59,29 +59,20 @@ class UnplacedProjectConstraintTests(unittest.TestCase):
 
 
 class RuleCheckTests(unittest.TestCase):
-    def project(self):
-        return {
-            "board": {"design_settings": {
-                "rules": {**RULE_MINIMUMS, **NEW_LAYOUT_RULES},
-                "rule_severities": dict(REQUIRED_SEVERITIES)}},
-            "net_settings": {"classes": [dict(DEFAULT_CLASS_MINIMUMS, name="Default")]},
-        }
-
     def test_checks_every_floor_and_severity(self):
-        checks = rule_checks(self.project(), RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS)
+        checks = rule_checks(compliant_project(), RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS)
         self.assertEqual(
             set(checks),
             {*RULE_MINIMUMS, *NEW_LAYOUT_RULES,
              *(f"rule_severities.{name}" for name in REQUIRED_SEVERITIES),
              *(f"Default.{field}" for field in DEFAULT_CLASS_MINIMUMS)})
         self.assertTrue(all(met for _, _, met in checks.values()))
-        self.assertEqual(rule_shortfalls(self.project(), RULE_MINIMUMS,
-                                         DEFAULT_CLASS_MINIMUMS), {})
+        self.assertEqual(rule_shortfalls(compliant_project(), RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS), {})
 
     def test_nonnumeric_rule_and_class_values_are_unmet_and_repaired(self):
         for value in ("0.2", True, False, None, [], {}):
             with self.subTest(value=value):
-                project = self.project()
+                project = compliant_project()
                 project["board"]["design_settings"]["rules"]["min_clearance"] = value
                 project["net_settings"]["classes"][0]["via_drill"] = value
                 checks = rule_checks(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS)
@@ -91,7 +82,7 @@ class RuleCheckTests(unittest.TestCase):
                 self.assertEqual(rule_shortfalls(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS), {})
 
     def test_nondict_class_entries_are_skipped(self):
-        project = self.project()
+        project = compliant_project()
         project["net_settings"]["classes"][:0] = [None, True, "Default", []]
         self.assertTrue(all(met for _, _, met in rule_checks(
             project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS).values()))
@@ -99,7 +90,7 @@ class RuleCheckTests(unittest.TestCase):
         self.assertEqual(rule_shortfalls(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS), {})
 
     def test_omitted_drilled_pad_courtyard_severities_are_unmet(self):
-        project = self.project()
+        project = compliant_project()
         names = ("pth_inside_courtyard", "npth_inside_courtyard")
         for name in names:
             project["board"]["design_settings"]["rule_severities"].pop(name, None)
@@ -107,7 +98,7 @@ class RuleCheckTests(unittest.TestCase):
                          {f"rule_severities.{name}": (None, "error") for name in names})
 
     def test_only_explicit_severity_downgrades_need_repair(self):
-        project = self.project()
+        project = compliant_project()
         severities = project["board"]["design_settings"]["rule_severities"]
         apply_project_floors(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS)
         self.assertEqual(severities, REQUIRED_SEVERITIES)
@@ -121,7 +112,7 @@ class RuleCheckTests(unittest.TestCase):
             self.assertEqual(severities[key], "error")
 
     def test_shortfalls_are_the_unmet_checks(self):
-        project = self.project()
+        project = compliant_project()
         project["board"]["design_settings"]["rule_severities"]["silk_over_copper"] = "warning"
         del project["board"]["design_settings"]["rule_severities"]["hole_to_hole"]
         project["net_settings"]["classes"][0]["via_drill"] = 0
@@ -134,7 +125,7 @@ class RuleCheckTests(unittest.TestCase):
     def test_parity_checks_require_a_reported_severity(self):
         for severity in ("ignore", "warning", "error"):
             with self.subTest(severity=severity):
-                project = self.project()
+                project = compliant_project()
                 severities = project["board"]["design_settings"]["rule_severities"]
                 severities.update(dict.fromkeys(PARITY_IF_PRESENT, severity))
                 expected = ({f"rule_severities.{name}": ("ignore", "warning")

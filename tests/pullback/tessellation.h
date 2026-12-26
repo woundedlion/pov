@@ -311,6 +311,12 @@ inline void test_pullback_hexagonal_edges() {
     for (float scale : {0.5f, 1.0f, 3.0f}) {
       TessellationSourceParams params;
       params.cell_scale = scale;
+      params.line_thickness = 0.04f;
+      params.line_softness = 0.02f;
+      const float interior =
+          params.line_thickness + 2.0f * params.line_softness;
+      const float crossing =
+          params.line_thickness + 0.5f * params.line_softness;
       auto sample = [&](const math::Complex &point) {
         const math::Complex input((center.re + point.re) / scale,
                                   (center.im + point.im) / scale);
@@ -331,12 +337,12 @@ inline void test_pullback_hexagonal_edges() {
         HS_EXPECT_EQ(sample(midpoint), 1.0f);
         for (float direction : {-1.0f, 1.0f}) {
           HS_EXPECT_EQ(sample(math::Complex(
-                           midpoint.re + direction * 0.08f * normal.re,
-                           midpoint.im + direction * 0.08f * normal.im)),
+                           midpoint.re + direction * interior * normal.re,
+                           midpoint.im + direction * interior * normal.im)),
                        -1.0f);
           HS_EXPECT_NEAR(sample(math::Complex(
-                             midpoint.re + direction * 0.05f * normal.re,
-                             midpoint.im + direction * 0.05f * normal.im)),
+                             midpoint.re + direction * crossing * normal.re,
+                             midpoint.im + direction * crossing * normal.im)),
                          0.0f, 1e-4f);
         }
       }

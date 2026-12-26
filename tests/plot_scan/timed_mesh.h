@@ -996,7 +996,6 @@ inline void test_column_crossing_endpoints_stay_in_swept_arc() {
   constexpr float SPLAT_REACH = 2.0f;
   const ScopedTemporalSampling sampling(true);
   constexpr float SLOPES[][2] = {{1, 0}, {0, 1}, {0.6f, 0.8f}, {0.6f, -0.8f}};
-  uint32_t lit = 0;
   for (const auto &slope : SLOPES)
     for (int half : {4, -4, 12, -12})
       for (float offset : {-6.0f, -1.5f, 0.25f, 1.5f, 6.0f}) {
@@ -1020,6 +1019,7 @@ inline void test_column_crossing_endpoints_stay_in_swept_arc() {
               2.0f * fabsf(float(half)) * math::RADIANS_PER_COLUMN<W>);
         }
         effect.advance_display();
+        uint32_t scene_lit = 0;
         float worst = 0.0f;
         for (int x = 0; x < W; ++x) {
           const float t = Spacetime::SamplingSurface<W>::time(float(x));
@@ -1027,7 +1027,7 @@ inline void test_column_crossing_endpoints_stay_in_swept_arc() {
           for (int y = 0; y < H; ++y) {
             if (effect.get_pixel(x, y).r == 0)
               continue;
-            ++lit;
+            ++scene_lit;
             const float dx = float(x) - 72.0f - offset, dy = float(y) - 70.0f;
             const float along =
                 hs::clamp(dx * slope[0] + dy * slope[1], -reach, reach);
@@ -1035,11 +1035,13 @@ inline void test_column_crossing_endpoints_stay_in_swept_arc() {
                           hypotf(dx - along * slope[0], dy - along * slope[1]));
           }
         }
+        HS_CONTEXT("crossing slope, tenths", int(10 * slope[0]),
+                   int(10 * slope[1]));
         HS_CONTEXT("crossing half length", half);
         HS_CONTEXT("crossing offset, quarter columns", int(4.0f * offset));
+        HS_EXPECT_GT(scene_lit, 0u);
         HS_EXPECT_LE(worst, SPLAT_REACH);
       }
-  HS_EXPECT_GT(lit, 100u);
 }
 
 /** @brief Directional spacing certificates preserve the full predicate. */

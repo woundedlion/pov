@@ -144,8 +144,6 @@ inline void test_dominant_field_strongest_wins_without_stacking() {
   acc.add(1.0f);
   const float blended = acc.value();
   HS_EXPECT_NEAR(blended, 2.8f, 1e-5f);
-  HS_EXPECT_LT(blended, 3.0f); // not the plain max
-  HS_EXPECT_GT(blended, 2.0f); // but far nearer the strong field
 
   DominantFieldAccumulator lopsided;
   lopsided.add(10.0f);

@@ -83,6 +83,16 @@ inline void test_ring_stack_pool_lifecycle_and_bounds() {
   }
 }
 
+/**
+ * @brief Early-window displacement of a ring knot.
+ * @param k Knot index.
+ * @param count Knots per ring.
+ * @return Angular displacement in radians.
+ */
+inline float ring_knot_shift(int k, int count) {
+  return 0.01f + 0.03f * sinf(math::TWO_PI_F * k / count);
+}
+
 /** @brief Two-window scan matches independent draws with manually installed rows. */
 inline void test_swept_ring_stack_matches_independent_windows() {
   constexpr int W = 32, H = 16, N = 16;
@@ -104,7 +114,7 @@ inline void test_swept_ring_stack_matches_independent_windows() {
       alternates.begin_ring(i);
       HS_EXPECT_TRUE(alternates.reserve_ring(N));
       for (int k = 0; k < N; ++k) {
-        const float early = 0.01f + 0.03f * sinf(math::TWO_PI_F * k / N);
+        const float early = ring_knot_shift(k, N);
         const float late = -early;
         alternates.retain(k, early, late, 0.25f, pending.shift_row);
         pending.hue_row[k] = Pixel(30000 + i * 10000, 20000, 40000);
@@ -134,8 +144,7 @@ inline void test_swept_ring_stack_matches_independent_windows() {
       }
       void operator()(int k, float shift) {
         HS_EXPECT_EQ(k, knots);
-        HS_EXPECT_NEAR(shift, -(0.01f + 0.03f * sinf(math::TWO_PI_F * k / N)),
-                       1e-7f);
+        HS_EXPECT_NEAR(shift, -ring_knot_shift(k, N), 1e-7f);
         ++knots;
       }
       void finish() {
@@ -156,7 +165,7 @@ inline void test_swept_ring_stack_matches_independent_windows() {
                 for (int i = 0; i < 2; ++i) {
                   float *row = pool.shift_row(i);
                   for (int k = 0; k < N; ++k)
-                    row[k] = -(0.01f + 0.03f * sinf(math::TWO_PI_F * k / N));
+                    row[k] = -ring_knot_shift(k, N);
                   row[N] = row[0];
                 }
               TimeWindowScope window(canvas, window_index * W / 4,

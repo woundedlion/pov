@@ -453,7 +453,7 @@ inline void test_screen_balanced_spacing_follows_sampling_envelope() {
   const float pole_equivalent_count = 1.0f / (mapped(1) - mapped(0));
   const float DENSITY_SCALE = COUNT * math::PI_F / (2.0f * DENSITY_INTEGRAL);
   HS_EXPECT_NEAR(equator_equivalent_count, DENSITY_SCALE, 0.2f);
-  HS_EXPECT_NEAR(equator_equivalent_count, OracleEffect::MAX_SHAPES, 1.8f);
+  HS_EXPECT_NEAR(equator_equivalent_count, 2 * ORACLE_H, 1.8f);
   HS_EXPECT_NEAR(pole_equivalent_count, DENSITY_SCALE * DENSITY_FLOOR, 0.2f);
   HS_EXPECT_NEAR(pole_equivalent_count, ORACLE_H, 1.0f);
   HS_EXPECT_NEAR(mapped(0) * math::PI_F, 2.0f * DENSITY_INTEGRAL / COUNT,

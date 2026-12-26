@@ -32,6 +32,15 @@ _PROGRAM_READERS = {
     "teensy_gate.py": "gates the firmware link",
 }
 _MANIFEST_READERS = {"layout_calibration.py": "judges a model's calibration, which the link and its manifest do not use"}
+_CAPTURE_EXCLUSIONS = {
+    "cpp_roster.py": "the playlist is in the evidence digest",
+    "device_lock_guard.py": "serializes ledger updates independently of capture parsing",
+    "hot_layout.py": "the roster and playlist are in the evidence digest",
+    "layout_audit.py": "looks up the image for a new run",
+    "layout_cache.py": "digests the files in the evidence key",
+    "layout_model.py": "scores layouts after parsing",
+    "phantasm_report.py": "formats a finished sweep",
+}
 _CAPTURE_READERS = {
     "layout_qualify.py": "parses calibration captures, and the fitted model is in the key",
     "qualify_phantasm.py": "parses calibration captures, and the fitted model is in the key",
@@ -97,15 +106,13 @@ class CodeListTests(unittest.TestCase):
                 "layout_calibration.py": "a trace does not depend on refill costs",
             }),
             ("archived captures", layout_experiments.CAPTURE_CODE, ("layout_qualify.py",), {
-                "cpp_roster.py": "the playlist is in the evidence digest",
-                "device_lock_guard.py": "serializes ledger updates independently of capture parsing",
-                "hot_layout.py": "the roster and playlist are in the evidence digest",
-                "layout_audit.py": "looks up the image for a new run",
-                "layout_cache.py": "digests the files in the evidence key",
+                **_CAPTURE_EXCLUSIONS,
                 "layout_calibration.py": "validates calibration models independently of capture parsing",
-                "layout_model.py": "scores layouts after parsing",
-                "phantasm_report.py": "formats a finished sweep",
                 "teensy_memory.py": "defines memory regions for placement records",
+            }),
+            ("device captures", layout_pipeline.CAPTURE_CODE, ("layout_qualify.py",), {
+                **_CAPTURE_EXCLUSIONS,
+                "layout_records.py": "validates captures whose stored values come from the log or key",
             }),
             ("manifests", layout_audit.MANIFEST_CODE, ("layout_audit.py",), _MANIFEST_READERS),
             ("relinks", layout_pipeline.RELINK_CODE, _BUILD_HOOKS, _MANIFEST_READERS),

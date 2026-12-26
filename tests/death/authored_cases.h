@@ -66,10 +66,26 @@ inline void case_authored_polar_chart_invalid_mode() {
       [](auto &params) { params.mode = opaque<uint8_t>(0xff); });
 }
 
+/** @brief Death case: an authored polar chart rejects an unknown harmonic. */
+inline void case_authored_polar_chart_invalid_harmonic() {
+  using Family = Pullback::Warp::AuthoredPolarParams;
+  authored_warp_prepare<Family>([](auto &params) {
+    params.harmonic = opaque<uint8_t>(std::size(Family::HARMONIC_IDS));
+  });
+}
+
 /** @brief Death case: authored curl flow rejects an unknown integrator. */
 inline void case_authored_curl_flow_invalid_integrator() {
   authored_warp_prepare<Pullback::Warp::AuthoredCurlFlowParams>(
       [](auto &params) { params.integrator = opaque<uint8_t>(0xff); });
+}
+
+/** @brief Death case: authored curl flow rejects an unknown basis. */
+inline void case_authored_curl_flow_invalid_basis() {
+  using Family = Pullback::Warp::AuthoredCurlFlowParams;
+  authored_warp_prepare<Family>([](auto &params) {
+    params.basis = opaque<uint8_t>(std::size(Family::BASIS_IDS));
+  });
 }
 
 /** @brief Death case: authored projected noise rejects an unknown basis. */
@@ -130,6 +146,13 @@ inline void case_authored_symmetric_invalid_topology() {
   (void)Pullback::Surface::symmetric_field(opaque<uint8_t>(0xff), 0, 0.0f);
 }
 
+/** @brief Death case: the symmetric field rejects an unknown kind. */
+inline void case_authored_symmetric_invalid_kind() {
+  (void)Pullback::Surface::symmetric_field(
+      0, opaque<uint8_t>(std::size(Pullback::Surface::AUTHORED_FIELD_KIND_IDS)),
+      0.0f);
+}
+
 /** @brief Death case: An authored potential rejects an unknown integrator. */
 inline void case_authored_tangent_invalid_integrator() {
   authored_surface_prepare<Pullback::Surface::PotentialParams>(
@@ -140,6 +163,24 @@ inline void case_authored_tangent_invalid_integrator() {
 inline void case_authored_surface_curl_invalid_topology() {
   authored_surface_prepare<Pullback::Surface::AuthoredSurfaceNoiseParams>(
       [](auto &params) { params.basis = opaque<uint8_t>(0xff); });
+}
+
+/** @brief Death case: an authored curl rejects an unknown integrator. */
+inline void case_authored_surface_curl_invalid_integrator() {
+  authored_surface_prepare<Pullback::Surface::AuthoredSurfaceNoiseParams>(
+      [](auto &params) {
+        params.integrator = opaque<uint8_t>(
+            std::size(Pullback::Surface::AUTHORED_INTEGRATOR_IDS));
+      });
+}
+
+/** @brief Death case: an authored curl rejects an unknown limit. */
+inline void case_authored_surface_curl_invalid_limit() {
+  authored_surface_prepare<Pullback::Surface::AuthoredSurfaceNoiseParams>(
+      [](auto &params) {
+        params.limit =
+            opaque<uint8_t>(std::size(Pullback::Surface::AUTHORED_LIMIT_IDS));
+      });
 }
 
 /** @brief Death case: An authored direct displacement rejects an unknown basis. */

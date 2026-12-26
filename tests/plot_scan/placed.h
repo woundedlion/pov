@@ -71,12 +71,10 @@ template <int W, int H> struct PlacedScene {
 
   /** @brief The ring's local vertex evaluator, for draws through world
    *         stages.
-   * @param source_positions Whether shaders read local positions.
    * @return Geometry callback over the W-angle grid. */
-  Plot::GeometryCallback ring_geometry(bool source_positions) const {
+  Plot::GeometryCallback ring_geometry() const {
     Plot::GeometryCallback geometry;
     geometry.evaluate = vertex;
-    geometry.source_positions = source_positions;
     return geometry;
   }
 
@@ -179,9 +177,9 @@ inline void test_placed_ring_lands_at_column_time() {
       HS_CONTEXT("temporal", temporal);
       const ScopedTemporalSampling sampling(temporal);
       const auto pixels = column_pipeline_frame<W, H>([&](Canvas &canvas) {
-        Plot::draw_ring_columns<W, H>(
-            pipeline, canvas, scene.ring_geometry(false),
-            PlacedScene<W, H>::marker_shader(), nullptr, 0.0f, scene.stride());
+        Plot::draw_ring_columns<W, H>(pipeline, canvas, scene.ring_geometry(),
+                                      PlacedScene<W, H>::marker_shader(),
+                                      nullptr, 0.0f, scene.stride());
       });
       const PlacedFootprint footprint = placed_footprint<W, H>(
           pixels, [&](float t) { return placement.at(t); },
@@ -323,13 +321,11 @@ inline void test_placed_ring_shades_local_positions() {
     };
     column_pipeline_frame<W, H>([&](Canvas &canvas) {
       if (local)
-        Plot::draw_ring_columns<W, H, true>(pipeline, canvas,
-                                            scene.ring_geometry(true), shader,
-                                            nullptr, 0.0f, 2);
+        Plot::draw_ring_columns<W, H, true>(
+            pipeline, canvas, scene.ring_geometry(), shader, nullptr, 0.0f, 2);
       else
-        Plot::draw_ring_columns<W, H, false>(pipeline, canvas,
-                                             scene.ring_geometry(false), shader,
-                                             nullptr, 0.0f, 2);
+        Plot::draw_ring_columns<W, H, false>(
+            pipeline, canvas, scene.ring_geometry(), shader, nullptr, 0.0f, 2);
     });
     HS_EXPECT_GT(shaded, 100);
     return off_ring;
@@ -368,7 +364,7 @@ inline void test_placed_ring_respects_clip_band() {
   Pipeline<W, H, Mobius, Orient, AA> pipeline{Mobius(scene.mobius),
                                               Orient(scene.orientation), AA()};
   const auto draw = [&](Canvas &canvas) {
-    Plot::draw_ring_columns<W, H>(pipeline, canvas, scene.ring_geometry(false),
+    Plot::draw_ring_columns<W, H>(pipeline, canvas, scene.ring_geometry(),
                                   shader, nullptr, 0.0f, scene.stride());
   };
   const auto full = column_pipeline_frame<W, H>(draw);
@@ -428,7 +424,7 @@ inline void test_placed_ring_preserves_mask_order() {
   static_assert(!Plot::HOISTS_PLACEMENT<decltype(moved)>);
   static_assert(Plot::HOISTS_PLACEMENT<decltype(plain)>);
   const auto ring = [&](auto &pipeline, Canvas &canvas) {
-    Plot::draw_ring_columns<W, H>(pipeline, canvas, scene.ring_geometry(false),
+    Plot::draw_ring_columns<W, H>(pipeline, canvas, scene.ring_geometry(),
                                   shader, nullptr, 0.0f, scene.stride());
   };
   const auto direct = column_pipeline_frame<W, H>(

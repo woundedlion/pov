@@ -73,14 +73,9 @@ inline void test_shader_constant_fills_canvas() {
   fx.advance_display();
 
   // At alpha 1 the premultiplied color is the color itself.
-  for (int y = 0; y < H; ++y) {
-    for (int x = 0; x < W; ++x) {
-      const Pixel &p = fx.get_pixel(x, y);
-      HS_EXPECT_EQ((int)p.r, 40000);
-      HS_EXPECT_EQ((int)p.g, 20000);
-      HS_EXPECT_EQ((int)p.b, 10000);
-    }
-  }
+  for (int y = 0; y < H; ++y)
+    for (int x = 0; x < W; ++x)
+      HS_EXPECT_EQ(fx.get_pixel(x, y), Pixel(40000, 20000, 10000));
 }
 
 /**
@@ -135,12 +130,8 @@ inline void test_shader_ssaa_uniform_color() {
     const Pixel expected = canvas(0, 0);
     draw.template operator()<4>();
     for (int y = 0; y < H; ++y)
-      for (int x = 0; x < W; ++x) {
-        const Pixel actual = canvas(x, y);
-        HS_EXPECT_EQ(actual.r, expected.r);
-        HS_EXPECT_EQ(actual.g, expected.g);
-        HS_EXPECT_EQ(actual.b, expected.b);
-      }
+      for (int x = 0; x < W; ++x)
+        HS_EXPECT_EQ(canvas(x, y), expected);
   };
   for (uint16_t residue = 0; residue < 4; ++residue) {
     const Pixel pixel{residue, static_cast<uint16_t>(31 - residue),
@@ -821,12 +812,8 @@ inline void test_shader_column_times_over() {
         });
     const Pixel expected = alpha == 0 ? background : Pixel(32000, 14000, 17000);
     for (int y = 0; y < H; ++y)
-      for (int x = 0; x < W; ++x) {
-        const Pixel actual = c(x, y);
-        HS_EXPECT_EQ(actual.r, expected.r);
-        HS_EXPECT_EQ(actual.g, expected.g);
-        HS_EXPECT_EQ(actual.b, expected.b);
-      }
+      for (int x = 0; x < W; ++x)
+        HS_EXPECT_EQ(c(x, y), expected);
   };
   for (float alpha : {0.0f, 0.5f}) {
     check.template operator()<1>(alpha);
@@ -1041,10 +1028,7 @@ inline void test_shader_clip_arc_matches_predicate() {
           // Outside the arc the canvas keeps the frame clear.
           const Pixel expected =
               xc.clipped(x) ? Pixel(0, 0, 0) : reference[y * W + x];
-          const Pixel &g = got[y * W + x];
-          HS_EXPECT_EQ((int)g.r, (int)expected.r);
-          HS_EXPECT_EQ((int)g.g, (int)expected.g);
-          HS_EXPECT_EQ((int)g.b, (int)expected.b);
+          HS_EXPECT_EQ(got[y * W + x], expected);
         }
     }
   }

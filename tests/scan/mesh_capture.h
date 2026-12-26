@@ -1420,12 +1420,9 @@ inline void test_deformed_face_pads_follow_pullback() {
   const auto vertex = [&](size_t i, float u) {
     return (previous[i] * (1.0f - u) + current[i] * u).normalized();
   };
-  const auto shader = [](const math::Vector &, Fragment &fragment) {
-    fragment.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-  };
   std::vector<bool> interior(W * H);
   Scan::deform_mesh<W, H>(canvas, mesh, capture, scratch_arena_a, vertex, [&] {
-    Scan::Mesh::draw<W, H>(pipeline, canvas, mesh, FragmentShaderRef(shader),
+    Scan::Mesh::draw<W, H>(pipeline, canvas, mesh, shade_near_white,
                            scratch_arena_a);
     Scan::for_each_pulled_copy<W, H>(
         pipeline, canvas, [&](Scan::ScanRef &, auto &) {

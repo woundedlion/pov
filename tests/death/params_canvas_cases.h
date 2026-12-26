@@ -15,10 +15,7 @@ namespace hs_test::death_tests {
 
 /** @brief Rejects a margin below the filter pipeline requirement. */
 inline void case_effect_margin_below_pipeline() {
-  struct MarginEffect : Effect {
-    MarginEffect() : Effect(32, 16, {.margin = 3, .required_margin = 3}) {}
-    void draw_frame() override {}
-  } effect;
+  DeathEffect effect(32, 16, {.margin = 3, .required_margin = 3});
   effect.set_margin(2);
 }
 

@@ -155,7 +155,7 @@ class IdStrapSilkscreenTests(unittest.TestCase):
     def setUpClass(cls):
         cls.boards = {
             path: read(path)
-            for path in (ROUTED, UNPLACED)
+            for path in (ROUTED, UNPLACED, committed_board("1.3"))
         }
 
     def test_every_id_strap_has_the_same_outline(self):

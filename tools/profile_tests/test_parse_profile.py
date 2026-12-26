@@ -39,7 +39,7 @@ def _window(renders=(), wall_sum=None, frames=None):
     w.frame_rows = [(i + 1, r + 1_000, r, None)
                     for i, r in enumerate(renders)]
     w.counters = {"fx_buffer_wait": {"us": 1_000 * n, "calls": n,
-                                     "cyc": 0, "pct": 1}}
+                                     "cyc": 0, "tags": ()}}
     if wall_sum is not None:
         w.wall = (0, 0, 0, wall_sum)
     return w
@@ -308,10 +308,10 @@ class RenderIsWall(unittest.TestCase):
                         for i, x in enumerate(walls)]
         w.render = (sum(walls) // n, max(walls))
         w.wall = (min(walls), sum(walls) // n, max(walls), sum(walls))
-        w.counters = {"frame": {"us": sum(walls), "calls": n, "cyc": 0, "pct": 100}}
+        w.counters = {"frame": {"us": sum(walls), "calls": n, "cyc": 0, "tags": ()}}
         if wait_scope:
             w.counters["fx_buffer_wait"] = {"us": 10_000 * n, "calls": n,
-                                            "cyc": 0, "pct": 10}
+                                            "cyc": 0, "tags": ()}
         return w
 
     def test_detects_missing_wait_scope(self):
@@ -1269,11 +1269,11 @@ class CleanHoldSelection(unittest.TestCase):
         held = pp.Window("Fx", 288, 144, 1, 16, 1)
         held.marker = marker
         held.counters["shader"] = {
-            "us": 16 * 50_000, "calls": 16, "cyc": 0, "pct": 80}
+            "us": 16 * 50_000, "calls": 16, "cyc": 0, "tags": ()}
         transition = pp.Window("Fx", 288, 144, 17, 32, 1)
         transition.marker = marker
         transition.counters["shader"] = {
-            "us": 15 * 100_000, "calls": 15, "cyc": 0, "pct": 80}
+            "us": 15 * 100_000, "calls": 15, "cyc": 0, "tags": ()}
 
         rows = pp.clean_hold_rows([held, transition], "shader", None)
 

@@ -8,6 +8,7 @@ from pathlib import Path
 GEN_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(GEN_DIR))
 
+import check  # noqa: E402
 import fab  # noqa: E402
 import pcb_footprints  # noqa: E402
 import pcb_model  # noqa: E402
@@ -23,8 +24,7 @@ ROUTED = committed_board()
 TEENSY_LIBRARY = UNPLACED.parent / "phantasm.pretty" / "Teensy4.0.kicad_mod"
 
 # Chip-passive references whose library lands embed must leave untouched.
-LIBRARY_LAND_REFS = ("R1", "R2", "R_PD", "R_S", "R_MEN", "R_DE", "R_D1", "R_D2",
-                     "R_LF", "R_TX", "C_SYNC", "C_DEC1", "C_DEC2", "C_LF", "F1", "FB")
+LIBRARY_LAND_REFS = tuple(sorted(ref for ref in check.SYMMETRIC if not ref.startswith("JP_")))
 
 
 def chip(width, pitch, height=0.95):

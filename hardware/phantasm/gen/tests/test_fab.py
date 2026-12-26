@@ -15,7 +15,7 @@ sys.path.insert(0, str(GEN))
 
 import fab  # noqa: E402
 from fab_gates import MIN_COPPER_POURS  # noqa: E402
-from committed_boards import committed_project  # noqa: E402
+from committed_boards import committed_project, compliant_project  # noqa: E402
 from constraints import (  # noqa: E402
     DEFAULT_CLASS_MINIMUMS, RULE_MINIMUMS, rule_checks,
     NEW_LAYOUT_RULES, REQUIRED_SEVERITIES, ZONE_DEFAULTS, ZONE_FAB_MINIMUMS,
@@ -33,14 +33,7 @@ def checked_rule_count(project):
 
 class ProjectRulesTests(unittest.TestCase):
     def write_project(self, directory, rules=None, default=None):
-        document = {
-            "board": {"design_settings": {
-                "rules": {**RULE_MINIMUMS, **NEW_LAYOUT_RULES},
-                "rule_severities": dict(REQUIRED_SEVERITIES)}},
-            "net_settings": {
-                "classes": [dict(DEFAULT_CLASS_MINIMUMS, name="Default")]
-            },
-        }
+        document = compliant_project()
         document["board"]["design_settings"]["rules"].update(rules or {})
         document["net_settings"]["classes"][0].update(default or {})
         project = Path(directory) / "phantasm.kicad_pro"

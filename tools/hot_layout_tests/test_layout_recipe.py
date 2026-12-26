@@ -419,6 +419,27 @@ class CompleteRecipe(unittest.TestCase):
         zones = {"hot": [sections[0].key], "warm": [], "cold": [sections[-1].key]}
         self.assertEqual(hl.layout_bounds(program, zones, align, 0, probe_inter), (6, 34, 40))
 
+    def test_intermediate_input_cannot_move_from_warm_to_cold(self):
+        origin = hl.Origin("src/Phantasm.ino.cpp.o")
+        factory = hl.Section(hl.FLASH_OUTPUT, ".text.unlikely.construct_effect", origin, 0, 8)
+        filler = hl.Section(hl.FLASH_OUTPUT, self.filler, origin, 8, 4)
+        program = SimpleNamespace(by_key={factory.key: factory, filler.key: filler})
+        align = dict.fromkeys(program.by_key, 4)
+        keys = {"factory": factory.key, "filler": filler.key}
+        reference = {"hot": [], "warm": [factory.key], "cold": [filler.key]}
+        probe_inter = (factory.key,)
+
+        def resolve(warm, cold):
+            labels = {"hot": [], "warm": warm, "cold": cold}
+            zones = {name: [keys[item] for item in items] for name, items in labels.items()}
+            warm_end, _, cold_end = hl.layout_bounds(program, zones, align, self.base, probe_inter)
+            recipe = {"zones": labels, "phase_locks": hl.phase_locks(self.base, warm_end, cold_end)}
+            return hl.complete_order(recipe, keys, program, align, reference, self.base, {}, probe_inter)
+
+        self.assertEqual(resolve(["factory"], ["filler"]), reference)
+        with self.assertRaisesRegex(hl.RecipeDrift, "intermediate input membership"):
+            resolve([], ["factory", "filler"])
+
     def test_build_fragments_and_drift_fallback(self):
         ref = self.ref
         program = SimpleNamespace(sections=ref.program.sections, by_key=ref.program.by_key,

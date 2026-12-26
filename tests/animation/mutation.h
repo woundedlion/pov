@@ -34,7 +34,6 @@ inline void test_mutation_applies_function_of_eased_time() {
     m.step(fake_canvas());
     HS_EXPECT_NEAR(v, EXPECTED[i], 1e-3f);
   }
-  HS_EXPECT_NEAR(v, 10.0f, 1e-3f);
   HS_EXPECT_TRUE(m.done());
 }
 

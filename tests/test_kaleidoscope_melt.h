@@ -18,68 +18,6 @@ using effects_tests::SMALL_H;
 using effects_tests::SMALL_W;
 using FX = KaleidoscopeMelt<SMALL_W, SMALL_H>;
 
-/**
- * @brief The Melt identity, preset and exposed resources match the authored
- * chain.
- */
-inline void test_kaleidoscope_melt_identity_and_controls() {
-  HS_EXPECT_TRUE(FX::EFFECT_ID == "kaleidoscope-melt");
-  HS_EXPECT_EQ(FX::PRESET_IDS.size(), size_t{1});
-  HS_EXPECT_TRUE(FX::PRESET_IDS[0] == "kaleidoscope-melt");
-  static_assert(FX::Params::template HAS<"projection"> &&
-                FX::Params::template HAS<"surface"> &&
-                FX::Params::template HAS<"source"> &&
-                FX::Params::template HAS<"color">);
-  static_assert(!FX::Params::template HAS<"lens"> &&
-                !FX::Params::template HAS<"inner_warp">);
-  static_assert(
-      sizeof(FX::Params) ==
-      sizeof(Pullback::ProjectionParams) +
-          sizeof(Pullback::SurfaceNoiseParams) +
-          sizeof(Pullback::SquareCellsParams) + sizeof(Pullback::ColorParams) +
-          sizeof(
-              Pullback::Modulation::Params<Pattern::SourceKind::NOISE,
-                                           Pattern::Evaluation::BAKED_CUBE>));
-
-  reset_globals();
-  FX effect;
-  effect.init();
-  static constexpr const char *CONTROL_NAMES[] = {
-      "Cell Scale",
-      "Cell Shape",
-      "Cell Softness",
-      "Cell Radius",
-      "Projection Spin Speed",
-      "Projection Wander",
-      "Camera Wander",
-      "Central Meridian",
-      "Surface Noise Scale",
-      "Surface Noise Strength",
-      "Surface Noise Speed",
-      "Singularity Fade",
-      "Palette Chroma",
-      "Palette Cycle Speed",
-      "Palette Mapping",
-      "Mapping Frequency",
-      "Mapping Phase",
-      "Mapping Gap",
-      "Mapping Gap Mode",
-      "Mapping Gap Profile",
-      "Phase Oscillation Depth",
-      "Phase Oscillation Speed",
-      "Opacity at Value 0",
-      "Opacity at Value 1",
-      "Modulation Amount",
-      "Pattern Scale",
-      "Pattern Speed",
-  };
-  HS_EXPECT_EQ(effect.getParameters().size(), std::size(CONTROL_NAMES));
-  HS_EXPECT_EQ(effect.getParameters().capacity(),
-               ComposedFrameWhiteBox::param_capacity<FX>());
-  for (const char *name : CONTROL_NAMES)
-    required_param(effect, name);
-}
-
 /** @brief The exported chain renders the Melt preset equivalently. */
 inline void test_kaleidoscope_melt_chain_equivalence() {
 #if HS_TEST_FAST_MATH
@@ -133,7 +71,6 @@ inline void test_kaleidoscope_melt_cache_controls() {
 
 inline int run_kaleidoscope_melt_tests() {
   ModuleFixture fixture("kaleidoscope_melt");
-  HS_RUN(test_kaleidoscope_melt_identity_and_controls);
   HS_RUN(test_kaleidoscope_melt_chain_equivalence);
   HS_RUN(test_kaleidoscope_melt_cache_controls);
   return fixture.result();

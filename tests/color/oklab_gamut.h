@@ -578,6 +578,13 @@ inline void test_gamut_continuous_chroma_is_smooth_and_in_gamut() {
     }
   }
 
+  constexpr float EPSILON = 1e-5f;
+  for (float l : {0.2f, 0.43f, 0.6f, 0.8f})
+    HS_EXPECT_NEAR(
+        gamut_continuous_chroma_sample(l, cosf(EPSILON), sinf(EPSILON)),
+        gamut_continuous_chroma_sample(l, cosf(EPSILON), -sinf(EPSILON)),
+        1e-5f);
+
   const float L = 0.43f;
   float previous = gamut_continuous_chroma(L, 4.58f);
   for (int i = 1; i <= 1000; ++i) {

@@ -193,6 +193,12 @@ inline void basis_flat_shader(const math::Vector &, Fragment &f) {
   f.color = Color4(Pixel(52000, 21000, 9000), 1.0f);
 }
 
+/** @brief Constant-colour shader for volume samples.
+ * @param[out] f Fragment to shade. */
+inline void volume_flat_shader(const math::Vector &, Fragment &f) {
+  f.color = Color4(Pixel(41000, 23000, 7000), 1.0f);
+}
+
 /** @brief Colors mesh faces by their stable face register.
  * @param[in,out] f Fragment carrying the face index. */
 inline void basis_face_shader(const math::Vector &, Fragment &f) {
@@ -620,10 +626,12 @@ inline void test_flat_volume_shades_at_endpoint() {
 
 /** @brief Time-aware shader that can overwrite its input registers. */
 struct ClobberingColumnShader {
-  bool clobber = false;          ///< Overwrite the registers after shading.
-  int *repeats = nullptr;        ///< Counts one direction shaded at two times.
-  math::Vector last{2.0f, 0, 0}; ///< Direction of the previous call.
-  float last_time = -1.0f;       ///< Sweep fraction of the previous call.
+  bool clobber = false;      ///< Overwrite the registers after shading.
+  int *repeats = nullptr;    ///< Counts one direction shaded at two times.
+  int *mismatches = nullptr; ///< Repeated star samples with changed inputs.
+  std::array<float, 6> previous{}; ///< Registers before the last star shade.
+  math::Vector last{2.0f, 0, 0};   ///< Direction of the previous call.
+  float last_time = -1.0f;         ///< Sweep fraction of the previous call.
 
   /**
    * @brief Shades from the edge register and the sweep fraction.
@@ -636,14 +644,18 @@ struct ClobberingColumnShader {
     f.color = Color4(Pixel(static_cast<uint16_t>(30000 + 25000 * edge),
                            static_cast<uint16_t>(60000 * u), 12000),
                      1.0f);
-    *repeats +=
+    const bool repeated =
         p.x == last.x && p.y == last.y && p.z == last.z && u != last_time;
+    *repeats += repeated;
+    if (mismatches) {
+      const std::array inputs{f.v0, f.v1, f.v2, f.v3, f.size, f.age};
+      *mismatches += repeated && inputs != previous;
+      previous = inputs;
+    }
     last = p;
     last_time = u;
-    if (clobber) {
-      f.v0 = f.v1 = f.v3 = f.size = 1.0f;
-      f.age = 3.0f;
-    }
+    if (clobber)
+      f.v0 = f.v1 = f.v2 = f.v3 = f.size = f.age = 17.0f;
   }
 
   /**
@@ -673,7 +685,9 @@ inline void test_column_shader_inputs_reload_per_column() {
     return render_column_basis<W, H>(motion, [&](Pipeline<W, H> &pipeline,
                                                  Canvas &canvas,
                                                  const math::Quaternion &q) {
-      ClobberingColumnShader shader{clobber, &repeats};
+      int mismatches = 0;
+      ClobberingColumnShader shader{clobber, &repeats,
+                                    on_mesh ? nullptr : &mismatches};
       if (on_mesh) {
         for (size_t i = 0; i < base.size(); ++i)
           mesh.vertices[i] = math::rotate(base[i], q);
@@ -692,6 +706,7 @@ inline void test_column_shader_inputs_reload_per_column() {
         } else {
           Scan::rasterize<W, H>(pipeline, canvas, star, TimedShaderRef(shader));
         }
+        HS_EXPECT_EQ(mismatches, 0);
       }
     });
   };
@@ -704,6 +719,7 @@ inline void test_column_shader_inputs_reload_per_column() {
     int clobbered_repeats = 0;
     const std::vector<Pixel> clobbered =
         frame(on_mesh, true, clobbered_repeats);
+    HS_EXPECT_EQ(clobbered_repeats, repeats);
     HS_EXPECT_GT(expect_frames_within(label, clobbered, kept, 0), 1000);
     if (!on_mesh) {
       int typed_repeats = 0;
@@ -1190,9 +1206,6 @@ inline void test_volume_columns_match_rotated_placements() {
                                  1.2f * u);
     };
     constexpr float BOUNDS = 0.36f;
-    const auto shade = [](const math::Vector &, Fragment &f) {
-      f.color = Color4(Pixel(41000, 23000, 7000), 1.0f);
-    };
     const auto place = [&](float u) {
       const math::Quaternion q =
           math::slerp(camera.previous, camera.current, u).normalized();
@@ -1209,15 +1222,15 @@ inline void test_volume_columns_match_rotated_placements() {
         render_stub_frame<W, H>([&](auto &pipeline, Canvas &canvas) {
           Scan::TransformedVolume volume(TORUS, centre, q);
           Scan::Volume::draw<W, H>(pipeline, canvas, centre, BOUNDS, volume,
-                                   shade, 24, 0.02f, *columns);
+                                   volume_flat_shader, 24, 0.02f, *columns);
         });
 
     const auto expected =
         render_state_oracle<W, H>([&](auto &pipeline, Canvas &canvas, float u) {
           const auto [at, rotation] = place(u);
           Scan::TransformedVolume volume(TORUS, at, rotation);
-          Scan::Volume::draw<W, H>(pipeline, canvas, at, BOUNDS, volume, shade,
-                                   24, 0.02f);
+          Scan::Volume::draw<W, H>(pipeline, canvas, at, BOUNDS, volume,
+                                   volume_flat_shader, 24, 0.02f);
         });
     HS_EXPECT_GT(expect_factored_tolerance<W>("volume", swept, expected), 30);
   }

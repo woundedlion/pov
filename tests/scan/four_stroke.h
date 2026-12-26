@@ -247,7 +247,7 @@ inline void test_four_stroke_disabled_star_honours_window() {
   };
   Pipeline<W, H> plain;
   check("plain", plain);
-  math::MobiusParams identity{1, 0, 0, 0, 0, 0, 1, 0};
+  math::MobiusParams identity{};
   Render::MobiusPlacement placement(identity);
   placement.reset();
   Pipeline<W, H, Filter::World::Mobius> mapped(placement);
@@ -530,7 +530,7 @@ inline void test_four_stroke_sampled_star_strips() {
   };
   const auto leads = [](const Pixel &p) { return p.r > 65000; };
   const auto trails = [](const Pixel &p) { return p.g > 65000; };
-  const math::MobiusParams identity{1, 0, 0, 0, 0, 0, 1, 0};
+  const math::MobiusParams identity{};
   Render::MobiusPlacement placement(identity);
   placement.reset();
   Pipeline<W, H, Filter::World::Mobius> mapped(placement);

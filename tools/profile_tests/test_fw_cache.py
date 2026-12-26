@@ -84,8 +84,6 @@ class FirmwareCacheFixture(unittest.TestCase):
         identity.parent.mkdir(parents=True)
         identity.write_text('  X(Fx, "fx", "fx")\n', encoding="utf-8")
         (self.repo / "tools").mkdir()
-        shutil.copyfile(REPO / "tools" / "profile_envdump.py",
-                        self.repo / "tools" / "profile_envdump.py")
         self.commit_source("one")
 
     @staticmethod

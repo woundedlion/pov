@@ -172,7 +172,6 @@ inline void test_sprite_scaled_fade_in_dims_first_frame() {
                         {.fade_in = {fade_in}, .fade_out = {20}});
     s.step(fake_canvas());
     HS_EXPECT_NEAR(opacity, 0.5f, 1e-6f);
-    HS_EXPECT_LT(opacity, 1.0f);
   }
 }
 

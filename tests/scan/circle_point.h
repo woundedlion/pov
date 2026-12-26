@@ -133,13 +133,12 @@ inline void test_circle_and_point_keep_exact_pixel_centers() {
         const auto basis = math::make_basis(math::Quaternion(), center);
         const auto frame =
             render_stub_frame<W, H>([&](auto &pipe, Canvas &canvas) {
-              auto shader = [](const math::Vector &, Fragment &f) {
-                f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-              };
               if (circle)
-                Scan::Circle::draw<W, H>(pipe, canvas, basis, 0.2f, shader);
+                Scan::Circle::draw<W, H>(pipe, canvas, basis, 0.2f,
+                                         shade_near_white);
               else
-                Scan::Point::draw<W, H>(pipe, canvas, center, 0.3f, shader);
+                Scan::Point::draw<W, H>(pipe, canvas, center, 0.3f,
+                                        shade_near_white);
             });
         HS_EXPECT_GT(frame[y * W + x].r, 59900);
       }
@@ -201,10 +200,7 @@ inline void test_circle_extent_follows_its_radius() {
   size_t previous_lit = 0;
   for (float radius : {0.15f, 0.3f, 0.6f}) {
     const auto frame = render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
-      Scan::Circle::draw<W, H>(
-          pipe, c, basis, radius, [](const math::Vector &, Fragment &f) {
-            f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-          });
+      Scan::Circle::draw<W, H>(pipe, c, basis, radius, shade_near_white);
     });
 
     const float rim = radius * (math::PI_F / 2.0f);

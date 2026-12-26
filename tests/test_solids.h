@@ -21,6 +21,9 @@
 #include "tests/vec_test_util.h"
 #include "tests/test_harness.h"
 
+namespace hs_test {
+namespace solids_tests {
+
 namespace solid_table_fixtures {
 /** @brief Fixture with same-direction uses of shared edges. */
 struct FlippedWinding : Solids::Tetrahedron {
@@ -78,8 +81,6 @@ static_assert(!Solids::solid_tables_consistent<OffSphere>());
 static_assert(!Solids::solid_tables_consistent<OutOfRange>());
 } // namespace solid_table_fixtures
 
-namespace hs_test {
-namespace solids_tests {
 /** @brief First Islamic registry offset after the simple and Catalan entries. */
 inline size_t islamic_base() {
   return Solids::Collections::get_simple_solids().size() +

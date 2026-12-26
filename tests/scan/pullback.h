@@ -1004,16 +1004,13 @@ inline void check_walkers_follow_motion(const BasisMotion &motion,
   const math::Vector anchor = math::Vector(0.3f, 0.4f, 0.85f).normalized();
   const math::Quaternion spin =
       math::make_rotation(math::Vector(1.0f, 0.2f, 0.1f).normalized(), 0.6f);
-  const auto shade = [](const math::Vector &, Fragment &f) {
-    f.color = Color4(Pixel(41000, 23000, 7000), 1.0f);
-  };
   auto columns = held_volume_columns<W>(anchor, spin);
   HS_EXPECT_GT(
       expect_factored_tolerance<W>(
           "volume", render([&](auto &pipeline, Canvas &canvas) {
             Scan::TransformedVolume volume(torus, anchor, spin);
             Scan::Volume::draw<W, H>(pipeline, canvas, anchor, 0.36f, volume,
-                                     shade, 24, 0.02f, *columns);
+                                     volume_flat_shader, 24, 0.02f, *columns);
           }),
           render_column_oracle<W, H>(
               motion,
@@ -1021,7 +1018,7 @@ inline void check_walkers_follow_motion(const BasisMotion &motion,
                 const math::Vector at = math::rotate(anchor, q);
                 Scan::TransformedVolume volume(torus, at, q * spin);
                 Scan::Volume::draw<W, H>(pipeline, canvas, at, 0.36f, volume,
-                                         shade, 24, 0.02f);
+                                         volume_flat_shader, 24, 0.02f);
               })),
       30);
 }
@@ -1558,14 +1555,11 @@ inline void test_volume_pulls_back_through_stretching_mobius() {
   const math::Vector anchor = math::Vector(0.3f, 0.4f, 0.85f).normalized();
   const math::Quaternion spin =
       math::make_rotation(math::Vector(1.0f, 0.2f, 0.1f).normalized(), 0.6f);
-  const auto shade = [](const math::Vector &, Fragment &f) {
-    f.color = Color4(Pixel(41000, 23000, 7000), 1.0f);
-  };
   auto columns = held_volume_columns<W>(anchor, spin);
   const auto draw = [&](auto &pipeline, Canvas &canvas) {
     Scan::TransformedVolume volume(torus, anchor, spin);
-    Scan::Volume::draw<W, H>(pipeline, canvas, anchor, 0.55f, volume, shade, 32,
-                             0.02f, *columns);
+    Scan::Volume::draw<W, H>(pipeline, canvas, anchor, 0.55f, volume,
+                             volume_flat_shader, 32, 0.02f, *columns);
   };
   const std::vector<Pixel> actual =
       render_mobius_frames<W, H>(MOBIUS_START, end, draw);
@@ -1618,14 +1612,11 @@ inline void test_volume_mobius_reaches_widened_halo() {
   const SDF::Torus torus{0.35f, 0.16f};
   const Scan::TransformedVolume volume(torus, math::Y_AXIS, math::Quaternion());
   const auto columns = held_volume_columns<W>(math::Y_AXIS, math::Quaternion());
-  const auto shade = [](const math::Vector &, Fragment &f) {
-    f.color = Color4(Pixel(41000, 23000, 7000), 1.0f);
-  };
   const auto frame = render_mobius_frames<W, H>(
       shrink, shrink, [&](auto &pipeline, Canvas &canvas) {
         Scan::Volume::draw<W, H>(pipeline, canvas, math::Y_AXIS,
-                                 torus.R + torus.r + AA, volume, shade, 32, AA,
-                                 *columns);
+                                 torus.R + torus.r + AA, volume,
+                                 volume_flat_shader, 32, AA, *columns);
       });
   constexpr int X = W / 4;
   int halo_pixels = 0;

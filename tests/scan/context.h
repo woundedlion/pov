@@ -30,7 +30,6 @@
 #include "tests/vec_test_util.h"
 
 #include <cfloat>
-#include <cstring>
 #include <memory>
 #include <utility>
 #include <vector>

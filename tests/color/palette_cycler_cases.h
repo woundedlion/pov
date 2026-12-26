@@ -20,6 +20,9 @@
 
 namespace hs_test::color_tests {
 
+/** @brief Generated palette modes in snapshot order. */
+enum class BankMode { TRIADIC, COMPLEMENTARY, ANALOGOUS, JOURNEY };
+
 // ============================================================================
 // PaletteCycler
 // ============================================================================
@@ -713,7 +716,6 @@ inline void test_generated_palette_restore_cycler_clock_and_endpoints() {
 
 /** @brief Hidden generated harmonies catch up with visible morph and chroma state. */
 inline void test_generated_palette_bank_routes_and_rechromas() {
-  enum class Mode { TRIADIC, COMPLEMENTARY, ANALOGOUS, JOURNEY };
   alignas(std::max_align_t) static uint8_t
       storage[GeneratedPaletteBank::required_arena_bytes() +
               BakedPalette::required_arena_bytes()];
@@ -725,7 +727,7 @@ inline void test_generated_palette_bank_routes_and_rechromas() {
                 GenerativePalette(PaletteRecipes::balanced_analogous(0.0f)));
   constexpr int FADE = GeneratedPaletteBank::FADE_FRAMES;
   constexpr uint32_t STEP = GeneratedPaletteBank::HUE_STEP;
-  auto compare = [&](Mode mode, PaletteHarmony harmony, int from_index,
+  auto compare = [&](BankMode mode, PaletteHarmony harmony, int from_index,
                      float progress, float chroma, bool rechromed) {
     GenerativePalette from(PaletteRecipes::profile(
         PaletteDomain::STRAIGHT, harmony, AxisCurve::ASCENDING,
@@ -746,15 +748,15 @@ inline void test_generated_palette_bank_routes_and_rechromas() {
   // Step n of a fade sits at progress (n - 1) / FADE.
   constexpr int QUARTER_STEPS = FADE / 4 + 1;
   for (int i = 0; i < QUARTER_STEPS; ++i)
-    bank.step(Mode::TRIADIC);
-  compare(Mode::TRIADIC, PaletteHarmony::TRIADIC, 0,
+    bank.step(BankMode::TRIADIC);
+  compare(BankMode::TRIADIC, PaletteHarmony::TRIADIC, 0,
           float(QUARTER_STEPS - 1) / FADE, 0.62f, false);
-  bank.step(Mode::ANALOGOUS);
-  compare(Mode::ANALOGOUS, PaletteHarmony::ANALOGOUS, 0,
+  bank.step(BankMode::ANALOGOUS);
+  compare(BankMode::ANALOGOUS, PaletteHarmony::ANALOGOUS, 0,
           float(QUARTER_STEPS) / FADE, 0.62f, false);
   bank.set_chroma(0.4f);
-  constexpr Mode MODES[] = {Mode::TRIADIC, Mode::COMPLEMENTARY,
-                            Mode::ANALOGOUS};
+  constexpr BankMode MODES[] = {BankMode::TRIADIC, BankMode::COMPLEMENTARY,
+                                BankMode::ANALOGOUS};
   constexpr PaletteHarmony HARMONIES[] = {PaletteHarmony::TRIADIC,
                                           PaletteHarmony::COMPLEMENTARY,
                                           PaletteHarmony::ANALOGOUS};
@@ -765,22 +767,22 @@ inline void test_generated_palette_bank_routes_and_rechromas() {
   }
   const PaletteCycleStyle journey{};
   expected.rebake(journey.endpoint(0, 0, 0.62f));
-  hs_test::expect_baked_equal(bank.palette(Mode::JOURNEY), expected);
-  bank.step(Mode::JOURNEY, std::nullopt, 0.0f);
+  hs_test::expect_baked_equal(bank.palette(BankMode::JOURNEY), expected);
+  bank.step(BankMode::JOURNEY, std::nullopt, 0.0f);
   GenerativePalette journey_morph;
   journey_morph.morph_palettes(journey.endpoint(0, 0, 0.4f),
                                journey.endpoint(1, STEP, 0.4f),
                                float(QUARTER_STEPS + 3) / FADE);
   expected.rebake(journey_morph);
-  hs_test::expect_baked_equal(bank.palette(Mode::JOURNEY), expected);
+  hs_test::expect_baked_equal(bank.palette(BankMode::JOURNEY), expected);
 
   // The next fade starts after FADE_FRAMES + DWELL_FRAMES + 1 steps.
   for (int i = QUARTER_STEPS + 4;
        i < FADE + GeneratedPaletteBank::DWELL_FRAMES + 2; ++i)
-    bank.step(Mode::TRIADIC);
-  bank.step(Mode::COMPLEMENTARY);
-  compare(Mode::COMPLEMENTARY, PaletteHarmony::COMPLEMENTARY, 1, 1.0f / FADE,
-          0.4f, true);
+    bank.step(BankMode::TRIADIC);
+  bank.step(BankMode::COMPLEMENTARY);
+  compare(BankMode::COMPLEMENTARY, PaletteHarmony::COMPLEMENTARY, 1,
+          1.0f / FADE, 0.4f, true);
   uint32_t hue = 0;
   GenerativePalette previous;
   for (uint32_t sequence = 0; sequence < 3; ++sequence) {
@@ -1212,7 +1214,6 @@ inline void test_palette_journey_gradients() {
 
 /** @brief GeneratedPaletteBank advances all harmonies together at scaled speed. */
 inline void test_generated_palette_bank_scaled_speed_and_snapshot() {
-  enum class Mode { TRIADIC, COMPLEMENTARY, ANALOGOUS, JOURNEY };
   alignas(std::max_align_t)
       std::array<uint8_t, GeneratedPaletteBank::required_arena_bytes()>
           buffer{};
@@ -1221,13 +1222,13 @@ inline void test_generated_palette_bank_scaled_speed_and_snapshot() {
   bank.init(arena, 0.62f, math::ease_in_out_sin);
 
   const auto start = bank.snapshot();
-  bank.step(Mode::COMPLEMENTARY, std::nullopt, 0.0f);
+  bank.step(BankMode::COMPLEMENTARY, std::nullopt, 0.0f);
   const auto frozen = bank.snapshot();
   HS_EXPECT_EQ(frozen.cycles[1].frame, start.cycles[1].frame);
   HS_EXPECT_EQ(frozen.cycles[1].fade_active, start.cycles[1].fade_active);
   HS_EXPECT_EQ(frozen.cycles[1].sub_frame, 0.0f);
 
-  bank.step(Mode::COMPLEMENTARY, std::nullopt, 2.5f);
+  bank.step(BankMode::COMPLEMENTARY, std::nullopt, 2.5f);
   const auto advanced = bank.snapshot();
   HS_EXPECT_TRUE(GeneratedPaletteBank::valid_snapshot(advanced));
   HS_EXPECT_TRUE(advanced.cycles[1].fade_active);
@@ -1267,13 +1268,12 @@ inline void test_generated_palette_snapshot_sequence() {
   live.init(arena, snapshot.chroma, nullptr);
   restored.init(arena, snapshot.chroma, nullptr);
   live.restore_snapshot(snapshot);
-  enum class Mode { TRIADIC, COMPLEMENTARY, ANALOGOUS, JOURNEY };
-  live.step(Mode::TRIADIC);
+  live.step(BankMode::TRIADIC);
   const auto capture = live.snapshot();
   HS_EXPECT_TRUE(Bank::valid_snapshot(capture));
   restored.restore_snapshot(capture);
-  constexpr Mode MODES[] = {Mode::TRIADIC, Mode::COMPLEMENTARY, Mode::ANALOGOUS,
-                            Mode::JOURNEY};
+  constexpr BankMode MODES[] = {BankMode::TRIADIC, BankMode::COMPLEMENTARY,
+                                BankMode::ANALOGOUS, BankMode::JOURNEY};
   for (size_t i = 0; i < 2 * std::size(MODES); ++i) {
     const auto mode = MODES[i % std::size(MODES)];
     live.step(mode);
