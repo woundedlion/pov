@@ -1797,9 +1797,7 @@ def _advance_coverage(
     if not requests and not missing:
         placements = {"reference": lm.incumbent_placement(build.manifest)}
         for entry in entries:
-            placements[entry["candidate_id"]] = {
-                sel: tuple(span) for sel, span in entry["predicted_placement"].items()
-            }
+            placements[entry["candidate_id"]] = lm.placement_from_json(entry["predicted_placement"])
         verified = cov.replay_peaks(workloads, contexts, placements, model)
         requests, missing = plan({**peaks, **{f"replay:{k}": v for k, v in verified.items()}})
         violations = []
@@ -2549,10 +2547,7 @@ def _relink_finalists(
     """Checkpoint each relink and return the finalists eligible for device selection."""
     base_rec = build_audit.image_record
     shortlist_entries = sl_meta.get("candidates", ())
-    extra_placement = {
-        sel: (int(addr), int(size))
-        for sel, (addr, size) in sl_meta["extra_placement"].items()
-    }
+    extra_placement = lm.placement_from_json(sl_meta["extra_placement"])
     cold_selectors_for_verify = tuple(str(s) for s in sl_meta.get("cold_selectors", ()))
 
     if stage.get("status") != "done":
@@ -2587,10 +2582,7 @@ def _relink_finalists(
             ):
                 continue
 
-            predicted_placement = {
-                str(sel): (int(span[0]), int(span[1]))
-                for sel, span in dict(entry.get("predicted_placement", {})).items()
-            }
+            predicted_placement = lm.placement_from_json(entry.get("predicted_placement", {}))
             cached_relink = cache.get("relink", rkey)
             if cached_relink is not None:
                 art = _restore_relink(

@@ -578,7 +578,7 @@ def _climb(propose_orders, replay, signature, residual, best, limit, hill_steps,
 
 def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
                     limit=64, workers=1, seed=1, measured_frames=None, feedback=(),
-                    hill_steps=0, exploration=0.25, diagnostics=None, evidence=None, margin=0):
+                    hill_steps=0, exploration=lr.SearchDefaults.exploration, diagnostics=None, evidence=None, margin=0):
     """Screen private permutations against the measured Schema 1 baseline."""
     layout_moves.require_departure(recipe)
     if limit < 1 or workers < 1:

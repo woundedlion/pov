@@ -1213,14 +1213,7 @@ def _shortlist_trial(
         for w_id in ranking.modeled_workloads
     }
     workload_floors_summary = {
-        w_id: {
-            "two_way_refills": fl.two_way_refills,
-            "optimal_refills": fl.optimal_refills,
-            "fa_lru_refills": fl.fa_lru_refills,
-            "beats_fa_lru": fl.beats_fa_lru,
-            "refills_above_floor": fl.refills_above_floor,
-            "recoverable_us": fl.recoverable_us,
-        }
+        w_id: {key: getattr(fl, key) for key in lm.WorkloadFloor.PUBLISHED}
         for w_id, fl in floors.items()
     }
     return record_trial(

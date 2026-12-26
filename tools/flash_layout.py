@@ -406,10 +406,7 @@ def _build_memory_from_spec(spec: Mapping[str, Any]) -> at.MemoryHarness:
 def _parse_itcm_ranges(spec: Mapping[str, Any]) -> dict[str, tuple[int, int]] | None:
     if not spec.get("itcm_ranges"):
         return None
-    return {
-        str(name): (_address(span[0]), int(span[1]))
-        for name, span in dict(spec["itcm_ranges"]).items()
-    }
+    return lm.placement_from_json(spec["itcm_ranges"], _address)
 
 
 def _cmd_trace(args: argparse.Namespace) -> int:
@@ -519,10 +516,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
 def _extract_placement(manifest_or_placement: Mapping[str, Any]) -> lm.Placement:
     if "inputs" in manifest_or_placement or "veneers" in manifest_or_placement:
         return lm.placement_from_manifest(manifest_or_placement)
-    return {
-        str(sel): (_address(span[0]), int(span[1]))
-        for sel, span in manifest_or_placement.items()
-    }
+    return lm.placement_from_json(manifest_or_placement, _address)
 
 
 def _cmd_replay(args: argparse.Namespace) -> int:
@@ -572,12 +566,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         floor = lm.trace_floor(
             wl.trace, ref_placement, active_policy, upper_cost, warmup_lines=wl.warmup_lines,
         )
-        floors_out[wl.workload_id] = {
-            key: floor[key] for key in (
-                "two_way_refills", "optimal_refills", "fa_lru_refills",
-                "beats_fa_lru", "refills_above_floor", "recoverable_us",
-            )
-        }
+        floors_out[wl.workload_id] = {key: floor[key] for key in lm.WorkloadFloor.PUBLISHED}
 
     candidate_layouts: list[lm.CandidateLayout] = []
     audit_fields = {"schema", "inputs", "veneers", "gates", "regions", "playlist"}
@@ -820,7 +809,7 @@ def _search_private(
         cache, limit=budgets.max_candidates, evidence=evidence,
         workers=args.workers, seed=seeds[0], measured_frames=measured_frames,
         feedback=feedback, hill_steps=steps, diagnostics=diagnostics,
-        exploration=args.exploration if args.exploration is not None else 0.25,
+        exploration=args.exploration if args.exploration is not None else lr.SearchDefaults.exploration,
         margin=margin,
     )
     return _write_isolated_trials(args, spec, ref_state, incumbent, trials, diagnostics)
@@ -899,10 +888,6 @@ def _cmd_search(args: argparse.Namespace) -> int:
     incumbent = lm.incumbent_placement(manifest) if manifest else None
     tools = None
     if "zones" in spec:
-        extra_pl = {
-            str(k): (_address(v[0]), int(v[1]))
-            for k, v in dict(spec.get("extra_placement", {})).items()
-        }
         ref_state = lref.build_reference_zones(
             spec["zones"],
             {str(k): int(v) for k, v in dict(spec["sizes"]).items()},
@@ -912,7 +897,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
             gated_by_effect=spec.get("gated_by_effect"),
             start=_address(spec.get("start", lref.DEFAULT_HOT_START)),
             cold_offset=lr.require_int(spec.get("cold_offset", 0), "cold_offset"),
-            extra_placement=extra_pl,
+            extra_placement=lm.placement_from_json(spec.get("extra_placement", {}), _address),
         )
     else:
         tools = hl.Toolchain.beside(str(spec.get("compiler", hl.DEFAULT_COMPILER)))
@@ -1354,7 +1339,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--hill-steps", type=int,
                           help="Additional private search rounds within --max-candidates (two with feedback)")
     p_search.add_argument("--exploration", type=float,
-                          help="Uncertainty weight for private hardware shortlists (default 0.25)")
+                          help="Uncertainty weight for private hardware shortlists "
+                               f"(default {lr.SearchDefaults.exploration})")
     # None marks an omitted option so that private searches can reject explicit ones.
     p_search.set_defaults(handler=_cmd_search, **dict.fromkeys(solver_defaults()))
 

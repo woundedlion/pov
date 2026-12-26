@@ -5,12 +5,12 @@
 from __future__ import annotations
 
 from collections import Counter, OrderedDict
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 import heapq
 import math
 import struct
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAYS
 from layout_records import (
@@ -111,6 +111,11 @@ def instruction_flash_lines(address: int, size: int) -> tuple[int, ...]:
 def placement_from_manifest(manifest: Mapping[str, Any]) -> Placement:
     """Build `selector -> (address, size)` from a layout audit manifest."""
     return {selector: (address, size) for selector, address, size, _ in manifest_spans(manifest)}
+
+
+def placement_from_json(spans: Mapping[str, Sequence[Any]], read: Callable[[Any], int] = int) -> Placement:
+    """Build a placement from `selector -> [address, size]`, reading each address with `read`."""
+    return {str(selector): (read(address), int(size)) for selector, (address, size) in spans.items()}
 
 
 def incumbent_placement(manifest: Mapping[str, Any]) -> Placement:
@@ -275,6 +280,12 @@ class WorkloadFloor:
     recoverable_us: float
     vs_optimal: CacheReplayComparison
     vs_fa_lru: CacheReplayComparison
+
+    #: Fields that replay reports and trial records publish.
+    PUBLISHED: ClassVar[tuple[str, ...]] = (
+        "two_way_refills", "optimal_refills", "fa_lru_refills", "beats_fa_lru", "refills_above_floor",
+        "recoverable_us",
+    )
 
     def skip_below_min_gain(self, min_gain_us: float) -> bool:
         """True when `recoverable_us` above the optimal floor is below `min_gain_us`."""

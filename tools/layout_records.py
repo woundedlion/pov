@@ -931,6 +931,7 @@ class SearchDefaults:
     max_added_padding_bytes: int = 65_536
     cpsat_time_limit_s: float = 120.0
     max_episodes_per_window: int = 50_000
+    exploration: float = 0.25
 
 
 @dataclass(frozen=True)
