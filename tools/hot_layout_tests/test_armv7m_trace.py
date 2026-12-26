@@ -583,6 +583,24 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         tracer._call_timeout_s = 60.0
         self.assertEqual(tracer._call(base + 2, r0=7), 7)
 
+    @unittest.skipUnless(at.unicorn_available(), "Unicorn is optional")
+    def test_failed_check_reports_its_source_location(self) -> None:
+        unicorn, arm = at._import_unicorn()
+        base = 0x60010000
+        uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_THUMB)
+        uc.mem_map(base, 0x1000)
+        uc.mem_map(at._SCS_BASE, at._SCS_SIZE)
+        uc.mem_write(base, _pack_thumb16(0x4770))
+        uc.mem_write(base + 0x100, b"canvas.h:123\0")
+        uc.mem_write(base + 0x200, b"width %d\0")
+        tracer = self._call_tracer(uc, arm)
+        tracer._unicorn = unicorn
+        tracer.symbols = {"_ZN2hs10check_failEPKcS1_z": (base | 1, 2)}
+        tracer._call_timeout_s = 60.0
+        tracer._install_runtime_hooks()
+        with self.assertRaisesRegex(at.TraceCaptureError, "HS_CHECK failed at canvas.h:123: 'width %d'"):
+            tracer._call(base, r0=base + 0x100, r1=base + 0x200)
+
     def test_unicorn_requires_external_branch_and_instruction_counts(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=None)
         record = at.FrameExecutionResult(

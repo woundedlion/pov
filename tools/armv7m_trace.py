@@ -2178,9 +2178,9 @@ class UnicornPhantasmTracer:
             chk_addr = chk[1] & ~1
 
             def _on_check_fail(u: Any, _addr: int, _size: int, _ud: Any) -> None:
-                cond = self._read_cstr(u.reg_read(arm.UC_ARM_REG_R0))
+                site = self._read_cstr(u.reg_read(arm.UC_ARM_REG_R0))
                 fmt = self._read_cstr(u.reg_read(arm.UC_ARM_REG_R1))
-                self._fatal_error = f"HS_CHECK failed: cond={cond!r} msg={fmt!r}"
+                self._fatal_error = f"HS_CHECK failed at {site}: {fmt!r}"
                 u.emu_stop()
 
             uc.hook_add(unicorn.UC_HOOK_CODE, _on_check_fail, begin=chk_addr, end=chk_addr)
