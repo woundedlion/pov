@@ -110,7 +110,10 @@ Tracks, arcs and non-GND pours on either inner layer fail validation.
 For rev 1.2, validation also requires ENIG and the generator's 1.6 mm four-layer
 copper and dielectric stackup. It checks that locked parts, edge terminals and
 mounting holes keep their generated positions. It checks the orientation of
-locked parts and terminals and the terminal footprints. Rev 1.2 does not
+locked parts and terminals and the terminal footprints. The C_DEC1 VIN bypass
+and D3 receive-filter pads must retain their same-net F.Cu track connections
+without relying on vias or pours. The C_DEC1, C_SYNC and R2 ground vias must
+remain within 0.01 mm of their generated positions. Rev 1.2 does not
 inherit rev 1.1's historical footprint-warning allowances. The generator's D_BUS
 land is an expected library deviation. The first static pass lists
 independent failures together; later gates stop on failure. Neither validation

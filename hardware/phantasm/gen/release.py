@@ -21,7 +21,7 @@ from pcb_layouts import REVISION_LAYOUTS
 import pcb_model
 import pcb_pack
 import sexp
-from kicad_common import F, is_copper_pour, net_name_resolver, rotate_point
+from kicad_common import F, footprint_pose, is_copper_pour, net_name_resolver, rotate_point
 
 PROJECT = "phantasm"
 EXCLUDED_DIRS = {".history", "out", ".git", "releases", "routed", "candidates"}
@@ -167,6 +167,49 @@ def validate_fixed_placements(board):
         raise ValueError("; ".join(failures))
 
 
+def validate_local_routes(board):
+    """Check rev 1.2 bypass and receive-filter tracks and ground via positions."""
+    layout = REVISION_LAYOUTS["1.2"]
+    resolve = net_name_resolver(board)
+    vias = [tuple(map(finite_mm, sexp.val(via, "at", [])[:2]))
+            for via in F(board, "via") if resolve(via) == GROUND_NET]
+    failures = []
+    for (ref, pin), end in layout.ground_routes:
+        if not any(math.dist(at, end) <= 0.01 + 1e-9 for at in vias):
+            failures.append(f"{ref}.{pin}: missing GND via within 0.01 mm of {end}")
+
+    stack = connectivity.copper_layers(board)
+    endpoints = {key for start, end, _ in layout.local_routes for key in (start, end)}
+    pads = {}
+    for footprint in F(board, "footprint"):
+        ref = connectivity.footprint_reference(footprint)
+        for pad in F(footprint, "pad"):
+            key = ref, str(pad[1])
+            if key in endpoints:
+                x, y, rotation = footprint_pose(footprint)
+                pads[key] = resolve(pad), connectivity.pad_copper(pad, (x, y), rotation, stack)
+
+    tracks = {net: [] for net, _ in pads.values() if net}
+    for track in F(board, "segment") + F(board, "arc"):
+        net = resolve(track)
+        if net not in tracks or sexp.val(track, "layer") != ["F.Cu"]:
+            continue
+        if track[0] == "segment":
+            tracks[net].append(connectivity.segment_capsule(track))
+        else:
+            tracks[net].extend(connectivity.arc_capsules(track))
+    for start, end, _ in layout.local_routes:
+        net, a = pads.get(start, (None, None))
+        other_net, b = pads.get(end, (None, None))
+        if net and net == other_net:
+            roots = connectivity.islands([a, b, *tracks[net]])
+            if roots[0] == roots[1]:
+                continue
+        failures.append(f"missing F.Cu track connection from {'.'.join(start)} to {'.'.join(end)}")
+    if failures:
+        raise ValueError("; ".join(failures))
+
+
 def validate_ground_planes(board):
     """Require track-free inner layers with GND-only pour outlines covering the 1 mm inset."""
     for track in F(board, "segment") + F(board, "arc"):
@@ -223,6 +266,7 @@ def preflight(project, revision, check_copper=True):
     }
     if revision == "1.2":
         checks["fixed_placements"] = lambda: validate_fixed_placements(board)
+        checks["local_routes"] = lambda: validate_local_routes(board)
     failures = []
     for name, check in checks.items():
         try:

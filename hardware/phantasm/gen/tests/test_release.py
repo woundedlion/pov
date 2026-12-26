@@ -1,5 +1,6 @@
 """Candidate provenance and fabrication release contracts."""
 
+from copy import deepcopy
 from decimal import Decimal
 import contextlib
 import hashlib
@@ -534,6 +535,55 @@ class ReleaseTests(unittest.TestCase):
                 release.preflight(project, "1.2", check_copper=False)
         for ref in moved:
             self.assertIn(f"{ref} at", str(raised.exception))
+
+    def test_rev_1_2_preflight_requires_local_ground_vias_and_tracks(self):
+        project = committed_project("1.2")
+        board = fab.read_board(project / "phantasm.kicad_pcb")
+        resolve = net_name_resolver(board)
+        via = next(node for node in release.F(board, "via")
+                   if list(map(float, release.sexp.val(node, "at"))) == [22.65, 30.6])
+        track = next(node for node in release.F(board, "segment") if resolve(node) == "+5V_LOGIC")
+        with mock.patch.object(fab, "read_board", return_value=board):
+            self.assertIn("local_routes", release.preflight(project, "1.2", check_copper=False))
+            for item, reason in ((via, "C_SYNC.2: missing GND via"), (track, "C_DEC1.1 to U_MCU.VIN")):
+                with self.subTest(reason=reason):
+                    board.remove(item)
+                    with self.assertRaisesRegex(ValueError, "local_routes: .*" + reason):
+                        release.preflight(project, "1.2", check_copper=False)
+                    board.append(item)
+
+    def test_local_via_must_be_grounded_and_within_tolerance(self):
+        board = fab.read_board(self.fabrication_board())
+        via = release.F(board, "via")[0]
+        at = release.F(via, "at")[0]
+        x = float(at[1])
+        at[1] = x + 0.01
+        release.validate_local_routes(board)
+        at[1] = x + 0.011
+        with self.assertRaisesRegex(ValueError, "missing GND via"):
+            release.validate_local_routes(board)
+        at[1] = x
+        release.F(via, "net")[0][1] = "FRAME_SYNC"
+        with self.assertRaisesRegex(ValueError, "missing GND via"):
+            release.validate_local_routes(board)
+
+    def test_receive_filter_accepts_split_tracks_only_on_the_same_front_net(self):
+        board = fab.read_board(self.fabrication_board())
+        resolve = net_name_resolver(board)
+        track = next(node for node in release.F(board, "segment") if resolve(node) == "FRAME_SYNC")
+        second = deepcopy(track)
+        board.append(second)
+        start = release.F(second, "start")[0]
+        end = release.F(track, "end")[0]
+        start[1:] = end[1:] = [(float(x) + float(y)) / 2 for x, y in zip(start[1:], end[1:])]
+        release.F(second, "net")[0][1] = "/FRAME_SYNC"
+        release.validate_local_routes(board)
+        for key, value in (("layer", "B.Cu"), ("net", "GND")):
+            field = release.F(second, key)[0]
+            previous, field[1] = field[1], value
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "missing F.Cu track"):
+                release.validate_local_routes(board)
+            field[1] = previous
 
     def test_preflight_rejects_partial_ground_plane(self):
         project = committed_project()
