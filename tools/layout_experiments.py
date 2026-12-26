@@ -14,6 +14,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 import hot_layout as hl
+import layout_audit
 import layout_cache as lc
 import layout_measured
 import layout_model as lm
@@ -25,9 +26,12 @@ from qualify_phantasm import require
 from teensy_gate import sibling_tool
 
 
+#: Sources under `tools/` that determine the placement stored with an image.
+PLACEMENT_CODE = (*layout_audit.MANIFEST_CODE, "layout_measured.py", "layout_model.py", "layout_records.py")
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS image (
-    hex TEXT PRIMARY KEY, compatibility TEXT NOT NULL, placement TEXT NOT NULL
+    hex TEXT PRIMARY KEY, compatibility TEXT NOT NULL, placement TEXT NOT NULL, code TEXT
 );
 CREATE TABLE IF NOT EXISTS capture (
     log_sha256 TEXT PRIMARY KEY, receipt_sha256 TEXT NOT NULL, evidence TEXT NOT NULL,
@@ -47,7 +51,7 @@ CREATE TABLE IF NOT EXISTS frame (
     slot_id INTEGER NOT NULL REFERENCES slot, number INTEGER NOT NULL,
     us INTEGER NOT NULL, PRIMARY KEY (slot_id, number)
 ) WITHOUT ROWID;
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 """
 
 
@@ -162,8 +166,11 @@ def _import(db, logs, compiler, effects, playlist, groups):
     image = hashes[0]["image"]["hex"]
     evidence = json_digest([effects, playlist, hashes])
     previous = db.execute("SELECT count(*) FROM capture WHERE evidence=?", (evidence,)).fetchone()[0]
-    if previous:
-        require(previous == len(logs), f"{logs}: incomplete cached group")
+    require(previous in (0, len(logs)), f"{logs}: incomplete cached group")
+    code = lc.code_digest(PLACEMENT_CODE)
+    stored = db.execute("SELECT placement, code FROM image WHERE hex=?", (image,)).fetchone()
+    current = stored is not None and stored[1] == code
+    if previous and current:
         return False
 
     verified = list(_verify(logs, playlist, image))
@@ -172,10 +179,10 @@ def _import(db, logs, compiler, effects, playlist, groups):
     placement = _placement(qp.archive_dir(logs[0]), compiler, effects, playlist, image)
     require(hashes == [_hashes(log) for log in logs], f"{logs}: changed during audit")
     encoded = json.dumps(placement, sort_keys=True)
-    db.execute("INSERT INTO image VALUES (?,?,?) ON CONFLICT(hex) DO NOTHING",
-               (image, groups.get(image, image), encoded))
-    stored = db.execute("SELECT placement FROM image WHERE hex=?", (image,)).fetchone()[0]
-    require(encoded == stored, f"{image}: inconsistent placement")
+    require(not current or encoded == stored[0], f"{image}: inconsistent placement")
+    db.execute("INSERT INTO image VALUES (?,?,?,?) ON CONFLICT(hex) DO UPDATE"
+               " SET placement=excluded.placement, code=excluded.code",
+               (image, groups.get(image, image), encoded, code))
     kind = "full" if len(logs) == 2 else "focused"
     log_hashes = [proof["log_sha256"] for proof in hashes]
     placeholders = ",".join("?" for _ in log_hashes)
@@ -207,7 +214,10 @@ def scan(db_path, roots, compiler, records=()):
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     added = reused = 0
     with closing(sqlite3.connect(db_path)) as db, db:
-        require(db.execute("PRAGMA user_version").fetchone()[0] in (0, 1), "unknown experiment schema")
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        require(version in (0, 1, 2), "unknown experiment schema")
+        if version == 1:
+            db.execute("ALTER TABLE image ADD COLUMN code TEXT")
         db.execute("PRAGMA foreign_keys = ON")
         db.executescript(_SCHEMA)
         for image, key in groups.items():

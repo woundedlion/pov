@@ -2,11 +2,12 @@
 # Licensed under the PolyForm Noncommercial License 1.0.0
 """Hardware evidence import, replay isolation and cache invalidation."""
 
-from contextlib import redirect_stderr
+from contextlib import closing, redirect_stderr
 import io
 import json
 from pathlib import Path
 import shutil
+import sqlite3
 import sys
 import unittest
 from unittest.mock import patch
@@ -164,6 +165,38 @@ class Experiments(TempDirCase):
         with self.assertRaisesRegex(ValueError, "wrong ELF"):
             self.scan()
         self.assertEqual(self.audit.call_count, 2)
+
+    def test_edited_placement_code_recomputes_the_stored_placement(self):
+        self.write("run", 0, focused=True)
+        self.scan()
+        moved = dict(self.spans, section=(12, 8))
+        self.audit.return_value = moved
+        self.assertEqual(self.scan()["reused"], 1)
+        self.assertEqual(next(experiments.captures(self.db))["placement"], self.spans)
+        with patch.object(experiments.lc, "code_digest", return_value="edited"):
+            self.write("repeat", 1, focused=True)
+            self.assertEqual(self.scan()["reused"], 1)
+            self.assertEqual([row["placement"] for row in experiments.captures(self.db)], [moved, moved])
+            calls = self.audit.call_count
+            self.assertEqual(self.scan()["reused"], 2)
+            self.assertEqual(self.audit.call_count, calls)
+            self.audit.return_value = self.spans
+            self.write("third", 0, focused=True, source="b")
+            with self.assertRaisesRegex(ValueError, "inconsistent placement"):
+                self.scan()
+
+    def test_archive_without_code_digests_is_upgraded(self):
+        self.write("run", 0, focused=True)
+        self.scan()
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("ALTER TABLE image DROP COLUMN code")
+            db.execute("PRAGMA user_version = 1")
+        moved = dict(self.spans, section=(12, 8))
+        self.audit.return_value = moved
+        for _ in range(2):
+            self.assertEqual(self.scan()["reused"], 1)
+            self.assertEqual(self.audit.call_count, 2)
+        self.assertEqual(next(experiments.captures(self.db))["placement"], moved)
 
     def test_roster_change_revalidates_and_reuses_archived_sweep(self):
         for index in range(2):
