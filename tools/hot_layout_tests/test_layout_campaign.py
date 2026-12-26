@@ -373,6 +373,42 @@ class CampaignTests(unittest.TestCase):
         evidence["measurements"].append(dict(win, safe=False))
         self.assertFalse(select())
 
+    def test_shortlist_omits_a_measured_parent_rebuilt_by_evolution(self):
+        """One parent that improved two effects splits into choices whose union is the parent."""
+        incumbent = self.before["placement"]
+        moves = {key: {key: (0x60010000 + i * 4096, 32)} for i, key in enumerate("AB")}
+        parent = dict(moved=moves["A"] | moves["B"], effects=["E", "F"])
+        choices = [dict(recipe={}, moved=moved, effect=effect, effects=[effect], utility=1.0, source="parent")
+                   for effect, moved in zip("EF", moves.values(), strict=True)]
+
+        def compose(ref, recipe, group, resolved=None):
+            return dict(recipe={}, moved={k: v for p in group for k, v in p["moved"].items()},
+                        effects=sorted({e for p in group for e in p["effects"]}))
+
+        def screen(batch, *params, full):
+            for p in batch:
+                p.update(eligible=True, missing=[], score=1.0, utility=1.0)
+
+        zero = {k: dict(improvement_pct=0) for k in ("image", "effect")}
+        with (
+            TemporaryDirectory() as folder,
+            patch.object(portfolio.flash, "incumbent_placement", return_value=incumbent),
+            patch.object(portfolio.search, "check_incumbent_recipe", return_value=SimpleNamespace(resolved=True)),
+            patch.object(portfolio, "_round", return_value=({}, {}, [])),
+            patch.object(portfolio, "_component", return_value=(parent, {})),
+            patch.object(portfolio, "_measured_choices", return_value=choices),
+            patch.object(portfolio.moves, "compose", side_effect=compose),
+            patch.object(portfolio, "screen", side_effect=screen),
+            patch.object(portfolio, "_checked_recipe", return_value={}),
+        ):
+            args = SimpleNamespace(finalists=4, seed=7, bundle=0, population=1, parent=[Path("parent")],
+                                   output_dir=Path(folder), allocation="benchmark")
+            result = portfolio.run(args, None, dict(incumbent_recipe={}, manifest={}, hex_sha256="base"),
+                                   dict(E=self.before, F=self.before), dict(E=self.meta, F=self.meta), {}, None, [],
+                                   dict(zero, selection=dict(beats_both=False)))
+        self.assertEqual([p["moved"] for p in result["joint"]], [parent["moved"]])
+        self.assertEqual(result["shortlist"], [])
+
     def test_history_only_credits_matching_measured_placements_once(self):
         rows = [dict(effect="E", target=True, placement="measured", actual_gain_us=g, eligible=g > 0)
                 for g in (5, -30)]

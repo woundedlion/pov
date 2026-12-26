@@ -674,17 +674,20 @@ def run(args, ref, spec, controls, metas, users, cache, rows, validation, *, cap
             joint.append(combined)
             break
     screen(joint, *params, full=True)
+    parents = []
     if population:
         members = [_component(d, captures, incumbent, controls, users, require_gain=False)
                    for d in args.parent or ()]
         for proposal, _ in members:
             moves.compose(ref, recipe, [proposal], resolved=resolved)
+            parents.append(proposal["moved"])
         measured = _measured_choices(members, ref, recipe, controls, users)
         seeds = finalists + challengers
         joint.extend(evolution.evolve(ref, recipe, resolved, incumbent, metas, seeds, joint,
                                       lambda batch: screen(batch, *params, full=True),
                                       budget=population, seed=args.seed, measured=measured))
-    viable = [p for p in singles + joint if p["eligible"] and p["score"] > 0]
+    unmeasured = [p for p in joint if p["moved"] not in parents]
+    viable = [p for p in singles + unmeasured if p["eligible"] and p["score"] > 0]
     selected = diverse(viable, args.finalists, lambda p: p["utility"])
     for i, p in enumerate(selected):
         checked = _checked_recipe(ref, spec, incumbent, p, resolved)
