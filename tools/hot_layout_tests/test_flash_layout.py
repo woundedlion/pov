@@ -341,6 +341,31 @@ class FlashLayoutCliTests(unittest.TestCase):
                 self.assertEqual(fl_cli.main(["trace", "--input", str(spec), "--output", str(out)]), 0)
                 self.assertTrue(at.read_trace_json(out)["render_output_matched"])
 
+    def test_trace_manifests_may_be_paths_or_inline_objects(self) -> None:
+        base = 0x60010000
+        code = _pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
+        digest = hashlib.sha256(code).hexdigest()
+        manifest = {
+            "regions": {hl.FLASH_OUTPUT: [base, 32, digest]}, "veneers": {},
+            "inputs": {"a": {"address": base, "size": len(code), "sha256": digest}},
+        }
+        path = self.root / "manifest.json"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        common = {"segments": {str(base): code.hex()}, "diagnostic_image_sha256": "1" * 64, "workload_id": "w"}
+        for mode in (
+            {"mode": "emulator", "entry_pc": base},
+            {"mode": "debug_monitor", "frames": [{"frame": 2, "pcs": [base, base + 2]}]},
+        ):
+            traces = []
+            for value in (manifest, str(path)):
+                with self.subTest(mode=mode["mode"], manifest=type(value).__name__):
+                    spec, out = self.root / "spec.json", self.root / "trace.json"
+                    spec.write_text(json.dumps(common | mode | {"manifest": value}), encoding="utf-8")
+                    self.assertEqual(fl_cli.main(["trace", "--input", str(spec), "--output", str(out)]), 0)
+                    traces.append(at.read_trace_json(out))
+            self.assertTrue(traces[0]["windows"][0]["runs"])
+            self.assertEqual(*traces)
+
     def test_search_addresses_may_be_integers_or_hex_strings(self) -> None:
         start, veneer = 0x60020000, 0x60030000
         spec = self.root / "spec.json"

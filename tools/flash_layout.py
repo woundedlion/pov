@@ -51,6 +51,11 @@ def load_json(path: Path) -> dict[str, Any]:
     return data
 
 
+def _load_manifest(value: str | Mapping[str, Any]) -> dict[str, Any]:
+    """Read a spec's manifest, given as a path or an inline object."""
+    return load_json(Path(value)) if isinstance(value, str) else dict(value)
+
+
 def _frame_range(item: Mapping[str, Any]) -> tuple[int, int | None]:
     """Read a workload's first and last frame. A null last frame is unbounded."""
     first, last = item.get("frame_range", (2, None))
@@ -316,7 +321,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
 
     if mode == "emulator":
         memory = _build_memory_from_spec(spec)
-        manifest = dict(spec["manifest"])
+        manifest = _load_manifest(spec["manifest"])
         sel_map = at.SelectorAddressMap.from_manifest(manifest, itcm_ranges=_parse_itcm_ranges(spec))
         emu = at.Armv7mEmulator(
             memory,
@@ -357,14 +362,9 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         return 0
 
     if mode == "unicorn":
-        manifest = (
-            load_json(Path(spec["manifest"]))
-            if isinstance(spec["manifest"], str)
-            else dict(spec["manifest"])
-        )
         tracer = at.UnicornPhantasmTracer(
             Path(spec["elf"]),
-            manifest,
+            _load_manifest(spec["manifest"]),
             segment=int(spec.get("segment", 0)),
             rpm=int(spec.get("rpm", 480)),
             verify_manifest_digests=bool(spec.get("verify_digests", True)),
@@ -390,7 +390,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         trace = at.ingest_debug_monitor_trace(
             spec["frames"],
             memory,
-            spec["manifest"],
+            _load_manifest(spec["manifest"]),
             diagnostic_image_sha256=str(spec["diagnostic_image_sha256"]),
             workload_id=str(spec["workload_id"]),
             symbols=tuple(spec.get("symbols", ())),
