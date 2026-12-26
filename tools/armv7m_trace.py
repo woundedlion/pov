@@ -81,7 +81,8 @@ class MappedRange:
 class SelectorAddressMap:
     """Binary-searchable VMA-to-selector mapper derived from a layout audit manifest."""
 
-    def __init__(self, ranges: Sequence[MappedRange]) -> None:
+    def __init__(self, ranges: Sequence[MappedRange], *, regions: Sequence[MappedRange] = ()) -> None:
+        """Map `ranges`; `regions` are only digest-checked and may overlap them."""
         ordered = sorted(ranges, key=lambda item: (item.start, item.end))
         for idx, item in enumerate(ordered):
             if item.end <= item.start:
@@ -93,6 +94,7 @@ class SelectorAddressMap:
                 )
         self._ranges = tuple(ordered)
         self._starts = tuple(item.start for item in self._ranges)
+        self._digest_ranges = (*self._ranges, *regions)
 
     @property
     def ranges(self) -> tuple[MappedRange, ...]:
@@ -108,6 +110,7 @@ class SelectorAddressMap:
         if manifest.get("schema", 1) != 1:
             raise ValueError(f"unsupported manifest schema: {manifest.get('schema')!r}")
         ranges: list[MappedRange] = []
+        regions: list[MappedRange] = []
         for selector, entry in manifest.get("inputs", {}).items():
             addr = int(entry["address"])
             size = int(entry["size"])
@@ -135,10 +138,10 @@ class SelectorAddressMap:
             for name, (addr, size) in itcm_ranges.items():
                 sel = str(name) if str(name).startswith("itcm:") else f"itcm:{name}"
                 ranges.append(MappedRange(start=int(addr), end=int(addr) + int(size), selector=sel))
-        elif lr.ITCM_REGION in manifest.get("regions", {}):
+        if lr.ITCM_REGION in manifest.get("regions", {}):
             itcm_addr, itcm_size, itcm_sha = manifest["regions"][lr.ITCM_REGION]
             if int(itcm_size) > 0:
-                ranges.append(
+                (regions if itcm_ranges else ranges).append(
                     MappedRange(
                         start=int(itcm_addr),
                         end=int(itcm_addr) + int(itcm_size),
@@ -146,7 +149,7 @@ class SelectorAddressMap:
                         sha256=str(itcm_sha) if itcm_sha else None,
                     )
                 )
-        return cls(ranges)
+        return cls(ranges, regions=regions)
 
     def resolve(self, address: int, size: int) -> tuple[str, int]:
         """Map `[address, address + size)` to `(selector, relative_offset)`."""
@@ -163,7 +166,7 @@ class SelectorAddressMap:
 
     def verify_memory_digests(self, read: Callable[[int, int], bytes]) -> None:
         """Verify bytes from `read(address, size)` match every manifest SHA-256."""
-        for entry in self._ranges:
+        for entry in self._digest_ranges:
             if not entry.sha256:
                 continue
             blob = read(entry.start, entry.end - entry.start)

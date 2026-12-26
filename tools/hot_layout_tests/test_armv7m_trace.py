@@ -684,6 +684,19 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         # 2 + 4 + 4 + 2 = 12 contiguous bytes.
         self.assertEqual(trace.windows[0].runs[0].length, 12)
 
+        def ingest(checked: dict) -> lr.TraceRecord:
+            return at.ingest_debug_monitor_trace(
+                [{"frame": 2, "pcs": [0x100]}], elf_blob, checked,
+                diagnostic_image_sha256="2" * 64, workload_id="ForkFest",
+                itcm_ranges={"helper": (0x100, 6)},
+            )
+
+        self.assertEqual(ingest(manifest).windows[0].runs[0].selector, "itcm:helper")
+        bad_manifest = json.loads(json.dumps(manifest))
+        bad_manifest["regions"][lr.ITCM_REGION][2] = "f" * 64
+        with self.assertRaisesRegex(at.TraceCaptureError, "sha256 mismatch for 'itcm:.text.itcm'"):
+            ingest(bad_manifest)
+
         bad_manifest = json.loads(json.dumps(manifest))
         bad_manifest["inputs"]["src/ForkFest.cpp.o||.text.hot.step"]["sha256"] = "f" * 64
         with self.assertRaises(at.TraceCaptureError):
