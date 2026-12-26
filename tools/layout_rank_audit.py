@@ -24,7 +24,7 @@ import statistics
 
 from layout_benchmark import gate
 import layout_model as lm
-from layout_records import ModelRecord
+from layout_records import ModelRecord, json_digest
 
 
 _FROZEN = {
@@ -43,10 +43,6 @@ _STRATA = {"near-limit", "random", "rejected"}
 
 def _sha(data):
     return hashlib.sha256(data).hexdigest()
-
-
-def _digest(obj):
-    return _sha(json.dumps(obj, allow_nan=False, sort_keys=True, separators=(",", ":")).encode())
 
 
 def _gate(thresholds, observed, passed):
@@ -181,7 +177,7 @@ def historical(directory: Path, replay: Path | None = None) -> dict:
     """Compare the pinned checkpoint to frame counters from the original or a new replay."""
     gates = dict(historical_ranking=_gate(_HISTORICAL_TARGET, None, None),
                  historical_replay=_gate(_REPLAY_TARGET, None, None))
-    report = dict(schema=1, config_digest=_digest(_FROZEN), gates=gates,
+    report = dict(schema=1, config_digest=json_digest(_FROZEN), gates=gates,
                   evidence={}, directory=str(directory), replay=str(replay or directory))
     files = {}
     for name, expected in _FROZEN.items():
@@ -216,16 +212,15 @@ def historical(directory: Path, replay: Path | None = None) -> dict:
 
 def _freeze(path, record):
     """Create a single-use evidence file and digest its canonical content."""
-    payload = dict(record, digest=_digest(record))
+    encoded = json.dumps(dict(record, digest=json_digest(record)), sort_keys=True, allow_nan=False, indent=2)
     with path.open("x", encoding="utf-8") as stream:
-        json.dump(payload, stream, sort_keys=True, allow_nan=False, indent=2)
-        stream.write("\n")
+        stream.write(encoded + "\n")
 
 
 def _load(path, kind):
     record = json.loads(path.read_bytes())
     digest = record.pop("digest")
-    if record.get("schema") != 1 or record.get("kind") != kind or digest != _digest(record):
+    if record.get("schema") != 1 or record.get("kind") != kind or digest != json_digest(record):
         raise ValueError(f"{kind} changed or invalid")
     return record
 
@@ -288,7 +283,7 @@ def _journal(path, config):
 
 
 def _sample(protocol):
-    if _digest(json.loads(Path(protocol["manifest"]).read_bytes())) != _digest(protocol["config"]):
+    if json_digest(json.loads(Path(protocol["manifest"]).read_bytes())) != json_digest(protocol["config"]):
         raise ValueError("benchmark manifest changed")
     journals = [_journal(path, protocol["config"]) for path in protocol["logs"]]
     sample = {}
@@ -317,20 +312,20 @@ def lock(path: Path, plan_path: Path):
     if len(starts) < 5 or not _STRATA <= strata:
         raise ValueError("need five starts, including random, near-limit and rejected predictions")
     _freeze(path, dict(schema=1, kind="lock", plan=str(plan_path.resolve()),
-                       protocol_digest=_digest(protocol), sample=sample))
+                       protocol_digest=json_digest(protocol), sample=sample))
 
 
 def score(lock_path: Path) -> dict:
     """Join locked predictions with a single exact result per sampled layout."""
     frozen = _load(lock_path, "lock")
     protocol = _load(Path(frozen["plan"]), "plan")
-    if _digest(protocol) != frozen["protocol_digest"]:
+    if json_digest(protocol) != frozen["protocol_digest"]:
         raise ValueError("plan changed after lock")
     sample, journals = _sample(protocol)
-    if _digest(sample) != _digest(frozen["sample"]):
+    if json_digest(sample) != json_digest(frozen["sample"]):
         raise ValueError("journal predictions differ from lock")
-    report = dict(schema=1, config_digest=_digest(protocol["config"]),
-                  evidence=dict(lock=str(lock_path.resolve()), lock_digest=_digest(frozen),
+    report = dict(schema=1, config_digest=json_digest(protocol["config"]),
+                  evidence=dict(lock=str(lock_path.resolve()), lock_digest=json_digest(frozen),
                                 logs=protocol["logs"]),
                   gates=dict(corrected_ranking=_gate(_FORWARD_TARGET, None, None)))
     estimates, raw, results, promoted = {}, {}, {}, []

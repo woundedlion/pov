@@ -9,8 +9,6 @@ from collections.abc import Iterable, Mapping, Sequence
 import copy
 from dataclasses import dataclass, replace
 from functools import cached_property
-import hashlib
-import json
 import re
 from typing import Any
 
@@ -18,6 +16,7 @@ import hot_layout as hl
 import layout_cache as lc
 from layout_intervals import SectionKey, ZONE_NAMES, ZONE_RANK, ZoneEntry
 import layout_model as lm
+from layout_records import json_digest
 from teensy_memory import region_for_address
 
 SCHEMA2_SOLVER_VERSION = "trg-cpsat-2.0"
@@ -178,8 +177,7 @@ def _placement_digest(
         "zones": serial_zones,
         "placement": {k: [addr, size] for k, (addr, size) in sorted(placement.items())},
     }
-    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    return json_digest(payload)
 
 
 def _reference_extras(program, incumbent, movable, alignments, start, probe_inter, warm_end, cold_end,
@@ -270,7 +268,7 @@ def _assemble_reference_state(
         key_by_selector=key_by_selector,
         label_by_key=_assign_unique_labels(selector_by_key),
         digest_by_key={
-            key: hashlib.sha256(hl.input_name(key).encode("utf-8")).hexdigest()
+            key: hl.input_digest(hl.input_name(key))
             for key in selector_by_key
         },
         extra_placement=dict(extra_placement or {}),

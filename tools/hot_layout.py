@@ -1443,6 +1443,11 @@ COLD_EXCLUDED_LIBRARIES = frozenset({
 })
 
 
+def input_digest(name: str) -> str:
+    """Digest that identifies the input section called `name` in a recipe."""
+    return hashlib.sha256(name.encode()).hexdigest()
+
+
 def flash_keys(program):
     """Input sections with alignment data in the flash output."""
     return {s.key for s in program.sections
@@ -1554,7 +1559,7 @@ def input_index(program, alignments):
     for s in program.sections:
         if s.output != FLASH_OUTPUT or s.key not in alignments:
             continue
-        digest = hashlib.sha256(input_name(s.key).encode()).hexdigest()
+        digest = input_digest(input_name(s.key))
         found[digest] = s.key if digest not in found else None
     return found
 
@@ -1709,7 +1714,7 @@ def phase_intervals(program, groups, order, alignments, start, intervals):
         for i, key in enumerate(order):
             if isinstance(key, int):
                 continue
-            digest = hashlib.sha256(input_name(key).encode()).hexdigest()
+            digest = input_digest(input_name(key))
             if digest in wanted:
                 if digest in candidates:
                     raise RecipeDrift(f"{effect}: ambiguous render input")

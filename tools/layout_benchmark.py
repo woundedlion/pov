@@ -11,7 +11,6 @@ The search input may include trace_acquisition_s and hardware_s for reporting.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import importlib.metadata
 import itertools
 import json
@@ -27,6 +26,7 @@ import sys
 import time
 from typing import Any
 
+import hot_layout as hl
 import layout_cache as lc
 import layout_compact
 import layout_model as lm
@@ -214,7 +214,7 @@ def package_version(name: str) -> str | None:
 
 def pilot_identity(path: Path, manifest: Record) -> Record:
     """Recover the Schema 2 packed recipe identity independently of display labels."""
-    selectors = {hashlib.sha256(name.encode()).hexdigest(): name
+    selectors = {hl.input_digest(name): name
                  for name in lm.placement_from_manifest(manifest)}
     recipe = read(path)
     if not all(info[0] in selectors for info in recipe["inputs"].values()):

@@ -16,6 +16,7 @@ from typing import Any
 
 from hot_layout import FLASH_OUTPUT
 from layout_model import OBJECTIVES, objective_statistics
+from layout_records import json_digest
 from parse_phantasm_profile import DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION, require_continuous_capture
 import qualify_phantasm
 
@@ -602,8 +603,7 @@ class EvaluationPolicy:
             ],
             "target_min_gains_us": sorted(self.target_min_gains_us.items()),
         }
-        encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        return hashlib.sha256(encoded).hexdigest()
+        return json_digest(canonical)
 
 
 @dataclass(frozen=True)
