@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import campaign_slot
 import layout_campaign as campaign
 import layout_compact as compact
 import layout_features as features
@@ -20,26 +21,15 @@ import layout_learning as learning
 import layout_portfolio as portfolio
 
 
-def placement(at):
-    return {"A": (at, 32), "B": (0x60008000, 32)}
-
-
 def sample(gain, stress=None):
     return dict(replay_gain_us=gain, stress32_gain_us=gain if stress is None else stress,
                 stress64_gain_us=gain)
 
 
-def slot(digest, frames, moved=False):
-    return dict(hex=digest, log_sha256=digest, placement=placement(0x60000020 if moved else 0x60000000),
-                effect="E", compatibility="source", frames=frames, serial="a", predecessor="boot",
-                kind="full", segment=0, slot_index=0, mode="standalone", rpm=480, spills=0,
-                board_dma_overruns=0, dma_overruns=0, margin_us=100)
-
-
 class CampaignTests(unittest.TestCase):
     def setUp(self):
-        self.before = slot("base", {100: 58000, 101: 57500})
-        self.after = slot("alt", {100: 48000, 101: 57500}, moved=True)
+        self.before = campaign_slot("base", {100: 58000, 101: 57500})
+        self.after = campaign_slot("alt", {100: 48000, 101: 57500}, moved=True)
         self.meta = SimpleNamespace(selectors=["A", "B"], windows=[SimpleNamespace(frame=100)])
         self.model = learning.fit([])
 

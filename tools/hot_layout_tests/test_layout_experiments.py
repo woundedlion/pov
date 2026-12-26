@@ -13,8 +13,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import write_capture
 import layout_experiments as experiments
-from test_layout_qualify import write_capture
 
 
 class Experiments(unittest.TestCase):

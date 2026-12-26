@@ -23,6 +23,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
 from compact_oracle import full_replay_compact_two_way  # noqa: E402
+from fixtures import make_trace  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_cache as lc  # noqa: E402
 import layout_compact as compact  # noqa: E402
@@ -32,7 +33,6 @@ import layout_records as lr  # noqa: E402
 import layout_reference as lref  # noqa: E402
 import layout_search as ls  # noqa: E402
 import layout_telemetry as telemetry  # noqa: E402
-from test_layout_qualify import make_trace  # noqa: E402
 
 
 def _two_way_conflict() -> tuple[lref.ReferenceState, lr.ModelRecord]:

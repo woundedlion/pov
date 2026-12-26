@@ -13,12 +13,12 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import make_trace
 import layout_frontier as lf
 import layout_model as lm
 import layout_records as lr
 import layout_reference as lref
 import layout_search as ls
-from test_layout_qualify import make_trace
 
 
 def _evaluation(peak, gaps, *, adverse=None, anchor=59958.0):

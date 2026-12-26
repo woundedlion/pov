@@ -18,15 +18,11 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
 import elf32  # noqa: E402
+from fixtures import build_minimal_elf32, make_trace, pack_thumb16  # noqa: E402
 import flash_layout as fl_cli  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
-from test_layout_qualify import make_trace  # noqa: E402
-
-
-def _pack_thumb16(*halfwords: int) -> bytes:
-    return b"".join(struct.pack("<H", hw & 0xFFFF) for hw in halfwords)
 
 
 def _encode_bl(pc: int, target: int) -> bytes:
@@ -65,67 +61,6 @@ def _encode_movt(rd: int, imm16: int) -> bytes:
     return struct.pack("<HH", hw1, hw2)
 
 
-def _build_minimal_elf32(
-    sections: list[tuple[str, int, bytes]], *, non_allocated: tuple[str, ...] = ()
-) -> bytes:
-    """Build a valid little-endian ELF32 image with `SHT_PROGBITS` sections."""
-    shstr = bytearray(b"\x00")
-    name_offsets: list[int] = []
-    for name, _, _ in sections:
-        name_offsets.append(len(shstr))
-        shstr.extend(name.encode("utf-8") + b"\x00")
-    shstr_name_off = len(shstr)
-    shstr.extend(b".shstrtab\x00")
-
-    ehdr_size = 52
-    body = bytearray()
-    sec_records: list[tuple[int, int, int, int, int]] = []
-    for idx, (_, vma, payload) in enumerate(sections):
-        off = ehdr_size + len(body)
-        body.extend(payload)
-        while len(body) % 4:
-            body.append(0)
-        sec_records.append((name_offsets[idx], 1, vma, off, len(payload)))
-
-    shstr_off = ehdr_size + len(body)
-    body.extend(shstr)
-    while len(body) % 4:
-        body.append(0)
-
-    shoff = ehdr_size + len(body)
-    shentsize = 40
-    shnum = 1 + len(sections) + 1
-    shstrndx = shnum - 1
-
-    shdrs = bytearray()
-    shdrs.extend(struct.pack("<IIIIIIIIII", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
-    for (name, _, _), (n_off, kind, addr, off, size) in zip(sections, sec_records, strict=True):
-        flags = 0 if name in non_allocated else 0x6
-        shdrs.extend(struct.pack("<IIIIIIIIII", n_off, kind, flags, addr, off, size, 0, 0, 4, 0))
-    shdrs.extend(
-        struct.pack("<IIIIIIIIII", shstr_name_off, 3, 0, 0, shstr_off, len(shstr), 0, 0, 1, 0)
-    )
-
-    e_ident = b"\x7fELF" + bytes([1, 1, 1]) + b"\x00" * 9
-    ehdr = e_ident + struct.pack(
-        "<HHIIIIIHHHHHH",
-        2,
-        40,
-        1,
-        sections[0][1] | 1,
-        0,
-        shoff,
-        0x05000000,
-        ehdr_size,
-        0,
-        0,
-        shentsize,
-        shnum,
-        shstrndx,
-    )
-    return bytes(ehdr + body + shdrs)
-
-
 class Armv7mTraceHarnessTests(unittest.TestCase):
     def _build_shipping_fixture(self) -> tuple[bytes, dict]:
         # Flash function at 0x60010000 calling flash veneer at 0x60010040 -> ITCM at 0x00000100.
@@ -135,36 +70,36 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         itcm_addr = 0x00000100
 
         code = bytearray()
-        code.extend(_pack_thumb16(0xB530))  # 0x00: push {r4, r5, lr}
+        code.extend(pack_thumb16(0xB530))  # 0x00: push {r4, r5, lr}
         code.extend(_encode_movw(5, 0x1000))  # 0x02: movw r5, #0x1000
         code.extend(_encode_movt(5, 0x2000))  # 0x06: movt r5, #0x2000 (r5 = 0x20001000)
-        code.extend(_pack_thumb16(0x2400))  # 0x0A: movs r4, #0
+        code.extend(pack_thumb16(0x2400))  # 0x0A: movs r4, #0
         # Loop body starts at 0x0C (r0 = loop count passed as arg 0)
         code.extend(_encode_bl(flash_base + 0x0C, veneer_addr))  # 0x0C: bl veneer
-        code.extend(_pack_thumb16(0x3801))  # 0x10: subs r0, #1
-        code.extend(_pack_thumb16(0xD1FB))  # 0x12: bne 0x0C (pc=0x16 + (-5*2) = 0x0C)
+        code.extend(pack_thumb16(0x3801))  # 0x10: subs r0, #1
+        code.extend(pack_thumb16(0xD1FB))  # 0x12: bne 0x0C (pc=0x16 + (-5*2) = 0x0C)
         # IT block at 0x14: cmp r4, #10; ite ge; addge r4, r4, #1; sublt r4, r4, #1
-        code.extend(_pack_thumb16(0x2C0A))  # 0x14: cmp r4, #10
-        code.extend(_pack_thumb16(0xBFAC))  # 0x16: ite ge (firstcond=0xA, mask=0b1100)
-        code.extend(_pack_thumb16(0x1C64))  # 0x18: adds r4, r4, #1 (no flag change in IT)
-        code.extend(_pack_thumb16(0x1E64))  # 0x1A: subs r4, r4, #1
-        code.extend(_pack_thumb16(0x602C))  # 0x1C: str r4, [r5, #0]
-        code.extend(_pack_thumb16(0x4620))  # 0x1E: mov r0, r4
-        code.extend(_pack_thumb16(0xBD30))  # 0x20: pop {r4, r5, pc}
-        code.extend(_pack_thumb16(0xBF00))  # 0x22: nop pad to 0x24
+        code.extend(pack_thumb16(0x2C0A))  # 0x14: cmp r4, #10
+        code.extend(pack_thumb16(0xBFAC))  # 0x16: ite ge (firstcond=0xA, mask=0b1100)
+        code.extend(pack_thumb16(0x1C64))  # 0x18: adds r4, r4, #1 (no flag change in IT)
+        code.extend(pack_thumb16(0x1E64))  # 0x1A: subs r4, r4, #1
+        code.extend(pack_thumb16(0x602C))  # 0x1C: str r4, [r5, #0]
+        code.extend(pack_thumb16(0x4620))  # 0x1E: mov r0, r4
+        code.extend(pack_thumb16(0xBD30))  # 0x20: pop {r4, r5, pc}
+        code.extend(pack_thumb16(0xBF00))  # 0x22: nop pad to 0x24
         main_bytes = bytes(code)
 
         # GNU ld Thumb-2 long-branch veneer: ldr.w pc, [pc, #0]; .word (itcm_addr | 1)
         veneer_bytes = struct.pack("<HHI", 0xF8DF, 0xF000, itcm_addr | 1)
 
         # ITCM helper at 0x00000100: ldr r2, [pc, #4]; add r4, r2; bx lr; nop; .word 7
-        itcm_bytes = _pack_thumb16(0x4A01, 0x4414, 0x4770, 0xBF00) + struct.pack("<I", 7)
+        itcm_bytes = pack_thumb16(0x4A01, 0x4414, 0x4770, 0xBF00) + struct.pack("<I", 7)
 
         flash_section = bytearray(0x48)
         flash_section[0 : len(main_bytes)] = main_bytes
         flash_section[0x40 : 0x40 + len(veneer_bytes)] = veneer_bytes
 
-        elf_blob = _build_minimal_elf32([
+        elf_blob = build_minimal_elf32([
             (hl.FLASH_OUTPUT, flash_base, bytes(flash_section)),
             (lr.ITCM_REGION, itcm_addr, itcm_bytes),
         ])
@@ -316,15 +251,15 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
             self.assertEqual(at.read_trace_json(second), payload)
 
     def test_memory_harness_ignores_non_allocated_elf_sections(self) -> None:
-        itcm = _pack_thumb16(0x4770, 0xBF00)
-        elf = _build_minimal_elf32(
+        itcm = pack_thumb16(0x4770, 0xBF00)
+        elf = build_minimal_elf32(
             [(lr.ITCM_REGION, 0, itcm), (".comment", 0, b"non-loaded bytes")],
             non_allocated=(".comment",),
         )
         self.assertEqual(at.MemoryHarness.from_elf(elf).read_bytes(0, len(itcm)), itcm)
 
     def test_allocated_sections_require_a_complete_table_and_payload(self) -> None:
-        elf = bytearray(_build_minimal_elf32([(lr.ITCM_REGION, 0, _pack_thumb16(0x4770))]))
+        elf = bytearray(build_minimal_elf32([(lr.ITCM_REGION, 0, pack_thumb16(0x4770))]))
         with self.assertRaisesRegex(elf32.ElfFormatError, "section header table"):
             at.read_alloc_progbits(elf[:-1])
         shoff = struct.unpack_from("<I", elf, 32)[0]
@@ -334,7 +269,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
 
     def test_rrx_rotates_through_carry(self) -> None:
         base = 0x60010000
-        code = _pack_thumb16(0xEA5F, 0x0030, 0x4770)  # movs.w r0, r0, rrx; bx lr
+        code = pack_thumb16(0xEA5F, 0x0030, 0x4770)  # movs.w r0, r0, rrx; bx lr
         address_map = at.SelectorAddressMap((at.MappedRange(base, base + len(code), "rrx"),))
         emu = at.Armv7mEmulator(at.MemoryHarness({base: code}), address_map)
         for carry_in, operand, expected, carry_out in ((0, 3, 1, 1), (1, 2, 0x80000001, 0)):
@@ -349,7 +284,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         operand = 0x10000000  # unmapped, so a data read raises
         for hw1 in (0xF890, 0xF990, 0xF8B0):  # PLD, PLI, PLDW
             with self.subTest(hw1=hw1):
-                code = _pack_thumb16(hw1, 0xF000, 0x4770)
+                code = pack_thumb16(hw1, 0xF000, 0x4770)
                 address_map = at.SelectorAddressMap((at.MappedRange(base, base + len(code), "hint"),))
                 emu = at.Armv7mEmulator(at.MemoryHarness({base: code}), address_map)
                 result = emu.run_function(base, args=(operand,))
@@ -358,7 +293,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
 
     def test_reserved_load_store_size_is_unsupported(self) -> None:
         base = 0x60010000
-        code = _pack_thumb16(0xF8F0, 0x1000, 0x4770)
+        code = pack_thumb16(0xF8F0, 0x1000, 0x4770)
         address_map = at.SelectorAddressMap((at.MappedRange(base, base + len(code), "reserved"),))
         emu = at.Armv7mEmulator(at.MemoryHarness({base: code}), address_map)
         with self.assertRaisesRegex(at.TraceCaptureError, "unsupported 32-bit Thumb-2 instruction"):
@@ -368,12 +303,12 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         base = 0x60010000
         sp = 0x2007F000
         code = (
-            _pack_thumb16(0xB510, 0x242A)  # push {r4, lr}; movs r4, #42
+            pack_thumb16(0xB510, 0x242A)  # push {r4, lr}; movs r4, #42
             + _encode_bl(base + 4, base + 12)
-            + _pack_thumb16(0x4620, 0xBD10)  # mov r0, r4; pop {r4, pc}
-            + _pack_thumb16(0xE92D, 0x4F10)  # push.w {r4, r8-r11, lr}
-            + _pack_thumb16(0x2402)  # movs r4, #2
-            + _pack_thumb16(0xE8BD, 0x8F10)  # pop.w {r4, r8-r11, pc}
+            + pack_thumb16(0x4620, 0xBD10)  # mov r0, r4; pop {r4, pc}
+            + pack_thumb16(0xE92D, 0x4F10)  # push.w {r4, r8-r11, lr}
+            + pack_thumb16(0x2402)  # movs r4, #2
+            + pack_thumb16(0xE8BD, 0x8F10)  # pop.w {r4, r8-r11, pc}
         )
         memory = at.MemoryHarness({base: code})
         address_map = at.SelectorAddressMap((at.MappedRange(base, base + len(code), "caller"),))
@@ -575,7 +510,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         uc.mem_map(base, 0x1000)
         uc.mem_map(at._ITCM_BASE, at._ITCM_SIZE)
         uc.mem_map(at._SCS_BASE, at._SCS_SIZE)
-        uc.mem_write(base, _pack_thumb16(0xE7FE, 0x4770))  # b .; bx lr
+        uc.mem_write(base, pack_thumb16(0xE7FE, 0x4770))  # b .; bx lr
         tracer = self._call_tracer(uc, arm)
         tracer._call_timeout_s = 0.05
         with self.assertRaisesRegex(at.TraceCaptureError, "0.05 s time limit at pc=0x60010000"):
@@ -590,7 +525,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_THUMB)
         uc.mem_map(base, 0x1000)
         uc.mem_map(at._SCS_BASE, at._SCS_SIZE)
-        uc.mem_write(base, _pack_thumb16(0x4770))
+        uc.mem_write(base, pack_thumb16(0x4770))
         uc.mem_write(base + 0x100, b"canvas.h:123\0")
         uc.mem_write(base + 0x200, b"width %d\0")
         tracer = self._call_tracer(uc, arm)

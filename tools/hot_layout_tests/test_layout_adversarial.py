@@ -17,6 +17,7 @@ from unittest.mock import patch
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
+from fixtures import make_run, make_slot, make_trace, write_sweep_dir  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_qualify as lq  # noqa: E402
@@ -24,7 +25,6 @@ import layout_records as lr  # noqa: E402
 import layout_relink  # noqa: E402
 import layout_reference as lref  # noqa: E402
 import layout_search as ls  # noqa: E402
-from test_layout_qualify import make_run, make_slot, make_trace, write_sweep_dir  # noqa: E402
 
 
 def _make_run(

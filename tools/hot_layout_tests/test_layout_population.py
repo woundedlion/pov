@@ -11,13 +11,13 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import make_trace
 import layout_polish as lp
 import layout_population as population
 import layout_records as lr
 import layout_reference as lref
 import layout_search as ls
 import layout_telemetry as telemetry
-from test_layout_qualify import make_trace
 
 
 def _fixture():

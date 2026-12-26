@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import campaign_slot
 import layout_peaks as peaks
-from test_layout_campaign import slot as campaign_slot
 
 
 def slot(log, us, digest="B", **changes):

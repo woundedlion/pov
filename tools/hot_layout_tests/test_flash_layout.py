@@ -19,6 +19,7 @@ from unittest.mock import patch
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
+from fixtures import make_trace, pack_thumb16, write_capture, write_sweep_dir  # noqa: E402
 import flash_layout as fl_cli  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_cache as lc  # noqa: E402
@@ -28,8 +29,6 @@ import layout_neighborhood  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_reference as lref  # noqa: E402
 import layout_search as ls  # noqa: E402
-from test_armv7m_trace import _pack_thumb16  # noqa: E402
-from test_layout_qualify import make_trace, write_capture, write_sweep_dir  # noqa: E402
 
 
 class FlashLayoutCliTests(unittest.TestCase):
@@ -318,7 +317,7 @@ class FlashLayoutCliTests(unittest.TestCase):
 
     def test_trace_addresses_may_be_integers_or_hex_strings(self) -> None:
         base = 0x60010000
-        code = _pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
+        code = pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
         digest = hashlib.sha256(code).hexdigest()
         for address in (base, hex(base)):
             with self.subTest(address=address):
@@ -355,7 +354,7 @@ class FlashLayoutCliTests(unittest.TestCase):
 
     def test_trace_manifests_may_be_paths_or_inline_objects(self) -> None:
         base = 0x60010000
-        code = _pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
+        code = pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
         digest = hashlib.sha256(code).hexdigest()
         manifest = {
             "regions": {hl.FLASH_OUTPUT: [base, 32, digest]}, "veneers": {},
@@ -839,7 +838,7 @@ class FlashLayoutCliTests(unittest.TestCase):
 
     def test_cli_all_eight_subcommands_end_to_end(self) -> None:
         # 1. `trace`
-        code_bytes = _pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
+        code_bytes = pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
         manifest = {
             "schema": 1,
             "playlist": ["ForkFest", "AshCloud"],

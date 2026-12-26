@@ -16,16 +16,16 @@ from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
+from fixtures import build_minimal_elf32  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_coverage as cov  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
-from test_armv7m_trace import _build_minimal_elf32  # noqa: E402
 
 
 class AuthoredTimingTests(unittest.TestCase):
     def test_timing_tables_must_exist_and_match_the_preset_count(self) -> None:
-        blob = _build_minimal_elf32([
+        blob = build_minimal_elf32([
             (".timing.Fixed", 0, struct.pack("<I", 0)),
             (".timing.Dynamic", 0, struct.pack("<I", 0xFFFFFFFF)),
             (".timing.Show", 0, struct.pack("<5I", 2, 60, 5, 120, 0)),

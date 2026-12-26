@@ -23,6 +23,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 import armv7m_trace as at  # noqa: E402
+from fixtures import make_slot, write_capture, write_sweep_dir  # noqa: E402
 import layout_coverage as cov  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_pipeline as lp  # noqa: E402
@@ -31,7 +32,6 @@ import layout_records as lr  # noqa: E402
 import layout_reference as lref  # noqa: E402
 import layout_search as ls  # noqa: E402
 import qualify_phantasm as qp  # noqa: E402
-from test_layout_qualify import make_slot, write_capture, write_sweep_dir  # noqa: E402
 
 
 def _make_conflict_zones_and_workloads() -> tuple[

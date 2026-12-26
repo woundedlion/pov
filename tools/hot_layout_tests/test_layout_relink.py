@@ -13,12 +13,12 @@ import unittest
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
+from fixtures import make_trace  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_relink  # noqa: E402
 import layout_search as ls  # noqa: E402
-from test_layout_qualify import make_trace  # noqa: E402
 
 
 class FinalistRelinkTests(unittest.TestCase):
