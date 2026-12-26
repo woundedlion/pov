@@ -79,8 +79,3 @@ class FetchWindow:
                     flash_aborts_saved=before.aborts - after.aborts,
                     flash_buffer_hits_gained=after.buffer_hits - before.buffer_hits,
                     speculative_misses_saved=before.speculative_misses - after.speculative_misses)
-
-
-def fetch_window(program, selectors, runs):
-    """Bind the ordered runs to decoded sites in the original ELF."""
-    return FetchWindow(program, selectors, runs)

@@ -69,7 +69,7 @@ class FetchCampaignTests(unittest.TestCase):
         runs = array("I", [0, 0, 2, 1])
         stream = Mock()
         stream.features.return_value = dict(flash_stall_us_saved=42)
-        module = SimpleNamespace(__file__=__file__, fetch_window=Mock(return_value=stream))
+        module = SimpleNamespace(__file__=__file__, FetchWindow=Mock(return_value=stream))
         with TemporaryDirectory() as folder, patch.dict(sys.modules, layout_fetch=module), \
                 patch.object(compact, "load_compact_window_runs", return_value=runs), \
                 patch.object(features, "extract", side_effect=lambda *a: [{}, dict(replay_gain_us=-1)]):
@@ -85,7 +85,7 @@ class FetchCampaignTests(unittest.TestCase):
             enriched = experimental.compare(meta, [base, moved, moved])[10]
             self.assertEqual(enriched, [dict(replay_gain_us=-1, flash_stall_us_saved=42)] * 2)
             self.assertEqual(experimental.compare(meta, [base, moved])[10], enriched[:1])
-            module.fetch_window.assert_called_once_with(program, meta.selectors, runs)
+            module.FetchWindow.assert_called_once_with(program, meta.selectors, runs)
             stream.features.assert_called_once_with(base, moved, experimental.fetch_config)
 
     def test_holdout_and_active_policy_choose_worst_tied_stall_gain(self):
@@ -117,7 +117,7 @@ class FetchCampaignTests(unittest.TestCase):
             return SimpleNamespace(features=lambda a, b, config: dict(flash_stall_us_saved=b["A"][0] * len(sample) / 4))
 
         stats = Counter()
-        with patch.dict(sys.modules, layout_fetch=SimpleNamespace(fetch_window=window)), \
+        with patch.dict(sys.modules, layout_fetch=SimpleNamespace(FetchWindow=window)), \
                 patch.object(compact, "load_compact_window_runs", return_value=runs):
             portfolio._sample_gains(meta, {10}, base, pool, SimpleNamespace(active_policy="lru"),
                                     adaptive=stats, fetch_program=object())

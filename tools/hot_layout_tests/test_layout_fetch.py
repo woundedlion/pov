@@ -31,7 +31,7 @@ class FlashWindow(unittest.TestCase):
         self.runs = array("I", [0, 0, 6, 1, 1, 8, 4, 1])
 
     def test_relocates_both_ends_and_drops_external_targets(self):
-        window = fetch.fetch_window(self.program, ("a", "b"), self.runs)
+        window = fetch.FetchWindow(self.program, ("a", "b"), self.runs)
         with patch.object(native, "fetch_replay") as simulate:
             window.simulate(self.moved)
             runs, bases, sites, _ = simulate.call_args.args
@@ -45,15 +45,15 @@ class FlashWindow(unittest.TestCase):
     def test_invalid_spans(self):
         for runs in ([0, 0, 34, 1], [0, 1, 2, 1], [0, 0, 2, 0], [2, 0, 4, 1], [0, 0, 2, -1]):
             with self.assertRaises(ValueError):
-                fetch.fetch_window(self.program, ("a", "b"), runs)
-        window = fetch.fetch_window(self.program, ("a", "b"), self.runs)
+                fetch.FetchWindow(self.program, ("a", "b"), runs)
+        window = fetch.FetchWindow(self.program, ("a", "b"), self.runs)
         for span in ((0x60004001, 16), (0x60004000, 18), (0x20000000, 16)):
             with self.assertRaises(ValueError):
                 window.simulate(self.source | {"b": span})
 
     @unittest.skipUnless(native.enabled(), "requires HS_LAYOUT_NATIVE")
     def test_earlier_prefetch_saves_exposed_cycles(self):
-        window = fetch.fetch_window(self.program, ("a", "b"), self.runs)
+        window = fetch.FetchWindow(self.program, ("a", "b"), self.runs)
         on = window.features(self.source, self.moved)
         self.assertGreater(on["flash_stall_us_saved"], 0)
         self.assertEqual(on["flash_buffer_hits_gained"], 1)

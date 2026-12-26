@@ -110,7 +110,7 @@ class FeatureCache:
             import layout_fetch
 
             sha.update(Path(layout_fetch.__file__).read_bytes())
-            self.fetch_window = layout_fetch.fetch_window
+            self.fetch_window = layout_fetch.FetchWindow
             self.fetch_config = native.FetchConfig(prefetch_bytes=prefetch_bytes)
             sha.update(repr(self.fetch_config).encode())
         for filename in (__file__, native.__file__, replay.__file__, lm.__file__, records.__file__,

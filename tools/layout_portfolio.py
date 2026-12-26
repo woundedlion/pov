@@ -219,7 +219,7 @@ def _refinement_indices(gains, disagreement):
 def _flash_sample(program, selectors, runs, batch, config):
     import layout_fetch
 
-    stream = layout_fetch.fetch_window(program, selectors, runs)
+    stream = layout_fetch.FetchWindow(program, selectors, runs)
     return [stream.features(batch[0], trial, config)["flash_stall_us_saved"] for trial in batch[1:]]
 
 
