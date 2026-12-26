@@ -28,10 +28,9 @@ class IndexBenchmarkTests(unittest.TestCase):
             dict(warmup_path=Path("warmup")), dict(is_transition=True),
         ):
             with self.subTest(options=options), self.assertRaisesRegex(ValueError, "cold windows"):
-                workload = ls.SearchWorkload("sample", "sample", **options)
-                bench._load_windows(Path("."), {"sample": workload}, {}, "lru", 512)
+                bench._certified_windows(ls.SearchWorkload("sample", "sample", **options), Path("cache"))
 
-    def test_traces_without_device_validation_are_rejected(self):
+    def test_both_benchmarks_reject_uncertified_traces(self):
         workload = ls.SearchWorkload("sample", "sample", trace_path=Path("sample.json"), anchor_peak_us=58000)
         certified = SimpleNamespace(
             workload_id="sample", selectors=(), evidence_level="ordered", trace_source="armv7em_emulator",
@@ -43,6 +42,8 @@ class IndexBenchmarkTests(unittest.TestCase):
             {}, dict(device_validated=False), dict(has_device_observation=False),
             dict(control_flow_matched=False), dict(render_output_matched=False),
             dict(simulator_self_check_only=True), dict(unknowns=("lost_ticks",)),
+            dict(evidence_level="sampled"), dict(trace_source="test"),
+            dict(windows=(compact.CompactWindowMeta(0, 57000, 0, 0),)),
         ):
             meta = SimpleNamespace(**vars(certified) | change)
             with (
@@ -51,15 +52,13 @@ class IndexBenchmarkTests(unittest.TestCase):
                 patch.object(compact, "load_compact_window_runs", return_value=array("I")),
                 patch.object(bench.at, "trace_image", return_value="image"),
             ):
-                loads = {
-                    "uncertified trace": lambda: bench._load_windows(
-                        Path("live"), {"sample": workload}, {}, "lru", 512),
-                    "expected certified": lambda: list(
-                        bench._branch_windows([workload], Path("cache"), "image", False)),
-                }
-                for message, load in loads.items():
+                loads = (
+                    lambda: bench._load_windows(Path("live"), {"sample": workload}, {}, "lru", 512),
+                    lambda: list(bench._branch_windows([workload], Path("cache"), "image", False)),
+                )
+                for load in loads:
                     if change:
-                        with self.assertRaisesRegex(ValueError, message):
+                        with self.assertRaisesRegex(ValueError, "expected certified|missing peak"):
                             load()
                     else:
                         self.assertTrue(load())
@@ -85,7 +84,7 @@ class IndexBenchmarkTests(unittest.TestCase):
                 sequential_refill_cost_us=(0.2, 0.2), nonsequential_refill_cost_us=(1, 1),
             )
             (live / "model.json").write_text(json.dumps(model.to_dict()), encoding="utf-8")
-            workload = ls.SearchWorkload("sample", "sample", untraced_anchor_peak_us=58999)
+            workload = ls.SearchWorkload("sample", "sample", anchor_peak_us=59000, untraced_anchor_peak_us=58999)
             runs = array("I", (0, 0, 8, 1, 1, 0, 8, 1, 2, 0, 8, 1))
             path = live / "sample.runs.bin"
             path.write_bytes(runs.tobytes() * 2)
@@ -94,6 +93,7 @@ class IndexBenchmarkTests(unittest.TestCase):
                 device_validated=True, has_device_observation=True,
                 control_flow_matched=True, render_output_matched=True,
                 unknowns=(), simulator_self_check_only=False,
+                evidence_level="ordered", trace_source=lr.EMULATOR_TRACE_SOURCE,
                 windows=(
                     compact.CompactWindowMeta(0, 58000, 0, 3),
                     compact.CompactWindowMeta(1, 59000, len(runs.tobytes()), 3),

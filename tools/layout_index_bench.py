@@ -47,24 +47,32 @@ class _Window:
     anchor: lm.TwoWayReplayState
 
 
+def _certified_windows(work, cache):
+    """Return the compact trace of `work` once every benchmark requirement on its windows holds."""
+    wid = work.workload_id
+    if work.warmup_lines or work.warmup_runs or work.warmup_path or work.is_transition:
+        raise ValueError(f"{wid}: benchmarks require cold windows")
+    meta = compact.ensure_compact_trace(work.trace_path, cache)
+    if (meta.workload_id != wid or meta.trace_source != lr.EMULATOR_TRACE_SOURCE
+            or meta.evidence_level != "ordered" or not lm.trace_device_validated(meta) or meta.unknowns):
+        raise ValueError(f"{wid}: expected certified ordered emulator trace")
+    if len({w.frame for w in meta.windows}) != len(meta.windows):
+        raise ValueError(f"{wid}: duplicate window")
+    if not meta.windows or any(w.anchor_us is None for w in meta.windows):
+        raise ValueError(f"{wid}: missing frame anchors")
+    if max(w.anchor_us for w in meta.windows) != work.anchor_peak_us:
+        raise ValueError(f"{wid}: missing peak")
+    return meta
+
+
 def _load_windows(live, specs, placement, policy, crossover):
     """Index the incumbent once per window, retaining only participating selectors."""
     windows = defaultdict(list)
     digest = hashlib.sha256()
     for wid, workload in specs.items():
-        if workload.warmup_lines or workload.warmup_runs or workload.warmup_path or workload.is_transition:
-            raise ValueError(f"{wid}: local move benchmarks require cold windows")
-        meta = compact.ensure_compact_trace(workload.trace_path, lc.StageCache(live.parent / "cache").compact_traces)
-        if meta.workload_id != wid or not meta.windows:
-            raise ValueError(f"missing or mismatched trace for {wid}")
-        if not lm.trace_device_validated(meta) or meta.unknowns:
-            raise ValueError(f"uncertified trace for {wid}")
-        if len(set(w.frame for w in meta.windows)) != len(meta.windows):
-            raise ValueError(f"duplicate window for {wid}")
+        meta = _certified_windows(workload, lc.StageCache(live.parent / "cache").compact_traces)
         sub = {key: placement[key] for key in meta.selectors if not lr.is_itcm(key)}
         for frame in meta.windows:
-            if frame.anchor_us is None:
-                raise ValueError(f"missing measured anchor for {wid}/{frame.frame}")
             runs = compact.load_compact_window_runs(meta, frame)
             digest.update(json.dumps([wid, meta.selectors, frame.frame, frame.anchor_us]).encode())
             digest.update(runs)
@@ -267,19 +275,7 @@ def _branch_windows(workloads, cache, image, targets_only):
     for work in workloads:
         if not work.trace_path or at.trace_image(work.trace_path) != image:
             raise ValueError(f"{work.workload_id}: trace image mismatch")
-        meta = compact.ensure_compact_trace(work.trace_path, cache)
-        if (meta.workload_id != work.workload_id or meta.trace_source != lr.EMULATOR_TRACE_SOURCE
-                or meta.evidence_level != "ordered" or not lm.trace_device_validated(meta)
-                or meta.unknowns):
-            raise ValueError(f"{work.workload_id}: expected certified ordered emulator trace")
-        if work.warmup_lines or work.warmup_runs or work.warmup_path:
-            raise ValueError("branch replay supports cold windows only")
-        if len({w.frame for w in meta.windows}) != len(meta.windows):
-            raise ValueError("duplicate branch window")
-        if not meta.windows or any(w.anchor_us is None for w in meta.windows):
-            raise ValueError(f"{work.workload_id}: missing frame anchors")
-        if max(w.anchor_us for w in meta.windows) != work.anchor_peak_us:
-            raise ValueError(f"{work.workload_id}: missing peak")
+        meta = _certified_windows(work, cache)
         for window in meta.windows:
             target = window.anchor_us == work.anchor_peak_us
             if target or not targets_only:
