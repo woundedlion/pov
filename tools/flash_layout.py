@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import fields
 from pathlib import Path
 import sys
@@ -23,6 +23,7 @@ import layout_moves
 import layout_neighborhood
 import layout_qualify as lq
 import layout_records as lr
+from layout_records import check_keys
 import layout_reference as lref
 import layout_search as ls
 from parse_phantasm_profile import sweep_logs
@@ -61,13 +62,6 @@ _RECOMMEND_KEYS = _GATE_KEYS | {
 }
 _FALSIFY_KEYS = {"cases", "shortlist_size", "device_budget_minutes", "held_out_families", "strategies"}
 PROBE_SEARCH_KEYS = _SEARCH_KEYS | {"elf", "map", "root", "compiler", "effects"}
-
-
-def check_keys(raw: Mapping[str, Any], allowed: Collection[str], what: str) -> None:
-    """Reject input keys that `what` does not read."""
-    unknown = set(raw).difference(allowed)
-    if unknown:
-        raise ValueError(f"unsupported {what}: {', '.join(sorted(map(str, unknown)))}")
 
 
 def require_no_quarantine(spec: Mapping[str, Any], action: str) -> None:

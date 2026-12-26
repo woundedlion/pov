@@ -452,6 +452,22 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         result = at.validate_ordered_trace_against_device(trace, {"frames": frames}, strict=True, **kwargs)
         self.assertTrue(result.trace.device_validated)
 
+    def test_unknown_observation_keys_are_refused(self) -> None:
+        trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
+        kwargs = {"recorded_block_counts": {"section+0": 5}}
+        checked = {"block_counts": {"section+0": 5}}
+        misspelled = {**checked, "render_hsh": "a" * 64}
+        for obs, message in (
+            (misspelled, "device observation keys: render_hsh"),
+            ({"frames": {2: misspelled}}, "frame 2 observation keys: render_hsh"),
+            ({**checked, "frames": {9: misspelled}}, "frame 9 observation keys: render_hsh"),
+        ):
+            with self.subTest(obs=obs), self.assertRaisesRegex(ValueError, message):
+                at.validate_ordered_trace_against_device(trace, obs, **kwargs)
+        context = {"predecessor": "boot", "setup_us": 50, "complete": True}
+        result = at.validate_ordered_trace_against_device(trace, {**checked, **context}, strict=True, **kwargs)
+        self.assertTrue(result.trace.device_validated)
+
     def test_recorded_frame_hash_stands_for_the_workload_only_when_it_covers_the_whole_trace(self) -> None:
         single = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
         window = single.windows[0]

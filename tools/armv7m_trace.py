@@ -7,7 +7,7 @@ from __future__ import annotations
 import bisect
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 import gzip
 import hashlib
 import io
@@ -1393,7 +1393,7 @@ class DeviceWorkloadObservation:
     """On-device validation observations for one protected workload."""
 
     source: str = lr.DEVICE_OBSERVATION_SOURCE
-    frames: Mapping[int, DeviceFrameObservation | Mapping[str, Any]] = field(default_factory=dict)
+    frames: Mapping[int, DeviceFrameObservation] = field(default_factory=dict)
     branch_counts: Mapping[str, int] | None = None
     block_counts: Mapping[str, int] | None = None
     frame_step_counts: Mapping[int, int] | None = None
@@ -1419,9 +1419,15 @@ def read_step_counts(data: Mapping[str, Any], prefix: str = "") -> Mapping[Any, 
     return alias if counts is None else counts
 
 
-def _coerce_frame_obs(frame_num: int, raw: DeviceFrameObservation | Mapping[str, Any]) -> DeviceFrameObservation:
-    if isinstance(raw, DeviceFrameObservation):
-        return raw
+# The capture context keys are accepted but never compared.
+_OBSERVATION_KEYS = {field.name for field in fields(DeviceWorkloadObservation)} | {
+    "frame_draw_counts", "predecessor", "setup_us", "complete",
+}
+_FRAME_OBSERVATION_KEYS = {field.name for field in fields(DeviceFrameObservation)} | {"frame"}
+
+
+def _parse_frame_obs(frame_num: int, raw: Mapping[str, Any]) -> DeviceFrameObservation:
+    lr.check_keys(raw, _FRAME_OBSERVATION_KEYS, f"frame {frame_num} observation keys")
     if int(raw.get("frame", frame_num)) != frame_num:
         raise ValueError(f"frame {frame_num}: observation names frame {raw['frame']!r}")
     return DeviceFrameObservation(
@@ -1544,10 +1550,11 @@ def validate_ordered_trace_against_device(
         )
 
     if isinstance(device_observation, Mapping):
+        lr.check_keys(device_observation, _OBSERVATION_KEYS, "device observation keys")
         observed_steps = read_step_counts(device_observation)
         obs = DeviceWorkloadObservation(
             source=str(device_observation.get("source", lr.DEVICE_OBSERVATION_SOURCE)),
-            frames={int(k): v for k, v in device_observation.get("frames", {}).items()},
+            frames={int(k): _parse_frame_obs(int(k), v) for k, v in device_observation.get("frames", {}).items()},
             branch_counts=device_observation.get("branch_counts"),
             block_counts=device_observation.get("block_counts"),
             frame_step_counts=(
@@ -1653,7 +1660,7 @@ def validate_ordered_trace_against_device(
                 reasons.append(f"frame {f_num}: step count diverged from device")
 
         if f_num in obs.frames:
-            f_obs = _coerce_frame_obs(f_num, obs.frames[f_num])
+            f_obs = obs.frames[f_num]
             if f_obs.anchor_us is not None:
                 anchor_us = float(f_obs.anchor_us)
             has_frame_check = has_frame_check or bool(

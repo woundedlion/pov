@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 import copy
 from dataclasses import dataclass, field, replace
 import hashlib
@@ -54,6 +54,13 @@ def _require_bool(value: object, field_name: str) -> bool:
     if not isinstance(value, bool):
         raise ValueError(f"{field_name} must be a bool")
     return value
+
+
+def check_keys(raw: Mapping[str, Any], allowed: Collection[str], what: str) -> None:
+    """Reject input keys that `what` does not read."""
+    unknown = set(raw).difference(allowed)
+    if unknown:
+        raise ValueError(f"unsupported {what}: {', '.join(sorted(map(str, unknown)))}")
 
 
 def require_nonnegative(value: float, field_name: str) -> None:
