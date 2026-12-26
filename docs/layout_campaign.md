@@ -19,7 +19,8 @@ Check `validation.json` for missing control targets. Use `trace_queue.json` with
 ## Learning from full and focused hardware runs
 
 Use `just layout-campaign` with the same probe, shipping manifest, measured
-HEX, model and incumbent recipe as isolated search. Use the Python environment
+HEX, model and incumbent recipe as isolated search. An input or model that lists
+quarantined workloads is rejected. Use the Python environment
 with NumPy and the native replay library. Keep the experiment database and
 feature cache between runs. Give each campaign a separate output directory.
 

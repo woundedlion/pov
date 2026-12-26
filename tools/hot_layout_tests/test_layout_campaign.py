@@ -59,6 +59,16 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(campaign.trace_queue([self.before, bad], {"E": self.meta}), {"E": [101]})
         self.assertEqual(campaign.trace_queue([bad], {"E": self.meta}, 5), {"E": [101, 102]})
 
+    def test_inputs_with_quarantined_workloads_or_unknown_keys_are_rejected(self):
+        model = dict(calibration_report=dict(quarantined_workloads=["E"]))
+        for spec, message in ((dict(model={}, quarantined_workloads=["E"]), "quarantined"),
+                              (dict(model=model), "quarantined"), (dict(model={}, shortlist=4), "shortlist")):
+            with self.subTest(spec=spec), TemporaryDirectory() as folder:
+                path = Path(folder) / "problem.json"
+                campaign.flash.write_json(path, spec)
+                with self.assertRaisesRegex(ValueError, message):
+                    campaign.run(SimpleNamespace(input=path, output_dir=Path(folder) / "out"))
+
     def test_keep_unsafe_labels_and_account_for_stationary_effects(self):
         altered = dict(self.after, spills=1)
         slots = [self.before, altered, dict(self.before, log_sha256="repeat"), dict(altered, rpm=600)]

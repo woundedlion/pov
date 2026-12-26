@@ -184,6 +184,9 @@ def run(args):
     out.mkdir(parents=True, exist_ok=True)
     spec = flash.load_json(args.input)
     flash.check_keys(spec, flash.PROBE_SEARCH_KEYS, "campaign input keys")
+    if (spec.get("quarantined_workloads")
+            or (spec["model"].get("calibration_report") or {}).get("quarantined_workloads")):
+        raise ValueError("resolve quarantined workloads before a campaign")
     tools = hl.Toolchain.beside(spec["compiler"])
     if (args.limit or args.combine) and any((out / p).exists() for p in ("portfolio.json", "composition.json", "combined.json")):
         raise ValueError("use a fresh output directory to preserve prior portfolios")
