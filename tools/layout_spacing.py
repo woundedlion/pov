@@ -344,8 +344,8 @@ def forecasts(experiments, controls, metas, discovery):
     return result
 
 
-def _measurements(rows, slots, controls, metas, study):
-    sets = {name: set(study[name]) for name in ("discovery", "followup")}
+def _measurements(rows, slots, controls, metas, protocol):
+    sets = {name: set(protocol[name]) for name in ("discovery", "followup")}
     if not sets["discovery"] or sets["discovery"] & sets["followup"]:
         raise ValueError("need disjoint image lists with a nonempty discovery set")
     selected = sets["discovery"] | sets["followup"]

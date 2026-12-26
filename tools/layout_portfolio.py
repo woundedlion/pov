@@ -156,6 +156,17 @@ def diverse(proposals, limit, key):
     return (picked + independent + rest)[:limit]
 
 
+def _moved_spans(placement, incumbent, source):
+    """Return the spans that differ. Reject an image with other sections or sizes."""
+    if placement.keys() != incumbent.keys() or any(a[1] != placement[s][1] for s, a in incumbent.items()):
+        raise ValueError(f"{source}: different section inventory or sizes")
+    return {s: span for s, span in placement.items() if span != incumbent[s]}
+
+
+def _affected(users, moved):
+    return sorted(set().union(*(users.get(s, ()) for s in moved)))
+
+
 def audit_capture(digest, slots, controls, users, metas, cache, margin):
     """Audit recorded addresses on an expanded corpus independently of model training."""
     captured = [r for r in slots if r["hex"] == digest]
@@ -163,10 +174,8 @@ def audit_capture(digest, slots, controls, users, metas, cache, margin):
         raise ValueError("unknown or incompatible audit image")
     placement = captured[0]["placement"]
     incumbent = next(iter(controls.values()))["placement"]
-    if placement.keys() != incumbent.keys() or any(a[1] != placement[s][1] for s, a in incumbent.items()):
-        raise ValueError("audit image has different section inventory or sizes")
-    moved = {s: span for s, span in placement.items() if span != incumbent[s]}
-    effects = sorted(set().union(*(users.get(s, ()) for s in moved)))
+    moved = _moved_spans(placement, incumbent, "audit image")
+    effects = _affected(users, moved)
     trial = dict(hex=digest, moved=moved, effects=effects)
     screen([trial], incumbent, controls, metas, cache, learning.fit([]), False, margin, full=True)
     observed = []
@@ -476,14 +485,12 @@ def _component(directory, captures, incumbent, controls, users, *, require_gain=
     image = flash.load_json(directory / "manifest.json")
     placement = slots[0]["placement"]
     if (recipe.get("placement_sha256") != audit.placement_digest(image)
-            or lm.incumbent_placement(image) != placement
-            or placement.keys() != incumbent.keys()):
+            or lm.incumbent_placement(image) != placement):
         raise ValueError(f"{directory}: placement mismatch")
-    moved = {s: span for s, span in placement.items() if incumbent[s] != span}
-    if not moved or not moved.keys() <= image["inputs"].keys() or any(
-            span[1] != incumbent[key][1] for key, span in moved.items()):
-        raise ValueError(f"{directory}: expected fixed-size input exchanges")
-    affected = sorted(set().union(*(users.get(name, ()) for name in moved)))
+    moved = _moved_spans(placement, incumbent, directory)
+    if not moved or not moved.keys() <= image["inputs"].keys():
+        raise ValueError(f"{directory}: expected input exchanges")
+    affected = _affected(users, moved)
     observations = []
     for slot in slots:
         effect = slot["effect"]
@@ -517,12 +524,12 @@ def _measured_choices(members, ref, recipe, controls, users):
             if not observed or not all(m["safe"] and m["peak_delta_us"] < 0 and m["target_delta_us"] < 0
                                        for m in observed):
                 continue
-            active = {s for s in proposal["moved"] if effect in users.get(s, ())}
-            wanted = {labels[s] for s in active}
+            executed = {s for s in proposal["moved"] if effect in users.get(s, ())}
+            wanted = {labels[s] for s in executed}
             edits = [item for item in moveset[len(prefix):] if wanted.intersection(item["inputs"])]
             included = {name for item in edits for name in item["inputs"]}
             moved = {s: pos for s, pos in proposal["moved"].items() if labels[s] in included}
-            if not edits or not active <= moved.keys() or any(users.get(s, set()) - {effect} for s in moved):
+            if not edits or not executed <= moved.keys() or any(users.get(s, set()) - {effect} for s in moved):
                 continue
             phase = dict(recipe["departure"], relocations=prefix + edits)
             reduced = dict(recipe, departure=phase)
@@ -629,30 +636,27 @@ def run(args, ref, spec, controls, metas, users, cache, margin, rows, validation
         probes = active.select(candidates, max(6, active_count * 2), args.seed, screened=False)
         screen(probes, *params, full=True)
         challengers = active.select(probes, active_count, args.seed)
+    def joined(group, **fields):
+        try:
+            combined = moves.compose(ref, recipe, group, resolved=resolved)
+        except ValueError:
+            return None
+        effect = group[0]["effect"]
+        placement = features.projected(metas[effect].selectors, incumbent | combined["moved"])
+        return dict(combined, effect=effect, placement=placement, **fields)
+
     joint = []
     for i, left in enumerate(singles):
         for right in singles[i + 1:]:
             if len(joint) >= args.finalists:
                 break
-            try:
-                combined = moves.compose(ref, recipe, [left, right], resolved=resolved)
-            except ValueError:
-                continue
-            effect = left["effect"]
-            combined.update(effect=effect, placement=features.projected(
-                metas[effect].selectors, incumbent | combined["moved"]))
-            joint.append(combined)
+            if pair := joined([left, right]):
+                joint.append(pair)
     if args.bundle:
         for group in _bundles(singles, args.bundle):
-            try:
-                combined = moves.compose(ref, recipe, group, resolved=resolved)
-            except ValueError:
-                continue
-            effect = group[0]["effect"]
-            combined.update(operator="bundle", effect=effect, members=len(group), placement=features.projected(
-                metas[effect].selectors, incumbent | combined["moved"]))
-            joint.append(combined)
-            break
+            if bundle := joined(group, operator="bundle", members=len(group)):
+                joint.append(bundle)
+                break
     screen(joint, *params, full=True)
     parents = []
     if population:

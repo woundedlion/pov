@@ -398,7 +398,7 @@ def main(argv=None):
                 stream.write(output + "\n")
         else:
             print(output)
-        return int(any(gate["status"] != "pass" for gate in report["gates"].values()))
+        return int(any(result["status"] != "pass" for result in report["gates"].values()))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.error(str(exc))
 

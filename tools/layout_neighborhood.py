@@ -537,7 +537,7 @@ def _neighbors(ref, proposals, placement, current, effect, executed, center, see
     return orders
 
 
-def _climb(propose, replay, signature, residual, best, limit, hill_steps, ceiling, exploration):
+def _climb(propose_orders, replay, signature, residual, best, limit, hill_steps, ceiling, exploration):
     """Expand the best safe mean gain. Reserve uncertainty bonuses for hardware selection."""
     center = best
     gain = best["replay_target_gain_us"] if best else 0
@@ -547,12 +547,12 @@ def _climb(propose, replay, signature, residual, best, limit, hill_steps, ceilin
     for step in range(rounds):
         count = math.ceil((limit - len(trials)) / (rounds - step))
         parent = center if step or rounds == 1 else None
-        orders = propose(parent, count, step)
+        orders = propose_orders(parent, count, step)
         if not orders and not parent and center:
             parent = center
-            orders = propose(parent, count, step)
+            orders = propose_orders(parent, count, step)
         elif len(orders) < count and parent:
-            orders.extend(propose(None, count - len(orders), step))
+            orders.extend(propose_orders(None, count - len(orders), step))
         start = gain
         scores = replay([moved for moved, _ in orders]) if orders else []
         for (moved, blocks), (gains, peak) in zip(orders, scores, strict=True):
@@ -620,7 +620,7 @@ def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
     seen = {key for key, _, _ in groups}
     centers = {}
 
-    def propose(center, count, step):
+    def propose_orders(center, count, step):
         hot = incumbent.zones["hot"]
         current = placement
         if center:
@@ -634,7 +634,7 @@ def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
         return _neighbors(ref, proposals, placement, current, effect, executed, center,
                           seed + step, count, signature, seen)
 
-    trials, steps = _climb(propose, replay, signature, residual, best, limit, hill_steps,
+    trials, steps = _climb(propose_orders, replay, signature, residual, best, limit, hill_steps,
                            ceiling, exploration)
     if diagnostics is not None:
         diagnostics.update(observations=records, validation=residual.validation(records),
