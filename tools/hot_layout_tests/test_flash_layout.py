@@ -507,10 +507,15 @@ class FlashLayoutCliTests(TempDirCase):
         for private, spec, options, message in (
             (isolate, {}, ["--seeds", "1", "2"], "single seed"),
             (isolate, {"seeds": [1, 2]}, [], "single seed"),
+            (measured, {"seeds": [7]}, [], "private search keys: seeds"),
+            (measured, {"shortlist_size": 2}, [], "private search keys: shortlist_size"),
+            (measured, {"budgets": {"max_candidates": 5}}, [], "private search budgets: max_candidates"),
             *((mode, change, [], message) for mode in (isolate, measured) for change, message in (
                 ({"budgets": {"time_limit_s": 5}}, "private search budgets: time_limit_s"),
                 ({"budgets": {"max_steps_per_seed": 5}}, "private search budgets: max_steps_per_seed"),
                 ({"objective": "max_min"}, "private search keys: objective"),
+                ({"policy_version": "v", "coverage_revision": "r"},
+                 "private search keys: coverage_revision, policy_version"),
                 ({"quarantined_workloads": ["w_fork"]}, "resolve quarantined workloads"),
                 ({"model": {"calibration_report": {"quarantined_workloads": ["w_fork"]}}},
                  "resolve quarantined workloads"),

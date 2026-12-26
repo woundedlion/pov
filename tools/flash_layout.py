@@ -891,8 +891,11 @@ def _cmd_search(args: argparse.Namespace) -> int:
     search_keys = _SEARCH_KEYS | _ZONE_KEYS if "zones" in spec else PROBE_SEARCH_KEYS
     raw_budgets = dict(spec.get("budgets", {}))
     if private:
-        check_keys(spec, search_keys - {"objective"}, "private search keys")
-        check_keys(raw_budgets, {"max_candidates"}, "private search budgets")
+        unused = {"objective", "policy_version", "coverage_revision"}
+        if args.measured_private:
+            unused |= {"seeds", "shortlist_size"}
+        check_keys(spec, search_keys - unused, "private search keys")
+        check_keys(raw_budgets, () if args.measured_private else {"max_candidates"}, "private search budgets")
         require_no_quarantine(spec, "isolated search")
         if args.isolate_effect and len(args.seeds or spec.get("seeds", ())) > 1:
             raise ValueError("--isolate-effect uses a single seed")
