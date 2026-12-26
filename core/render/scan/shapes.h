@@ -918,9 +918,7 @@ private:
       y_hi = std::max(y_hi, b.y_max);
     }
     const auto &cr = source_clip<W, H>(pipeline, canvas);
-    y_lo = std::max(y_lo, cr.render_y_start());
-    y_hi = std::min(y_hi, cr.render_y_end() - 1);
-    if (y_lo > y_hi)
+    if (!clamp_rows_to_clip(SDF::Bounds{y_lo, y_hi}, cr, y_lo, y_hi))
       return;
 
     // Covering ring: the middle member inflated by the worst centerline

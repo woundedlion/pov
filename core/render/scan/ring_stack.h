@@ -424,9 +424,7 @@ private:
     const auto &cr = source_clip<W, H>(pipeline, canvas);
     const auto xc = cr.x_clip();
     const WindowPieces pieces = window_pieces<W>(xc, canvas.time_window());
-    y_lo = std::max(y_lo, cr.render_y_start());
-    y_hi = std::min(y_hi, cr.render_y_end() - 1);
-    if (y_lo > y_hi)
+    if (!clamp_rows_to_clip(SDF::Bounds{y_lo, y_hi}, cr, y_lo, y_hi))
       return;
 
     prepare_table<W, H>(n_rings, shapes, slot_by_ring, table);
