@@ -94,9 +94,6 @@ struct TransferFragmentCoordinate : StatelessModel {
   static constexpr const char *NAME = "Fragment Coordinate";
   /// Weakest convention any read accepts.
   static constexpr auto FRAGMENT_INPUT = FragmentConvention::IDENTITY;
-  /// Interpolation contract for the integral repeat count.
-  static constexpr const char *ADMISSIBILITY_CONVEXITY =
-      "Only the snap-selected repeat count must be integral";
   using Input = LayeredFieldSample;
   using Output = LayeredFieldSample;
   using Params = Transfer::FragmentCoordinateParams;
