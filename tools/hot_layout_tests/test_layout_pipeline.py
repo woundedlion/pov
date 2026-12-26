@@ -626,7 +626,8 @@ class LayoutPipelineTests(TempDirCase):
     def test_qualification_rejects_changed_clean_build_before_capture(self) -> None:
         """A changed clean build cannot supply acceptance evidence."""
         challenge = lq.FrozenChallenge("a" * 64, {}, self.tree_sha, self.commit_sha, "b" * 64, "c" * 64)
-        (self.tmp / "firmware.hex").write_bytes(b"changed")
+        for ext in qp.ARTIFACTS:
+            (self.tmp / f"firmware.{ext}").write_bytes(b"changed")
         build = lp.BuildAuditResult(self.tmp, self.ref_image, self.manifest)
         with mock.patch.object(qp, "run_pair") as capture:
             with self.assertRaisesRegex(RuntimeError, "changed the selected HEX"):

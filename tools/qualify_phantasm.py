@@ -2,7 +2,6 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,6 +11,7 @@ import sys
 
 from hot_layout import phantasm_playlist
 from layout_audit import cached_image
+from layout_cache import file_digest as digest
 from layout_records import LIVE_PEAK_LIMIT_US, SHIPPING_RPM
 from parse_phantasm_profile import PROVENANCE, SELECTION, capture, sweep_logs
 
@@ -21,18 +21,19 @@ ARTIFACTS = ("hex", "elf", "map")
 BUILD = re.compile(r"build idx=(\d+) build=(\d+) window=(\d+) budget=(\d+) margin=(-?\d+) us")
 
 
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def artifact_digests(directory):
+    """Return the SHA-256 of each firmware artifact in `directory`, keyed by extension."""
+    return {ext: digest(directory / f"firmware.{ext}") for ext in ARTIFACTS}
+
+
+def image_digests(directory):
+    """Return the firmware digests of `directory`, keyed as in a build record."""
+    return {f"{ext}_sha256": sha for ext, sha in artifact_digests(directory).items()}
 
 
 def archive_dir(log):
     """Return the folder that holds the firmware image captured with `log`."""
     return log.with_name(log.stem + "_image")
-
-
-def archive_digests(log):
-    """Return the SHA-256 of each firmware artifact archived with `log`, keyed by extension."""
-    return {ext: digest(archive_dir(log) / f"firmware.{ext}") for ext in ARTIFACTS}
 
 
 def require(ok, message):
@@ -65,7 +66,7 @@ def verify_upload(path, body, source, image):
     payload = body.partition("profile provenance:")[0]
     port, serial, receipt_sha = verify_receipt(path, payload, source, image)
     require(port == fields["port"], f"{path}: port mismatch against receipt")
-    hashes = archive_digests(path)
+    hashes = artifact_digests(archive_dir(path))
     require(hashes["hex"] == image, f"{path}: captured firmware differs")
     return dict(source=source, port=port, serial=serial, image=hashes,
                 log_sha256=digest(path), receipt_sha256=receipt_sha)

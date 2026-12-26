@@ -545,13 +545,7 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
         image_fields = layout_audit.cached_image(image_dir, config.repo_root)
     else:
         tree, commit = _default_git_state(config.repo_root)
-        image_fields = {
-            "tree": tree,
-            "commit": commit,
-            "elf_sha256": lc.file_digest(image_dir / "firmware.elf"),
-            "map_sha256": lc.file_digest(image_dir / "firmware.map"),
-            "hex_sha256": lc.file_digest(image_dir / "firmware.hex"),
-        }
+        image_fields = {"tree": tree, "commit": commit, **qp.image_digests(image_dir)}
 
     manifest_src = image_dir / "manifest.json"
     manifest_dst = state_dir / "manifest.json"
@@ -859,18 +853,14 @@ def _default_relink_finalist(
     finalist_manifest = load_json(image_out / "manifest.json")
     recipe_status = _read_recipe_status(image_out)
 
-    elf_sha = lc.file_digest(image_out / "firmware.elf")
-    map_sha = lc.file_digest(image_out / "firmware.map")
-    hex_sha = lc.file_digest(image_out / "firmware.hex")
+    digests = qp.image_digests(image_out)
     _write_candidate_fw_meta(
         image_out,
-        key=_candidate_key(hex_sha, candidate_id),
+        key=_candidate_key(digests["hex_sha256"], candidate_id),
         source_tree=build_audit.image_record.source_tree,
         source_commit=build_audit.image_record.source_commit,
-        hex_sha256=hex_sha,
-        elf_sha256=elf_sha,
-        map_sha256=map_sha,
         build_log_text=build_log_text,
+        **digests,
     )
 
     finalist_image = lr.ImageRecord(
@@ -882,10 +872,8 @@ def _default_relink_finalist(
         playlist=tuple(str(e) for e in finalist_manifest["playlist"]),
         recipe=dict(recipe),
         recipe_status=recipe_status,
-        elf_sha256=elf_sha,
-        map_sha256=map_sha,
-        hex_sha256=hex_sha,
         manifest_sha256=lr.record_digest(finalist_manifest),
+        **digests,
     )
     return RelinkArtifact(
         finalist_image=finalist_image,
@@ -1003,7 +991,7 @@ def _default_measure_workload(
     )
     run_log = log_path.with_suffix(".run.log")
 
-    hex_sha = lc.file_digest(image_dir / "firmware.hex")
+    digests = qp.image_digests(image_dir)
     env = os.environ.copy()
     env.update(
         HS_UPLOAD_BACKEND="headless",
@@ -1011,11 +999,9 @@ def _default_measure_workload(
         HS_PROFILE_TREE=repo_root.as_posix(),
         HS_PROFILE_OUT=log_path.as_posix(),
         HS_PROFILE_PINNED_IMAGE=image_dir.as_posix(),
-        HS_PROFILE_PINNED_KEY=_read_fw_cache_key(image_dir, hex_sha),
+        HS_PROFILE_PINNED_KEY=_read_fw_cache_key(image_dir, digests["hex_sha256"]),
         HS_PROFILE_PINNED_SOURCE=build_audit.image_record.source_commit,
-        HS_PROFILE_EXPECTED_HEX=hex_sha,
-        HS_PROFILE_EXPECTED_ELF=lc.file_digest(image_dir / "firmware.elf"),
-        HS_PROFILE_EXPECTED_MAP=lc.file_digest(image_dir / "firmware.map"),
+        **{f"HS_PROFILE_EXPECTED_{ext.upper()}": digests[f"{ext}_sha256"] for ext in qp.ARTIFACTS},
     )
     entry_slot = lq.entry_slot_for_workload(workload, roster)
     cmd = [
@@ -1044,16 +1030,15 @@ def _default_qualify(
     """Run fresh two-board acceptance for the winning finalist + fresh paired controls."""
     if not (winner_image_dir / "firmware.hex").is_file():
         raise RuntimeError(f"missing winning finalist image at {winner_image_dir}")
-    winner_hex = lc.file_digest(winner_image_dir / "firmware.hex")
+    digests = qp.image_digests(winner_image_dir)
+    winner_hex = digests["hex_sha256"]
     if winner_hex != challenge.winner_hex_sha256:
         raise RuntimeError("clean qualification build changed the selected HEX")
     winner_meta = _build_meta_from_image(winner_image_dir, replace(
         build_audit.image_record,
         source_commit=challenge.source_commit,
         source_tree=challenge.source_tree,
-        hex_sha256=winner_hex,
-        elf_sha256=lc.file_digest(winner_image_dir / "firmware.elf"),
-        map_sha256=lc.file_digest(winner_image_dir / "firmware.map"),
+        **digests,
     ))
     qp.run_pair(
         evidence_dir,

@@ -116,7 +116,7 @@ def _groups(roots):
 
 def _hashes(log):
     return dict(log_sha256=qp.digest(log), receipt_sha256=qp.digest(log.with_suffix(".run.log")),
-                image=qp.archive_digests(log))
+                image=qp.artifact_digests(qp.archive_dir(log)))
 
 
 def _placement(directory, compiler, effects, playlist, expected):
