@@ -5,10 +5,12 @@
 
 #include "effects/common/palette_recipes.h"
 #include "core/engine/engine.h"
+#include "tools/generated_header_main.h"
 
 #include <cstdio>
-#include <fstream>
+#include <optional>
 #include <sstream>
+#include <string>
 
 namespace {
 
@@ -17,14 +19,8 @@ namespace {
 constexpr int PALETTE_COUNT = 256;
 constexpr int LUT_SIZE = 32;
 
-} // namespace
-
-int main(int argc, char **argv) {
-  if (argc != 2) {
-    std::fprintf(stderr, "usage: mindsplatter_palette_gen <output-header>\n");
-    return 2;
-  }
-
+/** @return The palette bank header, or no value on a generation error. */
+std::optional<std::string> generate() {
   std::ostringstream out;
   out << "/*\n"
          " * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.\n"
@@ -63,7 +59,7 @@ int main(int argc, char **argv) {
       std::fprintf(stderr, "palette %d: recipe error %d at field %d\n", hue,
                    static_cast<int>(status.code),
                    static_cast<int>(status.field));
-      return 1;
+      return std::nullopt;
     }
     out << "    {";
     for (int index = 0; index < LUT_SIZE; ++index) {
@@ -83,20 +79,17 @@ int main(int argc, char **argv) {
          "static_assert(sizeof(MINDSPLATTER_PALETTES[0]) % 32 == 0);\n";
 
   if (!out) {
-    std::fprintf(stderr, "cannot generate %s\n", argv[1]);
-    return 1;
+    std::fprintf(stderr, "cannot generate palette bank\n");
+    return std::nullopt;
   }
-  std::ofstream file(argv[1], std::ios::binary | std::ios::trunc);
-  if (!file) {
-    std::fprintf(stderr, "cannot open %s\n", argv[1]);
-    return 1;
-  }
+  return out.str();
+}
 
-  file << out.str();
-  file.close();
-  if (!file) {
-    std::fprintf(stderr, "cannot write %s\n", argv[1]);
+} // namespace
+
+int main(int argc, char **argv) {
+  const auto text = generate();
+  if (!text)
     return 1;
-  }
-  return 0;
+  return generated_header_main(argc, argv, "mindsplatter_palette_gen", *text);
 }
