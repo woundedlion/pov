@@ -808,6 +808,7 @@ def _bucket_compact_runs(
     jump_distance = 0
     prev_last_line: int | None = None
     n_ints = len(runs_arr)
+    shift = lm.STEP_KEY_SHIFT
 
     for i in range(0, n_ints, 4):
         sid = runs_arr[i]
@@ -837,13 +838,13 @@ def _bucket_compact_runs(
                 if target_sets is None or cs in target_sets:
                     b = buckets[cs]
                     if rep == 1:
-                        b.append((base_rep << 16, first_line))
+                        b.append((base_rep << shift, first_line))
                     else:
                         for r in range(rep):
-                            b.append(((base_rep + r) << 16, first_line))
+                            b.append(((base_rep + r) << shift, first_line))
             elif target_sets is None:
                 for r in range(rep):
-                    rep_prefix = (base_rep + r) << 16
+                    rep_prefix = (base_rep + r) << shift
                     for sub_idx in range(line_count):
                         line = first_line + sub_idx
                         buckets[line & 511].append((rep_prefix + sub_idx, line))
@@ -855,7 +856,7 @@ def _bucket_compact_runs(
                 ]
                 if filtered:
                     for r in range(rep):
-                        rep_prefix = (base_rep + r) << 16
+                        rep_prefix = (base_rep + r) << shift
                         for sub_idx, line, cs in filtered:
                             buckets[cs].append((rep_prefix + sub_idx, line))
         base_rep += rep
@@ -1476,6 +1477,7 @@ def _compact_raw(wl: SearchWorkload, directory: Path) -> compact.CompactTraceMet
             windows.append(compact.CompactWindowMeta(win.frame, win.anchor_us, handle.tell(), len(win.runs)))
             runs = array("I")
             for r in win.runs:
+                lm.check_compact_run(r.selector, r.length, r.repeat)
                 runs.extend((selectors.setdefault(r.selector, len(selectors)), r.offset, r.length, r.repeat))
             runs.tofile(handle)
     return compact.CompactTraceMeta(

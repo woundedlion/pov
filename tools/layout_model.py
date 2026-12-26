@@ -37,7 +37,9 @@ INITIAL_CACHE_STATES = ("cold", "warmup", "adversarial")
 FALSIFICATION_STRATEGIES = ("temporal", "planner", "locality", "static_occupancy")
 
 _ITCM_WINDOW_BYTES = next(hi - lo for name, lo, hi in MEMORY_MAP if name == "ITCM")
-_MAX_INTRA_RUN_LINES = 1 << 16
+# A replay step key holds the repetition index above the line index within one run.
+STEP_KEY_SHIFT = 16
+_MAX_INTRA_RUN_LINES = 1 << STEP_KEY_SHIFT
 
 Placement = dict[str, tuple[int, int]]
 
@@ -129,6 +131,16 @@ def placement_from_manifest(
             raise ValueError(f"ITCM selector {key!r} collides with flash manifest entry")
         placement.setdefault(key, (0, _ITCM_WINDOW_BYTES))
     return placement
+
+
+def check_compact_run(selector: str, length: int, repeat: int) -> None:
+    """Reject a run that a compact replay cannot key, at any placement."""
+    if length <= 0 or repeat <= 0:
+        raise ValueError(f"run length and repeat must be positive, got {length} and {repeat} for {selector!r}")
+    # A halfword before a line boundary gives the run its most lines.
+    line_count = (length + 2 * CACHE_LINE_BYTES - 3) // CACHE_LINE_BYTES
+    if line_count >= _MAX_INTRA_RUN_LINES:
+        raise ValueError(f"run of {length} bytes in {selector!r} exceeds step key capacity")
 
 
 def _iter_run_items(runs: object) -> Iterable[object]:
@@ -624,7 +636,7 @@ def _bucket_events_from_runs(
             base_rep += repeat
             continue
         for r in range(repeat):
-            rep_prefix = (base_rep + r) << 16
+            rep_prefix = (base_rep + r) << STEP_KEY_SHIFT
             for sub_idx, line, cache_set in indexed:
                 buckets[cache_set].append((rep_prefix + sub_idx, line))
         base_rep += repeat
@@ -678,7 +690,7 @@ def full_replay_two_way(
         for idx, line in enumerate(raw_lines):
             if line < 0:
                 raise ValueError(f"negative cache line {line}")
-            buckets[line % CACHE_SETS].append((idx << 16, line))
+            buckets[line % CACHE_SETS].append((idx << STEP_KEY_SHIFT, line))
         total_accesses = len(raw_lines)
         saved_placement = None
 

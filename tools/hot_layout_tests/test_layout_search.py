@@ -1027,6 +1027,22 @@ class CompactReplayAndMoveTests(unittest.TestCase):
         self.assertEqual(inc_cmp.nonsequential_refills, inc_lm.nonsequential_refills)
         self.assertEqual(inc_cmp.refills_by_set, inc_lm.refills_by_set)
 
+    def test_compact_writers_reject_runs_that_no_replay_can_key(self) -> None:
+        trace, trace_file, cache_dir = self._compact_trace_fixture()
+        document = trace.to_dict()
+        lines = 1 << lm.STEP_KEY_SHIFT
+        for changes, message in ((dict(repeat=0), "positive"), (dict(length=0), "positive"),
+                                 (dict(length=lines * lm.CACHE_LINE_BYTES), "step key")):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, message):
+                document["windows"][0]["runs"] = [dict(selector="s1", offset=0, length=4) | changes]
+                at.write_trace_json(trace_file, document)
+                compact.ensure_compact_trace(trace_file, cache_dir)
+            self.assertEqual(list(cache_dir.iterdir()), [])
+        long = lr.ByteRun("s1", 0, lines * lm.CACHE_LINE_BYTES)
+        wide = replace(trace, windows=(replace(trace.windows[0], runs=(long,)),))
+        with self.assertRaisesRegex(ValueError, "step key"):
+            ls._compact_raw(ls.SearchWorkload("w_fork", "ForkFest", trace=wide), self.root)
+
     def test_incremental_replay_excludes_unprefixed_ram_selectors(self) -> None:
         selectors = ("s1", "ram", "g1", "g2")
         runs = array("I", (0, 0, 32, 1, 1, 0, 4, 1, 2, 0, 32, 1, 3, 0, 32, 1) * 30)

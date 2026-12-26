@@ -156,6 +156,7 @@ def replay_python(
     alt_prev = -2
     prev_last = None
     prev_miss = -2
+    shift = lm.STEP_KEY_SHIFT
     for sid, offset, length, repeat in struct.iter_unpack("4I", runs_arr):
         if length == 0 or repeat == 0:
             raise ValueError("compact run length and repeat must be positive")
@@ -191,7 +192,7 @@ def replay_python(
                     older[index], newer[index] = (-1, line) if promote else (line, -1)
                 else:
                     older[index], newer[index] = newer[index], line
-                    events[index].append(((step << 16) + (line - first), line))
+                    events[index].append(((step << shift) + (line - first), line))
                     if line == prev_miss + 1:
                         sequential += 1
                     prev_miss = line

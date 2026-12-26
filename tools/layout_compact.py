@@ -18,6 +18,7 @@ from typing import Any
 
 import armv7m_trace as at
 import layout_cache as lc
+import layout_model as lm
 
 COMPACT_TRACE_SCHEMA = 3
 NON_SECTION_PREFIXES = ("veneer:", "itcm:")
@@ -150,6 +151,7 @@ def ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta:
                         off = int(item[1])
                         length = int(item[2])
                         rep = int(item[3]) if len(item) > 3 else 1
+                    lm.check_compact_run(selectors[sid], length, rep)
                     arr.append(sid)
                     arr.append(off)
                     arr.append(length)

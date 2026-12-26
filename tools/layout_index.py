@@ -123,6 +123,7 @@ class ReplayIndex:
         if base is None:
             return _Section(sets, 0, 0, 0)
         runs = self._runs
+        shift = lm.STEP_KEY_SHIFT
         for pos in self._positions[sid]:
             i = pos * 4
             address = base + runs[i + 1]
@@ -135,7 +136,7 @@ class ReplayIndex:
             # One touch per set leaves every subsequent repetition resident.
             copies = 1 if count <= lm.CACHE_SETS else repeat
             for r in range(copies):
-                key = (self._steps[pos] + r) << 16
+                key = (self._steps[pos] + r) << shift
                 for offset in range(count):
                     line = first + offset
                     bucket = sets.get(line % lm.CACHE_SETS)

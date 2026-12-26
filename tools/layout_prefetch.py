@@ -7,6 +7,7 @@ import heapq
 
 import hot_layout as hl
 import layout_compact as compact
+import layout_model as lm
 import layout_replay as replay
 
 
@@ -24,7 +25,7 @@ def miss_edges(runs, selectors, placement, config):
     edges = Counter()
     row = 0
     for key, line in heapq.merge(*state.refill_events_by_set):
-        step = key >> 16
+        step = key >> lm.STEP_KEY_SHIFT
         while step >= steps[row]:
             row += 1
         name = selectors[raw[row, 0]]
