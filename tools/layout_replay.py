@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 import layout_model as lm
 import layout_native
-from teensy_memory import region_for_address
+from teensy_memory import is_flash_code_span
 
 
 def replay(runs_arr, selectors, placement, **options):
@@ -298,8 +298,7 @@ class BranchWindow:
         import numpy as np
 
         spans = [placement[s] for s in self.selectors]
-        if any(size != expected or addr % 2 or region_for_address(addr) != "FLASH"
-               or region_for_address(addr + size - 1) != "FLASH"
+        if any(size != expected or not is_flash_code_span(addr, size)
                for (addr, size), expected in zip(spans, self.sizes, strict=True)):
             raise ValueError("invalid relocated span")
         bases = np.asarray([a for a, _ in spans], dtype=np.uint32)

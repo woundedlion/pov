@@ -8,7 +8,7 @@ from bisect import bisect_right
 
 import layout_native as native
 import layout_replay as replay
-from teensy_memory import region_for_address
+from teensy_memory import CPU_CYCLES_PER_US, is_flash_code_span
 
 
 class FetchWindow:
@@ -62,8 +62,7 @@ class FetchWindow:
         bases = []
         for name, size in zip(self.selectors, self.sizes, strict=True):
             addr, extent = spans[name]
-            if (size != extent or addr % 2 or region_for_address(addr) != "FLASH"
-                    or region_for_address(addr + size - 1) != "FLASH"):
+            if size != extent or not is_flash_code_span(addr, size):
                 raise ValueError(f"invalid relocated flash span {name!r}")
             bases.append(addr)
         return tuple(bases)
@@ -82,15 +81,15 @@ class FetchWindow:
         return self._simulate(self._bases(placement), config or native.FetchConfig())
 
     def features(self, control, candidate, config=None):
-        """Compare cold windows in microseconds at the benchmark's 600 MHz."""
+        """Compare cold windows in microseconds at the core clock."""
         config = config or native.FetchConfig()
         bases = self._bases(control)
         if self.control is None or self.control[:2] != (bases, config):
             self.control = bases, config, self._simulate(bases, config)
         before = self.control[2]
         after = self.simulate(candidate, config)
-        return dict(flash_stall_us_saved=(before.stall_cycles - after.stall_cycles) / 600,
-                    flash_busy_us_saved=(before.busy_cycles - after.busy_cycles) / 600,
+        return dict(flash_stall_us_saved=(before.stall_cycles - after.stall_cycles) / CPU_CYCLES_PER_US,
+                    flash_busy_us_saved=(before.busy_cycles - after.busy_cycles) / CPU_CYCLES_PER_US,
                     flash_aborts_saved=before.aborts - after.aborts,
                     flash_buffer_hits_gained=after.buffer_hits - before.buffer_hits,
                     speculative_misses_saved=before.speculative_misses - after.speculative_misses)

@@ -904,7 +904,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
             owners={str(k): list(v) for k, v in dict(spec.get("owners", {})).items()},
             gated=list(spec.get("gated", ())),
             gated_by_effect=spec.get("gated_by_effect"),
-            start=_address(spec.get("start", 0x60010000)),
+            start=_address(spec.get("start", lref.DEFAULT_HOT_START)),
             cold_offset=int(spec.get("cold_offset", 0)),
             extra_placement=extra_pl,
         )

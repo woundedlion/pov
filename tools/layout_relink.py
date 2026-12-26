@@ -19,7 +19,7 @@ import layout_qualify as lq
 import layout_records as lr
 import layout_replay
 import layout_search as ls
-from teensy_memory import region_for_address
+from teensy_memory import is_flash_code_span, region_for_address
 
 
 @dataclass(frozen=True)
@@ -101,9 +101,7 @@ def _relink_manifest_issues(manifest: Mapping[str, Any], placement: lm.Placement
     for name, entry in manifest.get("veneers", {}).items():
         selector = name if name.startswith("veneer:") else f"veneer:{name}"
         address, size = placement[selector]
-        if (not entry.get("sha256")
-                or address % 2 or region_for_address(address) != "FLASH"
-                or region_for_address(address + size - 1) != "FLASH"):
+        if not entry.get("sha256") or not is_flash_code_span(address, size):
             issues.append(f"invalid relinked veneer {selector!r}")
     return issues
 

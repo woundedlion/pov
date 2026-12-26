@@ -21,10 +21,9 @@ from typing import Any
 from elf32 import SHT_PROGBITS, read_sections
 from layout_cache import read_json, write_bytes_atomic
 import layout_records as lr
-from teensy_memory import MEMORY_MAP
+from teensy_memory import CPU_CYCLES_PER_US, CPU_HZ, REGION_BOUNDS
 
-_REGION_BOUNDS = {name: (lo, hi) for name, lo, hi in MEMORY_MAP}
-WRITABLE_RANGES = (_REGION_BOUNDS["DTCM"], _REGION_BOUNDS["OCRAM"])
+WRITABLE_RANGES = (REGION_BOUNDS["DTCM"], REGION_BOUNDS["OCRAM"])
 
 MASK32 = 0xFFFFFFFF
 SENTINEL_LR = 0xFFFFFFFE
@@ -1817,13 +1816,13 @@ def validate_ordered_trace_against_device(
 SHT_SYMTAB = 2
 SHF_ALLOC = 0x2
 _UNICORN_STOP_ADDR = 0x0007FFF0
-_ITCM_BASE = 0x00000000
-_ITCM_SIZE = 0x00080000
-_DTCM_BASE, _DTCM_END = _REGION_BOUNDS["DTCM"]
+_ITCM_BASE, _ITCM_END = REGION_BOUNDS["ITCM"]
+_ITCM_SIZE = _ITCM_END - _ITCM_BASE
+_DTCM_BASE, _DTCM_END = REGION_BOUNDS["DTCM"]
 _DTCM_SIZE = _DTCM_END - _DTCM_BASE
-_RAM2_BASE, _RAM2_END = _REGION_BOUNDS["OCRAM"]
+_RAM2_BASE, _RAM2_END = REGION_BOUNDS["OCRAM"]
 _RAM2_SIZE = _RAM2_END - _RAM2_BASE
-_FLASH_BASE = 0x60000000
+_FLASH_BASE, _FLASH_END = REGION_BOUNDS["FLASH"]
 _SCS_BASE = 0xE0000000
 _SCS_SIZE = 0x00100000
 _CPACR_ADDR = 0xE000ED88
@@ -2022,7 +2021,7 @@ class UnicornPhantasmTracer:
         if hasattr(arm_const, "UC_CPU_ARM_CORTEX_M7"):
             self._uc.ctl_set_cpu_model(arm_const.UC_CPU_ARM_CORTEX_M7)
 
-        flash_end = _FLASH_BASE + 0x00200000
+        flash_end = _FLASH_END
         for _name, addr, payload in alloc_sections:
             if addr >= _FLASH_BASE:
                 end = (addr + len(payload) + 0xFFF) & ~0xFFF
@@ -2217,7 +2216,7 @@ class UnicornPhantasmTracer:
     def _sync_sim_clocks(self) -> None:
         if self._sym_systick_millis is not None:
             self._write_u32(self._sym_systick_millis, (self._sim_us // 1000) & MASK32)
-        self._write_u32(DWT_CYCCNT_ADDR, (self._sim_us * 600) & MASK32)
+        self._write_u32(DWT_CYCCNT_ADDR, (self._sim_us * CPU_CYCLES_PER_US) & MASK32)
 
     def _call(self, fn_addr: int, *, r0: int = 0, r1: int = 0, r2: int = 0) -> int:
         uc = self._uc
@@ -2457,7 +2456,7 @@ class UnicornPhantasmTracer:
             workload_id=wl_id,
             evidence_level="ordered",
             sampling_method="unicorn_cortex_m7_block",
-            rate_hz=600_000_000,
+            rate_hz=CPU_HZ,
             lost_events=lr.LostEvents(),
             symbols=seen_selectors,
             spans=(),

@@ -34,6 +34,7 @@ import layout_pipeline as lp
 import layout_qualify as lq
 import layout_records as lr
 from qualify_phantasm import require
+from teensy_memory import CPU_HZ
 
 
 # Compact schemas with the same run encoding and certification fields.
@@ -227,7 +228,7 @@ def _validate(out, effect, frame, elf, tracer, anchor, observed):
     window = lr.FrameTraceWindow(frame, runs, phase="live")
     trace = lr.TraceRecord(diagnostic_image_sha256=elf, workload_id=effect + ":s0",
                            evidence_level="ordered", sampling_method="unicorn_cortex_m7_block",
-                           rate_hz=600_000_000, lost_events=lr.LostEvents(), symbols=selectors,
+                           rate_hz=CPU_HZ, lost_events=lr.LostEvents(), symbols=selectors,
                            spans=(), windows=(window,), control_flow_matched=False,
                            render_output_matched=False, unknowns=("hypothetical_stream",))
     obs = dict(source="teensy40_hardware", frames={str(frame): dict(render_hash=observed, anchor_us=anchor)})

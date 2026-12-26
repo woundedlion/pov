@@ -35,7 +35,7 @@ import layout_model as lm
 import layout_pipeline as lp
 import layout_records as lr
 import layout_replay
-from teensy_memory import region_for_address
+from teensy_memory import is_flash_code_span, region_for_address
 
 
 @dataclass(frozen=True)
@@ -92,11 +92,10 @@ def _validate_move(move, placement):
     ):
         raise ValueError("a swap must exchange two addresses")
     for key, (address, size) in changes.items():
-        if (type(address) is not int or type(size) is not int or address % 2
+        if (type(address) is not int or type(size) is not int
                 or key not in placement or placement[key][1] != size or placement[key][0] == address
                 or region_for_address(placement[key][0]) != "FLASH"
-                or region_for_address(address) != "FLASH"
-                or region_for_address(address + size - 1) != "FLASH"):
+                or not is_flash_code_span(address, size)):
             raise ValueError(f"invalid packed move for {key}")
     ranges = sorted((a, a + size, k) for k, (a, size) in (placement | changes).items())
     for (_, end, left), (start, _, right) in zip(ranges, ranges[1:]):

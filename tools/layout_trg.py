@@ -19,7 +19,7 @@ import layout_cache as lc
 import layout_compact as compact
 import layout_model as lm
 import layout_reference as lref
-from teensy_memory import region_for_address
+from teensy_memory import REGION_BOUNDS, region_for_address
 
 TRG_SCHEMA_VERSION = 1
 VirtualLine = tuple[str | int, int]
@@ -254,7 +254,7 @@ def _self_check(
         window = extract_window(meta, win, bases, 1 << 63)
     runs = compact.load_compact_window_runs(meta, win)
     addresses = []
-    cursor = 0x60200000
+    cursor = REGION_BOUNDS["FLASH"][1]
     for selector, base in zip(meta.selectors, bases):
         if base is None:
             addresses.append(None)

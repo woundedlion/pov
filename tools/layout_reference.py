@@ -20,6 +20,8 @@ from layout_records import json_digest
 from teensy_memory import region_for_address
 
 SCHEMA2_SOLVER_VERSION = "trg-cpsat-2.0"
+# Hot code start for zone specs that give none.
+DEFAULT_HOT_START = 0x60010000
 
 
 @dataclass(frozen=True)
@@ -333,7 +335,7 @@ def build_reference_zones(
     owners: Mapping[str | SectionKey, Iterable[str]] | None = None,
     gated: Iterable[str | SectionKey] = (),
     gated_by_effect: Mapping[str, Iterable[str | SectionKey]] | None = None,
-    start: int = 0x60010000,
+    start: int = DEFAULT_HOT_START,
     cold_offset: int = 0,
     extra_placement: Mapping[str, tuple[int, int]] | None = None,
 ) -> ReferenceState:

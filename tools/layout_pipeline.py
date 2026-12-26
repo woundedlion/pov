@@ -40,6 +40,7 @@ import layout_search as ls
 import layout_telemetry as telemetry
 import qualify_phantasm as qp
 from teensy_gate import arm_tool
+from teensy_memory import CPU_HZ
 import teensy_render_hash as trh
 
 TOOLS_DIR = Path(__file__).resolve().parent
@@ -1907,7 +1908,7 @@ def _model_stage(
         )
         save_cp()
     if model.calibrated:
-        if model.calibration_report["f_cpu_hz"] != 600_000_000:
+        if model.calibration_report["f_cpu_hz"] != CPU_HZ:
             raise ValueError("calibration clock does not match the 600 MHz Phantasm build")
         if model.calibration_report["objective"] != config.objective:
             raise ValueError("calibration objective does not match the pipeline objective")
