@@ -118,7 +118,7 @@ def screen(proposals, incumbent, controls, metas, cache, predictor, trust, margi
     for effect, trials in groups.items():
         meta, frames = metas[effect], controls[effect]["frames"]
         goal = peaks.targets(frames)
-        if not goal <= {w.frame for w in meta.windows}:
+        if not peaks.covered(meta, goal):
             for trial in trials:
                 trial["missing"].append(effect)
             continue
@@ -398,7 +398,7 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
         goal = peaks.targets(frames)
         pool = list(moves.propose(ref, recipe, incumbent, users, effect, args.scout or args.limit, args.seed,
                                   resolved=resolved, max_effects=args.max_effects))
-        if getattr(args, "prefetch_moves", False) and goal <= {w.frame for w in meta.windows}:
+        if getattr(args, "prefetch_moves", False) and peaks.covered(meta, goal):
             import layout_prefetch
 
             reads = layout_prefetch.peak_reads(meta, goal, incumbent, cache.fetch_config)
@@ -417,7 +417,7 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
             pool = (preferred + [p for p in pool
                                  if features.projected(meta.selectors, incumbent | p["moved"]) not in seen])[:budget]
         coverage[effect] = dict(Counter(p["operator"] for p in pool))
-        if not pool or not goal <= {w.frame for w in meta.windows}:
+        if not pool or not peaks.covered(meta, goal):
             continue
         for p in pool:
             p["effect"] = effect
@@ -614,7 +614,7 @@ def run(args, ref, spec, controls, metas, users, cache, margin, rows, validation
     if resolved is None:
         raise ValueError("incompatible incumbent")
     predictor = learning.fit(rows)
-    trust = (all((validation[k]["improvement_pct"] or 0) >= 30 for k in ("image", "effect"))
+    trust = (all(validation[k]["passes_30pct"] for k in ("image", "effect"))
              and validation["selection"]["beats_both"])
     coverage, comparisons, candidates = _round(ref, recipe, resolved, incumbent, controls, metas, users,
                                               cache, predictor, trust, margin, rows, args)

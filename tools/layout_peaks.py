@@ -102,6 +102,11 @@ def rechecks(forecasts, affected):
     return {e: row for e, row in forecasts.items() if e not in affected and row["recheck"]}
 
 
+def covered(meta, frames):
+    """Whether the trace has a window for each of `frames`."""
+    return frames <= {w.frame for w in meta.windows}
+
+
 def compare_slot(base, slot):
     """Compare a slot's peak and target frames with its control.
 

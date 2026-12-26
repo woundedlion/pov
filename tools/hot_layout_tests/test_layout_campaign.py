@@ -413,7 +413,7 @@ class CampaignTests(unittest.TestCase):
             for p in batch:
                 p.update(eligible=True, missing=[], score=1.0, utility=1.0)
 
-        zero = {k: dict(improvement_pct=0) for k in ("image", "effect")}
+        zero = {k: dict(passes_30pct=False) for k in ("image", "effect")}
         with (
             TemporaryDirectory() as folder,
             patch.object(portfolio.lm, "incumbent_placement", return_value=incumbent),
