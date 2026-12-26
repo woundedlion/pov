@@ -1253,7 +1253,7 @@ class _SearchOptions:
     variant: str
     incumbent_recipe: Mapping[str, Any] | None
     elite_recipes: Sequence[Mapping[str, Any]]
-    allow_gated: bool
+    allow_gated: bool | None
     workers: int
     indexed_replay: bool
     max_added_padding_bytes: int
@@ -1274,6 +1274,11 @@ class _SearchOptions:
     @property
     def is_population(self) -> bool:
         return self.variant.startswith("population")
+
+    @property
+    def pin_gated(self) -> bool:
+        """Whether ring colorings keep gated sections at their reference addresses."""
+        return self.allow_gated is False
 
     @property
     def random_seed(self) -> int:
@@ -2362,7 +2367,8 @@ def _build_ring_graph(
     started = time.monotonic()
     windows, colors = layout_trg.build_trg(
         ref_state, traces, workers=options.workers,
-        max_episodes_per_window=options.max_episodes_per_window, **graph_inputs,
+        max_episodes_per_window=options.max_episodes_per_window, pin_gated=options.pin_gated,
+        **graph_inputs,
     )
     unmodeled = sum(w.unmodeled_reuses for w in windows)
     session.journal.event("graph", duration_s=time.monotonic() - started,
@@ -2375,6 +2381,7 @@ def _build_ring_graph(
     try:
         recipe = layout_pack.pack_colored_zones(
             ref_state, colors, max_added_padding_bytes=FLASH_PROGRAM_BYTES, edges=edges,
+            pin_gated=options.pin_gated,
         )
         return windows, colors, resolve_recipe_against_reference(ref_state, recipe).placement
     except (hl.LayoutError, hl.RecipeDrift) as exc:
@@ -2454,7 +2461,7 @@ class _RingReplay:
         return self.scorer.resolve(layout_pack.pack_colored_zones(
             self.scorer.ref_state, coloring,
             max_added_padding_bytes=self.options.max_added_padding_bytes,
-            flash_bytes=self.options.flash_bytes, edges=self.edges,
+            flash_bytes=self.options.flash_bytes, edges=self.edges, pin_gated=self.options.pin_gated,
         ))
 
     def expired(self, carried_s: float = 0.0) -> bool:
@@ -2538,7 +2545,7 @@ class _RingReplay:
                     meta = self.traces[wid]
                     sampled[key] = layout_trg.repair_window(
                         self.scorer.ref_state, meta, next(w for w in meta.windows if w.frame == frame),
-                        self.options.max_episodes_per_window)
+                        self.options.max_episodes_per_window, pin_gated=self.options.pin_gated)
                 window = sampled[key]
             windows.append(window)
         anchors = {(wid, frame): anchor["windows"].get(wid, {}).get(str(frame), value)
@@ -3045,7 +3052,7 @@ def run_seeded_local_search(
     progress_stream: Any = None,
     precomputed_floors: Mapping[str, Mapping[str, Any]] | None = None,
     workers: int = 1,
-    allow_gated: bool = False,
+    allow_gated: bool | None = None,
     solver: str = "local",
     search_variant: str = "legacy",
     elite_recipes: Sequence[Mapping[str, Any]] = (),
@@ -3061,7 +3068,11 @@ def run_seeded_local_search(
     flash_bytes: int = 0,
     indexed_replay: bool = False,
 ) -> SearchResult:
-    """Search local intervals or global ring colorings against a common measured image."""
+    """Search local intervals or global ring colorings against a common measured image.
+
+    `allow_gated` decides whether a plan may relocate gated sections. Unset, ring
+    colorings may and local moves may not.
+    """
     options = _SearchOptions(
         model=model, objective=objective, min_gain_us=min_gain_us, minimum_margin_us=minimum_margin_us,
         shortlist_size=shortlist_size, temperature_us=temperature_us, seeds=seeds, budgets=budgets,

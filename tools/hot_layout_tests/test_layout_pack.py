@@ -72,6 +72,23 @@ class RingPacking(unittest.TestCase):
         recipe = pack_colored_zones(ref, {"A": 1}, max_added_padding_bytes=page, flash_bytes=limit - page - 1)
         self.assertEqual(recipe["zones"]["warm"], [page - 32])
 
+    def test_pinned_gated_sections_keep_their_addresses(self):
+        """Colored inputs go around the pins, whose addresses need no line alignment."""
+        sizes = {"a": 100, "g": 40, "b": 64, "h": 8, "c": 600, "fill": 12}
+        ref = lref.build_reference_zones(
+            {"hot": ["a", "g", "b", "h"], "warm": ["c"], "cold": ["fill"]},
+            sizes, dict.fromkeys(sizes, 4), gated=["g", "h"],
+        )
+        for colors in ({"a": 0, "b": 1, "c": 5}, {"a": 6, "b": 5, "c": 0}, {"a": 40, "b": 40, "c": 40}):
+            with self.subTest(colors=colors):
+                recipe = pack_colored_zones(ref, colors, pin_gated=True)
+                placement = lref.resolve_recipe_against_reference(ref, recipe).placement
+                for name in "gh":
+                    self.assertEqual(placement[name], ref.reference_placement[name])
+                self.assertEqual({n: placement[n][0] // 32 % 512 for n in colors}, colors)
+        with self.assertRaisesRegex(hl.LayoutError, "pinned"):
+            pack_colored_zones(ref, {"a": 0, "b": 1, "c": 5, "g": 9}, pin_gated=True)
+
     def test_invalid_active_sets(self):
         """Reject invalid colors, moved unknowns and missing gates."""
         ref = lref.build_reference_zones({"hot": ["A"]}, {"A": 32}, {"A": 4}, gated=["A"])

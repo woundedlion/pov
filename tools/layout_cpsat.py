@@ -134,7 +134,7 @@ class _Ring:
                 self.model.add_exactly_one(row.values())
                 self.model.add_hint(row[color], 1)
         for name, gate in ref_state.gated_by_effect.items():
-            group = sorted(ref_state.selector_by_key[k] for k in gate)
+            group = sorted(sel for k in gate if (sel := ref_state.selector_by_key[k]) in colors)
             for sel in group:
                 self.gates[sel].add(name)
             self._cap(group, MAX_LINES_PER_SET)

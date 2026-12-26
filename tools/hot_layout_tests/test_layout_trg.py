@@ -66,6 +66,22 @@ class TrgTests(TempDirCase):
                 )
                 self.assertEqual(graph.lru_refills({"a": a, "b": b}), replay.refills)
 
+    def test_pinned_gated_sections_are_fixed_lines(self):
+        """Their conflicts use the reference address, and they take no color."""
+        ref = lref.build_reference_zones(
+            {"hot": ["pad", "g", "a", "b"]}, {"pad": 24, "g": 16, "a": 32, "b": 32},
+            dict.fromkeys(("pad", "g", "a", "b"), 4), gated=["g"],
+        )
+        meta = self.trace("gab", [[(0, 0, 16, 1), (1, 0, 4, 1), (2, 0, 4, 1)] * 5])
+        cache = lc.StageCache(self.path.parent / "cache")
+        _, free = lt.build_trg(ref, {"A:s0": meta}, workers=1, cache=cache)
+        self.assertIn("g", free)
+        (graph,), seed = lt.build_trg(ref, {"A:s0": meta}, workers=1, cache=cache, pin_gated=True)
+        self.assertEqual(set(seed), {"a", "b"})
+        first = ref.reference_placement["g"][0] // 32
+        self.assertEqual({k for f, k in graph.lines if not isinstance(f, str)}, {first, first + 1})
+        self.assertEqual(lt.repair_window(ref, meta, meta.windows[0], 1000, pin_gated=True).lines, graph.lines)
+
     def test_per_effect_seed_uses_exact_gate_membership(self):
         """The column gate remains independent of ownership by other effects."""
         names = ["ForkFest", "Knotwork.columns", *[f"Effect{i}" for i in range(45)]]

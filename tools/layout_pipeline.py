@@ -3706,7 +3706,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--no-allow-gated",
         action="store_true",
-        help="Disallow relocating hot-layout gated sections during Stage 4 search",
+        help="Keep hot-layout gated sections at their reference addresses during Stage 4 search",
     )
     parser.add_argument("--device-budget-minutes", type=float, default=None)
     parser.add_argument(

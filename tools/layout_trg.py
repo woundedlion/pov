@@ -81,6 +81,8 @@ def seed_colors(ref_state: lref.ReferenceState, active: set[str]) -> dict[str, i
         if sel in active:
             colors[sel] = address // hl.CACHE_LINE_BYTES % hl.CACHE_SETS
     for name, gate in ref_state.gated_by_effect.items():
+        if not active.issuperset(map(ref_state.selector_by_key.get, gate)):
+            continue
         depth = Counter(
             (colors[ref_state.selector_by_key[key]] + k) % hl.CACHE_SETS
             for key in gate for k in hl.lines_of(0, ref_state.program.by_key[key].size)
@@ -215,9 +217,9 @@ def extract_window(
 
 
 def repair_window(ref: lref.ReferenceState, meta: compact.CompactTraceMeta,
-                  win: compact.CompactWindowMeta, limit: int) -> TrgWindow:
+                  win: compact.CompactWindowMeta, limit: int, *, pin_gated: bool = False) -> TrgWindow:
     """Sample across the reuse tail when high-frequency episodes missed a peak regression."""
-    lines, rows = _episodes(compact.load_compact_window_runs(meta, win), _bases(ref, meta))
+    lines, rows = _episodes(compact.load_compact_window_runs(meta, win), _bases(ref, meta, pin_gated))
     stride = max(1, (sum(map(len, rows)) + limit - 1) // limit)
     offset = 0
     episodes = []
@@ -228,16 +230,19 @@ def repair_window(ref: lref.ReferenceState, meta: compact.CompactTraceMeta,
     return TrgWindow(meta.workload_id, win.frame, lines, tuple(episodes), {})
 
 
-def _bases(ref: lref.ReferenceState, meta: compact.CompactTraceMeta) -> list[tuple[str | int, int] | None]:
+def _bases(
+    ref: lref.ReferenceState, meta: compact.CompactTraceMeta, pin_gated: bool,
+) -> list[tuple[str | int, int] | None]:
     """Index movable byte offsets and fixed block-physical addresses by compact selector ID."""
     result = []
     for selector in meta.selectors:
+        key = ref.key_by_selector.get(selector)
         if selector.startswith("itcm:"):
             result.append(None)
-        elif selector in ref.key_by_selector:
+        elif key is not None and not (pin_gated and key in ref.gated):
             result.append((selector, 0))
         else:
-            address = ref.extra_placement[selector][0]
+            address = ref.reference_placement[selector][0]
             if region_for_address(address) != "FLASH":
                 result.append(None)
             else:
@@ -248,10 +253,9 @@ def _bases(ref: lref.ReferenceState, meta: compact.CompactTraceMeta) -> list[tup
 
 def _self_check(
     ref: lref.ReferenceState, meta: compact.CompactTraceMeta, win: compact.CompactWindowMeta,
-    window: TrgWindow, seed: Mapping[str, int],
+    window: TrgWindow, seed: Mapping[str, int], bases: Sequence[tuple[str | int, int] | None],
 ) -> None:
     """Compare unpruned reuse counts to physical cold LRU on disjoint pages at the seed colors."""
-    bases = _bases(ref, meta)
     if window.unmodeled_reuses:
         window = extract_window(meta, win, bases, 1 << 63)
     runs = compact.load_compact_window_runs(meta, win)
@@ -316,12 +320,16 @@ def build_trg(
     cache: lc.StageCache | None = None,
     hex_sha256: str = "",
     manifest_sha256: str = "",
+    pin_gated: bool = False,
 ) -> tuple[list[TrgWindow], dict[str, int]]:
-    """Build or load reuse graphs and generate a feasible line-aligned seed for active selectors."""
+    """Build or load reuse graphs and generate a feasible line-aligned seed for active selectors.
+
+    `pin_gated` keeps gated sections at their reference addresses, out of the active selectors.
+    """
     if max_episodes_per_window < 1:
         raise ValueError("max_episodes_per_window must be positive")
     traces = sorted(compact_traces.items())
-    jobs = [(meta, win, _bases(ref_state, meta), max_episodes_per_window)
+    jobs = [(meta, win, _bases(ref_state, meta, pin_gated), max_episodes_per_window)
             for _, meta in traces for win in meta.windows]
     windows = None
     if cache is not None:
@@ -333,6 +341,7 @@ def build_trg(
                 for wid, meta in traces
             ]),
             "max_episodes_per_window": max_episodes_per_window,
+            "pin_gated": pin_gated,
             "version": TRG_SCHEMA_VERSION,
             "code": lc.code_digest(TRG_CODE),
         })
@@ -347,14 +356,14 @@ def build_trg(
                 windows = [task.result() for task in tasks]
         else:
             windows = [extract_window(*job) for job in jobs]
-    active = {ref_state.selector_by_key[key] for key in ref_state.gated}
+    active = set() if pin_gated else {ref_state.selector_by_key[key] for key in ref_state.gated}
     active.update(f for window in windows for f, _ in window.lines if isinstance(f, str))
     seed = seed_colors(ref_state, active)
     if fresh:
-        checks = [(job[0], job[1], w) for job, w in zip(jobs, windows)
-                  if len({owner for owner, _ in w.lines}) > 1]
+        checks = [(job, w) for job, w in zip(jobs, windows) if len({owner for owner, _ in w.lines}) > 1]
         if checks:
-            _self_check(ref_state, *min(checks, key=lambda item: item[1].n_runs), seed)
+            (meta, win, bases, _), window = min(checks, key=lambda item: item[0][1].n_runs)
+            _self_check(ref_state, meta, win, window, seed, bases)
         if cache is not None:
             with TemporaryDirectory() as temp:
                 path = Path(temp) / "windows.jsonl"

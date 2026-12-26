@@ -7,6 +7,7 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
+import math
 from pathlib import Path
 from typing import Any
 
@@ -22,12 +23,16 @@ class _Packer:
 
     def __init__(self, ref: lref.ReferenceState, active: dict[SectionKey, int],
                  edges: Iterable[tuple[str, str, float]]) -> None:
-        """Partition active color buckets and best-fit lists by zone and alignment."""
+        """Partition active color buckets and best-fit lists by zone and alignment.
+
+        Gated sections without a color keep their reference addresses.
+        """
         self.ref = ref
         self.at = ref.start
         self.zones = {zone: [] for zone in ZONE_NAMES}
         self.buckets = {zone: defaultdict(list) for zone in ZONE_NAMES}
         self.fillers = defaultdict(list)
+        self.pins: list[tuple[int, SectionKey]] = []
         self.adjacency = defaultdict(float)
         for src, dst, weight in edges:
             self.adjacency[src, dst] += weight
@@ -38,12 +43,15 @@ class _Packer:
                 if key in active:
                     dest = "hot" if key in ref.gated else zone
                     self.buckets[dest][active[key]].append(key)
+                elif key in ref.gated:
+                    self.pins.append((ref.reference_placement[ref.selector_by_key[key]][0], key))
                 else:
                     self.fillers[zone, ref.alignments[key]].append(
                         (ref.program.by_key[key].size, ref.label_by_key[key])
                     )
         for pool in self.fillers.values():
             pool.sort()
+        self.pins.sort(reverse=True)
 
     def _fill(self, zone: str, target: int) -> None:
         """Fill a gap with the largest aligned inputs that fit, then pad the remainder."""
@@ -79,17 +87,39 @@ class _Packer:
                 self.at = hl.align_up(self.at, alignment) + size
             pool.clear()
 
+    def _place(self, zone: str, key: SectionKey) -> None:
+        """Append an input that starts at the cursor."""
+        self.zones[zone].append(self.ref.label_by_key[key])
+        self.at += self.ref.program.by_key[key].size
+
+    def _nearest(self, zone: str, occupied: list[int]) -> tuple[int, int, list[SectionKey]] | None:
+        """Return the next color whose inputs fit before a pinned section, its address and those inputs."""
+        cursor = hl.align_up(self.at, hl.CACHE_LINE_BYTES)
+        current = cursor // hl.CACHE_LINE_BYTES % hl.CACHE_SETS
+        first = bisect_left(occupied, current)
+        limit = self.pins[-1][0] if zone == "hot" and self.pins else math.inf
+        for color in occupied[first:] + occupied[:first]:
+            target = cursor + (color - current) % hl.CACHE_SETS * hl.CACHE_LINE_BYTES
+            keys = [key for key in self.buckets[zone][color]
+                    if target + self.ref.program.by_key[key].size <= limit]
+            if keys:
+                return color, target, keys
+        return None
+
     def _sweep(self, zone: str) -> int:
         """Visit the nearest occupied colors and return the last active line boundary."""
         buckets = self.buckets[zone]
         occupied = sorted(buckets)
         previous = None
-        while occupied:
-            cursor = hl.align_up(self.at, hl.CACHE_LINE_BYTES)
-            current = cursor // hl.CACHE_LINE_BYTES % hl.CACHE_SETS
-            index = bisect_left(occupied, current) % len(occupied)
-            color = occupied[index]
-            target = cursor + (color - current) % hl.CACHE_SETS * hl.CACHE_LINE_BYTES
+        while occupied or (zone == "hot" and self.pins):
+            nearest = self._nearest(zone, occupied)
+            if nearest is None:
+                target, key = self.pins.pop()
+                self._fill(zone, target)
+                self._place(zone, key)
+                previous = self.ref.selector_by_key[key]
+                continue
+            color, target, fitting = nearest
             self._fill(zone, target)
             bucket = buckets[color]
 
@@ -102,13 +132,12 @@ class _Packer:
                 edge = self.adjacency.get((previous, self.ref.selector_by_key[key]), 0.0)
                 return depth, edge, size
 
-            key = max(bucket, key=priority)
+            key = max(fitting, key=priority)
             bucket.remove(key)
             if not bucket:
-                occupied.pop(index)
-            self.zones[zone].append(self.ref.label_by_key[key])
+                occupied.remove(color)
+            self._place(zone, key)
             previous = self.ref.selector_by_key[key]
-            self.at += self.ref.program.by_key[key].size
         return hl.align_up(self.at, hl.CACHE_LINE_BYTES) if previous is not None else 0
 
     def run(self) -> None:
@@ -135,8 +164,12 @@ def pack_colored_zones(
     max_added_padding_bytes: int = SearchDefaults.max_added_padding_bytes,
     flash_bytes: int = 0,
     edges: Iterable[tuple[str, str, float]] = (),
+    pin_gated: bool = False,
 ) -> dict[str, Any]:
-    """Build a verified Schema 2 recipe from active selector colors and reference flash usage."""
+    """Build a verified Schema 2 recipe from active selector colors and reference flash usage.
+
+    `pin_gated` keeps gated sections, which then take no color, at their reference addresses.
+    """
     ref = ref_state
     active = {}
     for selector, color in colors.items():
@@ -149,7 +182,9 @@ def pack_colored_zones(
         if hl.CACHE_WAY_BYTES % alignment or color * hl.CACHE_LINE_BYTES % alignment:
             raise hl.LayoutError(f"illegal alignment for {selector} at color {color}")
         active[key] = color
-    if not ref.gated.issubset(active):
+    if pin_gated and not ref.gated.isdisjoint(active):
+        raise hl.LayoutError("active color for pinned gated section")
+    if not pin_gated and not ref.gated.issubset(active):
         raise hl.LayoutError("missing active color for gated section")
 
     packer = _Packer(ref, active, edges)

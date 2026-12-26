@@ -163,6 +163,17 @@ class PopulationTests(unittest.TestCase):
             self.assertEqual(starts[0]["origin"], "cpsat")
             self.assertTrue(any(row["origin"] == "seed" for row in starts))
 
+    def test_no_variant_moves_gated_sections_unless_allowed(self):
+        for variant in population.VARIANTS:
+            for allowed in (True, False):
+                with self.subTest(variant=variant, allowed=allowed):
+                    result = ls.run_seeded_local_search(
+                        **_fixture() | dict(solver="cpsat", search_variant=variant, allow_gated=allowed),
+                        budgets=ls.SearchBudgets(max_candidates=2))
+                    self.assertTrue(result.shortlist)
+                    moved = {name for c in result.evaluated_candidates for name in c.resolved.changed_selectors}
+                    self.assertEqual(not moved.isdisjoint({"g1", "g2"}), allowed)
+
     def test_solver_ablation(self):
         """Each solver phase can be isolated without a global pass in population mode."""
         import layout_cpsat
