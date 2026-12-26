@@ -122,6 +122,7 @@ if [[ $slots != 1 ]]; then suffix=full_${slots}slots; fi
 if [[ -n $through ]]; then suffix=screen_$through; fi
 out=${HS_PROFILE_OUT:-build/prof/${effect,,}${HS_PROFILE_LABEL:+_$HS_PROFILE_LABEL}_$suffix.log}
 artifact=${out%.log}_image
+if [[ $mode == build-only ]]; then artifact=${out%.log}_build_image; fi
 mkdir -p "$(dirname "$artifact")"
 pending_image=$(mktemp -d "$artifact.new.XXXXXXXX")
 for file in firmware.elf firmware.hex firmware.map; do
@@ -135,6 +136,7 @@ publish_image() {
 }
 if [[ $mode == build-only ]]; then
   publish_image
+  printf 'Archived firmware in %s\n' "$artifact"
   exit 0
 fi
 

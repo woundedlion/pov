@@ -386,6 +386,12 @@ def attest_toolchains(profile_compiler, phantasm_compiler,
 
 class ProfileTreeLock(unittest.TestCase):
     def test_failed_claim_preserves_the_capture_image(self):
+        self.check_capture_preserved("capture", 7)
+
+    def test_build_only_preserves_the_capture_image(self):
+        self.check_capture_preserved("build-only", 0)
+
+    def check_capture_preserved(self, mode, status):
         profile = REPO / "tools/profile_one.sh"
         source = profile.read_text(encoding="utf-8")
         script = (
@@ -394,7 +400,7 @@ class ProfileTreeLock(unittest.TestCase):
             + "trap cleanup EXIT\n"
             "hs_device_release() { :; }; hs_fw_stage_cleanup() { :; }; hs_tree_release() { :; }\n"
             "hs_device_acquire() { return 7; }\n"
-            "mode=capture; through=; source_sha=stub; index=0; slots=1; segment=0\n"
+            "mode=$1; through=; source_sha=stub; index=0; slots=1; segment=0\n"
             "effect=Fx; timeout=60; HS_PROFILE_OUT=fx.log; HS_FW_IMAGE=.\n"
             + source[source.index("suffix=full"):]
         )
@@ -406,13 +412,17 @@ class ProfileTreeLock(unittest.TestCase):
             for ext in ("elf", "hex", "map"):
                 (archive / f"firmware.{ext}").write_bytes(b"old")
                 (root / f"firmware.{ext}").write_bytes(b"new")
-            result = subprocess.run(["bash", "-c", script], cwd=root, capture_output=True,
+            result = subprocess.run(["bash", "-c", script, "profile-test", mode], cwd=root, capture_output=True,
                                     text=True, env=isolated_env())
-            self.assertEqual(result.returncode, 7, result.stderr)
+            self.assertEqual(result.returncode, status, result.stderr)
             self.assertEqual((root / "fx.log").read_bytes(), b"prior capture")
             for ext in ("elf", "hex", "map"):
                 self.assertEqual((archive / f"firmware.{ext}").read_bytes(), b"old")
             self.assertEqual(list(root.glob("fx_image*")), [archive])
+            if mode == "build-only":
+                self.assertIn("fx_build_image", result.stdout)
+                for ext in ("elf", "hex", "map"):
+                    self.assertEqual((root / "fx_build_image" / f"firmware.{ext}").read_bytes(), b"new")
 
     def test_profile_releases_build_checkout_between_flash_and_capture(self):
         source = (REPO / "tools/profile_one.sh").read_text(encoding="utf-8")
