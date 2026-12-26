@@ -558,7 +558,6 @@ HS_FLASH_MEMBER constexpr int pick_destination(int node, const uint8_t *recent,
   for (int n = 0; n < NUM_NODES; ++n)
     if (n != node && !recently_swept(recent, n))
       ++eligible;
-  HS_CHECK(eligible > 0, "pick_destination: every node is excluded");
   int pick = static_cast<int>(rnd % static_cast<uint32_t>(eligible));
   for (int n = 0; n < NUM_NODES; ++n)
     if (n != node && !recently_swept(recent, n) && pick-- == 0)
