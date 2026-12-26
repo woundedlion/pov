@@ -339,17 +339,19 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         shipping = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
         sampled = replace(shipping, evidence_level="sampled")
         device = {"render_hash": "a" * 64}
-        for trace, obs, status, reason in (
-            (sampled, device, "downgraded_to_sampled", "non_shipping_trace_downgraded_to_sampled"),
-            (shipping, None, "hypothetical", "missing_device_observation"),
-            (shipping, {"source": "simulator", **device}, "hypothetical", "simulator_self_check_rejected"),
+        for trace, obs, status, reason, message in (
+            (sampled, device, "downgraded_to_sampled", "non_shipping_trace_downgraded_to_sampled", None),
+            (shipping, None, "hypothetical", "missing_device_observation", None),
+            (shipping, {"source": "simulator", **device}, "hypothetical", "simulator_self_check_rejected", None),
+            (shipping, {"frames": {2: {"anchor_us": 1.0}}}, "hypothetical", "missing_control_flow_or_render_check",
+             "neither control-flow counts nor render_hash"),
         ):
             with self.subTest(reason=reason):
                 kwargs = {"recorded_render_hashes": "a" * 64}
                 result = at.validate_ordered_trace_against_device(trace, obs, **kwargs)
                 self.assertEqual((result.status, result.reasons), (status, (reason,)))
                 self.assertFalse(result.trace.device_validated)
-                with self.assertRaisesRegex(at.TraceValidationError, reason):
+                with self.assertRaisesRegex(at.TraceValidationError, message or reason):
                     at.validate_ordered_trace_against_device(trace, obs, strict=True, **kwargs)
 
     def test_only_a_board_observation_can_validate_a_trace(self) -> None:
@@ -386,6 +388,18 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                 self.assertEqual(result.status, "validated" if cf_ok and render_ok else "divergent")
                 self.assertEqual(result.trace.control_flow_matched, cf_ok)
                 self.assertEqual(result.trace.render_output_matched, render_ok)
+
+        for name in ("branch_counts", "block_counts"):
+            recorded = {f"recorded_{name}": {"section+0": 5}}
+            device = {name: {"section+0": 6}}
+            single = replace(trace, windows=trace.windows[:1])
+            for observed, obs, prefix in ((trace, device, "workload"), (single, {"frames": {2: device}}, "frame 2:")):
+                with self.subTest(obs=obs):
+                    result = at.validate_ordered_trace_against_device(observed, obs, **recorded)
+                    self.assertEqual((result.status, result.reasons),
+                                     ("divergent", (f"{prefix} {name} diverged from device",)))
+                    self.assertFalse(result.trace.control_flow_matched)
+                    self.assertTrue(result.trace.render_output_matched)
 
     def test_incomplete_trace_is_not_validated_by_a_matching_observation(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
