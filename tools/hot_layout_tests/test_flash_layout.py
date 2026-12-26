@@ -372,6 +372,7 @@ class FlashLayoutCliTests(TempDirCase):
     def test_commands_reject_keys_their_mode_does_not_read(self) -> None:
         workload = {"workload_id": "w", "effect": "ForkFest", "slot_index": 0}
         search = self._search_spec()
+        misnamed = {"policy": {"policy_id": "p"}, "control_logs": {"last_qualifed": []}}
         for command, spec, message in (
             ("trace", {"strict_validaton": True}, "emulator trace keys: strict_validaton"),
             ("trace", {"mode": "emulator", "recorded_branch_counts": {}}, "emulator trace keys: recorded_branch_counts"),
@@ -398,6 +399,8 @@ class FlashLayoutCliTests(TempDirCase):
             ("compare", {"control_log": {}}, "compare keys: control_log"),
             ("compare", {"policy": {"policy_id": "p"}, "roster": [], "candidate_logs": [{"path": "a", "order": 1}]},
              "capture keys: order"),
+            *((command, spec | {"roster": []}, "control_logs names: last_qualifed") for command, spec in (
+                ("select", misnamed), ("compare", misnamed), ("recommend", {"regression": misnamed}))),
             ("schedule", {"board": []}, "schedule keys: board"),
             ("select", {"min_margin_us": 5}, "select keys: min_margin_us"),
             ("select", {"policy": {"policy_id": "p"}, "roster": [], "finalists": [{"id": "c"}]}, "finalist keys: id"),

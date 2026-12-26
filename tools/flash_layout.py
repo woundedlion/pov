@@ -177,6 +177,13 @@ def _parse_hardware_runs(
     return runs
 
 
+def _parse_control_runs(spec: Mapping[str, Any], roster: Sequence[str]) -> dict[str, list[lq.HardwareRun]]:
+    """Read the captures of each control in `control_logs`."""
+    logs = spec.get("control_logs", {})
+    check_keys(logs, lq.REQUIRED_CONTROLS, "control_logs names")
+    return {control: _parse_hardware_runs(paths, roster) for control, paths in logs.items()}
+
+
 def _parse_trace(raw: str | Mapping[str, Any]) -> lr.TraceRecord:
     data = at.read_trace_json(Path(raw)) if isinstance(raw, str) else dict(raw)
     return lr.TraceRecord.from_dict(data)
@@ -1054,10 +1061,7 @@ def _cmd_select(args: argparse.Namespace) -> int:
     for raw in spec.get("finalists", ()):
         check_keys(raw, {field.name for field in fields(lq.ShortlistFinalist)}, "finalist keys")
     finalists = [lq.ShortlistFinalist.from_dict(f) for f in spec.get("finalists", ())]
-    control_runs = {
-        str(ctrl): _parse_hardware_runs(paths, roster)
-        for ctrl, paths in dict(spec.get("control_logs", {})).items()
-    }
+    control_runs = _parse_control_runs(spec, roster)
     finalist_ids = {finalist.candidate_id for finalist in finalists}
     workload_ids = {workload.workload_id for workload in policy.workloads}
     cand_runs_by_wl: dict[tuple[str, str], list[lq.HardwareRun]] = {}
@@ -1106,10 +1110,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
     policy = parse_policy(spec["policy"])
     roster = tuple(spec["roster"])
     cand_runs = _parse_hardware_runs(spec.get("candidate_logs", ()), roster)
-    ctrl_runs = {
-        str(ctrl): _parse_hardware_runs(paths, roster)
-        for ctrl, paths in dict(spec.get("control_logs", {})).items()
-    }
+    ctrl_runs = _parse_control_runs(spec, roster)
     report = lq.evaluate_candidate_against_controls(
         policy,
         cand_runs,
@@ -1171,10 +1172,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         policy = parse_policy(reg_spec["policy"])
         cand_runs = _parse_hardware_runs(reg_spec.get("candidate_logs", ()), roster)
         ledger.check_fresh_acceptance_logs([run.log_path for run in cand_runs])
-        ctrl_runs = {
-            str(ctrl): _parse_hardware_runs(paths, roster)
-            for ctrl, paths in dict(reg_spec.get("control_logs", {})).items()
-        }
+        ctrl_runs = _parse_control_runs(reg_spec, roster)
         if challenge is not None:
             _require_challenge_evidence(challenge, Path(spec["evidence_dir"]), cand_runs, ctrl_runs)
         reg_report = lq.evaluate_candidate_against_controls(
