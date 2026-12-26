@@ -58,7 +58,6 @@ def full_replay_compact_two_way(
         policy=policy,
         initial_state=effective_state,
         accesses=total_accesses,
-        first_touches=sum(first_touches_list),
         refills=sum(refills_list),
         sequential_refills=seq_refills,
         nonsequential_refills=nonseq_refills,

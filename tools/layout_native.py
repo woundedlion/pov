@@ -171,7 +171,7 @@ def replay_batch(
             offset += counts.misses * 2
             result = lm.TwoWayReplayState(
                 policy=policy, initial_state=state, accesses=counts.accesses,
-                first_touches=sum(counts.touches), refills=counts.misses,
+                refills=counts.misses,
                 sequential_refills=counts.sequential,
                 nonsequential_refills=counts.misses - counts.sequential,
                 first_touches_by_set=tuple(counts.touches),

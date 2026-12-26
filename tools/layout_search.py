@@ -1603,7 +1603,7 @@ class _CandidateScorer:
             reference = self.baseline.ref_frame_replays[wl.workload_id, win.frame]
             states.append(
                 lm.incremental_replay_two_way(
-                    reference, win.runs, resolved.placement, changed_selectors=resolved.changed_selectors,
+                    reference, win.runs, resolved.placement,
                 ) if incoming == reference.warmup_lines else lm.full_replay_two_way(
                     win.runs, resolved.placement, policy=self.policy, warmup_lines=incoming,
                 )

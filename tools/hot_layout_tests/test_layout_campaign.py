@@ -153,7 +153,7 @@ class CampaignTests(unittest.TestCase):
 
     def test_cache_keys_bind_runs_and_layout(self):
         model = SimpleNamespace(active_policy="round_robin",
-                                sequential_refill_cost_us=0.5, nonsequential_refill_cost_us=0.8)
+                                sequential_refill_cost_us=(0.5, 0.5), nonsequential_refill_cost_us=(0.8, 0.8))
         layouts = [self.before["placement"], self.after["placement"]]
         runs = array("I", [0, 0, 16, 3, 1, 0, 8, 1])
         with TemporaryDirectory() as folder, patch.object(compact, "load_compact_window_runs",
@@ -203,7 +203,7 @@ class CampaignTests(unittest.TestCase):
 
     def test_cached_window_checks_file_version_even_with_restored_mtime(self):
         model = SimpleNamespace(active_policy="round_robin",
-                                sequential_refill_cost_us=0.5, nonsequential_refill_cost_us=0.8)
+                                sequential_refill_cost_us=(0.5, 0.5), nonsequential_refill_cost_us=(0.8, 0.8))
         layouts = [self.before["placement"], self.after["placement"], self.after["placement"]]
         runs = array("I", [0, 0, 16, 3, 1, 0, 8, 1])
         with TemporaryDirectory() as folder:
@@ -226,7 +226,7 @@ class CampaignTests(unittest.TestCase):
         self.meta.windows = [SimpleNamespace(frame=i) for i in (100, 101, 102)]
         runs = scout_runs(20000)
         model = SimpleNamespace(active_policy="round_robin",
-                                sequential_refill_cost_us=0.5, nonsequential_refill_cost_us=0.8)
+                                sequential_refill_cost_us=(0.5, 0.5), nonsequential_refill_cost_us=(0.8, 0.8))
         starts = []
 
         def counts(values, names, layouts, **options):
@@ -244,8 +244,8 @@ class CampaignTests(unittest.TestCase):
         self.assertLess(pool[0]["sample_gain_us"], 0)
 
     def test_scout_parts_keep_a_fixed_budget_and_replay_short_targets_once(self):
-        model = SimpleNamespace(active_policy="lru", sequential_refill_cost_us=0.5,
-                                nonsequential_refill_cost_us=0.8)
+        model = SimpleNamespace(active_policy="lru", sequential_refill_cost_us=(0.5, 0.5),
+                                nonsequential_refill_cost_us=(0.8, 0.8))
         pool = [dict(moved=self.after["placement"])]
         for count, parts, starts in ((20000, 2, [904, 10904]), (20000, 1, [1808]),
                                       (16384, 8, [0]), (123, 16, [0])):

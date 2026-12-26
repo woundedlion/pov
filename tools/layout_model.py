@@ -14,8 +14,9 @@ from typing import TYPE_CHECKING, Any
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAYS
 from layout_records import (
-    EMULATOR_TRACE_SOURCE, ITCM_PREFIX, ITCM_REGION, LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES,
-    is_itcm, manifest_spans, refill_cost_bounds, require_cost_interval, require_nonnegative,
+    EMULATOR_TRACE_SOURCE, EVIDENCE_LEVELS as RECORDED_EVIDENCE_LEVELS, ITCM_PREFIX, ITCM_REGION,
+    LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES, is_itcm, manifest_spans, refill_cost_bounds,
+    require_cost_interval, require_nonnegative,
 )
 from teensy_memory import MEMORY_MAP, region_for_address
 
@@ -37,7 +38,7 @@ OBJECTIVES = ("max_min", "headroom_value")
 TARGET_PEAK_US = 55_000
 #: Least regression allowed to any control.
 MIN_ALLOWANCE_US = 150
-EVIDENCE_LEVELS = ("ordered", "sampled", "static", "missing")
+EVIDENCE_LEVELS = (*RECORDED_EVIDENCE_LEVELS, "missing")
 PER_SET_POLICIES = ("lru", "round_robin", "fifo", "plru")
 INITIAL_CACHE_STATES = ("cold", "warmup", "adversarial")
 
@@ -107,19 +108,9 @@ def instruction_flash_lines(address: int, size: int) -> tuple[int, ...]:
     return tuple(range(address // CACHE_LINE_BYTES, end_byte // CACHE_LINE_BYTES + 1))
 
 
-def placement_from_manifest(
-    manifest: Mapping[str, Any],
-    itcm_selectors: Iterable[str] = (),
-) -> Placement:
+def placement_from_manifest(manifest: Mapping[str, Any]) -> Placement:
     """Build `selector -> (address, size)` from a layout audit manifest."""
-    placement: Placement = {
-        selector: (address, size) for selector, address, size, _ in manifest_spans(manifest)}
-    for selector in itcm_selectors:
-        key = str(selector)
-        if key in placement and region_for_address(placement[key][0]) != "ITCM":
-            raise ValueError(f"ITCM selector {key!r} collides with flash manifest entry")
-        placement.setdefault(key, (0, _ITCM_WINDOW_BYTES))
-    return placement
+    return {selector: (address, size) for selector, address, size, _ in manifest_spans(manifest)}
 
 
 def incumbent_placement(manifest: Mapping[str, Any]) -> Placement:
@@ -233,7 +224,6 @@ class TwoWayReplayState:
     policy: str
     initial_state: str
     accesses: int
-    first_touches: int
     refills: int
     sequential_refills: int
     nonsequential_refills: int
@@ -248,6 +238,11 @@ class TwoWayReplayState:
     def refill_counts(self) -> tuple[int, int]:
         """The (sequential, nonsequential) refill counts."""
         return self.sequential_refills, self.nonsequential_refills
+
+    @property
+    def first_touches(self) -> int:
+        """Distinct lines accessed across every set."""
+        return sum(self.first_touches_by_set)
 
 
 @dataclass(frozen=True)
@@ -611,11 +606,8 @@ def full_replay_two_way(
             raise ValueError(f"negative warmup cache line {line}")
     effective_state = normalize_initial_state(initial_state, warm_tuple)
 
-    warm_by_set = lines_by_set(warm_tuple, range(CACHE_SETS))
-
     if placement is not None:
         total_accesses, buckets = _bucket_events_from_runs(runs_or_lines, placement)
-        saved_placement: Placement | None = dict(placement)
     else:
         buckets = {s: [] for s in range(CACHE_SETS)}
         raw_lines = [int(x) for x in runs_or_lines]  # type: ignore[attr-defined]
@@ -624,39 +616,21 @@ def full_replay_two_way(
                 raise ValueError(f"negative cache line {line}")
             buckets[line % CACHE_SETS].append((idx << STEP_KEY_SHIFT, line))
         total_accesses = len(raw_lines)
-        saved_placement = None
 
-    first_touches_list = [0] * CACHE_SETS
-    refills_list = [0] * CACHE_SETS
-    events_list: list[tuple[tuple[int, int], ...]] = [()] * CACHE_SETS
-
-    for s in range(CACHE_SETS):
-        ft, rf, evs = replay_single_two_way_set(
-            buckets[s],
-            policy=policy,
-            initial_state=effective_state,
-            set_warmup=warm_by_set[s],
-        )
-        first_touches_list[s] = ft
-        refills_list[s] = rf
-        events_list[s] = evs
-
-    seq_refills, nonseq_refills = classify_merged_refills(events_list)
-    return TwoWayReplayState(
+    empty = TwoWayReplayState(
         policy=policy,
         initial_state=effective_state,
-        accesses=total_accesses,
-        first_touches=sum(first_touches_list),
-        refills=sum(refills_list),
-        sequential_refills=seq_refills,
-        nonsequential_refills=nonseq_refills,
-        first_touches_by_set=tuple(first_touches_list),
-        refills_by_set=tuple(refills_list),
-        refill_events_by_set=tuple(events_list),
-        replayed_sets=frozenset(range(CACHE_SETS)),
-        placement=saved_placement,
+        accesses=0,
+        refills=0,
+        sequential_refills=0,
+        nonsequential_refills=0,
+        first_touches_by_set=(0,) * CACHE_SETS,
+        refills_by_set=(0,) * CACHE_SETS,
+        refill_events_by_set=((),) * CACHE_SETS,
+        replayed_sets=frozenset(),
         warmup_lines=warm_tuple,
     )
+    return replay_dirty_sets(empty, buckets, total_accesses, placement)
 
 
 def selector_sets(
@@ -672,28 +646,25 @@ def selector_sets(
     return {line % CACHE_SETS for line in lines}
 
 
+def changed_selectors(
+    before: Mapping[str, tuple[int, int]], after: Mapping[str, tuple[int, int]],
+) -> set[str]:
+    """Return the selectors whose span differs between two placements or is in only one."""
+    return {sel for sel in before.keys() | after.keys() if before.get(sel) != after.get(sel)}
+
+
 def incremental_replay_two_way(
     previous_state: TwoWayReplayState,
     runs: object,
     new_placement: Mapping[str, tuple[int, int]],
-    *,
-    changed_selectors: Iterable[str] | None = None,
 ) -> TwoWayReplayState:
     """Rescore only sets touched by old or new lines of moved inputs, then re-merge."""
     old_placement = previous_state.placement
     if old_placement is None:
         raise ValueError("incremental_replay_two_way requires a placement-backed previous_state")
 
-    dirty_selectors = {
-        sel
-        for sel in (set(old_placement) | set(new_placement))
-        if old_placement.get(sel) != new_placement.get(sel)
-    }
-    if changed_selectors is not None:
-        dirty_selectors.update(str(sel) for sel in changed_selectors)
-
     dirty_sets_mut: set[int] = set()
-    for sel in dirty_selectors:
+    for sel in changed_selectors(old_placement, new_placement):
         dirty_sets_mut.update(selector_sets(sel, old_placement))
         dirty_sets_mut.update(selector_sets(sel, new_placement))
     dirty_sets = frozenset(dirty_sets_mut)
@@ -727,7 +698,7 @@ def replay_dirty_sets(
     previous_state: TwoWayReplayState,
     dirty_buckets: Mapping[int, Sequence[tuple[int, int]]],
     accesses: int,
-    new_placement: Mapping[str, tuple[int, int]],
+    new_placement: Mapping[str, tuple[int, int]] | None,
 ) -> TwoWayReplayState:
     """Replay the bucketed sets under `new_placement` and merge them with the unchanged ones."""
     dirty_sets = frozenset(dirty_buckets)
@@ -753,7 +724,6 @@ def replay_dirty_sets(
         policy=previous_state.policy,
         initial_state=previous_state.initial_state,
         accesses=accesses,
-        first_touches=sum(first_touches_list),
         refills=sum(refills_list),
         sequential_refills=seq_refills,
         nonsequential_refills=nonseq_refills,
@@ -761,7 +731,7 @@ def replay_dirty_sets(
         refills_by_set=tuple(refills_list),
         refill_events_by_set=tuple(events_list),
         replayed_sets=dirty_sets,
-        placement=dict(new_placement),
+        placement=None if new_placement is None else dict(new_placement),
         warmup_lines=previous_state.warmup_lines,
     )
 
@@ -973,17 +943,8 @@ def peak_indices(anchors: Sequence[float]) -> tuple[int, ...]:
     return tuple(i for i, anchor in enumerate(anchors) if anchor == peak)
 
 
-def _normalize_cost_bounds(
-    cost_us: float | tuple[float, float],
-    *,
-    calibrated: bool,
-) -> tuple[float, float]:
-    if isinstance(cost_us, tuple):
-        if len(cost_us) != 2:
-            raise ValueError(f"expected 2-tuple cost interval, got length {len(cost_us)}")
-        low, high = float(cost_us[0]), float(cost_us[1])
-    else:
-        low = high = float(cost_us)
+def _normalize_cost_bounds(cost_us: tuple[float, float], *, calibrated: bool) -> tuple[float, float]:
+    low, high = map(float, cost_us)
     require_cost_interval(low, high, "refill cost bounds")
     if calibrated and low != high:
         raise ValueError("calibrated refill cost must be a single point value")
@@ -994,8 +955,8 @@ def predict_workload_headroom(
     traced_frames: Sequence[FrameRefillDelta],
     *,
     calibrated: bool,
-    seq_cost_us: float | tuple[float, float],
-    nonseq_cost_us: float | tuple[float, float],
+    seq_cost_us: tuple[float, float],
+    nonseq_cost_us: tuple[float, float],
     untraced_anchor_peak_us: float | None = None,
     targeted: bool = False,
 ) -> WorkloadHeadroomPrediction:
@@ -1092,9 +1053,6 @@ class AssumptionHoldReport:
 
     holds: bool
     failing_assumptions: tuple[str, ...]
-
-    def __bool__(self) -> bool:
-        return self.holds
 
 
 def default_allowance_us(peak_us: float | None, *, objective: str = "headroom_value") -> int:
@@ -1469,6 +1427,19 @@ def residual_weight(incumbent_peak_us: float) -> float:
     return 1.0 / max(1.0, QUALIFICATION_LIMIT_US - incumbent_peak_us)
 
 
+def _classify_evaluation(
+    workload: str, evaluation: WorkloadEvaluation, quarantined: set[str],
+) -> tuple[str, bool]:
+    """Return the evidence tier of an evaluation and whether its prediction is falsified."""
+    falsified = workload in quarantined or evaluation.prediction_falsified
+    return classify_trace_evidence(
+        evaluation.evidence_level,
+        trace_source=evaluation.trace_source,
+        validated=evaluation.validated,
+        prediction_falsified=falsified,
+    ), falsified
+
+
 def _coverage_gaps(
     candidate: CandidateLayout,
     benchmark_workloads: Sequence[str],
@@ -1491,13 +1462,7 @@ def _coverage_gaps(
                 )
             continue
 
-        is_cand_falsified = workload in quarantined or cand_ev.prediction_falsified
-        cand_class = classify_trace_evidence(
-            cand_ev.evidence_level,
-            trace_source=cand_ev.trace_source,
-            validated=cand_ev.validated,
-            prediction_falsified=is_cand_falsified,
-        )
+        cand_class, _ = _classify_evaluation(workload, cand_ev, quarantined)
         if ref_class == "ordered":
             if cand_class != "ordered":
                 reasons.append(
@@ -1643,13 +1608,7 @@ def rank_candidates(
 
     for workload in benchmark_workloads:
         ref_ev = reference.workload_evaluations[workload]
-        is_falsified = workload in quarantine_set or ref_ev.prediction_falsified
-        eff_class = classify_trace_evidence(
-            ref_ev.evidence_level,
-            trace_source=ref_ev.trace_source,
-            validated=ref_ev.validated,
-            prediction_falsified=is_falsified,
-        )
+        eff_class, is_falsified = _classify_evaluation(workload, ref_ev, quarantine_set)
         ref_classes[workload] = eff_class
         if (
             ref_ev.evidence_level == "ordered"

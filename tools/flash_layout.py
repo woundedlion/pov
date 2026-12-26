@@ -604,10 +604,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
                     )
 
         evals: dict[str, lm.WorkloadEvaluation] = {}
-        changed_sels = {
-            sel for sel in set(ref_placement) | set(cand_placement)
-            if ref_placement.get(sel) != cand_placement.get(sel)
-        }
+        changed_sels = lm.changed_selectors(ref_placement, cand_placement)
         moved_bytes = sum(cand_placement[s][1] for s in changed_sels if s in cand_placement)
         affected: set[str] = set()
         if cand_id != "reference":
@@ -634,12 +631,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
                 cand_st = (
                     ref_st
                     if cand_id == "reference"
-                    else lm.incremental_replay_two_way(
-                        ref_st,
-                        win.runs,
-                        cand_placement,
-                        changed_selectors=changed_sels,
-                    )
+                    else lm.incremental_replay_two_way(ref_st, win.runs, cand_placement)
                 )
                 deltas.append(
                     lm.FrameRefillDelta(

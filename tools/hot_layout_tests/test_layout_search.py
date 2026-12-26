@@ -989,7 +989,7 @@ class CompactReplayAndMoveTests(TempDirCase):
         self.assertEqual(ref_cmp.refills_by_set, ref_lm.refills_by_set)
 
         inc_lm = lm.incremental_replay_two_way(
-            ref_lm, trace.windows[0].runs, pl_new, changed_selectors={"s1", "s2"}
+            ref_lm, trace.windows[0].runs, pl_new
         )
         inc_cmp, _, _ = ls._incremental_replay_compact_two_way(
             ref_cmp, runs_arr, cmeta.selectors, pl_new, changed_selectors={"s1", "s2"}

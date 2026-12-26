@@ -226,7 +226,6 @@ def replay_python(
         policy=policy,
         initial_state=state,
         accesses=accesses,
-        first_touches=len(seen),
         refills=refills,
         sequential_refills=sequential,
         nonsequential_refills=refills - sequential,

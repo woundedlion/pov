@@ -94,10 +94,9 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
                 "__sinf_veneer": {"address": FLASH_BASE + 96, "size": 8},
             },
         }
-        placement = lm.placement_from_manifest(
-            manifest,
-            itcm_selectors=("src/Phantasm.ino.cpp.o||.text.itcm.draw",),
-        )
+        placement = lm.placement_from_manifest(manifest) | {
+            "src/Phantasm.ino.cpp.o||.text.itcm.draw": (0, 0x1000),
+        }
         runs = [
             lr.ByteRun(selector="itcm:fast_entry", offset=0, length=4, repeat=2),
             lr.ByteRun(
@@ -348,7 +347,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
         def predict(anchor: int, delta: int) -> lm.WorkloadHeadroomPrediction:
             return lm.predict_workload_headroom(
                 [lm.FrameRefillDelta(0, anchor, 0, max(-delta, 0), 0, max(delta, 0))],
-                calibrated=True, seq_cost_us=1, nonseq_cost_us=1,
+                calibrated=True, seq_cost_us=(1, 1), nonseq_cost_us=(1, 1),
             )
 
         workloads = {"tight": SearchWorkload("tight", "A"), "fast": SearchWorkload("fast", "B")}
@@ -356,7 +355,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
             "tight": predict(59_000, -1_000), "fast": predict(25_000, 10_000),
         }}
         report = lm.check_assumption_predictions(predictions, workloads, objective="headroom_value")
-        self.assertTrue(report, report.failing_assumptions)
+        self.assertTrue(report.holds, report.failing_assumptions)
         protected = SearchWorkload(
             "fast", "B",
             allowances_us={"reference": 30_000, "fixed_baseline": 10_000},
@@ -379,7 +378,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
         pred = lm.predict_workload_headroom(
             [lm.FrameRefillDelta(0, 58_000, 0, 0, 0, 0),
              lm.FrameRefillDelta(1, 57_900, 0, 0, 0, 3)],
-            calibrated=False, seq_cost_us=80, nonseq_cost_us=80,
+            calibrated=False, seq_cost_us=(80, 80), nonseq_cost_us=(80, 80),
         )
         report = lm.check_assumption_predictions(
             {("round_robin", state): {"tight": pred} for state in lm.INITIAL_CACHE_STATES},
@@ -394,12 +393,12 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
         pred = lm.predict_workload_headroom(
             [lm.FrameRefillDelta(0, 42_000, 0, 3000, 0, 0),
              lm.FrameRefillDelta(1, 58_000, 0, 0, 0, 200)],
-            calibrated=True, seq_cost_us=1, nonseq_cost_us=1,
+            calibrated=True, seq_cost_us=(1, 1), nonseq_cost_us=(1, 1),
         )
         self.assertEqual(pred.predicted_peak_u_us - pred.anchor_peak_us, 200)
         fast = lm.predict_workload_headroom(
             [lm.FrameRefillDelta(0, 25_000, 0, 0, 0, 30_200)],
-            calibrated=True, seq_cost_us=1, nonseq_cost_us=1,
+            calibrated=True, seq_cost_us=(1, 1), nonseq_cost_us=(1, 1),
         )
         report = lm.check_assumption_predictions(
             {("lru", "cold"): {"tight": pred, "fast": fast}},
@@ -410,7 +409,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
         self.assertIn("exceeds allowance 30000.00 us", report.failing_assumptions[1])
 
     def test_targeted_peak_credits_gain_when_a_replayed_neighbor_overtakes_it(self):
-        options = dict(calibrated=True, seq_cost_us=1, nonseq_cost_us=1,
+        options = dict(calibrated=True, seq_cost_us=(1, 1), nonseq_cost_us=(1, 1),
                        untraced_anchor_peak_us=58900, targeted=True)
         frames = [lm.FrameRefillDelta(100, 59000, 0, 20000, 0, 0)]
         pred = lm.predict_workload_headroom(frames, **options)
@@ -430,7 +429,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
         pred = lm.predict_workload_headroom(
             [lm.FrameRefillDelta(100, 59000, 0, 20000, 0, 0),
              lm.FrameRefillDelta(101, 58900, 0, 0, 0, 2100)],
-            calibrated=True, seq_cost_us=1, nonseq_cost_us=1,
+            calibrated=True, seq_cost_us=(1, 1), nonseq_cost_us=(1, 1),
         )
         self.assertEqual(pred.targeted_frames().predicted_peak_u_us, 39000)
         safety = lm.check_assumption_predictions(

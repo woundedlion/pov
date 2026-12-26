@@ -282,7 +282,7 @@ class ReplayIndex:
         misses, seq = _splice(current.misses, removed, inserted, old.sequential_refills)
         result = lm.TwoWayReplayState(
             policy=self._policy, initial_state=state, accesses=accesses,
-            first_touches=sum(touches), refills=len(misses), sequential_refills=seq,
+            refills=len(misses), sequential_refills=seq,
             nonsequential_refills=len(misses) - seq, first_touches_by_set=tuple(touches),
             refills_by_set=tuple(counts), refill_events_by_set=tuple(events),
             replayed_sets=frozenset(dirty), placement=dict(new_placement), warmup_lines=warm,
