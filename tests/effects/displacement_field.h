@@ -46,7 +46,8 @@ struct DisplacementFieldWhiteBox {
     effect.sweep_bake = mode;
   }
 
-  /** @brief Checks one setup per non-flat ring and reports the last frame's work.
+  /** @brief Checks the ring-count bound on setups, one stack flush and live
+   *         alternate knots, and reports the last frame's work.
    * @param effect Effect after a default swept frame. */
   template <int W, int H>
   static void check_single_pass(const DisplacementField<W, H> &effect) {

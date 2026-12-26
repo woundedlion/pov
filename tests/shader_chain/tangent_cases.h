@@ -123,7 +123,7 @@ inline void test_symmetric_sectoral_phase() {
   }
 }
 
-/** @brief Symmetric lenses expose a gain spanning the product of strength and amplitude. */
+/** @brief Symmetric lenses expose one strength control spanning +/-4 pi and no amplitude. */
 inline void test_symmetric_single_strength() {
   using Symmetric = In::Op::DisplaceSymmetric;
   HS_EXPECT_STREQ(Symmetric::ID, "sphere.displace.symmetric.v2");

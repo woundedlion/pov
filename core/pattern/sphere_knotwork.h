@@ -1545,12 +1545,12 @@ struct SphereKnotwork {
     return Prepared(params, crossings, solids, grid_cache);
   }
 
-  /** @brief Standalone helper for direct kernel callers without a store.
+  /** @brief Prepares a recipe in process-local caches.
    * @details The result borrows cache storage. A later call to this overload
    * can overwrite it. Each call with a vertex ornament replaces the
    * previous vertex weave.
    * @param params Knotwork controls.
-   * @return Prepared knotwork pattern backed by process-local test caches. */
+   * @return Prepared knotwork pattern backed by process-local caches. */
   static Prepared prepare(const Params &params) {
     static knotwork_detail::FaceWeaveCache standalone_crossings{};
     static knotwork_detail::PolygonSolidCache standalone_solids{};

@@ -48,12 +48,14 @@ inline constexpr RasterConfig PLANAR_CHORD_RASTER_CONFIG{
  * @tparam H Canvas height in pixels.
  * @details The still path subdivides each edge into at most
  * MAX_ANCHOR_INTERVALS azimuthal anchor intervals and walks at TARGET_STEP
- * screen pixels, with no per-sample tangent or pole scaling. Edges and samples
- * that cannot reach the clip band are skipped without moving any drawn sample.
+ * screen pixels, with no per-sample tangent or pole scaling. The chord walk
+ * preserves sample positions as it skips edges and samples that cannot reach
+ * the clip band.
  * An edge enters pole handling when an anchor reaches within POLE_GUARD_ROWS
  * plus the row margin of a pole. Intervals within POLE_PIECE_ROWS plus the
  * row margin of a pole go to Plot::rasterize under PLANAR_CHORD_RASTER_CONFIG.
- * Under a column clip, Plot::PlanarBandSplit splits pole runs against the band.
+ * Under a column clip, Plot::PlanarBandSplit splits pole runs against the band,
+ * which can shift their samples by a fraction of a pixel.
  */
 template <int W, int H> class PlanarChords {
 public:

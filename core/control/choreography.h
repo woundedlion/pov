@@ -334,8 +334,8 @@ protected:
     }
   }
 
-  /** @return The preset being left while a transition is before its midpoint, else
-   *          the committed preset. */
+  /** @return The outgoing preset until a non-Lerp transition adopts its
+   *          target, otherwise the committed preset. */
   HS_SIZE_FLASH_MEMBER size_t displayed_preset_index() const override {
     return transition.active && transition.swaps_at_midpoint &&
                    !transition.adopted

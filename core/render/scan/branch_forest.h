@@ -758,7 +758,7 @@ struct BranchForest {
         // The parent's group draws member 0 of a joined run.
         uint8_t member_idx = 0u;
         uint8_t settled_count = 0u;
-        // Growing members occupy the scratch tail in traversal order.
+        // Growing members fill the scratch tail downward from `MAX_LINES`.
         size_t growing_begin = MAX_LINES;
         constexpr bool DIRECT_PIXELS =
             std::is_same_v<PipelineT,

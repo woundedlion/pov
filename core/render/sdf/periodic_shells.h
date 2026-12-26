@@ -629,8 +629,9 @@ HS_O3_FN __attribute__((always_inline)) inline bool composite_shell_cell(
  * then has one candidate sphere, centered at the crossing's rounded lattice
  * point, and a sphere's roots and filtered closest approach both lie inside its
  * own cell, so a crossing whose ray-to-center clearance exceeds the widest
- * contribution is rejected before any root solve. Matches
- * shade_periodic_shells_dimension<3>, with the step budget counting layers.
+ * contribution is rejected before any root solve. With SHADED false, the march
+ * matches shade_periodic_shells_dimension<3>, with the step budget counting
+ * layers.
  * @tparam SHADED Scales brightness from the tangent floor by squared incidence.
  * @param prepared Frame shell constants.
  * @param camera Prepared camera embedding.
@@ -737,10 +738,10 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_3d(
  * @details Both max_candidates and max_layers cap composited layers.
  * Without WIDE, requires PreparedPeriodicShells::march: candidates
  * are the ray's layer crossing's rounded lattice point and its neighbors one
- * step to either side within reach, composited in distance order per layer,
- * matching shade_periodic_shells_dimension<DIMENSIONS>. WIDE serves any
- * footprint: each layer's candidates are every lattice point whose filtered
- * sphere can reach the ray, the march extends past both interval ends by the
+ * step to either side within reach, composited in distance order per layer.
+ * With SHADED false, this matches shade_periodic_shells_dimension<DIMENSIONS>.
+ * WIDE serves any footprint. Each layer considers lattice points whose filtered
+ * spheres can reach the ray. The march extends past both interval ends by the
  * widest reach, and retained contributions composite in distance order once
  * no later layer can precede them. When more than ShellLayerStorage::CAPACITY
  * contributions await compositing, the farthest is dropped, the ray is cut

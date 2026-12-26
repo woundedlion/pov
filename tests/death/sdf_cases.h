@@ -86,7 +86,7 @@ inline void case_sdf_angular_repeat_nonunit_axis() {
   SDF::Ring ring(Render::Ring(DEATH_IDENTITY_BASIS, opaque(1.0f)),
                  opaque(0.1f));
   math::Vector axis{opaque(0.0f), opaque(2.0f), opaque(0.0f)};
-  SDF::AngularRepeat<SDF::Ring> rep(ring, opaque(4), axis); // non-unit -> trap
+  SDF::AngularRepeat<SDF::Ring> rep(ring, opaque(4), axis); // non-unit
   (void)rep;
 }
 
@@ -121,7 +121,7 @@ inline void case_sdf_distorted_ring_two_knots() {
  * @brief Death case: a twist warp around a zero-radius torus must trap.
  */
 inline void case_sdf_twist_zero_major_radius() {
-  SDF::Warp::Twist tw(opaque(2), opaque(0.1f), opaque(0.0f)); // R = 0 -> trap
+  SDF::Warp::Twist tw(opaque(2), opaque(0.1f), opaque(0.0f)); // R = 0
   (void)tw;
 }
 

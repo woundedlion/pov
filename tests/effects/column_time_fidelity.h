@@ -20,10 +20,6 @@
 
 namespace hs_test::effects_tests {
 
-// ---------------------------------------------------------------------------
-// Column-time scan effects draw differently with temporal sampling on.
-// ---------------------------------------------------------------------------
-
 /**
  * @brief Checks that an effect's column-time scans change its frames when
  *        temporal sampling is on.

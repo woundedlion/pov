@@ -74,7 +74,6 @@ void emit_segment(const pov::SegmentMap &m, int pps, const Config &cfg,
 void emit_config(const Config &cfg, const char *tail) {
   const int s = cfg.leds;
   const int n = cfg.segments;
-  // ROWS and PPS as pov_segment_map.h defines them internally.
   const int rows = s / 2;
   const int pps = s / n;
   std::printf("    {\n");

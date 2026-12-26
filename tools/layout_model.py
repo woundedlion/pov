@@ -758,7 +758,7 @@ class FrameRefillDelta:
 
 @dataclass(frozen=True)
 class WorkloadHeadroomPrediction:
-    """Predicted peak `U`, headroom below 60,000 µs, and provisional status."""
+    """Predicted peak `U`, headroom below `QUALIFICATION_LIMIT_US`, and provisional status."""
 
     anchor_peak_us: float
     predicted_peak_u_us: float

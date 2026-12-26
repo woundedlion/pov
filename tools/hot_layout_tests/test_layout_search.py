@@ -1298,8 +1298,7 @@ class CompactReplayAndMoveTests(TempDirCase):
                 self.assertEqual(len(keys), len(set(keys)))
 
     def test_move_quotas_allow_distant_swaps_and_conflict_coloring(self) -> None:
-        # 12 sections in hot + 4 in warm: Move 1 alone could generate >16 local swaps,
-        # so reserved quotas must still emit distant cross-zone swaps into free sets.
+        # The exchange quota must admit a cross-zone exchange alongside local swaps.
         hot_names = [f"h{i}" for i in range(12)]
         warm_names = [f"w{i}" for i in range(4)]
         all_names = hot_names + warm_names
@@ -1327,7 +1326,7 @@ class CompactReplayAndMoveTests(TempDirCase):
             len(p) == 2 and any(slot[0] == "warm" for slot in p)
             for p in props
         )
-        self.assertTrue(has_cross_zone, "expected Move 2 distant cross-zone swap under quotas")
+        self.assertTrue(has_cross_zone, "expected a cross-zone exchange under the quotas")
 
     def test_local_moves_keep_every_section_when_slot_width_and_contents_differ(self) -> None:
         for sizes, hot, cold in (

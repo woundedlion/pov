@@ -682,7 +682,7 @@ inline void test_meta_is_kis_dual_ambo() {
 
 /**
  * @brief Verifies snub(cube) yields snub-cube topology with the expected counts.
- * @details One inset vertex per half-edge (I = 24); faces are the 6 twisted
+ * @details One inset vertex per half-edge (I = 24); faces are the 6 inset
  *          quad primaries, 8 vertex-orbit triangles, and 2 triangles per edge
  *          (2 * E = 24), for 38 faces and 6*4 + 32*3 = 120 indices. The chiral
  *          snub leaves the primaries as quads (no triangulation at twist = 0).
@@ -705,7 +705,7 @@ inline void test_snub_cube_is_well_formed() {
   auto faces = face_type_histogram(s);
   HS_EXPECT_EQ(faces.size(), (size_t)2);
   HS_EXPECT_EQ(faces[3], 32); // 8 vertex-orbit + 24 edge triangles
-  HS_EXPECT_EQ(faces[4], 6);  // twisted square primaries
+  HS_EXPECT_EQ(faces[4], 6);  // inset square primaries
 }
 
 /**

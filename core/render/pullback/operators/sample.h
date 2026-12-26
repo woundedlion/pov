@@ -652,10 +652,11 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
   using FixedCache = Pattern::SphereKnotwork::MetricSlots<1>;
   static_assert(std::is_trivially_destructible_v<Cache> &&
                 std::is_trivially_destructible_v<FixedCache>);
+  // The column arena's state slot holds `Cache`.
   static_assert(sizeof(Cache) <= sizeof(State) &&
                 alignof(Cache) <= alignof(State));
 
-  /// The column image of a clockless source has no state of its own.
+  /// Strand producer with fixed and per-column geometry caches.
   static constexpr FragmentSource FRAGMENTS{
       {sizeof(FixedCache), alignof(FixedCache)},
       [](void *storage, bool temporal) {

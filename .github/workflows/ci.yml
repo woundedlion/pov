@@ -918,7 +918,7 @@ jobs:
 
       - *install_pinned_cmake
 
-      - name: Compare render hashes with the parent
+      - name: Compare render hashes with the base commit
         id: report
         timeout-minutes: 25
         continue-on-error: true

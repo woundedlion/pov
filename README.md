@@ -103,6 +103,9 @@ Two physical targets share the same rendering engine.
 
 ### 1.3 How the Image Forms
 
+> **Photosensitivity warning.** At 480 RPM the sphere flickers 16 times per
+> second (16 Hz). This may affect people with photosensitive epilepsy.
+
 Each revolution takes about 125 ms. The LED strip is mounted on both sides of a rotating arm: the top half of the strip paints one hemisphere and the bottom half paints the opposite one, and the two arms sit half a turn apart in azimuth. Half a revolution therefore paints a complete sphere, and each revolution delivers two frames — one per side.
 
 A new column is painted every `1,000,000 / (RPM/60) / W` microseconds — about 1302 µs for Holosphere's 96 columns and 434 µs for Phantasm's 288. On Holosphere an IntervalTimer ISR advances one column per fire; on Phantasm each board's flywheel ISR derives the column from the CPU cycle counter ([Hardware Drivers](https://github.com/woundedlion/pov/blob/master/docs/subsystems.md#hardware-drivers-dma_ledh-pov_singleh-pov_segmentedh)).
@@ -431,9 +434,11 @@ A stage either transforms a carrier in place (an *endomorphism*: sphere lenses a
 Spherical sources cross directly from Sphere to Field, skipping projection and
 planar warps. Field describes the sampled scalar and coverage independently of
 the source's coordinate domain. Spherical Noise samples the shared sphere-noise
-kernel; Spherical Cells evaluates spherical Voronoi borders, center falloff or
-stable per-cell values using canonical solid vertices, Fibonacci spacing or
-deterministic scattered seeds. Both feed the same field transfers and palettes.
+kernel. Spherical Cells evaluates Voronoi borders or center falloff using
+canonical solid vertices, Fibonacci spacing or deterministic scattered seeds.
+In Cells mode, fragment materials can read the cell index.
+Spherical Truchet and Spherical Knotwork also sample the sphere directly.
+All four sources feed the same field transfers and palettes.
 
 Pullback chains reach the screen two ways:
 
@@ -917,7 +922,7 @@ The `Daydream` class owns the entire render side. Features:
 | **Instanced dot mesh** | One `InstancedMesh` of `W × H` small **hemi**spheres — `THREE.SphereGeometry` with `phiLength = π`, covering only the outward-facing half. `setupDots()` builds that geometry, the material, and the mesh; `precomputeMatrices()` fills each instance matrix from `pixelToSpherical(x, y)` (a `THREE.Spherical`, applied via `setFromSpherical`) and turns the dot radially outward with a `lookAt`. With Cull Back Sphere on, `THREE.FrontSide` suffices. Turning it off selects `THREE.DoubleSide` so the open backs of far-side dots are visible. `precomputeMatrices()` also allocates a zeroed `instanceColor` placeholder when resetting colors. The engine host replaces its array with the WASM pixel view. All `W × H` dots cost one draw call per render pass — two passes per frame while the PiP view below is up. |
 | **Linear color pipeline** | `THREE.ColorManagement.enabled = true` and `setPixelRatio(min(devicePixelRatio, 1))`. Colors arriving from WASM are already linear, so no extra conversion. |
 | **OrbitControls camera** | A normal `PerspectiveCamera` plus `OrbitControls` for mouse/touch navigation. |
-| **Keyboard orbit** | A keyboard-focused canvas uses the arrow keys to orbit and `+`/`-` to dolly. During playback in the shader workbench, use Left/Right to select presets and Shift+Left/Right to orbit. While paused, plain ArrowRight steps a frame and Shift+ArrowRight orbits right. Pointer focus does not claim those keys, preserving the paused-frame shortcut on the global handler. |
+| **Keyboard orbit** | A keyboard-focused canvas uses the arrow keys to orbit and `+`/`-` to dolly. During simulator playback, Left/Right select presets unless the canvas has keyboard focus, in which case they orbit. During shader workbench playback, use Left/Right to select presets and Shift+Left/Right to orbit. While paused, plain ArrowRight steps a frame and Shift+ArrowRight orbits right. Pointer focus does not claim those keys, preserving the preset and paused-frame shortcuts on the global handler. |
 | **On-demand repaint** | The animation loop repaints only after a simulation step, camera movement, or `invalidate()`. Any caller that changes visible scene state without either of the first two must call `invalidate()`, especially for changes that must appear while paused. |
 | **Context-loss recovery** | `webglcontextlost` stops GL work, aborts recording, and presents an accessible reload prompt; `webglcontextrestored` clears the lost state and schedules a repaint. |
 | **Picture-in-picture** | A clone of the main camera, placed at the antipode of its orbit position each frame with the hemisphere cull re-aimed to match, renders the opposite hemisphere into a small square bottom-left viewport, or bottom-right in the shader and branching workbenches (`pipOnRight`). Suppressed when Show PiP is off, when `compactViewport` (canvas-container width, or window width when `pipOnRight`, ≤ `MOBILE_BREAKPOINT_PX`), under `navigator.webdriver`, and while recording. |
@@ -1602,11 +1607,11 @@ run as master. To select an arbitrary ID in solo mode, set
 rig, and `-1` uses the hardware straps.
 
 `tools/fw_cache.sh` keeps each image built from a committed checkout, keyed by
-the tree hash, the PlatformIO environment, the `PLATFORMIO_BUILD_*` flag
-variables and the installed PlatformIO toolchain. Entries live in
-`<git-common-dir>/fw-cache`, shared by every worktree; `HS_FW_CACHE_DIR` moves
-them and `HS_FW_CACHE=0` disables reuse. A checkout with uncommitted or
-untracked changes is rebuilt every time and never cached.
+the tree hash, the PlatformIO environment, the build-flag, source-filter
+and extra-script variables, and the installed PlatformIO toolchain.
+All worktrees share `<git-common-dir>/fw-cache`. Set `HS_FW_CACHE_DIR` to
+move the cache or `HS_FW_CACHE=0` to disable reuse. A checkout with
+uncommitted or untracked changes is rebuilt every time and never cached.
 `bash tools/fw_cache.sh build phantasm` replaces `pio run -e phantasm`: it
 builds and stores the image, or reuses the one any worktree built from the same
 tree and prints the tail of its stored build log. On reuse, the printed cache

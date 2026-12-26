@@ -1138,8 +1138,7 @@ inline void hue_cos_sin(float turns, float &cosine, float &sine) {
  * @param lab Perceptual input color.
  * @param amount Rotation in turns (0..1 = full turn).
  * @return Hue-rotated linear RGB before quantization.
- * @details Uses hue_cos_sin(), so chroma scales slightly with @p amount; each
- * call rotates a fresh base, so the scaling never compounds.
+ * @details Uses hue_cos_sin(), so chroma scales slightly with @p amount.
  */
 inline LinRGB hue_rotate_lut_gamut_rgb(OKLab lab, float amount) {
   float cosine, sine;

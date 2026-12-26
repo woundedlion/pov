@@ -55,7 +55,7 @@ inline void case_param_def_unknown_set_target_type() {
  */
 inline void case_effect_double_construct() {
   DeathEffect a;
-  DeathEffect b; // second live Effect ctor -> HS_CHECK(!s_alive) -> trap
+  DeathEffect b; // second live Effect ctor
   (void)opaque(a.strobe_columns());
 }
 
@@ -82,7 +82,7 @@ inline void case_effect_height_over_max() {
  */
 inline void case_correction_guard_double_construct() {
   NoColorCorrection a;
-  NoColorCorrection b; // second live guard -> liveness HS_CHECK -> trap
+  NoColorCorrection b; // second live guard
   (void)correction_guard_live();
 }
 
@@ -92,7 +92,7 @@ inline void case_correction_guard_double_construct() {
  */
 inline void case_correction_guard_cross_type() {
   NoColorCorrection a;
-  NoTempCorrection b; // second live guard of a different type -> trap
+  NoTempCorrection b; // second live guard of a different type
   (void)correction_guard_live();
 }
 

@@ -42,8 +42,9 @@ struct KaleidoscopeSmoothSpec : Pullback::Spec {
   static constexpr auto PROJECTION_MOTION =
       Pullback::ProjectionMotion::ANIMATED;
   /**
-   * @brief Stage chain: camera rotation, dodecahedral kaleidoscope lens, stereographic projection, mirror warp, affine warp, grid source, generated palette,
-   *  noise hue modulation.
+   * @brief Stage chain: camera rotation, dodecahedral kaleidoscope lens,
+   * stereographic projection, mirror warp, affine warp, grid source,
+   * generated palette, noise hue modulation.
    * @tparam B The effect's Binding.
    */
   template <typename B>
@@ -81,8 +82,6 @@ using KaleidoscopeSmoothParams = Pullback::ParamsFor<KaleidoscopeSmoothSpec>;
 
 /**
  * @brief Mirrored grids folded through a dodecahedral stereographic lens.
- * @details The dodecahedral fold is the Lens stage and the mirror tiling is
- * the inner planar warp.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
  */

@@ -25,8 +25,9 @@ struct MermaidSkinSpec : Pullback::Spec {
   static constexpr auto PROJECTION_MOTION =
       Pullback::ProjectionMotion::ANIMATED;
   /**
-   * @brief Stage chain: camera rotation, surface-noise displacement, folded sinusoidal projection, grid source, generated palette,
-   *  noise hue modulation.
+   * @brief Stage chain: camera rotation, surface-noise displacement,
+   * folded sinusoidal projection, grid source, generated palette,
+   * noise hue modulation.
    * @tparam B The effect's Binding.
    */
   template <typename B>

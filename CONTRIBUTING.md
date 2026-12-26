@@ -270,10 +270,13 @@ protected branch's `CI green` status is the authoritative correctness gate.
 - **Host-Python tool suites:** `just python-test` and the CI `python-tests`
   job run `python tools/run_python_tests.py` across all tracked Python suites,
   including firmware gates, profiling tools, build checks and PCB generators.
-  It rejects empty suites and propagates failures. `just python-ci` matches the
-  CI job by also checking routed candidate status and provenance with
-  `hardware/phantasm/gen/release.py check-candidates`, then routed PCB metadata
-  with `hardware/phantasm/gen/board_metadata.py --check`. Install the same locks as CI first
+  It rejects empty suites and propagates failures. `just python-ci` runs the
+  job's shared script, which also checks routed candidate status and provenance
+  with `hardware/phantasm/gen/release.py check-candidates`, then routed PCB
+  metadata with `hardware/phantasm/gen/board_metadata.py --check`. CI then builds
+  the native layout backend with `python tools/layout_native.py --build <library>`
+  and reruns the affected suites with `HS_LAYOUT_NATIVE=<library>`.
+  Install the same locks as CI first
   (`requirements/numpy.txt`, `requirements/ortools.txt`, `requirements/ruff.txt`,
   `requirements/shellcheck.txt`, `requirements/unicorn.txt` and
   `requirements/cmake.txt`). These tests require neither the ARM toolchain

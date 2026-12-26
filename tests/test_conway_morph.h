@@ -50,7 +50,7 @@ static_assert(!BorrowableSweepSeed<PolyMesh>);
 static_assert(!BorrowableSweepSeed<const PolyMesh>);
 
 /**
- * @brief Runs all OpLeg operator-level tests.
+ * @brief Runs the Conway morph, OpLeg, recipe-chain and walk-policy tests.
  * @return The module's failure count.
  */
 inline int run_conway_morph_tests() {

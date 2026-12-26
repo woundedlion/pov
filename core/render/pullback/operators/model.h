@@ -964,7 +964,8 @@ template <typename Model> constexpr auto model_requires_edge_distance() {
     return static_cast<Predicate>(nullptr);
 }
 
-/** @brief Optional current-topology field policy.
+/** @brief Optional policy for field changes that keep one evaluation at
+ *        the column-sampled parameters.
  * @tparam Model Operator model.
  * @return Field policy or null. */
 template <typename Model> constexpr auto model_temporal_hold_field() {

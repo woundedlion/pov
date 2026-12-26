@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Report tracked working-tree edits against HEAD and untracked non-ignored files
-that can reach an engine build or its daydream install. Exclude hardware/phantasm/
-board files and docs/ except the screenshots the wasm install mirrors."""
+"""Report tracked edits against HEAD and untracked non-ignored files, excluding
+hardware/phantasm/ and all of docs/ except docs/screenshots/."""
 
 from __future__ import annotations
 

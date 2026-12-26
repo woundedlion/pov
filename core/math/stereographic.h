@@ -33,7 +33,7 @@ inline constexpr float STEREO_INF_RECOGNIZE = STEREO_INF * 0.5f;
  * @brief 1 - v.y below which stereo() is inside the north-pole cap and emits the
  * sentinel magnitude instead of the raw quotient.
  * @details |stereo(v)| reaches STEREO_INF exactly here; in float, the cap is
- * entered only at 1 - v.y == 0.
+ * entered only at 1 - v.y <= 0.
  */
 inline constexpr float STEREO_POLE_EPS = 2.0f / (STEREO_INF * STEREO_INF);
 

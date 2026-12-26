@@ -31,8 +31,9 @@ struct KaleidoscopeHexOilSpec : Pullback::Spec {
     return group == "Planar Warp 2" ? "Affine" : nullptr;
   }
   /**
-   * @brief Stage chain: camera rotation, hexagonal-prism kaleidoscope lens, direct surface displacement, stereographic projection, affine warp, spiral source, generated palette,
-   *  displacement hue modulation.
+   * @brief Stage chain: camera rotation, hexagonal-prism kaleidoscope lens,
+   * direct surface displacement, stereographic projection, affine warp,
+   * spiral source, generated palette, displacement hue modulation.
    * @tparam B The effect's Binding.
    */
   template <typename B>

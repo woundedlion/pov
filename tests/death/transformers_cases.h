@@ -20,7 +20,7 @@ inline void case_transformer_pool_init_storage_twice() {
   Timeline tl;
   RippleTransformer<2> rt(tl);
   rt.init_storage(persistent_arena);
-  rt.init_storage(persistent_arena); // entities already set -> HS_CHECK
+  rt.init_storage(persistent_arena); // entities already set
 }
 
 /** @brief Unpinned perpetual spawns trap even when the timeline is full. */
@@ -39,8 +39,7 @@ inline void case_transformer_unpinned_full() {
 inline void case_transformer_pool_spawn_before_init() {
   Timeline tl;
   RippleTransformer<2> rt(tl);
-  Animation::Ripple *p =
-      rt.spawn(0, math::Vector(0, 1, 0), 0.2f, 4); // -> HS_CHECK
+  Animation::Ripple *p = rt.spawn(0, math::Vector(0, 1, 0), 0.2f, 4);
   (void)p;
 }
 
@@ -48,7 +47,7 @@ inline void case_transformer_pool_spawn_before_init() {
 inline void case_transformer_pool_prepare_frame_before_init() {
   Timeline tl;
   RippleTransformer<2> rt(tl);
-  rt.prepare_frame(); // -> HS_CHECK
+  rt.prepare_frame();
 }
 
 /** @brief Death case: a pausable spawn with no pause flag must trap. */
@@ -57,8 +56,8 @@ inline void case_transformer_pool_spawn_pausable_null_flag() {
   Timeline tl;
   RippleTransformer<2> rt(tl);
   rt.init_storage(persistent_arena);
-  Animation::Ripple *p = rt.spawn_pausable(nullptr, 0, math::Vector(0, 1, 0),
-                                           0.2f, 4); // -> HS_CHECK
+  Animation::Ripple *p =
+      rt.spawn_pausable(nullptr, 0, math::Vector(0, 1, 0), 0.2f, 4);
   (void)p;
 }
 
@@ -72,7 +71,7 @@ inline void case_transformer_pool_active_index_oob() {
   Timeline tl;
   RippleTransformer<2> rt(tl);
   rt.init_storage(persistent_arena);
-  const Animation::RippleParams &p = rt.active_params(opaque(0)); // -> HS_CHECK
+  const Animation::RippleParams &p = rt.active_params(opaque(0));
   (void)p;
 }
 
@@ -86,7 +85,7 @@ inline void case_transformer_pool_reclaim_storage_moved() {
   Timeline tl;
   RippleTransformer<2> rt(tl);
   rt.init_storage(persistent_arena);
-  rt.reclaim_storage(persistent_arena); // blocks land elsewhere -> HS_CHECK
+  rt.reclaim_storage(persistent_arena); // blocks land elsewhere
 }
 
 /**
@@ -100,8 +99,7 @@ inline void case_transformer_pool_arena_reclaimed() {
   RippleTransformer<2> rt(tl);
   rt.init_storage(persistent_arena);
   configure_arenas_default(); // rebinds under the live pool
-  Animation::Ripple *p =
-      rt.spawn(0, math::Vector(0, 1, 0), 0.2f, 4); // -> HS_CHECK
+  Animation::Ripple *p = rt.spawn(0, math::Vector(0, 1, 0), 0.2f, 4);
   (void)p;
 }
 
@@ -148,7 +146,7 @@ inline void case_transformer_pool_outlives_timeline() {
   RippleTransformer<2> rt(*tl);
   rt.init_storage(persistent_arena);
   tl->~Timeline();
-  // ~RippleTransformer at scope exit -> HS_CHECK
+  // ~RippleTransformer at scope exit
 }
 
 } // namespace hs_test::death_tests

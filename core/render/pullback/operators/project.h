@@ -44,8 +44,8 @@ projection_frame_topology(const Extra &...extra) {
 }
 
 /** @brief Parameter family of the projection operators.
-    @details `singularity-fade` is read by projections with a singular locus; it is
-    omitted for projections without a singular locus. */
+    @details Projections with a singular locus read `singularity-fade`.
+    `RegularProjectChainParams` omits it from the schema. */
 struct ProjectChainParams {
   /** ProjectionFrame topology value. */
   uint8_t frame = static_cast<uint8_t>(ProjectionFrame::SPIN_WANDER);

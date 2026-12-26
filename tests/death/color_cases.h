@@ -538,7 +538,7 @@ inline void case_baked_palette_clone_from_unbaked_source() {
  *          first stop's position and color.
  */
 inline void case_gradient_no_stops() {
-  Gradient grad({}); // empty stop list -> HS_CHECK
+  Gradient grad({}); // empty stop list
   (void)grad;
 }
 
@@ -550,7 +550,7 @@ inline void case_gradient_no_stops() {
  */
 inline void case_gradient_stop_out_of_range() {
   Gradient grad{{0.0f, CPixel(0u, 0u, 0u)},
-                {1.5f, CPixel(255u, 255u, 255u)}}; // pos > 1 -> HS_CHECK
+                {1.5f, CPixel(255u, 255u, 255u)}}; // pos > 1
   (void)grad;
 }
 
@@ -561,7 +561,7 @@ inline void case_gradient_stop_out_of_range() {
  */
 inline void case_gradient_stops_unsorted() {
   Gradient grad{{0.6f, CPixel(0u, 0u, 0u)},
-                {0.3f, CPixel(255u, 255u, 255u)}}; // descending -> HS_CHECK
+                {0.3f, CPixel(255u, 255u, 255u)}}; // descending
   (void)grad;
 }
 

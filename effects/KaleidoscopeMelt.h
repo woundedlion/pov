@@ -32,9 +32,8 @@ struct KaleidoscopeMeltSpec : Pullback::Spec {
       Pullback::ProjectionMotion::ANIMATED_TILTED;
   /**
    * @brief Stage chain: camera rotation, dodecahedral kaleidoscope lens,
-   *  surface-noise displacement, projection, square-cell source, generated
-   *  palette,
-   *  noise hue modulation.
+   * surface-noise displacement, projection, square-cell source,
+   * generated palette, noise hue modulation.
    * @tparam B The effect's Binding.
    */
   template <typename B>

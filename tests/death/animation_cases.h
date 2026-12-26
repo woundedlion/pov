@@ -86,7 +86,7 @@ inline void case_timeline_pinned_relocation() {
   TimelineEvent src;
   src.pinned = opaque(true); // as if handed out by add_get(Pin::PINNED)
   TimelineEvent dst;
-  src.move_into(dst); // HS_CHECK(!pinned) -> trap
+  src.move_into(dst); // HS_CHECK(!pinned)
 }
 
 /**
@@ -127,7 +127,7 @@ inline void case_timeline_pinned_completion() {
   // through completion/destroy.
   tl.add(0, Animation::Transition(v, 1.0f, 1, math::ease_linear));
   global_timeline_events[0].pinned = opaque(true);
-  tl.step(canvas); // t=1: completes uncanceled while pinned -> trap
+  tl.step(canvas); // t=1: completes uncanceled while pinned
 }
 
 /**
@@ -196,7 +196,7 @@ inline void case_timeline_pinned_one_shot_timer() {
   Timeline tl;
   tl.add(0, Animation::PeriodicTimer(1, [](Canvas &) {}, {.repeat = false}));
   global_timeline_events[0].pinned = opaque(true);
-  tl.step(canvas); // t=1: fires, finish() -> done() && !canceled -> trap
+  tl.step(canvas); // t=1: fires, finish() -> done() && !canceled
 }
 
 /**
@@ -657,8 +657,7 @@ inline void case_motion_empty_path_origin_sample() {
  */
 inline void case_driver_null_speed_src() {
   static float mutant = 0.0f;
-  Animation::Driver d(mutant, opaque<const float *>(nullptr),
-                      1.0f); // -> HS_CHECK
+  Animation::Driver d(mutant, opaque<const float *>(nullptr), 1.0f);
   (void)d;
   (void)mutant;
 }
@@ -671,8 +670,7 @@ inline void case_driver_null_speed_src() {
 inline void case_path_append_zero_samples() {
   Path<32> path;
   path.append_segment([](float s) { return math::Vector(s, 0.0f, 0.0f); }, 1.0f,
-                      opaque(0),
-                      [](float t) { return t; }); // samples < 1 -> HS_CHECK
+                      opaque(0), [](float t) { return t; }); // samples < 1
 }
 
 /** @brief Death case: a segment one sample past a Path's capacity must trap. */
@@ -688,7 +686,7 @@ inline void case_path_append_over_capacity() {
  */
 inline void case_random_timer_inverted_range() {
   Animation::RandomTimer timer({.min = opaque(5), .max = opaque(2)},
-                               [](Canvas &) {}); // min > max -> HS_CHECK
+                               [](Canvas &) {}); // min > max
   (void)timer;
 }
 
@@ -702,7 +700,7 @@ inline void case_timeline_clear_pinned() {
   float v = 0.0f;
   tl.add(0, Animation::Transition(v, 1.0f, 1, math::ease_linear));
   global_timeline_events[0].pinned = opaque(true);
-  tl.clear(); // pinned and not canceled -> trap
+  tl.clear(); // pinned and not canceled
 }
 
 /**
@@ -846,7 +844,7 @@ inline void case_mesh_carousel_unclassified_face_phases() {
  */
 inline void case_timeline_double_construct() {
   Timeline a;
-  Timeline b; // second live ctor -> HS_CHECK(!global_timeline_live) -> trap
+  Timeline b; // second live ctor
   (void)global_timeline_num_events;
 }
 

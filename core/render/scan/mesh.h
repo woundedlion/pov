@@ -743,6 +743,9 @@ public:
 
   /**
    * @brief Rasterizes a mesh shaded from a per-face blended-ramp table.
+   * @tparam W Canvas width in pixels.
+   * @tparam H Canvas height in pixels.
+   * @tparam PipelineT Plotting pipeline type.
    * @tparam ShadingT Table exposing `const BakedPalette &ramp_for(size_t)`.
    * @param pipeline Filter pipeline applied on plot.
    * @param canvas Target canvas.

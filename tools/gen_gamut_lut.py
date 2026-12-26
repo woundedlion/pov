@@ -301,9 +301,9 @@ def _split_paren(text):
 def _cpp_expr_to_python(expr, names):
     """Rewrites one C++ float expression into the equivalent Python source.
 
-    Covers the grammar the mirrored helpers are written in: arithmetic over the
-    named locals, float literal suffixes, std::fabs, __builtin_fabsf and nested
-    ternaries. Other calls or identifiers raise ValueError.
+    Supports arithmetic, comparisons and logical operators over named locals,
+    float literal suffixes, std::fabs, __builtin_fabsf and nested ternaries.
+    Other calls or identifiers raise ValueError.
     """
     expr = expr.strip()
     depth = 0

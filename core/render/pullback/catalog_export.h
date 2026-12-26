@@ -59,8 +59,8 @@ inline void append_json_number(std::string &out, size_t value) {
 }
 
 /** @brief Catalog spelling of a field curve.
- * @param curve Curve to name.
- * @return Static kebab-case name; `"snap"` for `FieldCurve::SNAP`. */
+ * @param curve Registered curve. MIDPOINT, RAW_LINEAR and unknown values trap.
+ * @return Static kebab-case name. */
 inline const char *curve_name(FieldCurve curve) {
   switch (curve) {
   case FieldCurve::LERP:

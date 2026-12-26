@@ -31,8 +31,9 @@ struct KaleidoscopeHexBrightSpec : Pullback::Spec {
     return group == "Planar Warp 2" ? "Mirror" : nullptr;
   }
   /**
-   * @brief Stage chain: camera rotation, hexagonal-prism kaleidoscope lens, stereographic projection, mirror warp, twin-wave source, generated palette,
-   *  noise hue modulation.
+   * @brief Stage chain: camera rotation, hexagonal-prism kaleidoscope lens,
+   * stereographic projection, mirror warp, twin-wave source,
+   * generated palette, noise hue modulation.
    * @tparam B The effect's Binding.
    */
   template <typename B>

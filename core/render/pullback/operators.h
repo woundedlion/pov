@@ -377,9 +377,10 @@ struct ModulateColorV1 : ValueStateModel<ModulationClockState> {
   /// Admission rule for interpolation between source recipes.
   static constexpr const char *ADMISSIBILITY_CONVEXITY =
       "Source recipes hold endpoint topology; mechanic strength interpolates within matching topology.";
-  /** @brief Tests whether a field holds its temporal endpoint.
+  /** @brief Tests whether a field change keeps one evaluation at the
+   *        column-sampled parameters.
    * @param field Parameter field index.
-   * @return Whether the field is held. */
+   * @return True for every modulation field. */
   static constexpr bool temporal_hold_field(uint16_t field) {
     return Params::temporal_hold_field(field);
   }

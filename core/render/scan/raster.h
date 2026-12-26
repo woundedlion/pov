@@ -1244,8 +1244,7 @@ scan_region_column_time(int y_min, int y_max, IntervalFn &&get_intervals,
 }
 
 /**
- * @brief scan_region placed in FLASH, for the scan variants the device seldom
- *        runs.
+ * @brief `scan_region` with its row loop placed in FLASH.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
  * @tparam COLUMN_TIME Whether the walk reads @p time.

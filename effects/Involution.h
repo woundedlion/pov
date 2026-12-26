@@ -7,7 +7,8 @@
 
 /**
  * @file Involution.h
- * @brief An affine lattice turns across an area-corrected cubic atlas beneath layered color.
+ * @brief An affine lattice turns across an area-corrected cubic atlas
+ * beneath layered color.
  */
 
 #include "core/platform/effect_identity.h"
@@ -57,7 +58,8 @@ struct InvolutionSpec : Pullback::Spec {
 /// Parameter storage derived from `InvolutionSpec`.
 using InvolutionParams = Pullback::ParamsFor<InvolutionSpec>;
 
-/** @brief An affine lattice turns across an area-corrected cubic atlas beneath layered color.
+/** @brief An affine lattice turns across an area-corrected cubic atlas
+ * beneath layered color.
  * @tparam W Canvas width.
  * @tparam H Canvas height. */
 template <int W, int H>

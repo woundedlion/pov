@@ -573,7 +573,9 @@ struct Volume {
    * @details Every pixel of the clip marches from its direction pulled back
    * through the stages at its column's sweep time, under that column's
    * placement. The coverage band is divided by the stages' stretch there, so
-   * the edge keeps its width on screen.
+   * the edge keeps its width on screen. For shapes such as `SDF::WarpedVolume`,
+   * the distance precision must cover @p aa_width divided by the smallest
+   * stretch.
    */
   template <int W, int H, typename Shape, typename P, typename ShaderFn>
   HS_FLASH_MEMBER static void

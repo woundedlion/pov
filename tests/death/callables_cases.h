@@ -18,7 +18,7 @@ inline void case_empty_fn_call() {
   Fn<int(int), 16> f;
   if (opaque(false))
     f = [](int x) { return x; };
-  int v = f(opaque(7)); // empty invoke -> check_fail -> trap
+  int v = f(opaque(7)); // empty invoke
   (void)v;
 }
 
@@ -32,7 +32,7 @@ inline void case_empty_function_ref_call() {
   FunctionRef<int(int)> f;
   if (opaque(false))
     f = [](int x) { return x; };
-  int v = f(opaque(7)); // empty invoke -> check_fail -> trap
+  int v = f(opaque(7)); // empty invoke
   (void)v;
 }
 

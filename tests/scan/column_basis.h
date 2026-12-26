@@ -596,7 +596,8 @@ inline void test_column_basis_blocks_cover_their_rotation() {
   check_column_basis_blocks<288, 144>();
 }
 
-/** @brief Timed volume shaders use the endpoint time on a flat surface. */
+/** @brief Flat-volume shaders use the endpoint time only when temporal
+ * sampling is off. */
 inline void test_flat_volume_shades_at_endpoint() {
   constexpr int W = 96, H = 48;
   const ScopedPoleLod lod(0.0f);

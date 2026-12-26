@@ -404,7 +404,7 @@ inline void case_raster_single_nonfinite_point() {
  */
 inline void case_plot_window_multi_segment() {
   Fragments points;
-  // 2 segments under a window -> HS_CHECK
+  // 2 segments under a window
   fill_points(points, {math::X_AXIS, math::Y_AXIS, math::Z_AXIS});
 
   rasterize_points(
@@ -426,7 +426,7 @@ inline void case_feedback_downsample_indivisible() {
   DeathEffect fx;
   Canvas c(fx);
   ::Feedback::Style style = ::Feedback::Style::Smoke();
-  style.downsample = opaque(5); // 32 % 5 != 0 -> HS_CHECK
+  style.downsample = opaque(5); // 32 % 5 != 0
   Pipeline<W, H, Filter::Pixel::Feedback<W, H>> pipe{
       Filter::Pixel::Feedback<W, H>(style)};
   pipe.begin_frame(c, 1.0f);
@@ -598,13 +598,13 @@ inline void case_screen_trails_set_lifetime_over_max() {
  * @details World::Trails packs the remaining lifetime into a uint8_t ttl.
  */
 inline void case_world_trails_lifetime_over_max() {
-  Filter::World::Trails<8> trails(opaque(256)); // lifetime > 255 -> HS_CHECK
+  Filter::World::Trails<8> trails(opaque(256)); // lifetime > 255
   (void)trails;
 }
 
 /** @brief Death case: seeding a screen trail before init_storage() must trap. */
 inline void case_screen_trails_plot_without_storage() {
-  Filter::Screen::Trails<8> trails(4); // no init_storage() -> HS_CHECK
+  Filter::Screen::Trails<8> trails(4); // no init_storage()
   trails.plot(1.0f, 1.0f, Pixel(1, 1, 1), 0.0f, 1.0f,
               [](float, float, const Pixel &, float, float) {});
 }
@@ -621,7 +621,7 @@ inline void case_screen_trails_flush_without_storage() {
 
 /** @brief Death case: seeding a world trail before init_storage() must trap. */
 inline void case_world_trails_plot_without_storage() {
-  Filter::World::Trails<8> trails(4); // no init_storage() -> HS_CHECK
+  Filter::World::Trails<8> trails(4); // no init_storage()
   trails.plot(math::Vector(0, 1, 0), Pixel(1, 1, 1), 0.0f, 1.0f,
               [](const math::Vector &, const Pixel &, float, float) {});
 }
@@ -704,7 +704,7 @@ inline void case_raster_point_projections_short() {
  */
 inline void case_feedback_negative_fade() {
   ::Feedback::Style style = ::Feedback::Style::Smoke();
-  style.fade = opaque(-0.25f); // logf(negative) -> HS_CHECK
+  style.fade = opaque(-0.25f); // logf(negative)
   style.sync_hue();
 }
 

@@ -19,7 +19,8 @@ namespace World {
 
 /**
  * @brief Selected-copy timed interface for spatial replication stages.
- * @tparam Derived Stage supplying copy_count() and selected_point().
+ * @tparam Derived Stage supplying copy_count() and selected_point(), with an
+ *         optional refresh_rotation() called after each copy selection.
  */
 template <typename Derived> class SelectedCopy : public Is3D {
 public:

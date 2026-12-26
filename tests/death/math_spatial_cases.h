@@ -74,7 +74,7 @@ inline void case_tangent_field_invalid_mode() {
  */
 inline void case_normalize_zero() {
   math::Vector z{opaque(0.0f), opaque(0.0f), opaque(0.0f)};
-  math::Vector n = z.normalized(); // length < eps -> HS_CHECK
+  math::Vector n = z.normalized(); // length < eps
   (void)n;
 }
 
@@ -88,7 +88,7 @@ inline void case_vector_normalize_in_place_zero() {
 /** @brief Death case: rotating in a degenerate coordinate plane must trap. */
 inline void case_rotate_plane_degenerate() {
   math::Mat4 m = math::Mat4::identity();
-  math::rotate_plane(m, opaque(1), opaque(1), 0.5f); // a == b -> HS_CHECK
+  math::rotate_plane(m, opaque(1), opaque(1), 0.5f); // a == b
   (void)m.m[0][0];
 }
 
@@ -108,7 +108,7 @@ inline void case_angle_between_zero() {
 inline void case_normalize_nan() {
   const float nan = opaque(std::numeric_limits<float>::quiet_NaN());
   math::Vector bad{nan, opaque(0.0f), opaque(0.0f)};
-  math::Vector n = bad.normalized(); // length is NaN -> HS_CHECK fails
+  math::Vector n = bad.normalized(); // length is NaN
   (void)n;
 }
 
@@ -123,9 +123,8 @@ inline void case_spatial_knn_over_max() {
                          math::Vector(0.0f, 1.0f, 0.0f)};
   KDTree tree(a, std::span<const math::Vector>(pts, 2));
   // Tree is non-empty and k > 0, so the k <= MAX_K guard is reached.
-  auto r =
-      tree.nearest(math::Vector(1.0f, 0.0f, 0.0f),
-                   opaque<size_t>(KDTree::MAX_K + 1)); // k > MAX_K -> HS_CHECK
+  auto r = tree.nearest(math::Vector(1.0f, 0.0f, 0.0f),
+                        opaque<size_t>(KDTree::MAX_K + 1)); // k > MAX_K
   (void)r.size();
 }
 
@@ -238,7 +237,7 @@ inline void case_reaction_graph_bad_run_index() {
 inline void case_flywheel_period_zero() {
   pov::sync::Config cfg;
   cfg.cycles_per_half_rev = opaque<uint32_t>(0);
-  pov::sync::Flywheel fw(cfg); // period 0 -> HS_CHECK
+  pov::sync::Flywheel fw(cfg); // period 0
   (void)fw;
 }
 
@@ -248,8 +247,7 @@ inline void case_flywheel_period_zero() {
  *          so a single-row canvas would map every row to a non-finite phi.
  */
 inline void case_y_to_phi_degenerate_height() {
-  float phi =
-      math::y_to_phi_virtual(opaque(0.0f), opaque(1)); // divisor 0 -> trap
+  float phi = math::y_to_phi_virtual(opaque(0.0f), opaque(1)); // divisor 0
   (void)phi;
 }
 
@@ -260,7 +258,7 @@ inline void case_y_to_phi_degenerate_height() {
 inline void case_make_basis_nonunit_quaternion() {
   math::Quaternion q(opaque(2.0f), opaque(0.0f), opaque(0.0f), opaque(0.0f));
   math::Vector normal{opaque(0.0f), opaque(1.0f), opaque(0.0f)};
-  math::Basis b = math::make_basis(q, normal); // |q| = 2 -> HS_CHECK
+  math::Basis b = math::make_basis(q, normal); // |q| = 2
   (void)b;
 }
 
@@ -274,8 +272,7 @@ inline void case_parallel_transport_antipodal() {
   math::Vector from{opaque(1.0f), opaque(0.0f), opaque(0.0f)};
   math::Vector to{opaque(-1.0f), opaque(0.0f), opaque(0.0f)};
   math::Vector tangent{opaque(0.0f), opaque(1.0f), opaque(0.0f)};
-  math::Vector t =
-      math::parallel_transport(from, to, tangent); // dot = -1 -> HS_CHECK
+  math::Vector t = math::parallel_transport(from, to, tangent); // dot = -1
   (void)t;
 }
 
@@ -317,8 +314,7 @@ inline void case_slerp_nan() {
   const float nan = opaque(std::numeric_limits<float>::quiet_NaN());
   math::Vector bad{nan, opaque(0.0f), opaque(0.0f)};
   math::Vector dst{opaque(0.0f), opaque(0.0f), opaque(1.0f)};
-  math::Vector v =
-      math::slerp(bad, dst, opaque(0.5f)); // NaN -> normalized() -> HS_CHECK
+  math::Vector v = math::slerp(bad, dst, opaque(0.5f)); // NaN -> normalized()
   (void)v;
 }
 
@@ -356,7 +352,7 @@ inline void case_make_rotation_angle_nan() {
   const float nan = opaque(std::numeric_limits<float>::quiet_NaN());
   math::Vector axis{opaque(0.0f), opaque(1.0f), opaque(0.0f)};
   math::Quaternion q =
-      math::make_rotation(axis, nan); // NaN quat -> normalized() -> HS_CHECK
+      math::make_rotation(axis, nan); // NaN quat -> normalized()
   (void)q;
 }
 
@@ -368,7 +364,7 @@ inline void case_make_basis_nan() {
   const float nan = opaque(std::numeric_limits<float>::quiet_NaN());
   math::Vector normal{nan, opaque(0.0f), opaque(0.0f)};
   math::Basis b = math::make_basis(math::Quaternion(),
-                                   normal); // NaN -> normalized() -> HS_CHECK
+                                   normal); // NaN -> normalized()
   (void)b;
 }
 
@@ -396,7 +392,7 @@ inline void case_noise_transform_nan() {
 inline void case_make_rotation_nonunit() {
   math::Vector from{opaque(2.0f), opaque(0.0f), opaque(0.0f)}; // |from| = 2
   math::Vector to{opaque(0.0f), opaque(1.0f), opaque(0.0f)};
-  math::Quaternion q = math::make_rotation(from, to); // |from| != 1 -> HS_CHECK
+  math::Quaternion q = math::make_rotation(from, to); // |from| != 1
   (void)q;
 }
 

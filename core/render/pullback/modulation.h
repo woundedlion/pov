@@ -858,9 +858,10 @@ public:
           a.modulation.mechanic.amount, b.modulation.mechanic.amount, t);
   }
 
-  /** @brief Identifies modulation fields excluded from interval eligibility.
+  /** @brief Tests whether a field change keeps one evaluation at the
+   *        column-sampled parameters.
    * @param field Parameter schema index.
-   * @return Whether the field belongs to modulation. */
+   * @return True for every modulation field. */
   static constexpr bool temporal_hold_field(uint16_t field) {
     (void)field;
     return true;

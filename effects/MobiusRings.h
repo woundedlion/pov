@@ -407,7 +407,7 @@ private:
         });
   }
 
-  /** @brief Retained counter-rotation and colour endpoint. */
+  /** @brief Retained counter-rotation, colour and grid-density endpoint. */
   struct Endpoint {
     math::Quaternion rotation; ///< Counter-rotation.
     float phase = 0.0f;        ///< Palette scroll in turns.

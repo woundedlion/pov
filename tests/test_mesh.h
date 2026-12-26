@@ -736,7 +736,7 @@ inline void test_classify_faces_roster_hash_collision_free() {
       }
 
       // Neighbour fold: own hash mixed with the sum of the paired faces' mixed
-      // hashes, matching classify_faces_impl's second stage.
+      // hashes.
       HalfEdgeMesh he(c, mesh);
       size_t he_off = 0;
       for (size_t f = 0; f < f_value; ++f) {

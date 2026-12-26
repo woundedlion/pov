@@ -386,7 +386,6 @@ inline void test_bz_perturb_state_draw_count_pinned() {
     for (int i = 0; i < expected_draws; ++i)
       (void)ref();
     HS_EXPECT_EQ(hs::random()(), ref());
-    // Off-by-one in either direction would have landed at a different output.
     HS_EXPECT_EQ(hs::random()(), ref());
   }
   reset_globals();

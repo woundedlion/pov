@@ -223,8 +223,7 @@ inline Vector least_parallel_axis(const Vector &v) {
  * @pre The cross product with least_parallel_axis(v) must have squared
  * magnitude at least EPS_NORMALIZE_SQ.
  * @return cross(v, least_parallel_axis(v)), normalized.
- * @details Which perpendicular is unspecified, only that it is unit and
- *          well-conditioned for every @p v.
+ * @details Which perpendicular is unspecified.
  */
 inline Vector perpendicular_axis(const Vector &v) {
   return cross(v, least_parallel_axis(v)).normalized();

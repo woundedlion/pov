@@ -1064,8 +1064,8 @@ inline void test_islamicstars_endpoint_groups() {
 }
 
 /**
- * @brief Drives IslamicStars until TARGET_BRIDGES dual bridges complete,
- *        pinning the scratch peaks against the effect's budget.
+ * @brief Checks that IslamicStars completes TARGET_BRIDGES dual bridges
+ *        within its live persistent budget. Scratch overruns trap.
  */
 inline void test_islamicstars_dual_bridge_fits_budget() {
   reset_globals();

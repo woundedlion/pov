@@ -489,13 +489,12 @@ public:
 
   /**
    * @brief Binds the pool, attractor, and emitter vectors and pre-constructs
-   * inactive particles.
+   * CAPACITY inactive particles.
    * @param arena Arena providing backing storage for all vectors.
    * @param friction Per-frame velocity damping factor.
    * @param gravity Base gravitational constant for attractors.
    * @param max_life Default particle lifetime in frames; must be finite and in
    *        [1, 65535].
-   * @details Pre-constructs CAPACITY inactive particles in the pool.
    */
   void init(Arena &arena, float friction = 0.85f, float gravity = 0.001f,
             float max_life = 600.0f) {

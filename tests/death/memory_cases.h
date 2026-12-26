@@ -63,7 +63,7 @@ struct FlatProbe {
 inline void case_arena_oom() {
   static uint8_t buf[64];
   Arena a(buf, sizeof(buf));
-  void *p = a.allocate(opaque<size_t>(1024)); // > capacity -> HS_CHECK
+  void *p = a.allocate(opaque<size_t>(1024)); // > capacity
   (void)p;                                    // keep the call live
 }
 
@@ -82,7 +82,7 @@ inline void case_arena_make_oom() {
 inline void case_arena_zero_size_alloc() {
   static uint8_t buf[64];
   Arena a(buf, sizeof(buf));
-  void *p = a.allocate(opaque<size_t>(0)); // size == 0 -> HS_CHECK
+  void *p = a.allocate(opaque<size_t>(0)); // size == 0
   (void)p;
 }
 
@@ -101,7 +101,7 @@ inline void case_arena_allocate_n_overflow() {
 inline void case_arena_bad_alignment() {
   static uint8_t buf[64];
   Arena a(buf, sizeof(buf));
-  void *p = a.allocate(opaque<size_t>(8), opaque<size_t>(3)); // -> HS_CHECK
+  void *p = a.allocate(opaque<size_t>(8), opaque<size_t>(3));
   (void)p;
 }
 
@@ -115,7 +115,7 @@ inline void case_resplit_scratch_not_empty() {
   scratch_arena_a.allocate(opaque<size_t>(16));
   resplit_arenas(opaque(DEFAULT_PERSISTENT_SIZE),
                  opaque(DEFAULT_SCRATCH_A_SIZE),
-                 opaque(DEFAULT_SCRATCH_B_SIZE)); // scratch live -> HS_CHECK
+                 opaque(DEFAULT_SCRATCH_B_SIZE)); // scratch live
 }
 
 /**
@@ -128,7 +128,7 @@ inline void case_resplit_persistent_strands() {
   configure_arenas_default();
   persistent_arena.allocate(opaque<size_t>(4096));
   resplit_arenas(opaque<size_t>(1024), opaque(DEFAULT_SCRATCH_A_SIZE),
-                 opaque(DEFAULT_SCRATCH_B_SIZE)); // offset > budget -> HS_CHECK
+                 opaque(DEFAULT_SCRATCH_B_SIZE)); // offset > budget
 }
 
 /**
@@ -141,7 +141,7 @@ inline void case_arena_set_offset_forward() {
   Arena a(buf, sizeof(buf));
   a.allocate(opaque<size_t>(8), opaque<size_t>(1));
   a.set_offset(opaque<size_t>(0));
-  a.set_offset(opaque<size_t>(4)); // forward, still under capacity -> HS_CHECK
+  a.set_offset(opaque<size_t>(4)); // forward, still under capacity
 }
 
 /** @brief Death case: a rewind below the reset floor must trap. */
@@ -187,7 +187,7 @@ inline void case_scratch_scope_non_lifo() {
   std::optional<ScratchScope> inner;
   inner.emplace(a); // saves offset 8
   outer.reset();    // non-LIFO: rewinds offset to 0
-  inner.reset();    // offset 0 < saved 8 -> HS_CHECK
+  inner.reset();    // offset 0 < saved 8
 }
 
 /** @brief An arena reset invalidates its active ScratchScope. */
@@ -217,7 +217,7 @@ inline void case_arena_vector_overflow() {
   ArenaVector<int> v(a, 2);
   v.push_back(1);
   v.push_back(2);
-  v.push_back(opaque(3)); // exceeds capacity -> HS_CHECK
+  v.push_back(opaque(3)); // exceeds capacity
 }
 
 /**
@@ -230,7 +230,7 @@ inline void case_arena_vector_emplace_overflow() {
   ArenaVector<int> v(a, 2);
   v.emplace_back(1);
   v.emplace_back(2);
-  v.emplace_back(opaque(3)); // exceeds capacity -> HS_CHECK
+  v.emplace_back(opaque(3)); // exceeds capacity
 }
 
 /**
@@ -242,7 +242,7 @@ inline void case_generate_target_is_scratch() {
   configure_arenas_default();
   int r = hs::generate(scratch_arena_a, [](Arena &, Arena &, Arena &) {
     return 0;
-  }); // target aliases scratch_arena_a -> HS_CHECK
+  }); // target aliases scratch_arena_a
   (void)r;
 }
 
@@ -263,7 +263,7 @@ inline void case_circular_buffer_oob() {
   StaticCircularBuffer<int, 4> cb;
   cb.push_back(10);
   cb.push_back(20);
-  int v = cb[opaque<size_t>(5)]; // index >= count -> HS_CHECK
+  int v = cb[opaque<size_t>(5)]; // index >= count
   (void)v;
 }
 
@@ -324,7 +324,7 @@ inline void case_arena_vector_append_bulk_overflow() {
   Arena a(buf, sizeof(buf));
   ArenaVector<int> v(a, 2); // exact capacity 2
   int src[4] = {1, 2, 3, 4};
-  v.append_bulk(src, opaque<size_t>(4)); // 0 + 4 > 2 -> HS_CHECK
+  v.append_bulk(src, opaque<size_t>(4)); // 0 + 4 > 2
   (void)v.size();
 }
 
@@ -377,7 +377,7 @@ inline void case_persist_forgot_reset() {
   {
     Persist<PersistProbe> p(target, scratch, persistent);
     // A correct scope calls persistent.reset() here.
-  } // ~Persist restore -> offset past watermark -> HS_CHECK
+  } // ~Persist restore -> offset past watermark
   (void)target;
 }
 
@@ -391,7 +391,7 @@ inline void case_persist_same_arena() {
   Arena persistent(pbuf, sizeof(pbuf));
   FlatProbe target;
   target.value = opaque(7);
-  Persist<FlatProbe> p(target, persistent, persistent); // -> HS_CHECK
+  Persist<FlatProbe> p(target, persistent, persistent);
   (void)target;
 }
 
@@ -401,7 +401,7 @@ inline void case_persist_same_arena() {
  */
 inline void case_triangular_bitset_unordered_pair() {
   TriangularBitset<128> bits;
-  bool hit = bits.test(opaque(5), opaque(3)); // small > large -> HS_CHECK
+  bool hit = bits.test(opaque(5), opaque(3)); // small > large
   (void)hit;
 }
 

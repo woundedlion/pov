@@ -188,7 +188,7 @@ inline void case_mesh_state_set_borrowed_topology_size_mismatch() {
  *          not one entry per face would read past its end.
  */
 inline void case_mesh_state_set_borrowed_offsets_count_mismatch() {
-  death_set_borrowed({3}, 3, {0, 3}); // 2 offsets for 1 face -> HS_CHECK
+  death_set_borrowed({3}, 3, {0, 3}); // 2 offsets for 1 face
 }
 
 /**
@@ -199,7 +199,7 @@ inline void case_mesh_state_set_borrowed_offsets_count_mismatch() {
  *          short of the data the view claims to cover.
  */
 inline void case_mesh_state_set_borrowed_offsets_short_span() {
-  death_set_borrowed({3}, 4, {0}); // 0 + 3 != 4 -> HS_CHECK
+  death_set_borrowed({3}, 4, {0}); // 0 + 3 != 4
 }
 
 /**
@@ -277,7 +277,7 @@ inline void case_half_edge_inconsistent_winding() {
  * @details Traps instead of wrapping the uint8_t face_counts entry.
  */
 inline void case_mesh_narrow_face_count() {
-  uint8_t c = MeshOps::narrow_face_count(opaque(UINT8_MAX + 1)); // -> HS_CHECK
+  uint8_t c = MeshOps::narrow_face_count(opaque(UINT8_MAX + 1));
   (void)c;
 }
 
@@ -290,7 +290,7 @@ inline void case_mesh_require_closed_manifold() {
   PolyMesh mesh;
   build_polymesh(mesh, arena, 3, COUNTS, 1, INDICES, 3);
   HalfEdgeMesh half_edges(arena, mesh);
-  // unpaired -> HS_CHECK
+  // unpaired
   MeshOps::require_closed_manifold(half_edges, arena, "death");
 }
 
@@ -308,7 +308,7 @@ inline void case_mesh_require_vertex_manifold() {
   PolyMesh mesh;
   build_polymesh(mesh, arena, 7, COUNTS, 8, INDICES, 24);
   HalfEdgeMesh half_edges(arena, mesh);
-  // split fan at vertex 0 -> HS_CHECK
+  // split fan at vertex 0
   MeshOps::require_closed_manifold(half_edges, arena, "death");
 }
 
@@ -331,7 +331,7 @@ inline void case_mesh_require_matching_face_sides() {
   HalfEdgeMesh half_edges(arena, he_source);
   PolyMesh mesh;
   build_polymesh(mesh, arena, 7, MESH_COUNTS, 2, INDICES, 7);
-  // face 1 starts at 3 in he_source, 4 in mesh -> HS_CHECK
+  // face 1 starts at 3 in he_source, 4 in mesh
   MeshOps::require_matching_half_edges(half_edges, mesh, "death");
 }
 
@@ -348,7 +348,7 @@ inline void case_mesh_require_matching_half_edge_census() {
   build_polymesh(he_source, arena, 7, HE_COUNTS, 2, INDICES, 6);
   HalfEdgeMesh half_edges(arena, he_source);
   PolyMesh mesh;
-  // counts sum to 7 over a 6-entry index list -> HS_CHECK
+  // counts sum to 7 over a 6-entry index list
   build_polymesh(mesh, arena, 7, MESH_COUNTS, 2, INDICES, 6);
   MeshOps::require_matching_half_edges(half_edges, mesh, "death");
 }
@@ -369,7 +369,7 @@ inline void case_mesh_require_matching_half_edge_loops() {
   build_polymesh(he_source, arena, 6, COUNTS, 2, HE_INDICES, 6);
   HalfEdgeMesh half_edges(arena, he_source);
   PolyMesh mesh;
-  // face 0 winds 0,2,1 in mesh and 0,1,2 in he_source -> HS_CHECK
+  // face 0 winds 0,2,1 in mesh and 0,1,2 in he_source
   build_polymesh(mesh, arena, 6, COUNTS, 2, MESH_INDICES, 6);
   MeshOps::require_matching_half_edges(half_edges, mesh, "death");
 }
@@ -443,7 +443,7 @@ inline void case_reconcile_vertices_empty() {
 /** @brief Death case: narrowing an index past the int16 topology range must trap. */
 inline void case_mesh_narrow_index() {
   size_t over = static_cast<size_t>(INT16_MAX) + 1;
-  uint16_t i = MeshOps::narrow_index(opaque(over)); // > INT16_MAX -> HS_CHECK
+  uint16_t i = MeshOps::narrow_index(opaque(over)); // > INT16_MAX
   (void)i;
 }
 
@@ -944,7 +944,6 @@ inline void case_update_hankin_borrowed_stale_topology() {
 
 /**
  * @brief Death case: update_hankin rejects a non-finite contact angle.
- * @details normalized_or's dot(v, v) < EPS guard is false for NaN.
  */
 inline void case_update_hankin_nonfinite_angle() {
   static uint8_t buf[1024];
