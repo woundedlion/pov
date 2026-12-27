@@ -50,14 +50,9 @@ Feedback<W, H>::sweep_lane(const FlushContext &ctx, const RowGeometry &g, int y,
   const float lane_offset = pair ? 0.5f : 0.0f;
   const float inverse_downsample = 1.0f / downsample;
   const int sub = x - cx0 * downsample;
-  if (g.polar) {
-    const float fx = (sub + lane_offset) * inverse_downsample;
-    const float target = x + lane_offset;
-    const int arm = ColumnTime::arm_start(x);
-    const auto at =
-        CapPlane::polar_lane(cell.cap, x, row.cap_angle, g.north, pair, fx);
-    return resolve_lane(target, arm, at.x, at.y);
-  }
+  if (g.polar)
+    return polar_sample_lane(cell.cap, x, sub, lane_offset, inverse_downsample,
+                             row.cap_angle, g.north, pair, true);
   return cartesian_lane(x, y, sub, lane_offset, inverse_downsample,
                         cell.offsets);
 }

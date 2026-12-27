@@ -322,15 +322,11 @@ inline HS_HOT_FLASH_MEMBER void Feedback<W, H>::composite_polar_row(
       cell_stale = false;
     }
 
-    const float fx = (sub + lane_offset) * inverse_downsample;
-    const auto at =
-        CapPlane::polar_lane(cell, x, cap_angle, g.north, half_res, fx);
     ::Pixel &dst = output[x];
-    const float target = x + lane_offset;
     const int arm = ColumnTime::arm_start(x);
-    Lane lane{ColumnTime::read(target, at.x, at.y), Side::WITHIN};
-    if (ctx.color.column_time)
-      lane = resolve_lane(target, arm, at.x, at.y);
+    Lane lane =
+        polar_sample_lane(cell, x, sub, lane_offset, inverse_downsample,
+                          cap_angle, g.north, half_res, ctx.color.column_time);
     if (!hold_deferred_lane(ctx, y, arm, x, lane, dst)) {
       const ::Pixel p = shade_lane(ctx, transform_pixel, arm, lane,
                                    ctx.color.column_time, black_skips_color);
@@ -358,6 +354,21 @@ Feedback<W, H>::polar_cell(const FlushContext &ctx, const RowGeometry &g,
   return CapPlane::decode_cell(
       caps0[cx0], caps1[cx0], polar_caps(right, ctx, g.field_y0)[cx1],
       polar_caps(right, ctx, g.field_y1)[cx1], 1.0f - g.wy1, g.wy1);
+}
+
+template <int W, int H>
+inline HS_HOT_INLINE typename Feedback<W, H>::Lane
+Feedback<W, H>::polar_sample_lane(const CapCell &cell, int x, int sub,
+                                  float lane_offset, float inverse_downsample,
+                                  float cap_angle, bool north, bool pair,
+                                  bool column_time) {
+  const float fx = (sub + lane_offset) * inverse_downsample;
+  const float target = x + lane_offset;
+  const int arm = ColumnTime::arm_start(x);
+  const auto at = CapPlane::polar_lane(cell, x, cap_angle, north, pair, fx);
+  if (column_time)
+    return resolve_lane(target, arm, at.x, at.y);
+  return {ColumnTime::read(target, at.x, at.y), Side::WITHIN};
 }
 
 template <int W, int H>

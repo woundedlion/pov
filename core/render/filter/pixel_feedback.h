@@ -632,6 +632,23 @@ private:
     float slope_y; ///< Row offset change across the cell.
   };
 
+  /** @brief Resolves a polar cell lane from its pixel position.
+   * @param cell Interpolated cap offsets.
+   * @param x Target column.
+   * @param sub Column within the coarse cell.
+   * @param lane_offset Half-resolution column offset.
+   * @param inverse_downsample Reciprocal coarse-cell width.
+   * @param cap_angle Row angle from its pole, in radians.
+   * @param north Whether the row is in the north cap.
+   * @param pair Whether the lane covers two columns.
+   * @param column_time Whether to resolve the read across arm boundaries.
+   * @return Resolved source and arm side. */
+  static HS_HOT_INLINE Lane polar_sample_lane(const CapCell &cell, int x,
+                                              int sub, float lane_offset,
+                                              float inverse_downsample,
+                                              float cap_angle, bool north,
+                                              bool pair, bool column_time);
+
   /** @brief Resolves a cartesian cell lane from its pixel position.
    * @param x,y Target pixel.
    * @param sub Column within the coarse cell.
