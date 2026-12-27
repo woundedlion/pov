@@ -38,6 +38,7 @@ HS_TS_PAYLOAD(MeshArenaMetricsValue)
 HS_TS_PAYLOAD(PaletteResultValue)
 HS_TS_PAYLOAD(PalettePresetsValue)
 HS_TS_PAYLOAD(ObjectValue)
+HS_TS_PAYLOAD(NullableObjectValue)
 HS_TS_PAYLOAD(SnapshotValue)
 HS_TS_PAYLOAD(SnapshotInputValue)
 HS_TS_PAYLOAD(ChainEntriesValue)
@@ -125,6 +126,8 @@ inline void bind_ts_types() {
       "PalettePresetsValue",
       R"(import("./engine_types.js").PaletteEffectPreset[])");
   emscripten::register_type<ObjectValue>("ObjectValue", R"(object)");
+  emscripten::register_type<NullableObjectValue>(
+      "NullableObjectValue", R"(ObjectValue | null | undefined)");
   emscripten::register_type<SnapshotValue>(
       "SnapshotValue", R"(import("./engine_types.js").ChainSnapshot | null)");
   emscripten::register_type<SnapshotInputValue>(

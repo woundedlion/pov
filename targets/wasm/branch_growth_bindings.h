@@ -338,7 +338,7 @@ public:
    * @return APPLIED for a cloneable non-array object, null or undefined
    *         (defaults). Otherwise MALFORMED_PAYLOAD with nothing changed.
    */
-  ParamSetResult regrow(const ObjectValue &params) {
+  ParamSetResult regrow(const NullableObjectValue &params) {
     return with_decoded_params(params,
                                [this](const auto &p) { sim->regrow(p); });
   }
@@ -349,7 +349,7 @@ public:
    * @return APPLIED for a cloneable non-array object, null or undefined
    *         (defaults). Otherwise MALFORMED_PAYLOAD with nothing changed.
    */
-  ParamSetResult setParams(const ObjectValue &params) {
+  ParamSetResult setParams(const NullableObjectValue &params) {
     return with_decoded_params(params,
                                [this](const auto &p) { sim->set_params(p); });
   }
@@ -578,7 +578,8 @@ public:
 
 private:
   template <typename Apply>
-  ParamSetResult with_decoded_params(const ObjectValue &params, Apply &&apply) {
+  ParamSetResult with_decoded_params(const NullableObjectValue &params,
+                                     Apply &&apply) {
     const PayloadDecodeGuard guard(&decoding);
     const emscripten::val input = clone_payload(params);
     if (!params.isNull() && !params.isUndefined() &&
