@@ -103,6 +103,23 @@ class FlashLayoutCliTests(TempDirCase):
                 })
                 self.assertEqual(report["floors"][trace.workload_id]["two_way_refills"], 1)
 
+    def test_validate_reports_discarded_windows_on_partial_success(self) -> None:
+        trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=55_000.0)
+        window = trace.windows[0]
+        trace = replace(trace, windows=(window, replace(window, frame=3)))
+        spec, out = self.root / "validate.json", self.root / "validated.json"
+        spec.write_text(json.dumps({
+            "mode": "validate", "trace": trace.to_dict(),
+            "device_observation": {"frames": {2: {"render_hash": "a" * 64}, 3: {"render_hash": "b" * 64}}},
+            "recorded_render_hashes": {2: "a" * 64, 3: "c" * 64},
+        }), encoding="utf-8")
+        with redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(fl_cli.main(["trace", "--input", str(spec), "--output", str(out)]), 0)
+        result = at.read_trace_json(out)
+        self.assertTrue(result["device_validated"])
+        self.assertEqual([window["frame"] for window in result["windows"]], [2])
+        self.assertIn("frame 3: render_hash diverged from device", stderr.getvalue())
+
     def test_validate_accepts_the_draw_count_alias_of_step_counts(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=55_000.0)
         spec, out = self.root / "alias.json", self.root / "alias-out.json"

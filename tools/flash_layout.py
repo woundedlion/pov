@@ -431,7 +431,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         recorded_render_hashes=spec.get("recorded_render_hashes"),
         strict=strict,
     )
-    if result.status != "validated":
+    if result.reasons:
         print(f"trace {result.status}: {'; '.join(result.reasons)}", file=sys.stderr)
     at.write_trace_json(args.output, result.trace.to_dict())
     return 0
