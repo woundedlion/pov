@@ -330,14 +330,12 @@ def parse_hardware_capture(
     segment = 0
     mode = "standalone"
     rpm = SHIPPING_RPM
-    builds: list[tuple[int, int, int, int, int]] = []
     active_build: tuple[int, int, int, int, int] | None = None
     active_predecessor = "boot"
     active_frames: dict[int, int] = {}
     last_frame = 1
     active_overrun_start = 0
     cumulative_overruns = 0
-    total_draws = 0
     completed: list[SlotCapture] = []
 
     for line in payload.splitlines():
@@ -365,7 +363,6 @@ def parse_hardware_capture(
                 window_us >= build_us > 0 and budget_us - window_us == margin_us,
                 f"{log_path}: invalid build window accounting at row {idx}",
             )
-            builds.append((idx, build_us, window_us, budget_us, margin_us))
             if active_build is not None:
                 prev_idx, prev_build, prev_window, prev_budget, prev_margin = active_build
                 prev_effect = roster[prev_idx]
@@ -411,7 +408,6 @@ def parse_hardware_capture(
             qualify_phantasm.require(frame_num > last_frame, f"{log_path}: frame repeated or went backwards")
             active_frames[frame_num] = render_us
             last_frame = frame_num
-            total_draws += 1
         elif line.startswith("overrun"):
             matched_overrun = OVERRUN.fullmatch(line)
             qualify_phantasm.require(matched_overrun is not None, f"{log_path}: malformed DMA counter")
@@ -420,12 +416,7 @@ def parse_hardware_capture(
             cumulative_overruns = count
 
     qualify_phantasm.require(bool(completed), f"{log_path}: no completed show slots")
-    qualify_phantasm.require(
-        len(builds) == len(completed) + 1
-        and not active_frames
-        and total_draws == sum(len(slot.frames_by_number) for slot in completed),
-        f"{log_path}: incomplete closing row",
-    )
+    qualify_phantasm.require(not active_frames, f"{log_path}: incomplete closing row")
 
     return HardwareRun(
         source_sha=source_sha,

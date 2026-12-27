@@ -103,6 +103,10 @@ class CaptureParsingAndIntervalTests(TempDirCase):
             "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
             "ft 45000 2\n"
         )
+        partial = unclosed + (
+            "build idx=1 build=30 window=40 budget=100 margin=60 us\n"
+            "ft 63000 2\n"
+        )
         gapped = (
             "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n"
             "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
@@ -111,9 +115,12 @@ class CaptureParsingAndIntervalTests(TempDirCase):
             "build idx=1 build=30 window=40 budget=100 margin=60 us\n"
         )
         bad_unclosed = write_capture(self.root / "unclosed.log", unclosed, with_receipt=False)
+        bad_partial = write_capture(self.root / "partial.log", partial, with_receipt=False)
         bad_gapped = write_capture(self.root / "gapped.log", gapped, with_receipt=False)
         with self.assertRaisesRegex(ValueError, "no completed show slots"):
             lq.parse_hardware_capture(bad_unclosed, ["A", "B"])
+        with self.assertRaisesRegex(ValueError, "incomplete closing row"):
+            lq.parse_hardware_capture(bad_partial, ["A", "B"])
         with self.assertRaisesRegex(ValueError, "missing live frame"):
             lq.parse_hardware_capture(bad_gapped, ["A", "B"])
 
