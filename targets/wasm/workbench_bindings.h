@@ -104,6 +104,18 @@ public:
              "delete() of a chain handle from a caller accessor during decode");
   }
   /**
+   * @brief Acquires an authoring handle for a live ShaderChain.
+   * @param state Engine-shared incarnation state.
+   * @return A handle on a match, or null.
+   */
+  static std::shared_ptr<ShaderChainBindings>
+  acquire(const std::shared_ptr<WorkbenchBindingState> &state) {
+    ShaderChainBindings probe(state);
+    if (!probe.with_effect<ShaderChain>([](auto &) {}))
+      return nullptr;
+    return std::make_shared<ShaderChainBindings>(state);
+  }
+  /**
    * @brief Whether the originating engine and effect incarnation remain live.
    * @return True while the handle may be used.
    */
@@ -666,26 +678,6 @@ private:
     return result;
   }
 };
-
-/**
- * @brief ShaderChain handle for the live effect.
- * @param state Engine-shared incarnation state.
- * @return New handle, or null if the module or engine is dead or the live
- *         effect is not a ShaderChain.
- */
-inline std::shared_ptr<ShaderChainBindings> acquire_shader_chain_bindings(
-    const std::shared_ptr<WorkbenchBindingState> &state) {
-  if (!workbench_module_alive() || !state->alive || !state->effect ||
-      !state->entry)
-    return nullptr;
-  std::shared_ptr<ShaderChainBindings> result;
-  hs_wasm::dispatch_resolution(
-      state->width, state->height, [&]<int W, int H>() {
-        if (state->entry->type_key == effect_type_key<ShaderChain<W, H>>())
-          result = std::make_shared<ShaderChainBindings>(state);
-      });
-  return result;
-}
 
 /** @brief Registers the workbench adapter enums and classes with embind. */
 static void bind_workbench_adapters() {

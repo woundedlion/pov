@@ -1044,7 +1044,7 @@ public:
    * @return Shared handle, or null.
    */
   std::shared_ptr<ShaderChainBindings> getShaderChainBindings() const {
-    return acquire_shader_chain_bindings(binding_state);
+    return ShaderChainBindings::acquire(binding_state);
   }
 
   /**
