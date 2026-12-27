@@ -100,6 +100,17 @@ class Experiments(TempDirCase):
         self.assertEqual(a["frames"], {2: 50000, 3: 62501})
         self.assertEqual((a["spills"], a["setup_us"], a["margin_us"]), (1, 50, 40))
         self.assertEqual((b["port"], b["serial"], b["kind"]), ("COM4", "2", "full"))
+        self.assertEqual({Path(row["log_path"]).parent for row in (a, b)}, {self.root / "base"})
+
+    def test_rescan_follows_a_moved_sweep(self):
+        for index in range(2):
+            self.write("base", index)
+        self.scan()
+        moved = (self.root / "base").rename(self.root / "moved")
+        self.assertEqual(self.scan()["reused"], 2)
+        self.audit.assert_called_once()
+        for row in experiments.captures(self.db):
+            self.assertEqual(Path(row["log_path"]), moved / f"full-sweep-{row['port']}.log")
 
     def test_same_objects_across_source_revisions_only_when_trusted(self):
         images = [self.write(name, 0, focused=True, firmware=name, source=source)
@@ -154,11 +165,13 @@ class Experiments(TempDirCase):
     def test_reimport_refreshes_receipt_digest(self):
         self.write("run", 0, focused=True)
         self.scan()
-        receipt = self.root / "run/profile.run.log"
+        moved = (self.root / "run").rename(self.root / "moved")
+        receipt = moved / "profile.run.log"
         receipt.write_text(receipt.read_text().replace("location=usb", "location=usb2"))
         self.assertEqual(self.scan()["reused"], 1)
         capture, = experiments.captures(self.db)
         self.assertEqual(capture["receipt_sha256"], experiments.qp.digest(receipt))
+        self.assertEqual(Path(capture["log_path"]), moved / "profile.log")
 
     def test_missing_frame_rolls_back_import(self):
         self.write("a", 0, focused=True)

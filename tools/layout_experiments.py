@@ -176,6 +176,15 @@ def _insert_slots(db, log, board, slots):
                        ((row.lastrowid, frame, us) for frame, us in slot.frames_by_number.items()))
 
 
+def _update_log_paths(db, logs, hashes):
+    """Follow moved captures without replacing an existing path with a copy."""
+    for log, proof in zip(logs, hashes, strict=True):
+        digest = proof["log_sha256"]
+        stored, = db.execute("SELECT log_path FROM capture WHERE log_sha256=?", (digest,)).fetchone()
+        if stored != str(log) and not Path(stored).is_file():
+            db.execute("UPDATE capture SET log_path=? WHERE log_sha256=?", (str(log), digest))
+
+
 def _import(db, logs, compiler, effects, playlist, groups):
     hashes = [_hashes(log) for log in logs]
     image = hashes[0]["image"]["hex"]
@@ -186,6 +195,7 @@ def _import(db, logs, compiler, effects, playlist, groups):
     stored = db.execute("SELECT placement, code FROM image WHERE hex=?", (image,)).fetchone()
     current = stored is not None and stored[1] == code
     if set(parsers) == {parser} and current:
+        _update_log_paths(db, logs, hashes)
         return False
 
     verified = list(_verify(logs, playlist, image))
@@ -220,6 +230,7 @@ def _import(db, logs, compiler, effects, playlist, groups):
         for log, (board, slots) in zip(logs, verified):
             if existing[board["log_sha256"]][1] != parser:
                 _refresh(db, log, parser, board, slots)
+        _update_log_paths(db, logs, hashes)
         return False
     for log, (board, slots) in zip(logs, verified):
         _insert(db, log, kind, evidence, parser, board, slots)
