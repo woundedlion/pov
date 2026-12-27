@@ -92,6 +92,74 @@ struct SphereKnotworkParams {
 
 namespace knotwork_detail {
 
+/** @brief Weave order resolved for one polygon. */
+struct FaceOrder {
+  int index;      ///< Discrete weave order, from zero through sides minus one.
+  float fraction; ///< Signed offset from the nearest symmetric order.
+};
+
+/** @brief Resolves a face's weave order under the selected symmetry.
+ * @param table Solid geometry.
+ * @param f Face index.
+ * @param symmetry Order selection rule.
+ * @param weave Normalized weave control.
+ * @param seed Random order seed.
+ * @return Discrete order and fractional offset. */
+inline HS_FLASH_INLINE FaceOrder face_order(const PolygonSolidTable &table,
+                                            uint8_t f,
+                                            KnotworkSymmetry symmetry,
+                                            float weave, uint32_t seed) {
+  const int sides = table.faces[f].sides;
+  const int max_idx = sides - 1;
+  const float scaled = weave * static_cast<float>(max_idx);
+  int idx = 0;
+  float order_frac = 0.0f;
+  if (symmetry == KnotworkSymmetry::SYMMETRIC) {
+    idx = hs::clamp(static_cast<int>(lroundf(scaled)), 0, max_idx);
+    order_frac = scaled - static_cast<float>(idx);
+  } else if (symmetry == KnotworkSymmetry::RANDOM) {
+    const int limit = std::min(static_cast<int>(ceilf(scaled)), max_idx);
+    idx = std::min(
+        static_cast<int>(math::hash01(f, seed) * static_cast<float>(limit + 1)),
+        limit);
+  } else if (symmetry == KnotworkSymmetry::DUAL_FACE) {
+    const int primary =
+        hs::clamp(static_cast<int>(lroundf(scaled)), 0, max_idx);
+    if (table.max_sides > table.min_sides) {
+      if (sides == static_cast<int>(table.max_sides))
+        idx = primary;
+      else if (sides == static_cast<int>(table.min_sides))
+        idx = max_idx - primary;
+      else
+        idx = (primary + (max_idx >> 1)) % (max_idx + 1);
+    } else {
+      idx = (f & 1u) != 0u ? (max_idx - primary) : primary;
+    }
+  } else {
+    const float eq =
+        1.0f - static_cast<float>(table.faces[f].polar_q) * (1.0f / 255.0f);
+    idx = hs::clamp(static_cast<int>(lroundf(scaled * eq)), 0, max_idx);
+  }
+  return {idx, order_frac};
+}
+
+/** @brief Maps the discrete weave order to the ordinary ribbon's edge stride.
+ * @param order Face weave order index.
+ * @param sides Polygon side count.
+ * @return Edge stride. */
+inline HS_FLASH_INLINE int base_skip(int order, int sides) {
+  const int half = sides / 2;
+  const int raw = order - 1;
+  int skip = raw >= half ? raw + 1 : raw;
+  if (order == 0)
+    skip = sides - 1;
+  else if (order == 1)
+    skip = 0;
+  else if (order == sides - 1)
+    skip = half;
+  return skip;
+}
+
 /** @brief Map from edge-normalized face coordinates to outward rays. */
 struct FacePlaneLift {
   math::Vector origin; ///< Unsigned ray through the face origin.
@@ -1070,50 +1138,14 @@ struct SphereKnotwork {
       uint8_t next = 0;
       for (uint8_t f = 0; f < table->face_count; ++f) {
         const int sides = table->faces[f].sides;
-        const int max_idx = sides - 1;
-        const float scaled = params.weave * static_cast<float>(max_idx);
-        int idx = 0;
-        float order_frac = 0.0f;
-        if (symmetry == KnotworkSymmetry::SYMMETRIC) {
-          idx = hs::clamp(static_cast<int>(lroundf(scaled)), 0, max_idx);
-          order_frac = scaled - static_cast<float>(idx);
-        } else if (symmetry == KnotworkSymmetry::RANDOM) {
-          const int limit = std::min(static_cast<int>(ceilf(scaled)), max_idx);
-          idx = std::min(static_cast<int>(math::hash01(f, seed) *
-                                          static_cast<float>(limit + 1)),
-                         limit);
-        } else if (symmetry == KnotworkSymmetry::DUAL_FACE) {
-          const int primary =
-              hs::clamp(static_cast<int>(lroundf(scaled)), 0, max_idx);
-          if (table->max_sides > table->min_sides) {
-            if (sides == static_cast<int>(table->max_sides))
-              idx = primary;
-            else if (sides == static_cast<int>(table->min_sides))
-              idx = max_idx - primary;
-            else
-              idx = (primary + (max_idx >> 1)) % (max_idx + 1);
-          } else {
-            idx = (f & 1u) != 0u ? (max_idx - primary) : primary;
-          }
-        } else {
-          const float eq = 1.0f - static_cast<float>(table->faces[f].polar_q) *
-                                      (1.0f / 255.0f);
-          idx = hs::clamp(static_cast<int>(lroundf(scaled * eq)), 0, max_idx);
-        }
+        const auto [idx, order_frac] =
+            face_order(*table, f, symmetry, params.weave, seed);
 
         uint8_t &id = shape_ids[sides - MIN_POLYGON_SIDES][idx];
         if (id == 0) {
           // no death case: the solid registry fits the face weave budget.
           HS_CHECK(next < weaves.size(), "sphere knotwork: weave budget");
-          const int half = sides / 2;
-          const int raw = idx - 1;
-          int skip = raw >= half ? raw + 1 : raw;
-          if (idx == 0)
-            skip = sides - 1;
-          else if (idx == 1)
-            skip = 0;
-          else if (idx == max_idx)
-            skip = half;
+          const int skip = base_skip(idx, sides);
           const auto resolve = [&](uint8_t base, uint8_t small,
                                    uint8_t middle) HS_FLASH_INLINE {
             if (sides == table->max_sides)
