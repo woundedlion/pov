@@ -1898,6 +1898,8 @@ def run_pipeline(
         raise ValueError("workers must be positive")
     lr.require_nonnegative(config.coverage_bins, "coverage bins")
     lr.require_nonnegative(config.max_capture_age_days, "--capture-max-age-days")
+    ports = sorted(map(qp.normalize_port, config.ports), key=lambda port: (len(port), port))
+    config = replace(config, ports=tuple(ports))
     if config.coverage_phases or config.coverage_failures:
         config = replace(config, adaptive_coverage=True)
     if config.traces_path is not None:
@@ -3743,7 +3745,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--status", action="store_true", help="Print checkpoint status table and exit")
     parser.add_argument("--dry-run", action="store_true", help="Run offline stages and dry-run hardware staging")
     parser.add_argument("--ports", type=qp.normalize_port, nargs=2, metavar=("P1", "P2"), default=list(DEFAULT_PORTS),
-                        help=f"Board serial ports for paired sweeps (default {' '.join(DEFAULT_PORTS)})")
+                        help=f"Board ports for paired sweeps, used in numeric order (default {' '.join(DEFAULT_PORTS)})")
     parser.add_argument("--from-stage", choices=PIPELINE_STAGES, default=None,
                         help="Restart at this stage (default resume from checkpoint)")
     parser.add_argument("--reset", action="store_true",

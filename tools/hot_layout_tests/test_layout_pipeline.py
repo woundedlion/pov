@@ -2036,6 +2036,19 @@ class LayoutPipelineTests(TempDirCase):
             source_sha=self.commit_sha, hex_sha256=self.ref_image.hex_sha256,
         )
 
+    def test_paired_sweep_assigns_playlist_halves_in_numeric_port_order(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "port_order", workers=1, trace_frames=(2,))
+        hooks, _ = self._baseline_fixture(cfg)
+        for ports in (("COM3", "COM10"), ("COM10", "COM3")):
+            with (
+                self.subTest(ports=ports),
+                mock.patch.object(at, "unicorn_available", return_value=True),
+                mock.patch.object(qp, "run_pair", side_effect=RuntimeError("fresh sweep")) as pair,
+                self.assertRaisesRegex(RuntimeError, "fresh sweep"),
+            ):
+                lp.run_pipeline(replace(cfg, ports=ports), hooks=hooks, stream=io.StringIO())
+            self.assertEqual(pair.call_args.args[1], ["COM3", "COM10"])
+
     def test_baseline_sweep_reuse_requires_its_boards_on_the_configured_ports(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "ports")
         build = self._build_hooks()[0].build_and_audit_fn(cfg, cfg.state_dir)
