@@ -80,15 +80,6 @@ def seed_colors(ref_state: lref.ReferenceState, active: set[str]) -> dict[str, i
         sel = ref_state.selector_by_key.get(key)
         if sel in active:
             colors[sel] = hl.cache_set(address)
-    for name, gate in ref_state.gated_by_effect.items():
-        if not active.issuperset(map(ref_state.selector_by_key.get, gate)):
-            continue
-        depth = Counter(
-            (colors[ref_state.selector_by_key[key]] + k) % hl.CACHE_SETS
-            for key in gate for k in hl.lines_of(0, ref_state.program.by_key[key].size)
-        )
-        if max(depth.values(), default=0) > hl.MAX_LINES_PER_SET:
-            raise hl.LayoutError(f"no line-aligned seed satisfying gate {name}")
     return colors
 
 
@@ -322,7 +313,7 @@ def build_trg(
     manifest_sha256: str = "",
     pin_gated: bool = False,
 ) -> tuple[list[TrgWindow], dict[str, int]]:
-    """Build or load reuse graphs and generate a feasible line-aligned seed for active selectors.
+    """Build or load reuse graphs and generate a line-aligned seed for active selectors.
 
     `pin_gated` keeps gated sections at their reference addresses, out of the active selectors.
     """

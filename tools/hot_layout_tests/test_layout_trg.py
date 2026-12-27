@@ -3,6 +3,7 @@
 """Physical replay and reuse-graph invariants for global flash placement."""
 
 from array import array
+from collections import Counter
 from pathlib import Path
 import random
 import sys
@@ -13,6 +14,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 from compact_oracle import full_replay_compact_two_way  # noqa: E402
 from fixtures import TempDirCase, write_compact_trace  # noqa: E402
+import hot_layout as hl  # noqa: E402
 import layout_cache as lc  # noqa: E402
 import layout_compact as compact  # noqa: E402
 import layout_reference as lref  # noqa: E402
@@ -87,6 +89,12 @@ class TrgTests(TempDirCase):
         windows, seed = lt.build_trg(ref, {}, workers=1)
         self.assertEqual(windows, [])
         self.assertEqual(set(seed), set(names))
+        for gate in ref.gated_by_effect.values():
+            depth = Counter(
+                (seed[ref.selector_by_key[key]] + line) % hl.CACHE_SETS
+                for key in gate for line in hl.lines_of(0, ref.program.by_key[key].size)
+            )
+            self.assertLessEqual(max(depth.values()), hl.MAX_LINES_PER_SET)
 
     def test_fixed_block_identity_excludes_ram(self):
         """Equal set colors in separate fixed blocks still denote distinct lines."""

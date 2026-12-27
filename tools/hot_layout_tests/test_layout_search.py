@@ -617,6 +617,27 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertEqual(result.shortlist[0].resolved.recipe["stub_group_bytes"], 1164008)
         self.assertEqual(result.shortlist[0].resolved.recipe["stub_order"], [["0011223344"]])
 
+    def test_unplaceable_aligned_gate_falls_back_to_local_moves(self) -> None:
+        way = hl.CACHE_WAY_BYTES
+        ref = lref.build_reference_zones(
+            {"hot": list("abcd")}, {"a": 2 * way - 4, "b": 4, "c": 32, "d": 32}, dict.fromkeys("abcd", 4),
+            gated_by_effect={"A": ["a", "b"]},
+        )
+        runs = tuple(
+            lr.ByteRun(name, offset, 4, 1, ref.reference_placement[name][0] + offset)
+            for name, offset in (("a", 0), ("a", way), ("c", 0)) * 20
+        )
+        trace = make_trace("w", runs, anchor_us=59000)
+        result = ls.run_layout_search(
+            ref, [ls.SearchWorkload("w", "A", trace=trace)],
+            model=lr.ModelRecord("lru", True, (10, 10), (10, 10), True),
+            solver="cpsat", budgets=ls.SearchBudgets(max_candidates=3, max_steps_per_seed=4), objective="max_min",
+        )
+        self.assertTrue(result.shortlist)
+        for candidate in result.shortlist:
+            self.assertEqual(candidate.resolved.recipe["schema"], 1)
+            self.assertTrue(lref.gates_hold(ref, ref.gated_by_effect, candidate.resolved.placement, {}))
+
     def test_wildcard_and_named_controls_share_solver_and_ranking_limits(self) -> None:
         controls = {"fixed": 56_000}
         for overrides, limit in (({"*": 200}, 56_200), ({"*": 200, "fixed": 0}, 56_000)):
