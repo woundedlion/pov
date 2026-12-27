@@ -75,10 +75,10 @@ inline float planar_cross(const AiroceanPoint &a, const AiroceanPoint &b,
 /** @brief Gnomonic projection onto a face's plane followed by that face's
  *         affine unfold, spelled out independently of the kernel. */
 inline AiroceanPoint airocean_unfold(size_t face, const AiroceanVector &p) {
-  const AiroceanVector &center = AIROCEAN_CENTERS[face];
+  const AiroceanVector &vertex = AIROCEAN_FACES[face][0];
   const AiroceanVector &normal = AIROCEAN_NORMALS[face];
   const float plane =
-      center.x * normal.x + center.y * normal.y + center.z * normal.z;
+      vertex.x * normal.x + vertex.y * normal.y + vertex.z * normal.z;
   const float ray = p.x * normal.x + p.y * normal.y + p.z * normal.z;
   const float scale = plane / ray;
   const float (&transform)[2][4] = AIROCEAN_TRANSFORMS[face];
@@ -639,30 +639,21 @@ inline void test_airocean_glued_edges_are_bit_identical() {
   HS_EXPECT_EQ(glued, 21);
 }
 
-/** @brief Face vertices share a positive plane offset and their centroid equals the face center. */
+/** @brief Face vertices share a positive plane offset. */
 inline void test_airocean_face_planes() {
   for (size_t face = 0; face < AIROCEAN_FACE_COUNT; ++face) {
     const AiroceanVector &normal = AIROCEAN_NORMALS[face];
     HS_EXPECT_NEAR(
         sqrtf(normal.x * normal.x + normal.y * normal.y + normal.z * normal.z),
         1.0f, 1e-6f);
-    const AiroceanVector &center = AIROCEAN_CENTERS[face];
-    const float offset =
-        center.x * normal.x + center.y * normal.y + center.z * normal.z;
+    const float offset = AIROCEAN_PLANE_OFFSETS[face];
     HS_EXPECT_GT(offset, 0.0f);
-    AiroceanVector centroid{0.0f, 0.0f, 0.0f};
     for (size_t vertex = 0; vertex < 3; ++vertex) {
       const AiroceanVector &v = AIROCEAN_FACES[face][vertex];
       HS_EXPECT_NEAR(v.x * normal.x + v.y * normal.y + v.z * normal.z, offset,
                      1e-6f);
       HS_EXPECT_TRUE(airocean_contains(v, face));
-      centroid.x += v.x / 3.0f;
-      centroid.y += v.y / 3.0f;
-      centroid.z += v.z / 3.0f;
     }
-    HS_EXPECT_NEAR(centroid.x, center.x, 1e-6f);
-    HS_EXPECT_NEAR(centroid.y, center.y, 1e-6f);
-    HS_EXPECT_NEAR(centroid.z, center.z, 1e-6f);
   }
 }
 

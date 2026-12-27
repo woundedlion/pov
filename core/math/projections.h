@@ -697,34 +697,6 @@ inline constexpr float AIROCEAN_CONTAINS_EPS = 1e-7f;
 /** Floor on the gnomonic ray's plane component. */
 inline constexpr float AIROCEAN_RAY_EPS = 1e-6f;
 /**
- * @brief Each face's vertex centroid, unnormalized.
- * @details Supplies the plane offset the gnomonic ray is scaled onto.
- */
-inline constexpr AiroceanVector AIROCEAN_CENTERS[] = {
-    {0.6446661988f, 0.2740726115f, 0.375187188f},
-    {0.1747689772f, 0.5231760117f, 0.5720300654f},
-    {-0.1699952529f, 0.1174635855f, 0.7673197837f},
-    {0.08682595643f, -0.3823838838f, 0.6911725899f},
-    {0.5903144229f, -0.2855941828f, 0.4488213177f},
-    {0.6764340432f, 0.3752631611f, -0.1819073264f},
-    {0.2261704292f, 0.6869057604f, -0.3293677939f},
-    {-0.08387563251f, 0.7783209294f, 0.1365911396f},
-    {-0.6417158749f, 0.1218644341f, 0.4525765415f},
-    {-0.6764340432f, -0.3752631611f, 0.1819073264f},
-    {-0.2261704292f, -0.6869057604f, 0.3293677939f},
-    {0.08387563251f, -0.7783209294f, -0.1365911396f},
-    {0.5884910224f, -0.5302967344f, -0.0627648018f},
-    {0.6417158749f, -0.1218644341f, -0.4525765415f},
-    {-0.5903144229f, 0.2855941828f, -0.4488213177f},
-    {-0.6446661988f, -0.2740726115f, -0.375187188f},
-    {-0.1747689772f, -0.5231760117f, -0.5720300654f},
-    {0.1699952529f, -0.1174635855f, -0.7673197837f},
-    {-0.0760974524f, 0.5360047591f, -0.6075312026f},
-    {-0.09755446046f, 0.2287630085f, -0.7748139772f},
-    {-0.6464272881f, 0.4884081774f, -0.1265388669f},
-    {-0.4529848834f, 0.6766130474f, 0.09706879436f},
-    {-0.6660608957f, 0.4258689784f, 0.2177644779f}};
-/**
  * @brief Each face's unit plane normal; coplanar sub-triangles repeat a row.
  */
 inline constexpr AiroceanVector AIROCEAN_NORMALS[] = {
@@ -754,14 +726,13 @@ inline constexpr AiroceanVector AIROCEAN_NORMALS[] = {
 
 /** @brief Distance of each face's plane along its unit normal. */
 inline constexpr auto AIROCEAN_PLANE_OFFSETS = [] {
-  static_assert(std::size(AIROCEAN_CENTERS) == AIROCEAN_FACE_COUNT);
   static_assert(std::size(AIROCEAN_NORMALS) == AIROCEAN_FACE_COUNT);
   std::array<float, AIROCEAN_FACE_COUNT> offsets{};
   for (size_t face = 0; face < offsets.size(); ++face) {
-    const AiroceanVector &center = AIROCEAN_CENTERS[face];
+    const AiroceanVector &vertex = AIROCEAN_FACES[face][0];
     const AiroceanVector &normal = AIROCEAN_NORMALS[face];
     offsets[face] =
-        center.x * normal.x + center.y * normal.y + center.z * normal.z;
+        vertex.x * normal.x + vertex.y * normal.y + vertex.z * normal.z;
   }
   return offsets;
 }();
