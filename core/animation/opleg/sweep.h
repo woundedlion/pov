@@ -147,16 +147,15 @@ inline HS_FLASH_MEMBER void
 OpLeg::copy_topology(PolyMesh &out, Arena &arena,
                      const ArenaVector<uint8_t> &face_counts,
                      const ArenaVector<uint16_t> &faces) {
-  out.face_counts.bind(arena, face_counts.size());
-  out.face_counts.append_bulk(face_counts.data(), face_counts.size());
-  out.faces.bind(arena, faces.size());
-  out.faces.append_bulk(faces.data(), faces.size());
+  MeshOps::copy_vector(out.face_counts, face_counts.data(), face_counts.size(),
+                       arena);
+  MeshOps::copy_vector(out.faces, faces.data(), faces.size(), arena);
 }
 
 inline HS_FLASH_MEMBER void OpLeg::clone_geometry(const PolyMesh &src,
                                                   PolyMesh &dst, Arena &arena) {
-  dst.vertices.bind(arena, src.vertices.size());
-  dst.vertices.append_bulk(src.vertices.data(), src.vertices.size());
+  MeshOps::copy_vector(dst.vertices, src.vertices.data(), src.vertices.size(),
+                       arena);
   copy_topology(dst, arena, src.face_counts, src.faces);
 }
 
@@ -394,9 +393,8 @@ OpLeg::hoist_settle_endpoint(Transients &tr, const PolyMesh &seed,
     relaxed_mesh = MeshOps::relax(start, scratch_arena_b, scratch_arena_a,
                                   ConwayGraph::SETTLE_RELAX_ITERATIONS);
   }
-  tr.relaxed.bind(arena, relaxed_mesh.vertices.size());
-  tr.relaxed.append_bulk(relaxed_mesh.vertices.data(),
-                         relaxed_mesh.vertices.size());
+  MeshOps::copy_vector(tr.relaxed, relaxed_mesh.vertices.data(),
+                       relaxed_mesh.vertices.size(), arena);
   HS_CHECK(tr.relaxed.size() == arrival.vertices.size(),
            "OpLeg: relax changed the vertex count");
   return classified;

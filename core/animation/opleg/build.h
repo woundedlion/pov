@@ -116,9 +116,8 @@ OpLeg::OpLeg(SweepSeed source, const ParamSweepSpec &spec, Arena &arena,
                  handoff.correspondence == FaceCorrespondence::GEOMETRIC &&
                  handoff.prev_faces == source.mesh.face_counts.size(),
              "OpLeg: incompatible prepared bridge");
-    tr.topo.bind(arena, spec.prepared->topology.size());
-    tr.topo.append_bulk(spec.prepared->topology.data(),
-                        spec.prepared->topology.size());
+    MeshOps::copy_vector(tr.topo, spec.prepared->topology.data(),
+                         spec.prepared->topology.size(), arena);
     ScratchScope a(scratch_arena_a);
     auto *from = scratch_arena_a.allocate_n<uint8_t>(tr.topo.size());
     for (size_t f = 0; f < tr.topo.size(); ++f) {
@@ -237,8 +236,8 @@ inline HS_FLASH_MEMBER OpLeg::OpLeg(const PolyMesh &seed, const RelaxSpec &spec,
                                    spec.iterations);
     HS_CHECK(arrival.vertices.size() == tr.seed.vertices.size(),
              "OpLeg: relax changed the vertex count");
-    tr.relaxed.bind(arena, arrival.vertices.size());
-    tr.relaxed.append_bulk(arrival.vertices.data(), arrival.vertices.size());
+    MeshOps::copy_vector(tr.relaxed, arrival.vertices.data(),
+                         arrival.vertices.size(), arena);
 
     tr.topo_is_bookend =
         hoist_arrival_topology(arrival, bookend, arena, tr.topo);

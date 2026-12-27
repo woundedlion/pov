@@ -71,8 +71,8 @@ public:
       dst = BridgePreparation();
       dst.hosts = src.hosts;
       if (!src.topology.empty()) {
-        dst.topology.bind(arena, src.topology.size());
-        dst.topology.append_bulk(src.topology.data(), src.topology.size());
+        MeshOps::copy_vector(dst.topology, src.topology.data(),
+                             src.topology.size(), arena);
       }
     }
   };
