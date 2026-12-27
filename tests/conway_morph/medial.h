@@ -152,6 +152,22 @@ inline void test_partial_bookend_classification() {
   OpLeg::test_classify_partial_bookend = false;
 }
 
+/** @brief Cloning an empty bridge clears existing classes and replaces hosts. */
+inline void test_empty_bridge_clone() {
+  using Preparation = Animation::OpLeg::BridgePreparation;
+  Arena arena(morph_target_buf, sizeof(morph_target_buf));
+  Preparation dst;
+  dst.topology.bind(arena, 1);
+  dst.topology.push_back(3);
+  Preparation src;
+  src.hosts.fill(UINT16_MAX);
+  const size_t offset = arena.get_offset();
+  Preparation::clone(src, dst, arena);
+  HS_EXPECT_TRUE(dst.topology.empty());
+  HS_EXPECT_TRUE(dst.hosts == src.hosts);
+  HS_EXPECT_EQ(arena.get_offset(), offset);
+}
+
 /** @brief Prepared bridge classes and palette hosts match direct construction. */
 inline void test_prepared_bridge() {
   using Animation::OpLeg;

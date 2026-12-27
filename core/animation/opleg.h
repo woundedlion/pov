@@ -68,6 +68,7 @@ public:
      * @param arena Destination storage. */
     HS_FLASH_MEMBER static void clone(const BridgePreparation &src,
                                       BridgePreparation &dst, Arena &arena) {
+      dst = BridgePreparation();
       dst.hosts = src.hosts;
       if (!src.topology.empty()) {
         dst.topology.bind(arena, src.topology.size());

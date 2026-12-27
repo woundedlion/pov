@@ -57,6 +57,7 @@ inline int run_conway_morph_tests() {
   hs_test::ModuleFixture fixture("conway_morph");
 
   HS_RUN(test_partial_bookend_classification);
+  HS_RUN(test_empty_bridge_clone);
   HS_RUN(test_prepared_bridge);
 
   HS_RUN(test_edge_endpoints_match_registry);
