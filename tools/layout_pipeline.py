@@ -301,6 +301,20 @@ class PipelineHooks:
 
 
 @dataclass(frozen=True)
+class PassContext:
+    """Inputs and services shared by the stages of one audited pipeline pass."""
+
+    config: PipelineConfig
+    build_audit: BuildAuditResult
+    model: lr.ModelRecord
+    state_dir: Path
+    hooks: PipelineHooks
+    cache: lc.StageCache
+    save_cp: Callable[[], None]
+    out: Any
+
+
+@dataclass(frozen=True)
 class PipelineOutcome:
     """Structured return value of `run_pipeline`."""
 
@@ -2135,20 +2149,15 @@ def _certify_trace(
 
 
 def _auto_trace_workloads(
-    config: PipelineConfig,
-    build_audit: BuildAuditResult,
-    model: lr.ModelRecord,
-    state_dir: Path,
+    ctx: PassContext,
     *,
-    hooks: PipelineHooks,
-    cache: lc.StageCache,
     ledger_path: Path,
     stage: dict[str, Any],
-    save_cp: Callable[[], None],
     shipping_baseline_runs: Callable[[], list[lq.HardwareRun]],
-    out: Any,
 ) -> tuple[list[ls.SearchWorkload], list[str]]:
     """Capture or restore Stage 3 traces, validate them and record their floors."""
+    config, build_audit, state_dir = ctx.config, ctx.build_audit, ctx.state_dir
+    cache, hooks = ctx.cache, ctx.hooks
     base_rec = build_audit.image_record
     roster = tuple(base_rec.playlist)
     if unknown := [eff for eff in config.effects if eff not in roster]:
@@ -2197,11 +2206,11 @@ def _auto_trace_workloads(
     traced_effects: dict[str, dict[str, Any]] = dict(stage.get("traced_effects", {}))
     stage["traced_effects"] = traced_effects
     stage["total_effects"] = len(target_effects)
-    save_cp()
+    ctx.save_cp()
 
     ref_placement = lm.incumbent_placement(build_audit.manifest)
-    active_policy = model.active_policy
-    upper_cost = model.upper_refill_cost_us()
+    active_policy = ctx.model.active_policy
+    upper_cost = ctx.model.upper_refill_cost_us()
     traces_dir = state_dir / "traces"
     traces_dir.mkdir(parents=True, exist_ok=True)
     manifest_for_workers = state_dir / lc.MANIFEST_FILE
@@ -2222,11 +2231,11 @@ def _auto_trace_workloads(
     def store_trace(eff: str, meta: dict[str, Any], tkey: str) -> None:
         traced_effects[eff] = meta
         if not tkey:
-            save_cp()
+            ctx.save_cp()
             return
         trace_file = Path(meta["trace_path"])
         meta.update({"trace_key": tkey, "floor_key": floor_key})
-        save_cp()
+        ctx.save_cp()
         cache.put(
             "traces",
             tkey,
@@ -2284,8 +2293,8 @@ def _auto_trace_workloads(
             )
             cached_meta["floor_key"] = floor_key
         traced_effects[eff] = {**cached_meta, "trace_path": str(trace_file)}
-        save_cp()
-        print(f"[{pos}/{len(target_effects)}] {eff} frames={list(frames)} cached", file=out)
+        ctx.save_cp()
+        print(f"[{pos}/{len(target_effects)}] {eff} frames={list(frames)} cached", file=ctx.out)
 
     def finish_trace(pos: int, eff: str, tkey: str, meta: dict[str, Any]) -> None:
         store_trace(eff, {**meta, "render_hash_code": render_hash_code}, tkey)
@@ -2294,7 +2303,7 @@ def _auto_trace_workloads(
             f"[{pos}/{len(target_effects)}] {eff} frames={meta['traced_frames']} "
             f"wall={meta['wall_seconds']:.2f}s 2way={floor['two_way_refills']} "
             f"opt={floor['optimal_refills']} recov={floor['recoverable_us']:.1f}us",
-            file=out,
+            file=ctx.out,
         )
 
     # Run Unicorn tracing (parallel across CPU cores when workers > 1 and no custom hook).
@@ -2404,7 +2413,7 @@ def _auto_trace_workloads(
                 and qp.artifact_path(build_audit.image_dir, "hex").is_file()
             )
         ):
-            rhash_obs = _probe_render_hashes(config, hooks, build_audit, state_dir, need_rhash, out)
+            rhash_obs = _probe_render_hashes(config, hooks, build_audit, state_dir, need_rhash, ctx.out)
             device_obs_map = _merge_device_observations(device_obs_map, rhash_obs)
             fl.write_json(cached_obs_path, device_obs_map)
             cache.put(
@@ -2442,7 +2451,7 @@ def _auto_trace_workloads(
             wl_id = trace_obj.workload_id
             if recheck or (trace_obj.windows and not payloads.is_valid_ordered_trace(trace_obj)):
                 trace_obj, meta = _certify_trace(
-                    trace_obj, meta, _observation(device_obs_map, wl_id, eff), ref_placement, model,
+                    trace_obj, meta, _observation(device_obs_map, wl_id, eff), ref_placement, ctx.model,
                     recheck=recheck, render_hash_code=None if supplied_check(eff, meta) else render_hash_code,
                     store=partial(store_trace, eff),
                 )
@@ -2511,27 +2520,21 @@ def _auto_trace_workloads(
 
 
 def _trace_stage(
-    config: PipelineConfig,
-    build_audit: BuildAuditResult,
-    model: lr.ModelRecord,
-    state_dir: Path,
+    ctx: PassContext,
     *,
-    hooks: PipelineHooks,
-    cache: lc.StageCache,
     checkpoint: dict[str, Any],
     checkpoint_path: Path,
     ledger_path: Path,
     reset_stages_if_changed: Callable[[str, str], None],
-    save_cp: Callable[[], None],
     shipping_baseline_runs: Callable[[], list[lq.HardwareRun]],
     image_digest: str,
     model_digest: str,
-    out: Any,
 ) -> list[ls.SearchWorkload] | PipelineOutcome:
     """Restore or collect trace workloads and checkpoint their floors, blocking if none validate."""
+    config, build_audit, state_dir = ctx.config, ctx.build_audit, ctx.state_dir
     if not config.dry_run and checkpoint["stages"]["traces_and_floors"].get("baseline_deferred"):
         checkpoint["stages"]["traces_and_floors"] = {"status": "pending"}
-    supplied_workloads = hooks.workloads_override
+    supplied_workloads = ctx.hooks.workloads_override
     if supplied_workloads is None and config.traces_path is not None:
         if not config.traces_path.exists():
             raise FileNotFoundError(f"--traces path not found: {config.traces_path}")
@@ -2564,7 +2567,7 @@ def _trace_stage(
         and "baseline" in st3
         and st3["baseline"] != _control_identity({"reference": shipping_baseline_runs()})
     ):
-        print("traces_and_floors: the baseline sweep changed, so its peaks are read again", file=out)
+        print("traces_and_floors: the baseline sweep changed, so its peaks are read again", file=ctx.out)
         del st3["key"]
         reset_stages_if_changed("traces_and_floors", trace_key)
         st3 = checkpoint["stages"]["traces_and_floors"]
@@ -2577,10 +2580,10 @@ def _trace_stage(
     run_stage3 = st3.get("status") != "done"
     if run_stage3:
         st3["status"] = "in_progress"
-        save_cp()
+        ctx.save_cp()
 
     untraced_reason = ""
-    if run_stage3 and supplied_workloads is None and hooks.trace_effect_fn is None:
+    if run_stage3 and supplied_workloads is None and ctx.hooks.trace_effect_fn is None:
         elf = qp.artifact_path(build_audit.image_dir, "elf")
         if not at.unicorn_available():
             untraced_reason = at.UNICORN_MISSING
@@ -2589,28 +2592,21 @@ def _trace_stage(
     use_auto_trace = run_stage3 and supplied_workloads is None and not untraced_reason
     if use_auto_trace:
         workloads, skipped_below_floor = _auto_trace_workloads(
-            config,
-            build_audit,
-            model,
-            state_dir,
-            hooks=hooks,
-            cache=cache,
+            ctx,
             ledger_path=ledger_path,
             stage=st3,
-            save_cp=save_cp,
             shipping_baseline_runs=shipping_baseline_runs,
-            out=out,
         )
     elif supplied_workloads is not None:
         workloads = list(supplied_workloads)
     else:
         workloads = load_workloads_from_path(state_dir / "traces")
         if untraced_reason and workloads:
-            print(f"traces_and_floors: reusing {state_dir / 'traces'}, because {untraced_reason}", file=out)
+            print(f"traces_and_floors: reusing {state_dir / 'traces'}, because {untraced_reason}", file=ctx.out)
             _require_trace_image(workloads, build_audit.image_record.elf_sha256)
 
     if run_stage3:
-        compact_traces_dir = cache.compact_traces
+        compact_traces_dir = ctx.cache.compact_traces
         failures = _validation_failures(st3.get("traced_effects", {}))
         valid_workloads = [
             wl for wl in workloads if _is_valid_ordered_workload(wl, compact_traces_dir)
@@ -2641,9 +2637,9 @@ def _trace_stage(
                 }
             )
             checkpoint["status"] = "blocked"
-            save_cp()
-            print(f"traces_and_floors blocked: {reason}", file=out)
-            print(cache.summary(), file=out)
+            ctx.save_cp()
+            print(f"traces_and_floors blocked: {reason}", file=ctx.out)
+            print(ctx.cache.summary(), file=ctx.out)
             return PipelineOutcome(
                 exit_code=EXIT_BLOCKED,
                 status="blocked",
@@ -2654,13 +2650,13 @@ def _trace_stage(
 
         if not use_auto_trace:
             skipped_below_floor = _supplied_trace_floors(
-                config, build_audit, model, state_dir, valid_workloads, compact_traces_dir
+                config, build_audit, ctx.model, state_dir, valid_workloads, compact_traces_dir
             )
         valid_ids = {wl.workload_id for wl in valid_workloads}
         unvalidated = [wl.workload_id for wl in workloads if wl.workload_id not in valid_ids]
         if unvalidated:
             named = (f"{wid} ({failures[wid]})" if wid in failures else wid for wid in unvalidated)
-            print(f"traces_and_floors: no validated trace for {', '.join(named)}", file=out)
+            print(f"traces_and_floors: no validated trace for {', '.join(named)}", file=ctx.out)
         st3.update(
             {
                 "status": "done",
@@ -2671,29 +2667,24 @@ def _trace_stage(
             }
         )
         checkpoint["status"] = "in_progress"
-        save_cp()
+        ctx.save_cp()
 
     return workloads
 
 
 def _search_stage(
-    config: PipelineConfig,
-    build_audit: BuildAuditResult,
-    model: lr.ModelRecord,
-    state_dir: Path,
+    ctx: PassContext,
     *,
-    hooks: PipelineHooks,
-    cache: lc.StageCache,
     checkpoint: dict[str, Any],
     reset_stages_if_changed: Callable[[str, str], None],
-    save_cp: Callable[[], None],
     workloads: Sequence[ls.SearchWorkload],
     image_digest: str,
     model_digest: str,
     margin: float | None,
-    out: Any,
 ) -> dict[str, Any]:
     """Restore or run the search and checkpoint its shortlist."""
+    config, build_audit, state_dir = ctx.config, ctx.build_audit, ctx.state_dir
+    cache = ctx.cache
     st3 = checkpoint["stages"]["traces_and_floors"]
     base_rec = build_audit.image_record
     incumbent = dict(base_rec.recipe) if base_rec.recipe else None
@@ -2715,8 +2706,8 @@ def _search_stage(
         sl_meta = load_json(shortlist_meta_path)
     else:
         st4["status"] = "in_progress"
-        save_cp()
-        ref_loader = hooks.load_reference_state_fn or _default_load_reference_state
+        ctx.save_cp()
+        ref_loader = ctx.hooks.load_reference_state_fn or _default_load_reference_state
         ref_state = ref_loader(build_audit, config)
         search_key = cache.key(
             "search", {**search_material, "reference_state": lref.reference_state_material(ref_state)}
@@ -2737,7 +2728,7 @@ def _search_stage(
             search_res = ls.run_layout_search(
                 ref_state,
                 workloads,
-                model=model,
+                model=ctx.model,
                 min_gain_us=config.min_gain_us,
                 seeds=config.seeds,
                 budgets=ls.SearchBudgets(
@@ -2750,7 +2741,7 @@ def _search_stage(
                 incumbent_recipe=incumbent,
                 checkpoint_path=state_dir / lc.SEARCH_CHECKPOINT,
                 trace_cache_dir=cache.compact_traces,
-                progress_stream=out,
+                progress_stream=ctx.out,
                 precomputed_floors=pre_floors,
                 workers=config.workers,
                 allow_gated=config.allow_gated,
@@ -2786,26 +2777,21 @@ def _search_stage(
                 "search_key": search_key,
             }
         )
-        save_cp()
+        ctx.save_cp()
     return sl_meta
 
 
 def _relink_finalists(
-    config: PipelineConfig,
-    build_audit: BuildAuditResult,
-    model: lr.ModelRecord,
-    state_dir: Path,
+    ctx: PassContext,
     *,
-    hooks: PipelineHooks,
-    cache: lc.StageCache,
     stage: dict[str, Any],
-    save_cp: Callable[[], None],
     sl_meta: Mapping[str, Any],
     workloads: Sequence[ls.SearchWorkload],
     margin: float | None,
-    out: Any,
 ) -> list[lq.ShortlistFinalist]:
     """Checkpoint each relink and return the finalists eligible for device selection."""
+    config, build_audit, state_dir = ctx.config, ctx.build_audit, ctx.state_dir
+    cache = ctx.cache
     base_rec = build_audit.image_record
     shortlist_entries = sl_meta.get("candidates", ())
     extra_placement = lm.placement_from_json(sl_meta["extra_placement"])
@@ -2816,9 +2802,9 @@ def _relink_finalists(
         stage["total_finalists"] = len(shortlist_entries)
         relinked_map: dict[str, dict[str, Any]] = dict(stage.get("relinked_finalists", {}))
         stage["relinked_finalists"] = relinked_map
-        save_cp()
+        ctx.save_cp()
         relink_code = lc.code_digest(RELINK_CODE)
-        relinker_id = "hook" if hooks.relink_fn is not None else "pio"
+        relinker_id = "hook" if ctx.hooks.relink_fn is not None else "pio"
 
         for entry in shortlist_entries:
             cand_id = str(entry["candidate_id"])
@@ -2850,8 +2836,8 @@ def _relink_finalists(
                     cache.entry_dir("relink", rkey), cached_relink, cand_id, build_audit, state_dir
                 )
             else:
-                if hooks.relink_fn is not None:
-                    art = hooks.relink_fn(cand_id, recipe, build_audit, state_dir)
+                if ctx.hooks.relink_fn is not None:
+                    art = ctx.hooks.relink_fn(cand_id, recipe, build_audit, state_dir)
                 else:
                     art = _default_relink_finalist(
                         cand_id, recipe, build_audit, state_dir, config.compiler, config.repo_root
@@ -2882,7 +2868,7 @@ def _relink_finalists(
                 proposed_recipe=recipe,
                 predicted_placement=predicted_placement,
                 workloads=workloads,
-                model=model,
+                model=ctx.model,
                 cold_selectors=() if recipe["schema"] == 2 else cold_selectors_for_verify,
                 schema2_extra_placement=extra_placement if recipe["schema"] == 2 else None,
                 minimum_margin_us=margin,
@@ -2906,11 +2892,11 @@ def _relink_finalists(
                     else None
                 ),
             }
-            save_cp()
+            ctx.save_cp()
 
         if all(relinked_map[str(entry["candidate_id"])]["completed"] for entry in shortlist_entries):
             stage["status"] = "done"
-        save_cp()
+        ctx.save_cp()
 
     verified_finalists: list[lq.ShortlistFinalist] = []
     for entry in shortlist_entries:
@@ -2926,9 +2912,9 @@ def _relink_finalists(
         expected_finalists=len(shortlist_entries),
     )
     stage["qualification"] = qualification
-    save_cp()
+    ctx.save_cp()
     if set(base_rec.playlist) <= {wl.effect for wl in workloads} and qualification["status"] != "pass":
-        print(f"Relink qualification incomplete: {qualification['reasons']}", file=out)
+        print(f"Relink qualification incomplete: {qualification['reasons']}", file=ctx.out)
         qualified_ids = set(qualification["verified_finalist_ids"]) if not qualification["roster_reasons"] else set()
         verified_finalists = [f for f in verified_finalists if f.candidate_id in qualified_ids]
     return verified_finalists
@@ -2962,15 +2948,9 @@ def _planned_captures(
 
 
 def _select_on_device(
-    config: PipelineConfig,
-    build_audit: BuildAuditResult,
-    model: lr.ModelRecord,
-    state_dir: Path,
+    ctx: PassContext,
     *,
-    hooks: PipelineHooks,
-    cache: lc.StageCache,
     stage: dict[str, Any],
-    save_cp: Callable[[], None],
     policy: lq.EvaluationPolicy,
     finalists_to_measure: Sequence[lq.ShortlistFinalist],
     control_runs: Mapping[str, Sequence[lq.HardwareRun]],
@@ -2980,15 +2960,16 @@ def _select_on_device(
     calibration_digests: frozenset[str],
     eligible_boards: frozenset[str],
     margin: float | None,
-    out: Any,
 ) -> None:
     """Checkpoint device captures and select a finalist against the controls."""
+    config, build_audit, state_dir = ctx.config, ctx.build_audit, ctx.state_dir
+    cache = ctx.cache
     roster = tuple(build_audit.image_record.playlist)
-    report = model.calibration_report or {}
+    report = ctx.model.calibration_report or {}
     stage["status"] = "in_progress"
     saved_captures: dict[str, dict[str, Any]] = dict(stage.get("captures", {}))
     stage["captures"] = saved_captures
-    save_cp()
+    ctx.save_cp()
 
     ledger = lq.CaptureLedger.load(ledger_path)
     port_by_effect: dict[str, str] = {}
@@ -3039,15 +3020,15 @@ def _select_on_device(
                 "extra_controls": dict(reused.get("extra_controls", {})),
                 "reused_capture": capture_key,
             }
-            save_cp()
+            ctx.save_cp()
             reused_cand, reused_ctrl = _deserialize_capture(reused)
             ledger.register_runs(reused_cand, reused_ctrl)
             ledger.save(ledger_path)
-            print(f"device_select: reused cached capture for {cap_key}", file=out)
+            print(f"device_select: reused cached capture for {cap_key}", file=ctx.out)
             return reused_cand, reused_ctrl
 
-        if hooks.measure_workload_fn is not None:
-            provided = hooks.measure_workload_fn(finalist, workload, build_audit, state_dir)
+        if ctx.hooks.measure_workload_fn is not None:
+            provided = ctx.hooks.measure_workload_fn(finalist, workload, build_audit, state_dir)
         else:
             used_real_boards = True
             port = port_by_effect.get(
@@ -3076,7 +3057,7 @@ def _select_on_device(
                 for k, v in extra_ctrl.items()
             },
         }
-        save_cp()
+        ctx.save_cp()
         entry_dir = cache.entry_dir("captures", capture_key)
         entry_files: dict[str, Path] = {}
         cache.put(
@@ -3104,7 +3085,7 @@ def _select_on_device(
             calibration_digests=calibration_digests,
             eligible_boards=eligible_boards,
             minimum_margin_us=margin,
-            repeatability_us=float(report.get("repeatability_p95_us", 0.0)) if model.calibrated else 0.0,
+            repeatability_us=float(report.get("repeatability_p95_us", 0.0)) if ctx.model.calibrated else 0.0,
             device_budget_minutes=config.device_budget_minutes,
             objective=config.objective,
         )
@@ -3129,7 +3110,7 @@ def _select_on_device(
             "selection_report_path": str(state_dir / SELECTION_REPORT_FILE),
         }
     )
-    save_cp()
+    ctx.save_cp()
 
 
 def _supplied_trace_floors(
@@ -3278,6 +3259,16 @@ def _run_pipeline_pass(
 
     # Stage 2: build_and_audit (fw_cache reuses the image; only its inputs are compared here)
     build_audit = _build_stage(config, state_dir, checkpoint, save_cp, active_hooks)
+    ctx = PassContext(
+        config=config,
+        build_audit=build_audit,
+        model=model,
+        state_dir=state_dir,
+        hooks=active_hooks,
+        cache=cache,
+        save_cp=save_cp,
+        out=out,
+    )
 
     roster = tuple(build_audit.image_record.playlist)
     image_digest = _image_digest(build_audit)
@@ -3302,21 +3293,14 @@ def _run_pipeline_pass(
 
     # Stage 3: traces_and_floors (checkpointed per effect, traces cached by image and frames)
     workloads = _trace_stage(
-        config,
-        build_audit,
-        model,
-        state_dir,
-        hooks=active_hooks,
-        cache=cache,
+        ctx,
         checkpoint=checkpoint,
         checkpoint_path=checkpoint_path,
         ledger_path=ledger_path,
         reset_stages_if_changed=reset_stages_if_changed,
-        save_cp=save_cp,
         shipping_baseline_runs=shipping_baseline_runs,
         image_digest=image_digest,
         model_digest=model_digest,
-        out=out,
     )
     if isinstance(workloads, PipelineOutcome):
         return workloads
@@ -3360,20 +3344,13 @@ def _run_pipeline_pass(
 
     # Stage 4: search
     sl_meta = _search_stage(
-        config,
-        build_audit,
-        model,
-        state_dir,
-        hooks=active_hooks,
-        cache=cache,
+        ctx,
         checkpoint=checkpoint,
         reset_stages_if_changed=reset_stages_if_changed,
-        save_cp=save_cp,
         workloads=workloads,
         image_digest=image_digest,
         model_digest=model_digest,
         margin=margin,
-        out=out,
     )
     shortlist_entries = list(sl_meta.get("candidates", ()))
     if config.adaptive_coverage:
@@ -3407,18 +3384,11 @@ def _run_pipeline_pass(
     )
     st5 = checkpoint["stages"]["relink_finalists"]
     verified_finalists = _relink_finalists(
-        config,
-        build_audit,
-        model,
-        state_dir,
-        hooks=active_hooks,
-        cache=cache,
+        ctx,
         stage=st5,
-        save_cp=save_cp,
         sl_meta=sl_meta,
         workloads=workloads,
         margin=margin,
-        out=out,
     )
 
     # Stage 6: device_select (checkpointed per finalist/workload capture + persistent ledger)
@@ -3462,14 +3432,8 @@ def _run_pipeline_pass(
             save_cp()
     elif st6.get("status") != "done":
         _select_on_device(
-            config,
-            build_audit,
-            model,
-            state_dir,
-            hooks=active_hooks,
-            cache=cache,
+            ctx,
             stage=st6,
-            save_cp=save_cp,
             policy=policy,
             finalists_to_measure=finalists_to_measure,
             control_runs=control_runs,
@@ -3479,7 +3443,6 @@ def _run_pipeline_pass(
             calibration_digests=calibration_digests,
             eligible_boards=eligible_boards,
             margin=margin,
-            out=out,
         )
 
     # Stage 7: qualify_and_recommend
@@ -3513,14 +3476,9 @@ def _run_pipeline_pass(
         )
 
     return _qualify_and_recommend(
-        config,
-        build_audit,
-        state_dir,
-        hooks=active_hooks,
-        cache=cache,
+        ctx,
         checkpoint=checkpoint,
         checkpoint_path=checkpoint_path,
-        save_cp=save_cp,
         policy=policy,
         shortlist_entries=shortlist_entries,
         verified_finalists=verified_finalists,
@@ -3531,20 +3489,14 @@ def _run_pipeline_pass(
         calibration_digests=calibration_digests,
         eligible_boards=eligible_boards,
         margin=margin,
-        out=out,
     )
 
 
 def _qualify_and_recommend(
-    config: PipelineConfig,
-    build_audit: BuildAuditResult,
-    state_dir: Path,
+    ctx: PassContext,
     *,
-    hooks: PipelineHooks,
-    cache: lc.StageCache,
     checkpoint: dict[str, Any],
     checkpoint_path: Path,
-    save_cp: Callable[[], None],
     policy: lq.EvaluationPolicy,
     shortlist_entries: Sequence[Mapping[str, Any]],
     verified_finalists: Sequence[lq.ShortlistFinalist],
@@ -3555,9 +3507,9 @@ def _qualify_and_recommend(
     calibration_digests: frozenset[str],
     eligible_boards: frozenset[str],
     margin: float | None,
-    out: Any,
 ) -> PipelineOutcome:
     """Qualify the selected image on fresh captures and publish the decision."""
+    config, build_audit, state_dir = ctx.config, ctx.build_audit, ctx.state_dir
     st5 = checkpoint["stages"]["relink_finalists"]
     st6 = checkpoint["stages"]["device_select"]
     st7 = checkpoint["stages"]["qualify_and_recommend"]
@@ -3570,7 +3522,7 @@ def _qualify_and_recommend(
         checkpoint["status"] = "in_progress"
         st7.pop("decision_status", None)
         st7["status"] = "in_progress"
-        save_cp()
+        ctx.save_cp()
         winner_id = st6.get("winner_id")
         winner_finalist = next((f for f in verified_finalists if f.candidate_id == winner_id), None)
 
@@ -3604,8 +3556,8 @@ def _qualify_and_recommend(
             fl.write_json(recommendation_path, recommendation)
             st7.update({"status": "done", "decision_status": "retain_incumbent"})
             checkpoint["status"] = "done"
-            save_cp()
-            print(cache.summary(), file=out)
+            ctx.save_cp()
+            print(ctx.cache.summary(), file=ctx.out)
             return PipelineOutcome(
                 exit_code=EXIT_OK,
                 status="done",
@@ -3634,13 +3586,13 @@ def _qualify_and_recommend(
         build_dir = evidence_dir.with_name(f"{evidence_dir.name}_build")
         st7["attempt_count"] = attempt_num
         evidence_dir.parent.mkdir(parents=True, exist_ok=True)
-        save_cp()
+        ctx.save_cp()
 
         used_real_boards = False
         try:
-            if hooks.qualify_fn is not None:
+            if ctx.hooks.qualify_fn is not None:
                 evidence_dir.mkdir(parents=True, exist_ok=True)
-                qual_art = hooks.qualify_fn(challenge, build_audit, evidence_dir, config.ports)
+                qual_art = ctx.hooks.qualify_fn(challenge, build_audit, evidence_dir, config.ports)
             else:
                 clean = _default_relink_finalist(
                     winner_finalist.candidate_id,
@@ -3711,7 +3663,7 @@ def _qualify_and_recommend(
                 f"(hex={decision.winner_hex_sha256}).\n"
                 f"Review {recommendation_path} and copy explicitly when ready:\n"
                 f"  cp {winner_recipe_path} {SHIPPING_RECIPE_NAME}",
-                file=out,
+                file=ctx.out,
             )
 
         st7.update(
@@ -3725,12 +3677,12 @@ def _qualify_and_recommend(
             }
         )
         checkpoint["status"] = "superseded" if decision.status == "superseded" else "done"
-        save_cp()
+        ctx.save_cp()
     else:
         raw_winner = st7.get("winner_recipe_path")
         winner_recipe_path = Path(raw_winner) if raw_winner else None
 
-    print(cache.summary(), file=out)
+    print(ctx.cache.summary(), file=ctx.out)
     return PipelineOutcome(
         exit_code=EXIT_OK,
         status=str(checkpoint["status"]),
