@@ -5,7 +5,7 @@
 #pragma once
 
 /** @file
- * @brief Temporal capture test cases and fixtures. */
+ * @brief Explicit-time world stages, sweep slabs and orientation culling. */
 
 #include "core/render/pipeline_ref.h"
 #include "core/render/plot/cull.h"

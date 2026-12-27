@@ -11,7 +11,8 @@
 
 namespace hs_test::composed_effect_tests {
 
-/** @brief Direct analytic modulation on the GridSpace stage pipeline. */
+/** @brief GridSpace stage order with a general affine warp and direct
+ *  analytic modulation. */
 struct AnalyticModulationSpec : Pullback::Spec {
   /** @brief Typed stage sequence evaluated by the probe.
    * @tparam B Pipeline binding.

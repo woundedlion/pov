@@ -423,7 +423,7 @@ inline auto blend_alpha(float a) {
 
 /**
  * @brief Constexpr-constructible from channels or a packed hex value, for
- * Flash storage; layout compatible with CRGB.
+ * Flash storage.
  */
 struct CPixel {
   uint8_t r; ///< sRGB red in [0, 255].

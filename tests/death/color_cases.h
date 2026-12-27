@@ -20,6 +20,7 @@ inline void case_hue_rotation_row_cyclic_zero_period() {
 }
 
 /** @brief Admits the palette fixture, then prepares it with one invalid field.
+ * @tparam Mutate Palette parameter mutator type.
  * @param mutate Callable that invalidates the admitted parameters. */
 template <typename Mutate> inline void reject_authored_palette(Mutate mutate) {
   using namespace Pullback::Interp::Op;
@@ -243,6 +244,7 @@ inline void case_palette_cycler_restore_invalid_sub_frame() {
 }
 
 /** @brief Admits a two-entry roster, then retries with one invalid setting.
+ * @tparam Mutate Roster settings mutator type.
  * @param mutate Callable that invalidates the admitted roster settings. */
 template <typename Mutate> inline void reject_palette_roster(Mutate mutate) {
   alignas(std::max_align_t) static uint8_t

@@ -452,21 +452,19 @@ public:
 
   /**
    * @brief Decodes an untrusted JS payload into @p out.
-   * @details `modulation` is required; `runtime` and `paletteBank` are optional.
-   * The first failure is
-   * returned; `schemaVersion` is checked before every other field. Within
-   * each group (`chain`/`parameters`, `hues`/`cycles`) the arrays' types are
-   * checked first, then their lengths, then their entries in wire order.
-   * @p out must start default-constructed and is partially filled on failure.
+   * @details `modulation` is required. `runtime` and `paletteBank` are optional.
+   * Decoding checks `schemaVersion` first and stops at the first failure.
+   * Each array pair (`chain`/`parameters`, `hues`/`cycles`) is checked by type,
+   * then length, then entry in wire order.
    * @param input JS payload, expected to be a caller-owned clone.
-   * @param out Snapshot to fill.
-   * @return `APPLIED` when every field decodes (nothing is applied here);
-   *         `INVALID_VALUE` for a missing or mistyped field, including a
-   *         missing or non-array `modulation`;
-   *         `UNSUPPORTED_VERSION` for an unsupported schemaVersion;
-   *         `INVALID_LENGTH` for an over-cap
-   *         `chain`, `parameters`, `modulation` or `runtime` array, or `hues`/`cycles`
-   *         arrays not of length 3.
+   * @param out Default-constructed snapshot, partially filled on failure.
+   * @return `APPLIED` on successful decoding without restoration.
+   *         `UNSUPPORTED_VERSION` for an unsupported schema version.
+   *         `INVALID_LENGTH` for an over-capacity `chain`, `parameters`,
+   *         `modulation` or `runtime` array, or a `hues` or `cycles` array
+   *         whose length differs from three.
+   *         `INVALID_VALUE` for missing, mistyped or out-of-range fields,
+   *         including nested fixed-size state arrays of the wrong length.
    */
   static Result decode(const Val &input, ChainSnapshot &out) {
     if (!is_js_object(input) ||

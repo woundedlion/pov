@@ -31,7 +31,7 @@ struct SurfaceEdgePrepared {
 
 /** @brief Work counts for a radial surface area pass. */
 struct SurfaceAreaStats {
-  uint64_t pixels = 0;            ///< Shaded pixels.
+  uint64_t pixels = 0;            ///< Pixel queries, including misses.
   uint64_t intervals = 0;         ///< Interval visits by all queries.
   uint64_t fragments = 0;         ///< Edge AA center and extra parts.
   uint64_t clips = 0;             ///< Blended pixels with paired candidates.

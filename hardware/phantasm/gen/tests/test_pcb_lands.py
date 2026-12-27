@@ -92,7 +92,7 @@ def pad_lands(node):
 
 
 def is_chip_passive(node):
-    """True for a fitted two-terminal surface-mount component."""
+    """True for a two-pad surface-mount footprint."""
     attrs = {str(value) for value in sexp.val(node, "attr", [])}
     return "smd" in attrs and len(F(node, "pad")) == 2
 

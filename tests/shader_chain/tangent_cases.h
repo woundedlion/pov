@@ -545,7 +545,8 @@ inline void test_tangent_periodic_samples_are_admissible() {
     }
 }
 
-/** @brief Admitted field boundaries stay finite under every stepping scheme. */
+/** @brief At maximum strength every symmetric field integrator returns a
+ *  finite point on the unit sphere. */
 inline void test_tangent_admitted_domain() {
   for (uint8_t symmetry = 0;
        symmetry < std::size(PB::Surface::AUTHORED_SYMMETRY_IDS); ++symmetry)

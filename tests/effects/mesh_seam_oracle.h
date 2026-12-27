@@ -162,7 +162,8 @@ inline constexpr float SEAM_EXTRAPOLATION = 1.0f;
  * @param canvas Canvas inside the scan.
  * @param mesh The scanned mesh, at the scan's captured vertices.
  * @param orientation Camera at the current endpoint.
- * @param copies Receives the arm's copies.
+ * @param copies Receives the arm's copies. Each `size` stays zero until
+ *              the caller's face setup fills it.
  * @return The arm, or -1 for a scan its render-x window does not hold to
  *         one arm.
  */

@@ -505,7 +505,7 @@ inline void case_feedback_uncached_scratch_budget() {
   pipe.begin_frame(canvas, 1.0f);
 }
 
-/** @brief Space transform reading each direction's source a column west.
+/** @brief Space transform reading each direction's source a column east.
  *  @param v Target direction.
  *  @return Source direction. */
 inline math::Vector death_feedback_turn(const math::Vector &v,

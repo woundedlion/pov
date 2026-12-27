@@ -125,8 +125,8 @@ class CodeListTests(unittest.TestCase):
                 **_PROGRAM_READERS,
                 "armv7m_trace.py": "the compact runs are in the key",
                 "layout_cache.py": "stores the graphs without changing them",
-                "layout_model.py": "only checks a graph against a replay",
-                "layout_records.py": "only supplies the default of a limit that is in the key",
+                "layout_model.py": "decodes compact runs keyed by digest and checks graphs against replay",
+                "layout_records.py": "supplies the episode limit and identifies ITCM selectors, both in the key",
                 "layout_reference.py": "the reference placement is in the key",
             }),
             ("campaign", layout_benchmark.CAMPAIGN_CODE, ("layout_benchmark.py", "flash_layout.py"), {

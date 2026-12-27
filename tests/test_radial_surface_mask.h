@@ -191,7 +191,7 @@ inline void test_radial_surface_mask_motion() {
   std::printf("  temporal mask: probes=%u misses=%u\n", probes, misses);
 }
 
-/** @brief Candidate filtering preserves two-color area samples. */
+/** @brief Candidate filtering preserves arrival-ramp samples bit for bit. */
 inline void test_radial_surface_candidate_parity() {
   using Surface = Scan::RadialSurface<24, 7>;
   using Mask = Scan::RadialSurfaceCandidateMask<64, 16>;

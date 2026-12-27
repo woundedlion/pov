@@ -468,6 +468,7 @@ inline void case_medial_aliases_input() {
 
 /**
  * @brief Applies an operator to an empty mesh with one shared arena.
+ * @tparam Op Mesh operator type.
  * @param op Callable taking the mesh and the arena to pass as target and temp.
  */
 template <typename Op> inline void aliased_arenas_reject(Op op) {

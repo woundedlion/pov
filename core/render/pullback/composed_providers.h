@@ -1087,7 +1087,8 @@ struct ColorProvider {
   /// Whether the interval base cache may carry RGB hue tables.
   static constexpr bool PALETTE_RGB_CACHE =
       LabCacheV && ComposedDetail::PALETTE_RGB_CACHE<typename BindingT::Spec>;
-  /// Whether the provider's brightness gain is always one at RGB hue tables.
+  /// Whether the template brightness envelope is NONE. Non-unit runtime gains
+  /// bypass the RGB hue tables and use the OKLab base.
   static constexpr bool UNIT_BRIGHTNESS =
       BrightnessV == Pullback::Color::BrightnessEnvelope::NONE;
   /** @brief Borrows the interval's palette base cache.

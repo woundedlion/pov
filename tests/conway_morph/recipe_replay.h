@@ -27,7 +27,7 @@ using IslamicFx = IslamicStars<288, 144>;
 constexpr size_t ISLAMIC_SCRATCH_A_BUDGET =
     IslamicFx::RECIPE_BUDGET.scratch_a; /**< IslamicStars recipe scratch_a. */
 constexpr size_t ISLAMIC_SCRATCH_B_BUDGET =
-    IslamicFx::RECIPE_BUDGET.scratch_b; /**< IslamicStars build scratch_b. */
+    IslamicFx::RECIPE_BUDGET.scratch_b; /**< IslamicStars recipe scratch_b. */
 /** Device persistent budget of IslamicStars' arena split. */
 constexpr size_t ISLAMIC_PERSISTENT_BUDGET =
     IslamicFx::RECIPE_BUDGET.device_persistent();

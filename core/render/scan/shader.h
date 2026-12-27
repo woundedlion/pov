@@ -27,8 +27,8 @@
 namespace Scan {
 
 /** @brief Inverse latitude map for the visible equatorial band.
-   * @tparam W Screen width.
-   * @tparam H Screen height. */
+ * @tparam W Screen width.
+ * @tparam H Screen height. */
 template <int W, int H> struct CollapseRows {
   float start;  ///< Height at the beginning of the sweep.
   float finish; ///< Height at the end of the sweep.

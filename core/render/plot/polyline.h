@@ -63,7 +63,8 @@ struct Polyline {
   /**
    * @brief Classifies a polyline's visible edges and shared projections.
    * @tparam W,H Raster dimensions.
-   * @tparam HoistableCull Whether unshaded positions are valid for clip culling.
+   * @tparam HoistableCull True when the pipeline has no world cull stage,
+   *                       so trail positions are gated directly.
    * @tparam PipelineT Plotting sink type.
    * @param pipeline Plotting sink.
    * @param canvas Destination canvas and active clip.
@@ -169,7 +170,8 @@ struct Polyline {
    * @brief Clips, deferred-shades, and rasterizes one prepared polyline on a
    *        frame-time pipeline.
    * @tparam W,H Canvas dimensions.
-   * @tparam HoistableCull True when raw point projections are valid for culling.
+   * @tparam HoistableCull True when the pipeline has no world cull stage,
+   *                       so trail positions are gated directly.
    * @tparam SinglePassRaster Emit adaptive samples without a replay cache.
    * @tparam AllowOmitEnd Allow `omit_end` under `open_geodesic`.
    * @tparam PipelineT Render pipeline type.

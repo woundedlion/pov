@@ -729,7 +729,8 @@ inline void case_chain_column_without_history() {
 /** @brief Lifecycle event invalidating sampled history. */
 enum class ColumnReset { ADVANCE, PREPARE, CLEAR_HISTORY };
 
-/** @brief Frame lifecycle changes invalidate cached column continuity. */
+/** @brief Frame lifecycle changes invalidate cached column continuity.
+ * @tparam Reset Lifecycle event applied between the two columns. */
 template <ColumnReset Reset> inline void chain_column_rechecks_history() {
   static ChainTemporalBlocks blocks;
   static Pullback::Interp::ChainProgram program;

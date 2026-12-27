@@ -420,7 +420,8 @@ struct GeodesicEdgeSampler {
 
   /** @brief Position and tangent from divide-free polynomial trigonometry.
    *  @param t Arc fraction in [0,1].
-   *  @return Position and tangent within 3e-7 of the exact arc. */
+   *  @return Position and tangent. The error bound of `poly_sincosf_0_pi`
+   *          applies to the sine and cosine separately. */
   SamplePT accurate(float t) const {
     float s, c;
     math::poly_sincosf_0_pi(total_dist * t, s, c);

@@ -135,7 +135,7 @@ inline void test_world_trails_capacity_evicts_one_slot() {
         ++n;
     return n;
   };
-  // Each overflow push replaces the newest slot; the oldest Cap - 1 survive.
+  // Each overflow push replaces the newest slot; the oldest CAP - 1 survive.
   for (int i = 0; i < CAP + OVERFLOW_COUNT; ++i) {
     const bool kept = i < CAP - 1 || i == CAP + OVERFLOW_COUNT - 1;
     HS_EXPECT_EQ(matches(pushed[i]), (kept ? 1 : 0));

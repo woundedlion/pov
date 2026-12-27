@@ -827,7 +827,7 @@ writes atomically. A refusal returns a `ParamSetResult` and commits no writes.
 | `ShaderChainBindings.restoreSnapshot(snapshot)` | Restore atomically; a refusal commits no restoration writes. Side effects of caller accessors during payload cloning are not rolled back. Returns `Module.ChainSnapshotRestoreResult`. |
 | `getPixels()` | Return a zero-copy `Uint16Array` view into WASM linear memory, spanning the active resolution's prefix of the fixed backing buffer |
 | `getBufferLength()` → `int` | Length of the pixel buffer (`W × H × 3`) for sizing the view, and the staleness test for a cached one: a `setResolution` moves this length without detaching the outstanding view |
-| `getEffectPresetCounts()` → `object` | Map from every effect name available at the active resolution to its preset count; returns an empty object when the resolution is unsupported or uninitialized |
+| `getEffectPresetCounts()` → `object` | Map from every effect name available at the active resolution to its preset count |
 | `setParameter(name, value)` → `ParamSetResult` | Update a live effect parameter; returns `Module.ParamSetResult.APPLIED` on success, else the rejection reason (`NO_EFFECT`, `UNKNOWN_PARAM`, `READONLY`, `NON_FINITE`, or `INADMISSIBLE`). Compare against the enum values — never by truthiness. An `APPLIED` float may still have been clamped to the param's `[min, max]`; read the effective value back via `getParamValues()`. An `APPLIED` write to an *animated* param also engages the preset pause (the animation would otherwise overwrite the value on the next frame), and that pause survives `setEffect` — check `getAnimationsPaused()` afterwards |
 | `getDocumentParameterDefinitions()` | Read exact compiled modulation fields, including fixed fields, as `[{resource, id, value, readonly, reason}]`. Reasons are `active-source`, `inactive-source`, `inactive-variant` and `fixed-topology`; only active numeric source fields accept writes. |
 | `setDocumentParameter(resource, id, value)` → `ParamSetResult` | Write one active numeric compiled-document modulation field. Fixed or inactive fields return `READONLY`; non-finite values return `NON_FINITE`; out-of-range or inadmissible values return `INADMISSIBLE` without clamping or committing a value. Unknown fields return `UNKNOWN_PARAM`; no live effect returns `NO_EFFECT`. |
@@ -1852,7 +1852,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   │   ├── operators.h             Chain-operator umbrella and camera/color exit adapters
 │   │   │   ├── operators/              Operator model, table, shared state, family adapters, and snapshot codecs
 │   │   │   ├── color_controls.h  Palette control types and authored gamut contracts
-│   │   │   ├── color_state.h  Authored palette parameters and bounded control preparation
+│   │   │   ├── color_state.h  Prepared palette and modulation endpoint state, layer compositing and color finishing
 │   │   │   └── palette_cache.h  Palette lookup tables and temporal cache qualification
 │   │   ├── four_stroke.h           Four-stroke contour classes, presentation clock and linear-light resolve
 │   │   ├── four_stroke_contour.h   Marching-squares contours and subpixel membership

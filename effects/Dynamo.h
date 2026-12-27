@@ -659,7 +659,7 @@ private:
   /// Consecutive frames with room to raise the trail cap.
   uint8_t trail_headroom_frames = 0;
 
-  /** @brief Palettes-full log latch; cleared when a wipe lands. */
+  /** @brief Palettes-full log latch cleared when a wipe is accepted. */
   bool logged_palettes_full = false;
 
   /**

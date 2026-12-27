@@ -68,7 +68,7 @@ struct HexMorphTable {
   }
 
   /** @brief Quantizes a lattice coordinate, reducing large coordinates periodically.
-   * @param x Lattice coordinate in periods.
+   * @param x Lattice coordinate in tiles.
    * @return Signed fixed-point table coordinate. */
   static HS_HOT_INLINE int fixed_coordinate(float x) {
     constexpr float FACTOR = static_cast<float>(UNIT) * STEPS;

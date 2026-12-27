@@ -617,6 +617,7 @@ inline void case_radial_surface_mask_negative_motion() {
 }
 
 /** @brief Constructs one flat knot ring in a pool.
+ * @tparam Pool Ring pool type.
  * @param pool Pool receiving the ring. */
 template <typename Pool> inline void commit_stack_ring(Pool &pool) {
   auto row = pool.next();

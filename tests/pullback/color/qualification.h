@@ -5,7 +5,7 @@
 #pragma once
 
 /** @file
- * @brief Qualification test cases. */
+ * @brief Modulation LUT qualification and shared color-tail dispatch. */
 
 #include "tests/pullback/color/fixture.h"
 

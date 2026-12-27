@@ -618,7 +618,7 @@ public:
    * @param sample_scale Spatial lattice scale.
    * @param loop_offset Precomputed noise_sphere_loop_offset(phase).
    * @param eval_counter Optional counter incremented per FastNoiseLite call.
-   * @return Noise value approximately in [-1, 1].
+   * @return Noise value in [-1, 1], or 0 for NONE.
    */
   HS_HOT_FLASH_MEMBER float
   sample_scalar(const math::Vector &p, float sample_scale,

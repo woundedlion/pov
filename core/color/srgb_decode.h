@@ -18,9 +18,9 @@
 #include <cstdint>
 #include <iterator>
 
-// Split-decode bucket geometry, shared with scripts/generate_srgb_decode.cpp:
-// the low region is 1<<LOW_SHIFT wide below VSPLIT, the high region
-// 1<<HIGH_SHIFT above it. Retuning requires regenerating srgb_decode_lut.h.
+// Bucket widths are 1 << LOW_SHIFT below VSPLIT and 1 << HIGH_SHIFT from
+// VSPLIT onward. Retuning requires regenerating srgb_decode_lut.h with
+// scripts/generate_srgb_decode.cpp.
 /// Linear value where the low region ends and the high region starts.
 inline constexpr int SRGB_DECODE_VSPLIT = 4096;
 /// log2 of the low-region bucket width.

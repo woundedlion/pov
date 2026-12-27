@@ -103,6 +103,7 @@ struct SlerpArc {
    * @param a Start unit orientation.
    * @param b End unit orientation.
    * @param d `dot(a, b)`.
+   * @pre @p d is at least -1 + TOLERANCE.
    */
   SlerpArc(const Quaternion &a, const Quaternion &b, float d) : from(a), to(b) {
     prepare(d);
