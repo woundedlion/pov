@@ -828,6 +828,52 @@ class RegressionReport:
     def __post_init__(self) -> None:
         object.__setattr__(self, "controls", MappingProxyType(dict(self.controls)))
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "policy_id": self.policy_id,
+            "policy_sha256": self.policy_sha256,
+            "candidate_hex_sha256": self.candidate_hex_sha256,
+            "passed": self.passed,
+            "recommend": self.recommend,
+            "absolute_limits_passed": self.absolute_limits_passed,
+            "target_gains_met": self.target_gains_met,
+            "unverified_workloads": list(self.unverified_workloads),
+            "missing_contexts": [
+                {
+                    "workload_id": c.workload_id,
+                    "effect": c.effect,
+                    "slot_index": c.slot_index,
+                    "required_predecessor": c.required_predecessor,
+                    "observed_predecessors": list(c.observed_predecessors),
+                    "segment": c.segment,
+                    "frame_range": list(c.frame_range),
+                    "reason": c.reason,
+                }
+                for c in self.missing_contexts
+            ],
+            "scheduled_followups": [item.to_dict() for item in self.scheduled_followups],
+            "pending_subgroups": list(self.pending_subgroups),
+            "incomplete_pairs": [list(p) for p in self.incomplete_pairs],
+            "order_violations": [list(p) for p in self.order_violations],
+            "unmet_target_gains": [list(p) for p in self.unmet_target_gains],
+            "policy_issues": list(self.policy_issues),
+            "limit_violations": [asdict(v) for v in self.limit_violations],
+            "allowance_violations": [asdict(v) for v in self.allowance_violations],
+            "controls": {
+                ctrl_name: {
+                    w_id: {
+                        "allowance_us": wc.allowance_us,
+                        "repeat_deltas_us": list(wc.repeat_deltas_us),
+                        "max_delta_us": wc.max_delta_us,
+                        "order_alternated": wc.order_alternated,
+                        "within_allowance": wc.within_allowance,
+                    }
+                    for w_id, wc in ctrl.workloads.items()
+                }
+                for ctrl_name, ctrl in self.controls.items()
+            },
+        }
+
 
 def slot_predecessor(roster: Sequence[str], index: int) -> str:
     """Return the predecessor of roster slot `index` in a show that starts at slot 0."""

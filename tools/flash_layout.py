@@ -314,70 +314,6 @@ def _serialize_ranking(report: lm.RankingReport) -> dict[str, Any]:
     }
 
 
-def _serialize_regression(report: lq.RegressionReport) -> dict[str, Any]:
-    return {
-        "policy_id": report.policy_id,
-        "policy_sha256": report.policy_sha256,
-        "candidate_hex_sha256": report.candidate_hex_sha256,
-        "passed": report.passed,
-        "recommend": report.recommend,
-        "absolute_limits_passed": report.absolute_limits_passed,
-        "target_gains_met": report.target_gains_met,
-        "unverified_workloads": list(report.unverified_workloads),
-        "missing_contexts": [
-            {
-                "workload_id": c.workload_id,
-                "effect": c.effect,
-                "slot_index": c.slot_index,
-                "required_predecessor": c.required_predecessor,
-                "observed_predecessors": list(c.observed_predecessors),
-                "segment": c.segment,
-                "frame_range": list(c.frame_range),
-                "reason": c.reason,
-            }
-            for c in report.missing_contexts
-        ],
-        "scheduled_followups": [item.to_dict() for item in report.scheduled_followups],
-        "pending_subgroups": list(report.pending_subgroups),
-        "incomplete_pairs": [list(p) for p in report.incomplete_pairs],
-        "order_violations": [list(p) for p in report.order_violations],
-        "unmet_target_gains": [list(p) for p in report.unmet_target_gains],
-        "policy_issues": list(report.policy_issues),
-        "limit_violations": [
-            {
-                "run_order": v.run_order,
-                "board_serial": v.board_serial,
-                "slot_index": v.slot_index,
-                "effect": v.effect,
-                "reason": v.reason,
-            }
-            for v in report.limit_violations
-        ],
-        "allowance_violations": [
-            {
-                "workload_id": v.workload_id,
-                "control_name": v.control_name,
-                "max_delta_us": v.max_delta_us,
-                "allowance_us": v.allowance_us,
-            }
-            for v in report.allowance_violations
-        ],
-        "controls": {
-            ctrl_name: {
-                w_id: {
-                    "allowance_us": wc.allowance_us,
-                    "repeat_deltas_us": list(wc.repeat_deltas_us),
-                    "max_delta_us": wc.max_delta_us,
-                    "order_alternated": wc.order_alternated,
-                    "within_allowance": wc.within_allowance,
-                }
-                for w_id, wc in ctrl.workloads.items()
-            }
-            for ctrl_name, ctrl in report.controls.items()
-        },
-    }
-
-
 def _build_memory_from_spec(spec: Mapping[str, Any]) -> at.MemoryHarness:
     """Load the traced image from exactly one of `elf` and `segments`."""
     if ("elf" in spec) == ("segments" in spec):
@@ -1114,7 +1050,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
         ctrl_runs,
         roster=roster,
     )
-    write_json(args.output, _serialize_regression(report))
+    write_json(args.output, report.to_dict())
     return 1 if (args.strict and not report.recommend) else 0
 
 

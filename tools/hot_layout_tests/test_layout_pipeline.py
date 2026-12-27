@@ -913,6 +913,10 @@ class LayoutPipelineTests(TempDirCase):
                 outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
                 self.assertEqual(counts["qualify"], 1)
                 self.assertEqual(json.loads(outcome.recommendation_path.read_bytes())["status"], status)
+                if status == "retain_incumbent":
+                    report = json.loads((cfg.state_dir / "regression_report.json").read_bytes())
+                    self.assertFalse(report["passed"])
+                    self.assertIn("AshCloud:s0", {v["workload_id"] for v in report["allowance_violations"]})
                 ledger = json.loads((cfg.state_dir / "baseline_ledger.json").read_bytes())
                 self.assertEqual(set(ledger["fixed_baseline"]), {"w_fork", "AshCloud:s0"})
 
@@ -1963,18 +1967,19 @@ class LayoutPipelineTests(TempDirCase):
     def test_stage_reset_discards_the_published_decision(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "decided")
         hooks, _ = self._build_hooks()
-        decision = [cfg.state_dir / name for name in ("recommendation.json", "winner_recipe.json")]
+        reports = ("recommendation.json", "winner_recipe.json", "regression_report.json")
+        decision = [cfg.state_dir / name for name in reports]
         blocked = replace(hooks, workloads_override=[
             replace(wl, trace=_hypothetical_trace(wl.trace, wl.workload_id, wl.trace.windows)) for wl in self.workloads
         ])
         for name, changed, expected in (
-            ("inputs", {"dry_run": True, "seeds": (3,)}, [True, False]),
-            ("from_stage", {"dry_run": True, "from_stage": "device_select"}, [True, False]),
-            ("blocked", {}, [False, False]),
+            ("inputs", {"dry_run": True, "seeds": (3,)}, [True, False, False]),
+            ("from_stage", {"dry_run": True, "from_stage": "device_select"}, [True, False, False]),
+            ("blocked", {}, [False, False, False]),
         ):
             with self.subTest(name):
                 lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
-                self.assertEqual([path.is_file() for path in decision], [True, True])
+                self.assertTrue(all(path.is_file() for path in decision))
                 rerun = blocked if name == "blocked" else hooks
                 lp.run_pipeline(replace(cfg, **changed), hooks=rerun, stream=io.StringIO())
                 self.assertEqual([path.is_file() for path in decision], expected)

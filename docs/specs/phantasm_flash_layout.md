@@ -28,7 +28,8 @@ qualified firmware available while a challenger is evaluated. Ordinary
 builds replay a checked-in recipe ([phantasm_layout.json](../../tools/phantasm_layout.json))
 deterministically. A separate checkpointed workflow (`just optimize-layout`)
 searches for a better recipe, relinks and verifies finalists, measures them on
-hardware and writes `recommendation.json` plus `winner_recipe.json`. The job
+hardware and writes `recommendation.json`. It saves the acceptance comparison
+in `regression_report.json` and any recommended recipe in `winner_recipe.json`. The job
 must never silently overwrite `tools/phantasm_layout.json` or replace the
 shipping baseline without explicit promotion.
 
@@ -917,9 +918,10 @@ alternating which image runs first across repeats:
   capture digests/receipts distinct from selection runs, all three Section 5
   controls passing (against `BaselineLedger` for `fixed_baseline`), and every
   eligible predeclared target (`recoverable_us >= min_gain_us`) improving by
-  at least `min_gain_us`.
-- Write `recommendation.json` and `winner_recipe.json` (never overwriting
-  `tools/phantasm_layout.json` automatically) and restore approved baseline
+  at least `min_gain_us`. Save the three-control comparison in
+  `regression_report.json` even when acceptance fails.
+- Write `recommendation.json` and, for a recommended winner, `winner_recipe.json`.
+  Leave `tools/phantasm_layout.json` unchanged and restore approved baseline
   firmware through the shared device lock (`tools/device_lock.sh`) after trials.
 
 ## 8. Delivery, performance targets and falsification

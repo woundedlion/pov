@@ -102,9 +102,10 @@ OBSERVATIONS_FILE = "device_observations.json"
 SHORTLIST_FILE = "shortlist.json"
 SCHEDULE_FILE = "schedule.json"
 SELECTION_REPORT_FILE = "selection_report.json"
+REGRESSION_REPORT_FILE = "regression_report.json"
 RECOMMENDATION_FILE = "recommendation.json"
 WINNER_RECIPE_FILE = "winner_recipe.json"
-DECISION_FILES: tuple[str, ...] = (RECOMMENDATION_FILE, WINNER_RECIPE_FILE)
+DECISION_FILES: tuple[str, ...] = (REGRESSION_REPORT_FILE, RECOMMENDATION_FILE, WINNER_RECIPE_FILE)
 #: Reports that describe one checkpoint and are deleted when another starts.
 RESET_FILES: tuple[str, ...] = (
     lc.TRACES_INDEX, lc.COVERAGE_FILE, FLOORS_FILE, OBSERVATIONS_FILE, SHORTLIST_FILE, lc.TRIAL_RECORD,
@@ -3677,6 +3678,7 @@ def _qualify_and_recommend(
             {**qual_art.control_runs, "fixed_baseline": control_runs.get("fixed_baseline", ())},
             roster=roster,
         )
+        fl.write_json(state_dir / REGRESSION_REPORT_FILE, reg_report.to_dict())
         ledger = lq.CaptureLedger.load(ledger_path)
         qualification_tree, qualification_commit = git_fn(config.repo_root)
         decision = lq.verify_acceptance_challenge(
