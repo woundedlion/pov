@@ -620,7 +620,6 @@ public:
 
     applied_params = params;
     forest->regrow(params);
-    forest_ready = true;
   }
 
 #if HS_ENABLE_PARAM_GUI_BRIDGE
@@ -770,7 +769,7 @@ private:
   }
 
   HS_FLASH_MEMBER void sync_params_to_forest() {
-    if (!forest_ready || params == applied_params)
+    if (!forest || params == applied_params)
       return;
     if (is_structural_change(applied_params, params))
       forest->commit_structural(params);
@@ -827,7 +826,6 @@ private:
                      Filter::Screen::AntiAlias<W, H>()};
   Filter::Screen::DirectAntiAliasSink<W, H> flat_pipeline;
   Forest *forest = nullptr;
-  bool forest_ready = false;
   Params applied_params{};
   std::array<BakedPaletteStorage, ForkFestDetail::PALETTE_SOURCES.size()>
       palettes;
