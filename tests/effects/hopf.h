@@ -12,8 +12,8 @@
 namespace hs_test::effects_tests {
 
 /**
- * @brief White-box access to HopfFibration's projection, fiber state, trail
- *        trim and temporal-trail oracle.
+ * @brief White-box access to HopfFibration's projection, fiber state and
+ *        temporal-trail oracle.
  * @details Sets the private per-frame cache (tumble sines/cosines, fold/flow/
  *          tumble-y phases) and a fiber's base coordinates, then calls the real
  *          S3-lift + stereographic projection. Also renders the production
@@ -113,9 +113,6 @@ struct HopfWhiteBox {
   static float phase_step() { return HF::PHASE_STEP; }
   static void set_folding(HF &fx, float v) { fx.params.folding = v; }
   static void set_twist(HF &fx, float v) { fx.params.twist = v; }
-  static size_t trim_start(size_t len, float alpha) {
-    return HF::trail_trim_start(len, alpha);
-  }
 };
 
 /**
@@ -197,34 +194,6 @@ inline void test_hopf_projection_math() {
                     5e-3f);
     }
     HS_EXPECT_GT(checked, static_cast<int>(WB::fiber_count() / 2));
-  }
-}
-
-/**
- * @brief Checks HopfFibration's trail trim across supported trail lengths and
- *        visible alphas.
- * @details For alpha >= MIN_VISIBLE_ALPHA, first stays at or below len - 2. The
- *          trim must match its per-sample cutoff and be monotone in alpha.
- */
-inline void test_hopf_trail_trim_keeps_a_segment() {
-  using WB = HopfWhiteBox;
-  using HF = HopfFibration<DEFAULT_W, DEFAULT_H>;
-  // Ascending, all at or above MIN_VISIBLE_ALPHA.
-  const float ALPHAS[] = {MIN_VISIBLE_ALPHA, 0.005f, 0.01f, 0.05f, 0.4f, 1.0f};
-  for (size_t len = 2; len <= static_cast<size_t>(HF::TRAIL_LEN); ++len) {
-    size_t previous_first = len;
-    for (float alpha : ALPHAS) {
-      const size_t first = WB::trim_start(len, alpha);
-      HS_EXPECT_LT(first + 1, len);
-      HS_EXPECT_LE(first, previous_first);
-      // The kept segment meets the cutoff; its predecessor falls below it.
-      HS_EXPECT_GE(static_cast<float>(first + 1) / (len - 1) * alpha,
-                   MIN_ENCODABLE_ALPHA);
-      if (first > 0)
-        HS_EXPECT_LT(static_cast<float>(first) / (len - 1) * alpha,
-                     MIN_ENCODABLE_ALPHA);
-      previous_first = first;
-    }
   }
 }
 

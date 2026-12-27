@@ -14,7 +14,6 @@ namespace hs_test::effects_tests {
 void run_hopf_cases() {
   HS_RUN(run_case, test_hopf_temporal_trail_oracle);
   HS_RUN(run_case, test_hopf_projection_math);
-  HS_RUN(run_case, test_hopf_trail_trim_keeps_a_segment);
 }
 
 } // namespace hs_test::effects_tests

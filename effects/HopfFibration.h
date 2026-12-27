@@ -284,25 +284,6 @@ private:
   }
 
   /**
-   * @brief First trail index whose outgoing segment clears the alpha floor.
-   * @param len Recorded trail length, at least 2.
-   * @param alpha Master alpha, already known to clear MIN_VISIBLE_ALPHA.
-   * @return Index in [0, len - 2]; the newest segment always survives, so the
-   * staged polyline is never empty.
-   * @details The tail fades to transparent, so leading points whose outgoing
-   * segment peaks (at its newer endpoint) below MIN_ENCODABLE_ALPHA are
-   * dropped. Per-channel rounding can still make a sub-floor peak encode nonzero.
-   */
-  static size_t trail_trim_start(size_t len, float alpha) {
-    size_t first = 0;
-    while (first + 1 < len &&
-           static_cast<float>(first + 1) / (len - 1) * alpha <
-               MIN_ENCODABLE_ALPHA)
-      ++first;
-    return first;
-  }
-
-  /**
    * @brief Renders all fiber trails as anti-aliased polylines.
    * @param canvas Target canvas to rasterize the trail polylines onto.
    * @details The tail fades from newest (opaque) to oldest (transparent).
@@ -326,18 +307,14 @@ private:
 
     for (size_t i = 0; i < ACTUAL_FIBERS; ++i) {
       const auto &trail = trails[i];
-      size_t len = trail.length();
+      const size_t len = trail.length();
       if (len < 2)
         continue;
 
-      // v0 keeps the full-trail parameterization, so kept segments render
-      // unchanged.
-      const size_t first = trail_trim_start(len, params.alpha);
-
       ScratchScope sc_guard(scratch_arena_a);
       Fragments points;
-      points.bind(scratch_arena_a, len - first);
-      for (size_t j = first; j < len; ++j) {
+      points.bind(scratch_arena_a, len);
+      for (size_t j = 0; j < len; ++j) {
         Fragment f;
         f.pos = orientation.orient(trail.get(j));
         f.v0 = static_cast<float>(j) / (len - 1);
@@ -468,24 +445,20 @@ private:
             const size_t len = trail.length();
             if (len < 2)
               continue;
-            const size_t first = trail_trim_start(len, params.alpha);
-            const bool keep_tail = trail_was_full && first == 0;
-            const int points =
-                static_cast<int>(len - first) + (keep_tail ? 1 : 0);
+            const int offset = trail_was_full ? 1 : 0;
+            const int points = static_cast<int>(len) + offset;
             chunk.reserve_chain(static_cast<size_t>(points), flush);
             for (int j = 0; j < points; ++j) {
-              sources[j] = keep_tail && j == 0
+              sources[j] = j < offset
                                ? retired[i]
-                               : trail.get(first + static_cast<size_t>(j) -
-                                           (keep_tail ? 1 : 0));
+                               : trail.get(static_cast<size_t>(j - offset));
               world[j] =
                   Plot::EdgeWorldsheet::normalize(end_pose.apply(sources[j]));
             }
             if (cull.rejects_chain(world, points, spin))
               continue;
             auto node_progress = [&](int j) HS_HOT_INLINE {
-              return static_cast<float>(static_cast<int>(first) + j -
-                                        (keep_tail ? 1 : 0)) /
+              return static_cast<float>(j - offset) /
                      static_cast<float>(len - 1);
             };
             for (int j = 0; j < points; ++j) {
