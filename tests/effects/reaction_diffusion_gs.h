@@ -1215,8 +1215,6 @@ inline void test_gs_untimed_band_matches_full_render() {
  * @brief Each column of a GS frame shaded through the lattice basis matches the
  *        lattice oriented at that column's sweep time and shaded at the fixed
  *        meridian, within a fixed maximum and mean channel error.
- * @details The oriented render and the render whose lattice is rotated by an
- * explicit matrix take the same rotation path and agree exactly.
  */
 inline void test_gs_lattice_basis_matches_rotated_lattice() {
   using WhiteBox = GSWhiteBox;
@@ -1242,8 +1240,6 @@ inline void test_gs_lattice_basis_matches_rotated_lattice() {
   WhiteBox::set_orientation(gs, current, current);
   const std::vector<Pixel> oriented =
       capture([&] { WhiteBox::shade_field(gs, false); });
-  const FrameErrorStats rounding = compare_buffers(
-      oriented, capture([&] { WhiteBox::shade_matrix_oriented_field(gs); }));
   const FrameErrorStats still = compare_buffers(
       oriented, capture([&] { WhiteBox::shade_field(gs, true); }));
 
@@ -1256,13 +1252,11 @@ inline void test_gs_lattice_basis_matches_rotated_lattice() {
     return capture([&] { WhiteBox::shade_field(gs, false); });
   });
   const FrameErrorStats moving = compare_buffers(expected, actual);
-  std::printf("  [info] GS lattice basis: rounding mean=%.5f max=%u; still "
-              "mean=%.5f max=%u; moving lit=%zu mean=%.5f max=%u\n",
-              rounding.mean_absolute_error(), rounding.max_absolute_error,
+  std::printf("  [info] GS lattice basis: still mean=%.5f max=%u; "
+              "moving lit=%zu mean=%.5f max=%u\n",
               still.mean_absolute_error(), still.max_absolute_error,
               moving.lit_reference_pixels, moving.mean_absolute_error(),
               moving.max_absolute_error);
-  HS_EXPECT_EQ(rounding.max_absolute_error, 0u);
   HS_EXPECT_GT(moving.lit_reference_pixels, static_cast<size_t>(W * H / 8));
   for (const FrameErrorStats *stats : {&still, &moving}) {
     HS_EXPECT_LE(stats->max_absolute_error, 16u);

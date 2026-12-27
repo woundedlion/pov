@@ -614,9 +614,9 @@ inline void check_euler_characteristic_two(const PolyMesh &m) {
   HS_EXPECT_EQ(min_fanout, 2);
   HS_EXPECT_EQ(max_fanout, 2);
 
-  int v_value = (int)m.vertices.size();
+  int num_vertices = (int)m.vertices.size();
   int f = (int)m.face_counts.size();
-  HS_EXPECT_EQ(v_value - e + f, 2);
+  HS_EXPECT_EQ(num_vertices - e + f, 2);
 }
 
 /**

@@ -525,10 +525,10 @@ inline void case_scan_motion_without_azimuth() {
 /** @brief Motion planning rejects a recorded start for a moving model. */
 inline void case_scan_motion_known_start_moving_path() {
   MovingTriangle triangle;
-  const math::Snorm3 vertices[3] = {};
-  const uint8_t placed = 0x7;
-  const uint16_t rank = 0;
-  const Scan::EndpointStart known{vertices, &placed, &rank, 3,
+  const math::Snorm3 VERTICES[3] = {};
+  const uint8_t PLACED = 0x7;
+  const uint16_t RANK = 0;
+  const Scan::EndpointStart known{VERTICES, &PLACED, &RANK, 3,
                                   math::Quaternion()};
   Scan::plan_motion<MovingTriangle::W>(
       triangle.canvas, triangle.mesh, triangle.path(), MovingTriangle::ANGLE,
@@ -860,8 +860,8 @@ inline void case_scan_ring_group_over_capacity() {
 /** @brief A distorted ring stack must contain a slot. */
 inline void case_scan_ring_stack_empty() {
   const SDF::DistortedRing ring = death_stack_ring();
-  const int8_t slot = 0;
-  draw_death_ring_stack(&ring, 1, &slot, opaque(0));
+  const int8_t SLOT = 0;
+  draw_death_ring_stack(&ring, 1, &SLOT, opaque(0));
 }
 
 /** @brief A distorted ring stack can't name a slot past its end. */
@@ -882,8 +882,8 @@ template <int Axis> inline void draw_death_ring_stack_basis() {
     rings[1].u = sign * rings[1].u;
   else
     rings[1].w = sign * rings[1].w;
-  const int8_t slots[] = {0, 1};
-  draw_death_ring_stack(rings, 2, slots, 2);
+  const int8_t SLOTS[] = {0, 1};
+  draw_death_ring_stack(rings, 2, SLOTS, 2);
 }
 
 /** @brief Stacked rings must share a normal. */

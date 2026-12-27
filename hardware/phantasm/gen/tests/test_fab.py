@@ -1219,7 +1219,10 @@ class NetlistSpecTests(unittest.TestCase):
 
     def test_rejects_a_permuted_pinout(self):
         nets = expected_nodes()
-        nets["DATA_IN"] = [("U_MCU", "11"), ("U1", "5")]
+        data, clock = nets["DATA_IN"], nets["CLK_IN"]
+        data_pin = data.index(("U1", "2"))
+        clock_pin = clock.index(("U1", "5"))
+        data[data_pin], clock[clock_pin] = clock[clock_pin], data[data_pin]
         with self.assertRaisesRegex(fab.NetlistSpecError,
                                     "does not match the electrical"):
             self.validate(nets)

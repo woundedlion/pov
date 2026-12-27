@@ -9,7 +9,11 @@
 
 #include "core/render/sdf/face.h"
 
+#include "tests/test_fixture.h"
+
+#include <array>
 #include <concepts>
+#include <span>
 #include <type_traits>
 
 namespace hs_test {
@@ -127,5 +131,22 @@ struct PreparedFaceTestAccess {
     return f.bind_class_lut(lut, canon_xy, vert_offset, reflected);
   }
 };
+
+/**
+ * @brief Computes polygon distance and ray parity in double precision.
+ * @param face Face supplying the planar polygon.
+ * @param px Probe x in the face plane.
+ * @param py Probe y in the face plane.
+ * @return Signed point-to-polygon distance, negative inside.
+ */
+inline double double_polygon_distance(const SDF::PreparedFace &face, float px,
+                                      float py) {
+  std::array<OraclePoint2D, SDF::FaceScratchBuffer::MAX_VERTS> polygon;
+  for (int i = 0; i < face.vertex_count(); ++i)
+    polygon[i] = {PreparedFaceTestAccess::poly_2d(face)[i].x,
+                  PreparedFaceTestAccess::poly_2d(face)[i].y};
+  return polygon_distance_oracle(std::span(polygon).first(face.vertex_count()),
+                                 {px, py});
+}
 
 } // namespace hs_test

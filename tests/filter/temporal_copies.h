@@ -22,11 +22,18 @@ void check_timed_spatial_copies(Stage &stage, Reference reference) {
   const math::Vector second = math::Vector(-0.6f, 0.2f, 0.4f).normalized();
   const math::Basis BASIS{math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
   const Pixel COLOR(73, 91, 129);
+  const auto check_payload = [&](const Pixel &pixel, float age, float alpha) {
+    HS_EXPECT_EQ(pixel, COLOR);
+    HS_EXPECT_EQ(age, 7.0f);
+    HS_EXPECT_EQ(alpha, 0.4f);
+  };
   std::vector<math::Vector> expected;
-  stage.plot(source, COLOR, 7.0f, 0.4f,
-             [&](const math::Vector &v, const Pixel &, float, float) {
-               expected.push_back(v);
-             });
+  stage.plot(
+      source, COLOR, 7.0f, 0.4f,
+      [&](const math::Vector &v, const Pixel &pixel, float age, float alpha) {
+        check_payload(pixel, age, alpha);
+        expected.push_back(v);
+      });
   HS_EXPECT_SIZE_OR_RETURN(expected, stage.copy_count());
   for (int copy = 0; copy < stage.copy_count(); ++copy) {
     HS_CONTEXT("copy", copy);
@@ -52,11 +59,7 @@ void check_timed_spatial_copies(Stage &stage, Reference reference) {
                     [&](const math::Vector &v, const Pixel &pixel, float age,
                         float alpha) {
                       check_reference(v, source);
-                      HS_EXPECT_EQ(pixel.r, COLOR.r);
-                      HS_EXPECT_EQ(pixel.g, COLOR.g);
-                      HS_EXPECT_EQ(pixel.b, COLOR.b);
-                      HS_EXPECT_EQ(age, 7.0f);
-                      HS_EXPECT_EQ(alpha, 0.4f);
+                      check_payload(pixel, age, alpha);
                       ++emitted;
                     });
       HS_EXPECT_EQ(emitted, 1);

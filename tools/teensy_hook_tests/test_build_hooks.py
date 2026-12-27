@@ -700,6 +700,7 @@ class TestHotLayoutLink(unittest.TestCase):
             load_hook("teensy_map.py", env=env)
             hook._write_probe_fragment([], [], env)
             with mock.patch.object(hook, "_toolchain", return_value=None), \
+                    mock.patch.object(hook, "_expected_placement", None), \
                     mock.patch.object(hook.hot_layout, "check", return_value=([], True)) as check, \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(hook._gate(["firmware.elf"], ["Bench.ino.cpp.o"], env), 0)
@@ -738,6 +739,7 @@ class TestHotLayoutLink(unittest.TestCase):
             roster = [mock.sentinel.effect]
             source = [os.path.join("src", "targets", "Profile", "Profile.ino.cpp.o")]
             with mock.patch.object(hook, "_toolchain", return_value=toolchain), \
+                    mock.patch.object(hook, "_expected_placement", None), \
                     mock.patch.object(hook.hot_layout, "roster", return_value=roster), \
                     mock.patch.object(hook.hot_layout, "write_plan") as plan, \
                     mock.patch.object(hook.hot_layout, "check", return_value=(["gate sentinel"], True)) as check, \

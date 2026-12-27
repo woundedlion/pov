@@ -919,7 +919,7 @@ inline void test_cartesian_quadrant_gate_is_conservative() {
   constexpr auto CLIPS = quadrant_clips<W, H>();
   int latitude_rejects = 0, meridian_rejects = 0;
   for (const auto &bounds : CLIPS) {
-    const ClipRegion cr{bounds[0], bounds[1], bounds[2], bounds[3], 1, W, H};
+    const ClipRegion cr{bounds.y0, bounds.y1, bounds.x0, bounds.x1, 1, W, H};
     const auto xc = cr.x_clip();
     const auto cartesian = Plot::make_cartesian_quadrant_clip<W, H>(cr);
 

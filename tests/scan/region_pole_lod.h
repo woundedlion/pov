@@ -800,25 +800,20 @@ inline void test_face_cull_sentinel_respects_static_margin() {
       const SDF::PreparedFace face(vertices, INDICES, scratch,
                                    math::LatitudeGeometry(H), H, nullptr,
                                    nullptr, SDF::BOUNDS_MARGIN);
-      std::array<OraclePoint2D, 3> polygon;
-      for (int i = 0; i < 3; ++i)
-        polygon[i] = {PreparedFaceTestAccess::poly_2d(face)[i].x,
-                      PreparedFaceTestAccess::poly_2d(face)[i].y};
       SDF::DistanceResult report;
       face.distance<false>(face.centroid(), report);
       HS_EXPECT_LT(report.dist, 0.0f);
       const float plane_radius = PreparedFaceTestAccess::max_dist(face) + 1e-4f;
       for (int i = 0; i < 32; ++i) {
         const float angle = math::TWO_PI_F * i / 32;
-        const OraclePoint2D query{plane_radius * cosf(angle),
-                                  plane_radius * sinf(angle)};
+        const float px = plane_radius * cosf(angle);
+        const float py = plane_radius * sinf(angle);
         const auto direction =
-            (face.centroid() + face.tangent_u() * float(query.x) +
-             face.tangent_w() * float(query.y))
+            (face.centroid() + face.tangent_u() * px + face.tangent_w() * py)
                 .normalized();
         face.distance<false>(direction, report);
         HS_EXPECT_EQ(report.dist, SDF::FAR_SENTINEL);
-        const double exact = polygon_distance_oracle(polygon, query);
+        const double exact = double_polygon_distance(face, px, py);
         HS_EXPECT_GE(exact, double(SDF::BOUNDS_MARGIN_WIDE));
         HS_EXPECT_GE(std::atan(exact),
                      double(SDF::reject_margin<SDF::PreparedFace>));

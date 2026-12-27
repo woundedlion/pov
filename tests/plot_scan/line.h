@@ -245,10 +245,7 @@ inline void test_plot_line_over_pole_reaches_row0() {
   f2.pos = math::Vector(0.0f, cosf(0.4f), -sinf(0.4f));
   {
     Canvas c(fx);
-    Plot::Line::draw<W, H>(pipe, c, f1, f2,
-                           [](const math::Vector &, Fragment &f) {
-                             f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-                           });
+    Plot::Line::draw<W, H>(pipe, c, f1, f2, shade_near_white);
   }
   fx.advance_display();
 

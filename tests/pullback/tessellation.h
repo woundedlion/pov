@@ -411,6 +411,16 @@ void check_tessellation_translation_lattice() {
 /** @brief Each tessellation kind reports a translation lattice that leaves
     its field unchanged. */
 inline void test_pullback_tessellation_translation_lattice() {
+  using Pullback::same_effective_lattice;
+  constexpr auto SQUARE = Pullback::square_lattice(2.f);
+  constexpr auto HEX = Pullback::hexagonal_lattice(2.f);
+  static_assert(same_effective_lattice({}, 2.f, SQUARE, 3.f));
+  static_assert(same_effective_lattice(SQUARE, 3.f, {}, 2.f));
+  static_assert(same_effective_lattice({}, 2.f, {}, 2.f));
+  static_assert(!same_effective_lattice({}, 2.f, {}, 3.f));
+  static_assert(same_effective_lattice(HEX, 3.f, HEX, 4.f));
+  static_assert(!same_effective_lattice(SQUARE, 2.f, HEX, 2.f));
+
   using K = Pattern::TessellationKind;
   using F = Pattern::TessellationFill;
   check_tessellation_translation_lattice<K::TRIANGULAR, F::CELLS>();

@@ -59,11 +59,7 @@ template <int W, int H> inline int plot_stroke(float phi) {
               std::sin(phi) * std::sin(0.4f)};
   {
     Canvas canvas(effect);
-    Plot::Line::draw<W, H>(pipeline, canvas, first, last,
-                           [](const math::Vector &, Fragment &fragment) {
-                             fragment.color =
-                                 Color4(Pixel(60000, 60000, 60000), 1.0f);
-                           });
+    Plot::Line::draw<W, H>(pipeline, canvas, first, last, shade_near_white);
   }
   effect.advance_display();
   return static_cast<int>(count_lit_region<W, H>(effect));

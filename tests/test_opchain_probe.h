@@ -123,27 +123,27 @@ inline void test_chamfer_zero_area_birth_limit() {
     Arena a(probe_a_buf, sizeof(probe_a_buf));
     Arena b(probe_b_buf, sizeof(probe_b_buf));
     const PolyMesh seed = finalize_site_seed(site, persist, a, b);
-    const size_t f_value = seed.face_counts.size();
-    const size_t e_value = seed.faces.size() / 2;
+    const size_t num_faces = seed.face_counts.size();
+    const size_t num_edges = seed.faces.size() / 2;
     std::vector<math::Vector> seed_centroid;
     face_centroids(seed, seed_centroid);
 
-    std::printf("  [chamfer-birth] %s (F=%zu E=%zu)\n", site.name, f_value,
-                e_value);
+    std::printf("  [chamfer-birth] %s (F=%zu E=%zu)\n", site.name, num_faces,
+                num_edges);
     float prev_area = 0.0f;
     float limit_slope = 0.0f;
     for (float t : T) {
       ScratchScope fa(a);
       ScratchScope fb(b);
       PolyMesh out = MeshOps::chamfer(seed, a, b, t);
-      HS_EXPECT_SIZE_OR_RETURN(out.face_counts, f_value + e_value);
+      HS_EXPECT_SIZE_OR_RETURN(out.face_counts, num_faces + num_edges);
       if (!check_face_counts_consistent(out) || !check_indices_in_range(out))
         return;
 
       std::vector<size_t> off;
       face_offsets(out, off);
       float born_area = 0.0f;
-      for (size_t f = f_value; f < out.face_counts.size(); ++f) {
+      for (size_t f = num_faces; f < out.face_counts.size(); ++f) {
         const math::Vector n =
             face_area_vector(out, off[f], out.face_counts[f]);
         born_area += n.length();
@@ -152,14 +152,12 @@ inline void test_chamfer_zero_area_birth_limit() {
       // converging on a seed vertex as t -> 0.
       float max_centroid_shift = 0.0f;
       float max_vertex_shift = 0.0f;
-      for (size_t f = 0; f < f_value; ++f) {
+      for (size_t f = 0; f < num_faces; ++f) {
         HS_EXPECT_EQ(static_cast<int>(out.face_counts[f]),
                      static_cast<int>(seed.face_counts[f]));
-        math::Vector c(0, 0, 0);
         const int n = out.face_counts[f];
         for (int k = 0; k < n; ++k) {
           const math::Vector &v = out.vertices[out.faces[off[f] + k]];
-          c = c + v;
           float near_sq = 1e9f;
           for (size_t s = 0; s < seed.vertices.size(); ++s) {
             const math::Vector e = v - seed.vertices[s];
@@ -167,9 +165,10 @@ inline void test_chamfer_zero_area_birth_limit() {
           }
           max_vertex_shift = std::max(max_vertex_shift, std::sqrt(near_sq));
         }
-        c = c.normalized();
-        max_centroid_shift = std::max(
-            max_centroid_shift, math::distance_between(c, seed_centroid[f]));
+        max_centroid_shift =
+            std::max(max_centroid_shift,
+                     math::distance_between(face_centroid_unit(out, off[f], n),
+                                            seed_centroid[f]));
       }
       std::printf("      t=%-8.5f born_area=%.3e (area/t=%.4f) "
                   "preserved_centroid=%.3e preserved_vertex=%.3e\n",
@@ -488,7 +487,7 @@ inline void test_chamfer_birth_epsilon() {
     Arena a(probe_a_buf, sizeof(probe_a_buf));
     Arena b(probe_b_buf, sizeof(probe_b_buf));
     const PolyMesh seed = finalize_site_seed(site, persist, a, b);
-    const size_t f_value = seed.face_counts.size();
+    const size_t num_faces = seed.face_counts.size();
 
     // Culled newborn count at t; compile's own face count for contrast.
     auto probe = [&](float t, size_t &culled, size_t &compiled_faces) {
@@ -501,7 +500,7 @@ inline void test_chamfer_birth_epsilon() {
       std::vector<size_t> off;
       face_offsets(out, off);
       culled = 0;
-      for (size_t f = f_value; f < out.face_counts.size(); ++f)
+      for (size_t f = num_faces; f < out.face_counts.size(); ++f)
         if (face_is_culled(out, off[f], out.face_counts[f]))
           ++culled;
     };
@@ -538,7 +537,7 @@ inline void test_chamfer_birth_epsilon() {
                 "(T_EPS=%.3f culls %zu of %zu; compile keeps %zu of %zu)\n",
                 site.name, static_cast<double>(hi),
                 static_cast<double>(ConwayGraph::T_EPS), at_eps,
-                raw_faces - f_value, cf_eps, raw_faces);
+                raw_faces - num_faces, cf_eps, raw_faces);
   }
 }
 

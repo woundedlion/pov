@@ -24,6 +24,8 @@ struct ScopedPoleRunSplit {
   }
   /** @brief Restores the saved flag. */
   ~ScopedPoleRunSplit() { Plot::g_planar_chords_split_pole_runs = saved; }
+  ScopedPoleRunSplit(const ScopedPoleRunSplit &) = delete;
+  ScopedPoleRunSplit &operator=(const ScopedPoleRunSplit &) = delete;
 };
 #endif
 

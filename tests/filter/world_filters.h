@@ -435,15 +435,12 @@ inline void test_world_orient_slice_cull_edge_bounds_all_slices() {
       });
   HS_EXPECT_FALSE(hit);
   // One end pose per candidate slice, in any order.
-  const auto near = [](const math::Vector &a, const math::Vector &b) {
-    return (a - b).magnitude() <= 1e-4f;
-  };
   const auto same_pair = [&](const math::Vector(&got)[2],
                              const math::Vector &axis) {
     const math::Vector e0 = math::rotate(axis, oris[0].get());
     const math::Vector e1 = math::rotate(axis, oris[1].get());
-    return (near(got[0], e0) && near(got[1], e1)) ||
-           (near(got[0], e1) && near(got[1], e0));
+    return (approx_vec(got[0], e0, 1e-4f) && approx_vec(got[1], e1, 1e-4f)) ||
+           (approx_vec(got[0], e1, 1e-4f) && approx_vec(got[1], e0, 1e-4f));
   };
   HS_EXPECT_EQ(n, 2);
   HS_EXPECT_TRUE(same_pair(seen, math::X_AXIS));

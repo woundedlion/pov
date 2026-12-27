@@ -421,10 +421,7 @@ inline void test_pullback_cached_gamut_gate_fallback() {
   HS_EXPECT_EQ(direct_value.alpha, reference.alpha);
   const Pixel expected_value = reference.color * reference.alpha;
   const Pixel wrong = unguarded.color * unguarded.alpha;
-  HS_EXPECT_GT(std::max({std::abs(int(expected_value.r) - wrong.r),
-                         std::abs(int(expected_value.g) - wrong.g),
-                         std::abs(int(expected_value.b) - wrong.b)}),
-               4000);
+  HS_EXPECT_GT(max_channel_gap(expected_value, wrong), 4000);
   int fetches = 0;
   HS_EXPECT_TRUE(
       Color::restore_cached_palette_base_near_gamut_gate(cached, [&] {

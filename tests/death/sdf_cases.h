@@ -626,10 +626,10 @@ inline void case_sdf_merge_rolled_interval() {
 template <bool CheckWidth> inline void scan_death_face_dimensions() {
   constexpr int W = 32, H = 16;
   const ClipRegion clip{0, H, 0, W, 0, W, H};
-  const math::Vector vertices[] = {math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
-  const uint16_t indices[] = {0, 1, 2};
+  const math::Vector VERTICES[] = {math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
+  const uint16_t INDICES[] = {0, 1, 2};
   static SDF::FaceScratchBuffer scratch;
-  SDF::PreparedFace face(vertices, indices, scratch, math::LatitudeGeometry(H),
+  SDF::PreparedFace face(VERTICES, INDICES, scratch, math::LatitudeGeometry(H),
                          H, &clip, nullptr, SDF::BOUNDS_MARGIN);
   if constexpr (CheckWidth) {
     const auto bounds = face.get_vertical_bounds<H>();
@@ -653,10 +653,10 @@ inline void case_sdf_face_scan_wrong_width() {
 /** @brief A prepared face must fit the scratch vertex capacity. */
 inline void case_sdf_face_over_capacity() {
   constexpr int H = 16;
-  const math::Vector vertices[] = {math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
-  const uint16_t indices[SDF::FaceScratchBuffer::MAX_VERTS + 1] = {0, 1, 2};
+  const math::Vector VERTICES[] = {math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
+  const uint16_t INDICES[SDF::FaceScratchBuffer::MAX_VERTS + 1] = {0, 1, 2};
   static SDF::FaceScratchBuffer scratch;
-  (void)SDF::PreparedFace(vertices, indices, scratch, H + hs::H_OFFSET, H,
+  (void)SDF::PreparedFace(VERTICES, INDICES, scratch, H + hs::H_OFFSET, H,
                           nullptr, nullptr, SDF::BOUNDS_MARGIN);
 }
 

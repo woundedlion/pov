@@ -531,10 +531,10 @@ inline void test_point_route_gate_keeps_visible_taps() {
   // Every path into one frame through the route, or through a plain
   // projected splat at t = 1.
   std::vector<uint8_t> visible(size_t(W) * H);
-  auto render = [&](const std::array<int, 4> *clip, bool plain) {
+  auto render = [&](const ClipWindow *clip, bool plain) {
     hs_test::StubEffect effect(W, H);
     if (clip)
-      effect.set_clip((*clip)[0], (*clip)[1], (*clip)[2], (*clip)[3]);
+      effect.set_clip(clip->y0, clip->y1, clip->x0, clip->x1);
     const ClipRegion &region = effect.clip();
     for (int y = 0; y < H; ++y)
       for (int x = 0; x < W; ++x)
@@ -562,12 +562,12 @@ inline void test_point_route_gate_keeps_visible_taps() {
     }
     return frame;
   };
-  const std::array<std::array<int, 4>, 6> CLIPS = {{{36, 72, 0, 144},
-                                                    {72, 108, 144, 288},
-                                                    {0, 36, 144, 288},
-                                                    {108, 144, 0, 144},
-                                                    {50, 51, 100, 101},
-                                                    {0, 144, 30, 250}}};
+  const std::array<ClipWindow, 6> CLIPS = {{{36, 72, 0, 144},
+                                            {72, 108, 144, 288},
+                                            {0, 36, 144, 288},
+                                            {108, 144, 0, 144},
+                                            {50, 51, 100, 101},
+                                            {0, 144, 30, 250}}};
   int drawn = 0;
   for (bool timed : {true, false}) {
     const ScopedTemporalSampling sampling(timed);

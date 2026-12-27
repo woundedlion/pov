@@ -132,10 +132,12 @@ inline void test_elemental_circle_columns() {
     effect.init();
     ComposedFrameWhiteBox::set_params(effect, params);
     draw_pinned_frame(effect, 0);
-    const auto previous = ComposedFrameWhiteBox::current_frame(effect);
+    ComposedHistory<FX> history;
+    history.capture(ComposedFrameWhiteBox::current_frame(effect),
+                    persistent_arena);
     draw_pinned_frame(effect, 1);
     const auto &current = ComposedFrameWhiteBox::current_frame(effect);
-    const Pullback::FrameInterval interval(previous, current);
+    const Pullback::FrameInterval interval(history.previous, current);
     std::optional<FX::Frame> cache;
     int worst = 0;
     for (int x = 0; x < SMALL_W / 2; ++x) {
@@ -165,27 +167,32 @@ inline void test_elemental_circle_columns() {
     HS_CONTEXT("preset", i);
     check(FX::preset(i).params, true);
   }
-  const auto refuse = [&](const char *field, auto edit) {
+  const auto refuse = [&](int preset, const char *field, auto edit) {
     HS_CONTEXT(field);
-    auto params = FX::preset(0).params;
+    auto params = FX::preset(preset).params;
     edit(params);
     check(params, false);
   };
-  refuse("direction",
+  refuse(0, "direction",
          [](FX::Params &p) { p.get<"displace1">().direction = 0.2f; });
-  refuse("phase speed", [](FX::Params &p) {
+  refuse(0, "phase speed", [](FX::Params &p) {
     p.get<"color">().phase_oscillation_speed = 0.01f;
   });
-  refuse("mapping", [](FX::Params &p) {
+  refuse(0, "mapping", [](FX::Params &p) {
     p.get<"color">().palette_mapping = Pullback::Color::PaletteMapping::LINEAR;
   });
-  refuse("gap", [](FX::Params &p) { p.get<"color">().mapping_gap = 0.5f; });
-  refuse("low opacity",
+  refuse(0, "gap", [](FX::Params &p) { p.get<"color">().mapping_gap = 0.5f; });
+  refuse(0, "low opacity",
          [](FX::Params &p) { p.get<"color">().opacity_low = 0.5f; });
-  refuse("high opacity",
+  refuse(0, "high opacity",
          [](FX::Params &p) { p.get<"color">().opacity_high = 0.5f; });
-  refuse("basis", [](FX::Params &p) { p.get<"displace1">().basis = 1; });
-  refuse("integrator",
+  refuse(0, "basis", [](FX::Params &p) { p.get<"displace1">().basis = 1; });
+  refuse(0, "wave strength",
+         [](FX::Params &p) { p.get<"displace2">().strength = 1.0f; });
+  refuse(2, "moving hue", [](FX::Params &p) {
+    p.get<"modulate2">().modulation.noise.speed = 0.001f;
+  });
+  refuse(0, "integrator",
          [](FX::Params &p) { p.get<"displace2">().integrator = 1; });
 }
 

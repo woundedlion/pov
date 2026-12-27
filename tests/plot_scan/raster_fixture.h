@@ -24,6 +24,8 @@ struct ScopedStepBudget {
     Plot::g_step_budget_override = budget;
   }
   ~ScopedStepBudget() { Plot::g_step_budget_override = saved; }
+  ScopedStepBudget(const ScopedStepBudget &) = delete;
+  ScopedStepBudget &operator=(const ScopedStepBudget &) = delete;
 };
 
 /** @brief One planar star or flower contour to stroke. */
@@ -104,9 +106,8 @@ inline auto white_shader(float alpha) {
   };
 }
 
-/** @brief The four W x H quadrants as {y0, y1, x0, x1}, row-major. */
-template <int W, int H>
-constexpr std::array<std::array<int, 4>, 4> quadrant_clips() {
+/** @brief The four W x H quadrants in row-major order. */
+template <int W, int H> constexpr std::array<ClipWindow, 4> quadrant_clips() {
   return {{{0, H / 2, 0, W / 2},
            {0, H / 2, W / 2, W},
            {H / 2, H, 0, W / 2},
@@ -114,11 +115,10 @@ constexpr std::array<std::array<int, 4>, 4> quadrant_clips() {
 }
 
 /**
- * @brief Two opposite quadrants, a mid-width wedge and a seam-edge wedge as
- *        {y0, y1, x0, x1}.
+ * @brief Two opposite quadrants, a mid-width wedge and a seam-edge wedge.
  */
 template <int W, int H>
-constexpr std::array<std::array<int, 4>, 4> quadrant_wedge_clips() {
+constexpr std::array<ClipWindow, 4> quadrant_wedge_clips() {
   return {{{0, H / 2, 0, W / 2},
            {H / 2, H, W / 2, W},
            {0, H, 10, 34},
@@ -273,7 +273,7 @@ inline void expect_render_band_parity(const char *label,
 template <int W, int H, typename Render, size_t N>
 inline RenderBandDiff
 expect_clip_band_parity(const char *label, Render &&render,
-                        const std::array<std::array<int, 4>, N> &clips,
+                        const std::array<ClipWindow, N> &clips,
                         int minimum_lit = -1) {
   std::vector<Pixel> reference(static_cast<size_t>(W) * H);
   {
@@ -285,7 +285,7 @@ expect_clip_band_parity(const char *label, Render &&render,
   RenderBandDiff total;
   for (const auto &clip : clips) {
     hs_test::StubEffect fx(W, H);
-    fx.set_clip(clip[0], clip[1], clip[2], clip[3]);
+    fx.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
     render(fx);
     fx.advance_display();
     const RenderBandDiff diff = render_band_diff<W>(fx, reference);

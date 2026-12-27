@@ -455,6 +455,7 @@ void check_composed_frame_parity(typename FX::Params params) {
   constexpr size_t AFFINE = AffineFirst ? 3 : 4;
   reset_globals();
   params.template get<"projection">().camera_wander = 0.0f;
+  params.template get<"modulation">().modulation.mechanic.amount = 0.0f;
   std::array<typename FX::FrameState, 5> references;
   {
     FX composed;
@@ -470,7 +471,6 @@ void check_composed_frame_parity(typename FX::Params params) {
   reset_globals();
   ShaderChainWhiteBox::FX chain;
   chain.init();
-  // The compiled modulation is neutral because its initial amount is zero.
   const In::ChainEntryRequest WARP_FIRST[] = {
       {"camera", "sphere.rotate.v2"},
       {"lens", "sphere.lens.glitch.v2"},
@@ -537,8 +537,7 @@ void check_composed_frame_parity(typename FX::Params params) {
   hs::clear_mock_time();
 }
 
-/** @brief Interpreter shading matches compiled AlienCore with its initial
- *        neutral modulation. */
+/** @brief Interpreter shading matches compiled AlienCore. */
 inline void test_shader_chain_composed_frame_parity() {
   using FX = AlienCore<96, 20>;
   check_composed_frame_parity<FX, false>(FX::initial_params());
@@ -574,9 +573,14 @@ inline void test_shader_chain_effect_registers_params() {
   if (!coverage)
     return;
   HS_EXPECT_TRUE(coverage->is_enum());
-  HS_EXPECT_EQ(coverage->option_count, 5);
-  HS_EXPECT_TRUE(std::string_view(coverage->options[3]) == "edge-fade");
-  HS_EXPECT_TRUE(std::string_view(coverage->options[4]) == "edge-fade-squared");
+  using Mode = In::Op::ProjectionCoverageMode;
+  constexpr auto FADE = static_cast<size_t>(Mode::EDGE_FADE);
+  constexpr auto SQUARED = static_cast<size_t>(Mode::EDGE_FADE_SQUARED);
+  HS_EXPECT_EQ(coverage->option_count,
+               static_cast<int>(std::size(In::Op::COVERAGE_MODE_IDS)));
+  HS_EXPECT_TRUE(std::string_view(coverage->options[FADE]) == "edge-fade");
+  HS_EXPECT_TRUE(std::string_view(coverage->options[SQUARED]) ==
+                 "edge-fade-squared");
   HS_EXPECT_EQ(
       effect.updateParameter(
           "sample.coverage-mode",

@@ -11,7 +11,6 @@
 #include "core/render/canvas.h"
 #include "core/render/plot/mesh.h"
 #include "core/memory.h"
-#include "hardware/pov_segment_map.h"
 #if HS_ENABLE_CHAIN_INTERPRETER
 #include "workbench/shader/chain_host.h"
 #endif

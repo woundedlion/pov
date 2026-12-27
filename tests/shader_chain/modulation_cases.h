@@ -283,20 +283,20 @@ inline void test_shader_chain_modulation_preset_morph() {
   WB::FX effect;
   effect.init();
   WB::ensure_modulation(effect);
-  const ShaderChainParameterWrite noise[] = {
+  const ShaderChainParameterWrite NOISE[] = {
       {"modulation.modulation-source",
        static_cast<float>(Pattern::SourceKind::NOISE)},
       {"modulation.modulation-amount", .7f},
       {"modulation.modulation-evaluation",
        static_cast<float>(Pattern::Evaluation::DIRECT)},
       {"modulation.pattern-speed", .0005f}};
-  const ShaderChainParameterWrite path[] = {
+  const ShaderChainParameterWrite PATH[] = {
       {"modulation.modulation-source",
        static_cast<float>(Pattern::SourceKind::DISPLACEMENT)},
       {"modulation.modulation-amount", .2f},
       {"modulation.modulation-evaluation",
        static_cast<float>(Pattern::Evaluation::DIRECT)}};
-  const std::span<const ShaderChainParameterWrite> a = noise, b = path;
+  const std::span<const ShaderChainParameterWrite> a = NOISE, b = PATH;
   PB::ColorSample input{};
   input.field = {.3f, 1.0f, math::X_AXIS, 4.7f};
   input.color.alpha = .8f;
@@ -382,7 +382,7 @@ inline void test_shader_chain_modulation_preset_morph() {
   HS_EXPECT_EQ(WB::modulation_clocks(effect).modulation.source,
                Pattern::SourceKind::DISPLACEMENT);
 
-  const ShaderChainParameterWrite sine[] = {
+  const ShaderChainParameterWrite SINE[] = {
       {"modulation.modulation-source",
        static_cast<float>(Pattern::SourceKind::DIRECTIONAL_SINE)},
       {"modulation.modulation-evaluation",
@@ -392,7 +392,7 @@ inline void test_shader_chain_modulation_preset_morph() {
       {"modulation.sine-frequency", .25f}};
   for (bool reverse : {false, true}) {
     const float mix = .25f;
-    const std::span<const ShaderChainParameterWrite> spatial = sine;
+    const std::span<const ShaderChainParameterWrite> spatial = SINE;
     const ShaderChainColorMorphWrite morph{"modulation", reverse ? b : spatial,
                                            reverse ? spatial : b, mix, false};
     HS_EXPECT_EQ(
@@ -486,6 +486,85 @@ inline void test_shader_chain_modulation_accessor_keeps_parameters() {
   HS_EXPECT_TRUE(&WB::modulation_params(effect, "second") == second);
   HS_EXPECT_EQ(first->modulation.mechanic.amount, 0.37f);
   HS_EXPECT_EQ(second->modulation.mechanic.amount, 0.61f);
+}
+
+/** @brief Adjacent displacement and spatial hue layers add and cancel. */
+inline void test_shader_chain_combined_color_modulation() {
+  const PB::FieldSample FIELD{.413f, .6f, math::Y_AXIS, 2.0f};
+  for (bool table : {false, true}) {
+    auto ctx = shared_resources().context();
+    if (!table)
+      ctx.hue_rotation_lut = nullptr;
+    const auto palette = In::Op::prepare_generated_palette(
+        ctx, In::Op::GeneratedPaletteParams{}, {});
+    const auto base = PB::Color::apply_generated_palette(FIELD, palette);
+    PB::Color::ModulationState path;
+    path.enabled = true;
+    path.source = Pattern::SourceKind::DISPLACEMENT;
+    path.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, .125f};
+    PB::Modulation::Prepared source;
+    source.evaluate = +[](const PB::Modulation::Prepared &p,
+                          const Pattern::SphereDirection &) {
+      return p.state.phase.phase_turns;
+    };
+    PB::Color::ModulationState spatial;
+    spatial.enabled = true;
+    spatial.current = &source;
+    spatial.source = Pattern::SourceKind::NOISE;
+    for (float scalar : {-1.0f, 0.0f, 1.0f}) {
+      source.state.phase.phase_turns = scalar;
+      for (float amount : {0.0f, .125f, -.25f, .75f}) {
+        spatial.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, amount};
+        const auto actual = PB::Color::finish(PB::Color::apply_modulation(
+            PB::Color::apply_modulation(base, path), spatial));
+        const float rotation = math::wrap_t(.25f + scalar * amount);
+        Color4 expected = base.color;
+        if (rotation != 0)
+          expected.color =
+              table
+                  ? sample_hue_rotation_lut(palette.hue_rotation, FIELD.value,
+                                            rotation)
+                  : ColorModulation::HueRotation::apply(expected, 1, {rotation})
+                        .color;
+        HS_EXPECT_TRUE(color4_identical(actual, expected));
+      }
+    }
+  }
+}
+
+/** @brief Displacement is an ordinary independently enabled modulation source. */
+inline void test_shader_chain_combined_color_admission() {
+  using WB = ShaderChainWhiteBox;
+  reset_globals();
+  WB::FX effect;
+  effect.init();
+  WB::ensure_modulation(effect, "displacement");
+  WB::ensure_modulation(effect, "modulation");
+  HS_EXPECT_EQ(effect.updateParameter("displacement.modulation-evaluation", 0),
+               ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.updateParameter("displacement.modulation-source", 4),
+               ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.updateParameter("displacement.modulation-amount", .5f),
+               ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.updateParameter("modulation.modulation-amount", .25f),
+               ParamSetResult::APPLIED);
+  const auto &path = WB::modulation_params(effect, "displacement").modulation;
+  const auto &spatial = WB::modulation_params(effect, "modulation").modulation;
+  HS_EXPECT_EQ(path.evaluation, Pattern::Evaluation::DIRECT);
+  HS_EXPECT_EQ(path.source, Pattern::SourceKind::DISPLACEMENT);
+  HS_EXPECT_EQ(path.mechanic.amount, .5f);
+  HS_EXPECT_EQ(spatial.mechanic.amount, .25f);
+  const auto toggle = [&](const char *name, const auto &layer,
+                          const auto &other) {
+    HS_EXPECT_EQ(effect.updateParameter(name, 0), ParamSetResult::APPLIED);
+    HS_EXPECT_FALSE(layer.enabled);
+    HS_EXPECT_TRUE(other.enabled);
+    HS_EXPECT_EQ(effect.updateParameter(name, 1), ParamSetResult::APPLIED);
+    HS_EXPECT_TRUE(layer.enabled);
+    HS_EXPECT_TRUE(other.enabled);
+  };
+  toggle("displacement.modulation-enabled", path, spatial);
+  toggle("modulation.modulation-enabled", spatial, path);
 }
 
 } // namespace hs_test::shader_chain_tests

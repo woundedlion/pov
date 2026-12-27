@@ -15,6 +15,7 @@
 #include <array>
 #include <bit>
 #include <functional>
+#include <utility>
 #include <vector>
 
 namespace hs_test::shader_chain_tests {
@@ -124,6 +125,32 @@ inline Pattern::knotwork_detail::PolylineHit
 knotwork_nearest(Pattern::knotwork_detail::FacePoint2D q,
                  const Pattern::knotwork_detail::RibbonPolyline &line) {
   return nearest_on_polyline(q, line, 1.0f / line.segments);
+}
+
+/** @brief Maps a ribbon band across a face boundary.
+ * @param shape Outgoing ribbon geometry.
+ * @param band Band on the outgoing face.
+ * @return Incoming band on the adjacent face. */
+inline int
+knotwork_next_band(const Pattern::knotwork_detail::RibbonShape &shape,
+                   int band) {
+  return shape.is_twisted() ? shape.bands - 1 - band : band;
+}
+
+/** @brief Follows a ribbon to the next face.
+ * @param table Polygonal solid.
+ * @param shape Ribbon geometry of the current face.
+ * @param face Current face index.
+ * @param side Entry edge on the current face.
+ * @param band Entry band on the current face.
+ * @return Twin of the exit edge and the next band. */
+inline std::pair<Pattern::PolygonEdgeTwin, int>
+knotwork_exit(const Pattern::PolygonSolidTable &table,
+              const Pattern::knotwork_detail::RibbonShape &shape, int face,
+              int side, int band) {
+  const int edge = (side + shape.skip_for(band)) % shape.sides;
+  return {table.twins[table.face_he_offset[face] + edge],
+          knotwork_next_band(shape, band)};
 }
 
 /**
@@ -302,9 +329,7 @@ inline void test_shader_chain_spherical_knotwork_strand_and_topology_ids() {
       const auto &shape = prepared.weaves[prepared.face_weave[f]]->shape;
       for (int s = 0; s < shape.sides; ++s) {
         for (int b = 0; b < bands; ++b) {
-          const auto twin = table.twins[table.face_he_offset[f] +
-                                        (s + shape.skip_for(b)) % shape.sides];
-          const int next_b = shape.is_twisted() ? bands - 1 - b : b;
+          const auto [twin, next_b] = knotwork_exit(table, shape, f, s, b);
           const int n =
               prepared.weaves[prepared.face_weave[f]]->canonical[b].segments;
           HS_EXPECT_EQ(
@@ -925,15 +950,15 @@ inline void test_shader_chain_knotwork_port_coverage() {
         return SphereKnotwork::sample(knotwork_face_ray(face, q), prepared)
             .coverage;
       };
-      constexpr float eps = 1.0e-5f;
+      constexpr float EPS = 1.0e-5f;
       if (!basket)
-        HS_EXPECT_GT(coverage(view, 0.395f, -eps), 0.2f);
+        HS_EXPECT_GT(coverage(view, 0.395f, -EPS), 0.2f);
       for (int i = 20; i <= 180; ++i) {
         const float u = static_cast<float>(i) / 200.0f;
-        const float inside = coverage(view, u, eps);
-        HS_EXPECT_NEAR(inside, coverage(view, u, -eps), 0.002f);
-        HS_EXPECT_NEAR(inside, coverage(scan, u, eps), 0.0001f);
-        HS_EXPECT_NEAR(inside, coverage(scan, u, -eps), 0.002f);
+        const float inside = coverage(view, u, EPS);
+        HS_EXPECT_NEAR(inside, coverage(view, u, -EPS), 0.002f);
+        HS_EXPECT_NEAR(inside, coverage(scan, u, EPS), 0.0001f);
+        HS_EXPECT_NEAR(inside, coverage(scan, u, -EPS), 0.002f);
       }
     }
   }
@@ -981,7 +1006,7 @@ inline void test_shader_chain_knotwork_curve_turns() {
     float max_shoulder_turn;
     float max_interior_turn;
   };
-  const SmoothCase smooth_cases[] = {
+  const SmoothCase SMOOTH_CASES[] = {
       {KnotworkCurve::SPIRAL, KnotworkMotif::COUNTER_WEAVE, 18.0f, 30.0f,
        44.0f},
       {KnotworkCurve::SERPENTINE, KnotworkMotif::COUNTER_WEAVE, 18.0f, 30.0f,
@@ -998,7 +1023,7 @@ inline void test_shader_chain_knotwork_curve_turns() {
   sp.weave = 0.973684f;
   sp.line_thickness = 0.11f;
   sp.line_softness = 0.25f;
-  for (const SmoothCase &sc : smooth_cases) {
+  for (const SmoothCase &sc : SMOOTH_CASES) {
     HS_CONTEXT("smooth_curve", static_cast<int>(sc.curve));
     sp.curve = static_cast<uint8_t>(sc.curve);
     sp.motif = static_cast<uint8_t>(sc.motif);
@@ -1013,8 +1038,7 @@ inline void test_shader_chain_knotwork_curve_turns() {
     weave.fill_centerlines(polygon, lines);
     for (int b = 0; b < weave.shape.bands; ++b) {
       const auto &la = lines[b];
-      const int inc_b =
-          weave.shape.is_twisted() ? weave.shape.bands - 1 - b : b;
+      const int inc_b = knotwork_next_band(weave.shape, b);
       const int s_b =
           (twin.edge + weave.shape.sides - weave.shape.skip_for(inc_b)) %
           weave.shape.sides;
@@ -1241,9 +1265,7 @@ inline void test_shader_chain_knotwork_route_endpoint_phases() {
                                                       : KnotworkCurve::CELTIC));
     for (int s = 0; s < shape.sides; ++s) {
       for (int b = 0; b < shape.bands; ++b) {
-        const auto twin = table.twins[table.face_he_offset[f] +
-                                      (s + shape.skip_for(b)) % shape.sides];
-        const int band = shape.is_twisted() ? shape.bands - 1 - b : b;
+        const auto [twin, band] = knotwork_exit(table, shape, f, s, b);
         const int n = view.weaves[view.face_weave[f]]->canonical[b].segments;
         const auto end = metrics.ribbon(view, f, s, b, {n, 0.0f});
         const auto start =
@@ -1348,13 +1370,11 @@ inline void test_shader_chain_knotwork_arc_metrics_and_cache_reuse() {
               lengths[loop] += segment_arc;
               longest_arc = std::max(longest_arc, segment_arc);
             }
-            const int edge =
-                (side + weave.shape.skip_for(band)) % weave.shape.sides;
-            const auto twin = solid.twins[solid.face_he_offset[face] + edge];
+            const auto [twin, next_band] =
+                knotwork_exit(solid, weave.shape, face, side, band);
             face = twin.face;
             side = twin.edge;
-            if (weave.shape.is_twisted())
-              band = shape.bands - 1 - band;
+            band = next_band;
           } while (face != f || side != s || band != b);
           HS_EXPECT_NEAR(lengths[loop], data.loops[loop].length,
                          1e-4 * lengths[loop]);
@@ -2978,7 +2998,7 @@ inline void test_shader_chain_knotwork_mixed_face_seams() {
             [](float, const Fragment &fragment) { return fragment.v3; });
       };
       const auto &tbl = *prep.table;
-      constexpr float eps = 1.0e-5f;
+      constexpr float EPS = 1.0e-5f;
       const int step_lo = curve == KnotworkCurve::SPIRAL ? 15 : 35;
       const int step_hi = curve == KnotworkCurve::SPIRAL ? 85 : 65;
       const float cov_tol = curve == KnotworkCurve::SPIRAL ? 0.005f : 0.03f;
@@ -3005,8 +3025,8 @@ inline void test_shader_chain_knotwork_mixed_face_seams() {
                 (p0 * (1.0f - u) + p1 * u).normalized();
             const math::Vector across =
                 math::cross(on_edge, edge_tan).normalized();
-            const auto s_a = identity((on_edge + across * eps).normalized());
-            const auto s_b = identity((on_edge - across * eps).normalized());
+            const auto s_a = identity((on_edge + across * EPS).normalized());
+            const auto s_b = identity((on_edge - across * EPS).normalized());
             if (!on_fringe(s_a.coverage) && !on_fringe(s_b.coverage))
               continue;
             HS_EXPECT_NEAR(s_a.coverage, s_b.coverage, cov_tol);

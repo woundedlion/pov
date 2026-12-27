@@ -43,8 +43,6 @@
 #include "core/math/geometry.h"
 #include "core/render/filter.h"
 #include "core/render/filter/pixel_feedback.h"
-#include "core/control/choreography.h"
-#include "core/control/presets.h"
 #include "core/control/registry.h"
 #include "core/memory.h"
 #include "core/platform/led.h"

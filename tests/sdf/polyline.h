@@ -19,8 +19,7 @@
 #include "tests/sdf/common.h"
 #include "tests/sdf/interval_cull.h"
 
-namespace hs_test {
-namespace sdf_tests {
+namespace hs_test::sdf_tests {
 
 /** @brief 1-member Polyline of positive weight with no clips matches SDF::Line in bounds and distance. */
 inline void test_polyline_single_member_matches_line() {
@@ -36,16 +35,16 @@ inline void test_polyline_single_member_matches_line() {
   SDF::Polyline<16> poly;
   poly.finalize(&mem, 1u);
 
-  const SDF::Bounds lb = line.template get_vertical_bounds<H>();
-  const SDF::Bounds pb = poly.template get_vertical_bounds<H>();
+  const SDF::Bounds lb = line.get_vertical_bounds<H>();
+  const SDF::Bounds pb = poly.get_vertical_bounds<H>();
   HS_EXPECT_EQ(pb.y_min, lb.y_min);
   HS_EXPECT_EQ(pb.y_max, lb.y_max);
 
   for (int y = 0; y < H; ++y) {
     SDF::IntervalBuffer ls, ps;
-    const bool lh = line.template get_horizontal_intervals<W, H>(
+    const bool lh = line.get_horizontal_intervals<W, H>(
         y, [&](float s, float e) { SDF::push_interval(ls, s, e); });
-    const bool ph = poly.template get_horizontal_intervals<W, H>(
+    const bool ph = poly.get_horizontal_intervals<W, H>(
         y, [&](float s, float e) { SDF::push_interval(ps, s, e); });
     HS_EXPECT_EQ(ph, lh);
     HS_EXPECT_SIZE_OR_RETURN(ps, ls.size());
@@ -142,23 +141,23 @@ inline void test_polyline_bounds_and_zero_weight() {
   // Now enable both and check vertical + horizontal containment.
   mems[0].weight = 0.8f;
   poly.finalize(mems, 2u);
-  const SDF::Bounds pb = poly.template get_vertical_bounds<H>();
-  const SDF::Bounds b0 = l0.template get_vertical_bounds<H>();
-  const SDF::Bounds b1 = l1.template get_vertical_bounds<H>();
+  const SDF::Bounds pb = poly.get_vertical_bounds<H>();
+  const SDF::Bounds b0 = l0.get_vertical_bounds<H>();
+  const SDF::Bounds b1 = l1.get_vertical_bounds<H>();
   HS_EXPECT_LE(pb.y_min, std::min(b0.y_min, b1.y_min));
   HS_EXPECT_GE(pb.y_max, std::max(b0.y_max, b1.y_max));
 
   for (int y = pb.y_min; y <= pb.y_max; ++y) {
     SDF::SpanBuffer<16> pspans;
-    const bool ph = poly.template get_horizontal_intervals<W, H>(
+    const bool ph = poly.get_horizontal_intervals<W, H>(
         y, [&](float s, float e) { SDF::push_interval(pspans, s, e); });
     HS_EXPECT_TRUE(ph);
     for (int m = 0; m < 2; ++m) {
-      const SDF::Bounds mb = mems[m].line.template get_vertical_bounds<H>();
+      const SDF::Bounds mb = mems[m].line.get_vertical_bounds<H>();
       if (y < mb.y_min || y > mb.y_max)
         continue;
       SDF::IntervalBuffer ms;
-      const bool mh = mems[m].line.template get_horizontal_intervals<W, H>(
+      const bool mh = mems[m].line.get_horizontal_intervals<W, H>(
           y, [&](float s, float e) { SDF::push_interval(ms, s, e); });
       HS_EXPECT_TRUE(mh);
       for (size_t i = 0; i < ms.size(); ++i) {
@@ -280,7 +279,7 @@ inline void test_polyline_multi_member_distance_and_bounds() {
         }
 
         SDF::DistanceResult lr{};
-        m.line.template distance<false>(p, lr);
+        m.line.distance<false>(p, lr);
         float member_dist = fmaxf(0.0f, lr.dist);
         bool clipped = false;
         float clip_dist = 0.0f;
@@ -602,5 +601,4 @@ inline void test_one_pixel_half_width_row_sum_invariance() {
   }
 }
 
-} // namespace sdf_tests
-} // namespace hs_test
+} // namespace hs_test::sdf_tests

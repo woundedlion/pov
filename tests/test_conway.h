@@ -548,30 +548,7 @@ inline void test_conway_composition_polarity() {
     }
   };
 
-  // A primitive returns in `target`.
-  {
-    Arena target(conway_target_buf, sizeof(conway_target_buf));
-    Arena temp(conway_temp_buf, sizeof(conway_temp_buf));
-    PolyMesh cube;
-    build_solid<Solids::Cube>(cube, temp);
-    PolyMesh d = MeshOps::dual(cube, target, temp);
-    check_basic_invariants(d);
-    expect_in_target(d);
-  }
-
-  // Odd-length meta (three steps) returns in `target` like a primitive.
-  {
-    Arena target(conway_target_buf, sizeof(conway_target_buf));
-    Arena temp(conway_temp_buf, sizeof(conway_temp_buf));
-    PolyMesh cube;
-    build_solid<Solids::Cube>(cube, temp);
-    PolyMesh m = MeshOps::meta(cube, target, temp);
-    check_basic_invariants(m);
-    expect_in_target(m);
-  }
-
-  // Each even-length composed operator also returns in `target`.
-#define HS_POLARITY_COMPOSED(CALL)                                             \
+#define HS_POLARITY_OP(CALL)                                                   \
   do {                                                                         \
     Arena target(conway_target_buf, sizeof(conway_target_buf));                \
     Arena temp(conway_temp_buf, sizeof(conway_temp_buf));                      \
@@ -582,11 +559,13 @@ inline void test_conway_composition_polarity() {
     expect_in_target(out);                                                     \
   } while (0)
 
-  HS_POLARITY_COMPOSED(gyro(seed, target, temp));
-  HS_POLARITY_COMPOSED(needle(seed, target, temp));
-  HS_POLARITY_COMPOSED(zip(seed, target, temp));
-  HS_POLARITY_COMPOSED(bevel(seed, target, temp));
-#undef HS_POLARITY_COMPOSED
+  HS_POLARITY_OP(dual(seed, target, temp));
+  HS_POLARITY_OP(meta(seed, target, temp));
+  HS_POLARITY_OP(gyro(seed, target, temp));
+  HS_POLARITY_OP(needle(seed, target, temp));
+  HS_POLARITY_OP(zip(seed, target, temp));
+  HS_POLARITY_OP(bevel(seed, target, temp));
+#undef HS_POLARITY_OP
 }
 
 /**

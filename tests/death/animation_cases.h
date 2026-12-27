@@ -312,25 +312,33 @@ inline void case_mobiuswarp_evolving_copy_rewind_refill() {
   assigned.step(canvas);
 }
 
+/** @brief Cube seed and independent leg storage. */
+struct OpLegCubeFixture {
+  uint8_t seed_storage[64 * 1024];                      ///< Seed storage.
+  uint8_t leg_storage[128 * 1024];                      ///< Leg storage.
+  Arena seed_arena{seed_storage, sizeof(seed_storage)}; ///< Seed mesh arena.
+  Arena leg_arena{leg_storage, sizeof(leg_storage)};    ///< Leg arena.
+  PolyMesh seed;                                        ///< Departing cube.
+
+  /** @brief Builds the cube in the seed arena. */
+  OpLegCubeFixture() { build_solid<Solids::Cube>(seed, seed_arena); }
+};
+
 /** @brief Landing rejects leg storage reclaimed and refilled in the arena. */
 inline void case_opleg_rewind_refill() {
-  static uint8_t seed_storage[64 * 1024], leg_storage[128 * 1024];
-  Arena seed_arena(seed_storage, sizeof(seed_storage));
-  Arena leg_arena(leg_storage, sizeof(leg_storage));
-  PolyMesh seed;
-  build_solid<Solids::Cube>(seed, seed_arena);
+  static OpLegCubeFixture fixture;
   static const BakedPaletteBank bank;
   static const uint8_t PALETTES[6]{};
   const Animation::OpLeg::PaletteHandoff handoff{
       .bank = &bank, .prev_face_palette = PALETTES, .prev_faces = 6};
   Animation::OpLeg leg(
-      seed,
+      fixture.seed,
       Animation::OpLeg::GatedSwapSpec{.op = Animation::OpLeg::SwapOp::KIS,
                                       .gate_frames = 1},
-      leg_arena, death_opleg_draw, handoff);
-  const size_t bytes = leg_arena.get_offset();
-  leg_arena.set_offset(0);
-  leg_arena.allocate(bytes);
+      fixture.leg_arena, death_opleg_draw, handoff);
+  const size_t bytes = fixture.leg_arena.get_offset();
+  fixture.leg_arena.set_offset(0);
+  fixture.leg_arena.allocate(bytes);
   (void)leg.landing();
 }
 
@@ -393,37 +401,29 @@ inline void case_opleg_incomplete_palette_handoff() {
 /** @brief Prepared bridge data requires the opening geometric handoff. */
 inline void case_opleg_incompatible_prepared_bridge() {
   using Animation::OpLeg;
-  static uint8_t seed_storage[64 * 1024], leg_storage[128 * 1024];
-  Arena seed_arena(seed_storage, sizeof(seed_storage));
-  Arena leg_arena(leg_storage, sizeof(leg_storage));
-  PolyMesh seed;
-  build_solid<Solids::Cube>(seed, seed_arena);
+  static OpLegCubeFixture fixture;
   OpLeg::BridgePreparation prepared;
   const uint8_t PALETTES[6]{};
   auto handoff = death_opleg_handoff();
   handoff.prev_face_palette = PALETTES;
   handoff.prev_faces = std::size(PALETTES);
   handoff.prev_face_centroid = nullptr;
-  OpLeg leg(OpLeg::SweepSeed::borrow(seed),
+  OpLeg leg(OpLeg::SweepSeed::borrow(fixture.seed),
             OpLeg::ParamSweepSpec{.t_end = 0.5f,
                                   .sweep_frames = 1,
                                   .bridge_provenance = true,
                                   .prepared = &prepared},
-            leg_arena, death_opleg_draw, handoff);
+            fixture.leg_arena, death_opleg_draw, handoff);
   (void)leg.landing();
 }
 
 /** @brief Prepared bridge hosts must name faces in the departed mesh. */
 inline void case_opleg_invalid_prepared_bridge_host() {
   using Animation::OpLeg;
-  static uint8_t seed_storage[64 * 1024], leg_storage[128 * 1024];
-  Arena seed_arena(seed_storage, sizeof(seed_storage));
-  Arena leg_arena(leg_storage, sizeof(leg_storage));
-  PolyMesh seed;
-  build_solid<Solids::Cube>(seed, seed_arena);
+  static OpLegCubeFixture fixture;
   OpLeg::BridgePreparation prepared;
   const uint16_t CLASSES[7]{};
-  prepared.topology.bind(seed_arena, std::size(CLASSES));
+  prepared.topology.bind(fixture.seed_arena, std::size(CLASSES));
   prepared.topology.append_bulk(CLASSES, std::size(CLASSES));
   prepared.hosts.fill(UINT16_MAX);
 
@@ -433,12 +433,12 @@ inline void case_opleg_invalid_prepared_bridge_host() {
   handoff.prev_face_palette = PALETTES;
   handoff.prev_faces = std::size(PALETTES);
   handoff.prev_face_centroid = CENTROIDS;
-  OpLeg leg(OpLeg::SweepSeed::borrow(seed),
+  OpLeg leg(OpLeg::SweepSeed::borrow(fixture.seed),
             OpLeg::ParamSweepSpec{.t_end = 0.5f,
                                   .sweep_frames = 1,
                                   .bridge_provenance = true,
                                   .prepared = &prepared},
-            leg_arena, death_opleg_draw, handoff);
+            fixture.leg_arena, death_opleg_draw, handoff);
   (void)leg.landing();
 }
 

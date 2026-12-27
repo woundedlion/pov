@@ -1752,16 +1752,13 @@ inline void test_shader_chain_spherical_truchet_symmetry() {
         return Model::run({math::Vector(x, y, z).normalized(), 0.0f}, {},
                           params, sym_prep);
       };
-      const auto face_ratio = [](float cell) {
-        return tanf((cell / DENSITY - 0.5f) * (math::PI_F * 0.5f));
-      };
       for (int row = 0; row < DENSITY; ++row) {
         for (int column = 0; column < DENSITY; ++column) {
           HS_CONTEXT("cell", column, row);
           for (const float v : {0.25f, 0.5f, 0.75f}) {
             for (const float u : {0.25f, 0.5f, 0.75f}) {
-              const float y = face_ratio(row + v);
-              const float z = face_ratio(column + u);
+              const float y = cube_face_ratio((row + v) / DENSITY);
+              const float z = cube_face_ratio((column + u) / DENSITY);
               const auto first = sample(1.0f, y, z);
               if (u == 0.5f && v == 0.5f) {
                 saw_arc |= first.coverage == 0.0f;

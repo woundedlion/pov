@@ -822,12 +822,6 @@ inline void test_feedback_split_frame_covers_forward_bands() {
   // Backward about the axis, so sources lie ahead of their targets.
   feedback_frame_rotation = math::make_rotation(math::Y_AXIS, -0.15f);
   const RotatingFeedbackScene<W, H> SCENE{math::Y_AXIS, -0.15f, 0.85f};
-  auto snapshot = [&](Canvas &c) {
-    std::vector<Pixel> pixels(W * H);
-    for (int i = 0; i < W * H; ++i)
-      pixels[i] = c(i % W, i / W);
-    return pixels;
-  };
 
   // Runs one split frame: `held_draw` plots through the frame, `plain_draw`
   // plots the same through the stages before the terminal.
@@ -837,7 +831,7 @@ inline void test_feedback_split_frame_covers_forward_bands() {
     {
       Canvas c(fx);
       begin(c);
-      const std::vector<Pixel> known = snapshot(c);
+      const std::vector<Pixel> known = canvas_pixels<W, H>(c);
       std::vector<Pixel> under = known;
       std::vector<bool> held(W * H);
       for (int y = 0; y < H; ++y)
@@ -851,7 +845,7 @@ inline void test_feedback_split_frame_covers_forward_bands() {
       held_draw(c);
       const int covered = FeedbackWhiteBox::covered(terminal);
       FeedbackWhiteBox::release(terminal, under.data(), known.data());
-      const std::vector<Pixel> composited = snapshot(c);
+      const std::vector<Pixel> composited = canvas_pixels<W, H>(c);
       for (int i = 0; i < W * H; ++i)
         c(i % W, i / W) = under[i];
       plain_draw(c);

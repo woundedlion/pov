@@ -415,9 +415,7 @@ inline void test_vertex_motion_carries_frame_ends() {
                    3e-5f);
       const auto path = exact_motion.worldline(i);
       const auto truth = [&](float t) {
-        const float turn =
-            0.3f * (static_cast<float>(frame) + t) * static_cast<float>(i + 1);
-        return math::Vector(cosf(turn) * 0.8f, 0.6f, sinf(turn) * 0.8f);
+        return position(i, static_cast<float>(frame) + t);
       };
       if (frame > 0)
         HS_EXPECT_LE(

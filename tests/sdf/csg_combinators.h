@@ -188,16 +188,7 @@ struct MockFullWidthShape {
  * @brief Mock that violates the interval protocol by emitting before falling back.
  * @details The protocol requires a false return to emit nothing.
  */
-struct MockEmitThenFullWidthShape {
-  static constexpr bool BLENDS_SMOOTHLY = true; ///< Enables smooth CSG bounds.
-  /** @brief Claims all rows for full-scan fallback.
-   * @tparam H Canvas height in pixels.
-   * @return Row bounds spanning the canvas. */
-  template <int H> SDF::Bounds get_vertical_bounds() const {
-    return {0, H - 1};
-  }
-  static constexpr bool is_solid =
-      true; /**< Marks the mock as a solid fill shape. */
+struct MockEmitThenFullWidthShape : MockFullWidthShape {
   /**
    * @brief Emits one span and then requests a full-row distance scan anyway.
    * @tparam W Canvas width in pixels.

@@ -245,9 +245,7 @@ inline void test_gnomonicstars_radius_px_covers_both_axes() {
     Scan::Star::draw<W, H, false>(
         pipe, c,
         Render::Star(basis, SPAN_PX * WB::radius_px<W, H>(), /*sides=*/5),
-        [](const math::Vector &, Fragment &f) {
-          f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-        });
+        shade_near_white);
   }
   fx.advance_display();
 

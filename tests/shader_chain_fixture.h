@@ -33,6 +33,13 @@
 
 namespace hs_test::shader_chain_tests {
 
+/** @brief Inverts an equiangular cube-face coordinate.
+ * @param t Normalized coordinate along one face axis.
+ * @return Gnomonic ratio along the axis. */
+inline float cube_face_ratio(float t) {
+  return tanf((t - 0.5f) * math::PI_F * 0.5f);
+}
+
 /** @brief Samples direction pairs on opposite sides of cube edges.
  * @param eps Offset from each edge before normalization.
  * @param along Third-axis coordinates along an edge.

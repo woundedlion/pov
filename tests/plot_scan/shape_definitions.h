@@ -55,8 +55,9 @@ inline void test_polygon_corners_follow_definition() {
   for (int sides : {3, 5})
     for (float origin : {0.0f, 0.9f, -2.2f})
       for (float radius : {0.3f, 0.95f, 1.05f, 1.7f}) {
-        HS_CONTEXT("sides x 1000 + origin (x10) / radius (x100)",
-                   sides * 1000 + int(origin * 10), int(radius * 100));
+        HS_CONTEXT("sides", sides);
+        HS_CONTEXT("origin (x10) / radius (x100)", int(origin * 10),
+                   int(radius * 100));
         math::Basis frame;
         const float folded = expected_corner_frame(b, radius, frame);
         const Render::Polygon polygon(b, radius, sides, origin);

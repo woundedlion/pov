@@ -7,6 +7,7 @@
 /** @file
  * @brief Checks that SDF interval culling retains required pixels. */
 
+#include "tests/pixel_test_util.h"
 #include "tests/sdf/common.h"
 #include <numbers>
 
@@ -1117,10 +1118,7 @@ inline int expect_pole_vertex_face_matches_full_scan(float pole_y) {
   Pipeline<W, H> pipeline;
   {
     Canvas canvas(fx);
-    auto shader = [](const math::Vector &, Fragment &f) {
-      f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-    };
-    Scan::rasterize_face<W, H>(pipeline, canvas, face, shader);
+    Scan::rasterize_face<W, H>(pipeline, canvas, face, shade_near_white);
   }
   fx.advance_display();
 

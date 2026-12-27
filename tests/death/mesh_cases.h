@@ -879,42 +879,9 @@ inline void case_update_hankin_stale_topology() {
   (void)mesh.num_faces();
 }
 
-/**
- * @brief Death case: update_hankin rejects retained topology from a pattern
- *        whose census matches but whose connectivity does not.
- * @details Cube- and octahedron-seeded patterns agree on face, index and vertex
- *          counts, so only the topology key separates them.
- */
-inline void case_update_hankin_dual_seed_topology() {
-  static uint8_t geom_buf[192 * 1024];
-  static uint8_t scratch_buf[128 * 1024];
-  Arena geom(geom_buf, sizeof(geom_buf));
-  Arena scratch(scratch_buf, sizeof(scratch_buf));
-
-  PolyMesh cube;
-  build_solid<Solids::Cube>(cube, geom);
-  CompiledHankin cube_pattern;
-  MeshOps::compile_hankin(cube, cube_pattern, geom, scratch);
-
-  MeshState mesh;
-  MeshOps::update_hankin(cube_pattern, mesh, geom, opaque(0.0f));
-  MeshOps::classify_faces_by_topology(mesh, scratch, scratch, geom);
-
-  PolyMesh octa;
-  build_solid<Solids::Octahedron>(octa, geom);
-  CompiledHankin octa_pattern;
-  MeshOps::compile_hankin(octa, octa_pattern, geom, scratch);
-  MeshOps::update_hankin(octa_pattern, mesh, geom, opaque(0.0f));
-  (void)mesh.num_faces();
-}
-
-/**
- * @brief Death case: update_hankin rejects a borrowed-mode topology from a
- *        different compiled pattern.
- * @details A borrowed MeshState reports its topology through the view, which
- *          update_hankin drops on entry.
- */
-inline void case_update_hankin_borrowed_stale_topology() {
+/** @brief Tests Hankin patterns with equal counts and different connectivity.
+ * @param borrowed Whether the destination borrows the cube topology. */
+inline void update_hankin_cross_pattern(bool borrowed) {
   static uint8_t geom_buf[192 * 1024];
   static uint8_t scratch_buf[128 * 1024];
   Arena geom(geom_buf, sizeof(geom_buf));
@@ -929,11 +896,14 @@ inline void case_update_hankin_borrowed_stale_topology() {
   MeshOps::update_hankin(cube_pattern, source, geom, opaque(0.0f));
   MeshOps::classify_faces_by_topology(source, scratch, scratch, geom);
 
-  MeshState mesh;
-  mesh.set_borrowed(ArenaSpan<uint8_t>(source.face_counts),
-                    ArenaSpan<uint16_t>(source.faces),
-                    ArenaSpan<uint16_t>(source.face_offsets),
-                    ArenaSpan<uint16_t>(source.topology), source.topology_key);
+  MeshState view;
+  if (borrowed)
+    view.set_borrowed(ArenaSpan<uint8_t>(source.face_counts),
+                      ArenaSpan<uint16_t>(source.faces),
+                      ArenaSpan<uint16_t>(source.face_offsets),
+                      ArenaSpan<uint16_t>(source.topology),
+                      source.topology_key);
+  MeshState &mesh = borrowed ? view : source;
 
   PolyMesh octa;
   build_solid<Solids::Octahedron>(octa, geom);
@@ -941,6 +911,16 @@ inline void case_update_hankin_borrowed_stale_topology() {
   MeshOps::compile_hankin(octa, octa_pattern, geom, scratch);
   MeshOps::update_hankin(octa_pattern, mesh, geom, opaque(0.0f));
   (void)mesh.num_faces();
+}
+
+/** @brief An owned topology must match the compiled pattern. */
+inline void case_update_hankin_dual_seed_topology() {
+  update_hankin_cross_pattern(false);
+}
+
+/** @brief A borrowed topology must match the compiled pattern. */
+inline void case_update_hankin_borrowed_stale_topology() {
+  update_hankin_cross_pattern(true);
 }
 
 /**

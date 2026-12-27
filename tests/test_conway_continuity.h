@@ -331,7 +331,7 @@ template <typename Solid> inline void check_bookend_swap_one() {
 
   PolyMesh base;
   build_solid<Solid>(base, geom);
-  const int f_value = static_cast<int>(base.face_counts.size());
+  const int num_faces = static_cast<int>(base.face_counts.size());
 
   CompiledHankin compiled;
   MeshOps::compile_hankin(base, compiled, geom, temp);
@@ -348,7 +348,7 @@ template <typename Solid> inline void check_bookend_swap_one() {
   std::vector<Pixel> base_px, flat_px;
   render_faces(base_px, base_ms, [](int f) { return face_color(f); });
   render_faces(flat_px, flat_ms,
-               [&](int f) { return f < f_value ? face_color(f) : sentinel; });
+               [&](int f) { return f < num_faces ? face_color(f) : sentinel; });
 
   // The star 2n-gon's edge planes are fp-distinct from the base n-gon's, so a
   // boundary AA blend can differ by up to 2 counts; a recolored face moves
@@ -369,7 +369,7 @@ template <typename Solid> inline void check_bookend_swap_one() {
   }
   std::printf("  [bookend] F=%d: base vs hankin@0 diff=%zu px "
               "(+%zu quantization-level)\n",
-              f_value, diff, quant_only);
+              num_faces, diff, quant_only);
   HS_EXPECT_EQ(diff, (size_t)0);
   HS_EXPECT_LE(quant_only, QUANT_BAND_BUDGET);
 
@@ -377,11 +377,11 @@ template <typename Solid> inline void check_bookend_swap_one() {
   // lit pixel is rosette output.
   std::vector<Pixel> rosette_px;
   render_faces(rosette_px, flat_ms, [&](int f) {
-    return f < f_value ? Color4(Pixel(0, 0, 0), 1.0f)
-                       : Color4(Pixel(65535, 65535, 65535), 1.0f);
+    return f < num_faces ? Color4(Pixel(0, 0, 0), 1.0f)
+                         : Color4(Pixel(65535, 65535, 65535), 1.0f);
   });
   const size_t rosette_lit = count_lit(rosette_px);
-  std::printf("  [bookend] F=%d: rosette contribution %zu px\n", f_value,
+  std::printf("  [bookend] F=%d: rosette contribution %zu px\n", num_faces,
               rosette_lit);
   HS_EXPECT_EQ(rosette_lit, (size_t)0);
 }
@@ -490,7 +490,7 @@ inline DiffStats swap_diff(const PolyMesh &seed, const PolyMesh &swept,
   Arena aux(cc_aux_buf, sizeof(cc_aux_buf));
   Arena temp(cc_temp_buf, sizeof(cc_temp_buf));
 
-  const int f_value = static_cast<int>(seed.face_counts.size());
+  const int num_faces = static_cast<int>(seed.face_counts.size());
   MeshState seed_ms;
   MeshOps::compile(seed, seed_ms, aux, temp);
   std::vector<Pixel> seed_px;
@@ -501,13 +501,13 @@ inline DiffStats swap_diff(const PolyMesh &seed, const PolyMesh &swept,
   MeshOps::compile(swept, swept_ms, aux, temp);
   std::vector<Pixel> swept_px;
   render_faces(swept_px, swept_ms, [&](int f) {
-    if (f >= f_value)
+    if (f >= num_faces)
       return sentinel;
-    return face_color(rotate_primaries ? (f + 1) % f_value : f);
+    return face_color(rotate_primaries ? (f + 1) % num_faces : f);
   });
 
-  return diff_stats(seed_px, face_palette(f_value), swept_px,
-                    face_palette(f_value), &sentinel);
+  return diff_stats(seed_px, face_palette(num_faces), swept_px,
+                    face_palette(num_faces), &sentinel);
 }
 
 /**
@@ -639,9 +639,9 @@ inline void test_dual_swap_crossover_framebuffer() {
   // Clean side count at the shared cuboctahedron: primaries keep the seed's
   // count, vertex faces the seed's vertex degree.
   const auto class_color = [](const PolyMesh &seed, int f, bool swap_classes) {
-    const int f_value = static_cast<int>(seed.face_counts.size());
+    const int num_faces = static_cast<int>(seed.face_counts.size());
     int sides;
-    if (f < f_value) {
+    if (f < num_faces) {
       sides = seed.face_counts[f];
     } else {
       // Both seeds here are regular: vertex degree = total corners / vertices.

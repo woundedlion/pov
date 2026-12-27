@@ -254,13 +254,7 @@ inline void test_hue_spin_shade() {
                      1.0f);
             Color4 got = sweep.shade(c, 0.5f);
             Color4 want = hue_rotate(c, sweep_amount);
-            const float d =
-                std::max({std::fabs(static_cast<float>(got.color.r) -
-                                    static_cast<float>(want.color.r)),
-                          std::fabs(static_cast<float>(got.color.g) -
-                                    static_cast<float>(want.color.g)),
-                          std::fabs(static_cast<float>(got.color.b) -
-                                    static_cast<float>(want.color.b))});
+            const float d = max_channel_gap(got.color, want.color);
             sum += d;
             worst = std::max(worst, d);
             ++n;

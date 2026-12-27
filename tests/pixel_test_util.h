@@ -273,6 +273,13 @@ struct RenderFold {
   RenderFingerprint fingerprint{};
 };
 
+/** @brief Sum of a pixel's RGB channels.
+ * @param p Pixel to measure.
+ * @return Widened channel sum. */
+inline uint32_t pixel_energy(const Pixel &p) {
+  return static_cast<uint32_t>(p.r) + p.g + p.b;
+}
+
 /** @brief Extends a render fold with one row-major frame.
  * @param fold Running sequence fingerprint.
  * @param frame Frame pixels, row-major.
@@ -287,7 +294,7 @@ inline void fold_frame(RenderFold &fold, std::span<const Pixel> frame,
     fold.fingerprint.channels[0] += pixel.r;
     fold.fingerprint.channels[1] += pixel.g;
     fold.fingerprint.channels[2] += pixel.b;
-    const uint64_t energy = uint64_t{pixel.r} + pixel.g + pixel.b;
+    const uint64_t energy = pixel_energy(pixel);
     fold.fingerprint.row += energy * (i / static_cast<size_t>(width));
     column_energy[i % static_cast<size_t>(width)] += energy;
   }
@@ -545,13 +552,6 @@ inline void expect_segments_match_single_engine(int draws, auto &&setup) {
   HS_EXPECT_EQ(compared, draws * (W + 16) * H);
   HS_EXPECT_GT(lit, 0);
   HS_EXPECT_EQ(mismatches, 0);
-}
-
-/** @brief Sum of a pixel's RGB channels.
- * @param p Pixel to measure.
- * @return Widened channel sum. */
-inline uint32_t pixel_energy(const Pixel &p) {
-  return static_cast<uint32_t>(p.r) + p.g + p.b;
 }
 
 /**

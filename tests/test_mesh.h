@@ -704,14 +704,14 @@ inline void test_classify_faces_roster_hash_collision_free() {
 
       const uint8_t *fc = mesh.get_face_counts_data();
       const uint16_t *faces = mesh.get_faces_data();
-      const size_t f_value = mesh.get_face_counts_size();
-      HS_EXPECT_TRUE(f_value <= MAX_SWEEP_FACES);
-      if (f_value > MAX_SWEEP_FACES)
+      const size_t num_faces = mesh.get_face_counts_size();
+      HS_EXPECT_TRUE(num_faces <= MAX_SWEEP_FACES);
+      if (num_faces > MAX_SWEEP_FACES)
         continue;
 
       std::vector<float> angles;
       size_t off = 0;
-      for (size_t f = 0; f < f_value; ++f) {
+      for (size_t f = 0; f < num_faces; ++f) {
         const int count = fc[f];
         if (count >= 3)
           for (int k = 0; k < count; ++k)
@@ -725,7 +725,7 @@ inline void test_classify_faces_roster_hash_collision_free() {
           class_starts.push_back(angles[i]);
 
       off = 0;
-      for (size_t f = 0; f < f_value; ++f) {
+      for (size_t f = 0; f < num_faces; ++f) {
         const int count = fc[f];
         const FaceTopoRecord rec =
             face_topo_record(mesh, faces + off, count, class_starts);
@@ -739,7 +739,7 @@ inline void test_classify_faces_roster_hash_collision_free() {
       // hashes.
       HalfEdgeMesh he(c, mesh);
       size_t he_off = 0;
-      for (size_t f = 0; f < f_value; ++f) {
+      for (size_t f = 0; f < num_faces; ++f) {
         const int count = fc[f];
         uint64_t neighbor_keys[MAX_TOPO_SIDES];
         int n_neighbors = 0;
@@ -768,14 +768,14 @@ inline void test_classify_faces_roster_hash_collision_free() {
       // scratch.
       auto [scratch_a, scratch_b] = HalvedArena(mesh_arena_c);
       MeshOps::classify_faces_by_topology(mesh, scratch_a, scratch_b, a);
-      HS_EXPECT_EQ(mesh.topology.size(), f_value);
-      if (mesh.topology.size() != f_value)
+      HS_EXPECT_EQ(mesh.topology.size(), num_faces);
+      if (mesh.topology.size() != num_faces)
         continue;
 
       uint64_t id_key[MAX_TOPO_CLASSES];
       bool id_used[MAX_TOPO_CLASSES] = {};
       int classes = 0;
-      for (size_t f = 0; f < f_value; ++f) {
+      for (size_t f = 0; f < num_faces; ++f) {
         const int id = mesh.topology[f];
         HS_CONTEXT(entry.name, static_cast<long long>(f));
         HS_EXPECT_TRUE(id >= 0 && id < MAX_TOPO_CLASSES);
@@ -790,7 +790,7 @@ inline void test_classify_faces_roster_hash_collision_free() {
         // Same production class must mean the same reference topology.
         HS_EXPECT_EQ(id_key[id], folded_keys[f]);
       }
-      for (size_t f = 0; f < f_value; ++f) {
+      for (size_t f = 0; f < num_faces; ++f) {
         HS_CONTEXT(entry.name, static_cast<long long>(f));
         int matching = -1;
         for (int id = 0; id < MAX_TOPO_CLASSES; ++id)

@@ -52,12 +52,8 @@ inline float scan_alpha_at(const auto &shape, const math::Vector &p, Canvas &c,
   AlphaSink sink;
   SDF::DistanceResult res;
   Fragment frag;
-  Scan::process_pixel<W, H, false>(
-      0, 0, p, sink, c, shape,
-      [](const math::Vector &, Fragment &f) {
-        f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-      },
-      /*debug_bb=*/false, res, frag);
+  Scan::process_pixel<W, H, false>(0, 0, p, sink, c, shape, shade_near_white,
+                                   /*debug_bb=*/false, res, frag);
   if (count)
     *count = sink.count;
   return sink.last_alpha;

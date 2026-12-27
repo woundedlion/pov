@@ -42,10 +42,8 @@ inline void test_truchet_random_weave() {
     int crossings = 0, unflipped = 0;
     for (int face = 0; face < 6; ++face) {
       const auto lit = [&](float x, float y) {
-        const auto project = [](float cell) {
-          return tanf((cell / DENSITY - 0.5f) * math::PI_F * 0.5f);
-        };
-        const auto ray = math::cube_face_point(face, project(x), project(y));
+        const auto ray = math::cube_face_point(
+            face, cube_face_ratio(x / DENSITY), cube_face_ratio(y / DENSITY));
         return SphereTruchet::sample(Pattern::SphereDirection::from(ray),
                                      prepared)
                    .coverage > 0.5f;
@@ -113,9 +111,8 @@ inline void test_spherical_truchet_region_seams() {
         const auto prepared = SphereTruchet::prepare(params);
         const auto point = [&](int face, float u, float v) {
           if (!prepared.table) {
-            return math::cube_face_point(face,
-                                         tanf((u - 0.5f) * math::PI_F * 0.5f),
-                                         tanf((v - 0.5f) * math::PI_F * 0.5f))
+            return math::cube_face_point(face, cube_face_ratio(u),
+                                         cube_face_ratio(v))
                 .normalized();
           }
           return quad_face_ray(prepared.table->quads[face], u, v);
@@ -153,8 +150,7 @@ inline void test_spherical_truchet_region_seams() {
   params.density = 4.0f;
   params.line_softness = 0.5f;
   const auto point = Pattern::SphereDirection::from(
-      math::cube_face_point(0, tanf((0.15f - 0.5f) * math::PI_F * 0.5f),
-                            tanf((0.18f - 0.5f) * math::PI_F * 0.5f))
+      math::cube_face_point(0, cube_face_ratio(0.15f), cube_face_ratio(0.18f))
           .normalized());
   params.line_thickness = 0.01f;
   const float thin =
@@ -224,8 +220,7 @@ inline void test_shader_chain_truchet_weave_across_quad_edges() {
         const float offset =
             perpendicular ? (coordinate < 0.5f ? 0.45f : 0.55f) : 0.5f;
         const float cell = floorf(coordinate * density);
-        return tanf(((cell + offset) * (2.0f / density) - 1.0f) *
-                    (math::PI_F / 4.0f));
+        return cube_face_ratio((cell + offset) / density);
       };
       const auto point =
           math::cube_face_point(face.face, tap(face.u, perpendicular_u),

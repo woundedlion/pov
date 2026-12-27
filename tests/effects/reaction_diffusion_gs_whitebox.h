@@ -140,22 +140,7 @@ struct GSWhiteBox {
 
   static uint16_t to_q16(float v) { return GS::to_q16(v); }
   static float from_q16(uint16_t v) { return GS::from_q16(v); }
-  /** @brief shade_field() against the lattice rotated by the current
-   *         orientation's matrix instead of its quaternion. */
-  static void shade_matrix_oriented_field(GS &gs) {
-    {
-      ScratchScope guard(scratch_arena_a);
-      Canvas canvas(gs);
-      const auto flags = reference_flags(gs);
-      auto lattice = gs.orient_lattice(); // latches the seed lookup rotation
-      const math::RotationMatrix m(gs.orientation.get());
-      std::vector<math::Vector> world(N);
-      for (int i = 0; i < N; ++i)
-        world[i] = m.apply(gs.nodes[i]);
-      draw_reference_lattice(gs, canvas, world.data(), flags);
-    }
-    gs.advance_display();
-  }
+
   /** @brief Persistent per-node state and lifecycle of a GS instance. */
   struct Snapshot {
     std::vector<uint16_t> a, b, pigment;
@@ -442,8 +427,7 @@ struct GSWhiteBox {
     }
     for (int i = 0; i < GS::NUM_SEED_CLUSTERS * GS::PALETTE_SIZE; ++i)
       HS_EXPECT_EQ(gs.palettes[i], expected_palettes[i]);
-    const bool lit = count_lit_region<SMALL_W, SMALL_H>(gs) > 0;
-    HS_EXPECT_EQ(lit, true);
+    HS_EXPECT_GT((count_lit_region<SMALL_W, SMALL_H>(gs)), size_t{0});
     gs.draw_frame();
     gs.advance_display();
     HS_EXPECT_EQ(gs.transition.grow_frames, 1);

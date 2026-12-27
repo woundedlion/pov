@@ -56,9 +56,9 @@ inline void test_reconcile_bijection_wellposed() {
     Arena keep(morph_persist_buf, sizeof(morph_persist_buf));
 
     constexpr size_t CAPACITY = IslamicStarsDetail::MAX_BUILD_OPS;
-    const size_t lowered_value = Solids::lowered_step_count(*site.recipe);
-    HS_EXPECT_LE(lowered_value, CAPACITY);
-    if (lowered_value > CAPACITY)
+    const size_t lowered_count = Solids::lowered_step_count(*site.recipe);
+    HS_EXPECT_LE(lowered_count, CAPACITY);
+    if (lowered_count > CAPACITY)
       continue;
     Solids::OpStep lowered[CAPACITY];
     const size_t count =
@@ -83,24 +83,24 @@ inline void test_reconcile_bijection_wellposed() {
 
     PolyMesh x =
         Solids::build_steps(site.recipe->seed, lowered, x_prefix, a, b);
-    PolyMesh Xc; // stable copy: identity/authored reuse a,b as ping-pong
-    MeshOps::clone(x, Xc, aux);
+    PolyMesh x_copy; // stable copy: identity/authored reuse a,b as ping-pong
+    MeshOps::clone(x, x_copy, aux);
 
     // identity: dt = dual(truncate(x)); dtd = dual(truncate(dual(x))). Clone the
     // identity out of a/b before building authored, which reuses those arenas.
     PolyMesh identity;
     PolyMesh authored;
     if (site.dtd) {
-      PolyMesh dX = MeshOps::dual(Xc, a, b);
-      PolyMesh dXc;
-      MeshOps::clone(dX, dXc, aux);
-      PolyMesh t = MeshOps::truncate(dXc, a, b, RECONCILE_TRUNCATE_T);
+      PolyMesh dual_x = MeshOps::dual(x_copy, a, b);
+      PolyMesh dual_x_copy;
+      MeshOps::clone(dual_x, dual_x_copy, aux);
+      PolyMesh t = MeshOps::truncate(dual_x_copy, a, b, RECONCILE_TRUNCATE_T);
       MeshOps::clone(MeshOps::dual(t, b, a), identity, keep);
-      authored = MeshOps::kis(Xc, a, b); // kis(x)
+      authored = MeshOps::kis(x_copy, a, b); // kis(x)
     } else {
-      PolyMesh t = MeshOps::truncate(Xc, a, b, RECONCILE_TRUNCATE_T);
+      PolyMesh t = MeshOps::truncate(x_copy, a, b, RECONCILE_TRUNCATE_T);
       MeshOps::clone(MeshOps::dual(t, b, a), identity, keep);
-      authored = MeshOps::needle(Xc, a, b); // kis(dual(x))
+      authored = MeshOps::needle(x_copy, a, b); // kis(dual(x))
     }
 
     const size_t v = identity.vertices.size();

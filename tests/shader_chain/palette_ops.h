@@ -224,13 +224,13 @@ inline void test_shader_chain_palette_preset_morph() {
   reset_globals();
   WB::FX effect;
   effect.init();
-  const ShaderChainParameterWrite manual[] = {
+  const ShaderChainParameterWrite MANUAL[] = {
       {"colorize.palette-type", static_cast<float>(Type::PROCEDURAL)},
       {"colorize.palette-name", 3}};
-  const ShaderChainParameterWrite original[] = {
+  const ShaderChainParameterWrite ORIGINAL[] = {
       {"colorize.palette-type", static_cast<float>(Type::PROCEDURAL)},
       {"colorize.palette-name", 17}};
-  const ShaderChainParameterWrite gradient[] = {
+  const ShaderChainParameterWrite GRADIENT[] = {
       {"colorize.palette-type", static_cast<float>(Type::GRADIENT)},
       {"colorize.gradient-start-r", .25f}};
   constexpr float COORDINATE = 73.0f / 255.0f;
@@ -241,17 +241,17 @@ inline void test_shader_chain_palette_preset_morph() {
     return run_entry<Color4>(WB::program(effect), ctx, 3, SAMPLE).color;
   };
   for (std::span<const ShaderChainParameterWrite> target :
-       {std::span<const ShaderChainParameterWrite>(original),
-        std::span<const ShaderChainParameterWrite>(gradient)}) {
-    HS_EXPECT_EQ(effect.update_parameters(manual), ParamSetResult::APPLIED);
+       {std::span<const ShaderChainParameterWrite>(ORIGINAL),
+        std::span<const ShaderChainParameterWrite>(GRADIENT)}) {
+    HS_EXPECT_EQ(effect.update_parameters(MANUAL), ParamSetResult::APPLIED);
     const Pixel from = sample();
     HS_EXPECT_EQ(effect.update_parameters(target), ParamSetResult::APPLIED);
     const Pixel to = sample();
     HS_EXPECT_NE(from, to);
     for (float mix : {0.0f, .25f, .5f, .75f, 1.0f}) {
-      ShaderChainColorMorphWrite morph{"colorize", manual, target, mix, true};
+      ShaderChainColorMorphWrite morph{"colorize", MANUAL, target, mix, true};
       HS_EXPECT_EQ(
-          effect.update_parameters(mix < 1.0f ? manual : target,
+          effect.update_parameters(mix < 1.0f ? MANUAL : target,
                                    ShaderChainPreview{.palette = &morph}),
           ParamSetResult::APPLIED);
       const Pixel expected = mix == 0.0f   ? from
@@ -264,7 +264,7 @@ inline void test_shader_chain_palette_preset_morph() {
                    ParamSetResult::INADMISSIBLE);
       HS_EXPECT_EQ(sample(), expected);
     }
-    HS_EXPECT_EQ(effect.update_parameters(manual), ParamSetResult::APPLIED);
+    HS_EXPECT_EQ(effect.update_parameters(MANUAL), ParamSetResult::APPLIED);
     HS_EXPECT_EQ(sample(), from);
   }
 }
@@ -275,13 +275,13 @@ inline void test_shader_chain_cycling_palette_morph() {
   using Mode = In::Op::PaletteMode;
   constexpr float SPEED = 15.0f;
   constexpr float MIX = .5f;
-  const ShaderChainParameterWrite from[] = {
+  const ShaderChainParameterWrite FROM[] = {
       {"colorize.palette-mode", static_cast<float>(Mode::TRIADIC)},
       {"colorize.palette-cycle-speed", SPEED}};
-  const ShaderChainParameterWrite to[] = {
+  const ShaderChainParameterWrite TO[] = {
       {"colorize.palette-mode", static_cast<float>(Mode::COMPLEMENTARY)},
       {"colorize.palette-cycle-speed", SPEED}};
-  const ShaderChainColorMorphWrite morph{"colorize", from, to, MIX, true};
+  const ShaderChainColorMorphWrite morph{"colorize", FROM, TO, MIX, true};
   const auto sample = [&](std::span<const ShaderChainParameterWrite> values,
                           bool blend) {
     reset_globals();
@@ -300,10 +300,10 @@ inline void test_shader_chain_cycling_palette_morph() {
     const PB::FieldSample field{73.0f / 255.0f, 1.0f, math::X_AXIS, 0};
     return run_entry<Color4>(WB::program(effect), ctx, 3, field).color;
   };
-  const Pixel a = sample(from, false);
-  const Pixel b = sample(to, false);
+  const Pixel a = sample(FROM, false);
+  const Pixel b = sample(TO, false);
   HS_EXPECT_NE(a, b);
-  HS_EXPECT_EQ(sample(from, true), a.lerp16(b, frac_to_q16(MIX)));
+  HS_EXPECT_EQ(sample(FROM, true), a.lerp16(b, frac_to_q16(MIX)));
 }
 
 /** @brief palette-cycle-speed pauses, scales advance, roundtrips snapshots, and follows cycling endpoints. */
@@ -314,9 +314,9 @@ inline void test_shader_chain_palette_cycle_speed() {
   WB::FX effect;
   effect.init();
 
-  const ShaderChainParameterWrite freeze[] = {
+  const ShaderChainParameterWrite FREEZE[] = {
       {"colorize.palette-cycle-speed", 0.0f}};
-  HS_EXPECT_EQ(effect.update_parameters(freeze), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.update_parameters(FREEZE), ParamSetResult::APPLIED);
   for (int i = 0; i < 10; ++i)
     WB::advance_without_render(effect);
   auto bank = WB::palette_bank(effect);
@@ -325,9 +325,9 @@ inline void test_shader_chain_palette_cycle_speed() {
   HS_EXPECT_FALSE(bank.cycles[0].fade_active);
   HS_EXPECT_EQ(bank.cycles[0].sub_frame, 0.0f);
 
-  const ShaderChainParameterWrite fast[] = {
+  const ShaderChainParameterWrite FAST[] = {
       {"colorize.palette-cycle-speed", 4.25f}};
-  HS_EXPECT_EQ(effect.update_parameters(fast), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.update_parameters(FAST), ParamSetResult::APPLIED);
   for (int i = 0; i < 5; ++i)
     WB::advance_without_render(effect);
   bank = WB::palette_bank(effect);
@@ -352,19 +352,19 @@ inline void test_shader_chain_palette_cycle_speed() {
   HS_EXPECT_EQ(WB::frame_context(effect).palettes[0]->get(0.37f).color,
                expected_color);
 
-  const ShaderChainParameterWrite cycling[] = {
+  const ShaderChainParameterWrite CYCLING[] = {
       {"colorize.palette-type", static_cast<float>(Type::CYCLING_GENERATED)},
       {"colorize.palette-cycle-speed", 4.0f}};
-  const ShaderChainParameterWrite procedural[] = {
+  const ShaderChainParameterWrite PROCEDURAL[] = {
       {"colorize.palette-type", static_cast<float>(Type::PROCEDURAL)},
       {"colorize.palette-cycle-speed", 0.0f},
       {"colorize.palette-name", 3.0f}};
-  const ShaderChainParameterWrite morph_values[] = {
+  const ShaderChainParameterWrite MORPH_VALUES[] = {
       {"colorize.palette-type", static_cast<float>(Type::PROCEDURAL)},
       {"colorize.palette-cycle-speed", 2.0f},
       {"colorize.palette-name", 3.0f}};
-  ShaderChainColorMorphWrite morph{"colorize", cycling, procedural, 0.5f, true};
-  HS_EXPECT_EQ(effect.update_parameters(morph_values,
+  ShaderChainColorMorphWrite morph{"colorize", CYCLING, PROCEDURAL, 0.5f, true};
+  HS_EXPECT_EQ(effect.update_parameters(MORPH_VALUES,
                                         ShaderChainPreview{.palette = &morph}),
                ParamSetResult::APPLIED);
   const uint32_t before_frame = WB::palette_bank(effect).cycles[0].frame;
@@ -429,12 +429,12 @@ inline void test_shader_chain_journey() {
   effect.init();
   constexpr auto MODE = In::Op::PaletteMode::JOURNEY;
   constexpr auto INDEX = static_cast<size_t>(MODE);
-  const ShaderChainParameterWrite setup[] = {
+  const ShaderChainParameterWrite SETUP[] = {
       {"colorize.palette-mode", static_cast<float>(MODE)},
       {"colorize.palette-diversity", 0.7f},
       {"colorize.palette-contrast", 0.4f},
       {"colorize.palette-cycle-speed", 15.5f}};
-  HS_EXPECT_EQ(effect.update_parameters(setup), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.update_parameters(SETUP), ParamSetResult::APPLIED);
   for (int frame = 0; frame < 52; ++frame)
     WB::advance_without_render(effect);
   const auto sample = [&] {
@@ -445,12 +445,12 @@ inline void test_shader_chain_journey() {
       *WB::frame_context(effect).palettes[INDEX]));
   const auto at_draw = sample();
   const auto saved = effect.snapshot();
-  const ShaderChainParameterWrite edit[] = {
+  const ShaderChainParameterWrite EDIT[] = {
       {"colorize.palette-cycle-speed", 0.0f},
       {"colorize.palette-diversity", 0.0f},
       {"colorize.palette-contrast", 1.0f},
       {"colorize.palette-chroma", 0.35f}};
-  HS_EXPECT_EQ(effect.update_parameters(edit), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.update_parameters(EDIT), ParamSetResult::APPLIED);
   WB::advance_without_render(effect);
   HS_EXPECT_NE(sample(), at_draw);
   HS_EXPECT_EQ(WB::previous_context(effect).palettes[INDEX]->get(0.23f).color,
@@ -466,7 +466,7 @@ inline void test_shader_chain_journey() {
 inline void prepare_palette_gap(ShaderChainWhiteBox::FX &effect) {
   using Type = In::Op::PaletteType;
   effect.init();
-  const ShaderChainParameterWrite setup[] = {
+  const ShaderChainParameterWrite SETUP[] = {
       {"colorize.palette-type", static_cast<float>(Type::GRADIENT)},
       {"colorize.gradient-start-r", 1.0f},
       {"colorize.gradient-start-g", 0.0f},
@@ -485,7 +485,7 @@ inline void prepare_palette_gap(ShaderChainWhiteBox::FX &effect) {
       {"colorize.mapping-phase", 0.0f},
       {"colorize.mapping-gap", 1.0f},
   };
-  HS_EXPECT_EQ(effect.update_parameters(setup), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.update_parameters(SETUP), ParamSetResult::APPLIED);
 }
 
 /** @brief FIT rescales gradient coordinates while MASK preserves them under COMET. */
@@ -516,13 +516,13 @@ inline void test_shader_chain_palette_gap_modes() {
   HS_EXPECT_EQ(gap.alpha, 0.0f);
 
   // MASK preserves palette coordinates while COMET shapes the fade.
-  const ShaderChainParameterWrite mask_comet[] = {
+  const ShaderChainParameterWrite MASK_COMET[] = {
       {"colorize.mapping-gap-mode",
        static_cast<float>(PB::Color::PaletteGapMode::MASK)},
       {"colorize.mapping-gap-profile",
        static_cast<float>(PB::Color::PaletteGapProfile::COMET)},
   };
-  HS_EXPECT_EQ(effect.update_parameters(mask_comet), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.update_parameters(MASK_COMET), ParamSetResult::APPLIED);
   WB::program(effect).prepare(ctx);
   const auto masked_mid = run_entry<Color4>(
       WB::program(effect), ctx, index,
@@ -596,10 +596,10 @@ inline void test_shader_chain_palette_gap_layers() {
   // Translucent gap-fade tails must not double-attenuate an opaque underlay
   // at the crossing core, and equal-height overlaps must preserve full alpha
   // when either strand falls into a transparent gap.
-  const ShaderChainParameterWrite pulse_mode[] = {
+  const ShaderChainParameterWrite PULSE_MODE[] = {
       {"colorize.mapping-gap-profile",
        static_cast<float>(PB::Color::PaletteGapProfile::PULSE)}};
-  HS_EXPECT_EQ(effect.update_parameters(pulse_mode), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.update_parameters(PULSE_MODE), ParamSetResult::APPLIED);
   WB::program(effect).prepare(ctx);
   // At gap=1 with PULSE, value=0.125 sits at u=0.25 where quintic(0.5)=0.5.
   PB::LayeredFieldSample pulse_core(0.125f, 1.0f, math::X_AXIS, 0.0f);
@@ -639,11 +639,11 @@ inline void test_shader_chain_palette_equal_height_opacity() {
   reset_globals();
   WB::FX effect;
   prepare_palette_gap(effect);
-  const ShaderChainParameterWrite translucent[] = {
+  const ShaderChainParameterWrite TRANSLUCENT[] = {
       {"colorize.mapping-gap", 0.0f},
       {"colorize.value-opacity-low", 0.5f},
       {"colorize.value-opacity-high", 0.5f}};
-  HS_EXPECT_EQ(effect.update_parameters(translucent), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.update_parameters(TRANSLUCENT), ParamSetResult::APPLIED);
   const auto index = WB::colorize_index(effect);
   const auto ctx = WB::frame_context(effect);
   WB::program(effect).prepare(ctx);

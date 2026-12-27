@@ -832,7 +832,7 @@ inline void test_rasterize_balanced_star_visual_budget() {
     HS_EXPECT_EQ(uncovered, size_t{0});
 
     for (const auto &q : quadrant_clips<W, H>()) {
-      const ClipRegion clip{q[0], q[1], q[2], q[3], 1, W, H};
+      const ClipRegion clip{q.y0, q.y1, q.x0, q.x1, 1, W, H};
       const Frame tile =
           render.template operator()<Plot::RasterSamplingPolicy::SELECTABLE>(
               state, &clip);

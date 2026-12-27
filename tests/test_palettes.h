@@ -15,6 +15,7 @@
 #include "core/color/color.h"
 #include "core/color/palettes.h"
 #include "core/platform/rng.h"
+#include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 
@@ -31,7 +32,7 @@ inline void test_named_procedural_palette_loop_endpoints() {
 }
 
 /**
- * @brief Expects each baked LUT entry within one code of its source sample.
+ * @brief Checks baked RGB and alpha against source samples at LUT knots.
  * @tparam Lut Baked lookup type.
  * @param lut Baked samples.
  * @param palette Source of the samples.
@@ -40,11 +41,7 @@ template <typename Lut>
 inline void expect_lut_matches_source(const Lut &lut, const Palette &palette) {
   for (int index = 0; index < BakedPalette::LUT_SIZE; ++index) {
     const float t = static_cast<float>(index) / (BakedPalette::LUT_SIZE - 1);
-    const Pixel source = palette.get(t).color;
-    const Pixel sample = lut.get(t).color;
-    HS_EXPECT_NEAR(sample.r, source.r, 1);
-    HS_EXPECT_NEAR(sample.g, source.g, 1);
-    HS_EXPECT_NEAR(sample.b, source.b, 1);
+    expect_color_within(lut.get(t), palette.get(t), 1, 2e-5f);
   }
 }
 

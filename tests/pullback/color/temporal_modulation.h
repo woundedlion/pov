@@ -169,11 +169,8 @@ inline void test_pullback_finish_brightness_quantization() {
               HS_EXPECT_EQ(actual.color, expected.color);
               HS_EXPECT_EQ(actual.alpha, base.alpha);
               const Pixel dimmed_after_quantization = undimmed.color * gain;
-              const int gap = std::max(
-                  {std::abs(int(actual.color.r) - dimmed_after_quantization.r),
-                   std::abs(int(actual.color.g) - dimmed_after_quantization.g),
-                   std::abs(int(actual.color.b) -
-                            dimmed_after_quantization.b)});
+              const int gap =
+                  max_channel_gap(actual.color, dimmed_after_quantization);
               HS_EXPECT_LE(gap, gain <= 1.0f ? 1 : 2);
               if (gain == 0.0f)
                 HS_EXPECT_EQ(actual.color, Pixel(0, 0, 0));
@@ -344,10 +341,7 @@ inline void test_pullback_temporal_composed_modulations() {
     if (fraction > 0.0f && fraction < 1.0f) {
       const auto completed_blend = previous_value.color.lerp16(
           current_value.color, frac_to_q16(fraction));
-      HS_EXPECT_GT(std::abs(int(color.color.r) - int(completed_blend.r)) +
-                       std::abs(int(color.color.g) - int(completed_blend.g)) +
-                       std::abs(int(color.color.b) - int(completed_blend.b)),
-                   1000);
+      HS_EXPECT_GT(channel_gap_sum(color.color, completed_blend), 1000);
     }
   }
 }

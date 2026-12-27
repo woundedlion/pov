@@ -7,6 +7,7 @@
 /** @file
  * @brief Compares face rasterization and distance with independent oracles. */
 
+#include "tests/pixel_test_util.h"
 #include "tests/sdf/common.h"
 
 namespace hs_test::sdf_tests {
@@ -162,23 +163,6 @@ inline void test_face_sector_backtrack_sign() {
   HS_EXPECT_EQ(admitted, 3);
 }
 
-/**
- * @brief Computes polygon distance and ray parity in double precision.
- * @param face Face supplying the planar polygon.
- * @param px Probe x in the face plane.
- * @param py Probe y in the face plane.
- * @return Signed point-to-polygon distance, negative inside.
- */
-inline double double_polygon_distance(const SDF::PreparedFace &face, float px,
-                                      float py) {
-  std::array<OraclePoint2D, SDF::FaceScratchBuffer::MAX_VERTS> polygon;
-  for (int i = 0; i < face.vertex_count(); ++i)
-    polygon[i] = {PreparedFaceTestAccess::poly_2d(face)[i].x,
-                  PreparedFaceTestAccess::poly_2d(face)[i].y};
-  return polygon_distance_oracle(std::span(polygon).first(face.vertex_count()),
-                                 {px, py});
-}
-
 /** @brief Running error tally of probes against `double_polygon_distance`. */
 struct OracleStats {
   size_t probes = 0;      ///< Probes recorded.
@@ -208,16 +192,6 @@ inline void probe_against_oracle(const SDF::PreparedFace &face, float squared,
   ++stats.probes;
 }
 
-/**
- * @brief Distance error of one shipping-recipe probe against the oracle.
- * @param actual Distance under test.
- * @param expected Oracle distance.
- * @return Absolute error, or NaN for a NaN input.
- */
-inline double recipe_distance_error(float actual, double expected) {
-  return std::abs(actual - expected);
-}
-
 /** @brief Invalid exterior distances poison the oracle reductions. */
 inline void test_face_oracle_rejects_invalid_distances() {
   const math::Vector vertices[4] = {
@@ -243,10 +217,6 @@ inline void test_face_oracle_rejects_invalid_distances() {
     probe_against_oracle(face, invalid, false, 0.9f, 0.9f, stats);
     HS_EXPECT_TRUE(std::isnan(stats.max_error));
   }
-  const double expected = double_polygon_distance(face, 0.9f, 0.9f);
-  HS_EXPECT_GT(expected, 0.0);
-  HS_EXPECT_TRUE(std::isnan(recipe_distance_error(
-      std::numeric_limits<float>::quiet_NaN(), expected)));
 }
 
 /** @brief Asymmetric monotonic stars certify omitted-edge distance and sign. */
@@ -629,10 +599,7 @@ inline void check_face_shipping_recipes_match_oracle(const PolyMesh &mesh) {
         admission_errors += PreparedFaceTestAccess::sector_keys(face)[i] >=
                             PreparedFaceTestAccess::sector_keys(face)[i + 1];
     std::fill(pipeline.covered.begin(), pipeline.covered.end(), false);
-    auto shader = [&](const math::Vector &, Fragment &fragment) {
-      fragment.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-    };
-    Scan::rasterize_face<W, H>(pipeline, canvas, face, shader);
+    Scan::rasterize_face<W, H>(pipeline, canvas, face, shade_near_white);
     const float min_cos = 1.0f / sqrtf(1.0f + face.cull_radius_sq());
     for (int y = 0; y < H; ++y)
       for (int x = 0; x < W; ++x) {
@@ -650,8 +617,7 @@ inline void check_face_shipping_recipes_match_oracle(const PolyMesh &mesh) {
         SDF::DistanceResult actual;
         face.distance_with_flags(p, actual, FLT_MAX, flags, min_cos);
         max_distance_error = hs_test::fold_worst(
-            max_distance_error,
-            recipe_distance_error(actual.raw_dist, expected));
+            max_distance_error, std::abs(actual.raw_dist - expected));
         if (std::abs(expected) > 1e-6)
           sign_errors += (actual.raw_dist < 0.0f) != (expected < 0.0);
         const double expected_depth =

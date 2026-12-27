@@ -306,8 +306,8 @@ render_band_split_flower(hs_test::StubEffect &fx, const PlanarShapeCase &flower,
                          const ClipRegion &clip, bool split) {
   constexpr int PIECES = 8;
   const math::Basis basis = math::make_basis(flower.orientation, math::X_AXIS);
-  const math::Basis planar_basis = Plot::planar_chart_basis(
-      math::get_antipode(basis, flower.radius).first.v);
+  const Render::Flower shape(basis, flower.radius, flower.sides, flower.phase);
+  const math::Basis planar_basis = Plot::Flower::chart_basis(shape);
   auto shader = white_shader(0.3f);
   fx.set_clip(clip.y_start, clip.y_end, clip.x_start, clip.x_end);
   BandSplitFrame frame;
@@ -320,8 +320,7 @@ render_band_split_flower(hs_test::StubEffect &fx, const PlanarShapeCase &flower,
     band_split.init_storage(plot_arena(), max_points);
     Fragments ring;
     ring.bind(plot_arena(), static_cast<size_t>(edges + 1));
-    Plot::Flower::sample(
-        ring, Render::Flower(basis, flower.radius, flower.sides, flower.phase));
+    Plot::Flower::sample(ring, shape);
     Filter::Screen::DirectAntiAliasSink<W, H> sink;
     Canvas canvas(fx);
     canvas.clear_buffer();
@@ -376,7 +375,7 @@ inline void test_planar_band_split_matches_whole_polyline() {
         render_band_split_flower<W, H>(fx, flower, FULL, false).pixels;
     HS_EXPECT_GT(frame_energy(whole), uint64_t{0});
     for (const auto &q : quadrant_clips<W, H>()) {
-      const ClipRegion clip{q[0], q[1], q[2], q[3], 1, W, H};
+      const ClipRegion clip{q.y0, q.y1, q.x0, q.x1, 1, W, H};
       const auto tile = render_band_split_flower<W, H>(fx, flower, clip, true);
       skipped += tile.skipped_edges;
       expect_covered_within_one_pixel<W, H>(whole, tile.pixels, clip.y_start,
@@ -411,18 +410,18 @@ inline void test_planar_chords_pole_split_matches_whole_star() {
     fx.set_clip(0, H, 0, W);
     const auto whole = render_planar_chord_star<W, H>(fx, star, true);
     for (const auto &q : QUADRANTS) {
-      fx.set_clip(q[0], q[1], q[2], q[3]);
+      fx.set_clip(q.y0, q.y1, q.x0, q.x1);
       const auto unsplit = [&] {
         ScopedPoleRunSplit scope(false);
         return render_planar_chord_star<W, H>(fx, star, true);
       }();
       const auto tile = render_planar_chord_star<W, H>(fx, star, true);
-      for (int y = q[0]; y < q[1]; ++y)
-        for (int x = q[2]; x < q[3]; ++x) {
+      for (int y = q.y0; y < q.y1; ++y)
+        for (int x = q.x0; x < q.x1; ++x) {
           const size_t i = static_cast<size_t>(y) * W + x;
           split_changed += !(tile[i] == unsplit[i]);
         }
-      expect_covered_within_one_pixel<W, H>(whole, tile, q[0], q[1], q[2], q[3],
+      expect_covered_within_one_pixel<W, H>(whole, tile, q.y0, q.y1, q.x0, q.x1,
                                             POLE_ROWS, 0.005);
     }
   }

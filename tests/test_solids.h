@@ -152,9 +152,9 @@ inline void expect_accurate_angles(const PolyMesh &m, const char *mesh,
                                    size_t &measured) {
   const uint8_t *fc = m.get_face_counts_data();
   const uint16_t *faces = m.get_faces_data();
-  const size_t f_value = m.get_face_counts_size();
+  const size_t num_faces = m.get_face_counts_size();
   size_t off = 0;
-  for (size_t f = 0; f < f_value; ++f) {
+  for (size_t f = 0; f < num_faces; ++f) {
     const int count = fc[f];
     if (count < 3) {
       off += count;

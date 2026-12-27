@@ -381,6 +381,23 @@ inline void test_shader_chain_affine_fallback_period() {
                  0.08f * std::sqrt(2.0f), 1e-6f);
 }
 
+/** @brief Searches a square of lattice indices for the nearest vector.
+ * @param dx Horizontal displacement.
+ * @param dy Vertical displacement.
+ * @param a First basis vector.
+ * @param b Second basis vector.
+ * @param range Inclusive bound on each absolute index.
+ * @return Minimum distance from the displacement to a lattice vector. */
+inline double shortest_lattice_distance(double dx, double dy, math::Complex a,
+                                        math::Complex b, int range) {
+  double shortest = std::numeric_limits<double>::infinity();
+  for (int i = -range; i <= range; ++i)
+    for (int j = -range; j <= range; ++j)
+      shortest = std::min(shortest, std::hypot(dx - i * a.re - j * b.re,
+                                               dy - i * a.im - j * b.im));
+  return shortest;
+}
+
 /** @brief A hexagonal lattice winds along its basis and measures path length
     to the closest repeat lattice vector. */
 inline void test_shader_chain_affine_hex_lattice() {
@@ -410,12 +427,8 @@ inline void test_shader_chain_affine_hex_lattice() {
         const auto output = Model::run(input, ctx, params, prepared);
         const double dx = output.coords.re - input.coords.re;
         const double dy = output.coords.im - input.coords.im;
-        double shortest = std::numeric_limits<double>::infinity();
-        for (int i = -40; i <= 40; ++i)
-          for (int j = -40; j <= 40; ++j)
-            shortest = std::min(
-                shortest, std::hypot(dx - i * repeat.a.re - j * repeat.b.re,
-                                     dy - i * repeat.a.im - j * repeat.b.im));
+        const double shortest =
+            shortest_lattice_distance(dx, dy, repeat.a, repeat.b, 40);
         HS_EXPECT_NEAR(output.path_length, shortest, 2e-5);
       }
     }
@@ -440,12 +453,8 @@ inline void test_shader_chain_affine_repeat_reduction() {
       const math::Complex general =
           PB::Warp::repeat_offset<PB::Warp::RepeatReduction::GENERAL>(delta,
                                                                       repeat);
-      double shortest = std::numeric_limits<double>::infinity();
-      for (int i = -80; i <= 80; ++i)
-        for (int j = -80; j <= 80; ++j)
-          shortest = std::min(
-              shortest, std::hypot(double{delta.re} - i * a.re - j * b.re,
-                                   double{delta.im} - i * a.im - j * b.im));
+      const double shortest =
+          shortest_lattice_distance(delta.re, delta.im, a, b, 80);
       HS_EXPECT_NEAR(std::hypot(reduced.re, reduced.im), shortest, 2e-5);
       HS_EXPECT_NEAR(std::hypot(general.re, general.im), shortest, 2e-5);
     }
