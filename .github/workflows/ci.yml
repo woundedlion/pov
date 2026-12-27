@@ -652,7 +652,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = push ]; then
-            green="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=master&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')" || green=
+            . tools/ci/common.sh
+            green="$(last_green_push)" || green=
             if [ -n "$green" ] && git merge-base --is-ancestor "$green" "$GITHUB_SHA"; then
               BASE="$green"
             fi
@@ -729,7 +730,7 @@ jobs:
           . tools/ci/common.sh
           run=true
           if [ "$EVENT" = push ]; then
-            BASE="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=master&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')" || BASE=
+            BASE="$(last_green_push)" || BASE=
           fi
           if [ "$EVENT" != workflow_dispatch ] && [ -n "$BASE" ] &&
              [ "$BASE" != 0000000000000000000000000000000000000000 ] &&

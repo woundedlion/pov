@@ -93,7 +93,7 @@ python() { echo "$4"; }
             with self.subTest(event=event, head=head):
                 env = dict(isolated_env(), BASE="base", GITHUB_EVENT_NAME=event, GITHUB_SHA=head,
                            GITHUB_REPOSITORY="fixture/engine")
-                done = subprocess.run([self.bash, "-ec", stubs + script], env=env,
+                done = subprocess.run([self.bash, "-ec", stubs + script], cwd=REPO, env=env,
                                       capture_output=True, text=True, check=True)
                 self.assertEqual(done.stdout.strip(), expected)
 
@@ -108,7 +108,7 @@ class PCBInputDetection(unittest.TestCase):
             root = Path(directory)
             tools = root / "tools" / "ci"
             tools.mkdir(parents=True)
-            (tools / "common.sh").write_text("PCB_INPUTS='^hardware/phantasm/'\n", encoding="utf-8")
+            shutil.copyfile(REPO / "tools/ci/common.sh", tools / "common.sh")
             binary = root / "bin"
             binary.mkdir()
             stubs = {
