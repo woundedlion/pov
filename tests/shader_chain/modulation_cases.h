@@ -73,6 +73,29 @@ inline void test_shader_chain_modulation_bake_cache() {
   effect.advance_display();
 }
 
+/** @brief Replacing a modulation instance releases its resource slot. */
+inline void test_shader_chain_modulation_slot_reuse() {
+  using WB = ShaderChainWhiteBox;
+  reset_globals();
+  WB::FX effect;
+  effect.init();
+  for (size_t i = 0; i <= WB::MAX_MODULATION_LAYERS; ++i) {
+    const auto name = "layer-" + std::to_string(i);
+    HS_CONTEXT(name.c_str());
+    const In::ChainEntryRequest chain[] = {
+        {"camera", "sphere.rotate.v2"},
+        {"project", "project.stereographic.v2"},
+        {"sample", "sample.grid.v4"},
+        {"colorize", "colorize.generated-palette.v4"},
+        {name.c_str(), In::Op::ModulateColorV1::ID}};
+    HS_EXPECT_EQ(effect.set_chain(chain).code, In::ChainStatus::OK);
+    const auto ctx = WB::frame_context(effect);
+    HS_EXPECT_EQ(ctx.modulations.size(), 1u);
+    HS_EXPECT_TRUE(PB::Modulation::find_endpoint(ctx.modulations, name) !=
+                   nullptr);
+  }
+}
+
 /** @brief Reordering preserves layer phase, disabled clocks advance, and
  * changing sources while paused still refreshes the binding and resets phase. */
 inline void test_shader_chain_modulation_clock_lifecycle() {

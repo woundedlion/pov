@@ -30,8 +30,20 @@ struct HookFixture : ChoreographedEffect<HookFixture, HookParams> {
 #else
   static constexpr Segue::Preset::Lerp LERP{2};
 #endif
-#if defined(HS_HOOK_CRUMBLE)
+#if defined(HS_HOOK_CRUMBLE) || defined(HS_HOOK_CIRCLE)
+#ifdef HS_HOOK_CIRCLE
+#ifdef HS_HOOK_CIRCLE_TOO_WIDE
+  static constexpr float WIDTH = 17.0f;
+#else
+  static constexpr float WIDTH = 16.0f;
+#endif
+  static constexpr Segue::Preset::Circle DEPARTURE{2, math::ease_linear, WIDTH};
+  void capture_circle_source() {}
+#elif defined(HS_HOOK_CRUMBLE_TOO_SHORT)
+  static constexpr Segue::Preset::Crumble DEPARTURE{4};
+#else
   static constexpr Segue::Preset::Crumble DEPARTURE{5};
+#endif
   static constexpr std::array<const char *, 2> PRESET_IDS{"a", "b"};
   void release_departure() {}
   static constexpr bool supports_departure(const Segue::Preset::Departure &) {

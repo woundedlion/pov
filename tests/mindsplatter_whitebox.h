@@ -218,7 +218,6 @@ struct MindSplatterWhiteBox {
   template <int W, int H>
   static ReplaySnapshot<W, H> capture(const MindSplatter<W, H> &ms) {
     using Snapshot = ReplaySnapshot<W, H>;
-    using Particle = typename Snapshot::Particle;
     Snapshot snapshot;
     snapshot.particles.reserve(ms.particle_system.active());
     for (size_t i = 0; i < ms.particle_system.active(); ++i)
@@ -238,7 +237,6 @@ struct MindSplatterWhiteBox {
     snapshot.gravity = ms.particle_system.gravity;
     snapshot.max_life = ms.particle_system.max_life;
     snapshot.active_base_mesh = ms.active_base_mesh;
-    static_assert(std::is_trivially_copyable_v<Particle>);
     return snapshot;
   }
 

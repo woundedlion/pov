@@ -596,7 +596,7 @@ inline void test_surface_max_amplitude() {
                  ShapeShifterWhiteBox::SURFACE_SCRATCH_A_BYTES);
     HS_EXPECT_EQ(scratch_arena_b.get_capacity(),
                  ShapeShifterWhiteBox::SURFACE_SCRATCH_B_BYTES);
-    std::printf("  surface amplitude%g timed=%d scratch_a=%zu scratch_b=%zu\n",
+    std::printf("  surface amplitude=%g timed=%d scratch_a=%zu scratch_b=%zu\n",
                 state.amplitude, int(timed), a, b);
   }
 }

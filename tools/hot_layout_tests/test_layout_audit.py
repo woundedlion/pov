@@ -1,6 +1,7 @@
 """Final-link drift and ownership checks."""
 
 import copy
+import hashlib
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -9,7 +10,55 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
-from layout_audit import _veneer_name, compare, placement_digest, write
+from fixtures import TempDirCase, build_minimal_elf32
+from layout_audit import _veneer_name, compare, manifest, placement_digest, write
+
+
+class LinkedManifest(TempDirCase):
+    def test_flash_owners_and_instruction_hashes(self):
+        base = hl.FLASH_START
+        a, b, driver, stub, leaf = range(base, base + 20, 4)
+        origin = hl.Origin("src/main.o")
+        sections = [
+            hl.Section(hl.FLASH_OUTPUT, ".text.hot.a", origin, a, 4),
+            hl.Section(hl.FLASH_OUTPUT, ".text.hot.b", origin, b, 4),
+            hl.Section(hl.FLASH_OUTPUT, ".text.hot.driver", origin, driver, 4),
+            hl.Section(hl.FLASH_OUTPUT, ".text.__stub", hl.Origin("linker stubs"), stub, 4),
+            hl.Section(hl.FLASH_OUTPUT, ".text.unlikely.leaf", origin, leaf, 4),
+        ]
+        functions = [
+            hl.Function("_ZN1A4drawEv", a, 4),
+            hl.Function("_ZN1B4drawEv", b, 4),
+            hl.Function("_ZN12POVSegmented4drawEv", driver, 4),
+            hl.Function("__leaf_veneer", stub, 4),
+            hl.Function("_Z4leafv", leaf, 4),
+        ]
+        program = hl.Program(functions, sections, [(a, stub), (driver, stub), (stub, leaf)])
+        elf = self.root / "app.elf"
+        code = bytes(range(20))
+        elf.write_bytes(build_minimal_elf32([(hl.FLASH_OUTPUT, base, code)]))
+        image = manifest(program, {}, {}, elf, ["A", "B"])
+        owners = {a: ["A"], b: ["B"], driver: ["A", "B"], stub: ["A", "B"], leaf: ["A", "B"]}
+        for section in sections:
+            with self.subTest(section=section.name):
+                if section.origin.is_stub:
+                    entry = image["veneers"]["__leaf_veneer"]
+                else:
+                    entry = image["inputs"][hl.input_name(section.key)]
+                self.assertEqual(entry["owners"], owners[section.address])
+                offset = section.address - base
+                data = code[offset:offset + section.size]
+                self.assertEqual(entry["sha256"], hashlib.sha256(data).hexdigest())
+
+    def test_duplicate_flash_input_is_refused(self):
+        base = hl.FLASH_START
+        elf = self.root / "app.elf"
+        elf.write_bytes(build_minimal_elf32([(hl.FLASH_OUTPUT, base, b"abcdefgh")]))
+        first = hl.Section(hl.FLASH_OUTPUT, ".text.f", hl.Origin("src/main.o"), base, 4)
+        second = hl.Section(hl.FLASH_OUTPUT, ".text.f", hl.Origin("C:/build/src/main.o"), base + 4, 4)
+        manifest(hl.Program([], [first], []), {}, {}, elf, [])
+        with self.assertRaisesRegex(hl.LayoutError, "ambiguous final flash input"):
+            manifest(hl.Program([], [first, second], []), {}, {}, elf, [])
 
 
 class PlacementLock(unittest.TestCase):

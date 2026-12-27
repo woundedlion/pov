@@ -77,13 +77,20 @@ inline void test_motion_duration_scrub_tracks_path() {
   auto *motion = timeline.add_get(
       0, Animation::Motion<288, 16>(orientation, path, 50, {.repeat = true}),
       Timeline::Pin::PINNED);
+  constexpr int FINAL_DURATION = 41;
   float phase = 0.0f;
-  for (int duration = 50; duration >= 41; --duration) {
+  for (int duration = 50; duration >= FINAL_DURATION; --duration) {
     motion->set_duration(duration);
     timeline.step(fake_canvas());
     phase += 1.0f / duration;
     HS_EXPECT_VEC(orientation.orient(math::Y_AXIS), path.f(phase), 1e-4f);
   }
+  for (int frame = static_cast<int>(phase * FINAL_DURATION);
+       frame < FINAL_DURATION; ++frame)
+    timeline.step(fake_canvas());
+  timeline.step(fake_canvas());
+  HS_EXPECT_VEC(orientation.orient(math::Y_AXIS), path.f(1.0f / FINAL_DURATION),
+                1e-3f);
 }
 
 /** @brief Verifies reanchor preserves orientation continuity when the live path changes. */

@@ -18,6 +18,7 @@ REPO = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 
 import parse_profile as pp   # noqa: E402
+import teensy_memory  # noqa: E402
 
 W = pp.DISPLAY_WINDOW_US     # 62_500 us = one display window at 480 RPM
 
@@ -852,12 +853,12 @@ class ValidateRequiresData(unittest.TestCase):
 
     def test_indexed_cycles_and_fixed_presets_keep_their_validation(self):
         windows = self._measurable(600_000, 1000).splitlines()
-        text = "\n".join([
-            "Preset: 1/2", *windows[:3],
-            "Preset: 2/2", "Preset: 1/2", *windows[3:]])
-        self.assertTrue(self._validate(text)[0])
-        held = "Preset: 1/2\n" + "\n".join(windows)
-        self.assertFalse(self._validate(held)[0])
+        for label in ("Preset", "Shape", "Mode"):
+            with self.subTest(label=label):
+                first = f"{label}: 1/2"
+                text = "\n".join([first, *windows[:3], f"{label}: 2/2", first, *windows[3:]])
+                self.assertTrue(self._validate(text)[0])
+                self.assertFalse(self._validate("\n".join([first, *windows]))[0])
         fixed = "Profile preset: 1/2\n" + "\n".join(windows)
         self.assertTrue(self._validate(fixed)[0])
 
@@ -1301,6 +1302,7 @@ class FirmwareConstants(unittest.TestCase):
         f_cpu = re.search(r"^board_build\.f_cpu = (\d+)L", ini, re.M)
         self.assertIsNotNone(f_cpu, "board_build.f_cpu not found in platformio.ini")
         self.assertEqual(pp.CPU_HZ, int(f_cpu[1]))
+        self.assertEqual(teensy_memory.CPU_HZ, int(f_cpu[1]))
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@
 #pragma once
 
 #include "core/color/color.h"
+#include "core/color/layer_composite.h"
 #include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
@@ -320,6 +321,34 @@ inline void test_pixel_scale_clamps_before_cast() {
   HS_EXPECT_EQ(c * -3.0f, Pixel(0, 0, 0));
   // NaN folds to the hi bound.
   HS_EXPECT_EQ(c * NAN, Pixel(65535, 65535, 65535));
+}
+
+/** @brief A composite retains the uncovered background until saturation. */
+inline void test_layer_composite_reveals_background() {
+  LayerComposite boundary;
+  boundary.remaining = MIN_ENCODABLE_ALPHA;
+  HS_EXPECT_FALSE(boundary.saturated());
+  LayerComposite empty;
+  HS_EXPECT_EQ(empty.finish().alpha, 0.0f);
+  HS_EXPECT_FALSE(empty.saturated());
+  empty.add(Pixel(60000, 0, 0), 0.5f);
+  empty.add(Pixel(0, 60000, 0), 0.5f);
+  const Color4 partial = empty.finish();
+  HS_EXPECT_EQ(partial.alpha, 0.75f);
+  HS_EXPECT_EQ(partial.color.r, 40000);
+  HS_EXPECT_EQ(partial.color.g, 20000);
+  HS_EXPECT_EQ(partial.color.b, 0);
+  HS_EXPECT_FALSE(empty.saturated());
+  empty.add(Pixel(0, 0, 60000), 1.0f);
+  HS_EXPECT_TRUE(empty.saturated());
+  LayerComposite composite;
+  composite.add(Pixel(65535, 0, 0), 0.5f);
+  composite.add(Pixel(0, 65535, 0), 1.0f);
+  const Color4 result = composite.finish();
+  HS_EXPECT_EQ(result.alpha, 1.0f);
+  HS_EXPECT_NEAR(result.color.r, 32768, 1);
+  HS_EXPECT_NEAR(result.color.g, 32768, 1);
+  HS_EXPECT_EQ(result.color.b, 0);
 }
 
 /** @brief Quarter-scale accumulation rounds each sample before addition. */

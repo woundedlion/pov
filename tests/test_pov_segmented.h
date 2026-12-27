@@ -664,7 +664,9 @@ inline void test_composed_wake_sequence() {
                                    .commit = true,
                                    .flip = true,
                                    .zero_crossing = true,
-                                   .render_column = 17};
+                                   .render_column = 17,
+                                   .flip_count = 3,
+                                   .adoption_flip = 2};
               },
           .build_gen =
               [&] {
@@ -702,6 +704,7 @@ inline void test_composed_wake_sequence() {
   for (size_t i = 0; i < steps.size() && i < expected.size(); ++i)
     HS_EXPECT_EQ(steps[i], expected[i]);
   HS_EXPECT_EQ(handoff.live(), &effect);
+  HS_EXPECT_EQ(handoff.current_window().index, 1u);
   HS_EXPECT_FALSE(sync_pulse.low_deferred());
   HS_EXPECT_FALSE(submit_gate.resubmit_pending());
 }

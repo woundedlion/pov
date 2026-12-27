@@ -287,6 +287,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_cubed_sphere_projection);
   HS_RUN(test_shader_chain_parity_colorize_variants);
   HS_RUN(test_shader_chain_palette_selection);
+  HS_RUN(test_shader_chain_cycling_palette_morph);
   HS_RUN(test_shader_chain_palette_cycle_speed);
   HS_RUN(test_shader_chain_frozen_palette);
   HS_RUN(test_shader_chain_journey);
@@ -345,6 +346,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_effect_refusal_keeps_schema);
   HS_RUN(test_shader_chain_pause_semantics);
   HS_RUN(test_shader_chain_modulation_bake_cache);
+  HS_RUN(test_shader_chain_modulation_slot_reuse);
   HS_RUN(test_shader_chain_modulation_clock_lifecycle);
   HS_RUN(test_shader_chain_modulation_combinations);
   HS_RUN(test_shader_chain_modulation_temporal_endpoints);

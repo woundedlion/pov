@@ -146,7 +146,7 @@ inline void test_chamfer_zero_area_birth_limit() {
       for (size_t f = f_value; f < out.face_counts.size(); ++f) {
         const math::Vector n =
             face_area_vector(out, off[f], out.face_counts[f]);
-        born_area += std::sqrt(math::dot(n, n));
+        born_area += n.length();
       }
       // Preserved faces: same side count, centroid held, and every vertex
       // converging on a seed vertex as t -> 0.
@@ -168,9 +168,8 @@ inline void test_chamfer_zero_area_birth_limit() {
           max_vertex_shift = std::max(max_vertex_shift, std::sqrt(near_sq));
         }
         c = c.normalized();
-        const math::Vector d = c - seed_centroid[f];
-        max_centroid_shift =
-            std::max(max_centroid_shift, std::sqrt(math::dot(d, d)));
+        max_centroid_shift = std::max(
+            max_centroid_shift, math::distance_between(c, seed_centroid[f]));
       }
       std::printf("      t=%-8.5f born_area=%.3e (area/t=%.4f) "
                   "preserved_centroid=%.3e preserved_vertex=%.3e\n",
@@ -202,18 +201,16 @@ inline void update_orientation_sample(const PolyMesh &mesh,
   for (size_t f = 0; f < mesh.face_counts.size(); ++f) {
     normal[f] = face_area_vector(mesh, off[f], mesh.face_counts[f]);
     if (min_area)
-      *min_area =
-          std::min(*min_area, std::sqrt(math::dot(normal[f], normal[f])));
+      *min_area = std::min(*min_area, normal[f].length());
     const math::Vector c = face_vertex_sum(mesh, off[f], mesh.face_counts[f]);
-    const float len =
-        std::sqrt(math::dot(normal[f], normal[f])) * std::sqrt(math::dot(c, c));
+    const float len = normal[f].length() * c.length();
     if (len > 0.0f)
       min_outward = std::min(min_outward, math::dot(normal[f], c) / len);
   }
   if (!prev_normal.empty()) {
     for (size_t f = 0; f < normal.size(); ++f) {
-      const float la = std::sqrt(math::dot(prev_normal[f], prev_normal[f]));
-      const float lb = std::sqrt(math::dot(normal[f], normal[f]));
+      const float la = prev_normal[f].length();
+      const float lb = normal[f].length();
       if (la > 0.0f && lb > 0.0f)
         min_normal_dot = std::min(
             min_normal_dot, math::dot(prev_normal[f], normal[f]) / (la * lb));
@@ -263,8 +260,9 @@ inline void test_chamfer_sweep_holds_topology() {
                                 min_normal_dot);
       if (s > 0) {
         for (size_t v = 0; v < swept.vertices.size(); ++v) {
-          const math::Vector d = swept.vertices[v] - prev_vertices[v];
-          max_step = std::max(max_step, std::sqrt(math::dot(d, d)));
+          max_step =
+              std::max(max_step, math::distance_between(swept.vertices[v],
+                                                        prev_vertices[v]));
         }
       }
       prev_vertices.assign(swept.vertices.data(),
@@ -650,13 +648,8 @@ inline void test_build_chain_prefix_provenance() {
 
       std::printf("  [prov] %-46s leg %zu %-8s: prev=%-4zu total=%-4zu %s "
                   "prefix_d=%.4f (%zu misidentified)\n",
-                  site.name, k,
-                  step.op == Op::HANKIN    ? "hankin"
-                  : step.op == Op::AMBO    ? "ambo"
-                  : step.op == Op::CHAMFER ? "chamfer"
-                  : step.op == Op::SNUB    ? "snub"
-                                           : "truncate",
-                  prev_faces, total, full ? "FULL " : "PREFIX",
+                  site.name, k, Solids::op_name(step.op), prev_faces, total,
+                  full ? "FULL " : "PREFIX",
                   static_cast<double>(max_prefix_offset), leg_misidentified);
       const auto newborn_op = [&] {
         switch (step.op) {

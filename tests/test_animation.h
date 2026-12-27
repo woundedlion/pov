@@ -116,6 +116,7 @@ inline int run_animation_tests() {
   HS_RUN(test_timeline_compaction_preserves_later_events);
   HS_RUN(test_timeline_then_chains_follow_up_event);
   HS_RUN(test_timeline_overlapping_midstep_compaction);
+  HS_RUN(test_timeline_step_owner_compaction);
   HS_RUN(test_repeating_timer_fires_then_each_cycle);
   HS_RUN(test_repeating_timer_canceled_in_callback_fires_then_once);
   HS_RUN(test_timer_then_self_finish_completes_once);
@@ -223,7 +224,9 @@ inline int run_animation_tests() {
   HS_RUN(test_mobiuswarp_evolving_bounded_and_perpetual);
   HS_RUN(test_mobiuswarp_evolving_set_scale_matches_construction);
   HS_RUN(test_mobiuswarp_evolving_wrapped_live_channels);
-  HS_RUN(test_mobiuswarp_evolving_value_semantics);
+  HS_RUN(test_mobiuswarp_evolving_copy_and_rewind);
+  HS_RUN(test_mobiuswarp_evolving_move);
+  HS_RUN(test_mobiuswarp_evolving_completion_callbacks);
   HS_RUN(test_mobiuswarp_evolving_long_uptime);
 
   HS_RUN(test_ripple_envelope_and_done_boundary);

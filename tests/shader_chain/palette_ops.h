@@ -269,6 +269,43 @@ inline void test_shader_chain_palette_preset_morph() {
   }
 }
 
+/** @brief A palette morph blends both cycles at their current clock. */
+inline void test_shader_chain_cycling_palette_morph() {
+  using WB = ShaderChainWhiteBox;
+  using Mode = In::Op::PaletteMode;
+  constexpr float SPEED = 15.0f;
+  constexpr float MIX = .5f;
+  const ShaderChainParameterWrite from[] = {
+      {"colorize.palette-mode", static_cast<float>(Mode::TRIADIC)},
+      {"colorize.palette-cycle-speed", SPEED}};
+  const ShaderChainParameterWrite to[] = {
+      {"colorize.palette-mode", static_cast<float>(Mode::COMPLEMENTARY)},
+      {"colorize.palette-cycle-speed", SPEED}};
+  const ShaderChainColorMorphWrite morph{"colorize", from, to, MIX, true};
+  const auto sample = [&](std::span<const ShaderChainParameterWrite> values,
+                          bool blend) {
+    reset_globals();
+    WB::FX effect;
+    effect.init();
+    HS_EXPECT_EQ(effect.update_parameters(values), ParamSetResult::APPLIED);
+    for (int i = 0; i <= GeneratedPaletteBank::FADE_FRAMES / SPEED; ++i)
+      WB::advance_without_render(effect);
+    if (blend)
+      HS_EXPECT_EQ(effect.update_parameters(
+                       values, ShaderChainPreview{.palette = &morph}),
+                   ParamSetResult::APPLIED);
+    WB::advance_without_render(effect);
+    const auto ctx = WB::frame_context(effect);
+    WB::program(effect).prepare(ctx);
+    const PB::FieldSample field{73.0f / 255.0f, 1.0f, math::X_AXIS, 0};
+    return run_entry<Color4>(WB::program(effect), ctx, 3, field).color;
+  };
+  const Pixel a = sample(from, false);
+  const Pixel b = sample(to, false);
+  HS_EXPECT_NE(a, b);
+  HS_EXPECT_EQ(sample(from, true), a.lerp16(b, frac_to_q16(MIX)));
+}
+
 /** @brief palette-cycle-speed pauses, scales advance, roundtrips snapshots, and follows cycling endpoints. */
 inline void test_shader_chain_palette_cycle_speed() {
   using WB = ShaderChainWhiteBox;

@@ -1378,6 +1378,32 @@ inline void test_periodic_timer_set_period_unchanged_does_not_defer() {
   HS_EXPECT_EQ(st.fires, 2);
 }
 
+/** @brief Completing an owned Progress preserves later timers and scene time. */
+inline void test_timeline_step_owner_compaction() {
+  Timeline timeline;
+  int fires[3]{};
+  const int token = 0;
+  auto add_timer = [&](int i) {
+    timeline.add(0, Animation::PeriodicTimer(
+                        1, [&, i](Canvas &) { ++fires[i]; }, {.repeat = true}));
+  };
+  add_timer(0);
+  timeline.add_get(0, Animation::Progress([](float) {}, 1, math::ease_linear),
+                   Timeline::Pin::UNPINNED, nullptr, &token);
+  add_timer(1);
+  add_timer(2);
+  const auto frame = Timeline::frame();
+  HS_EXPECT_TRUE(timeline.step_owner(fake_canvas(), &token));
+  HS_EXPECT_FALSE(Timeline::has_owner(&token));
+  HS_EXPECT_EQ(timeline.event_count(), 3);
+  HS_EXPECT_EQ(Timeline::frame(), frame);
+  for (int count : fires)
+    HS_EXPECT_EQ(count, 0);
+  timeline.step(fake_canvas());
+  for (int count : fires)
+    HS_EXPECT_EQ(count, 1);
+}
+
 /** @brief Mid-step additions survive overlapping compaction beside an active event. */
 inline void test_timeline_overlapping_midstep_compaction() {
   Timeline timeline;

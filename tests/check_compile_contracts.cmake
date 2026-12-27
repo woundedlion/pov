@@ -70,6 +70,7 @@ if(GROUP STREQUAL "companions")
     -DHS_EDGE_FADE_DISABLED)
   hs_check_compile_fixture(${RING} ring_columns PASS -DHS_RING_COLUMN_WORLD)
   check_hooks(PASS -DHS_HOOK_CRUMBLE)
+  check_hooks(PASS -DHS_HOOK_CIRCLE)
   check_metadata(PASS -DHS_METADATA_PALETTE_CHANGE
     -DHS_ENABLE_PARAM_GUI_BRIDGE=1)
   message(STATUS "compile contract companions passed")
@@ -98,6 +99,10 @@ elseif(GROUP STREQUAL "hooks")
     -DHS_HOOK_FACTORY_TYPO)
   check_hooks("effect lacks the departure.s hook" -DHS_HOOK_FADE_NO_OPACITY)
   check_hooks("effect lacks the departure.s hook" -DHS_HOOK_LERP_NO_BLEND)
+  check_hooks("polar control or duration is invalid"
+    -DHS_HOOK_CRUMBLE -DHS_HOOK_CRUMBLE_TOO_SHORT)
+  check_hooks("Circle antialias width is outside"
+    -DHS_HOOK_CIRCLE -DHS_HOOK_CIRCLE_TOO_WIDE)
   check_hooks("renderer support for" -DHS_HOOK_CRUMBLE -DHS_HOOK_REFUSE_RENDERER)
   check_hooks("renderer support for" -DHS_HOOK_CRUMBLE -DHS_HOOK_FADE_NO_OPACITY)
   check_hooks("has null easing" -DHS_HOOK_LERP_NULL_EASING)

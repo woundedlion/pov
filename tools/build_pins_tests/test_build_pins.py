@@ -199,6 +199,16 @@ class DuplicatesPin(unittest.TestCase):
         self.assertTrue(bp.duplicates_pin(
             "        node-version: 24.13.0\n", "node", "24.13.0"))
 
+    def test_checkout_ref_after_repository_is_a_duplicate(self):
+        sha = "a" * 40
+        self.assertTrue(bp.duplicates_pin(
+            f"repository: woundedlion/daydream\nref: {sha}\n", "daydream", sha))
+
+    def test_version_under_action_with_is_a_duplicate(self):
+        self.assertTrue(bp.duplicates_pin(
+            "uses: emscripten-core/setup-emsdk@v14\nwith:\n  version: 5.0.0\n",
+            "emsdk", "5.0.0"))
+
     def test_a_commented_out_value_is_not_a_duplicate(self):
         self.assertFalse(bp.duplicates_pin(
             "        node: latest   # was 24.13.0\n", "node", "24.13.0"))

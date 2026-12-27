@@ -307,10 +307,7 @@ inline void test_screen_trails_store_emit_decay() {
   HS_EXPECT_EQ(emitted, 0);
 }
 
-/**
- * @brief Verifies Screen::Trails clamps fade progress for a negative age.
- * @details Negative age seeds ttl above lifetime, giving unclamped t = -0.8.
- */
+/** @brief Screen::Trails clamps both fade progress and emitted age at zero. */
 inline void test_screen_trails_negative_age_clamps_t() {
   constexpr int W = 32, MAXP = 8;
   TrailRig<Filter::Screen::Trails<MAXP>> rig(10);
@@ -328,8 +325,13 @@ inline void test_screen_trails_negative_age_clamps_t() {
       HS_EXPECT_NEAR(t, std::max(0.0f, (frame - 8.0f) / 10.0f), 1e-6f);
       return Color4(Pixel(60000, 60000, 60000), 1.0f);
     };
+    int emitted = 0;
     trails.flush(c, ScreenTrailRef(trail), 1.0f,
-                 [](float, float, const Pixel &, float, float) {});
+                 [&](float, float, const Pixel &, float age, float) {
+                   ++emitted;
+                   HS_EXPECT_EQ(age, std::max(0.0f, frame - 8.0f));
+                 });
+    HS_EXPECT_EQ(emitted, calls);
     HS_EXPECT_EQ(calls, frame < 18 ? 1 : 0);
   }
 }

@@ -966,6 +966,10 @@ inline void test_quaternion_multiplication() {
   HS_EXPECT_QUAT(k * i, j, 1e-6f);
   HS_EXPECT_QUAT(j * i, -k, 1e-6f);
 
+  math::Quaternion product(i);
+  product *= j;
+  HS_EXPECT_QUAT(product, k, 1e-6f);
+
   math::Quaternion qa(0.5f, 0.5f, 0.5f, 0.5f), qb(qa);
   qa *= qa;
   HS_EXPECT_QUAT(qa, qb * qb, 1e-6f);

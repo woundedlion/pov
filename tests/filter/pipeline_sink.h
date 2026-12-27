@@ -76,6 +76,13 @@ inline void test_pipeline_sink_and_terminal_concept_surface() {
   static_assert(RawFramePlotter<NonTerminal>);
   static_assert(RawTimedPlotter<NonTerminal>);
   static_assert(!ReplacementFrameStarter<NonTerminal>);
+  using Direct = Filter::Screen::DirectAntiAliasSink<32, 32>;
+  static_assert(!std::is_constructible_v<PipelineRef, Direct &>);
+  static_assert(
+      !std::is_constructible_v<PipelineRef, Direct &, Spacetime::Timed>);
+  static_assert(std::is_constructible_v<PipelineRef, Direct &, Canvas &>);
+  static_assert(std::is_constructible_v<PipelineRef, Direct &, Canvas &,
+                                        Spacetime::Timed>);
 }
 
 /**

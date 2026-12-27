@@ -45,7 +45,8 @@ inline void test_four_stroke_stars_fixed_geometry() {
   constexpr int W = 96, H = 20;
   using Frame = std::vector<Pixel>;
   const auto render = [](float strength, bool reverse, uint64_t final_time,
-                         int width = 1, bool black_background = false) {
+                         int width = 1, bool black_background = false,
+                         bool reference = true) {
     reset_globals();
     FourStrokeStars<W, H> effect;
     effect.init();
@@ -53,6 +54,9 @@ inline void test_four_stroke_stars_fixed_geometry() {
                  ParamSetResult::APPLIED);
     HS_EXPECT_EQ(effect.updateParameter("Edge Width", width),
                  ParamSetResult::APPLIED);
+    if (!reference)
+      HS_EXPECT_EQ(effect.updateParameter("Reference Polarity", false),
+                   ParamSetResult::APPLIED);
     if (reverse)
       HS_EXPECT_EQ(effect.updateParameter("Reverse Direction", true),
                    ParamSetResult::APPLIED);
@@ -84,6 +88,9 @@ inline void test_four_stroke_stars_fixed_geometry() {
   const auto beat = render(1.0f, true, FourStroke::BEAT_US);
   HS_EXPECT_TRUE(forward.front() != forward.back());
   HS_EXPECT_TRUE(forward.back() != reverse.back());
+  const auto directional = render(1.0f, false, 0, 1, false, false);
+  const auto reversed = render(1.0f, true, 0, 1, false, false);
+  HS_EXPECT_TRUE(directional.back() != reversed.back());
   HS_EXPECT_TRUE(reverse.back() != beat.back());
   const auto wide = render(1.0f, true, FourStroke::BEAT_US, 2);
   HS_EXPECT_TRUE(wide.back() != beat.back());

@@ -52,6 +52,24 @@ class PopulationTests(unittest.TestCase):
         self.assertTrue({"random", "rejected", "near-limit", "diverse"}
                         <= {p["sampling"] for p in chosen})
 
+    def test_reserve_preserves_failed_audit_sample_kind(self):
+        def reserve(slack):
+            return dict(start=0, sampling="reserve", estimate=dict(admissible=slack >= 0, slack={"w": slack}))
+
+        state = dict(observations=[dict(start=0)], rng=random.Random(1).getstate())
+        for kind in ("rejected", "near-limit"):
+            with self.subTest(kind=kind):
+                state["pending"] = [reserve(1), reserve(-5), reserve(-2)]
+                population.reserve_alternative(state, dict(start=0, sampling=kind))
+                replacement = state["pending"][0]
+                self.assertEqual(replacement["sampling"], kind)
+                if kind == "rejected":
+                    self.assertFalse(replacement["estimate"]["admissible"])
+
+        state["pending"] = [reserve(5), reserve(1)]
+        population.reserve_alternative(state, dict(start=0, sampling="rejected"))
+        self.assertEqual(state["pending"], [reserve(5), reserve(1)])
+
     def test_population_resume(self):
         """An interrupted batch keeps all exact evidence and pending slots."""
         with tempfile.TemporaryDirectory() as temp:

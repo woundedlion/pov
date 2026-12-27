@@ -169,7 +169,7 @@ inline void test_budget_corrupted_timebase() {
       [&](Sim &s) {
         if (lock(s.boards[2].board) == LockState::ACQUIRE) {
           saw_acquire = true;
-          lit_in_acquire |= !s.boards[2].engine_dark;
+          lit_in_acquire |= !s.boards[2].dark_now;
         }
         return lock(s.boards[2].board) == LockState::LOCKED &&
                circ_dist(s.board_pos(2), s.board_pos(0), s.cfg.W) <= 1;

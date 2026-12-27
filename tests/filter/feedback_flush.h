@@ -1250,7 +1250,7 @@ inline void test_feedback_flush_straddled_taps_stay_on_branch() {
 inline void test_feedback_translucent_flush_matches_opaque_blend() {
   constexpr int W = 32, H = 16;
   constexpr Pixel BACKGROUND(7000, 11000, 17000);
-  const auto render = [&](float alpha) {
+  const auto render = [&](float alpha, float pole_half_res) {
     reset_globals();
     const ScopedTemporalSampling sampling(false);
     ScopedArenaSplit split(4096, 131072, 131072);
@@ -1258,7 +1258,7 @@ inline void test_feedback_translucent_flush_matches_opaque_blend() {
     auto [style, pipeline] =
         feedback_fixture<W, H>([&](::Feedback::Style &style) {
           style.fade = 0.83f;
-          style.pole_half_res = 0;
+          style.pole_half_res = pole_half_res;
         });
     {
       Canvas canvas(effect);
@@ -1280,8 +1280,9 @@ inline void test_feedback_translucent_flush_matches_opaque_blend() {
     capture_frame<W, H>(effect, frame);
     return frame;
   };
-  const auto opaque = render(1.0f);
-  const auto translucent = render(0.5f);
+  const auto opaque = render(1.0f, 0.0f);
+  const auto translucent = render(0.5f, 0.0f);
+  HS_EXPECT_TRUE(render(0.5f, 2.0f) == translucent);
   HS_EXPECT_SIZE_OR_RETURN(translucent, opaque.size());
   for (size_t i = 0; i < opaque.size(); ++i) {
     const Pixel expected = BACKGROUND.lerp16(opaque[i], frac_to_q16(0.5f));

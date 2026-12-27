@@ -149,8 +149,7 @@ public:
    * @param at Global delivery time, not earlier than the current time.
    * @param target Board receiving the edge. */
   void inject_emi(uint64_t at, int target) {
-    if (at < g)
-      std::abort();
+    HS_CHECK(at >= g, "EMI edge scheduled before the current simulation time");
     const std::pair<uint64_t, int> edge{at, target};
     emi.insert(std::upper_bound(emi.begin() + emi_pos, emi.end(), edge), edge);
   }

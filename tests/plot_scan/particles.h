@@ -165,13 +165,12 @@ inline StubParticle make_particle_trail(int samples) {
   return particle;
 }
 
-/** @brief Renders a particle through direct or callback trail materialization.
+/** @brief Renders a particle with ParticleSystem::draw or Plot::rasterize.
  * @param particle Particle with trail history.
- * @param callback_reference Use the tween callback as the reference path.
+ * @param rasterize_trail Rasterize a hand-built trail instead of drawing the system.
  * @return Displayed pixels. */
-inline std::vector<Pixel>
-render_particle_materialization(const StubParticle &particle,
-                                bool callback_reference) {
+inline std::vector<Pixel> render_particle_trail(const StubParticle &particle,
+                                                bool rasterize_trail) {
   constexpr int W = 96, H = 48;
   hs_test::StubEffect fx(W, H);
   Pipeline<W, H> filters;
@@ -181,7 +180,7 @@ render_particle_materialization(const StubParticle &particle,
   };
   {
     Canvas c(fx);
-    if (callback_reference) {
+    if (rasterize_trail) {
       ScratchScope trail_guard(scratch_arena_a);
       Fragments trail;
       trail.bind(scratch_arena_a,
@@ -321,11 +320,8 @@ inline void test_particle_system_skips_unrenderable_trails() {
   HS_EXPECT_GT(trail_capture.plotted, static_cast<size_t>(0));
 }
 
-/**
- * @brief Direct materialization preserves circular order, progress, and
- *        particle registers for partial, full, and wrapped histories.
- */
-inline void test_particle_system_direct_trail_materialization_registers() {
+/** @brief Trail vertices preserve history order, progress and particle life. */
+inline void test_particle_system_trail_registers() {
   const int SAMPLE_COUNTS[] = {7, 23, 30};
   for (int sample_count : SAMPLE_COUNTS) {
     StubParticle particle = make_particle_trail(sample_count);
@@ -454,19 +450,14 @@ inline void test_particle_system_custom_v2_mapper() {
   HS_EXPECT_EQ(second_vertices, 4);
 }
 
-/**
- * @brief Direct and callback materializers produce identical framebuffers for
- *        full linear and full wrapped quantized histories.
- */
-inline void test_particle_system_direct_trail_materialization_output_parity() {
+/** @brief ParticleSystem::draw matches a hand-built rasterized trail. */
+inline void test_particle_system_draw_matches_rasterized_trail() {
   const int SAMPLE_COUNTS[] = {23, 30};
   for (int sample_count : SAMPLE_COUNTS) {
     StubParticle particle = make_particle_trail(sample_count);
-    std::vector<Pixel> direct =
-        render_particle_materialization(particle, false);
-    std::vector<Pixel> reference =
-        render_particle_materialization(particle, true);
-    const FrameErrorStats stats = compare_buffers(reference, direct);
+    std::vector<Pixel> drawn = render_particle_trail(particle, false);
+    std::vector<Pixel> reference = render_particle_trail(particle, true);
+    const FrameErrorStats stats = compare_buffers(reference, drawn);
     HS_EXPECT_GT(stats.lit_reference_pixels, size_t{0});
     HS_EXPECT_EQ(stats.different_pixels, size_t{0});
   }

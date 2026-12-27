@@ -154,6 +154,7 @@ inline void test_lms_transform_pair_matches_scalar() {
  */
 inline int run_color_tests() {
   hs_test::ModuleFixture fixture("color");
+  HS_RUN(test_layer_composite_reveals_background);
   HS_RUN(test_pixel_quarter_accumulation_rounds_per_sample);
   HS_RUN(test_record_frame_respects_display_height);
   HS_RUN(test_lms_transform_pair_matches_scalar);
@@ -217,6 +218,7 @@ inline int run_color_tests() {
   HS_RUN(test_gradient_solid_color);
   HS_RUN(test_gradient_interpolates_between_entries);
   HS_RUN(test_gradient_first_stop_offset_flat_fills_prefix);
+  HS_RUN(test_gradient_last_stop_offset_flat_fills_suffix);
   HS_RUN(test_gradient_three_stops_interior_and_flanks);
   HS_RUN(test_gradient_hard_stop_is_abrupt);
 

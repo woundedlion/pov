@@ -141,6 +141,18 @@ inline void test_gradient_first_stop_offset_flat_fills_prefix() {
   HS_EXPECT_GT(ramp.color.b, at0.color.b);
 }
 
+/** @brief A gradient holds its last stop through the end of the LUT. */
+inline void test_gradient_last_stop_offset_flat_fills_suffix() {
+  const Gradient grad{{0.0f, CPixel(255u, 0u, 0u)},
+                      {0.75f, CPixel(0u, 0u, 255u)}};
+  const Pixel blue = grad.get(0.75f + 1.0f / 255.0f).color;
+  HS_EXPECT_GT(blue.b, 60000);
+  HS_EXPECT_EQ(blue.r, 0);
+  HS_EXPECT_EQ(blue.g, 0);
+  for (float t : {0.9f, 1.0f})
+    HS_EXPECT_EQ(grad.get(t).color, blue);
+}
+
 /**
  * @brief Verifies a >=3-stop gradient places the interior stop and interpolates flanks.
  * @details The interior color must appear near its position and each flanking

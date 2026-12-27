@@ -638,7 +638,7 @@ class CommittedTerminalEdgeTests(TerminalEdgePlacementChecks, unittest.TestCase)
         cls.root = read(committed_board("1.2"))
 
     def test_silk_text_anchors_clear_mounting_reservations(self):
-        for revision in ('1.2', '1.3'):
+        for revision in pcb.GENERATION_REVISIONS:
             board_path = committed_board(revision)
             root = read(board_path)
             checked = 0

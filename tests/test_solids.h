@@ -554,8 +554,8 @@ inline void test_islamic_recipes_are_morph_feasible() {
     for (size_t i = 0; i < n; ++i) {
       if (!Solids::is_morphable_step(lowered[i]))
         std::printf("  [morph feasibility] %s: lowered step %zu "
-                    "(op=%d param=%g) is not morphable\n",
-                    e.name, i, static_cast<int>(lowered[i].op),
+                    "(op=%s param=%g) is not morphable\n",
+                    e.name, i, Solids::op_name(lowered[i].op),
                     static_cast<double>(lowered[i].param));
       HS_EXPECT_TRUE(Solids::is_morphable_step(lowered[i]));
     }

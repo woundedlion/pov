@@ -20,13 +20,11 @@
 
 namespace hs_test {
 
-static_assert(pov::next_single_scheduled_frame(true, 1, 0) == 1);
-static_assert(pov::next_single_scheduled_frame(true, 5, 2) == 5);
-static_assert(pov::next_single_scheduled_frame(false, 5, 2) == 3);
 namespace pov_single_tests {
 
 using pov::column_interval_us;
 using pov::ColumnStep;
+using pov::next_single_scheduled_frame;
 using pov::step_column;
 using pov::strip_bottom_led;
 using pov::strip_opposite_col;
@@ -43,6 +41,9 @@ static_assert(column_interval_us(480ul * 96ul) > 1302.08f);
 static_assert(step_column(95, 96).next_x == 0);
 static_assert(step_column(95, 96).advance);
 static_assert(!step_column(0, 96).advance);
+static_assert(next_single_scheduled_frame(true, 1, 0) == 1);
+static_assert(next_single_scheduled_frame(true, 5, 2) == 5);
+static_assert(next_single_scheduled_frame(false, 5, 2) == 3);
 
 /**
  * @brief At a fixed rotation column x, assert the strip's per-LED writes from

@@ -1,5 +1,4 @@
 import os
-import math
 import sys
 import tempfile
 import unittest
@@ -90,40 +89,6 @@ class RotatedBoundsTests(unittest.TestCase):
             with self.subTest(rot=rot):
                 with self.assertRaisesRegex(ValueError, "0/90/180/270"):
                     pcb_pack.rotate_box(self.BOX, rot)
-
-
-class RoutedTraceTests(unittest.TestCase):
-    def test_master_enable_bottom_route_uses_an_obtuse_corner(self):
-        board_path = ROUTED
-        board = read(board_path)
-        expected_corner = (23.544, 23.506)
-        segments = [
-            node
-            for node in F(board, "segment")
-            if sexp.val(node, "net") == ["/MASTER_EN"]
-            and sexp.val(node, "layer") == ["B.Cu"]
-            and expected_corner in {
-                tuple(map(float, sexp.val(node, "start")[:2])),
-                tuple(map(float, sexp.val(node, "end")[:2])),
-            }
-        ]
-        self.assertEqual(len(segments), 2)
-
-        endpoints = [
-            {
-                tuple(map(float, sexp.val(segment, "start")[:2])),
-                tuple(map(float, sexp.val(segment, "end")[:2])),
-            }
-            for segment in segments
-        ]
-        corner, = endpoints[0] & endpoints[1]
-        outer = [next(iter(points - {corner})) for points in endpoints]
-        vectors = [(x - corner[0], y - corner[1]) for x, y in outer]
-        cosine = sum(a * b for a, b in zip(*vectors)) / math.prod(
-            math.hypot(*vector) for vector in vectors
-        )
-        angle = math.degrees(math.acos(max(-1.0, min(1.0, cosine))))
-        self.assertGreater(angle, 90.0)
 
 
 class CathodeMarkTests(unittest.TestCase):

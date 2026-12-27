@@ -1847,16 +1847,18 @@ inline void test_pullback_curl_midpoint() {
   constexpr float SCALE = 2.0f;
   constexpr float STEP = 0.125f;
   const auto offset = math::noise_projected_loop_offset(0.25f);
+  const auto sample = [&](math::Complex point) {
+    return math::sample_noise_octaves(
+        noise, BASIS, math::noise_projected_coordinate(point, SCALE, offset));
+  };
   const auto velocity = [&](math::Complex point) {
-    const auto q = math::noise_projected_coordinate(point, SCALE, offset);
-    const auto derivative = [&](math::Vector axis) {
-      const auto delta = axis * math::NOISE_STENCIL_RADIUS;
-      const float diff = math::sample_noise_octaves(noise, BASIS, q + delta) -
-                         math::sample_noise_octaves(noise, BASIS, q - delta);
+    constexpr float H = math::NOISE_STENCIL_RADIUS / SCALE;
+    const auto derivative = [&](math::Complex delta) {
+      const float diff = sample(point + delta) - sample(point - delta);
       return std::clamp(diff / (2.0f * math::NOISE_STENCIL_RADIUS),
                         -CURL_VECTOR_COMPONENT_MAX, CURL_VECTOR_COMPONENT_MAX);
     };
-    return math::Complex(-derivative(math::Y_AXIS), derivative(math::X_AXIS));
+    return math::Complex(-derivative({0.0f, H}), derivative({H, 0.0f}));
   };
   const math::Complex input(0.375f, -0.625f);
   const auto expected = velocity(input);

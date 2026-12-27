@@ -254,11 +254,11 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_particle_system_draws_active_trails_with_registers);
   HS_RUN(test_particle_system_empty_zero_lifetime_is_noop);
   HS_RUN(test_particle_system_skips_unrenderable_trails);
-  HS_RUN(test_particle_system_direct_trail_materialization_registers);
+  HS_RUN(test_particle_system_trail_registers);
   HS_RUN(test_particle_system_sparse_history_live_tip);
   HS_RUN(test_particle_system_v0_zero_at_oldest_sample);
   HS_RUN(test_particle_system_custom_v2_mapper);
-  HS_RUN(test_particle_system_direct_trail_materialization_output_parity);
+  HS_RUN(test_particle_system_draw_matches_rasterized_trail);
   HS_RUN(test_particle_system_deferred_shader_parity_and_skip);
   HS_RUN(test_particle_system_fused_optional_deferred_shader);
   HS_RUN(test_particle_system_gate_pixel_parity_random_trails);

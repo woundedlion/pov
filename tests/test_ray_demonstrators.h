@@ -189,10 +189,37 @@ inline void test_framework_generic_event_rendering() {
     HS_EXPECT_FALSE(output[i].verified);
   }
   const math::Vector direction = math::Vector{0.7f, 0.4f, 0.3f}.normalized();
-  const Raycast::Ray oblique{{0.0f, 0.0f, 0.0f}, direction, {0.0f, 5.0f}};
-  SDF::FrameworkEvents slanted(geometry, oblique, {0.05f, 0.2f});
-  for (size_t i = 0; i < SDF::FrameworkEvents::STREAM_COUNT; ++i)
-    HS_EXPECT_TRUE(slanted.active(i));
+  geometry.origin = {.3f, -.2f, .7f};
+  geometry.cell_size = .75f;
+  geometry.layer_height = .6f;
+  const Raycast::Ray oblique{{0.0f, 0.0f, 0.0f}, direction, {0.1f, 8.0f}};
+  const Raycast::Footprint footprint{.05f, .2f};
+  SDF::FrameworkEvents slanted(geometry, oblique, footprint);
+  const auto families = geometry.plane_families();
+  PlaneCrossingReference reference(oblique, families, geometry.origin);
+  auto streams = slanted;
+  for (size_t i = 0; i < families.size(); ++i) {
+    HS_CONTEXT("stream", i);
+    const float spacing =
+        i == 3 ? geometry.layer_height
+               : SDF::TriangularFramework::TRIANGLE_HEIGHT * geometry.cell_size;
+    HS_EXPECT_EQ(families[i].spacing, spacing);
+    HS_EXPECT_TRUE(streams.active(i));
+    HS_EXPECT_EQ(streams.active(i), reference.active(i));
+    for (int crossing = 0; crossing < 4 && streams.active(i); ++crossing) {
+      const float t = streams.distance(i);
+      HS_EXPECT_NEAR(t, reference.distance(i), 2e-5f * std::max(1.0f, t));
+      const float field = geometry.sample(oblique.at(t)).field;
+      const auto hit = streams.candidate(i);
+      HS_EXPECT_EQ(hit.t, t);
+      HS_EXPECT_NEAR(hit.coverage,
+                     std::clamp(.5f - field / footprint.at(t), 0.0f, 1.0f),
+                     1e-6f);
+      streams.advance(i);
+      reference.advance(i);
+      HS_EXPECT_EQ(streams.active(i), reference.active(i));
+    }
+  }
   float previous = -1.0f;
   count = 0;
   const auto slanted_value = Raycast::trace_events(

@@ -1153,19 +1153,7 @@ inline void test_scan_branch_forest_thin_profile_through_mobius() {
   constexpr int W = 96, H = 48;
   const ScopedTemporalSampling sampling(false);
   ScratchScope scope(persistent_arena);
-  auto params = branch_forest_detail::make_test_params(
-      Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
-  params.stroke = Animation::BranchStroke::SCAN;
-  params.max_depth = 1u;
-  params.branches = 1u;
-  params.max_active_tips = 1u;
-  params.subdivisions = 2u;
-  params.fork_depth = 0u;
-  params.span_arc = 0.28f;
-  params.spawn_rate = 0.0f;
-  auto *forest =
-      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
-          params, 16);
+  auto *forest = branch_forest_detail::isolated_scan_group<W>();
 
   const auto *block = forest->first_block();
   HS_EXPECT_TRUE(block && block->is_scan());

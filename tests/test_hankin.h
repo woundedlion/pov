@@ -674,8 +674,7 @@ inline void test_update_hankin_near_parallel_angle_is_continuous() {
     const math::Vector *stars = output.vertices.data() + compiled.static_offset;
     if (step > 1) {
       for (size_t i = 0; i < n_stars; ++i) {
-        const float movement =
-            std::sqrt(math::distance_squared(previous[i], stars[i]));
+        const float movement = math::distance_between(previous[i], stars[i]);
         max_step = hs_test::fold_worst(max_step, movement);
         if (step >= 4400 && step <= 5000)
           resonance_max_step =
@@ -758,9 +757,7 @@ inline void test_solve_hankin_vertex_branches() {
     const MeshOps::HankinSolve blended = skewed.solve(41.0f * D2R);
     HS_EXPECT_EQ(int(blended.branch), int(MeshOps::HankinBranch::BLENDED));
     HS_EXPECT_GT(blended.far_ratio_sq, MeshOps::STAR_FAR_BLEND_START_RATIO_SQ);
-    HS_EXPECT_GT(
-        std::sqrt(math::distance_squared(blended.pos, skewed.fallback())),
-        1e-3f);
+    HS_EXPECT_GT(math::distance_between(blended.pos, skewed.fallback()), 1e-3f);
 
     const MeshOps::HankinSolve fallback = skewed.solve(46.0f * D2R);
     HS_EXPECT_EQ(int(fallback.branch), int(MeshOps::HankinBranch::FALLBACK));
@@ -829,8 +826,8 @@ inline void test_solve_hankin_vertex_ramps_are_continuous() {
     float largest = 0.0f;
     for (int i = 1; i <= steps; ++i) {
       const math::Vector pos = shape.solve(LO + (HI - LO) * i / steps).pos;
-      largest = hs_test::fold_worst(
-          largest, std::sqrt(math::distance_squared(previous, pos)));
+      largest =
+          hs_test::fold_worst(largest, math::distance_between(previous, pos));
       previous = pos;
     }
     return largest;
@@ -926,6 +923,22 @@ inline void test_compiled_hankin_move_rebinds_corners() {
   HS_EXPECT_EQ(destination.static_offset, 8);
   HS_EXPECT_EQ(destination.topology_key, 9u);
   HS_EXPECT_VEC(destination.corner(0), math::Z_AXIS, 1e-6f);
+
+  ArenaVector<math::Vector> vertices;
+  vertices.bind(arena, 1);
+  vertices.push_back(math::X_AXIS);
+  CompiledHankin borrowed;
+  borrowed.corner_src = ArenaSpan<math::Vector>(vertices);
+  CompiledHankin moved(std::move(borrowed));
+  HS_EXPECT_TRUE(borrowed.corner_src.data() == nullptr);
+  HS_EXPECT_TRUE(moved.corner_src.data() == vertices.data());
+  HS_EXPECT_SIZE_OR_RETURN(moved.corner_src, 1);
+  HS_EXPECT_VEC(moved.corner(0), vertices[0], 1e-6f);
+  destination = std::move(moved);
+  HS_EXPECT_TRUE(moved.corner_src.data() == nullptr);
+  HS_EXPECT_TRUE(destination.corner_src.data() == vertices.data());
+  HS_EXPECT_SIZE_OR_RETURN(destination.corner_src, 1);
+  HS_EXPECT_VEC(destination.corner(0), vertices[0], 1e-6f);
 }
 
 /**

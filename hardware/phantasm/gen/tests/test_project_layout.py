@@ -9,6 +9,7 @@ import sexp  # noqa: E402
 from kicad_common import F  # noqa: E402
 from kicad_env import footprints_by_ref, read  # noqa: E402
 from committed_boards import committed_project  # noqa: E402
+from revision_policy import GENERATION_REVISIONS  # noqa: E402
 
 
 class FootprintLookupTests(unittest.TestCase):
@@ -33,7 +34,7 @@ class FootprintLookupTests(unittest.TestCase):
 
 class RevisionProjectTests(unittest.TestCase):
     def test_upload_component_pin_numbers_match(self):
-        for revision in ("1.2", "1.3"):
+        for revision in GENERATION_REVISIONS:
             with self.subTest(revision=revision):
                 project = committed_project(revision)
                 schematic = read(project / "phantasm.kicad_sch")

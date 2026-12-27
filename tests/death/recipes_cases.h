@@ -36,6 +36,22 @@ inline void case_solids_unknown_name() {
   (void)m.vertices.size();
 }
 
+/** @brief The vertex directions must fit the caller's capacity. */
+inline void case_vertex_directions_over_capacity() {
+  math::Vector points[8];
+  math::Quaternion rotations[8];
+  float spacing[8];
+  (void)Solids::build_vertex_directions(scratch_arena_a, scratch_arena_b,
+                                        *Solids::find_entry("cube"), opaque(7),
+                                        points, rotations, spacing);
+}
+
+/** @brief A solid builder requires distinct output and scratch arenas. */
+inline void case_solid_builder_aliased_arenas() {
+  Arena &a = scratch_arena_a;
+  (void)Solids::SolidBuilder(Solids::Platonic::tetrahedron(a, a), a, a);
+}
+
 /** @brief A replay seed outside the simple registry must trap. */
 inline void case_recipe_seed_oob() {
   const auto seed = opaque<uint8_t>(std::size(Solids::simple_registry));

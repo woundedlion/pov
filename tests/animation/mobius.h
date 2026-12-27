@@ -303,18 +303,12 @@ inline void test_mobiuswarp_evolving_wrapped_live_channels() {
   }
 }
 
-/**
- * @brief Copies keep independent phases; moves transfer their phase blocks;
- * copies of a moved-from warp start from zero phases.
- */
-inline void test_mobiuswarp_evolving_value_semantics() {
+/** @brief Copies and assignments advance independently across rewind. */
+inline void test_mobiuswarp_evolving_copy_and_rewind() {
   const hs_test::ScopedRng saved_rng;
   hs::random().seed(1337);
   math::MobiusParams params;
-  const math::MobiusParams base = params;
-  int completions = 0;
   Animation::MobiusWarpEvolving original(params, 0.5f, 0.05f);
-  original.then([&]() { ++completions; });
   original.step(fake_canvas());
   const size_t before_copy = persistent_arena.get_offset();
   Animation::MobiusWarpEvolving copied(original);
@@ -347,15 +341,29 @@ inline void test_mobiuswarp_evolving_value_semantics() {
   const math::MobiusParams expected_rewind = params;
   assigned.step(fake_canvas());
   HS_EXPECT_TRUE(std::memcmp(&params, &expected_rewind, sizeof(params)) == 0);
+}
 
+/** @brief Moves transfer phases and moved-from sources yield zero phases on copy. */
+inline void test_mobiuswarp_evolving_move() {
+  const hs_test::ScopedRng saved_rng;
+  hs::random().seed(1337);
+  math::MobiusParams params;
+  const math::MobiusParams base = params;
+  Animation::MobiusWarpEvolving source(params, 0.5f, 0.05f);
+  source.step(fake_canvas());
+  Animation::MobiusWarpEvolving oracle(source);
+  oracle.step(fake_canvas());
+  const auto expected_move = params;
+  math::MobiusParams old;
+  const auto untouched = old;
   Animation::MobiusWarpEvolving donor(old, 0.5f, 0.05f);
   const size_t before_move = persistent_arena.get_offset();
-  Animation::MobiusWarpEvolving moved(std::move(copied));
+  Animation::MobiusWarpEvolving moved(std::move(source));
   HS_EXPECT_EQ(persistent_arena.get_offset(), before_move);
-  Animation::MobiusWarpEvolving from_moved(copied);
+  Animation::MobiusWarpEvolving from_moved(source);
   Animation::MobiusWarpEvolving assigned_from_moved(params, 0.1f, 0.2f);
   assigned_from_moved.step(fake_canvas());
-  assigned_from_moved = copied;
+  assigned_from_moved = source;
   from_moved.step(fake_canvas());
   {
     const std::array<float, 8> baseline = mobius_channels(base);
@@ -375,12 +383,12 @@ inline void test_mobiuswarp_evolving_value_semantics() {
                  0);
   HS_EXPECT_TRUE(std::isfinite(params.a.re));
   const size_t before_reassign = persistent_arena.get_offset();
-  copied = donor;
+  source = donor;
   HS_EXPECT_GE(persistent_arena.get_offset() - before_reassign,
                8 * sizeof(double));
   HS_EXPECT_LE(persistent_arena.get_offset() - before_reassign,
                8 * sizeof(double) + alignof(double) - 1);
-  assigned = donor;
+  Animation::MobiusWarpEvolving assigned(donor);
   const size_t before_move_assignment = persistent_arena.get_offset();
   assigned = std::move(moved);
   HS_EXPECT_EQ(persistent_arena.get_offset(), before_move_assignment);
@@ -390,8 +398,21 @@ inline void test_mobiuswarp_evolving_value_semantics() {
   params.a.re = -123.0f;
   assigned.step(fake_canvas());
   HS_EXPECT_EQ(std::memcmp(&old, &untouched, sizeof(old)), 0);
-  HS_EXPECT_TRUE(std::memcmp(&params, &expected_assignment, sizeof(params)) ==
-                 0);
+  HS_EXPECT_TRUE(std::memcmp(&params, &expected_move, sizeof(params)) == 0);
+}
+
+/** @brief Completion callbacks copy with a warp and transfer on move. */
+inline void test_mobiuswarp_evolving_completion_callbacks() {
+  const hs_test::ScopedRng saved_rng;
+  hs::random().seed(1337);
+  math::MobiusParams params;
+  int completions = 0;
+  Animation::MobiusWarpEvolving original(params);
+  original.then([&]() { ++completions; });
+  Animation::MobiusWarpEvolving copied(original);
+  Animation::MobiusWarpEvolving moved(std::move(copied));
+  Animation::MobiusWarpEvolving assigned(params);
+  assigned = std::move(moved);
   original.cancel();
   original.post_callback();
   HS_EXPECT_EQ(completions, 1);

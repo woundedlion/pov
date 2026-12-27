@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <limits>
@@ -660,6 +659,8 @@ void expect_op_parity(In::ChainProgram &program, const In::FrameContext &ctx,
 /** Reaches the effect's committed program, palette state, and hue bakes. */
 struct ShaderChainWhiteBox {
   using FX = ShaderChain<96, 20>;
+  /// Modulation resource slots owned by one endpoint.
+  static constexpr size_t MAX_MODULATION_LAYERS = FX::MAX_MODULATION_LAYERS;
 
   static const In::ChainProgram &program(const FX &effect) {
     return effect.program;

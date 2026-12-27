@@ -469,8 +469,7 @@ inline void test_shader_chain_tiling_thickness_crossing_keeps_geometry() {
   HS_EXPECT_GT(checked, 0);
 }
 
-/** @brief Pruned coarse and narrow indices find the edge coverage an exhaustive
- *         scan of every edge finds. */
+/** @brief Indexed coverage and narrow-band arc positions match a full edge scan. */
 inline void test_shader_chain_tiling_indices_match_exhaustive_scan() {
   using namespace PB::Source;
   using Indices = SphereTilingGeometry::Indices;
@@ -501,14 +500,37 @@ inline void test_shader_chain_tiling_indices_match_exhaustive_scan() {
                                           ids, 1};
     auto coarse = view;
     coarse.narrow = {};
+    int matching_hits = 0;
     for (int i = 0; i < 4096; ++i) {
       const auto direction = math::fib_spiral(4096, 0.31f, i);
       HS_EXPECT_NEAR(coarse.sample(direction, wide).coverage,
                      exhaustive.sample(direction, wide).coverage, 1.0e-6f);
-      if (check_narrow)
-        HS_EXPECT_NEAR(view.sample(direction, thin).coverage,
-                       exhaustive.sample(direction, thin).coverage, 1.0e-4f);
+      if (!check_narrow)
+        continue;
+      const auto projection = math::project_cube_face(direction);
+      const int cell = SphereTilingNarrowIndex::cell_for(projection);
+      size_t actual_id = all.size(), expected_id = all.size();
+      const auto actual = view.sample(direction, thin, projection, cell,
+                                      [&](uint16_t id) { actual_id = id; });
+      const auto expected =
+          exhaustive.sample(direction, thin, projection, cell,
+                            [&](uint16_t id) { expected_id = id; });
+      HS_EXPECT_NEAR(actual.coverage, expected.coverage, 1.0e-4f);
+      if (actual.coverage > 0 && expected.coverage > 0) {
+        HS_EXPECT_LT(actual_id, all.size());
+        HS_EXPECT_LT(expected_id, all.size());
+        if (!view.narrow.cells.empty() &&
+            (view.narrow.cells[cell] & SphereTilingNarrowIndex::LAST))
+          HS_EXPECT_EQ(actual_id, expected_id);
+        // Edges can tie at a vertex.
+        if (actual_id == expected_id) {
+          ++matching_hits;
+          HS_EXPECT_NEAR(actual.value, expected.value, 1.0e-4f);
+        }
+      }
     }
+    if (!view.narrow.cells.empty())
+      HS_EXPECT_GT(matching_hits, 0);
   }
 }
 

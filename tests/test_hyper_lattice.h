@@ -130,6 +130,17 @@ struct HyperLatticeWhiteBox {
                                         const HL::FrameState &frame) {
     return effect.prepare_traced(frame, trace_center(effect));
   }
+  /** @brief Traces a sphere of views with a single candidate per ray.
+   * @tparam PATH Prepared frame's trace path.
+   * @param effect Telemetry owner.
+   * @param prepared Spatial trace state. */
+  template <Trace::TracePath PATH>
+  static void trace_limited(Effect &effect, Trace::Prepared prepared) {
+    prepared.limits.max_candidates = 1;
+    const Effect::TracedRay<PATH, false> trace{&prepared, &effect};
+    for (int i = 0; i < 64; ++i)
+      trace(math::fib_spiral(64, .31f, i));
+  }
   static void step_depth_palette(Effect &effect) {
     effect.depth_palette.step();
   }
@@ -509,33 +520,6 @@ inline void test_trace_layers_are_front_to_back() {
     return true;
   });
   HS_EXPECT_EQ(layers, 2);
-}
-
-inline void test_layer_composite_reveals_background() {
-  LayerComposite boundary;
-  boundary.remaining = MIN_ENCODABLE_ALPHA;
-  HS_EXPECT_FALSE(boundary.saturated());
-  LayerComposite empty;
-  HS_EXPECT_EQ(empty.finish().alpha, 0.0f);
-  HS_EXPECT_FALSE(empty.saturated());
-  empty.add(Pixel(60000, 0, 0), 0.5f);
-  empty.add(Pixel(0, 60000, 0), 0.5f);
-  const Color4 partial = empty.finish();
-  HS_EXPECT_EQ(partial.alpha, 0.75f);
-  HS_EXPECT_EQ(partial.color.r, 40000);
-  HS_EXPECT_EQ(partial.color.g, 20000);
-  HS_EXPECT_EQ(partial.color.b, 0);
-  HS_EXPECT_FALSE(empty.saturated());
-  empty.add(Pixel(0, 0, 60000), 1.0f);
-  HS_EXPECT_TRUE(empty.saturated());
-  LayerComposite composite;
-  composite.add(Pixel(65535, 0, 0), 0.5f);
-  composite.add(Pixel(0, 65535, 0), 1.0f);
-  const Color4 result = composite.finish();
-  HS_EXPECT_EQ(result.alpha, 1.0f);
-  HS_EXPECT_NEAR(result.color.r, 32768, 1);
-  HS_EXPECT_NEAR(result.color.g, 32768, 1);
-  HS_EXPECT_EQ(result.color.b, 0);
 }
 
 /**
@@ -1815,6 +1799,35 @@ inline void test_pattern_view_controls() {
   HS_EXPECT_FALSE(four_d_lattice_planes->readonly);
 }
 
+/** @brief Exhausted candidate budgets raise the unfinished-ray count. */
+inline void test_unfinished_ray_telemetry() {
+  using WB = HyperLatticeWhiteBox;
+  using Path = Trace::TracePath;
+  const auto check = []<Path PATH>(size_t preset, float half_angle) {
+    HS_CONTEXT("path", static_cast<int>(PATH));
+    reset_globals();
+    WB::Effect effect;
+    effect.init();
+    HS_EXPECT_TRUE(effect.selectPreset(preset));
+    auto frame = WB::frame(effect);
+    frame.pixel_half_angle = half_angle;
+    const auto prepared = WB::prepare_traced(effect, frame);
+    HS_EXPECT_EQ(Trace::trace_path(prepared), PATH);
+    if (Trace::trace_path(prepared) != PATH)
+      return;
+    HS_REQUIRED_PARAM(unfinished, effect, "Unfinished Rays");
+    HS_EXPECT_EQ(unfinished->get(), 0.0f);
+    WB::trace_limited<PATH>(effect, prepared);
+    HS_EXPECT_GT(unfinished->get(), 0.0f);
+  };
+  check.template operator()<Path::GENERIC>(WB::Effect::SHELL_PRESET_INDEX,
+                                           HL::pixel_half_angle<96, 20>());
+  check.template operator()<Path::OCTET>(WB::Effect::OCTET_PRESET_INDEX,
+                                         HL::pixel_half_angle<96, 20>());
+  check.template operator()<Path::MARCHED_SHELLS>(
+      WB::Effect::SHELL_CLOSE_PRESET_INDEX, HL::pixel_half_angle<192, 96>());
+}
+
 /** @brief Octet presets finish all rays at 96x20 and shell presets finish all
  *  rays in ten columns at 288x144. */
 inline void test_traced_presets_finish_rays() {
@@ -2112,7 +2125,6 @@ inline int run_hyper_lattice_tests() {
   HS_RUN(test_depth_palette_keeps_cool_character);
   HS_RUN(test_next_plane_is_strict);
   HS_RUN(test_trace_layers_are_front_to_back);
-  HS_RUN(test_layer_composite_reveals_background);
   HS_RUN(test_surface_origin_parallax);
   HS_RUN(test_hyperplane_event);
   HS_RUN(test_coincident_planes_form_one_layer);
@@ -2140,6 +2152,7 @@ inline int run_hyper_lattice_tests() {
   HS_RUN(test_traced_preset_camera_setup);
   HS_RUN(test_traced_preset_control_state);
   HS_RUN(test_traced_preset_render);
+  HS_RUN(test_unfinished_ray_telemetry);
   HS_RUN(test_traced_presets_finish_rays);
   HS_RUN(test_pattern_view_controls);
   HS_RUN(test_speed_range);

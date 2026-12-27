@@ -18,7 +18,6 @@
 #include <cstdlib>
 #include <vector>
 
-#include "core/animation/animation.h"
 #include "core/mesh/conway.h"
 #include "core/mesh/mesh.h"
 #include "core/mesh/solids.h"

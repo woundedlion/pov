@@ -60,6 +60,15 @@ class Recipe(unittest.TestCase):
         with self.assertRaises(hl.RecipeDrift):
             self.resolve()
 
+    def test_ambiguous_input_is_refused(self):
+        self.resolve()
+        section = hl.Section(hl.FLASH_OUTPUT, "a", hl.Origin("C:/build/src/Phantasm.ino.cpp.o"), 0, 8)
+        self.program.sections.append(section)
+        self.program.by_key[section.key] = section
+        self.align[section.key] = 8
+        with self.assertRaisesRegex(hl.RecipeDrift, "a: missing or ambiguous input"):
+            self.resolve()
+
     def test_gate_or_new_owner_blocks_move(self):
         for owners, gated in (({self.keys["a"]: {"New"}}, ()), ({}, [self.keys["a"]])):
             with self.assertRaises(hl.RecipeDrift):

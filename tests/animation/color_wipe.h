@@ -32,6 +32,21 @@ inline GenerativePalette make_palette(CPixel ka, CPixel kb, CPixel kc) {
       PaletteRecipes::from_colors(PaletteDomain::STRAIGHT, ka, kb, kc));
 }
 
+/** @brief Compares palette snapshot keys.
+ * @param actual Observed keys.
+ * @param expected Reference keys. */
+inline void expect_snapshot_eq(const GenerativePalette::Snapshot &actual,
+                               const GenerativePalette::Snapshot &expected) {
+  HS_EXPECT_EQ(actual.key_count, expected.key_count);
+  for (int i = 0; i < expected.key_count; ++i) {
+    const auto got = GenerativePalette::snapshot_key(actual, i);
+    const auto want = GenerativePalette::snapshot_key(expected, i);
+    HS_EXPECT_EQ(got.L, want.L);
+    HS_EXPECT_EQ(got.chroma, want.chroma);
+    HS_EXPECT_EQ(got.h, want.h);
+  }
+}
+
 /** @brief A quadratic easing curve sets the morph amount at each wipe step. */
 inline void test_colorwipe_applies_easing() {
   GenerativePalette from =
@@ -48,16 +63,7 @@ inline void test_colorwipe_applies_easing() {
     wipe.step(fake_canvas());
     const float t = static_cast<float>(step) / DURATION;
     oracle.morph_snapshots(start, target, t * t);
-    const auto actual = from.snapshot();
-    const auto expected = oracle.snapshot();
-    HS_EXPECT_EQ(actual.key_count, expected.key_count);
-    for (int i = 0; i < expected.key_count; ++i) {
-      const auto got = GenerativePalette::snapshot_key(actual, i);
-      const auto want = GenerativePalette::snapshot_key(expected, i);
-      HS_EXPECT_EQ(got.L, want.L);
-      HS_EXPECT_EQ(got.chroma, want.chroma);
-      HS_EXPECT_EQ(got.h, want.h);
-    }
+    expect_snapshot_eq(from.snapshot(), oracle.snapshot());
   }
 }
 
@@ -83,15 +89,7 @@ inline void test_colorwipe_reaches_target_keys() {
 
   wipe.step(fake_canvas()); // t == duration: amount == 1 -> exact target keys
   HS_EXPECT_TRUE(wipe.done());
-  const auto actual = from.snapshot();
-  HS_EXPECT_EQ(actual.key_count, target.key_count);
-  for (int i = 0; i < target.key_count; ++i) {
-    const auto got = GenerativePalette::snapshot_key(actual, i);
-    const auto want = GenerativePalette::snapshot_key(target, i);
-    HS_EXPECT_EQ(got.L, want.L);
-    HS_EXPECT_EQ(got.chroma, want.chroma);
-    HS_EXPECT_EQ(got.h, want.h);
-  }
+  expect_snapshot_eq(from.snapshot(), target);
 }
 
 /**
