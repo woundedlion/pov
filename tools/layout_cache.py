@@ -16,6 +16,7 @@ import shutil
 import tempfile
 import time
 from typing import Any
+import zlib
 
 TOOLS_DIR = Path(__file__).resolve().parent
 
@@ -64,8 +65,11 @@ def read_json(path: Path) -> Any:
 def read_json_object(path: Path) -> dict[str, Any]:
     """Parse a plain `.json` or gzip-compressed `.json.gz` file that must hold an object."""
     if path.suffix.lower() == ".gz":
-        with gzip.open(path, "rb") as handle:
-            data = json.loads(handle.read())
+        try:
+            with gzip.open(path, "rb") as handle:
+                data = json.loads(handle.read())
+        except (EOFError, zlib.error, gzip.BadGzipFile) as exc:
+            raise ValueError(f"{path}: damaged gzip file") from exc
     else:
         data = read_json(path)
     if not isinstance(data, dict):

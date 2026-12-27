@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import io
 import json
 import os
 from pathlib import Path
@@ -59,6 +60,16 @@ class LayoutCacheTests(TempDirCase):
         command = ["layout_audit.py", "compare", str(path), str(path), "--output", str(self.root / "drift.json")]
         with patch.object(sys, "argv", command):
             self.assertEqual(layout_audit.main(), 0)
+
+    def test_truncated_gzip_is_an_input_error(self) -> None:
+        path = self.root / "trace.json.gz"
+        at.write_trace_json(path, _trace_payload())
+        path.write_bytes(path.read_bytes()[:-1])
+        with self.assertRaisesRegex(ValueError, r"trace\.json\.gz: damaged gzip file"):
+            lc.read_json_object(path)
+        with patch.object(sys, "stderr", io.StringIO()) as errors:
+            self.assertEqual(fl.main(["trace", "--input", str(path), "--output", str(self.root / "out.json")]), 2)
+        self.assertIn(f"flash_layout trace failed: {path}: damaged gzip file", errors.getvalue())
 
     def test_interrupted_trace_conversion_removes_its_temporary(self) -> None:
         window = {"frame": 2, "runs": [{"selector": "section", "offset": 0, "length": 2}]}
