@@ -612,7 +612,7 @@ private:
       out.n = cr * (1.0f / sqrtf(cr2));
       out.edge_a = math::cross(out.n, start);
       out.edge_b = math::cross(end, out.n);
-      out.len = fminf(arc_len, math::PI_F);
+      out.len = arc_len;
     }
 
     float phi_a;
