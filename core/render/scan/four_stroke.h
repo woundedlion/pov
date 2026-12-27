@@ -162,11 +162,6 @@ void rasterize_four_stroke_sdf(
   const auto &controls = material.controls;
   const auto boundary_shader = material.boundary;
   const auto constant_base = material.constant_base;
-  if (controls.strength == 0 && !boundary_shader &&
-      !canvas.time_window().active) {
-    rasterize<W, H>(pipeline, canvas, shape, material.base);
-    return;
-  }
   require_scan_shape<W, H, Shape>();
   check_canvas_dims<W, H>(canvas);
   check_pipeline_prepared(pipeline, canvas);
@@ -375,6 +370,11 @@ void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
       rasterize<W, H>(ref, canvas, shape, material, prepared);
     });
   } else {
+    if (material.controls.strength == 0 && !material.boundary &&
+        !canvas.time_window().active) {
+      rasterize<W, H>(pipeline, canvas, shape, material.base);
+      return;
+    }
     const auto interval = canvas.presentation_interval();
     const auto output = four_stroke_output_direction(
         FourStroke::heading(material.controls.heading));
@@ -390,11 +390,6 @@ void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
       strip_shift->y *= material.controls.width;
     }
     if constexpr (pulls_back_per_pixel<PipelineT>) {
-      if (material.controls.strength == 0 && !material.boundary &&
-          !canvas.time_window().active) {
-        rasterize<W, H>(pipeline, canvas, shape, material.base);
-        return;
-      }
       const PulledBackShape<Shape> whole{shape, SDF::Bounds{0, H - 1}};
       for_each_mapped_copy<W, H>(
           pipeline, canvas, canvas.column_basis(),
