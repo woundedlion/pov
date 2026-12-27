@@ -1028,6 +1028,9 @@ def main():
     if args.mode == "windows":
         return cmd_windows(windows, scope)
     elif args.mode == "frames":
+        if not any(w.frame_rows for w in windows):
+            print("no per-frame rows in this capture", file=sys.stderr)
+            return 2
         print("# frame  wall_us  render_us  spill")
         for w in windows:
             render_is_wall = w.render_is_wall()

@@ -962,6 +962,15 @@ class FramesMode(unittest.TestCase):
         "  fx_buffer_wait       21000 us (6%)     3 calls    12600000 cyc",
     ])
 
+    def test_frames_mode_rejects_missing_per_frame_rows(self):
+        with mock.patch.object(sys, "argv", ["parse_profile", "capture", "frames"]), \
+                mock.patch.object(pp, "parse_capture", return_value=([_window(frames=3)], "Fx")), \
+                contextlib.redirect_stdout(io.StringIO()) as output, \
+                contextlib.redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(pp.main(), 2)
+        self.assertEqual(output.getvalue(), "")
+        self.assertIn("no per-frame rows in this capture", error.getvalue())
+
     def test_frames_mode_prints_a_row_per_frame(self):
         with tempfile.TemporaryDirectory() as d:
             log = Path(d) / "prof.log"
