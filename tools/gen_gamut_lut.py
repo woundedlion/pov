@@ -302,7 +302,7 @@ def _cpp_expr_to_python(expr, names):
     """Rewrites one C++ float expression into the equivalent Python source.
 
     Supports arithmetic, comparisons and logical operators over named locals,
-    float literal suffixes, std::fabs, __builtin_fabsf and nested ternaries.
+    float literal suffixes, __builtin_fabsf and nested ternaries.
     Other calls or identifiers raise ValueError.
     """
     expr = expr.strip()
@@ -340,7 +340,7 @@ def _cpp_expr_to_python(expr, names):
             _cpp_expr_to_python(expr[:q], names),
             _cpp_expr_to_python(expr[colon + 1:], names))
 
-    expr = re.sub(r"\b(?:std::fabs|__builtin_fabsf)\b", "abs", expr)
+    expr = re.sub(r"\b__builtin_fabsf\b", "abs", expr)
     expr = re.sub(r"(?<![A-Za-z0-9_.])(%s)[fF]\b" % NUM, r"\1", expr)
     tokens = re.findall(r"\d[\w.]*|[A-Za-z_][\w:]*", expr)
     unknown = [n for n in tokens if not n[0].isdigit() and n not in names]
