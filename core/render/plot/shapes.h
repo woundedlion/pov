@@ -1073,7 +1073,6 @@ struct DistortedRing {
  *  v2: Vertex index
  */
 template <typename Projection> struct Star {
-public:
   /** @brief Sine/cosine values shared by every vertex at one radius. */
   struct RadiusTrig {
     float sine[2];   ///< sin of the outer [0] and inner [1] angular radius.
@@ -1415,11 +1414,11 @@ struct Flower {
     HS_CHECK(num_sides >= 1, "Flower::sample: num_sides %d < 1", num_sides);
     const math::Basis corner_basis = flower.corner_basis();
 
-    float apothem = math::PI_F - flower.corner_polar();
-    float safe_apothem = fminf(apothem, math::PI_F - 1e-4f);
+    const float vertex_polar =
+        fminf(math::PI_F - flower.corner_polar(), math::PI_F - 1e-4f);
     float angle_step = math::PI_F / num_sides;
-    const float sin_r = sinf(safe_apothem);
-    const float cos_r = cosf(safe_apothem);
+    const float sin_r = sinf(vertex_polar);
+    const float cos_r = cosf(vertex_polar);
 
     sample_closed_ring(points, num_sides * 2, [&](int i) {
       float theta = flower.phase_origin + i * angle_step;

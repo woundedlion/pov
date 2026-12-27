@@ -5,9 +5,7 @@
 #pragma once
 
 #include "core/render/pullback/contract.h"
-#include "core/render/pullback/lens.h"
 #include "core/render/pullback/material.h"
-#include "core/render/pullback/surface.h"
 
 /**
  * @file stage.h

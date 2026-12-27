@@ -309,13 +309,13 @@ public:
   }
 
 private:
-  struct SourceMorphEndpoint {
+  struct MorphEndpoint {
     std::vector<std::string> names;
     std::vector<ShaderChainParameterWrite> writes;
   };
 
-  static ParamSetResult decode_source_endpoint(const emscripten::val &value,
-                                               SourceMorphEndpoint &endpoint) {
+  static ParamSetResult decode_morph_endpoint(const emscripten::val &value,
+                                              MorphEndpoint &endpoint) {
     if (!hs_wasm::is_js_object(value) || hs_wasm::is_js_array(value))
       return ParamSetResult::MALFORMED_PAYLOAD;
     const auto keys =
@@ -340,7 +340,7 @@ private:
 
   struct DecodedMorphEndpoints {
     std::string instance;
-    SourceMorphEndpoint from, to;
+    MorphEndpoint from, to;
   };
 
   static bool decode_snap(const emscripten::val &entry, bool &enabled) {
@@ -455,10 +455,10 @@ private:
     decoded.instance = entry["instance"].as<std::string>();
     if (!Pullback::Interp::instance_id_wellformed(decoded.instance))
       return ParamSetResult::UNKNOWN_PARAM;
-    const auto from = decode_source_endpoint(entry["from"], decoded.from);
+    const auto from = decode_morph_endpoint(entry["from"], decoded.from);
     if (from != ParamSetResult::APPLIED)
       return from;
-    return decode_source_endpoint(entry["to"], decoded.to);
+    return decode_morph_endpoint(entry["to"], decoded.to);
   }
 
   static ParamSetResult decode_color_morph(const emscripten::val &entry,

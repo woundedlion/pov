@@ -199,13 +199,6 @@ private:
   using Builder::build_step_count;
   using Builder::build_seed;
   using Builder::device_persistent_budget;
-#if HS_ENABLE_TEST_HOOKS
-  using Builder::dual_bridges_built;
-#endif
-  using typename Builder::BuildContinuation;
-  using Builder::check_build_budget;
-  using Builder::schedule_dual_bridge;
-  using Builder::clean_endpoint;
   using Builder::build_uses_smooth_bridge;
   using Builder::plan_build_legs;
   using Builder::start_build_leg;

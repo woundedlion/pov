@@ -26,6 +26,7 @@
 #include "core/render/pullback/sphere_animation.h"
 #include "core/render/pullback/spatial_walk.h"
 #include "core/render/pullback/stage.h"
+#include "core/render/pullback/surface.h"
 #include "core/render/pullback/warp.h"
 
 namespace Pullback {

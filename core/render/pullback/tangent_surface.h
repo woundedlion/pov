@@ -249,18 +249,20 @@ struct PotentialParams {
                                              uint8_t fallback,
                                              const char *gate = nullptr) {
       static_assert(Count <= UINT8_MAX);
-      return ParamFieldInfo{.id = id,
-                            .display_name = label,
-                            .min = 0.0f,
-                            .max = 0.0f,
-                            .def = 0.0f,
-                            .curve = FieldCurve::SNAP,
-                            .topology = true,
-                            .enum_count = Count,
-                            .enum_def = fallback,
-                            .enum_ids = options,
-                            .gated_by = gate,
-                            .gate_values = gate ? live_values(0) : uint16_t{0}};
+      return ParamFieldInfo{
+          .id = id,
+          .display_name = label,
+          .min = 0.0f,
+          .max = 0.0f,
+          .def = 0.0f,
+          .curve = FieldCurve::SNAP,
+          .topology = true,
+          .enum_count = Count,
+          .enum_def = fallback,
+          .enum_ids = options,
+          .gated_by = gate,
+          .gate_values = gate ? live_values(math::tangent_field::TermType::MODE)
+                              : uint16_t{0}};
     };
     for (size_t i = 0; i < std::size(IDS); ++i) {
       const auto &ids = IDS[i];
@@ -294,7 +296,8 @@ struct PotentialParams {
                           .enum_def = 0,
                           .enum_ids = nullptr,
                           .gated_by = ids[0],
-                          .gate_values = live_values(0)};
+                          .gate_values =
+                              live_values(math::tangent_field::TermType::MODE)};
     }
     return fields;
   }();
@@ -410,7 +413,10 @@ HS_FLASH_MEMBER inline bool valid_terms(const PotentialParams &params) {
         term.kind >= std::size(POTENTIAL_KIND_IDS) ||
         term.l >= std::size(HARMONIC_ORDER_IDS) ||
         term.m >= std::size(HARMONIC_ORDER_IDS) ||
-        (term.type == 0 && term.m > term.l) || !std::isfinite(term.amplitude) ||
+        (term.type ==
+             static_cast<uint8_t>(math::tangent_field::TermType::MODE) &&
+         term.m > term.l) ||
+        !std::isfinite(term.amplitude) ||
         fabsf(term.amplitude) > POTENTIAL_AMPLITUDE_LIMIT ||
         !std::isfinite(term.phase) || fabsf(term.phase) > math::PI_F)
       return false;

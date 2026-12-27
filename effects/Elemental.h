@@ -407,8 +407,7 @@ public:
   /** @brief Binds the authored preset bank.
    * @return Type-only hook list for preset initialization and lookup. */
   static consteval auto choreography_hooks() {
-    return Pullback::ComposedEffect<W, H, Elemental<W, H>,
-                                    ElementalSpec>::choreography_hooks()
+    return Base::choreography_hooks()
         .template extend<
             Elemental,
             Control::HookBinding<Control::ChoreographyHook::INITIAL_PARAMS,

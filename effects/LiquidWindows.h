@@ -191,8 +191,7 @@ public:
   /** @brief Explicit choreography customization bindings.
    * @return Type-only hook list. */
   static consteval auto choreography_hooks() {
-    return Pullback::ComposedEffect<W, H, LiquidWindows<W, H>,
-                                    LiquidWindowsSpec>::choreography_hooks()
+    return Base::choreography_hooks()
         .template extend<
             LiquidWindows,
             Control::HookBinding<Control::ChoreographyHook::INITIAL_PARAMS,

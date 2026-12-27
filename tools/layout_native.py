@@ -347,7 +347,6 @@ def fetch_replay(runs, bases, sites, config=FetchConfig()):
     return FetchStats(*counts)
 
 
-
 def build(output: Path) -> None:
     """Compile the host backend with CXX or the platform's C++ compiler."""
     compiler = os.environ.get("CXX", "cl" if os.name == "nt" else "c++")

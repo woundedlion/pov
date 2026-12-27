@@ -944,10 +944,10 @@ public:
       }
       if (morph != nullptr) {
         const auto from_result =
-            stage_source_endpoint(source_index, source_from, morph->from);
+            stage_morph_endpoint(source_index, source_from, morph->from);
         if (from_result != ParamSetResult::APPLIED)
           return from_result;
-        return stage_source_endpoint(source_index, source_to, morph->to);
+        return stage_morph_endpoint(source_index, source_to, morph->to);
       }
       return ParamSetResult::APPLIED;
     });
@@ -1467,8 +1467,8 @@ private:
   uint8_t (*candidates)[PARAM_BYTES] = nullptr;
 
   ParamSetResult
-  stage_source_endpoint(size_t index, void *endpoint,
-                        std::span<const ShaderChainParameterWrite> writes) {
+  stage_morph_endpoint(size_t index, void *endpoint,
+                       std::span<const ShaderChainParameterWrite> writes) {
     const auto ops = program.ops();
     const auto &runtime = ops[index].op->runtime;
     runtime.construct_params(endpoint);
@@ -1508,8 +1508,8 @@ private:
       std::span<const ShaderChainColorMorphWrite> modulations,
       std::span<LayerMorph> staged_modulations) {
     const auto ops = program.ops();
-    alignas(std::max_align_t) uint8_t source_from[PARAM_BYTES],
-        source_to[PARAM_BYTES];
+    alignas(std::max_align_t) uint8_t from_params[PARAM_BYTES],
+        to_params[PARAM_BYTES];
     for (size_t n = 0; n < modulations.size(); ++n) {
       const auto &write = modulations[n];
       const auto found = find_instance(write.instance);
@@ -1526,13 +1526,13 @@ private:
           return ParamSetResult::INADMISSIBLE;
       for (const bool incoming : {false, true}) {
         const auto result =
-            stage_source_endpoint(index, incoming ? source_to : source_from,
-                                  incoming ? write.to : write.from);
+            stage_morph_endpoint(index, incoming ? to_params : from_params,
+                                 incoming ? write.to : write.from);
         if (result != ParamSetResult::APPLIED)
           return result;
       }
-      const auto &from = modulation_params(source_from).modulation;
-      const auto &to = modulation_params(source_to).modulation;
+      const auto &from = modulation_params(from_params).modulation;
+      const auto &to = modulation_params(to_params).modulation;
       const bool from_spatial =
           from.source != Pattern::SourceKind::DISPLACEMENT;
       const bool to_spatial = to.source != Pattern::SourceKind::DISPLACEMENT;
@@ -1561,11 +1561,11 @@ private:
     const auto mix_status = blend_mix_status(write.mix);
     if (mix_status != ParamSetResult::APPLIED)
       return mix_status;
-    const auto from = stage_source_endpoint(index, &staged.from, write.from);
+    const auto from = stage_morph_endpoint(index, &staged.from, write.from);
     if (from != ParamSetResult::APPLIED)
       return from;
     staged.mix = write.mix;
-    return stage_source_endpoint(index, &staged.to, write.to);
+    return stage_morph_endpoint(index, &staged.to, write.to);
   }
 
   bool install_modulation_morphs(std::span<const LayerMorph> staged_modulations,

@@ -120,6 +120,10 @@ private:
   static constexpr int WARP_TEMPORAL_CYCLES = 3;
   /// Period of the warp's frame counter.
   static constexpr int WARP_PERIOD_FRAMES = 32;
+  /// Warp amplitude decay duration in frames.
+  static constexpr int WARP_DECAY_FRAMES = 32;
+  /// Thrust-axis rotation duration in frames.
+  static constexpr int SPIN_FRAMES = 128;
 
   /**
    * @brief One spawned thruster ring aged frame-by-frame to drive growth/fade.
@@ -222,8 +226,8 @@ private:
     math::Vector thrust_opp =
         ring.point((phase + math::PI_F) / (2.0f * math::PI_F));
 
-    warp_anim =
-        Animation::Mutation(amplitude, warp_decay, 32, math::ease_linear);
+    warp_anim = Animation::Mutation(amplitude, warp_decay, WARP_DECAY_FRAMES,
+                                    math::ease_linear);
 
     // The warp can carry thrust_point onto ring_vec, vanishing their cross
     // product; the spin axis is arbitrary when parallel, so fall back.
@@ -232,7 +236,7 @@ private:
                                         orientation.orient(ring_vec)),
                             math::Y_AXIS);
     timeline.add(0, Animation::Rotation<W>(orientation, thrust_axis,
-                                           2 * math::PI_F, 8 * 16,
+                                           2 * math::PI_F, SPIN_FRAMES,
                                            math::ease_out_expo));
 
     spawn_thruster(thrust_point);

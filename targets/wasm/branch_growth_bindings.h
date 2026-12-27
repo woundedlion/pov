@@ -322,8 +322,9 @@ public:
       : arena_backing(wasm_branch::ARENA_BYTES, 0u),
         arena(arena_backing.data(), arena_backing.size()),
         sim(std::make_unique<wasm_branch::WorkbenchBranchSim>()) {
-    const float clamped_fps = (std::isfinite(fps) && fps > 0.0f) ? fps : 16.0f;
-    sim->init(arena, clamped_fps);
+    const float effective_fps =
+        (std::isfinite(fps) && fps > 0.0f) ? fps : 16.0f;
+    sim->init(arena, effective_fps);
   }
   ~BranchGrowthSession() {
     // no death case: Embind-only callback

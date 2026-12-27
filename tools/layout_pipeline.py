@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import asdict, dataclass, field, fields, replace
+from dataclasses import asdict, dataclass, fields, replace
 from functools import partial
 from importlib import metadata
 import os
@@ -286,7 +286,7 @@ class PipelineHooks:
         ]
         | None
     ) = None
-    workloads_override: Sequence[ls.SearchWorkload] | None = field(default=None)
+    workloads_override: Sequence[ls.SearchWorkload] | None = None
     trace_effect_fn: (
         Callable[[str, int, BuildAuditResult, Sequence[int]], at.UnicornTraceCapture | lr.TraceRecord]
         | None
@@ -1432,7 +1432,7 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
     for stage in PIPELINE_STAGES:
         info = stages.get(stage, {"status": "pending"})
         st = str(info.get("status", "pending"))
-        if next_stage is None and st not in ("done",):
+        if next_stage is None and st != "done":
             next_stage = stage
         detail = ""
         if stage == "model_params" and st == "done":

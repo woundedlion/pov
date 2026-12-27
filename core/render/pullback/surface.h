@@ -8,8 +8,6 @@
 #include "core/math/noise_field.h"
 #include "core/math/tangent_field.h"
 
-#include <algorithm>
-
 #include "core/animation/transformer.h"
 #include "core/render/pullback/contract.h"
 #include "core/render/pullback/fields.h"

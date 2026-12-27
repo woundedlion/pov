@@ -251,7 +251,6 @@ class PublicationTests(TempDirCase):
             self.publish()
         self.assertFalse((self.out / "traces_index.json").exists())
 
-
     def test_command_line_publishes_and_verifies(self):
         self.publish()
         queue, child = self.out.parent / "queue.json", self.out.parent / "child-of-child"
