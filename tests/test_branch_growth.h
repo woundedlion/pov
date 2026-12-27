@@ -2419,6 +2419,21 @@ inline void test_fork_count_released_when_root_retires() {
   HS_EXPECT_EQ(sim.stats().growing_chains, static_cast<uint32_t>(live_tips));
 }
 
+/** @brief A rejected staggered RELAY root counts as a lost spawn and event. */
+inline void test_relay_root_requires_event_slot() {
+  using Sim = BranchGrowth<144, 65536, 16, 6, 10>;
+  OwnedSim<Sim> owned;
+  BranchingParams p{.growth_mode = BranchGrowthMode::RELAY,
+                    .root_layout = BranchRootLayout::SCATTER,
+                    .seeds = Sim::EVENT_CAPACITY + 2,
+                    .fork_depth = 0};
+  owned.sim->regrow(p);
+  const auto &stats = owned.sim->stats();
+  HS_EXPECT_EQ(stats.active_tips, 1u);
+  HS_EXPECT_EQ(stats.dropped_events, 2u);
+  HS_EXPECT_EQ(stats.dropped_spawns, stats.dropped_events);
+}
+
 /** @brief Planned roots and their forks require separate event slots. */
 inline void test_planned_spawn_requires_event_slot() {
   OwnedSim<BranchGrowth<144, 65536, 16, 6, 10>> owned;
@@ -2741,6 +2756,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_frozen_phase_commit);
   HS_RUN(test_failed_child_depth);
   HS_RUN(test_fractional_clock);
+  HS_RUN(test_relay_root_requires_event_slot);
   HS_RUN(test_planned_spawn_requires_event_slot);
   HS_RUN(test_late_chain_end_preserves_recycled_block);
   HS_RUN(test_late_planned_forks);

@@ -2401,10 +2401,11 @@ private:
         for (uint8_t i = 1u; i < n; ++i) {
           const uint32_t delay_q8 = static_cast<uint32_t>(
               (static_cast<uint64_t>(stagger_q8) * i) / n);
-          push_event({ev.time_q8 + delay_q8, next_serial++,
-                      static_cast<uint16_t>(n),
-                      static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN),
-                      static_cast<uint8_t>(i + 1u)});
+          if (!push_event({ev.time_q8 + delay_q8, next_serial++,
+                           static_cast<uint16_t>(n),
+                           static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN),
+                           static_cast<uint8_t>(i + 1u)}))
+            ++stats_data.dropped_spawns;
         }
         break;
       }
