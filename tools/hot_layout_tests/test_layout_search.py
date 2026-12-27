@@ -1071,6 +1071,22 @@ class CompactReplayAndMoveTests(TempDirCase):
         self.assertEqual(inc_cmp.nonsequential_refills, inc_lm.nonsequential_refills)
         self.assertEqual(inc_cmp.refills_by_set, inc_lm.refills_by_set)
 
+    def test_compact_buckets_skip_repeated_resident_lines(self) -> None:
+        line = lm.CACHE_LINE_BYTES
+        for count in (1, lm.CACHE_SETS, lm.CACHE_SETS + 1):
+            size = count * line
+            runs = array("I", (0, 0, size, 5, 1, 0, line, 1))
+            placement = {"loop": (0x60010000, size), "tail": (0x60020000, line)}
+            with self.subTest(count=count):
+                accesses, buckets, crossings, distance = ls._bucket_compact_runs(
+                    runs, ("loop", "tail"), placement, target_sets=frozenset({0}), compute_locality=True,
+                )
+                self.assertEqual(accesses, 5 * count + 1)
+                self.assertEqual(crossings, 5 * (count - 1))
+                self.assertEqual(distance, 4 * (count - 1) + (0x10000 // line - count + 1))
+                self.assertEqual(len(buckets[0]), 2 if count <= lm.CACHE_SETS else 11)
+                self.assertEqual(buckets[0][-1], (5 << lm.STEP_KEY_SHIFT, 0x60020000 // line))
+
     def test_compact_writers_reject_runs_that_no_replay_can_key(self) -> None:
         trace, trace_file, cache_dir = self._compact_trace_fixture()
         document = trace.to_dict()

@@ -171,12 +171,7 @@ def _bucket_compact_runs(
             if line_count == 1:
                 cs = first_line & set_mask
                 if cs in target_sets:
-                    b = buckets[cs]
-                    if rep == 1:
-                        b.append((base_rep << shift, first_line))
-                    else:
-                        for r in range(rep):
-                            b.append(((base_rep + r) << shift, first_line))
+                    buckets[cs].append((base_rep << shift, first_line))
             else:
                 filtered = [
                     (sub_idx, first_line + sub_idx, (first_line + sub_idx) & set_mask)
@@ -184,7 +179,8 @@ def _bucket_compact_runs(
                     if ((first_line + sub_idx) & set_mask) in target_sets
                 ]
                 if filtered:
-                    for r in range(rep):
+                    # With at most one line per set, later passes only hit the same line.
+                    for r in range(1 if line_count <= lm.CACHE_SETS else rep):
                         rep_prefix = (base_rep + r) << shift
                         for sub_idx, line, cs in filtered:
                             buckets[cs].append((rep_prefix + sub_idx, line))
