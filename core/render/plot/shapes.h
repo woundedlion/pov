@@ -758,44 +758,11 @@ struct Ring {
   static void sample(Fragments &points, const Render::Ring &ring,
                      int num_samples) {
     HS_CHECK(num_samples >= 1, "Ring::sample: num_samples %d < 1", num_samples);
-    const math::Vector &v = ring.basis.v;
-    const math::Vector &u = ring.basis.u;
-    const math::Vector &w = ring.basis.w;
-    const float theta_eq = ring.polar();
-    const float r_val = fmaxf(0.0f, sinf(theta_eq));
-    const float d_val = cosf(theta_eq);
-    const float phase = ring.phase_origin;
-
-    const float step = 2.0f * math::PI_F / num_samples;
-
-    math::Vector
-        first_pos; // Reused for the overlap-close vertex (i == 0 position).
-    for (int i = 0; i < num_samples; i++) {
-      float theta = i * step;
-      float t = theta + phase;
-      math::Vector u_temp = (u * cosf(t)) + (w * sinf(t));
-
-      Fragment f;
-      HS_PLOT_COUNT(normalizations);
-      f.pos = ((v * d_val) + (u_temp * r_val)).normalized();
-      if (i == 0)
-        first_pos = f.pos;
-      f.v0 = static_cast<float>(i) / num_samples;
-      f.v1 = theta * r_val;
-      f.v2 = static_cast<float>(i);
-      f.age = 0;
-
-      points.push_back(f);
-    }
-
-    // Manual close (overlap) at vertex 0's position.
-    Fragment f;
-    f.pos = first_pos;
-    f.v0 = 1.0f;
-    f.v1 = 2.0f * math::PI_F * r_val;
-    f.v2 = static_cast<float>(num_samples);
-    f.age = 0;
-    points.push_back(f);
+    const auto tangent = [&](int, float theta) {
+      const float t = theta + ring.phase_origin;
+      return ring.basis.u * cosf(t) + ring.basis.w * sinf(t);
+    };
+    sample_grid(points, ring, num_samples, [](float) { return 1; }, tangent);
   }
 
   /**
@@ -811,45 +778,14 @@ struct Ring {
    */
   template <int W, int H>
   static void sample(Fragments &points, const Render::Ring &ring) {
-    const math::Vector &v = ring.basis.v;
-    const math::Vector &u = ring.basis.u;
-    const math::Vector &w = ring.basis.w;
-    const float theta_eq = ring.polar();
-    const float r_val = fmaxf(0.0f, sinf(theta_eq));
-    const float d_val = cosf(theta_eq);
-    const float phase = ring.phase_origin;
-
-    const float STEP = 2.0f * math::PI_F / W;
-    const int stride = ring_lut_stride<W>(r_val);
-
     math::TrigLUT<W, H>::ensure();
-    const float cos_phase = cosf(phase);
-    const float sin_phase = sinf(phase);
-
-    for (int i = 0; i < W; i += stride) {
-      math::Vector u_temp = ring_tangent<W, H>(i, u, w, cos_phase, sin_phase);
-
-      Fragment f;
-      HS_PLOT_COUNT(normalizations);
-      f.pos = ((v * d_val) + (u_temp * r_val)).normalized();
-      f.v0 = static_cast<float>(i) / W;
-      f.v1 = (i * STEP) * r_val;
-      f.v2 = static_cast<float>(i);
-      f.age = 0;
-
-      points.push_back(f);
-    }
-
-    // Manual Close (Overlap): θ = 2π folds to (cos φ, sin φ) by periodicity.
-    Fragment f;
-    math::Vector u_temp = (u * cos_phase) + (w * sin_phase);
-    HS_PLOT_COUNT(normalizations);
-    f.pos = ((v * d_val) + (u_temp * r_val)).normalized();
-    f.v0 = 1.0f;
-    f.v1 = (2.0f * math::PI_F) * r_val;
-    f.v2 = static_cast<float>(W);
-    f.age = 0;
-    points.push_back(f);
+    const float cos_phase = cosf(ring.phase_origin);
+    const float sin_phase = sinf(ring.phase_origin);
+    const auto tangent = [&](int i, float) {
+      return ring_tangent<W, H>(i, ring.basis.u, ring.basis.w, cos_phase,
+                                sin_phase);
+    };
+    sample_grid(points, ring, W, ring_lut_stride<W>, tangent);
   }
 
   /**
@@ -870,6 +806,43 @@ struct Ring {
         pipeline, canvas, vertex_shader, fragment_shader,
         {.capacity = W + 2, .omit_end = true},
         [&](Fragments &points) { sample<W, H>(points, ring); });
+  }
+
+private:
+  /** @brief Appends a closed ring with analytic arc lengths.
+   * @tparam StrideT,TangentT Grid stride and tangent callables.
+   * @param points Output fragment list.
+   * @param ring Ring to sample.
+   * @param grid_count Angular steps per turn.
+   * @param stride_for Grid stride for the ring's sine radius.
+   * @param tangent Phase-adjusted tangent at a grid index and angle. */
+  template <typename StrideT, typename TangentT>
+  HS_HOT_INLINE static void
+  sample_grid(Fragments &points, const Render::Ring &ring, int grid_count,
+              StrideT stride_for, TangentT tangent) {
+    const float polar = ring.polar();
+    const float radius = fmaxf(0.0f, sinf(polar));
+    const math::Vector center = ring.basis.v * cosf(polar);
+    const float step = math::TWO_PI_F / grid_count;
+    const int stride = stride_for(radius);
+    const size_t start = points.size();
+    for (int i = 0; i < grid_count; i += stride) {
+      const float theta = i * step;
+      Fragment f;
+      HS_PLOT_COUNT(normalizations);
+      f.pos = (center + tangent(i, theta) * radius).normalized();
+      f.v0 = static_cast<float>(i) / grid_count;
+      f.v1 = theta * radius;
+      f.v2 = static_cast<float>(i);
+      f.age = 0;
+      points.push_back(f);
+    }
+
+    Fragment last = points[start];
+    last.v0 = 1.0f;
+    last.v1 = math::TWO_PI_F * radius;
+    last.v2 = static_cast<float>(grid_count);
+    points.push_back(last);
   }
 };
 
