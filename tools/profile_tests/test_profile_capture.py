@@ -352,6 +352,16 @@ class TestMain(unittest.TestCase):
             self._run(opened, "--profile-start", "0", "--seconds", "60")
         self.assertIn("build idx=1", Path(self.out).read_text(encoding="utf-8"))
 
+    def test_selection_options_require_profile_start_before_serial_open(self):
+        for flag, value in (("--profile-segment", "0"), ("--profile-slots", "1")):
+            with self.subTest(flag=flag), mock.patch.object(pc, "open_port") as opened, \
+                    contextlib.redirect_stderr(io.StringIO()) as stderr, \
+                    mock.patch.object(sys, "argv", ["capture", flag, value]), self.assertRaises(SystemExit) as error:
+                pc.main()
+            self.assertEqual(error.exception.code, 2)
+            self.assertIn(f"{flag} requires --profile-start", stderr.getvalue())
+            opened.assert_not_called()
+
     def test_invalid_screen_selection_rejected_before_serial_open(self):
         for extra in ([], ["--profile-start", "0"], ["--profile-start", "0", "--profile-segment", "1"],
                       ["--profile-start", "0", "--profile-segment", "0", "--profile-slots", "2"]):

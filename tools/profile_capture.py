@@ -161,7 +161,7 @@ def main():
                          "are attached")
     ap.add_argument("--profile-start", type=int, help="First row of the full Phantasm playlist")
     ap.add_argument("--profile-segment", type=int, help="Standalone segment. Omit for synchronized segment 0")
-    ap.add_argument("--profile-slots", type=int, default=1, help="Number of complete show slots to capture")
+    ap.add_argument("--profile-slots", type=int, help="Number of complete show slots to capture (default 1)")
     ap.add_argument("--screen-through", type=int, help="Stop after this live frame for layout screening only")
     args = ap.parse_args()
 
@@ -170,6 +170,12 @@ def main():
         if not math.isfinite(duration) or duration <= 0:
             ap.error(f"{flag} must be finite and greater than zero")
 
+    if args.profile_start is None:
+        for flag, value in (("--profile-segment", args.profile_segment), ("--profile-slots", args.profile_slots)):
+            if value is not None:
+                ap.error(f"{flag} requires --profile-start")
+    if args.profile_slots is None:
+        args.profile_slots = 1
     if args.profile_start is not None and (
             args.profile_start not in range(64) or args.profile_slots < 1
             or (args.profile_segment is not None and args.profile_segment not in range(8))):
