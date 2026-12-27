@@ -267,6 +267,7 @@ _hs_try_claim() {
   HS_DEVICE_PORT="$port"
   [ -n "${HS_TEENSY_PORT:-}" ] || _HS_PORT_EXPORTED=1
   export HS_TEENSY_PORT="$port"
+  echo "device: using ${port} (lock $d)" >&2
   return 0
 }
 
@@ -343,7 +344,6 @@ hs_device_acquire() {
       port=$p
       d=$(_hs_lock_dir "$port")
       if _hs_try_claim "$d" "$port" "$effect" "$env" "$eta"; then
-        echo "device: using ${port} (lock $d)" >&2
         return 0
       else
         [ "$?" -eq 1 ] || return 2
@@ -360,8 +360,7 @@ hs_device_acquire() {
         if _hs_break_stale "$d" "$token"; then
           echo "device lock is stale (holder gone or past its ETA) — breaking it" >&2
           echo "$desc" >&2
-          _hs_try_claim "$d" "$port" "$effect" "$env" "$eta" && {
-            echo "device: using ${port} (lock $d)" >&2; return 0; }
+          _hs_try_claim "$d" "$port" "$effect" "$env" "$eta" && return 0
         fi
       fi
     done

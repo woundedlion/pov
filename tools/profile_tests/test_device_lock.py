@@ -441,7 +441,17 @@ class BoardSelection(unittest.TestCase):
                           self.base, env={"HS_DEVICE_FORCE": "1"})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("PORT=COM3", result.stdout)
+        self.assertIn(f"device: using COM3 (lock {self.lock_dir('COM3').as_posix()})", result.stderr)
         self.assertNotIn("token=peer", (self.lock_dir("COM3") / "info").read_text())
+
+    def test_force_reports_board_released_before_retry(self):
+        self.hold("COM3")
+        script = ('_hs_lock_is_stale() { _hs_break_lock "$1" peer; return 1; }; '
+                  'hs_device_acquire E profile 60')
+        result = run_lock(script, self.base, ports=("COM3",), env={"HS_DEVICE_FORCE": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("breaking", result.stderr)
+        self.assertIn(f"device: using COM3 (lock {self.lock_dir('COM3').as_posix()})", result.stderr)
 
     def test_force_preserves_young_tokenless_claim(self):
         self.lock_dir("COM3").mkdir()
