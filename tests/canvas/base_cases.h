@@ -341,8 +341,7 @@ inline void test_clip_clear_outside_band_reader_clears_full_buffer() {
  * previous frame's contents, so undrawn pixels retain their prior color.
  */
 inline void test_persist_pixels_copies_previous_frame() {
-  TestEffect fx(8, 8);
-  fx.set_persist(true);
+  TestEffect fx(8, 8, {.persist = true});
 
   {
     Canvas c(fx);

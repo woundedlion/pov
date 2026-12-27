@@ -42,8 +42,6 @@ enum class TestModeU32 : uint32_t { NONE, WARP, SPARKLE };
 
 /**
  * @brief Minimal concrete Effect for exercising the base-class machinery.
- * @details Exposes the protected hooks (register_param / persist_pixels) needed
- * by the tests.
  */
 struct TestEffect : public Effect {
   using Effect::mark_global;
@@ -66,11 +64,6 @@ struct TestEffect : public Effect {
    */
   void draw_frame() override {}
 
-  /**
-   * @brief Toggles frame-to-frame pixel persistence.
-   * @param b True to copy the previous frame into each new buffer.
-   */
-  void set_persist(bool b) { persist_pixels = b; }
   /**
    * @brief Registers a bool parameter after setting its initial value.
    * @param n Parameter name.

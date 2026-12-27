@@ -386,28 +386,30 @@ public:
 protected:
   /** @brief Whole-output transition envelope; 65535 is unattenuated. */
   uint16_t output_envelope = 65535u;
+
+private:
   /**
    * @brief Flag indicating if the previous frame's pixels should be copied to
    * the new buffer (for trails/decay).
    */
-  bool persist_pixels;
+  const bool persist_pixels;
   /**
    * @brief Full-canvas render gate (see needs_full_frame()).
    */
-  bool full_frame;
+  const bool full_frame;
   /** @brief Whether frame generation samples pixels outside the display band. */
-  bool reads_outside_band;
+  const bool reads_outside_band;
   /** @brief Whether a terminal stage writes every display pixel each frame
    *  (EffectConfig::replaces_frame). */
-  bool replaces_frame;
+  const bool replaces_frame;
   /**
    * @brief POV column-strobe flag (see strobe_columns()); set at construction.
    */
-  bool strobe;
+  const bool strobe;
   bool fixed_band = false; ///< Only this latitude band can be scanned.
-  bool skip_frames; /**< Effect can advance skipped steps without drawing. */
+  const bool
+      skip_frames; /**< Effect can advance skipped steps without drawing. */
 
-private:
   /**
    * @brief Advances the drawing buffer pointer to the next available buffer.
    * @details If `persist_pixels` is true, copies the previous frame's content
