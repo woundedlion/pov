@@ -744,23 +744,28 @@ rotate_around_axis(const math::Vector &v, const math::Vector &axis,
  */
 HS_HOT_INLINE inline float unit_arc(const math::Vector &a,
                                     const math::Vector &b) {
-  return acosf(hs::clamp(math::dot(a, b), -1.0f, 1.0f));
+  const float cosine = math::dot(a, b);
+  // Keep the seeded planner's rounding for ordinary arcs. Near coincidence
+  // the dot product loses the angle, so measure the chord instead.
+  if (cosine > 0.999998f)
+    return math::geodesic_angle(a, b);
+  return acosf(fmaxf(cosine, -1.0f));
 }
 
 /**
  * @brief Interpolates along a great-circle arc between unit vectors.
  * @param p Arc start.
  * @param q Arc end.
+ * @param theta Precomputed arc length in radians.
  * @param u Fraction of the arc in [0, 1].
  * @return Interpolated unit vector.
  */
 HS_HOT_FLASH_MEMBER inline math::Vector
-slerp_unit(const math::Vector &p, const math::Vector &q, float u) {
-  const float theta = unit_arc(p, q);
+slerp_unit(const math::Vector &p, const math::Vector &q, float theta, float u) {
   if (theta < 1e-5f)
     return p;
   const float sin_theta = sinf(theta);
-  if (sin_theta < 1e-4f) {
+  if (theta > math::PI_F - 1e-4f) {
     const math::Vector b = math::perpendicular_axis(p);
     const float a = u * theta;
     return (p * cosf(a) + b * sinf(a)).normalized();
@@ -1076,9 +1081,8 @@ scan_span_within_tol(ScanSpanPoint start, ScanSpanPoint end, uint8_t first,
     const ScanSpanPoint point = point_at(i);
     if (math::dot(point.pos, ea) < 0.0f || math::dot(point.pos, eb) < 0.0f)
       return false;
-    const float dev =
-        asinf(hs::clamp(fabsf(math::dot(point.pos, nu)), 0.0f, 1.0f));
-    if (dev > BRANCH_SCAN_SIMPLIFY_ARC_TOL)
+    // The absolute normal projection is the sine of cross-track distance.
+    if (fabsf(math::dot(point.pos, nu)) > sinf(BRANCH_SCAN_SIMPLIFY_ARC_TOL))
       return false;
     const float arc = unit_arc(start.pos, point.pos);
     const float u = hs::clamp(arc / full_arc, 0.0f, 1.0f);

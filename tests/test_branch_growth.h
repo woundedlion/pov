@@ -864,6 +864,28 @@ inline void test_motifs_close_loop() {
   }
 }
 
+/** @brief Very short arcs interpolate toward the supplied endpoint. */
+inline void test_short_arc_interpolation() {
+  const math::Vector end = math::Vector(1.0f, 3e-5f, 4e-5f).normalized();
+  const float arc = Animation::detail::unit_arc(math::X_AXIS, end);
+  HS_EXPECT_NEAR(arc, 5e-5f, 1e-9f);
+  const auto midpoint =
+      Animation::detail::slerp_unit(math::X_AXIS, end, arc, 0.5f);
+  HS_EXPECT_VEC(midpoint, (math::X_AXIS + end).normalized(), 1e-7f);
+}
+
+/** @brief A short span can still resolve an on-time interior node. */
+inline void test_short_scan_span() {
+  using Animation::detail::ScanSpanPoint;
+  const ScanSpanPoint start{math::X_AXIS, 0u};
+  const ScanSpanPoint end{math::Vector(1.0f, 0.0002f, 0.0f).normalized(), 512u};
+  const auto point_at = [](uint8_t) {
+    return ScanSpanPoint{math::Vector(1.0f, 0.0001f, 0.0f).normalized(), 256u};
+  };
+  HS_EXPECT_TRUE(Animation::detail::scan_span_within_tol<288>(start, end, 1u,
+                                                              2u, point_at));
+}
+
 /** @brief Root placements match their spherical layouts. */
 inline void test_root_layouts() {
   constexpr float TOL = 2e-4f;
@@ -2782,6 +2804,8 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_regrow_resets_noise_phase_mapping);
   HS_RUN(test_steered_frame_rate_invariance);
   HS_RUN(test_motifs_close_loop);
+  HS_RUN(test_short_arc_interpolation);
+  HS_RUN(test_short_scan_span);
   HS_RUN(test_root_layouts);
   HS_RUN(test_tropism_direction);
   HS_RUN(test_noise_steering_direction);

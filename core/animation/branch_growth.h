@@ -1293,10 +1293,11 @@ private:
       }
       const math::Vector wp =
           (i == pieces) ? q
-                        : detail::slerp_unit(start_p, q,
+                        : detail::slerp_unit(start_p, q, arc,
                                              static_cast<float>(i) /
                                                  static_cast<float>(pieces));
-      const float step_arc = detail::unit_arc(ctx.cur_pos, wp);
+      const float step_arc =
+          pieces == 1u ? arc : detail::unit_arc(ctx.cur_pos, wp);
       const uint32_t hop_q8 =
           step_arc > 1e-6f ? hop_arc_to_q8(step_arc, speed_scale) : 1u;
       ctx.cur_birth_q8 += hop_q8;
@@ -1507,7 +1508,7 @@ private:
       auto displaced_point_at = [&](float frac, int8_t sign_rule, uint32_t salt,
                                     float &out_delta,
                                     float &out_local_mag) HS_FLASH_MEMBER {
-        const math::Vector m0 = detail::slerp_unit(p, q, frac);
+        const math::Vector m0 = detail::slerp_unit(p, q, span_extent, frac);
         const math::Vector tan_v = detail::sphere_tangent_toward(m0, q);
         const math::Vector binorm = math::cross(m0, tan_v);
         const bool need_grad = needs_gradient(params);
@@ -1576,8 +1577,8 @@ private:
             hs::clamp(1.0f / 6.0f + params.midpoint_bias * 0.36f, 0.03f, 0.38f);
         const float u_a = fmaxf(0.08f, 0.5f - half_gap);
         const float u_b = fminf(0.92f, 0.5f + half_gap);
-        const math::Vector a = detail::slerp_unit(p, q, u_a);
-        const math::Vector b = detail::slerp_unit(p, q, u_b);
+        const math::Vector a = detail::slerp_unit(p, q, span_extent, u_a);
+        const math::Vector b = detail::slerp_unit(p, q, span_extent, u_b);
         float delta = 0.0f, mag = 0.0f;
         const math::Vector peak =
             displaced_point_at(0.5f, chirality, 2u, delta, mag);
