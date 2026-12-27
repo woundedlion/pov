@@ -190,10 +190,7 @@ public:
     begin_choreography();
     arena_split().configure();
 
-    // Configure the noise type before apply_params() calls sync_noise().
-    noise_params.noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
     noise_params.set_seed(hs::rand_int(0, 65536));
-    noise_params.sync();
 
     adopt_params(params);
 
