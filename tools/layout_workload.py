@@ -49,7 +49,7 @@ def workload_anchor_for_window(
 
 
 def peak_limit(wl: SearchWorkload, anchor: float, objective: str) -> float:
-    """Strictest control ceiling in microseconds, including the live limit."""
+    """Strictest control ceiling in microseconds, capped below the live limit when `anchor` is below it."""
     controls = {"reference": anchor, **wl.control_peaks_us}
     limits = [lm.QUALIFICATION_LIMIT_US - 0.1] if anchor < lm.QUALIFICATION_LIMIT_US else []
     for name, peak in controls.items():

@@ -1,6 +1,6 @@
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
-"""Content-addressed store for `layout_pipeline` stage results."""
+"""Atomic files, digests, shared artifact names and the content-addressed stage cache for layout tools."""
 
 from __future__ import annotations
 

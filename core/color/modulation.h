@@ -48,7 +48,7 @@ inline AmountParams prepare_unit(const AmountParams &params) {
 struct HueRotation {
   using Params = AmountParams;   ///< User controls.
   using Prepared = AmountParams; ///< Validated controls.
-  /** @brief Tests whether evaluation can return the exact source color.
+  /** @brief Tests whether every scalar preserves the source color.
    * @param prepared Validated mechanic controls.
    * @return Whether the mechanic is identity for every scalar. */
   static bool is_identity(const Prepared &prepared) {
@@ -74,7 +74,7 @@ struct HueRotation {
 struct PositiveLightnessLift {
   using Params = AmountParams;   ///< User controls.
   using Prepared = AmountParams; ///< Validated controls.
-  /** @brief Tests whether evaluation can return the exact source color.
+  /** @brief Tests whether every scalar preserves the source color.
    * @param prepared Validated mechanic controls.
    * @return Whether the mechanic is identity for every scalar. */
   static bool is_identity(const Prepared &prepared) {
@@ -103,7 +103,7 @@ struct PositiveLightnessLift {
 struct Opacity {
   using Params = AmountParams;   ///< User controls.
   using Prepared = AmountParams; ///< Validated controls.
-  /** @brief Tests whether evaluation can return the exact source color.
+  /** @brief Tests whether every scalar preserves the source color.
    * @param prepared Validated mechanic controls.
    * @return Whether the mechanic is identity for every scalar. */
   static bool is_identity(const Prepared &prepared) {

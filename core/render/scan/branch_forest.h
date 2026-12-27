@@ -44,7 +44,7 @@ struct BranchScanDrawStats {
   uint32_t groups_culled = 0u;     ///< Runs skipped by coarse clip-band check.
   uint32_t groups_drawn = 0u;      ///< Multi/single-member groups rasterized.
   uint32_t expanded_members = 0u;  ///< Total members expanded into scratch.
-  uint32_t max_group_members = 0u; ///< Peak member count in one Polyline call.
+  uint32_t max_group_members = 0u; ///< Peak size of a settled polyline.
   uint32_t growing_draws = 0u;     ///< Growing member raster calls.
   uint32_t stale_joins_skipped =
       0u; ///< Joined entries whose child no longer resolved.

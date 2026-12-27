@@ -22,6 +22,7 @@ namespace World {
 
 /**
  * @brief Manages 3D world-space trails.
+ * @tparam Capacity Maximum number of live samples.
  */
 template <int Capacity> class Trails : public Is3DWithHistory {
 public:
@@ -93,6 +94,8 @@ public:
    * re-emits it at the rounded incoming age divided by lifetime (t = 0 for
    * age below half a frame). Fresh samples therefore composite twice per frame:
    * once at the caller's color/alpha, once at the trailFn's.
+   * At capacity, a new sample replaces the last occupied slot. Decay compacts
+   * slots without preserving age order.
    */
   template <typename PassFnT>
   void plot(const math::Vector &v, const ::Pixel &color, float age, float alpha,
@@ -102,7 +105,7 @@ public:
     record(v, age);
   }
 
-  /** @brief Selects which fan-out copy may seed the source history.
+  /** @brief Sets the current fan-out copy. Only copy zero seeds timed history.
    * @param copy Flattened spatial copy index. */
   void select_copy(int copy) { selected_copy = copy; }
 
@@ -228,7 +231,7 @@ private:
   Filter::detail::TrailStore<Item, Capacity> items;
   uint32_t recorded_samples =
       0; /**< Source submissions, including expired seeds and replacements. */
-  int selected_copy = 0; /**< Spatial copy allowed to record when zero. */
+  int selected_copy = 0; /**< Fan-out index. Zero records timed samples. */
   int lifetime;          /**< Per-frame fade divisor in frames. */
   /**
    * @brief Encodes a unit vector and ttl into a quantized Item.

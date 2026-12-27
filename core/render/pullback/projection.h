@@ -367,7 +367,8 @@ bonne(const math::Vector &input, float central_meridian,
 }
 
 /**
- * @brief Peirce quincuncial projection with a precomputed meridian rotation.
+ * @brief Peirce quincuncial projection with a precomputed meridian rotation
+ * for its singularity weight.
  * @param input Unit direction in the projection frame.
  * @param central_meridian Longitude of the image axis, in radians.
  * @param layout A `projections::PeirceLayout` value.

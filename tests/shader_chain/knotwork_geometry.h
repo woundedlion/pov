@@ -1734,8 +1734,8 @@ inline void test_shader_chain_knotwork_weave_cache_clock_wrap() {
   }
 }
 
-/** @brief Sector-grid sampling matches the full scan, with and without metric
- *         and phase callbacks. */
+/** @brief Grid and scan agree with a phase callback. Metrics alone leave scan
+ * samples unchanged. */
 inline void test_shader_chain_knotwork_grid_matches_scan() {
   using namespace Pattern;
   using namespace Pattern::knotwork_detail;

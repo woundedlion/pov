@@ -284,8 +284,8 @@ rotation_chord_bound(const math::RotationMatrix &previous,
 
 /**
  * @brief One vertex's interpolated path over a frame.
- * @details Built once per vertex per frame from its captures. Points are not
- * renormalized; a caller on the sphere normalizes what it projects.
+ * @details Points are not renormalized. A caller on the sphere normalizes
+ * what it projects.
  */
 struct Worldline {
   Interpolant kind = Interpolant::CHORD; ///< Interpolant evaluated by at().

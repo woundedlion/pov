@@ -2,6 +2,8 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief Routing and seed selection in Conway graph walks. */
 #pragma once
 
 #include "tests/test_harness.h"
@@ -21,7 +23,12 @@ namespace hs_test::conway_morph_tests {
 /** Sweeps within which every node must be swept at least once. */
 constexpr int WALK_COVERAGE_BOUND = 120;
 
-/** @brief Reconciles the held seed identity and checks that the fix is valid. */
+/**
+ * @brief Checks the seed transition at departure.
+ * @param edge Index of the departing edge.
+ * @param node Registry index of the departure node.
+ * @param[in,out] held Seed registry index, updated for departure.
+ */
 inline void reconcile_seed(int edge, int node, int &held) {
   ConwayGraph::SeedFix fix;
   held = ConwayGraph::reconciled_seed_identity(edge, node, held, fix);
@@ -107,7 +114,13 @@ inline void test_walk_route_tie_break_varies() {
   HS_EXPECT_TRUE(via[OCTAHEDRON]);
 }
 
-/** @brief Reconciles the held seed and returns the arrival node. */
+/**
+ * @brief Updates the held seed across one graph edge.
+ * @param edge Index of the edge to traverse.
+ * @param node Registry index of the departure node.
+ * @param[in,out] held Seed registry index, updated through arrival.
+ * @return Registry index of the arrival node.
+ */
 inline int walk_leg(int edge, int node, int &held) {
   using namespace ConwayGraph;
   reconcile_seed(edge, node, held);

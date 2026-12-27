@@ -11,10 +11,7 @@
 
 namespace hs_test::death_tests {
 
-/**
- * @brief Death case: a second TransformerPool::init_storage() must trap.
- * @details Spawned animations hold Params references into the first block.
- */
+/** @brief A second TransformerPool::init_storage() must trap. */
 inline void case_transformer_pool_init_storage_twice() {
   configure_arenas_default();
   Timeline tl;
@@ -61,11 +58,7 @@ inline void case_transformer_pool_spawn_pausable_null_flag() {
   (void)p;
 }
 
-/**
- * @brief Death case: an out-of-range active index must trap.
- * @details active_params() indexes the compact active list, which is shorter
- *          than CAPACITY.
- */
+/** @brief An out-of-range active index must trap. */
 inline void case_transformer_pool_active_index_oob() {
   configure_arenas_default();
   Timeline tl;
@@ -75,11 +68,7 @@ inline void case_transformer_pool_active_index_oob() {
   (void)p;
 }
 
-/**
- * @brief Death case: reclaimed storage landing at a new address must trap.
- * @details Spawned animations hold Params references into the slots. The
- *          arena is not reset first, so the replay appends past the originals.
- */
+/** @brief Reclaimed storage landing at a new address must trap. */
 inline void case_transformer_pool_reclaim_storage_moved() {
   configure_arenas_default();
   Timeline tl;
@@ -134,11 +123,7 @@ inline void case_transformer_pinned_owner_order() {
   first->~Pool();
 }
 
-/**
- * @brief Death case: a pool outliving its Timeline must trap.
- * @details The destructor reaches back into the timeline to drop the pool's
- *          clear hook.
- */
+/** @brief A pool outliving its Timeline must trap. */
 inline void case_transformer_pool_outlives_timeline() {
   configure_arenas_default();
   alignas(Timeline) static uint8_t tl_storage[sizeof(Timeline)];

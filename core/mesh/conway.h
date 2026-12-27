@@ -375,7 +375,8 @@ inline void transform_in_place(MeshState &mesh,
 // kis is per-face; relax permits boundary meshes.
 //
 // kis/relax/relax_baked trap on faces with fewer than three sides.
-// Connectivity emitters drop those faces, leaving boundary holes.
+// Connectivity emitters drop those faces. Dropping a degree-2 vertex's 2-gon
+// joins its two neighbors along one edge.
 //
 // Even-length compositions start in temp to finish in target.
 // Per-vertex orbit buffers use max valence (= total half-edges).

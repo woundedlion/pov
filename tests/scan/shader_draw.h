@@ -202,8 +202,7 @@ inline void test_shader_split_ssaa_averages_subsamples() {
 }
 
 /**
- * @brief Verifies a position-reading shader maps the sphere's latitude.
- * @details The +Y pole (top row) renders brighter than the -Y pole (bottom row).
+ * @brief A latitude shader makes the northernmost row brighter than the southernmost.
  */
 inline void test_shader_positional_maps_latitude() {
   constexpr int W = 32, H = 32;
@@ -218,7 +217,6 @@ inline void test_shader_positional_maps_latitude() {
   }
   fx.advance_display();
 
-  // Top row (y=0) is the north pole, brighter than the bottom row.
   HS_EXPECT_GT((int)fx.get_pixel(0, 0).g, (int)fx.get_pixel(0, H - 1).g);
   HS_EXPECT_GT((int)fx.get_pixel(0, 0).g, 40000);
   HS_EXPECT_LT((int)fx.get_pixel(0, H - 1).g, 20000);

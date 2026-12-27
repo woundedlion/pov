@@ -238,8 +238,7 @@ closest_horizontal_approach(const math::Vector &origin, float dx, float dz) {
  * @param track Receives the model.
  * @return False when the track can pass the polar axis, travels half the
  *         arm's sweep over the span or more, or its model errs by half a
- *         radian or more; the caller splits the span at a capture between or
- *         holds the point.
+ *         radian or more.
  * @details On the chord `p(s) = from + s d`, longitude has derivative
  * `c / |p|^2` with `c = from x d`, so its second derivative is at most
  * `2 |c| |d| / r^3`, `r` the chord's least distance from the axis, and the

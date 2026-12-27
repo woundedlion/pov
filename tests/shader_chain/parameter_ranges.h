@@ -4,11 +4,17 @@
  */
 #pragma once
 
+/** @file
+ * @brief Shader chain parameter range tests. */
+
 #include "tests/shader_chain_fixture.h"
 
 namespace hs_test::shader_chain_tests {
 
-/** @brief Finds a numeric range and checks the emitted interval contract. */
+/** @brief Checks emitted slider bounds and finds a named range.
+ * @param effect Shader chain to query.
+ * @param name Parameter name.
+ * @return Minimum and maximum, both NaN if the name is absent. */
 inline std::array<float, 2> parameter_range(ShaderChainWhiteBox::FX &effect,
                                             const char *name) {
   std::array<float, 2> result{NAN, NAN};

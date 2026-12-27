@@ -154,6 +154,12 @@ private:
     }
   };
 
+  /** @brief Visits visible faces selected for the current pass.
+   * @tparam Draw Face callback type.
+   * @param mesh Source geometry.
+   * @param time Optional face visibility and pass selections.
+   * @param window Selects WINDOWED when active, SHARED otherwise.
+   * @param draw Receives the face index and its vertex index span. */
   template <typename Draw>
   HS_HOT_INLINE static void
   for_each_drawn_face(const MeshState &mesh, const ColumnBasis *time,

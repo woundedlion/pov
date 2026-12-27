@@ -15,9 +15,6 @@ tests/conway_morph/medial.h
 tests/conway_morph/oracles.h
 tests/conway_morph/recipe_replay.h
 tests/conway_morph/recipe_steps.h
-tests/conway_morph/reconcile.h
-tests/conway_morph/seeds.h
-tests/conway_morph/walk.h
 tests/conway_test_util.h
 tests/display_geometry_check.cpp
 tests/effects/comets_cases.h
@@ -92,10 +89,8 @@ tests/scan/filled_shapes.h
 tests/shader_chain/default_chain_mirror.h
 tests/shader_chain/effect_cases.h
 tests/shader_chain/field_ops.h
-tests/shader_chain/lens_displacement.h
 tests/shader_chain/lifecycle.h
 tests/shader_chain/lifecycle_cases.h
-tests/shader_chain/parameter_ranges.h
 tests/shader_chain/program_cases.h
 tests/shader_chain/projection_ops.h
 tests/shader_chain/sample_ops.h

@@ -187,12 +187,12 @@ public:
    */
   float palette_hue_torsion() const { return hue_torsion; }
   /**
-   * @brief Start of the source sub-window the keys map across.
+   * @brief Start of the key interval spanned by the lookup coordinate.
    * @return Window start.
    */
   float palette_input_offset() const { return input_offset; }
   /**
-   * @brief Width of the source sub-window the keys map across.
+   * @brief Width of the key interval spanned by the lookup coordinate.
    * @return Window width.
    */
   float palette_input_span() const { return input_span; }

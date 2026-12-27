@@ -2,6 +2,8 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief Vertex correspondence in smooth kis and needle transitions. */
 #pragma once
 
 #include "effects/IslamicStars.h"
@@ -22,11 +24,12 @@ namespace hs_test::conway_morph_tests {
 /** One smooth-kis/needle macro site: how X is reached, and which identity vs
  * authored meshes the reconcile leg spans. */
 struct ReconcileSite {
-  const char *name;
-  const Solids::Recipe *recipe;
+  const char *name;             /**< Diagnostic label. */
+  const Solids::Recipe *recipe; /**< Recipe containing the kis step. */
   bool dtd; /**< true = standalone kis (dtd); false = trailing dual,kis (dt). */
 };
 
+/// Recipe sites for smooth kis and needle reconciliation.
 inline const ReconcileSite RECONCILE_SITES[] = {
     {"needle", &TRUNCATED_ICOSAHEDRON_AMBO_RELAX_HK54_NEEDLE_RECIPE, false},
     {"gyro_kis", &Solids::TRUNCATED_OCTAHEDRON_GYRO_KIS_HK17_RECIPE, false},

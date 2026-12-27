@@ -926,6 +926,8 @@ inline void test_shader_chain_spiral_zero_arms_rings() {
   HS_EXPECT_EQ(In::Op::SampleSpiralV3::prepare({}, params, {}).arms, 0.0f);
 }
 
+// --- planar sources and source morphs ---------------------------------------
+
 /** @brief Every planar source kind matches its single-kind operator. */
 inline void test_shader_chain_planar_matches_single_kind_sources() {
   namespace Op = In::Op;

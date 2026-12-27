@@ -331,7 +331,7 @@ public:
    * @param arena Arena the blended LUT is allocated from.
    * @param from The w = 0 endpoint; must be baked.
    * @param to The w = 1 endpoint; must be baked.
-   * @param w Blend weight in (0, 1).
+   * @param w Blend weight clamped to [0, 1] (NaN maps to 1).
    * @details Blends entry-wise with the fixed-point lerp. Neither endpoint may
    * be this palette; the fresh allocation would retarget it before the blend
    * reads it.

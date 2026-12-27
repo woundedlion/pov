@@ -4,7 +4,7 @@
  */
 #pragma once
 /** @file
- * @brief Includes and basis helper shared by the SDF test sections.
+ * @brief Includes and basis helpers shared by the SDF test sections.
  */
 
 #include <algorithm>

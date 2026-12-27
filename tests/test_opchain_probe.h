@@ -677,8 +677,7 @@ inline void test_build_chain_prefix_provenance() {
               prefix_legs, full_legs, misidentified,
               static_cast<double>(worst_prefix_offset),
               static_cast<double>(std::sqrt(TOL_SQ)));
-  // None of the swept ops scanned here takes the tolerance-checked
-  // full-correspondence path, so PROVENANCE_TOL_SQ never applies to them.
+  // No swept leg here takes the full-correspondence path.
   HS_EXPECT_EQ(full_legs, static_cast<size_t>(0));
   HS_EXPECT_GT(prefix_legs, static_cast<size_t>(0));
 }

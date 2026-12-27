@@ -616,7 +616,7 @@ class Program:
                 if self.kind[a] == VENEER and region_for_address(a) == "FLASH"}
 
     def count_budget(self, group: EffectHotSet) -> None:
-        """Split an effect's ranked list at the existing flash gate budget."""
+        """Gate members in rank order, sending each that would exceed `GATED_BYTES` to overflow."""
         total = 0
         group.gated = []
         group.overflow = []

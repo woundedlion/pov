@@ -2248,7 +2248,7 @@ class UnicornPhantasmTracer:
 
             uc.hook_add(unicorn.UC_HOOK_CODE, _on_noop, begin=target, end=target)
 
-        # Deterministic micros() / millis() returning simulated frame time.
+        # Return simulated frame time from micros().
         micros_hit = _find_symbol(self.symbols, exact=("micros",))
         if micros_hit is not None:
             target = micros_hit[1] & ~1

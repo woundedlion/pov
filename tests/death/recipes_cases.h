@@ -129,11 +129,7 @@ inline void case_apply_step_hankin_angle_oob() {
   run_invalid_recipe_step({Solids::Op::HANKIN, opaque(angle)});
 }
 
-/**
- * @brief Death case: a BEVEL step with no depth must trap.
- * @details The composite lowers to ambo, truncate(t); a zero depth is a
- *          depthless truncate.
- */
+/** @brief A BEVEL step with no depth must trap. */
 inline void case_apply_step_bevel_no_depth() {
   static uint8_t a_buf[64 * 1024];
   static uint8_t b_buf[64 * 1024];

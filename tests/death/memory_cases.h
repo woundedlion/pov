@@ -405,7 +405,7 @@ inline void case_triangular_bitset_unordered_pair() {
   (void)hit;
 }
 
-/** @brief Traps when an arena vector is reset. */
+/** @brief Reading a vector after its arena was reset traps. */
 inline void case_arena_vector_reset() {
   alignas(int) uint8_t storage[64]{};
   Arena arena(storage, sizeof(storage));
@@ -415,7 +415,7 @@ inline void case_arena_vector_reset() {
   (void)vector.data();
 }
 
-/** @brief Traps when an arena vector is rewound. */
+/** @brief Reading a vector after its arena was rewound traps. */
 inline void case_arena_vector_rewound() {
   alignas(int) uint8_t storage[64]{};
   Arena arena(storage, sizeof(storage));
@@ -436,7 +436,7 @@ inline void case_arena_vector_foreign_bind() {
   vector.bind(b, 2);
 }
 
-/** @brief Traps when an arena vector is reissued. */
+/** @brief Reading a vector after its storage was reissued traps. */
 inline void case_arena_vector_reissued() {
   alignas(int) uint8_t storage[64]{};
   Arena arena(storage, sizeof(storage));
@@ -447,7 +447,7 @@ inline void case_arena_vector_reissued() {
   (void)vector.data();
 }
 
-/** @brief Traps when an arena span is reset. */
+/** @brief Reading a span after its arena was reset traps. */
 inline void case_arena_span_reset() {
   alignas(int) uint8_t storage[64]{};
   Arena arena(storage, sizeof(storage));
@@ -458,7 +458,7 @@ inline void case_arena_span_reset() {
   (void)view.size();
 }
 
-/** @brief Traps when an arena span is cleared. */
+/** @brief Reading a span after its source vector was cleared traps. */
 inline void case_arena_span_cleared() {
   alignas(int) uint8_t storage[64]{};
   Arena arena(storage, sizeof(storage));
@@ -469,7 +469,7 @@ inline void case_arena_span_cleared() {
   (void)view.size();
 }
 
-/** @brief Traps when an arena span is rewound. */
+/** @brief Reading a span after its arena was rewound traps. */
 inline void case_arena_span_rewound() {
   alignas(int) uint8_t storage[64]{};
   Arena arena(storage, sizeof(storage));
@@ -480,7 +480,7 @@ inline void case_arena_span_rewound() {
   (void)view.size();
 }
 
-/** @brief Traps when an arena span is reissued. */
+/** @brief Reading a span after its storage was reissued traps. */
 inline void case_arena_span_reissued() {
   alignas(int) uint8_t storage[64]{};
   Arena arena(storage, sizeof(storage));

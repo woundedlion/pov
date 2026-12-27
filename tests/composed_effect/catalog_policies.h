@@ -384,7 +384,7 @@ inline void check_tessellation_affine_parity() {
                               R::GENERAL>();
 }
 
-/** @brief Planar warp selectors match the catalog step except affine path length. */
+/** @brief Planar warps match the catalog step, including path length. */
 inline void test_authored_warp_catalog_parity() {
   check_warp<Pullback::Warp::AuthoredWaveShearParams, Op::WarpWaveShear>();
   check_warp<Pullback::Warp::AuthoredVectorNoiseParams, Op::WarpVectorNoise>();

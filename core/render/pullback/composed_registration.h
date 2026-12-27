@@ -148,7 +148,7 @@ protected:
     PROJECTION_FRAME, ///< Projection orientation.
     PROJECTION,       ///< Sphere-to-plane map.
     WARP_1,           ///< Outer planar warp.
-    WARP_2,           ///< Inner planar warp.
+    WARP_2,           ///< Every planar warp except the outer one.
     FUNCTION,         ///< Scalar source.
     VALUE_TRANSFER,   ///< Scalar transfer.
     COVERAGE,         ///< Coverage function.

@@ -20,7 +20,7 @@
 
 namespace hs_test::color_tests {
 
-/** @brief Generated palette modes in snapshot order. */
+/** @brief Mode selector for GeneratedPaletteBank::step() and palette(). */
 enum class BankMode { TRIADIC, COMPLEMENTARY, ANALOGOUS, JOURNEY };
 
 // ============================================================================

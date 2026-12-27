@@ -260,8 +260,8 @@ public:
    * @details The cycle clock freezes while a wired pause flag is set or
    * @p speed is 0. A dirty display still rebuilds at its held phase. Steps
    * ending outside a fade or exactly on a fade boundary show an exact bake
-   * of the current entry. A speed above 1 can cross a boundary and sample
-   * the next fade at the step's final phase.
+   * of the current entry. A step that overshoots a boundary samples
+   * the next phase at its final position.
    * @param speed Frame advance in [0, PaletteCycler::MAX_SPEED].
    */
   HS_FLASH_MEMBER void step(float speed = 1.0f) {
@@ -728,7 +728,7 @@ private:
   }
 };
 
-/** @brief Synchronized cycling palettes for the shader interpreter. */
+/** @brief Generated palette cycles with synchronized clocks. */
 class GeneratedPaletteBank {
 public:
   /// Largest accepted sequence leaves at least half the counter before wrap.

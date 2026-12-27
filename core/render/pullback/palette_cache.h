@@ -160,6 +160,7 @@ static_assert(PALETTE_LAB_GAMUT_GATE_FLOOR * float(UINT16_MAX) <
               MODULATION_LUT_METRICS[2].limit);
 
 /** @brief Samples canonical modulation endpoints at shared coordinates.
+ * @tparam MixPath Whether the layer can blend path and spatial signals.
  * @param sample Shared field coordinates.
  * @param modulation Prepared modulation endpoints.
  * @return Previous and current endpoint scalars. */
@@ -245,6 +246,7 @@ struct GeneratedPaletteCore {
       std::conditional_t<TEMPORAL, TemporalGeneratedPaletteState,
                          GeneratedPaletteState>; ///< Endpoint state.
   /** @brief Produces one color endpoint.
+   * @tparam FieldT Field with optional underlay.
    * @param sample Field coordinates.
    * @param prepared Prepared endpoints.
    * @param previous Selects the retained endpoint.
@@ -261,6 +263,7 @@ struct GeneratedPaletteCore {
     }
   }
   /** @brief Samples both palettes with their shared mapping and gain controls.
+   * @tparam FieldT Field with optional underlay.
    * @param sample Shared field coordinates.
    * @param prepared Prepared endpoints.
    * @return Retained endpoint followed by current endpoint. */
@@ -320,6 +323,7 @@ struct GeneratedPaletteCore {
       return false;
   }
   /** @brief Tries one cached base without fetching either palette.
+   * @tparam FieldT Field with optional underlay.
    * @param sample Shared field coordinates.
    * @param prepared Prepared endpoint controls and cache view.
    * @param output Receives the cached color carrier.
@@ -391,6 +395,7 @@ private:
   }
 
   /** @brief Blends palette and modulation endpoints into one color carrier.
+   * @tparam MixPath Whether the layer can blend path and spatial signals.
    * @param result Fresh color carrier to populate.
    * @param sample Shared field coordinates.
    * @param prepared Prepared palette endpoints.
@@ -495,6 +500,7 @@ public:
   }
 
   /** @brief Blends palette and modulation endpoints into one guarded carrier.
+   * @tparam MixPath Whether the layer can blend path and spatial signals.
    * @param sample Shared field coordinates.
    * @param prepared Prepared palette endpoints.
    * @param modulation Prepared modulation endpoints.
@@ -517,6 +523,7 @@ public:
   }
 
   /** @brief Shades fused endpoints without returning a deferred carrier.
+   * @tparam MixPath Whether the layer can blend path and spatial signals.
    * @param sample Shared field coordinates.
    * @param prepared Prepared palette endpoints.
    * @param modulation Prepared modulation endpoints.
@@ -598,6 +605,7 @@ public:
   }
 
   /** @brief Produces the current color endpoint.
+   * @tparam FieldT Field with optional underlay.
    * @param sample Field coordinates.
    * @param prepared Prepared endpoints.
    * @return Color carrier. */

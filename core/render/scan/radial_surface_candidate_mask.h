@@ -166,7 +166,9 @@ public:
   HS_HOT_INLINE int interval_shift() const { return group_shift; }
 
 private:
-  /** @brief Squared planar distance from the origin. */
+  /** @brief Measures squared planar distance from the origin.
+   * @param p Chart point or displacement.
+   * @return Squared length of @p p. */
   static HS_HOT_INLINE float square(Point p) { return p.x * p.x + p.y * p.y; }
   /** @brief Marks candidate bins touched by a padded boundary segment.
    * @tparam COUNT Whether to count pieces and bin writes.

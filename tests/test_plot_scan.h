@@ -1,13 +1,12 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Unit tests for plotting, column scans, clipping and space-time helpers.
  */
-#pragma once
 /** @file
  * @brief Plot/scan test module registration.
  */
+#pragma once
+
 #include "tests/plot_scan/sampling_fixture.h"
 #include "tests/plot_scan/geodesic_trig.h"
 #include "tests/plot_scan/raster_fixture.h"

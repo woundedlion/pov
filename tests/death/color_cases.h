@@ -638,7 +638,7 @@ inline void case_composition_inset_bounds() {
   (void)InsetModifier(1.0f, 1.0f);
 }
 
-/** @brief SparkleShade rejects an invalid range. */
+/** @brief SparkleShade rejects a threshold of one. */
 inline void case_composition_sparkle_threshold() {
   float driver = 0.0f;
   (void)SparkleShade(&driver, 1.0f, 0.5f);
@@ -646,7 +646,7 @@ inline void case_composition_sparkle_threshold() {
   (void)SparkleShade(&driver, 1.0f, 1.0f);
 }
 
-/** @brief ChromaPulseShade rejects an invalid range. */
+/** @brief ChromaPulseShade rejects negative depth. */
 inline void case_composition_chroma_depth() {
   float driver = 0.0f;
   (void)ChromaPulseShade(&driver, 1.0f);
@@ -654,7 +654,7 @@ inline void case_composition_chroma_depth() {
   (void)ChromaPulseShade(&driver, -1.0f);
 }
 
-/** @brief LightnessGrainShade rejects an invalid range. */
+/** @brief LightnessGrainShade rejects amplitude above one. */
 inline void case_composition_grain_amplitude() {
   float driver = 0.0f;
   (void)LightnessGrainShade(&driver, 1.0f, 1.0f);
@@ -662,14 +662,14 @@ inline void case_composition_grain_amplitude() {
   (void)LightnessGrainShade(&driver, 1.0f, 2.0f);
 }
 
-/** @brief EdgeFadeShade rejects an invalid range. */
+/** @brief EdgeFadeShade rejects zero edge width. */
 inline void case_composition_edge_fade() {
   (void)EdgeFadeShade(0.5f);
   death_admitted();
   (void)EdgeFadeShade(0.0f);
 }
 
-/** @brief EdgeAlphaShade rejects an invalid range. */
+/** @brief EdgeAlphaShade rejects zero edge width. */
 inline void case_composition_edge_alpha() {
   (void)EdgeAlphaShade(0.5f);
   death_admitted();

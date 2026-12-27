@@ -15,20 +15,28 @@ namespace Scan {
 /** @brief Piecewise-linear output contour of a star in its azimuthal chart.
  * @tparam W,H Output dimensions. */
 template <int W, int H> class ProjectedStar {
-  using Point = FourStroke::Direction;
-  static constexpr int CAPACITY = 80;
+  using Point = FourStroke::Direction; ///< Chart or pixel coordinates.
+  static constexpr int CAPACITY = 80;  ///< Projected segment limit.
+
+  /** @brief Straight segment of the projected outline. */
   struct Edge {
-    Point a, b;
-    Point normal;
-    float inv_length;
+    Point a, b;       ///< Unwrapped pixel endpoints.
+    Point normal;     ///< Outward unit normal after preparation.
+    float inv_length; ///< Reciprocal length in pixels.
   };
-  std::array<Edge, CAPACITY> edges;
-  int count = 0;
-  bool valid = false;
+  std::array<Edge, CAPACITY> edges; ///< Segments in contour order.
+  int count = 0;                    ///< Stored segment count.
+  bool valid = false;               ///< Whether the contour is complete.
+  /// Center column and twice the signed area in pixel coordinates.
   float anchor = 0, orientation = 0;
+  /// Unwrapped pixel bounds.
   float x_min = INFINITY, x_max = -INFINITY, y_min = INFINITY,
         y_max = -INFINITY;
 
+  /** @brief Projects a point from the star's azimuthal chart.
+   * @param star Source star.
+   * @param local Chart coordinates in radians.
+   * @return Pixel position unwrapped about the center column. */
   Point project(const SDF::Star &star, Point local) const {
     const float r = std::hypot(local.x, local.y);
     const float s = r > 0 ? std::sin(r) / r : 1;
@@ -40,6 +48,12 @@ template <int W, int H> class ProjectedStar {
                 std::atan2(std::hypot(p.x, p.z), p.y))};
   }
 
+  /** @brief Subdivides an edge to a projected midpoint error of at most 1/64 pixel.
+   * @param star Source star.
+   * @param a,b Chart endpoints.
+   * @param pa,pb Projected endpoints.
+   * @param depth Current subdivision depth.
+   * @return False on depth or segment capacity exhaustion. */
   bool append(const SDF::Star &star, Point a, Point b, Point pa, Point pb,
               int depth) {
     const Point m{(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f};

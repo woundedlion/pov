@@ -50,8 +50,8 @@ public:
 
   /**
    * @brief Linear pixel-channel scale, in percent.
-   * @details Applied before the driver's linear 8-bit quantization. Override with
-   * -D HS_BENCH_BRIGHTNESS_PERCENT.
+   * @details Applied before the driver packs shared 5-bit brightness and 8-bit
+   * PWM. Override with -D HS_BENCH_BRIGHTNESS_PERCENT.
    */
   static constexpr uint32_t BRIGHTNESS_PERCENT =
 #ifdef HS_BENCH_BRIGHTNESS_PERCENT

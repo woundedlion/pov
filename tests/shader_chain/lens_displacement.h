@@ -4,6 +4,9 @@
  */
 #pragma once
 
+/** @file
+ * @brief Deforming-lens displacement and fold invariance. */
+
 #include "tests/shader_chain_fixture.h"
 #include "effects/GridWorms.h"
 #include "effects/MobiusGrid.h"
@@ -11,8 +14,12 @@
 
 namespace hs_test::shader_chain_tests {
 
-// Deforming-lens displacement and fold invariance.
-
+/** @brief Applies a lens stage to a sphere sample.
+ * @tparam Policy Lens policy.
+ * @tparam Track Whether to accumulate angular displacement.
+ * @param input Incoming sample.
+ * @param frame Lens controls for the current frame.
+ * @return Transformed sample. */
 template <typename Policy, bool Track = true>
 inline PB::SphereSample lens_path_stage(const PB::SphereSample &input,
                                         const SphereOpMirrorFrame &frame) {

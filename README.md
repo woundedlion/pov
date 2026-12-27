@@ -1852,7 +1852,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   │   ├── stationary_cubic_noise.h  Stationary simplex noise sampling
 │   │   │   ├── operators.h             Chain-operator umbrella and camera/color exit adapters
 │   │   │   ├── operators/              Operator model, table, shared state, family adapters, and snapshot codecs
-│   │   │   ├── color_controls.h  Palette control types and authored gamut contracts
+│   │   │   ├── color_controls.h  Palette control types, mapping curves and blend weights
 │   │   │   ├── color_state.h  Prepared palette and modulation endpoint state, layer compositing and color finishing
 │   │   │   └── palette_cache.h  Palette lookup tables and temporal cache qualification
 │   │   ├── four_stroke.h           Four-stroke contour classes, presentation clock and linear-light resolve
@@ -2317,7 +2317,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_experiments.py   Verified hardware capture and linked placement database
 │   ├── layout_features.py      Physical placement, cache and branch replay feature cache
 │   ├── layout_spacing.py       Compare placement geometry and execution context
-│   ├── layout_prefetch.py      Propose section moves from ordered demand refills
+│   ├── layout_prefetch.py      Estimate forward-read waits between demand refills
 │   ├── layout_fetch.py         Replay relocated transfers and exposed flash latency
 │   ├── layout_coactivity.py    Measure cache-set pressure across recurring groups
 │   ├── layout_alignment.py     Measure code alignment within and between transfer communities
@@ -2502,7 +2502,7 @@ This README and the screenshots remain mirrored from Holosphere.
 │   │   ├── driver_labels.js    Axis label placement and refresh
 │   │   ├── driver_pov.js       POV sweep updates, interpolation, and reset
 │   │   ├── driver_views.js     Main and picture-in-picture display rendering
-│   │   ├── frame_constants.js  Simulation FPS and the slow-frame threshold
+│   │   ├── frame_constants.js  Simulation FPS, slow-frame threshold, and the Phantasm lattice and dot size
 │   │   ├── geometry.js         Pixel-to-spherical mapping matching the engine's pixel_to_vector
 │   │   ├── label_pool.js       Pooled DOM axis labels (CSS2DObject)
 │   │   ├── led_dots.js         Shared instanced LED dot geometry and material

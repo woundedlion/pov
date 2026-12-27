@@ -276,7 +276,8 @@ inline ChainPeaks replay_build_chain(const char *name,
         prev_pal_buf[f] = carried_to[f];
     }
 
-    // Ambo lands on the clean mesh. Hankin builds its endpoint after the sweep.
+    // Hankin builds its endpoint after the sweep. Other steps land on the
+    // clean endpoint mesh.
     const bool hankin_step = steps[k].op == Solids::Op::HANKIN;
     OpLeg::BookendClasses bookend;
     if (!hankin_step) {

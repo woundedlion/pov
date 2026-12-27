@@ -163,9 +163,8 @@ private:
    * @param trail Ring trail holding the slot.
    * @param record Trail record index.
    * @param sub Sub-position index within the record.
-   * @return The axis at the same sub-position one record older, which held
-   *         the slot's age a frame ago; the slot's own axis for the oldest
-   *         record.
+   * @return The axis at the same sub-position one record older, or the slot's
+   *         own axis for the oldest record or a single-pose record.
    */
   template <typename TrailT>
   HS_FLASH_MEMBER static math::Vector previous_axis(const TrailT &trail,

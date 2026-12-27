@@ -290,11 +290,7 @@ inline void case_sdf_polyline_count_wrap() {
   poly.finalize(&mem, opaque(256));
 }
 
-/**
- * @brief Death case: a distorted ring built with a null shift callback must
- *        trap.
- * @details The callback is invoked per azimuth on every probe.
- */
+/** @brief A distorted ring rejects a null shift callback. */
 inline void case_sdf_distorted_ring_null_shift() {
   ScalarFn shift; // default-constructed -> empty
   SDF::DistortedRing ring(

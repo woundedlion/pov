@@ -604,8 +604,13 @@ of these hold:
   render's error against the same frozen references.
 
 Anti-alias taps reuse their sample's position except across arm cuts, or where
-the error bound needs each tap column's own position. Frame-end parity hashes
-pin the still selection.
+the error bound needs each tap column's own position.
+
+[`test_plot_parity.h`](../tests/test_plot_parity.h) renders the filter-pipeline
+effects with both still and timed sampling. It checks that both runs are lit
+and bounds the differences in energy, mean row and circular column moment.
+[`render_diff.sh`](../tools/render_diff.sh) compares render hashes between a
+base commit and the working tree.
 
 ### Spherical ray rendering
 
@@ -1457,7 +1462,7 @@ recipe from another schema is rejected rather than silently misread.
 
 | Field | Description |
 |---|---|
-| `input` | `PaletteInputWindow{offset, span}` — the sub-window of the source domain the recipe maps across |
+| `input` | `PaletteInputWindow{offset, span}` — the part of the key sequence spanned by the lookup coordinate |
 | `domain` | `PaletteDomain`: `STRAIGHT`, `MIRROR` (ping-pong), `VIGNETTE` (fades in and out at both ends), `FALLOFF` (holds, then fades out), `LOOP` (seamless, whole-turn hue winding) |
 | `easing` | `SegmentEase` between control keys: `LINEAR`, `COSINE`, `SMOOTHSTEP` |
 | `color_path` | `ColorPath::OKLCH_ARC` (polar, shortest-arc hue) or `OKLAB_CARTESIAN` (rectangular, straight through the neutral axis) |
