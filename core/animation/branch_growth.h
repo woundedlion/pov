@@ -1888,6 +1888,87 @@ private:
     }
   }
 
+  HS_FLASH_MEMBER void build_fork_runs(PlanBuildContext &ctx,
+                                       detail::MidpointTask *task_stack,
+                                       size_t task_cap) {
+    auto *scratch = ctx.scratch;
+    while (ctx.fork_head < ctx.fork_tail) {
+      const auto qf = scratch->forks[ctx.fork_head++];
+      if (ctx.run_count >= detail::PlanBuildScratch::MAX_RUNS ||
+          ctx.node_count + 2u > detail::PlanBuildScratch::MAX_NODES) {
+        ++ctx.dropped_forks;
+        continue;
+      }
+
+      const uint16_t run_before = ctx.run_count;
+      const uint16_t node_before = ctx.node_count;
+      const uint16_t saved_tail = ctx.fork_tail;
+
+      const auto &prun = scratch->runs[qf.parent_run];
+      const uint16_t p_abs_node = prun.first_node + qf.parent_node;
+      const math::Vector pivot = scratch->node_pos(p_abs_node);
+      const math::Vector fend = branch_decode_octahedral(qf.oct_qx, qf.oct_qy);
+
+      const uint32_t fork_start_q8 = scratch->node_birth_q8[p_abs_node];
+      const uint32_t fork_life_q8 = compute_gen_life_q8(qf.tree_depth);
+
+      // The pivot may be shared once the first edge's lifetime is known.
+      const uint16_t f_run = ctx.run_count++;
+      scratch->store_node(node_before, fork_start_q8,
+                          scratch->node_oct[p_abs_node * 2u],
+                          scratch->node_oct[p_abs_node * 2u + 1u],
+                          scratch->node_noise_and_end[p_abs_node]);
+      ctx.node_count = node_before + 1u;
+
+      scratch->runs[f_run] = {fork_start_q8,
+                              fork_start_q8 + fork_life_q8,
+                              node_before,
+                              1u,
+                              static_cast<uint8_t>(qf.parent_run),
+                              qf.parent_node,
+                              quantize_unit_u8(qf.energy),
+                              static_cast<uint8_t>((qf.tree_depth & 0x0Fu) |
+                                                   BRANCH_RUN_OWNS_FIRST)};
+      scratch->chain_fork_order[f_run] = qf.fork_order;
+      ctx.cur_run_idx = f_run;
+      ctx.cur_birth_q8 = fork_start_q8;
+      ctx.cur_pos = pivot;
+
+      build_midpoint_span(ctx, pivot, fend, qf.fork_subs, qf.fork_order,
+                          qf.tree_depth, qf.energy, qf.speed_scale,
+                          qf.chirality_pos ? int8_t(1) : int8_t(-1),
+                          qf.fork_seed, task_stack, task_cap);
+
+      if (ctx.aborted || scratch->runs[f_run].node_count < 2u) {
+        ctx.run_count = run_before;
+        ctx.node_count = node_before;
+        ctx.fork_tail = saved_tail;
+        ctx.aborted = false;
+        ++ctx.dropped_forks;
+        continue;
+      }
+
+      scratch->runs[ctx.cur_run_idx].death_q8 = ctx.cur_birth_q8 + fork_life_q8;
+
+      const uint32_t first_edge_death =
+          scratch->node_birth_q8[node_before + 1u] + fork_life_q8;
+      if (prun.death_q8 >= first_edge_death) {
+        auto &r0 = scratch->runs[f_run];
+        r0.first_node = static_cast<uint16_t>(node_before + 1u);
+        r0.node_count = static_cast<uint8_t>(r0.node_count - 1u);
+        r0.gen_flags =
+            static_cast<uint8_t>(r0.gen_flags & ~BRANCH_RUN_OWNS_FIRST);
+        for (uint16_t i = saved_tail; i < ctx.fork_tail; ++i) {
+          auto &fork = scratch->forks[i];
+          if (fork.parent_run == f_run)
+            --fork.parent_node;
+        }
+        if (f_run != ctx.cur_run_idx)
+          --scratch->runs[f_run + 1u].parent_node;
+      }
+    }
+  }
+
   // Writes a planned build (main run + BFS forks) in one call: plan storage in
   // scratch_arena_a, task stack and packing buffers in scratch_arena_b.
   HS_FLASH_MEMBER PlannedChain
@@ -1979,86 +2060,7 @@ private:
         last_main.death_q8 = ctx.cur_birth_q8 + life0_q8;
       }
 
-      // Process queued forks breadth-first.
-      while (ctx.fork_head < ctx.fork_tail) {
-        const auto qf = scratch->forks[ctx.fork_head++];
-        if (ctx.run_count >= detail::PlanBuildScratch::MAX_RUNS ||
-            ctx.node_count + 2u > detail::PlanBuildScratch::MAX_NODES) {
-          ++ctx.dropped_forks;
-          continue;
-        }
-
-        const uint16_t run_before = ctx.run_count;
-        const uint16_t node_before = ctx.node_count;
-        const uint16_t saved_tail = ctx.fork_tail;
-
-        const auto &prun = scratch->runs[qf.parent_run];
-        const uint16_t p_abs_node = prun.first_node + qf.parent_node;
-        const math::Vector pivot = scratch->node_pos(p_abs_node);
-        const math::Vector fend =
-            branch_decode_octahedral(qf.oct_qx, qf.oct_qy);
-
-        // Forks start at the parent node's exact build-time birth.
-        const uint32_t fork_start_q8 = scratch->node_birth_q8[p_abs_node];
-        const uint32_t fork_life_q8 = compute_gen_life_q8(qf.tree_depth);
-
-        // Copy pivot node temporarily at node_before; decide owns_first after building.
-        const uint16_t f_run = ctx.run_count++;
-        scratch->store_node(node_before, fork_start_q8,
-                            scratch->node_oct[p_abs_node * 2u],
-                            scratch->node_oct[p_abs_node * 2u + 1u],
-                            scratch->node_noise_and_end[p_abs_node]);
-        ctx.node_count = node_before + 1u;
-
-        scratch->runs[f_run] = {fork_start_q8,
-                                fork_start_q8 + fork_life_q8,
-                                node_before,
-                                1u,
-                                static_cast<uint8_t>(qf.parent_run),
-                                qf.parent_node,
-                                quantize_unit_u8(qf.energy),
-                                static_cast<uint8_t>((qf.tree_depth & 0x0Fu) |
-                                                     BRANCH_RUN_OWNS_FIRST)};
-        scratch->chain_fork_order[f_run] = qf.fork_order;
-        ctx.cur_run_idx = f_run;
-        ctx.cur_birth_q8 = fork_start_q8;
-        ctx.cur_pos = pivot;
-
-        build_midpoint_span(ctx, pivot, fend, qf.fork_subs, qf.fork_order,
-                            qf.tree_depth, qf.energy, qf.speed_scale,
-                            qf.chirality_pos ? int8_t(1) : int8_t(-1),
-                            qf.fork_seed, task_stack, TASK_STACK_CAP);
-
-        if (ctx.aborted || scratch->runs[f_run].node_count < 2u) {
-          ctx.run_count = run_before;
-          ctx.node_count = node_before;
-          ctx.fork_tail = saved_tail;
-          ctx.aborted = false;
-          ++ctx.dropped_forks;
-          continue;
-        }
-
-        scratch->runs[ctx.cur_run_idx].death_q8 =
-            ctx.cur_birth_q8 + fork_life_q8;
-
-        // Decide shared vs owned first node: share when parent dies >= first edge death.
-        const uint32_t first_edge_death =
-            scratch->node_birth_q8[node_before + 1u] + fork_life_q8;
-        if (prun.death_q8 >= first_edge_death) {
-          auto &r0 = scratch->runs[f_run];
-          r0.first_node = static_cast<uint16_t>(node_before + 1u);
-          r0.node_count = static_cast<uint8_t>(r0.node_count - 1u);
-          r0.gen_flags =
-              static_cast<uint8_t>(r0.gen_flags & ~BRANCH_RUN_OWNS_FIRST);
-          for (uint16_t i = saved_tail; i < ctx.fork_tail; ++i) {
-            auto &fork = scratch->forks[i];
-            if (fork.parent_run == f_run)
-              --fork.parent_node;
-          }
-          if (f_run != ctx.cur_run_idx)
-            --scratch->runs[f_run + 1u].parent_node;
-        }
-      }
+      build_fork_runs(ctx, task_stack, TASK_STACK_CAP);
     }
 
     if (scratch->runs[0].node_count < 2u) {
