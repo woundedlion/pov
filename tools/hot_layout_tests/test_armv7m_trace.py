@@ -505,6 +505,14 @@ class Armv7mTraceHarnessTests(TempDirCase):
         self.assertEqual(at._find_symbol(tracer.symbols, contains=("delay", "micros")),
                          ("delay_micros", 0x60010001, 8))
 
+    def test_unicorn_requires_cortex_m7_and_translation_cache_control(self) -> None:
+        for name in ("UC_CPU_ARM_CORTEX_M7", "ctl_set_cpu_model", "ctl_remove_cache"):
+            module = MagicMock()
+            delattr(module.arm_const if name == "UC_CPU_ARM_CORTEX_M7" else module.Uc, name)
+            with self.subTest(name=name), patch.dict(sys.modules, {"unicorn": module}):
+                with self.assertRaisesRegex(at.TraceCaptureError, name):
+                    at._import_unicorn()
+
     def test_unicorn_blocks_collapse_multi_block_loops_in_access_order(self) -> None:
         tracer = object.__new__(at.UnicornPhantasmTracer)
         tracer.address_map = at.SelectorAddressMap([at.MappedRange(0x60010000, 0x60010080, "a")])

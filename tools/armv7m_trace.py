@@ -1889,6 +1889,13 @@ def _import_unicorn() -> tuple[Any, Any]:
         from unicorn import arm_const
     except ImportError as exc:
         raise TraceCaptureError(UNICORN_MISSING) from exc
+    for owner, name in (
+        (arm_const, "UC_CPU_ARM_CORTEX_M7"),
+        (unicorn.Uc, "ctl_set_cpu_model"),
+        (unicorn.Uc, "ctl_remove_cache"),
+    ):
+        if not hasattr(owner, name):
+            raise TraceCaptureError(f"Unicorn lacks {name}; install unicorn>=2.1 to trace shipping ARMv7E-M ELFs")
     return unicorn, arm_const
 
 
@@ -2019,8 +2026,7 @@ class UnicornPhantasmTracer:
         self.playlist = self._resolve_playlist(manifest)
 
         self._uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_THUMB)
-        if hasattr(arm_const, "UC_CPU_ARM_CORTEX_M7"):
-            self._uc.ctl_set_cpu_model(arm_const.UC_CPU_ARM_CORTEX_M7)
+        self._uc.ctl_set_cpu_model(arm_const.UC_CPU_ARM_CORTEX_M7)
 
         flash_end = _FLASH_END
         for _name, addr, payload in alloc_sections:
@@ -2399,8 +2405,7 @@ class UnicornPhantasmTracer:
 
             # Flush cached FLASH translation blocks so hooks fire even for
             # blocks already JIT-compiled during unhooked warmup frames.
-            if hasattr(self._uc, "ctl_remove_cache"):
-                self._uc.ctl_remove_cache(flash_lo, flash_hi)
+            self._uc.ctl_remove_cache(flash_lo, flash_hi)
             hook_id = self._uc.hook_add(
                 self._unicorn.UC_HOOK_BLOCK,
                 _on_block,
@@ -2411,8 +2416,7 @@ class UnicornPhantasmTracer:
                 self._call(fn_addr, r0=arg0)
             finally:
                 self._uc.hook_del(hook_id)
-                if hasattr(self._uc, "ctl_remove_cache"):
-                    self._uc.ctl_remove_cache(flash_lo, flash_hi)
+                self._uc.ctl_remove_cache(flash_lo, flash_hi)
             win, rec = self._compress_blocks_to_window(frame_num, blocks)
             windows.append(win)
             frame_records.append(rec)
