@@ -21,6 +21,7 @@
 #include "core/color/modulation.h"
 #include "core/pattern/noise.h"
 #include "core/pattern/sphere_lut.h"
+#include "core/render/pullback/runtime_seeds.h"
 #include "core/engine/engine.h"
 #include "effects/common/reaction_diffusion.h"
 
@@ -122,9 +123,7 @@ public:
         persistent_arena.allocate_n<int8_t>(Pattern::SphereLutView::SIZE);
     previous_noise_lut =
         persistent_arena.allocate_n<int8_t>(Pattern::SphereLutView::SIZE);
-    color_noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
-    color_noise.SetSeed(COLOR_NOISE_SEED);
-    color_noise.SetFrequency(1.0f);
+    Pullback::init_effect_noise(color_noise, COLOR_NOISE_SEED);
     refresh_color_noise();
 
     validate_physics_neighbors();

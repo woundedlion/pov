@@ -325,9 +325,7 @@ public:
     baked_palette.bake(persistent_arena, palette);
     volume_spins = persistent_arena.make_n<VolumeSpin>(MAX_POINTS);
     palette_state = persistent_arena.make<PaletteState>();
-    palette_state->noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
-    palette_state->noise.SetSeed(Pullback::HUE_NOISE_SEED);
-    palette_state->noise.SetFrequency(1.0f);
+    Pullback::init_effect_noise(palette_state->noise, Pullback::HUE_NOISE_SEED);
     prepare_hue_rotation_lut(std::span<Pixel, HueRotationLutView::SIZE>(
                                  palette_state->hue_rotation_lut),
                              baked_palette);
