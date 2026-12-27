@@ -468,6 +468,7 @@ struct StrandLoopIds {
  * @param table Solid connectivity table.
  * @param weaves Prepared per-weave crossing tables.
  * @param face_weave Face-to-weave map.
+ * @param owner Face index for each half-edge.
  * @param values Destination holding one entry per ribbon loop in walk order,
  *        then one per centered face in face order.
  * @return Ribbon loop and identity counts. */
@@ -475,7 +476,7 @@ inline HS_FLASH_MEMBER StrandLoopIds number_strand_loops(
     const StrandIdKey &key, const PolygonSolidTable &table,
     const std::array<const FaceWeave *, MAX_WEAVES> &weaves,
     const std::array<uint8_t, PolygonSolidTable::MAX_FACES> &face_weave,
-    uint16_t *values) {
+    const uint8_t *owner, uint16_t *values) {
   const int bands = static_cast<int>(key.bands);
   const auto has_center = [&](int f) HS_FLASH_INLINE {
     return weaves[face_weave[f]]->shape.ornament() != KnotworkCenter::NONE;
@@ -498,21 +499,10 @@ inline HS_FLASH_MEMBER StrandLoopIds number_strand_loops(
   uint16_t *ring_loop =
       has_rings ? scratch_arena_a.allocate_n<uint16_t>(table.face_count)
                 : nullptr;
-  uint8_t *he_face = scratch_arena_a.allocate_n<uint8_t>(table.half_edge_count);
-  uint8_t *he_edge = scratch_arena_a.allocate_n<uint8_t>(table.half_edge_count);
 
   uint32_t *base_hash = scratch_arena_b.allocate_n<uint32_t>(max_loops);
   uint32_t *final_hash = scratch_arena_b.allocate_n<uint32_t>(max_loops);
   uint32_t *neighbor_acc = scratch_arena_b.allocate_n<uint32_t>(max_loops);
-
-  for (uint8_t f = 0; f < table.face_count; ++f) {
-    const uint16_t base = table.face_he_offset[f];
-    const uint8_t sides = table.faces[f].sides;
-    for (uint8_t s = 0; s < sides; ++s) {
-      he_face[base + s] = f;
-      he_edge[base + s] = s;
-    }
-  }
 
   uint16_t num_loops = 0;
   for (size_t start = 0; start < total_strands; ++start) {
@@ -525,8 +515,8 @@ inline HS_FLASH_MEMBER StrandLoopIds number_strand_loops(
       loop_of[cur] = num_loops;
       const size_t he = cur / static_cast<size_t>(bands);
       const int b = static_cast<int>(cur % static_cast<size_t>(bands));
-      const uint8_t f = he_face[he];
-      const int s = static_cast<int>(he_edge[he]);
+      const uint8_t f = owner[he];
+      const int s = static_cast<int>(he) - table.face_he_offset[f];
       const RibbonShape &shape = weaves[face_weave[f]]->shape;
       const int sides = shape.sides;
       const int skip = shape.skip_for(b);
@@ -1335,8 +1325,10 @@ struct SphereKnotwork {
       auto *distance_at = scratch_arena_a.allocate_n<float>(ribbons);
       auto *numbers =
           scratch_arena_a.allocate_n<uint16_t>(ribbons + table.face_count);
+      for (uint8_t f = 0; f < table.face_count; ++f)
+        std::fill_n(owner + table.face_he_offset[f], table.faces[f].sides, f);
       const auto numbered =
-          number_strand_loops(ids, table, p.weaves, face_weave, numbers);
+          number_strand_loops(ids, table, p.weaves, face_weave, owner, numbers);
       const float scale = numbered.count > 1
                               ? 1.0f / static_cast<float>(numbered.count - 1)
                               : 0.0f;
@@ -1347,8 +1339,6 @@ struct SphereKnotwork {
       const bool per_loop = ids.identity == KnotworkIdentity::STRAND;
       std::array<bool, knotwork_detail::MAX_WEAVES> measured{};
       for (int f = 0; f < table.face_count; ++f) {
-        const auto &face = table.faces[f];
-        std::fill_n(owner + table.face_he_offset[f], face.sides, f);
         const auto w = face_weave[f];
         if (measured[w])
           continue;
