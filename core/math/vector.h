@@ -286,6 +286,20 @@ __attribute__((always_inline)) inline void octahedral_fold(float &x, float &y) {
 }
 
 /**
+ * @brief Decodes an octahedral direction.
+ * @param x First coordinate in [-1, 1].
+ * @param y Second coordinate in [-1, 1].
+ * @return Unit direction.
+ */
+__attribute__((always_inline)) inline Vector octahedral_decode(float x,
+                                                               float y) {
+  const float z = 1.0f - fabsf(x) - fabsf(y);
+  if (z < 0.0f)
+    octahedral_fold(x, y);
+  return Vector(x, y, z).normalized();
+}
+
+/**
  * @brief A unit-sphere direction packed into three snorm16 components.
  * @details Components are clamped to [-1, 1] and quantized on encode (max
  * chord ~2.6e-5), so a decoded value is near-unit rather than unit.

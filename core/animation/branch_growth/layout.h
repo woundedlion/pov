@@ -265,13 +265,8 @@ HS_FLASH_INLINE inline void branch_encode_octahedral(const math::Vector &v,
 HS_HOT_INLINE inline math::Vector branch_decode_octahedral(int16_t ix,
                                                            int16_t iy) {
   constexpr float INV = 1.0f / 32767.0f;
-  float x = static_cast<float>(ix) * INV;
-  float y = static_cast<float>(iy) * INV;
-  const float z = 1.0f - std::fabs(x) - std::fabs(y);
-  if (z < 0.0f) {
-    math::octahedral_fold(x, y);
-  }
-  return math::Vector(x, y, z).normalized();
+  return math::octahedral_decode(static_cast<float>(ix) * INV,
+                                 static_cast<float>(iy) * INV);
 }
 
 /** @brief Compact 6-byte node stored in Plot runs and at the head of Scan nodes. */

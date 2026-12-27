@@ -221,12 +221,7 @@ struct PointParticle {
    * @return Unit direction.
    */
   math::Vector get_position() const {
-    math::Vector p(position[0], position[1], 0);
-    p.z = 1.0f - fabsf(p.x) - fabsf(p.y);
-    if (p.z < 0) {
-      math::octahedral_fold(p.x, p.y);
-    }
-    return p.normalized();
+    return math::octahedral_decode(position[0], position[1]);
   }
 
   /**
