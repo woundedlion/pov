@@ -255,7 +255,7 @@ class TestMain(unittest.TestCase):
         self.scratch = tempfile.TemporaryDirectory()
         self.addCleanup(self.scratch.cleanup)
         self.root = Path(self.scratch.name)
-        self.files = ["core/math/vector.h", "effects/sample.h"]
+        self.files = ["core/math/vector.h", "effects/sample.h", "tools/helper.h"]
         for name in self.files:
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -297,6 +297,17 @@ class TestMain(unittest.TestCase):
         self.assertEqual(out.splitlines(), [
             f'{path}:1: include-layer rule names an untracked file'
             for path in sorted(rule_paths)
+        ])
+
+    def test_full_scan_rejects_missing_layer_directories(self):
+        with mock.patch.object(include_paths, "FORBIDDEN_PREFIXES",
+                               {"core/mat/": ("tool/", "effects/")}), \
+             mock.patch.object(include_paths, "FORBIDDEN_REACHABLE", {}):
+            result, out, _ = self.run_main(self.files)
+        self.assertEqual(result, 1)
+        self.assertEqual(out.splitlines(), [
+            "core/mat/:1: include-layer rule matches no tracked files",
+            "tool/:1: include-layer rule matches no tracked files",
         ])
 
     def test_staged_mode_reads_the_index(self):

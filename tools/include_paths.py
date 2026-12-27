@@ -55,15 +55,20 @@ FORBIDDEN_REACHABLE = {
 
 
 def check_layer_rule_paths(files: list[str]) -> list[str]:
-    """Report exact rule endpoints missing from the tracked file list."""
-    paths = {path for path in FORBIDDEN_PREFIXES if not path.endswith("/")}
-    for targets in FORBIDDEN_PREFIXES.values():
-        paths.update(target for target in targets if not target.endswith("/"))
-    paths.update(FORBIDDEN_REACHABLE)
-    for targets in FORBIDDEN_REACHABLE.values():
-        paths.update(targets)
-    return [f"{path}:1: include-layer rule names an untracked file"
-            for path in sorted(paths.difference(files))]
+    """Report layer rules naming untracked files or empty directory prefixes."""
+    paths = set()
+    for rules in (FORBIDDEN_PREFIXES, FORBIDDEN_REACHABLE):
+        paths.update(rules)
+        for targets in rules.values():
+            paths.update(targets)
+    diagnostics = []
+    for path in sorted(paths.difference(files)):
+        if path.endswith("/"):
+            if not any(name.startswith(path) for name in files):
+                diagnostics.append(f"{path}:1: include-layer rule matches no tracked files")
+        else:
+            diagnostics.append(f"{path}:1: include-layer rule names an untracked file")
+    return diagnostics
 
 
 def check_reachable_includes(graph: dict[str, list[tuple[str, int]]]) -> list[str]:
