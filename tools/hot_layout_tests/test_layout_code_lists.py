@@ -91,6 +91,11 @@ def import_closure(entries: Iterable[str], excluded: Iterable[str]) -> tuple[set
 
 
 class CodeListTests(unittest.TestCase):
+    def test_search_helpers_do_not_import_the_driver(self) -> None:
+        helpers = ("layout_alias.py", "layout_neighborhood.py", "layout_workload.py")
+        reached, _ = import_closure(helpers, ())
+        self.assertNotIn("layout_search.py", reached)
+
     def test_code_lists_cover_the_import_closure_of_their_entry_modules(self) -> None:
         # Exclusions also cut off everything that only they import.
         for label, listed, entries, excluded in (

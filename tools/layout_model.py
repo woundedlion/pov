@@ -23,7 +23,7 @@ from teensy_memory import REGION_BOUNDS, region_for_address
 if TYPE_CHECKING:
     from layout_compact import CompactTraceMeta
     from layout_records import ByteRun, ModelRecord, TraceRecord
-    from layout_search import SearchWorkload
+    from layout_workload import SearchWorkload
 
 # A 32 KiB separation produced more interference than 16 KiB on the board.
 # Model this independently of the two-way demand cache.

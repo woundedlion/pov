@@ -22,6 +22,7 @@ import time
 from typing import Any
 
 import hot_layout as hl
+import layout_alias
 import layout_cache as lc
 import layout_compact as compact
 import layout_frontier
@@ -32,6 +33,7 @@ from layout_intervals import (
     build_recipe_from_intervals, empty_recipe, propose_neighbor_moves,
 )
 import layout_native
+import layout_neighborhood
 import layout_polish
 import layout_population
 from layout_population import VARIANTS as SEARCH_VARIANTS
@@ -45,6 +47,9 @@ import layout_pack
 import layout_records as lr
 from layout_telemetry import CandidateLog
 import layout_trg
+from layout_workload import (
+    SearchWorkload, compact_lines, peak_limit, physical_warmup, warmup_selectors, workload_anchor_for_window,
+)
 from teensy_memory import FLASH_PROGRAM_BYTES
 
 SOLVER_VERSION = "seeded-local-search-1.0"
@@ -57,7 +62,7 @@ SEARCH_CODE: tuple[str, ...] = (
     "layout_trg.py", "layout_cpsat.py", "layout_pack.py", "layout_polish.py", "layout_replay.py",
     "layout_population.py", "layout_telemetry.py", "layout_calibration.py", "layout_frontier.py",
     "layout_native.py", "layout_index.py", "layout_intervals.py", "layout_neighborhood.py", "layout_alias.py",
-    "layout_payloads.py", "layout_reference.py", "layout_moves.py", "layout_feedback.py",
+    "layout_payloads.py", "layout_reference.py", "layout_moves.py", "layout_feedback.py", "layout_workload.py",
     "teensy_memory.py", "teensy_budget_schema.py", "teensy_budgets.json",
 )
 
@@ -79,27 +84,6 @@ def solver_identity(solver: str) -> dict[str, str | None]:
         version = None
     return {"code": lc.code_digest(SEARCH_CODE), "ortools_version": version,
             "native_backend": layout_native.build_digest(), "index": str(layout_index.INDEX_VERSION)}
-
-
-@dataclass(frozen=True)
-class SearchWorkload:
-    """Protected workload input to offline search and finalist verification."""
-
-    workload_id: str
-    effect: str
-    trace: lr.TraceRecord | None = None
-    anchor_peak_us: float | None = None
-    untraced_anchor_peak_us: float | None = None
-    allowances_us: Mapping[str, float] | float | None = None
-    control_peaks_us: Mapping[str, float] = field(default_factory=dict)
-    warmup_lines: tuple[int, ...] = ()
-    calibrated: bool | None = None
-    predecessor: str = "boot"
-    is_transition: bool = False
-    trace_path: Path | None = None
-    warmup_runs: tuple[lr.ByteRun, ...] = ()
-    warmup_path: Path | None = None
-    warmup_frame: int | None = None
 
 
 @dataclass(frozen=True)
@@ -231,14 +215,6 @@ def _incremental_replay_compact_two_way(
 
     state = lm.replay_dirty_sets(previous_state, dirty_buckets, total_accesses, new_placement)
     return state, line_crossings, jump_distance
-
-
-def warmup_selectors(wl: SearchWorkload, trace_cache_dir: Path | None) -> frozenset[str]:
-    """Return the sections that a workload's predecessor executes."""
-    selectors = frozenset(run.selector for run in wl.warmup_runs)
-    if wl.warmup_path:
-        selectors |= frozenset(compact.ensure_compact_trace(wl.warmup_path, trace_cache_dir).selectors)
-    return selectors
 
 
 def build_dependencies(
@@ -404,18 +380,6 @@ def _extract_trace_edges(
     return dict(weights)
 
 
-def workload_anchor_for_window(
-    wl: SearchWorkload,
-    window: lr.FrameTraceWindow | compact.CompactWindowMeta,
-) -> float:
-    """Return the measured frame time of `window`, or the workload peak when it has none."""
-    if window.anchor_us is not None:
-        return float(window.anchor_us)
-    if wl.anchor_peak_us is not None:
-        return float(wl.anchor_peak_us)
-    raise ValueError(f"modeled workload {wl.workload_id!r} missing frame or slot anchor_us")
-
-
 def _conflicting_sets_from_replay(st: lm.TwoWayReplayState) -> frozenset[int]:
     return frozenset(
         set_idx
@@ -539,35 +503,6 @@ def _score_compact_wl_worker(
         tot_lc += w_lc
         tot_jd += w_jd
     return wl_id, win_results, frozenset(conflicts), tot_lc, tot_jd, alternates
-
-
-def compact_lines(
-    meta: compact.CompactTraceMeta, window: compact.CompactWindowMeta, placement: lm.Placement,
-) -> array:
-    """Expand compact byte runs to physical line numbers for Belady replay."""
-    runs = compact.load_compact_window_runs(meta, window)
-    lines = array("I")
-    bases = lm.flash_bases(meta.selectors, placement)
-    line_shift = hl.CACHE_LINE_SHIFT
-    spans = {}
-    for sid, offset, length, repeat in lm.RUN.iter_unpack(runs):
-        base = bases[sid]
-        if base is None:
-            continue
-        addr = base + offset
-        first = addr >> line_shift
-        last = (addr + length - 1) >> line_shift
-        if first == last and repeat == 1:
-            lines.append(first)
-        else:
-            key = first, last, repeat
-            block = spans.get(key)
-            if block is None:
-                block = array("I", range(first, last + 1)) * repeat
-                if len(block) <= 64 and len(spans) < 4096:
-                    spans[key] = block
-            lines.extend(block)
-    return lines
 
 
 def optimal_counts(args):
@@ -756,16 +691,6 @@ def _compact_raw(wl: SearchWorkload, directory: Path) -> compact.CompactTraceMet
         trace.has_device_observation, trace.control_flow_matched, trace.render_output_matched,
         trace.simulator_self_check_only, trace.unknowns, tuple(selectors), tuple(windows), (), path,
     )
-
-
-def peak_limit(wl: SearchWorkload, anchor: float, objective: str) -> float:
-    """Strictest control ceiling in microseconds, including the live limit."""
-    controls = {"reference": anchor, **wl.control_peaks_us}
-    limits = [lm.QUALIFICATION_LIMIT_US - 0.1] if anchor < lm.QUALIFICATION_LIMIT_US else []
-    for name, peak in controls.items():
-        allowance = lm.control_allowance_us(name, peak, wl.allowances_us, objective)
-        limits.append(peak + allowance)
-    return min(limits)
 
 
 def _is_diverse(candidate: ResolvedRecipe, selected: Sequence[EvaluatedSearchCandidate],
@@ -2193,8 +2118,6 @@ class _LocalSearch:
 
 def _repair_aliases(session: _SearchSession) -> None:
     """Use spare global search budget on the actual byte-aligned incumbent."""
-    import layout_alias
-
     scorer = session.scorer
     incumbent = session.incumbent.resolved if session.incumbent else None
     if not incumbent or incumbent.recipe.get("schema") != 2 or not scorer.corpus.compact_traces:
@@ -2633,8 +2556,6 @@ class _PopulationSearch:
 
     def _exact_neighbor(self, parent: EvaluatedSearchCandidate) -> dict[str, Any] | None:
         """Propose one private or shared recoloring of `parent`, alternating by batch."""
-        import layout_neighborhood
-
         scorer = self.scorer
         batch = self.state["batch"]
         shared = bool(batch % 2)
@@ -3034,22 +2955,3 @@ def run_layout_search(
     finally:
         scorer.close()
     return _search_result(session, verified, tuple(sorted(skipped)), record_trial, cache)
-
-
-def physical_warmup(
-    wl: SearchWorkload, placement: lm.Placement, trace_cache_dir: Path | None = None,
-) -> tuple[int, ...]:
-    """Resolve predecessor instructions in the same image as the live trace."""
-    if wl.warmup_path is not None:
-        meta = compact.ensure_compact_trace(wl.warmup_path, trace_cache_dir)
-        windows = [w for w in meta.windows if w.frame == wl.warmup_frame]
-        if len(windows) != 1 or meta.unknowns or wl.warmup_runs or lm.trace_evidence(meta) != "ordered":
-            raise ValueError(f"{wl.workload_id}: invalid predecessor trace")
-        lines = tuple(compact_lines(meta, windows[0], placement))
-    elif wl.warmup_runs:
-        lines = tuple(lm.resolve_run_lines(wl.warmup_runs, placement))
-    else:
-        return wl.warmup_lines
-    if not lines:
-        raise ValueError(f"{wl.workload_id}: empty predecessor warmup")
-    return lines

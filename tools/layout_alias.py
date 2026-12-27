@@ -16,6 +16,7 @@ import layout_model as lm
 import layout_records as lr
 import layout_reference as lref
 import layout_replay as replay
+from layout_workload import workload_anchor_for_window
 
 # Bound the added search work to recurring conflicts on the busiest paths.
 MIN_SWITCHES = 4096
@@ -261,8 +262,6 @@ def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *,
     peak is at or above the qualification limit.
     Each proposal must still survive the full replay and all control checks.
     """
-    import layout_search as search
-
     protected = ref.gated | {ref.key_by_selector[s] for s in executed if s in ref.key_by_selector}
     tracked = executed & ref.key_by_selector.keys()
     plan = incumbent
@@ -276,7 +275,7 @@ def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *,
                   for s in trace.selectors}
         meta = traces[wid]
         for window in meta.windows:
-            if search.workload_anchor_for_window(wl, window) != wl.anchor_peak_us:
+            if workload_anchor_for_window(wl, window) != wl.anchor_peak_us:
                 continue
             runs = compact.load_compact_window_runs(meta, window)
             names = meta.selectors
