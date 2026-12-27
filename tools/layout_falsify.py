@@ -161,17 +161,17 @@ def evaluate_falsification(
         harmful = 0
         headrooms: list[float] = []
         abs_errors: list[float] = []
-        unknown_cases = 0
+        shortlists = [
+            (case, ordered[:shortlist_size])
+            for case in active_cases
+            if (ordered := _ordered_case_layouts(case, strategy)) is not None
+        ]
+        unknown_cases = len(active_cases) - len(shortlists)
         missing_items: list[tuple[str, str]] = []
         spent_minutes = 0.0
         budget_exhausted = False
 
-        for case in active_cases:
-            ordered = _ordered_case_layouts(case, strategy)
-            if ordered is None:
-                unknown_cases += 1
-                continue
-            shortlist = ordered[:shortlist_size]
+        for case, shortlist in shortlists:
             for layout in shortlist:
                 cost = (
                     layout.device_minutes

@@ -115,6 +115,15 @@ class FalsificationEvaluationTests(unittest.TestCase):
                 self.assertEqual(report.summaries["planner"].safe_gains_shortlisted, gains)
                 self.assertEqual(report.summaries["locality"].harmful_recommendations, harmful)
 
+    def test_unranked_case_beyond_the_budget_is_inconclusive(self) -> None:
+        case = self._build_case("first", "ashcloud_sampler")
+        cases = [case, replace(case, case_id="second"),
+                 replace(case, case_id="third", unknown_for=("temporal",))]
+        report = lf.evaluate_falsification(cases, device_budget_minutes=5.0)
+        self.assertEqual(report.summaries["temporal"].unknown_cases, 1)
+        self.assertEqual(report.summaries["temporal"].device_minutes, 5.0)
+        self.assertEqual(report.verdict, "inconclusive")
+
     def test_missing_measurement_coverage_mismatch_is_inconclusive(self) -> None:
         case = self._build_case("heldout_unmeasured", "knotwork_cb", unmeasured_bad=True)
         report = lf.evaluate_falsification([case], shortlist_size=1)
