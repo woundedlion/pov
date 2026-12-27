@@ -53,6 +53,7 @@ inline int run_animation_tests() {
   HS_RUN(test_progress_pause_and_eased_bounds);
   HS_RUN(test_trail_body_records_independent_orientation_history);
 
+  HS_RUN(test_path_append_segment_applies_easing);
   HS_RUN(test_path_adjacent_segments_fill_exact_capacity);
   HS_RUN(test_path_empty_returns_origin);
   HS_RUN(test_path_endpoints_and_clamp);
@@ -186,6 +187,7 @@ inline int run_animation_tests() {
   HS_RUN(test_shockwave_orders_by_distance_from_origin);
   HS_RUN(test_per_face_segues_satisfy_draw_contract);
   HS_RUN(test_segue_policies_forward_pause_gate);
+  HS_RUN(test_breakdown_reshuffles_class_ranks);
   HS_RUN(test_breakdown_fades_classes_sequentially);
   HS_RUN(test_breakdown_guards_degenerate_class_inputs);
   HS_RUN(test_spin_flip_warp_is_rigid);
@@ -216,6 +218,7 @@ inline int run_animation_tests() {
   HS_RUN(test_mobiuswarp_retains_last_finite_scale);
   HS_RUN(test_mobiuswarp_circular_traces_radius);
   HS_RUN(test_mobiuswarp_circular_bind_scale_reads_live);
+  HS_RUN(test_mobiuswarp_circular_applies_easing);
   HS_RUN(test_mobiuswarp_circular_bind_phase_reproduces_b);
   HS_RUN(test_mobiuswarp_evolving_bounded_and_perpetual);
   HS_RUN(test_mobiuswarp_evolving_set_scale_matches_construction);

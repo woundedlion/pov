@@ -20,10 +20,7 @@ class EngineSourceState(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.git("init", "-q")
-        self.git("config", "user.name", "Source state test")
-        self.git("config", "user.email", "source-state@example.invalid")
         self.git("config", "core.autocrlf", "false")
-        self.git("config", "core.hooksPath", ".no-hooks")
         self.original = "Authored explanation.\n\n<!-- docs-check: tree exhaustive -->\n```\n├── absent.txt  Stale entry\n├── old.txt  Existing description\n└── new.txt  New source\n```\n"
         self.write("README.md", self.original)
         self.write("old.txt", "source")

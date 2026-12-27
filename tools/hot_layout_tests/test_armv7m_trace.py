@@ -135,13 +135,13 @@ class Armv7mTraceHarnessTests(TempDirCase):
         }
         return elf_blob, manifest
 
-    def test_emulator_executes_shipping_elf_bytes_veneers_itcm_and_validates_device(self) -> None:
+    def _capture_shipping_fixture(self) -> at.EmulatedWorkloadCapture:
         elf_blob, manifest = self._build_shipping_fixture()
         memory = at.MemoryHarness.from_elf(elf_blob)
         sel_map = at.SelectorAddressMap.from_manifest(manifest)
         emu = at.Armv7mEmulator(memory, sel_map)
 
-        capture = emu.capture_workload_trace(
+        return emu.capture_workload_trace(
             diagnostic_image_sha256="1" * 64,
             workload_id="slot:0:ForkFest#0:boot",
             entry_pc=0x60010000,
@@ -150,6 +150,9 @@ class Armv7mTraceHarnessTests(TempDirCase):
             anchor_us_by_frame={2: 54_000.0, 3: 51_000.0},
             render_buffer=(0x20001000, 4),
         )
+
+    def test_emulator_executes_shipping_elf_bytes_veneers_itcm(self) -> None:
+        capture = self._capture_shipping_fixture()
         # Frame 2: 4 * 7 = 28 >= 10 -> ITE takes THEN (+1) => 29.
         # Frame 3: 1 * 7 = 7 < 10 -> ITE takes ELSE (-1) => 6.
         self.assertEqual(capture.frames[0].return_value, 29)
@@ -160,6 +163,8 @@ class Armv7mTraceHarnessTests(TempDirCase):
         self.assertIn("veneer:__itcm_add7_veneer", selectors_f2)
         self.assertIn("itcm:.text.itcm", selectors_f2)
 
+    def test_validate_emulator_capture_against_device(self) -> None:
+        capture = self._capture_shipping_fixture()
         # Without device observation -> hypothetical.
         hypo = at.validate_ordered_trace_against_device(capture, None)
         self.assertEqual(hypo.status, "hypothetical")

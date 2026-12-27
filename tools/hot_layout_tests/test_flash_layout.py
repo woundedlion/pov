@@ -872,14 +872,14 @@ class FlashLayoutCliTests(TempDirCase):
                 self.assertIn("refusing to overwrite shipping baseline recipe", stderr.getvalue())
                 self.assertEqual(shipping.read_bytes(), before)
 
-    def run_failing(self, command: str, spec: dict) -> str:
+    def run_failing(self, command: str, spec: dict, *options: str) -> str:
         """Run `command` on a rejected `spec` and return its error output."""
         spec_path = self.root / "rejected.json"
         spec_path.write_text(json.dumps(spec), encoding="utf-8")
         output = "--output-dir" if command == "search" else "--output"
         with redirect_stderr(io.StringIO()) as stderr:
             self.assertEqual(
-                fl_cli.main([command, "--input", str(spec_path), output, str(self.root / "out.json")]), 2)
+                fl_cli.main([command, "--input", str(spec_path), output, str(self.root / "out.json"), *options]), 2)
         self.assertFalse((self.root / "out.json").exists())
         return stderr.getvalue()
 
@@ -1128,8 +1128,12 @@ class FlashLayoutCliTests(TempDirCase):
         trial = json.loads((search_dir / "trial_record.json").read_text())
         self.assertEqual(len(trial["proposed_intervals"]), sum(map(len, best["zones"].values())))
 
+    @staticmethod
+    def _cli_policy() -> dict:
+        return two_effect_policy("pol-cli", [["w_fork", "*", 200], ["w_ash", "*", 200]])
+
     def test_cli_schedule_assigns_workloads(self) -> None:
-        policy_dict = two_effect_policy("pol-cli", [["w_fork", "*", 200], ["w_ash", "*", 200]])
+        policy_dict = self._cli_policy()
         sched_spec = self.root / "sched_spec.json"
         sched_out = self.root / "sched_out.json"
         sched_spec.write_text(
@@ -1144,251 +1148,219 @@ class FlashLayoutCliTests(TempDirCase):
         self.assertEqual(fl_cli.main(["schedule", "--input", str(sched_spec), "--output", str(sched_out)]), 0)
         self.assertGreaterEqual(json.loads(sched_out.read_text(encoding="utf-8"))["count"], 1)
 
-    def test_cli_select_compare_and_recommend(self) -> None:
-        policy_dict = two_effect_policy("pol-cli", [["w_fork", "*", 200], ["w_ash", "*", 200]])
-        ctrl_log = self._write_log("ctrl.log", "0" * 64, 56_000, 52_000)
-        winner_hex = b"win-hex-bytes"
-        winner_sha = hashlib.sha256(winner_hex).hexdigest()
-        sel_log = self._write_log("sel_cand.log", winner_sha, 54_000, 52_000)
-        ledger_json = self.root / "ledger.json"
-        select_spec = self.root / "select_spec.json"
-        select_out = self.root / "select_out.json"
-        select_spec.write_text(
-            json.dumps({
-                "policy": policy_dict,
-                "roster": ["ForkFest", "AshCloud"],
-                "finalists": [{
-                    "candidate_id": "cand_1",
-                    "hex_sha256": winner_sha,
-                    "affected_workloads": ["w_fork"],
-                    "predicted_headroom_us": {"w_fork": 6_000.0},
-                }],
-                "control_logs": {
-                    "reference": [str(ctrl_log)],
-                    "last_qualified": [str(ctrl_log)],
-                    "fixed_baseline": [str(ctrl_log)],
-                },
-                "candidate_logs_by_workload": {"cand_1:w_fork": [str(sel_log)]},
-                "ledger_out": str(ledger_json),
-            }),
-            encoding="utf-8",
-        )
-        self.assertEqual(fl_cli.main(["select", "--input", str(select_spec), "--output", str(select_out)]), 0)
-        self.assertEqual(json.loads(select_out.read_text(encoding="utf-8"))["winner_id"], "cand_1")
+    WINNER_FILES = {"hex": b"win-hex-bytes", "elf": b"win-elf", "map": b"win-map"}
+    WINNER_SHA = hashlib.sha256(WINNER_FILES["hex"]).hexdigest()
+    SELECTION_LOG = "sel_cand.log"
+    BASE_FILES = {"hex": b"base-hex", "elf": b"base-elf", "map": b"base-map"}
+    CONTROLS = ("reference", "last_qualified", "fixed_baseline")
 
-        def rerun(command: str, spec_path: Path, **gates) -> dict:
-            gated, report = self.root / "gated.json", self.root / "gated_out.json"
-            spec = json.loads(spec_path.read_bytes()) | gates
-            spec.pop("ledger_out", None)
-            gated.write_text(json.dumps(spec), encoding="utf-8")
-            self.assertEqual(fl_cli.main([command, "--input", str(gated), "--output", str(report)]), 0)
-            return json.loads(report.read_bytes())
+    def _decision(self, command: str, spec: dict, *options: str, expected_exit: int = 0) -> dict:
+        source = self.root / f"{command}.json"
+        report = self.root / f"{command}_out.json"
+        source.write_text(json.dumps(spec), encoding="utf-8")
+        report.unlink(missing_ok=True)
+        self.assertEqual(fl_cli.main([command, "--input", str(source), "--output", str(report), *options]),
+                         expected_exit)
+        return json.loads(report.read_bytes())
 
-        self.assertEqual(rerun("select", select_spec, minimum_margin_us=6_000)["winner_id"], "cand_1")
+    def _selection_logs(self) -> tuple[Path, Path]:
+        control = self._write_log("ctrl.log", "0" * 64, 56_000, 52_000)
+        candidate = self._write_log(self.SELECTION_LOG, self.WINNER_SHA, 54_000, 52_000)
+        return control, candidate
+
+    def _selection_spec(self) -> dict:
+        control, candidate = self._selection_logs()
+        return {
+            "policy": self._cli_policy(),
+            "roster": ["ForkFest", "AshCloud"],
+            "finalists": [{
+                "candidate_id": "cand_1",
+                "hex_sha256": self.WINNER_SHA,
+                "affected_workloads": ["w_fork"],
+                "predicted_headroom_us": {"w_fork": 6_000.0},
+            }],
+            "control_logs": {name: [str(control)] for name in self.CONTROLS},
+            "candidate_logs_by_workload": {"cand_1:w_fork": [str(candidate)]},
+        }
+
+    def test_cli_select_applies_acceptance_gates(self) -> None:
+        spec = self._selection_spec()
+        sel_log = self.root / self.SELECTION_LOG
+        selected = self._decision("select", spec | {"ledger_out": str(self.root / "ledger.json")})
+        self.assertEqual(selected["winner_id"], "cand_1")
+        self.assertEqual(self._decision("select", spec | {"minimum_margin_us": 6_000})["winner_id"], "cand_1")
         for gates in (
             {"minimum_margin_us": 6_001},
             {"eligible_boards": ["SER-9"]},
             {"calibration_digests": [hashlib.sha256(sel_log.read_bytes()).hexdigest()]},
         ):
-            with self.subTest(command="select", gates=gates):
-                self.assertIsNone(rerun("select", select_spec, **gates)["winner_id"])
-        slower = {"predicted_headroom_us": {"w_fork": 6_000.0, "w_ash": 8_100.0},
-                  "affected_workloads": ["w_ash", "w_fork"], "candidate_id": "cand_1", "hex_sha256": winner_sha}
-        slow_log = self._write_log("slow.log", winner_sha, 54_000, 52_100)
+            with self.subTest(gates=gates):
+                self.assertIsNone(self._decision("select", spec | gates)["winner_id"])
+
+    def test_cli_select_quarantines_regressions_beyond_repeatability(self) -> None:
+        spec = self._selection_spec()
+        finalist = spec["finalists"][0]
+        finalist["predicted_headroom_us"]["w_ash"] = 8_100.0
+        finalist["affected_workloads"] = ["w_ash", "w_fork"]
+        slow_log = self._write_log("slow.log", finalist["hex_sha256"], 54_000, 52_100)
+        spec["candidate_logs_by_workload"] = {f"cand_1:{w}": [str(slow_log)] for w in ("w_ash", "w_fork")}
         for repeatability, quarantined in ((99, ["w_ash"]), (100, [])):
             with self.subTest(repeatability_us=repeatability):
-                self.assertEqual(rerun(
-                    "select", select_spec, finalists=[slower], repeatability_us=repeatability,
-                    candidate_logs_by_workload={f"cand_1:{w}": [str(slow_log)] for w in ("w_ash", "w_fork")},
-                )["quarantined_workloads"], quarantined)
+                report = self._decision("select", spec | {"repeatability_us": repeatability})
+                self.assertEqual(report["quarantined_workloads"], quarantined)
 
-        untargeted = json.loads(select_spec.read_bytes())
-        del untargeted["policy"]["target_min_gains_us"]
-        select_spec.write_text(json.dumps(untargeted), encoding="utf-8")
-        self.assertEqual(fl_cli.main(["select", "--input", str(select_spec), "--output", str(select_out)]), 0)
-        refused = json.loads(select_out.read_bytes())
+    def test_cli_select_refuses_missing_target_gains(self) -> None:
+        spec = self._selection_spec()
+        del spec["policy"]["target_min_gains_us"]
+        refused = self._decision("select", spec | {"ledger_out": str(self.root / "ledger.json")})
         self.assertIsNone(refused["winner_id"])
         self.assertEqual(refused["policy_issues"], ["missing predeclared target_min_gains_us"])
         self.assertEqual(refused["quarantined_workloads"], [])
 
-        cmp_spec = self.root / "cmp_spec.json"
-        cmp_out = self.root / "cmp_out.json"
-        cmp_spec.write_text(
-            json.dumps({
-                "policy": policy_dict,
-                "roster": ["ForkFest", "AshCloud"],
-                "candidate_logs": [{"path": str(sel_log), "run_order": 1}],
-                "control_logs": {
-                    "reference": [{"path": str(ctrl_log), "run_order": 2}],
-                    "last_qualified": [{"path": str(ctrl_log), "run_order": 2}],
-                    "fixed_baseline": [{"path": str(ctrl_log), "run_order": 2}],
-                },
-            }),
-            encoding="utf-8",
-        )
-        self.assertEqual(
-            fl_cli.main(["compare", "--input", str(cmp_spec), "--output", str(cmp_out), "--strict"]),
-            0,
-        )
+    def test_cli_compare_accepts_winner_in_strict_mode(self) -> None:
+        control, candidate = self._selection_logs()
+        self._decision("compare", {
+            "policy": self._cli_policy(),
+            "roster": ["ForkFest", "AshCloud"],
+            "candidate_logs": [{"path": str(candidate), "run_order": 1}],
+            "control_logs": {name: [{"path": str(control), "run_order": 2}] for name in self.CONTROLS},
+        }, "--strict")
 
-        # `recommend` uses sweep logs outside the selection ledger.
+    @staticmethod
+    def _sweep_logs(paths: list[Path], order: int) -> list[dict]:
+        return [{"path": str(path), "run_order": order} for path in paths]
+
+    def _recommendation_spec(self) -> dict:
+        ledger = self.root / "ledger.json"
+        selection = self._selection_spec()
+        self._decision("select", selection | {"ledger_out": str(ledger)})
         ev_dir = self.root / "fresh_sweep"
         build_meta = {"commit": "a" * 40, "key": "win"}
-        write_sweep_dir(
-            ev_dir,
-            build_meta,
-            (53_500, 51_800),
-            {"hex": winner_hex, "elf": b"win-elf", "map": b"win-map"},
-            serial_prefix="SER-A",
-            first_build_us=55,
-            next_build_us=35,
-        )
+        winner = write_sweep_dir(ev_dir, build_meta, (53_500, 51_800), self.WINNER_FILES,
+                                 serial_prefix="SER-A", first_build_us=55, next_build_us=35)
         base_meta = {"commit": "a" * 40}
-        write_sweep_dir(
-            self.root / "base_sweep",
-            base_meta,
-            (56_000, 52_000),
-            {"hex": b"base-hex", "elf": b"base-elf", "map": b"base-map"},
-            serial_prefix="SER-A",
-        )
-
-        def sweep_logs(directory: Path, order: int) -> list[dict]:
-            return [{"path": str(directory / f"full-sweep-{port}.log"), "run_order": order}
-                    for port in ("COM3", "COM4")]
-
-        base_logs = sweep_logs(self.root / "base_sweep", 2)
-        for workload in policy_dict["workloads"]:
+        baseline = write_sweep_dir(self.root / "base_sweep", base_meta, (56_000, 52_000), self.BASE_FILES,
+                                   serial_prefix="SER-A")
+        policy = selection["policy"]
+        for workload in policy["workloads"]:
             workload["required_predecessor"] = "boot"
-        pol_obj = fl_cli.parse_policy(policy_dict)
-        rec_spec = self.root / "rec_spec.json"
-        rec_out = self.root / "rec_out.json"
-        rec_spec.write_text(
-            json.dumps({
-                "roster": ["ForkFest", "AshCloud"],
-                "challenge": {
-                    "winner_hex_sha256": build_meta["hex_sha256"],
-                    "winner_recipe": {"schema": 1, "inputs": {}, "intervals": []},
-                    "source_tree": "e" * 40,
-                    "source_commit": "a" * 40,
-                    "baseline_hex_sha256": base_meta["hex_sha256"],
-                    "policy_sha256": pol_obj.policy_digest(),
-                },
-                "build_meta": build_meta,
-                "evidence_dir": str(ev_dir),
-                "ledger_file": str(ledger_json),
-                "current_source_tree": "e" * 40,
-                "current_source_commit": "a" * 40,
-                "current_baseline_hex_sha256": base_meta["hex_sha256"],
-                "regression": {
-                    "policy": policy_dict,
-                    "candidate_logs": sweep_logs(ev_dir, 1),
-                    "control_logs": {
-                        "reference": base_logs, "last_qualified": base_logs, "fixed_baseline": base_logs,
-                    },
-                },
-            }),
-            encoding="utf-8",
-        )
-        recommend = ["recommend", "--input", str(rec_spec), "--output", str(rec_out), "--strict"]
-        self.assertEqual(fl_cli.main(recommend), 0)
-        self.assertTrue(json.loads(rec_out.read_text(encoding="utf-8"))["recommend"])
+        return {
+            "roster": selection["roster"],
+            "challenge": {
+                "winner_hex_sha256": build_meta["hex_sha256"],
+                "winner_recipe": {"schema": 1, "inputs": {}, "intervals": []},
+                "source_tree": "e" * 40,
+                "source_commit": "a" * 40,
+                "baseline_hex_sha256": base_meta["hex_sha256"],
+                "policy_sha256": fl_cli.parse_policy(policy).policy_digest(),
+            },
+            "build_meta": build_meta,
+            "evidence_dir": str(ev_dir),
+            "ledger_file": str(ledger),
+            "current_source_tree": "e" * 40,
+            "current_source_commit": "a" * 40,
+            "current_baseline_hex_sha256": base_meta["hex_sha256"],
+            "regression": {
+                "policy": policy,
+                "candidate_logs": self._sweep_logs(winner, 1),
+                "control_logs": {name: self._sweep_logs(baseline, 2) for name in self.CONTROLS},
+            },
+        }
 
-        self.assertTrue(rerun("recommend", rec_spec, minimum_margin_us=6_500, eligible_boards=["SER-A1", "SER-A2"])
-                        ["recommend"])
+    def test_cli_recommend_accepts_fresh_sweep_in_strict_mode(self) -> None:
+        self.assertTrue(self._decision("recommend", self._recommendation_spec(), "--strict")["recommend"])
+
+    def test_cli_recommend_applies_acceptance_gates(self) -> None:
+        spec = self._recommendation_spec()
+        log = Path(spec["regression"]["candidate_logs"][0]["path"])
+        eligible = {"minimum_margin_us": 6_500, "eligible_boards": ["SER-A1", "SER-A2"]}
+        self.assertTrue(self._decision("recommend", spec | eligible)["recommend"])
         for gates in (
             {"minimum_margin_us": 6_501},
             {"eligible_boards": ["SER-A1"]},
-            {"calibration_digests": [hashlib.sha256((ev_dir / "full-sweep-COM3.log").read_bytes()).hexdigest()]},
+            {"calibration_digests": [hashlib.sha256(log.read_bytes()).hexdigest()]},
         ):
-            with self.subTest(command="recommend", gates=gates):
-                self.assertFalse(rerun("recommend", rec_spec, **gates)["recommend"])
+            with self.subTest(gates=gates):
+                self.assertFalse(self._decision("recommend", spec | gates)["recommend"])
 
-        repeat, base_repeat = self.root / "repeat_sweep", self.root / "base_repeat"
-        winner_files = {"hex": winner_hex, "elf": b"win-elf", "map": b"win-map"}
-        base_files = {"hex": b"base-hex", "elf": b"base-elf", "map": b"base-map"}
-        for directory, draws, files in ((repeat, (53_600, 51_750), winner_files),
-                                        (base_repeat, (56_100, 52_050), base_files)):
-            write_sweep_dir(directory, {"commit": "a" * 40}, draws, files, serial_prefix="SER-B")
-        regression = json.loads(rec_spec.read_bytes())["regression"]
-        regression["candidate_logs"] += sweep_logs(repeat, 1)
+    def test_cli_recommend_applies_gates_to_regression_captures(self) -> None:
+        spec = self._recommendation_spec()
+        repeat = write_sweep_dir(self.root / "repeat_sweep", {"commit": "a" * 40}, (53_600, 51_750),
+                                 self.WINNER_FILES, serial_prefix="SER-B")
+        base_repeat = write_sweep_dir(self.root / "base_repeat", {"commit": "a" * 40}, (56_100, 52_050),
+                                      self.BASE_FILES, serial_prefix="SER-B")
+        regression = spec["regression"]
+        regression["candidate_logs"] += self._sweep_logs(repeat, 1)
         for logs in regression["control_logs"].values():
-            logs += sweep_logs(base_repeat, 2)
-        self.assertTrue(rerun("recommend", rec_spec, regression=regression)["recommend"])
+            logs += self._sweep_logs(base_repeat, 2)
+        self.assertTrue(self._decision("recommend", spec)["recommend"])
         for gates, reason in (
             ({"minimum_margin_us": 6_500}, "below the minimum margin"),
             ({"eligible_boards": ["SER-A1", "SER-A2"]}, "outside the calibration boards"),
-            ({"calibration_digests": [hashlib.sha256((repeat / "full-sweep-COM3.log").read_bytes()).hexdigest()]},
+            ({"calibration_digests": [hashlib.sha256(repeat[0].read_bytes()).hexdigest()]},
              "reuses a calibration capture"),
         ):
-            with self.subTest(command="recommend", regression_gates=gates):
-                decision = rerun("recommend", rec_spec, regression=regression, **gates)
+            with self.subTest(regression_gates=gates):
+                decision = self._decision("recommend", spec | gates)
                 self.assertFalse(decision["recommend"])
                 self.assertIn(reason, decision["reason"])
 
-        old_dir = self.root / "old_sweep"
-        write_sweep_dir(
-            old_dir,
-            {"commit": "a" * 40},
-            (56_500, 52_500),
-            {"hex": b"old-hex", "elf": b"old-elf", "map": b"old-map"},
-            serial_prefix="SER-A",
+    def test_cli_recommend_requires_current_placement_controls(self) -> None:
+        spec = self._recommendation_spec()
+        old = write_sweep_dir(
+            self.root / "old_sweep", {"commit": "a" * 40}, (56_500, 52_500),
+            {"hex": b"old-hex", "elf": b"old-elf", "map": b"old-map"}, serial_prefix="SER-A",
         )
-        for name in ("fixed_baseline", "reference", "last_qualified"):
-            with self.subTest(older_control=name), redirect_stderr(io.StringIO()) as stderr:
-                older = json.loads(rec_spec.read_text(encoding="utf-8"))
-                older["regression"]["control_logs"][name] = sweep_logs(old_dir, 2)
-                other_spec = self.root / "older_spec.json"
-                other_spec.write_text(json.dumps(older), encoding="utf-8")
-                exempt = name == "fixed_baseline"
-                self.assertEqual(
-                    fl_cli.main(["recommend", "--input", str(other_spec), "--output", str(rec_out), "--strict"]),
-                    0 if exempt else 2,
-                )
-                self.assertEqual("not of the challenge baseline HEX" in stderr.getvalue(), not exempt)
+        controls = spec["regression"]["control_logs"]
+        for name in self.CONTROLS:
+            with self.subTest(older_control=name):
+                regression = spec["regression"] | {"control_logs": controls | {name: self._sweep_logs(old, 2)}}
+                older = spec | {"regression": regression}
+                if name == "fixed_baseline":
+                    with redirect_stderr(io.StringIO()) as stderr:
+                        self._decision("recommend", older, "--strict")
+                    self.assertNotIn("not of the challenge baseline HEX", stderr.getvalue())
+                else:
+                    self.assertIn("not of the challenge baseline HEX", self.run_failing("recommend", older, "--strict"))
 
-        other_sweep = self.root / "other_sweep"
-        write_sweep_dir(
-            other_sweep,
-            {"commit": "a" * 40},
-            (53_000, 51_500),
-            {"hex": winner_hex, "elf": b"win-elf", "map": b"win-map"},
-            serial_prefix="SER-A",
-        )
-        unbound = json.loads(rec_spec.read_text(encoding="utf-8"))
-        unbound["regression"]["candidate_logs"] = sweep_logs(other_sweep, 1)
-        unbound_spec = self.root / "unbound_spec.json"
-        unbound_spec.write_text(json.dumps(unbound), encoding="utf-8")
-        with redirect_stderr(io.StringIO()) as stderr:
-            self.assertEqual(
-                fl_cli.main(["recommend", "--input", str(unbound_spec), "--output", str(rec_out), "--strict"]), 2)
-        self.assertIn("missing from regression.candidate_logs", stderr.getvalue())
+    def test_cli_recommend_rejects_unbound_candidate_logs(self) -> None:
+        spec = self._recommendation_spec()
+        other = write_sweep_dir(self.root / "other_sweep", {"commit": "a" * 40}, (53_000, 51_500),
+                                self.WINNER_FILES, serial_prefix="SER-A")
+        spec["regression"]["candidate_logs"] = self._sweep_logs(other, 1)
+        self.assertIn("missing from regression.candidate_logs", self.run_failing("recommend", spec, "--strict"))
 
-        challenge_spec = json.loads(rec_spec.read_text(encoding="utf-8"))
-        challenge_spec["challenge"]["required_segments"] = [0, 1]
-        seg_log = self._write_log("segment1.log", winner_sha, 53_500, 51_800, segment=1)
-        challenge_spec["segment_logs"] = {"1": [str(seg_log)]}
-        rec_spec.write_text(json.dumps(challenge_spec), encoding="utf-8")
-        self.assertEqual(fl_cli.main(recommend), 0)
-        self.assertEqual(json.loads(rec_out.read_text(encoding="utf-8"))["verified_segments"], [0, 1])
+    def _segment_spec(self) -> dict:
+        spec = self._recommendation_spec()
+        spec["challenge"]["required_segments"] = [0, 1]
+        log = self._write_log("segment1.log", spec["challenge"]["winner_hex_sha256"], 53_500, 51_800, segment=1)
+        spec["segment_logs"] = {"1": [str(log)]}
+        return spec
 
+    def test_cli_recommend_verifies_required_segments(self) -> None:
+        report = self._decision("recommend", self._segment_spec(), "--strict")
+        self.assertEqual(report["verified_segments"], [0, 1])
+
+    def test_cli_recommend_rejects_unsupported_segment_logs(self) -> None:
+        spec = self._segment_spec()
         for segment, required in (("0", [0, 1]), ("1", [0]), ("01", [0, 1])):
-            with self.subTest(segment=segment, required=required), redirect_stderr(io.StringIO()) as stderr:
-                rec_spec.write_text(json.dumps(challenge_spec | {
-                    "challenge": challenge_spec["challenge"] | {"required_segments": required},
-                    "segment_logs": {segment: [str(seg_log)]},
-                }), encoding="utf-8")
-                self.assertEqual(fl_cli.main(recommend), 2)
-                self.assertIn(f"unsupported segment_logs segments: {segment}", stderr.getvalue())
+            with self.subTest(segment=segment, required=required):
+                invalid = spec | {
+                    "challenge": spec["challenge"] | {"required_segments": required},
+                    "segment_logs": {segment: spec["segment_logs"]["1"]},
+                }
+                self.assertIn(f"unsupported segment_logs segments: {segment}",
+                              self.run_failing("recommend", invalid, "--strict"))
 
-        rec_spec.write_text(json.dumps(dict(challenge_spec, job_interrupted=True)), encoding="utf-8")
-        self.assertEqual(fl_cli.main(recommend), 1)
-        self.assertEqual(json.loads(rec_out.read_text(encoding="utf-8"))["status"], "pending")
+    def test_cli_recommend_interrupted_job_stays_pending(self) -> None:
+        spec = self._segment_spec() | {"job_interrupted": True}
+        report = self._decision("recommend", spec, "--strict", expected_exit=1)
+        self.assertEqual(report["status"], "pending")
 
-        challenge_spec["regression"]["candidate_logs"] = [str(sel_log)]
-        rec_spec.write_text(json.dumps(challenge_spec), encoding="utf-8")
-        with redirect_stderr(io.StringIO()) as stderr:
-            self.assertEqual(fl_cli.main(recommend), 2)
-        self.assertIn("reused or copied tuning/prior capture", stderr.getvalue())
+    def test_cli_recommend_rejects_selection_capture_reuse(self) -> None:
+        spec = self._segment_spec()
+        spec["regression"]["candidate_logs"] = [str(self.root / self.SELECTION_LOG)]
+        self.assertIn("reused or copied tuning/prior capture", self.run_failing("recommend", spec, "--strict"))
 
     def test_cli_falsify_advances_the_safer_strategy(self) -> None:
         fals_spec = self.root / "fals_spec.json"

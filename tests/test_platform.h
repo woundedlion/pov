@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <string>
 #include <string_view>
 #include <vector>
 #include <numbers>
@@ -151,6 +152,8 @@ inline void test_map_rounds_like_the_device() {
   HS_EXPECT_EQ(map(1023, 0, 1023, 0, 255), 255);
   HS_EXPECT_EQ(map(-1, 0, 10, 0, 100), -10); // extrapolation stays linear
   HS_EXPECT_EQ(map(11, 0, 10, 0, 100), 110);
+  HS_EXPECT_EQ(map(-1, 0, 3, 10, 0), 14);
+  HS_EXPECT_EQ(map(100000, 0, 1, 0, 100000), 1410065408);
 }
 
 /**

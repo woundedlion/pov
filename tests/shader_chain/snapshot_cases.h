@@ -108,10 +108,7 @@ inline void test_shader_chain_snapshot_roundtrip() {
   }
 }
 
-/** @brief
- * Each refused restore preserves parameters, palette clock, walk state and
- * schema generation.
- */
+/** @brief A refused restore leaves the live chain state intact. */
 inline void test_shader_chain_snapshot_refusals() {
   using WB = ShaderChainWhiteBox;
   reset_globals();
@@ -119,13 +116,13 @@ inline void test_shader_chain_snapshot_refusals() {
   effect.init();
   WB::ensure_modulation(effect);
   const auto live = effect.snapshot();
-  // Candidates derive from a state that differs from the live one in every
-  // section, so any section committed before a refusal is observable.
+  // Candidates differ in parameters, modulation, runtime, palette and pause state.
   param_as<In::Op::RotateChainParams>(WB::program(effect), 0).wander = 0.6f;
   WB::modulation_params(effect).modulation.mechanic.amount = .75f;
   WB::modulation_params(effect).modulation.noise.scale = 2.0f;
   for (int frame = 0; frame < 64; ++frame)
     WB::advance_without_render(effect);
+  effect.setAnimationsPaused(!live.animations_paused);
   const auto saved = effect.snapshot();
   HS_EXPECT_SIZE_OR_RETURN(saved.modulation, 1u);
   HS_EXPECT_SIZE_OR_RETURN(live.modulation, 1u);
@@ -156,6 +153,7 @@ inline void test_shader_chain_snapshot_refusals() {
   HS_EXPECT_NE(saved.palette_bank->cycles[0].frame,
                live.palette_bank->cycles[0].frame);
   HS_EXPECT_NE(*saved_steps, *live_steps);
+  HS_EXPECT_NE(saved.animations_paused, live.animations_paused);
   auto companion = saved;
   companion.modulation[0].recipe.mechanic.amount = 3.0f;
   HS_EXPECT_EQ(effect.restore_snapshot(companion),
@@ -192,6 +190,7 @@ inline void test_shader_chain_snapshot_refusals() {
                            ChainSnapshotRestoreResult expected) {
     HS_CONTEXT(label);
     HS_EXPECT_EQ(effect.restore_snapshot(candidate), expected);
+    HS_EXPECT_EQ(effect.animations_paused(), live.animations_paused);
     HS_EXPECT_EQ(effect.getParameterSchemaGeneration(), generation);
     const auto after = effect.snapshot();
     same_modulation(after, live);

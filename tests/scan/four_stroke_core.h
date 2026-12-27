@@ -82,30 +82,6 @@ inline void test_four_stroke_roles() {
                      1.0);
     }
   }
-  const auto square_strip = [](float x, float y, Direction shift) {
-    return translated_strips(x, y, shift, [](float sx, float sy) {
-      return sx >= 0 && sx < 10 && sy >= 0 && sy < 10;
-    });
-  };
-  HS_EXPECT_EQ(square_strip(9.5f, 5, {1, 0}).alignment, 1);
-  HS_EXPECT_EQ(square_strip(0.5f, 5, {1, 0}).alignment, -1);
-  HS_EXPECT_EQ(square_strip(5, 0.1f, {1, 0}).alignment, 0);
-  HS_EXPECT_EQ(square_strip(5, 9.9f, {1, 0}).alignment, 0);
-  HS_EXPECT_EQ(square_strip(9.5f, 5, {-1, 0}).alignment, -1);
-  HS_EXPECT_EQ(square_strip(5, 9.5f, {0, 1}).alignment, 1);
-  HS_EXPECT_EQ(square_strip(0.5f, 5, {10, 0}).alignment, 1);
-  HS_EXPECT_EQ(square_strip(9.5f, 5, {0, 0}).alignment, 0);
-  HS_EXPECT_FALSE(square_strip(-0.1f, 5, {1, 0}).inside);
-
-  HS_EXPECT_NEAR(interpolate_heading(359, 1, 0.5f), 0, 1e-5);
-  HS_EXPECT_NEAR(interpolate_heading(180, 0, 0.5f), 270, 1e-5);
-  Direction dir{};
-  HS_EXPECT_TRUE(!normalize_direction(0, 0, dir));
-  HS_EXPECT_TRUE(!normalize_direction(INFINITY, 1, dir));
-  HS_EXPECT_TRUE(normalize_direction(std::numeric_limits<float>::max(),
-                                     std::numeric_limits<float>::max(), dir));
-  HS_EXPECT_NEAR(dir.x, 0.70710678f, 1e-6f);
-
   auto square = [&](float angle) {
     return shade(base, {true, 0, heading(angle).x}, beat, controls);
   };
@@ -128,6 +104,43 @@ inline void test_four_stroke_roles() {
   HS_EXPECT_TRUE(shade(base, {true, 0, 1}, beat, controls) == base);
   controls.strength = 0.5f;
   HS_EXPECT_NEAR(shade(base, {true, 0, 1}, beat, controls).r, 19000, 1);
+}
+
+/** @brief A translated square assigns opposite alignments to its end strips. */
+inline void test_four_stroke_translated_strips() {
+  using namespace FourStroke;
+  const auto square_strip = [](float x, float y, Direction shift) {
+    return translated_strips(x, y, shift, [](float sx, float sy) {
+      return sx >= 0 && sx < 10 && sy >= 0 && sy < 10;
+    });
+  };
+  HS_EXPECT_EQ(square_strip(9.5f, 5, {1, 0}).alignment, 1);
+  HS_EXPECT_EQ(square_strip(0.5f, 5, {1, 0}).alignment, -1);
+  HS_EXPECT_EQ(square_strip(5, 0.1f, {1, 0}).alignment, 0);
+  HS_EXPECT_EQ(square_strip(5, 9.9f, {1, 0}).alignment, 0);
+  HS_EXPECT_EQ(square_strip(9.5f, 5, {-1, 0}).alignment, -1);
+  HS_EXPECT_EQ(square_strip(5, 9.5f, {0, 1}).alignment, 1);
+  HS_EXPECT_EQ(square_strip(0.5f, 5, {10, 0}).alignment, 1);
+  HS_EXPECT_EQ(square_strip(9.5f, 5, {0, 0}).alignment, 0);
+  HS_EXPECT_FALSE(square_strip(-0.1f, 5, {1, 0}).inside);
+}
+
+/** @brief Headings wrap across zero and valid directions normalize. */
+inline void test_four_stroke_directions() {
+  using namespace FourStroke;
+  HS_EXPECT_NEAR(interpolate_heading(359, 1, 0.5f), 0, 1e-5);
+  HS_EXPECT_NEAR(interpolate_heading(180, 0, 0.5f), 270, 1e-5);
+  Direction dir{};
+  HS_EXPECT_TRUE(!normalize_direction(0, 0, dir));
+  HS_EXPECT_TRUE(!normalize_direction(INFINITY, 1, dir));
+  HS_EXPECT_TRUE(normalize_direction(std::numeric_limits<float>::max(),
+                                     std::numeric_limits<float>::max(), dir));
+  HS_EXPECT_NEAR(dir.x, 0.70710678f, 1e-6f);
+}
+
+/** @brief Distance ties favor polarity priority, then alignment magnitude. */
+inline void test_four_stroke_nearest_edge() {
+  using namespace FourStroke;
   Boundary nearest{true};
   consider(nearest, 0.5f, -1);
   consider(nearest, 0.5f, 0.2f);

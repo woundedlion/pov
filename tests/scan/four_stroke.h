@@ -8,7 +8,6 @@
  * @brief Forward boundary-register and material conformance tests. */
 
 #include "tests/scan/context.h"
-#include "tests/scan/circle_point.h"
 #include "tests/scan/pullback.h"
 
 namespace hs_test::scan_tests {
@@ -624,20 +623,7 @@ inline void test_four_stroke_birth_skips_earlier_columns() {
         &time);
   };
   const auto whole = draw(0.0f), born = draw(BIRTH);
-  int before = 0, after = 0;
-  for (int y = 0; y < H; ++y)
-    for (int x = 0; x < W; ++x) {
-      const size_t i = static_cast<size_t>(y) * W + x;
-      if (Surface::time(x) < BIRTH) {
-        before += !is_black(whole[i]);
-        HS_EXPECT_TRUE(is_black(born[i]));
-      } else {
-        after += !is_black(whole[i]);
-        HS_EXPECT_EQ(born[i], whole[i]);
-      }
-    }
-  HS_EXPECT_GT(before, 20);
-  HS_EXPECT_GT(after, 20);
+  expect_birth_cut<W, H>(whole, born, BIRTH);
 }
 
 /** @brief A drifting four-stroke star matches a still star seen through the

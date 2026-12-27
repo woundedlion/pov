@@ -1176,11 +1176,14 @@ class CompactReplayAndMoveTests(TempDirCase):
         for candidate, entry in zip(first_session.evaluated.values(), cp_data["candidates"], strict=True):
             self.assertEqual(ls._candidate_from_checkpoint(entry, candidate.resolved), candidate)
 
+        log = io.StringIO()
         res2, second_session = search_session(
             ref_state, [wl_lazy], seeds=(1,),
             budgets=ls.SearchBudgets(max_candidates=2, max_steps_per_seed=4),
+            progress_stream=log,
             **options,
         )
+        self.assertIn("resumed 1/2 candidates", log.getvalue())
         self.assertGreaterEqual(len(second_session.evaluated), len(first_session.evaluated))
         self.assertEqual(res2.status, "shortlisted")
 
@@ -1242,7 +1245,8 @@ class CompactReplayAndMoveTests(TempDirCase):
         self.assertFalse(last["exact"]["admissible"])
         events.unlink()
         ls.run_layout_search(ref_state, [warm], **experiment)
-        self.assertIn('"event":"complete"', events.read_text())
+        rebuilt = {row["proposal_id"] for row in telemetry.read_events(events) if row["event"] == "complete"}
+        self.assertTrue(rebuilt - {"reference"})
 
     def test_cache_stage_bypass_skips_compact_search_resume(self) -> None:
         _, ref_state, wl_lazy, global_options = self._compact_global_search_fixture()

@@ -797,6 +797,7 @@ inline void test_transform_applies_translation_chain() {
   src.faces.push_back(2);
   src.topology.bind(src_arena, 1);
   src.topology.push_back(7);
+  src.topology_key = 42;
 
   MeshState dst;
   auto scale = [](const math::Vector &v) { return v * 2.0f; };
@@ -821,6 +822,7 @@ inline void test_transform_applies_translation_chain() {
   HS_EXPECT_EQ(dst.get_topology_size(), (size_t)1);
   HS_EXPECT_TRUE(dst.get_topology_data() == src.topology.data());
   HS_EXPECT_EQ(dst.get_topology_data()[0], (uint16_t)7);
+  HS_EXPECT_EQ(dst.topology_key, src.topology_key);
 }
 
 /** @brief Verifies transform_in_place rewrites vertices and preserves topology. */

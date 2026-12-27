@@ -10,19 +10,19 @@
       "singularity:north-pole": "NORTH_ROW",
       "singularity:south-pole": "SOUTH_ROW",
       "seam:longitude-wrap": "WRAP_COLUMNS",
-      "singularity:stereographic-pole": "SOUTH_ROW",
+      "singularity:stereographic-pole": "NORTH_ROW",
       "boundary:projection-weight": "HORIZON_COLUMNS",
       "seam:mirror-cell": "MIRROR_GRID",
       "seam:fold": "OCTANT_COLUMNS",
-      "singularity:gnomonic-horizon": "HORIZON_COLUMNS",
-      "boundary:hemisphere": "HORIZON_COLUMNS",
+      "singularity:gnomonic-horizon": "EQUATOR_ROW",
+      "boundary:hemisphere": "EQUATOR_ROW",
       "seam:quadrant-ties": "OCTANT_COLUMNS",
       "singularity:quincuncial-corners": "CARDINAL_POINTS",
       "boundary:square-edge": "FRAME_PERIMETER",
       "boundary:iso-contour": "EQUATOR_ROW",
       "boundary:singularity-fade": "POLE_BANDS",
       "seam:polar-angle": "COLUMN_ZERO",
-      "singularity:polar-origin": "FRONT_AXIS_POINT"
+      "singularity:polar-origin": "SOUTH_ROW"
     }
   },
   "programs": [

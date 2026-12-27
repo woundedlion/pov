@@ -541,8 +541,8 @@ inline bool pixel_has_coverage(const Pixel &pixel) {
 
 /** @brief Prints one case's achieved statistics against its budget. */
 inline void report_visual_budget(const OracleState &state,
-                                 const FrameErrorStats &error,
-                                 double energy_ratio, size_t high_error_pixels,
+                                 const FrameErrorStats &error, double drift,
+                                 size_t high_error_pixels,
                                  double max_energy_drift,
                                  size_t max_high_error_pixels, double max_mae,
                                  double max_rmse, uint32_t max_channel) {
@@ -553,8 +553,8 @@ inline void report_visual_budget(const OracleState &state,
       ShapeShifterWhiteBox::function_option(static_cast<int>(state.function)),
       state.count, state.sides, error.mean_absolute_error(), max_mae,
       error.root_mean_squared_error(), max_rmse, error.max_absolute_error,
-      max_channel, 100.0 * energy_ratio, 100.0 * max_energy_drift,
-      high_error_pixels, max_high_error_pixels);
+      max_channel, 100.0 * drift, 100.0 * max_energy_drift, high_error_pixels,
+      max_high_error_pixels);
 }
 
 /** @brief Requires bright reference coverage without plot backstops.
@@ -592,7 +592,7 @@ inline void expect_candidate_within_visual_budget(const OracleState &state,
   RenderComparison comparison =
       compare_renders(state, reference_renderer(), candidate_renderer());
   const uint64_t reference_energy = frame_energy(comparison.reference);
-  const double energy_ratio =
+  const double drift =
       energy_drift(reference_energy, frame_energy(comparison.candidate));
   size_t high_error_pixels = 0;
   for (size_t pixel = 0; pixel < comparison.reference.pixels.size(); ++pixel) {
@@ -601,14 +601,14 @@ inline void expect_candidate_within_visual_budget(const OracleState &state,
     if (max_channel_gap(a, b) > HIGH_CHANNEL_ERROR)
       ++high_error_pixels;
   }
-  report_visual_budget(state, comparison.error, energy_ratio, high_error_pixels,
+  report_visual_budget(state, comparison.error, drift, high_error_pixels,
                        max_energy_drift, max_high_error_pixels, max_mae,
                        max_rmse, max_channel);
   HS_EXPECT_GT(reference_energy, uint64_t{0});
   HS_EXPECT_LT(comparison.error.mean_absolute_error(), max_mae);
   HS_EXPECT_LT(comparison.error.root_mean_squared_error(), max_rmse);
   HS_EXPECT_LT(comparison.error.max_absolute_error, max_channel);
-  HS_EXPECT_LT(energy_ratio, max_energy_drift);
+  HS_EXPECT_LT(drift, max_energy_drift);
   HS_EXPECT_LT(high_error_pixels, max_high_error_pixels);
   expect_coverage_without_backstops(comparison);
 }

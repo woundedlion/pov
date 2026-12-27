@@ -825,6 +825,8 @@ inline void test_displacement_field_manual_navigation() {
   HS_EXPECT_GE(WB::active_balls(effect),
                (WB::preview_balls<SMALL_W, SMALL_H>()));
   HS_EXPECT_GT(WB::ball_bound(effect), 0.0f);
+  HS_EXPECT_EQ(effect.updateParameter("Ball Amp", 0.6f),
+               ParamSetResult::APPLIED);
   HS_EXPECT_TRUE(effect.selectPreset(1));
   hs_test::run_frames(effect, 2);
   HS_EXPECT_GE(WB::active_balls(effect),

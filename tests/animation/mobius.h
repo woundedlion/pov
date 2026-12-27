@@ -170,6 +170,27 @@ inline void test_mobiuswarp_circular_bind_scale_reads_live() {
       1e-4f);
 }
 
+/** @brief The circular warp eases both the published angle and b. */
+inline void test_mobiuswarp_circular_applies_easing() {
+  math::MobiusParams params;
+  constexpr float SCALE = 0.4f;
+  constexpr int DURATION = 8;
+  float angle = 0.0f, magnitude = 0.0f;
+  Animation::MobiusWarpCircular warp(
+      params, SCALE, DURATION,
+      {.repeat = false, .easing = [](float t) { return t * t; }});
+  warp.bind_phase(angle, magnitude);
+  for (int frame = 1; frame <= DURATION; ++frame) {
+    warp.step(fake_canvas());
+    const float t = static_cast<float>(frame) / DURATION;
+    const float expected = math::TWO_PI_F * t * t;
+    HS_EXPECT_NEAR(angle, expected, 1e-6f);
+    HS_EXPECT_NEAR(magnitude, SCALE, 1e-6f);
+    HS_EXPECT_NEAR(params.b.re, SCALE * cosf(expected), 1e-6f);
+    HS_EXPECT_NEAR(params.b.im, -SCALE * sinf(expected), 1e-6f);
+  }
+}
+
 /** @brief The published phase and live magnitude reproduce the written b. */
 inline void test_mobiuswarp_circular_bind_phase_reproduces_b() {
   math::MobiusParams params, reference;

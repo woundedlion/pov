@@ -3075,7 +3075,7 @@ inline const Case *all_cases(int &n) {
               {"pullback_operator_invalid_modulation_source",
                case_pullback_operator_invalid_modulation_source,
                "core/render/pullback/modulation.h",
-               "(valid(config)) invalid modulation initialization recipe",
+               "(valid(config)) invalid modulation synchronization recipe",
                false, ADMITTED_MARKER},
               {"pullback_operator_invalid_palette_mode",
                case_pullback_operator_invalid_palette_mode,

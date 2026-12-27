@@ -76,11 +76,11 @@ class MainTests(unittest.TestCase):
         for text, field in (("[1]", "project"), ("null", "project"),
                             ('{"text_variables": null}', "text_variables")):
             with self.subTest(text=text), tempfile.TemporaryDirectory() as directory:
-                board = self.write_project(Path(directory) / "1.2", text)
+                project = self.write_project(Path(directory) / "1.2", text)
                 with mock.patch.object(heal_clearance, "PHANTASM_ROOT", directory), \
                         contextlib.redirect_stderr(io.StringIO()) as errors:
                     self.assertEqual(heal_clearance.main([]), 1)
-                self.assertIn(f"cannot process {board.relative_to(directory)}: "
+                self.assertIn(f"cannot process {project.relative_to(directory)}: "
                               f"{field} must be a JSON object", errors.getvalue())
 
     def test_missing_default_net_class_fails(self):

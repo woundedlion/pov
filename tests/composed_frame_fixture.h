@@ -138,13 +138,6 @@ struct ComposedFrameWhiteBox {
       effect.palette.cycler.step();
   }
 
-  /** @brief Capacity of the effect's parameter registry.
-   * @tparam FX Composed effect type.
-   * @return Maximum number of parameters. */
-  template <typename FX> static constexpr size_t param_capacity() {
-    return FX::PARAM_CAPACITY;
-  }
-
   /** @brief Queries whether the preset transition is active.
    * @tparam FX Composed effect type.
    * @param effect Effect to inspect.

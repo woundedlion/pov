@@ -13,7 +13,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
 #include <type_traits>
 
@@ -2069,6 +2068,7 @@ inline void test_pullback_lens_stack() {
   const Color4 stacked = Stacked::shade(math::Vector(3.0f, 2.0f, 1.0f), frame);
   HS_EXPECT_EQ(stacked.color.r, 8);
 }
+
 struct SkyGradientStage
     : Pullback::Stage::Contract<SkyGradientStage, Pullback::SphereSample,
                                 Pullback::ColorSample> {
@@ -2300,6 +2300,8 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_ripple_burst_centers);
   HS_RUN(test_pullback_single_center_ripple_support);
   HS_RUN(test_pullback_radial_ripple_endpoint_reuse);
+  HS_RUN(test_pullback_radial_endpoint_shift_reuse);
+  HS_RUN(test_pullback_radial_curve_key_matches);
   HS_RUN(test_pullback_radial_cell_validity);
   HS_RUN(test_pullback_radial_validity_lifetime);
   HS_RUN(test_pullback_radial_ripple_crest);

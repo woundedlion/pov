@@ -14,50 +14,40 @@ namespace hs_test::conway_morph_tests {
 // manifold topology across the sweep.
 // ---------------------------------------------------------------------------
 
+/**
+ * @brief Builds a truncate sweep site for a recipe's ambo step.
+ * @tparam RECIPE Recipe containing the step.
+ * @tparam OCCURRENCE Zero-based index among the recipe's ambo steps.
+ * @param name Diagnostic label.
+ * @return Recipe prefix and pinch arrival parameter.
+ */
+template <const Solids::Recipe &RECIPE, size_t OCCURRENCE>
+inline constexpr StepLegSite ambo_leg_site(const char *name) {
+  return {name, recipe_step_seed<RECIPE, Solids::Op::AMBO, OCCURRENCE>,
+          ConwayGraph::T_TRUNCATE_PINCH_LOWER};
+}
+
 inline constexpr StepLegSite HANKIN_AMBO_SITES[] = {
-    {"dodecahedron_hk62",
-     recipe_step_seed<Solids::DODECAHEDRON_HK62_AMBO_HK62_RECIPE,
-                      Solids::Op::AMBO, 0>,
-     ConwayGraph::T_TRUNCATE_PINCH_LOWER},
-    {"dodecahedron_hk72",
-     recipe_step_seed<Solids::DODECAHEDRON_HK72_AMBO_DUAL_HK20_RECIPE,
-                      Solids::Op::AMBO, 0>,
-     ConwayGraph::T_TRUNCATE_PINCH_LOWER},
-    {"dodecahedron_hk35",
-     recipe_step_seed<
-         Solids::DODECAHEDRON_HK35_AMBO_HK62_AMBO_RELAX_HK42_RECIPE,
-         Solids::Op::AMBO, 0>,
-     ConwayGraph::T_TRUNCATE_PINCH_LOWER},
-    {"dodecahedron_hk35_ambo_hk62",
-     recipe_step_seed<
-         Solids::DODECAHEDRON_HK35_AMBO_HK62_AMBO_RELAX_HK42_RECIPE,
-         Solids::Op::AMBO, 1>,
-     ConwayGraph::T_TRUNCATE_PINCH_LOWER},
-    {"dodecahedron_hk54",
-     recipe_step_seed<Solids::DODECAHEDRON_HK54_AMBO_HK72_RECIPE,
-                      Solids::Op::AMBO, 0>,
-     ConwayGraph::T_TRUNCATE_PINCH_LOWER},
-    {"octahedron_hk17",
-     recipe_step_seed<Solids::OCTAHEDRON_HK17_AMBO_HK73_RECIPE,
-                      Solids::Op::AMBO, 0>,
-     ConwayGraph::T_TRUNCATE_PINCH_LOWER},
-    {"octahedron_hk34",
-     recipe_step_seed<Solids::OCTAHEDRON_HK34_AMBO_HK72_RECIPE,
-                      Solids::Op::AMBO, 0>,
-     ConwayGraph::T_TRUNCATE_PINCH_LOWER},
-    {"rhombicuboctahedron_hk63",
-     recipe_step_seed<Solids::RHOMBICUBOCTAHEDRON_HK63_AMBO_HK63_RECIPE,
-                      Solids::Op::AMBO, 0>,
-     ConwayGraph::T_TRUNCATE_PINCH_LOWER},
-    {"truncatedIcosahedron_hk54",
-     recipe_step_seed<Solids::TRUNCATED_ICOSAHEDRON_HK54_AMBO_HK72_RECIPE,
-                      Solids::Op::AMBO, 0>,
-     ConwayGraph::T_TRUNCATE_PINCH_LOWER},
-    {"icosahedron_truncate25_hk60",
-     recipe_step_seed<
-         Solids::ICOSAHEDRON_TRUNCATE25_HK60_AMBO_RELAX100_HK60_RECIPE,
-         Solids::Op::AMBO, 0>,
-     ConwayGraph::T_TRUNCATE_PINCH_LOWER},
+    ambo_leg_site<Solids::DODECAHEDRON_HK62_AMBO_HK62_RECIPE, 0>(
+        "dodecahedron_hk62"),
+    ambo_leg_site<Solids::DODECAHEDRON_HK72_AMBO_DUAL_HK20_RECIPE, 0>(
+        "dodecahedron_hk72"),
+    ambo_leg_site<Solids::DODECAHEDRON_HK35_AMBO_HK62_AMBO_RELAX_HK42_RECIPE,
+                  0>("dodecahedron_hk35"),
+    ambo_leg_site<Solids::DODECAHEDRON_HK35_AMBO_HK62_AMBO_RELAX_HK42_RECIPE,
+                  1>("dodecahedron_hk35_ambo_hk62"),
+    ambo_leg_site<Solids::DODECAHEDRON_HK54_AMBO_HK72_RECIPE, 0>(
+        "dodecahedron_hk54"),
+    ambo_leg_site<Solids::OCTAHEDRON_HK17_AMBO_HK73_RECIPE, 0>(
+        "octahedron_hk17"),
+    ambo_leg_site<Solids::OCTAHEDRON_HK34_AMBO_HK72_RECIPE, 0>(
+        "octahedron_hk34"),
+    ambo_leg_site<Solids::RHOMBICUBOCTAHEDRON_HK63_AMBO_HK63_RECIPE, 0>(
+        "rhombicuboctahedron_hk63"),
+    ambo_leg_site<Solids::TRUNCATED_ICOSAHEDRON_HK54_AMBO_HK72_RECIPE, 0>(
+        "truncatedIcosahedron_hk54"),
+    ambo_leg_site<Solids::ICOSAHEDRON_TRUNCATE25_HK60_AMBO_RELAX100_HK60_RECIPE,
+                  0>("icosahedron_truncate25_hk60"),
 };
 
 /** @brief Sweeps truncate legs on the ambo-on-hankin recipe seeds. */

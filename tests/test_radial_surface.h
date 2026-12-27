@@ -14,6 +14,8 @@
 #include <bit>
 #include <cfloat>
 #include <cmath>
+#include <cstdio>
+#include <span>
 #include <vector>
 #include <numbers>
 #include "core/render/scan/radial_surface.h"

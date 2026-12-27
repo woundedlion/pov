@@ -11,6 +11,7 @@
 #include "tests/shader_chain_fixture.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <numbers>
 #include <string_view>
 #include <vector>
@@ -779,7 +780,16 @@ inline void test_shader_chain_spherical_lissajous() {
   HS_EXPECT_SIZE_OR_RETURN(hits, 2);
   HS_EXPECT_NEAR(hits[0].v0, 0.25f, 1e-5f);
   HS_EXPECT_NEAR(hits[1].v0, 0.75f, 1e-5f);
-  HS_EXPECT_NEAR(hits[0].v1, 1.910099f, 1e-4f);
+  // Pole-to-equator arc of the reduced 1:1 curve.
+  constexpr int INTERVALS = 32;
+  constexpr double STEP = std::numbers::pi / (2 * INTERVALS);
+  double arc = 0;
+  for (int i = 0; i <= INTERVALS; ++i) {
+    const double sine = std::sin(i * STEP);
+    const double weight = i == 0 || i == INTERVALS ? 0.5 : 1.0;
+    arc += weight * std::sqrt(1 + sine * sine);
+  }
+  HS_EXPECT_NEAR(hits[0].v1, arc * STEP, 1e-4f);
   params.line_thickness = 0;
   HS_EXPECT_EQ(
       Model::run({math::UP, 0}, {}, params, Model::prepare({}, params, {}))
@@ -1037,7 +1047,8 @@ inline void test_shader_chain_spherical_tiling_faces() {
   using Output = PB::Source::TilingOutput;
   constexpr float DEG = math::PI_F / 180.0f;
   In::FrameContext context;
-  context.angular_sample_radius = 0.125f * DEG;
+  constexpr float RADIUS_DEG = 0.125f;
+  context.angular_sample_radius = RADIUS_DEG * DEG;
   Model::Params params;
   params.solid = static_cast<uint8_t>(Solids::BaseMesh::CUBE);
   params.line_thickness = 2.0f;
@@ -1086,11 +1097,17 @@ inline void test_shader_chain_spherical_tiling_faces() {
   HS_EXPECT_NEAR(Model::run(seam, context, params, softer_zero).coverage,
                  0.0625f, 2.0e-6f);
 
-  params.line_thickness = 0.002f;
-  params.line_softness = 5.0f / 44.999f;
+  constexpr float HALF_WIDTH_DEG = 0.001f;
+  constexpr float FADE_DEG = 0.5f;
+  params.line_thickness = 2 * HALF_WIDTH_DEG;
+  params.line_softness =
+      Model::Params::MAX_SOFTNESS * FADE_DEG / (45.0f - HALF_WIDTH_DEG);
   const auto near_zero = Model::prepare({}, params, state);
+  constexpr float EXPOSED_DEG = RADIUS_DEG - HALF_WIDTH_DEG;
+  constexpr float SEAM_COVERAGE =
+      EXPOSED_DEG * EXPOSED_DEG / (2 * RADIUS_DEG * FADE_DEG);
   HS_EXPECT_NEAR(Model::run(seam, context, params, near_zero).coverage,
-                 0.123008f, 2.0e-6f);
+                 SEAM_COVERAGE, 2.0e-6f);
 
   params.line_thickness = 0.5f;
   params.line_softness = 20.0f / 44.75f;
@@ -1131,9 +1148,11 @@ inline void test_shader_chain_spherical_tiling_registry() {
   params.line_softness = 40.0f / 44.75f;
   Model::State state;
   for (uint8_t solid = 0; solid < Solids::NUM_ENTRIES; ++solid) {
+    HS_CONTEXT("solid", static_cast<int>(solid));
     params.solid = solid;
     const auto tiled = Model::prepare({}, params, state);
     for (int sample = 0; sample < 192; ++sample) {
+      HS_CONTEXT("sample", sample);
       const auto direction = math::fib_spiral(192, 0.5f, sample);
       const uint16_t owner = tiled.geometry->face_at(direction);
       HS_EXPECT_TRUE(owner != Geometry::NO_FACE);

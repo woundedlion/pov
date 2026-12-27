@@ -231,7 +231,14 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_composed_log_positive_curve);
   HS_RUN(test_composed_preset_interpolation);
   HS_RUN(test_palette_mapping_crossfade);
-  HS_RUN(test_palette_mapping_gap);
+  HS_RUN(test_palette_mapping_gap_zero);
+  HS_RUN(test_palette_mapping_gap_fit);
+  HS_RUN(test_palette_mapping_gap_edge_fades);
+  HS_RUN(test_palette_mapping_gap_offset);
+  HS_RUN(test_palette_mapping_gap_mask);
+  HS_RUN(test_palette_mapping_gap_comet);
+  HS_RUN(test_palette_mapping_gap_pulse);
+  HS_RUN(test_palette_mapping_gap_fractional_repeats);
   HS_RUN(test_composed_document_values);
   HS_RUN(test_document_numeric_resource_selection);
   HS_RUN(test_flowers_longitude_seam);

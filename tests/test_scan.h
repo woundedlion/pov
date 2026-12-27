@@ -39,6 +39,9 @@ inline int run_scan_tests() {
   HS_RUN(test_scalar_ring_draw_options);
   HS_RUN(test_four_stroke_clock);
   HS_RUN(test_four_stroke_roles);
+  HS_RUN(test_four_stroke_translated_strips);
+  HS_RUN(test_four_stroke_directions);
+  HS_RUN(test_four_stroke_nearest_edge);
   HS_RUN(test_four_stroke_metric);
   HS_RUN(test_four_stroke_contour);
   HS_RUN(test_four_stroke_coverage);
@@ -205,7 +208,7 @@ inline int run_scan_tests() {
   HS_RUN(test_mesh_capture_branch_zero);
   HS_RUN(test_mesh_capture_vertex);
   HS_RUN(test_vertex_arc_bounds_and_held_rescale);
-  HS_RUN(test_vertex_reach_levels_and_demotion);
+  HS_RUN(test_vertex_reach_levels_and_held_vertices);
   HS_RUN(test_ripple_interior_motion_plan);
   HS_RUN(test_ripple_separated_motion_plan);
   HS_RUN(test_ripple_displaced_motion_plan);

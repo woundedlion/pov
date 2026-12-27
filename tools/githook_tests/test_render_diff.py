@@ -20,7 +20,6 @@ class RenderDiffTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.env = isolated_env()
         git_run(self.root, "init", "--quiet", env=self.env)
-        git_run(self.root, "config", "core.autocrlf", "false", env=self.env)
         (self.root / "tests").mkdir()
         (self.root / "tests" / "test_render_hashes.h").write_text("fixture\n")
         (self.root / ".gitignore").write_text("/build/\n")

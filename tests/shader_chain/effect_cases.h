@@ -1571,9 +1571,12 @@ inline std::pair<int, int> frame_blend_gap(ShaderChainWhiteBox::FX &chain,
   return {worst, changed};
 }
 
-/** @brief Columns blend the colours of the retained and current palettes at
- *  their sweep time, and the retained palette is an owned copy. */
-inline void test_shader_chain_palettes_blend_across_the_frame() {
+/** @brief Checks column-time blending across a colour edit.
+ * @tparam Edit Chain edit callable.
+ * @param label Diagnostic label.
+ * @param edit Applies the edit with access to the original frame. */
+template <typename Edit>
+inline void check_frame_blend(const char *label, Edit edit) {
   using WB = ShaderChainWhiteBox;
   reset_globals();
   WB::FX chain;
@@ -1583,41 +1586,39 @@ inline void test_shader_chain_palettes_blend_across_the_frame() {
   }
   const In::FrameContext before = WB::frame_context(chain);
   const auto previous = capture_endpoint(chain, before);
-  const In::FrameContext &retained = WB::previous_context(chain);
-  const auto mode = WB::color_params(chain).palette_mode;
-  HS_EXPECT_TRUE(retained.palettes[mode] != before.palettes[mode]);
-  HS_EXPECT_TRUE(retained.palettes[mode]->same_entries(*before.palettes[mode]));
-  WB::color_params(chain).palette_chroma = 0.05f;
+  edit(chain, before);
   draw_pinned_frame(chain, 2);
   const auto [worst, changed] = frame_blend_gap(chain, previous);
   hs::clear_mock_time();
-  std::printf("  ShaderChain palette blend: worst gap %d, changed %d\n", worst,
-              changed);
+  std::printf("  ShaderChain %s blend: worst gap %d, changed %d\n", label,
+              worst, changed);
   HS_EXPECT_GT(changed, 0);
   HS_EXPECT_LE(worst, CHAIN_TIME_TOLERANCE);
+}
+
+/** @brief Columns blend the colours of the retained and current palettes at
+ *  their sweep time, and the retained palette is an owned copy. */
+inline void test_shader_chain_palettes_blend_across_the_frame() {
+  using WB = ShaderChainWhiteBox;
+  check_frame_blend(
+      "palette", [](WB::FX &chain, const In::FrameContext &before) {
+        const In::FrameContext &retained = WB::previous_context(chain);
+        const auto mode = WB::color_params(chain).palette_mode;
+        HS_EXPECT_TRUE(retained.palettes[mode] != before.palettes[mode]);
+        HS_EXPECT_TRUE(
+            retained.palettes[mode]->same_entries(*before.palettes[mode]));
+        WB::color_params(chain).palette_chroma = 0.05f;
+      });
 }
 
 /** @brief Columns blend the renders before and after a brightness-envelope
  *  topology change at their sweep time. */
 inline void test_shader_chain_topology_change_blends_across_the_frame() {
   using WB = ShaderChainWhiteBox;
-  reset_globals();
-  WB::FX chain;
-  chain.init();
-  for (int draw = 0; draw < 2; ++draw) {
-    draw_pinned_frame(chain, draw);
-  }
-  const In::FrameContext before = WB::frame_context(chain);
-  const auto previous = capture_endpoint(chain, before);
-  WB::color_params(chain).envelope_mode =
-      static_cast<uint8_t>(PB::Color::BrightnessEnvelope::BELL);
-  draw_pinned_frame(chain, 2);
-  const auto [worst, changed] = frame_blend_gap(chain, previous);
-  hs::clear_mock_time();
-  std::printf("  ShaderChain topology blend: worst gap %d, changed %d\n", worst,
-              changed);
-  HS_EXPECT_GT(changed, 0);
-  HS_EXPECT_LE(worst, CHAIN_TIME_TOLERANCE);
+  check_frame_blend("topology", [](WB::FX &chain, const In::FrameContext &) {
+    WB::color_params(chain).envelope_mode =
+        static_cast<uint8_t>(PB::Color::BrightnessEnvelope::BELL);
+  });
 }
 
 /** @brief Column params follow their transition curves between the retained

@@ -172,7 +172,7 @@ inline void test_vertex_arc_bounds_and_held_rescale() {
 
 /** @brief Reach levels conservatively quantize motion, and a still vertex
  *  holds. */
-inline void test_vertex_reach_levels_and_demotion() {
+inline void test_vertex_reach_levels_and_held_vertices() {
   // A reach level stands for at least the reach, and at most a third of an
   // octave more.
   for (const float reach : {1e-6f, 1e-3f, 0.003f, 0.02f, 0.4f, 1.0f}) {

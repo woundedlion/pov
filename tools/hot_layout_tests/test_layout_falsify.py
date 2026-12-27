@@ -78,6 +78,7 @@ class FalsificationEvaluationTests(unittest.TestCase):
             device_budget_minutes=10.0,
         )
         self.assertEqual(report.verdict, "advance")
+        self.assertEqual(report.best_baseline, "planner")
         self.assertEqual(report.evaluated_cases, ("heldout_ashcloud",))
         self.assertEqual(report.held_out_families, ("ashcloud_sampler",))
 
@@ -95,6 +96,14 @@ class FalsificationEvaluationTests(unittest.TestCase):
 
         dev_only = lf.evaluate_falsification([dev_case], shortlist_size=1)
         self.assertEqual(dev_only.verdict, "inconclusive")
+
+    def test_explicit_families_override_held_out_flags(self) -> None:
+        cases = [
+            self._build_case("dev_forkfest", "forkfest_writer", held_out=False),
+            self._build_case("heldout_ashcloud", "ashcloud_sampler"),
+        ]
+        report = lf.evaluate_falsification(cases, held_out_families=["forkfest_writer"])
+        self.assertEqual(report.evaluated_cases, ("dev_forkfest",))
 
     def test_layout_beyond_the_device_budget_is_not_credited(self) -> None:
         case = replace(self._build_case("heldout", "ashcloud_sampler"),

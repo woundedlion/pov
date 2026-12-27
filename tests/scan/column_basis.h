@@ -1152,6 +1152,33 @@ inline void test_swept_cap_clip_keeps_lit_clips() {
 }
 
 /**
+ * @brief Checks that birth blanks earlier columns and preserves later ones.
+ * @tparam W Canvas width.
+ * @tparam H Canvas height.
+ * @param whole Frame rendered for the entire sweep.
+ * @param born Frame clipped at birth.
+ * @param birth First active sweep fraction.
+ */
+template <int W, int H>
+inline void expect_birth_cut(const std::vector<Pixel> &whole,
+                             const std::vector<Pixel> &born, float birth) {
+  int before = 0, after = 0;
+  for (int y = 0; y < H; ++y)
+    for (int x = 0; x < W; ++x) {
+      const size_t i = static_cast<size_t>(y) * W + x;
+      if (Spacetime::SamplingSurface<W>::time(x) < birth) {
+        before += !is_black(whole[i]);
+        HS_EXPECT_TRUE(is_black(born[i]));
+      } else {
+        after += !is_black(whole[i]);
+        HS_EXPECT_EQ(born[i], whole[i]);
+      }
+    }
+  HS_EXPECT_GT(before, 20);
+  HS_EXPECT_GT(after, 20);
+}
+
+/**
  * @brief A disc with a birth fraction lights only the columns swept at or
  *        after it, on both arms.
  */
@@ -1172,20 +1199,7 @@ inline void test_point_birth_skips_earlier_columns() {
   Scan::ColumnBasis born;
   born.birth = 0.4f;
   const std::vector<Pixel> cut = draw(&born);
-  int before = 0, after = 0;
-  for (int y = 0; y < H; ++y)
-    for (int x = 0; x < W; ++x) {
-      const size_t i = static_cast<size_t>(y) * W + x;
-      if (Spacetime::SamplingSurface<W>::time(x) < born.birth) {
-        before += !is_black(whole[i]);
-        HS_EXPECT_TRUE(is_black(cut[i]));
-      } else {
-        after += !is_black(whole[i]);
-        HS_EXPECT_EQ(cut[i], whole[i]);
-      }
-    }
-  HS_EXPECT_GT(before, 20);
-  HS_EXPECT_GT(after, 20);
+  expect_birth_cut<W, H>(whole, cut, born.birth);
   HS_EXPECT_EQ(Spacetime::SamplingSurface<W>::first_column_at(0.4f), 20);
   HS_EXPECT_EQ(Spacetime::SamplingSurface<W>::first_column_at(0.0f), 0);
   HS_EXPECT_EQ(Spacetime::SamplingSurface<W>::first_column_at(1.0f), W / 2);

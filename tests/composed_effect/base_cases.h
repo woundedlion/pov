@@ -207,13 +207,10 @@ inline void test_palette_mapping_crossfade() {
   HS_EXPECT_TRUE(UNCHANGED.values == CUP.values);
 }
 
-/** @brief Palette mapping gap wraps seamlessly per repeat with smooth alpha
- *         fades to zero. */
-inline void test_palette_mapping_gap() {
+/** @brief Zero gap preserves the original coordinates and full alpha. */
+inline void test_palette_mapping_gap_zero() {
   using namespace Pullback::Color;
   const auto LINEAR = PaletteMappingWeights::single(PaletteMapping::LINEAR);
-  const auto REVERSE = PaletteMappingWeights::single(PaletteMapping::REVERSE);
-  const auto BELL = PaletteMappingWeights::single(PaletteMapping::BELL);
   for (const float v : {0.0f, 0.125f, 0.5f, 0.875f, 1.0f}) {
     const auto zero = palette_mapping_sample(v, LINEAR, 1.0f, 0.0f, 0.0f);
     HS_EXPECT_EQ(zero.coordinate,
@@ -221,24 +218,18 @@ inline void test_palette_mapping_gap() {
     HS_EXPECT_EQ(zero.alpha, 1.0f);
     HS_EXPECT_EQ(palette_mapping_gap_alpha(v, 1.0f, 0.0f, 0.0f), 1.0f);
   }
+}
 
+/** @brief Fit mode compresses the gradient into each lit run. */
+inline void test_palette_mapping_gap_fit() {
+  using namespace Pullback::Color;
+  const auto LINEAR = PaletteMappingWeights::single(PaletteMapping::LINEAR);
+  const auto REVERSE = PaletteMappingWeights::single(PaletteMapping::REVERSE);
+  const auto BELL = PaletteMappingWeights::single(PaletteMapping::BELL);
   constexpr float GAP = 1.0f;
   const auto mid = palette_mapping_sample(0.25f, LINEAR, 1.0f, 0.0f, GAP);
   HS_EXPECT_NEAR(mid.coordinate, 0.5f, 1e-6f);
   HS_EXPECT_EQ(mid.alpha, 1.0f);
-
-  const auto start = palette_mapping_sample(0.0f, LINEAR, 1.0f, 0.0f, GAP);
-  HS_EXPECT_EQ(start.coordinate, 0.0f);
-  HS_EXPECT_EQ(start.alpha, 0.0f);
-
-  const auto fade_in = palette_mapping_sample(0.0375f, LINEAR, 1.0f, 0.0f, GAP);
-  HS_EXPECT_NEAR(fade_in.coordinate, 0.075f, 1e-6f);
-  HS_EXPECT_NEAR(fade_in.alpha, math::quintic_kernel(0.5f), 1e-6f);
-
-  const auto fade_out =
-      palette_mapping_sample(0.4625f, LINEAR, 1.0f, 0.0f, GAP);
-  HS_EXPECT_NEAR(fade_out.coordinate, 0.925f, 1e-6f);
-  HS_EXPECT_NEAR(fade_out.alpha, math::quintic_kernel(0.5f), 1e-6f);
 
   const auto in_gap = palette_mapping_sample(0.75f, LINEAR, 1.0f, 0.0f, GAP);
   HS_EXPECT_EQ(in_gap.alpha, 0.0f);
@@ -271,8 +262,39 @@ inline void test_palette_mapping_gap() {
   HS_EXPECT_EQ(palette_mapping_gap_alpha(0.5f, 1.0f, 0.0f,
                                          ColorControls::MAX_MAPPING_GAP),
                0.0f);
+}
 
-  // Seamless across the 0 <-> 1 loop boundary inside the lit run.
+/** @brief Gap edges fade smoothly even when the gap is narrow. */
+inline void test_palette_mapping_gap_edge_fades() {
+  using namespace Pullback::Color;
+  const auto LINEAR = PaletteMappingWeights::single(PaletteMapping::LINEAR);
+  constexpr float GAP = 1.0f;
+  const auto start = palette_mapping_sample(0.0f, LINEAR, 1.0f, 0.0f, GAP);
+  HS_EXPECT_EQ(start.coordinate, 0.0f);
+  HS_EXPECT_EQ(start.alpha, 0.0f);
+
+  const auto fade_in = palette_mapping_sample(0.0375f, LINEAR, 1.0f, 0.0f, GAP);
+  HS_EXPECT_NEAR(fade_in.coordinate, 0.075f, 1e-6f);
+  HS_EXPECT_NEAR(fade_in.alpha, math::quintic_kernel(0.5f), 1e-6f);
+
+  const auto fade_out =
+      palette_mapping_sample(0.4625f, LINEAR, 1.0f, 0.0f, GAP);
+  HS_EXPECT_NEAR(fade_out.coordinate, 0.925f, 1e-6f);
+  HS_EXPECT_NEAR(fade_out.alpha, math::quintic_kernel(0.5f), 1e-6f);
+
+  const auto tiny = palette_mapping_sample(0.05f, LINEAR, 1.0f, 0.0f, 0.02f);
+  HS_EXPECT_EQ(tiny.alpha, 1.0f);
+  const auto tiny_edge =
+      palette_mapping_sample(0.01f / 1.02f, LINEAR, 1.0f, 0.0f, 0.02f);
+  HS_EXPECT_NEAR(tiny_edge.alpha, math::quintic_kernel(0.5f), 1e-5f);
+}
+
+/** @brief Phase offsets move the gap continuously across the loop seam. */
+inline void test_palette_mapping_gap_offset() {
+  using namespace Pullback::Color;
+  const auto LINEAR = PaletteMappingWeights::single(PaletteMapping::LINEAR);
+  const auto BELL = PaletteMappingWeights::single(PaletteMapping::BELL);
+  constexpr float GAP = 1.0f;
   for (const float gap : {0.5f, 1.0f, 3.0f, ColorControls::MAX_MAPPING_GAP}) {
     const float offset = 0.29f / (1.0f + gap);
     const auto at_zero = palette_mapping_sample(0.0f, BELL, 1.0f, offset, gap);
@@ -290,14 +312,13 @@ inline void test_palette_mapping_gap() {
       palette_mapping_sample(0.75f, LINEAR, 1.0f, 0.5f, GAP);
   HS_EXPECT_NEAR(shifted_lit.coordinate, 0.5f, 1e-6f);
   HS_EXPECT_EQ(shifted_lit.alpha, 1.0f);
+}
 
-  const auto tiny = palette_mapping_sample(0.05f, LINEAR, 1.0f, 0.0f, 0.02f);
-  HS_EXPECT_EQ(tiny.alpha, 1.0f);
-  const auto tiny_edge =
-      palette_mapping_sample(0.01f / 1.02f, LINEAR, 1.0f, 0.0f, 0.02f);
-  HS_EXPECT_NEAR(tiny_edge.alpha, math::quintic_kernel(0.5f), 1e-5f);
-
-  // Mask mode preserves uncompressed cycle coordinates while applying gap alpha.
+/** @brief Mask mode preserves cycle coordinates while applying gap alpha. */
+inline void test_palette_mapping_gap_mask() {
+  using namespace Pullback::Color;
+  const auto LINEAR = PaletteMappingWeights::single(PaletteMapping::LINEAR);
+  constexpr float GAP = 1.0f;
   const auto mask_mid = palette_mapping_sample(0.25f, LINEAR, 1.0f, 0.0f, GAP,
                                                PaletteGapMode::MASK);
   HS_EXPECT_NEAR(mask_mid.coordinate, 0.25f, 1e-6f);
@@ -305,8 +326,13 @@ inline void test_palette_mapping_gap() {
   const auto mask_gap = palette_mapping_sample(0.75f, LINEAR, 1.0f, 0.0f, GAP,
                                                PaletteGapMode::MASK);
   HS_EXPECT_EQ(mask_gap.alpha, 0.0f);
+}
 
-  // Comet profile has a 5% leading fade and a 55% trailing fade.
+/** @brief The comet profile has a short leading fade and a long trailing fade. */
+inline void test_palette_mapping_gap_comet() {
+  using namespace Pullback::Color;
+  const auto LINEAR = PaletteMappingWeights::single(PaletteMapping::LINEAR);
+  constexpr float GAP = 1.0f;
   const auto comet_head =
       palette_mapping_sample(0.0125f, LINEAR, 1.0f, 0.0f, GAP,
                              PaletteGapMode::FIT, PaletteGapProfile::COMET);
@@ -319,8 +345,13 @@ inline void test_palette_mapping_gap() {
       palette_mapping_sample(0.3625f, LINEAR, 1.0f, 0.0f, GAP,
                              PaletteGapMode::FIT, PaletteGapProfile::COMET);
   HS_EXPECT_NEAR(comet_tail.alpha, math::quintic_kernel(0.5f), 1e-6f);
+}
 
-  // Pulse profile ramps smoothly 0 -> 1 -> 0 peaking at the run midpoint.
+/** @brief The pulse profile peaks at the run midpoint. */
+inline void test_palette_mapping_gap_pulse() {
+  using namespace Pullback::Color;
+  const auto LINEAR = PaletteMappingWeights::single(PaletteMapping::LINEAR);
+  constexpr float GAP = 1.0f;
   const auto pulse_rise =
       palette_mapping_sample(0.125f, LINEAR, 1.0f, 0.0f, GAP,
                              PaletteGapMode::FIT, PaletteGapProfile::PULSE);
@@ -333,8 +364,13 @@ inline void test_palette_mapping_gap() {
       palette_mapping_sample(0.375f, LINEAR, 1.0f, 0.0f, GAP,
                              PaletteGapMode::FIT, PaletteGapProfile::PULSE);
   HS_EXPECT_NEAR(pulse_fall.alpha, math::quintic_kernel(0.5f), 1e-6f);
+}
 
-  // Fractional repeats below 1 stretch a full gradient + gap across open fields.
+/** @brief Fractional repeats stretch the palette across the field. */
+inline void test_palette_mapping_gap_fractional_repeats() {
+  using namespace Pullback::Color;
+  const auto LINEAR = PaletteMappingWeights::single(PaletteMapping::LINEAR);
+  constexpr float GAP = 1.0f;
   const auto stretched =
       palette_mapping_sample(0.5f, LINEAR, 0.5f, 0.0f, GAP, PaletteGapMode::FIT,
                              PaletteGapProfile::SYMMETRIC);

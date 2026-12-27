@@ -314,6 +314,126 @@ inline void expect_single_hit(const ForestT &forest,
   HS_EXPECT_EQ(hits, 1);
 }
 
+/** @brief Parameters for an unbranched column-time stroke.
+ * @param mode Growth mode.
+ * @param layout Root distribution.
+ * @return Deterministic branch settings. */
+inline Animation::BranchingParams
+column_time_params(Animation::BranchGrowthMode mode,
+                   Animation::BranchRootLayout layout) {
+  auto p = make_test_params(mode, layout);
+  p.seeds = 1u;
+  p.subdivisions = 0u;
+  p.branches = 1u;
+  p.max_depth = 1u;
+  p.growth_speed = 2.0f;
+  p.fade_curve = Animation::BranchFadeCurve::CRISP;
+  p.fade_seconds = 10.0f;
+  p.noise_type = Animation::BranchNoiseType::NONE;
+  return p;
+}
+
+/** @brief Compares timed coverage with a frozen draw at each column's time.
+ * @tparam W,H Canvas dimensions.
+ * @tparam WorldAt World transform factory.
+ * @param forest Forest to draw.
+ * @param frame Timed pixels in row-major order.
+ * @param color Reference stroke color.
+ * @param faded Whether to apply the fade curve.
+ * @param max_mismatched_cols Allowed column disagreements.
+ * @param world_at World transform for each sample time. */
+template <int W, int H, typename WorldAt>
+inline void expect_frozen_columns(const TestForest<W> &forest,
+                                  const std::vector<Pixel> &frame, Pixel color,
+                                  bool faded, int max_mismatched_cols,
+                                  WorldAt world_at) {
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  int mismatched_cols = 0;
+  int reference_lit = 0;
+  for (int col = 0; col < W; ++col) {
+    const float col_t = Spacetime::SamplingSurface<W>::time(col);
+    StubEffect ref_fx(W, H);
+    ref_fx.set_clip(0, H, col, col + 1);
+    Canvas ref_cv(ref_fx);
+    Pipeline<W, H, AA> ref_pipe{AA()};
+    const uint32_t eval_q8 =
+        forest.frame_start_q8() +
+        static_cast<uint32_t>(
+            std::lroundf(col_t * static_cast<float>(forest.frame_end_q8() -
+                                                    forest.frame_start_q8())));
+    const auto world = world_at(col_t);
+    Plot::BranchChainMeta bmeta{};
+    auto bind = [&](const Plot::BranchChainMeta &m) { bmeta = m; };
+    auto fsh = [&](const math::Vector &, Fragment &f) {
+      const float age = f.v1 + bmeta.frame_span_frames;
+      const float a = chain_alpha<TestForest<W>>(age, bmeta.life_frames,
+                                                 bmeta.fade_curve, faded);
+      f.color = Color4(color, a);
+    };
+    Plot::BranchForest::draw_frame_time<W, H, 32, false>(
+        forest, ref_pipe, ref_cv, bind, fsh, eval_q8, world);
+    const auto timed_lit = [&](int y) {
+      return !is_black(frame[size_t(y) * W + col]);
+    };
+    const auto ref_lit = [&](int y) { return !is_black(ref_cv(col, y)); };
+    bool mismatch = false;
+    for (int y = 0; y < H; ++y) {
+      reference_lit += ref_lit(y);
+      bool timed_near = false, ref_near = false;
+      for (int row = std::max(0, y - 1); row < std::min(H, y + 2); ++row) {
+        timed_near |= timed_lit(row);
+        ref_near |= ref_lit(row);
+      }
+      mismatch |= (timed_lit(y) && !ref_near) || (ref_lit(y) && !timed_near);
+    }
+    mismatched_cols += mismatch;
+  }
+  HS_EXPECT_GT(reference_lit, 0);
+  // Allow isolated differences at the two arm seams and the growth front.
+  HS_EXPECT_LE(mismatched_cols, max_mismatched_cols);
+}
+
+/** @brief Grows one isolated equatorial Scan group.
+ * @tparam W Canvas width.
+ * @return Forest owned by the persistent arena. */
+template <int W> inline TestForest<W> *isolated_scan_group() {
+  auto p = make_test_params(Animation::BranchGrowthMode::BURST,
+                            Animation::BranchRootLayout::EQUATOR);
+  p.stroke = Animation::BranchStroke::SCAN;
+  p.seeds = 1u;
+  p.max_depth = 1u;
+  p.branches = 1u;
+  p.max_active_tips = 1u;
+  p.subdivisions = 2u;
+  p.fork_depth = 0u;
+  p.span_arc = 0.28f;
+  p.fade_seconds = 10.0f;
+  p.spawn_rate = 0.0f;
+  return grown_forest<TestForest<W>>(p, 16);
+}
+
+/** @brief Records a clipped draw of one Scan group.
+ * @tparam W,H Canvas dimensions.
+ * @param forest Forest to draw.
+ * @param rows Number of rows starting at the north pole.
+ * @param hits Per-pixel hit counts.
+ * @param time Optional canvas column basis.
+ * @return Draw statistics. */
+template <int W, int H>
+inline Scan::BranchScanDrawStats
+record_isolated_group(const TestForest<W> &forest, int rows,
+                      HitRecorder<W, H> &hits,
+                      const Scan::ColumnBasis *time = nullptr) {
+  StubEffect effect(W, H);
+  effect.set_clip(0, rows, 0, W);
+  Canvas canvas(effect);
+  std::optional<Scan::ColumnBasisScope> installed;
+  if (time)
+    installed.emplace(canvas, *time);
+  return draw_scan_color<W, H>(forest, hits, canvas, {2.4f, 0.78f, 1.0f},
+                               Pixel(60000, 40000, 20000));
+}
+
 } // namespace branch_forest_detail
 
 /** @brief Frame-time clip-banded draws equal the unclipped draw inside each band. */
@@ -661,165 +781,108 @@ inline void test_branch_forest_column_time_continuation_matches_single_run() {
   matches(forward);
 }
 
-/** @brief Orient and Mobius columns match frozen references, and spinning columns show growth. */
-inline void test_branch_forest_column_time_spin_growth_and_mobius() {
+/** @brief Spinning growth matches frozen column orientations. */
+inline void test_branch_forest_column_time_spin_growth() {
   constexpr int W = 144, H = 72;
   const ScopedTemporalSampling sampling(true);
   ScratchScope persist_scope(persistent_arena);
-  auto p = branch_forest_detail::make_test_params(
+  const auto p = branch_forest_detail::column_time_params(
       Animation::BranchGrowthMode::CONTINUOUS,
       Animation::BranchRootLayout::SINGLE);
-  p.seeds = 1u;
-  p.subdivisions = 0u;
-  p.branches = 1u;
-  p.max_depth = 1u;
-  p.growth_speed = 2.0f;
-  p.fade_curve = Animation::BranchFadeCurve::CRISP;
-  p.fade_seconds = 10.0f;
-  p.noise_type = Animation::BranchNoiseType::NONE;
   auto *forest =
       branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
           p, 5);
 
   using AA = Filter::Screen::AntiAlias<W, H>;
-  const auto expect_frozen_columns = [&](const std::vector<Pixel> &frame,
-                                         Pixel color, bool faded,
-                                         int max_mismatched_cols,
-                                         auto world_at) {
-    int mismatched_cols = 0;
-    int reference_lit = 0;
-    for (int col = 0; col < W; ++col) {
-      const float col_t = Spacetime::SamplingSurface<W>::time(col);
-      StubEffect ref_fx(W, H);
-      ref_fx.set_clip(0, H, col, col + 1);
-      Canvas ref_cv(ref_fx);
-      Pipeline<W, H, AA> ref_pipe{AA()};
-      const uint32_t eval_q8 =
-          forest->frame_start_q8() +
-          static_cast<uint32_t>(std::lroundf(
-              col_t * static_cast<float>(forest->frame_end_q8() -
-                                         forest->frame_start_q8())));
-      const auto world = world_at(col_t);
-      Plot::BranchChainMeta bmeta{};
-      auto bind = [&](const Plot::BranchChainMeta &m) { bmeta = m; };
-      auto fsh = [&](const math::Vector &, Fragment &f) {
-        const float age = f.v1 + bmeta.frame_span_frames;
-        const float a = branch_forest_detail::chain_alpha<
-            branch_forest_detail::TestForest<W>>(age, bmeta.life_frames,
-                                                 bmeta.fade_curve, faded);
-        f.color = Color4(color, a);
-      };
-      Plot::BranchForest::draw_frame_time<W, H, 32, false>(
-          *forest, ref_pipe, ref_cv, bind, fsh, eval_q8, world);
-      const auto timed_lit = [&](int y) {
-        return !is_black(frame[size_t(y) * W + col]);
-      };
-      const auto ref_lit = [&](int y) { return !is_black(ref_cv(col, y)); };
-      bool mismatch = false;
-      for (int y = 0; y < H; ++y) {
-        reference_lit += ref_lit(y);
-        bool timed_near = false, ref_near = false;
-        for (int row = std::max(0, y - 1); row < std::min(H, y + 2); ++row) {
-          timed_near |= timed_lit(row);
-          ref_near |= ref_lit(row);
-        }
-        mismatch |= (timed_lit(y) && !ref_near) || (ref_lit(y) && !timed_near);
-      }
-      mismatched_cols += mismatch;
-    }
-    HS_EXPECT_GT(reference_lit, 0);
-    // Allow isolated differences at the two arm seams and the growth front.
-    HS_EXPECT_LE(mismatched_cols, max_mismatched_cols);
+  math::Orientation<> orient(math::Quaternion{});
+  orient.push(math::make_rotation(math::Y_AXIS, 0.25f));
+  using TimedPipe = Pipeline<W, H, Filter::World::Orient, AA>;
+  TimedPipe timed{Filter::World::Orient(orient), AA()};
+  timed.init_storage(persistent_arena);
+  Pipeline<W, H, AA> sink{AA()};
+
+  auto col_shade = [&](const Plot::BranchChainAttr &attr, float age_start,
+                       float, float time) {
+    const float a =
+        branch_forest_detail::chain_alpha<branch_forest_detail::TestForest<W>>(
+            age_start + time, attr.life_frames, attr.fade_curve());
+    return Color4(Pixel(60000, 45000, 20000), a);
   };
-
-  // Spinning growth against a frozen per-column orientation oracle.
+  std::vector<Pixel> frame1;
   {
-    math::Orientation<> orient(math::Quaternion{});
-    orient.push(math::make_rotation(math::Y_AXIS, 0.25f));
-    using TimedPipe = Pipeline<W, H, Filter::World::Orient, AA>;
-    TimedPipe timed{Filter::World::Orient(orient), AA()};
-    timed.init_storage(persistent_arena);
-    Pipeline<W, H, AA> sink{AA()};
-
-    auto col_shade = [&](const Plot::BranchChainAttr &attr, float age_start,
-                         float, float time) {
-      const float a = branch_forest_detail::chain_alpha<
-          branch_forest_detail::TestForest<W>>(
-          age_start + time, attr.life_frames, attr.fade_curve());
-      return Color4(Pixel(60000, 45000, 20000), a);
-    };
-    std::vector<Pixel> frame1;
-    {
-      StubEffect effect(W, H);
-      Canvas canvas(effect);
-      Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
-          *forest, timed, sink, canvas, col_shade);
-      frame1 = canvas_pixels<W, H>(canvas);
-    }
-    const uint64_t energy = frame_energy(frame1);
-    HS_EXPECT_GT(energy, uint64_t{0});
-
-    expect_frozen_columns(
-        frame1, Pixel(60000, 45000, 20000), true, 4, [&](float col_t) {
-          const math::RotationMatrix rotation(orient.sample(col_t));
-          return
-              [rotation](const math::Vector &v) { return rotation.apply(v); };
-        });
-
-    forest->advance(1.0f);
-    orient.push(math::make_rotation(math::Y_AXIS, 0.50f));
-    StubEffect effect2(W, H);
-    Canvas canvas2(effect2);
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
     Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
-        *forest, timed, sink, canvas2, col_shade);
-    const std::vector<Pixel> frame2 = canvas_pixels<W, H>(canvas2);
-    const uint64_t energy2 = frame_energy(frame2);
-    HS_EXPECT_GT(energy2, energy);
+        *forest, timed, sink, canvas, col_shade);
+    frame1 = canvas_pixels<W, H>(canvas);
   }
+  const uint64_t energy = frame_energy(frame1);
+  HS_EXPECT_GT(energy, uint64_t{0});
 
+  branch_forest_detail::expect_frozen_columns<W, H>(
+      *forest, frame1, Pixel(60000, 45000, 20000), true, 4, [&](float col_t) {
+        const math::RotationMatrix rotation(orient.sample(col_t));
+        return [rotation](const math::Vector &v) { return rotation.apply(v); };
+      });
+
+  forest->advance(1.0f);
+  orient.push(math::make_rotation(math::Y_AXIS, 0.50f));
+  StubEffect effect2(W, H);
+  Canvas canvas2(effect2);
+  Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
+      *forest, timed, sink, canvas2, col_shade);
+  const std::vector<Pixel> frame2 = canvas_pixels<W, H>(canvas2);
+  const uint64_t energy2 = frame_energy(frame2);
+  HS_EXPECT_GT(energy2, energy);
+}
+
+/** @brief Mobius strokes match frozen column transforms. */
+inline void test_branch_forest_column_time_mobius() {
+  constexpr int W = 144, H = 72;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope persist_scope(persistent_arena);
   // Equatorial roots keep the Mobius chord oracle away from the poles.
+  const auto p = branch_forest_detail::column_time_params(
+      Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          p, 12);
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  HS_EXPECT_EQ(forest->stats().growing_chains, 0u);
+
+  const math::MobiusGenerator flow{{0.28f, 2.0f}, {}, {}};
+  math::MobiusParams mp = math::mobius_exp(flow, 0.1f);
+  Render::MobiusPlacement placement(mp);
+  placement.advance();
+  mp = math::mobius_exp(flow, 0.35f);
+  placement.advance();
+
+  using MobiusPipe = Pipeline<W, H, Filter::World::Mobius, AA>;
+  MobiusPipe mobius_pipe{Filter::World::Mobius(placement), AA()};
+  Pipeline<W, H, AA> sink{AA()};
+
+  auto col_shade = [&](const Plot::BranchChainAttr &attr, float age_start,
+                       float, float time) {
+    const float a =
+        branch_forest_detail::chain_alpha<branch_forest_detail::TestForest<W>>(
+            age_start + time, attr.life_frames, attr.fade_curve(), false);
+    return Color4(Pixel(65535, 30000, 45000), a);
+  };
+  std::vector<Pixel> mframe;
   {
-    p.root_layout = Animation::BranchRootLayout::EQUATOR;
-    p.growth_mode = Animation::BranchGrowthMode::BURST;
-    forest->regrow(p);
-    for (int f = 0; f < 12; ++f)
-      forest->advance(1.0f);
-    HS_EXPECT_EQ(forest->stats().growing_chains, 0u);
-
-    const math::MobiusGenerator flow{{0.28f, 2.0f}, {}, {}};
-    math::MobiusParams mp = math::mobius_exp(flow, 0.1f);
-    Render::MobiusPlacement placement(mp);
-    placement.advance();
-    mp = math::mobius_exp(flow, 0.35f);
-    placement.advance();
-
-    using MobiusPipe = Pipeline<W, H, Filter::World::Mobius, AA>;
-    MobiusPipe mobius_pipe{Filter::World::Mobius(placement), AA()};
-    Pipeline<W, H, AA> sink{AA()};
-
-    auto col_shade = [&](const Plot::BranchChainAttr &attr, float age_start,
-                         float, float time) {
-      const float a = branch_forest_detail::chain_alpha<
-          branch_forest_detail::TestForest<W>>(
-          age_start + time, attr.life_frames, attr.fade_curve(), false);
-      return Color4(Pixel(65535, 30000, 45000), a);
-    };
-    std::vector<Pixel> mframe;
-    {
-      StubEffect effect(W, H);
-      Canvas canvas(effect);
-      Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
-          *forest, mobius_pipe, sink, canvas, col_shade);
-      mframe = canvas_pixels<W, H>(canvas);
-    }
-    HS_EXPECT_GT(frame_energy(mframe), uint64_t{0});
-    // The frozen oracle joins mapped nodes with great-circle chords.
-    expect_frozen_columns(
-        mframe, Pixel(65535, 30000, 45000), false, 8, [&](float col_t) {
-          const auto map = placement.at(col_t);
-          return [map](const math::Vector &v) { return map.to_display(v); };
-        });
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
+        *forest, mobius_pipe, sink, canvas, col_shade);
+    mframe = canvas_pixels<W, H>(canvas);
   }
+  HS_EXPECT_GT(frame_energy(mframe), uint64_t{0});
+  // The frozen oracle joins mapped nodes with great-circle chords.
+  branch_forest_detail::expect_frozen_columns<W, H>(
+      *forest, mframe, Pixel(65535, 30000, 45000), false, 8, [&](float col_t) {
+        const auto map = placement.at(col_t);
+        return [map](const math::Vector &v) { return map.to_display(v); };
+      });
 }
 
 /** @brief Column-time strokes record every drawn node into world history at its
@@ -1638,52 +1701,40 @@ inline void test_scan_branch_forest_folded_run_coverage() {
   HS_EXPECT_EQ(checked, stats.expanded_members);
 }
 
-/** @brief An isolated Scan group shades each pixel at most once, is culled by a
- *         polar clip, matches the full draw in a band under drifting column
- *         time, and holds under a stationary orientation. */
-inline void test_scan_branch_forest_isolated_group() {
+/** @brief An isolated group shades each pixel at most once. */
+inline void test_scan_branch_forest_isolated_single_shading() {
   constexpr int W = 96, H = 48;
   const ScopedTemporalSampling sampling(true);
   ScratchScope persist_scope(persistent_arena);
-  auto p1 = branch_forest_detail::make_test_params(
-      Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
-  p1.stroke = Animation::BranchStroke::SCAN;
-  p1.seeds = 1u;
-  p1.max_depth = 1u;
-  p1.branches = 1u;
-  p1.max_active_tips = 1u;
-  p1.subdivisions = 2u;
-  p1.fork_depth = 0u;
-  p1.span_arc = 0.28f;
-  p1.fade_seconds = 10.0f;
-  p1.spawn_rate = 0.0f;
-  auto *forest =
-      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
-          p1, 16);
-
-  const Scan::BranchScanStyle style{2.4f, 0.78f, 1.0f};
-  const auto record = [&](int rows, auto &hits,
-                          const Scan::ColumnBasis *time = nullptr) {
-    StubEffect effect(W, H);
-    effect.set_clip(0, rows, 0, W);
-    Canvas canvas(effect);
-    std::optional<Scan::ColumnBasisScope> installed;
-    if (time)
-      installed.emplace(canvas, *time);
-    return branch_forest_detail::draw_scan_color<W, H>(
-        *forest, hits, canvas, style, Pixel(60000, 40000, 20000));
-  };
+  auto *forest = branch_forest_detail::isolated_scan_group<W>();
   branch_forest_detail::HitRecorder<W, H> full;
-  HS_EXPECT_EQ(record(H, full).groups_drawn, 1u);
+  HS_EXPECT_EQ(branch_forest_detail::record_isolated_group(*forest, H, full)
+                   .groups_drawn,
+               1u);
   HS_EXPECT_GT(full.total_plots, 0);
   HS_EXPECT_LE(*std::max_element(full.counts.begin(), full.counts.end()), 1);
+}
 
+/** @brief A polar clip culls the isolated group. */
+inline void test_scan_branch_forest_isolated_polar_cull() {
+  constexpr int W = 96, H = 48;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope persist_scope(persistent_arena);
+  auto *forest = branch_forest_detail::isolated_scan_group<W>();
   branch_forest_detail::HitRecorder<W, H> polar;
-  const auto clipped = record(3, polar);
+  const auto clipped =
+      branch_forest_detail::record_isolated_group(*forest, 3, polar);
   HS_EXPECT_EQ(polar.total_plots, 0);
   HS_EXPECT_EQ(clipped.expanded_members, 0u);
   HS_EXPECT_GT(clipped.groups_culled, 0u);
+}
 
+/** @brief A drifting column basis preserves clipped band coverage. */
+inline void test_scan_branch_forest_isolated_band_parity() {
+  constexpr int W = 96, H = 48;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope persist_scope(persistent_arena);
+  auto *forest = branch_forest_detail::isolated_scan_group<W>();
   Scan::ColumnBasisTable<W, H> table;
   auto time = table.prepare(math::Quaternion(), math::Quaternion(), true);
   constexpr int ROWS = H / 3;
@@ -1691,15 +1742,26 @@ inline void test_scan_branch_forest_isolated_group() {
   for (float turn : {-1.2f, 1.2f}) {
     time.drift = math::Z_AXIS * turn;
     branch_forest_detail::HitRecorder<W, H> all, band;
-    record(H, all, &time);
-    record(ROWS, band, &time);
+    branch_forest_detail::record_isolated_group(*forest, H, all, &time);
+    branch_forest_detail::record_isolated_group(*forest, ROWS, band, &time);
     for (int i = 0; i < ROWS * W; ++i) {
       HS_EXPECT_EQ(band.counts[i], all.counts[i]);
       northern_hits += all.counts[i];
     }
   }
   HS_EXPECT_GT(northern_hits, 0);
+}
 
+/** @brief A stationary orientation ignores canvas drift. */
+inline void test_scan_branch_forest_isolated_stationary_orientation() {
+  constexpr int W = 96, H = 48;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope persist_scope(persistent_arena);
+  auto *forest = branch_forest_detail::isolated_scan_group<W>();
+  Scan::ColumnBasisTable<W, H> table;
+  auto time = table.prepare(math::Quaternion(), math::Quaternion(), true);
+  time.drift = math::Z_AXIS * 1.2f;
+  const Scan::BranchScanStyle style{2.4f, 0.78f, 1.0f};
   const math::Orientation<1> stationary;
   const auto record_stationary = [&](const Scan::ColumnBasis *basis) {
     StubEffect effect(W, H);

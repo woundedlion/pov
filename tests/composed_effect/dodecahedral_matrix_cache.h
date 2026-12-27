@@ -11,6 +11,13 @@
 
 namespace hs_test::composed_effect_tests {
 
+namespace Dodecahedral = lenses::DodecahedralTable;
+inline constexpr int DODECAHEDRAL_FACE_CELLS =
+    Dodecahedral::FACE_STEPS *
+    Dodecahedral::FACE_STEPS; ///< Classifier cells per face.
+inline constexpr int DODECAHEDRAL_CELLS =
+    6 * DODECAHEDRAL_FACE_CELLS; ///< Classifier cells across the cube.
+
 /**
  * @brief Checks a runtime-owned cache's bytes through history and interval copies.
  * @param member Frame member holding the cache pointer.
@@ -46,7 +53,7 @@ inline void expect_cache_lifetime(auto member, const auto *flash,
  * @return The doubled matrices.
  */
 inline auto doubled_matrices() {
-  auto doubled = lenses::DodecahedralTable::GROUP.values;
+  auto doubled = Dodecahedral::GROUP.values;
   for (auto &matrix : doubled)
     for (auto &row : matrix)
       for (float &value : row)
@@ -58,13 +65,13 @@ inline auto doubled_matrices() {
 inline void test_dodecahedral_matrix_cache_lifetime() {
   static_assert(!Pullback::Spec::DODECAHEDRAL_CACHE.matrices);
   static_assert(sizeof(Pullback::OptionalDodecahedralMatrices<false>) == 1);
-  static_assert(sizeof(Pullback::OptionalDodecahedralMatrices<true>) == 4320);
+  static_assert(sizeof(Pullback::OptionalDodecahedralMatrices<true>) ==
+                sizeof(Dodecahedral::GROUP.values));
   expect_cache_lifetime(
       &AshCloud<96, 20>::FrameState::dodecahedral_matrices,
-      lenses::DodecahedralTable::GROUP.values.data(), [](const auto *matrices) {
-        HS_EXPECT_EQ(std::memcmp(matrices,
-                                 lenses::DodecahedralTable::GROUP.values.data(),
-                                 4320),
+      Dodecahedral::GROUP.values.data(), [](const auto *matrices) {
+        HS_EXPECT_EQ(std::memcmp(matrices, Dodecahedral::GROUP.values.data(),
+                                 sizeof(Dodecahedral::GROUP.values)),
                      0);
       });
 }
@@ -96,8 +103,8 @@ inline void expect_fold_parity(uint32_t seed, auto cached_fold) {
 
 /** @brief One million folded directions match the flash-backed outputs byte for byte. */
 inline void test_dodecahedral_matrix_cache_fold_parity() {
-  std::array<lenses::DodecahedralTable::Matrix, 120> matrices;
-  std::memcpy(matrices.data(), lenses::DodecahedralTable::GROUP.values.data(),
+  std::array<Dodecahedral::Matrix, Dodecahedral::GROUP.count> matrices;
+  std::memcpy(matrices.data(), Dodecahedral::GROUP.values.data(),
               sizeof(matrices));
   expect_fold_parity(0x218bf41, [&](const math::Vector &input) {
     return lenses::dodecahedral_table_lens(input, matrices.data());
@@ -134,25 +141,26 @@ inline void test_dodecahedral_matrix_cache_lens_binding() {
 inline void test_dodecahedral_face_cache_lifetime() {
   static_assert(!Pullback::Spec::DODECAHEDRAL_CACHE.faces);
   static_assert(sizeof(Pullback::OptionalDodecahedralFaces<false>) == 1);
-  static_assert(sizeof(Pullback::OptionalDodecahedralFaces<true>) == 24576);
+  static_assert(sizeof(Pullback::OptionalDodecahedralFaces<true>) ==
+                DODECAHEDRAL_CELLS);
   expect_cache_lifetime(
-      &AshCloud<96, 20>::FrameState::dodecahedral_faces,
-      lenses::DodecahedralTable::FACES[0], [](const auto *faces) {
+      &AshCloud<96, 20>::FrameState::dodecahedral_faces, Dodecahedral::FACES[0],
+      [](const auto *faces) {
         for (int face = 0; face < 6; ++face)
-          HS_EXPECT_EQ(std::memcmp(faces + face * 4096,
-                                   lenses::DodecahedralTable::FACES[face],
-                                   4096),
+          HS_EXPECT_EQ(std::memcmp(faces + face * DODECAHEDRAL_FACE_CELLS,
+                                   Dodecahedral::FACES[face],
+                                   DODECAHEDRAL_FACE_CELLS),
                        0);
       });
 }
 
 /** @brief One million full-RAM folds match the original flash outputs byte for byte. */
 inline void test_dodecahedral_face_cache_fold_parity() {
-  const auto matrices = lenses::DodecahedralTable::GROUP.values;
-  std::array<uint8_t, 24576> faces;
+  const auto matrices = Dodecahedral::GROUP.values;
+  std::array<uint8_t, DODECAHEDRAL_CELLS> faces;
   for (int face = 0; face < 6; ++face)
-    std::copy_n(lenses::DodecahedralTable::FACES[face], 4096,
-                faces.data() + face * 4096);
+    std::copy_n(Dodecahedral::FACES[face], DODECAHEDRAL_FACE_CELLS,
+                faces.data() + face * DODECAHEDRAL_FACE_CELLS);
   expect_fold_parity(0x72fab315, [&](const math::Vector &input) {
     return lenses::dodecahedral_table_lens(input, matrices.data(),
                                            faces.data());
@@ -162,7 +170,7 @@ inline void test_dodecahedral_face_cache_fold_parity() {
 /** @brief Face views select the RAM classifiers while null views retain flash lookup. */
 inline void test_dodecahedral_face_cache_lens_binding() {
   auto doubled = doubled_matrices();
-  std::array<uint8_t, 24576> rejected;
+  std::array<uint8_t, DODECAHEDRAL_CELLS> rejected;
   rejected.fill(255);
   AshCloud<96, 20>::FrameState frame{};
   frame.temporal.fraction = .5f;

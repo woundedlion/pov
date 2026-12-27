@@ -25,7 +25,6 @@ class ShellGateTests(unittest.TestCase):
         (self.root / "stubs").mkdir()
         self.env = isolated_env()
         self.git("init", "--quiet")
-        self.git("config", "core.autocrlf", "false")
 
     def git(self, *args):
         return git_run(self.root, *args, env=self.env, text=False)

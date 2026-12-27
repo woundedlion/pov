@@ -322,6 +322,13 @@ inline void test_pullback_periodic_ripple() {
       midpoint, Pullback::Surface::prepare_ripple(params, 1.0f), true);
   HS_EXPECT_VEC(wrapped.sphere, start.sphere, 0.0f);
   HS_EXPECT_EQ(wrapped.path_length, start.path_length);
+
+  for (float cycle : {-0.5f, 1.5f}) {
+    const auto repeated = Pullback::Surface::periodic_ripple(
+        midpoint, Pullback::Surface::prepare_ripple(params, cycle), true);
+    HS_EXPECT_VEC(repeated.sphere, crest.sphere, 0.0f);
+    HS_EXPECT_EQ(repeated.path_length, crest.path_length);
+  }
 }
 
 /** @brief Applies the individual ripple kernels in their supplied order.
@@ -681,7 +688,7 @@ inline float radial_endpoint_roundoff(float strength, float a, float b) {
   return 2 * GAMMA * std::max({strength, fabsf(a), fabsf(b)});
 }
 
-/** @brief Cached endpoints preserve reuse bytes and agree with independent bakes. */
+/** @brief Cached radial endpoints agree with independent bakes. */
 inline void test_pullback_radial_ripple_endpoint_reuse() {
   using namespace Pullback::SphereAnimation;
   static RadialTables cached, fresh;
@@ -816,25 +823,30 @@ inline void test_pullback_radial_ripple_endpoint_reuse() {
     }
     check(params, reordered);
   }
+}
 
+/** @brief Shifted endpoints reuse matching samples until the wave shape changes. */
+inline void test_pullback_radial_endpoint_shift_reuse() {
+  using namespace Pullback::SphereAnimation;
+  static RadialTables cached;
   for (bool change_shape : {false, true}) {
     cached.enabled = false;
-    params = {};
+    BurstRippleParams params;
     params.period = 143.0f;
-    reordered = {};
-    reordered.burst_count = 1;
-    reordered.waves[0] = {40.0f, 0};
-    prepare_radial_tables(params, reordered, cached, true);
+    RippleState state;
+    state.burst_count = 1;
+    state.waves[0] = {40.0f, 0};
+    prepare_radial_tables(params, state, cached, true);
     HS_EXPECT_EQ(cached.count, uint8_t{1});
     constexpr float SENTINEL = 1234.0f;
     for (size_t sample = 0; sample < cached.groups[0].current.size(); ++sample)
       cached.groups[0].current[sample] = {SENTINEL + float(sample),
                                           SENTINEL + 2 * float(sample)};
     const auto expected = cached.groups[0].current;
-    advance_ripple(reordered, params);
+    advance_ripple(state, params);
     if (change_shape)
       params.strength = 0.125f;
-    prepare_radial_tables(params, reordered, cached, true);
+    prepare_radial_tables(params, state, cached, true);
     const auto shift_cells = static_cast<size_t>(cached.phase_step_cells);
     if (change_shape)
       HS_EXPECT_NE(cached.groups[0].previous[shift_cells].angle, SENTINEL);
@@ -848,7 +860,11 @@ inline void test_pullback_radial_ripple_endpoint_reuse() {
           0);
     }
   }
+}
 
+/** @brief Radial curve keys require identical shapes, wave counts and ages. */
+inline void test_pullback_radial_curve_key_matches() {
+  using Pullback::SphereAnimation::RadialCurveKey;
   RadialCurveKey key{{80.0f, 0.15f, 0.1f, 0.7f}, {20.0f, 4.0f}, 2};
   HS_EXPECT_TRUE(key.matches(key));
   for (size_t scalar = 0; scalar < key.shape.size(); ++scalar) {

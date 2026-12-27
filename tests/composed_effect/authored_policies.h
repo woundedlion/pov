@@ -723,17 +723,24 @@ inline void test_untracked_dynamic_modulation_refuses_displacement() {
   effect.init();
   auto params = effect.serialize_parameters().params;
   auto &config = params.template get<"modulation">().modulation;
-  config.evaluation = Pattern::Evaluation::DIRECT;
-  for (const auto source :
-       {Pattern::SourceKind::NOISE, Pattern::SourceKind::DIRECTIONAL_SINE,
-        Pattern::SourceKind::SPHERE_INTERFERENCE,
-        Pattern::SourceKind::SPHERE_SMOOTH_GRID}) {
-    config.source = source;
-    HS_EXPECT_TRUE(FX::valid_params(params));
+  config.grid.frequency = 0.5f;
+  config.grid.frequency_b = 0.5f;
+  for (const auto evaluation :
+       {Pattern::Evaluation::DIRECT, Pattern::Evaluation::BAKED_CUBE}) {
+    HS_CONTEXT("evaluation", static_cast<int>(evaluation));
+    config.evaluation = evaluation;
+    for (const auto source :
+         {Pattern::SourceKind::NOISE, Pattern::SourceKind::DIRECTIONAL_SINE,
+          Pattern::SourceKind::SPHERE_INTERFERENCE,
+          Pattern::SourceKind::SPHERE_SMOOTH_GRID}) {
+      HS_CONTEXT("source", static_cast<int>(source));
+      config.source = source;
+      HS_EXPECT_TRUE(FX::valid_params(params));
+    }
+    config.source = Pattern::SourceKind::DISPLACEMENT;
+    HS_EXPECT_TRUE(Pullback::valid(params));
+    HS_EXPECT_FALSE(FX::valid_params(params));
   }
-  config.source = Pattern::SourceKind::DISPLACEMENT;
-  HS_EXPECT_TRUE(Pullback::valid(params));
-  HS_EXPECT_FALSE(FX::valid_params(params));
 
   HS_EXPECT_EQ(effect.updateParameter("modulation-evaluation", 0),
                ParamSetResult::APPLIED);
@@ -769,9 +776,6 @@ inline void test_untracked_dynamic_modulation_refuses_displacement() {
                      return ParamSetResult::APPLIED;
                    }),
                ParamSetResult::APPLIED);
-  config.source = Pattern::SourceKind::DIRECTIONAL_SINE;
-  config.evaluation = Pattern::Evaluation::BAKED_CUBE;
-  HS_EXPECT_TRUE(FX::valid_params(params));
   effect.draw_frame();
 }
 

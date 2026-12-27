@@ -102,16 +102,11 @@ inline void test_elemental_circle_columns() {
   using FX = Elemental<SMALL_W, SMALL_H>;
   using Lut = math::TrigLUT<SMALL_W, SMALL_H>;
   using Pipe = FX::RenderPipeline;
-  for (int i : {0, 1, 2, 3, 4, 5}) {
+  const auto check = [](const FX::Params &params, bool admitted) {
     reset_globals();
     const ScopedTemporalSampling sampling(true);
     FX effect;
     effect.init();
-    auto params = FX::preset(i < 4 ? i : 0).params;
-    if (i == 4)
-      params.get<"displace1">().direction = 0.2f;
-    if (i == 5)
-      params.get<"color">().phase_oscillation_speed = 0.01f;
     ComposedFrameWhiteBox::set_params(effect, params);
     draw_pinned_frame(effect, 0);
     const auto previous = ComposedFrameWhiteBox::current_frame(effect);
@@ -127,8 +122,8 @@ inline void test_elemental_circle_columns() {
       const auto stack = Pipe::bind_modulation_stack<FX>(reference);
       const auto &frame = FX::prepare_interval_column(cache, interval, t);
       if (t > 0.f && t < 1.f) {
-        HS_CONTEXT("column", i, x);
-        HS_EXPECT_EQ(ComposedFrameWhiteBox::admitted<FX>(frame), i < 4);
+        HS_CONTEXT("column", x);
+        HS_EXPECT_EQ(ComposedFrameWhiteBox::admitted<FX>(frame), admitted);
       }
       const auto shader = FX::prepare_column_shader(frame, x);
       for (int y = 0; y < SMALL_H; ++y) {
@@ -142,7 +137,33 @@ inline void test_elemental_circle_columns() {
     }
     HS_EXPECT_LE(worst, DOCUMENT_CHANNEL_TOLERANCE);
     hs::clear_mock_time();
+  };
+  for (int i : {0, 1, 2, 3}) {
+    HS_CONTEXT("preset", i);
+    check(FX::preset(i).params, true);
   }
+  const auto refuse = [&](const char *field, auto edit) {
+    HS_CONTEXT(field);
+    auto params = FX::preset(0).params;
+    edit(params);
+    check(params, false);
+  };
+  refuse("direction",
+         [](FX::Params &p) { p.get<"displace1">().direction = 0.2f; });
+  refuse("phase speed", [](FX::Params &p) {
+    p.get<"color">().phase_oscillation_speed = 0.01f;
+  });
+  refuse("mapping", [](FX::Params &p) {
+    p.get<"color">().palette_mapping = Pullback::Color::PaletteMapping::LINEAR;
+  });
+  refuse("gap", [](FX::Params &p) { p.get<"color">().mapping_gap = 0.5f; });
+  refuse("low opacity",
+         [](FX::Params &p) { p.get<"color">().opacity_low = 0.5f; });
+  refuse("high opacity",
+         [](FX::Params &p) { p.get<"color">().opacity_high = 0.5f; });
+  refuse("basis", [](FX::Params &p) { p.get<"displace1">().basis = 1; });
+  refuse("integrator",
+         [](FX::Params &p) { p.get<"displace2">().integrator = 1; });
 }
 
 /// Moving hue noise yields the same column before and after a full cube bake.

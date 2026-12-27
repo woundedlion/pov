@@ -12,6 +12,8 @@
 #include "tests/test_harness.h"
 #include "tests/animation/canvas_fixture.h"
 #include "tests/mesh_test_util.h"
+#include <algorithm>
+#include <array>
 #include <vector>
 #include <type_traits>
 
@@ -879,36 +881,43 @@ inline void test_terminator_sweep_fade_sliders_apply_without_reschedule() {
   HS_EXPECT_NEAR(carousel.segue().face_fade_frac(11), 16.0f / 64.0f, 1e-6f);
 }
 
-/**
- * @brief Verifies TerminatorSweep draws each face's fade length randomly from
- * [fade_frames_min, fade_frames_max]: the fractions stay in range, differ
- * across faces, and preserve exact 0/1 window endpoints for every per-face fade
- * length.
- */
+/** @brief Bounded face fades vary across faces and transitions. */
 inline void test_terminator_sweep_per_face_fade_random_in_range() {
   const hs_test::ScopedRng saved_rng;
   hs::random().seed(1337);
   Timeline tl;
   const int DUR = 400, WINDOW = 64;
   MeshCarousel<Segue::TerminatorSweep> carousel;
-  carousel.segue().retarget(math::Y_AXIS); // rolls the per-face fade seed
+  carousel.segue().retarget(math::Y_AXIS);
   carousel.segue().fade_frames_min = 4.0f;
   carousel.segue().fade_frames_max = 16.0f;
   carousel.schedule_segue(
       tl, carousel.front_index(), [](Canvas &, float) {}, DUR, WINDOW);
   const Segue::TerminatorSweep &term = carousel.segue();
   const float LO = 4.0f / WINDOW, HI = 16.0f / WINDOW;
-  const float first = term.face_fade_frac(0);
+  constexpr int FACES = 256;
+  std::array<float, FACES> fractions;
   bool varied = false;
-  for (int i = 0; i < 256; ++i) {
-    float ff = term.face_fade_frac(i);
+  for (int i = 0; i < FACES; ++i) {
+    const float ff = term.face_fade_frac(i);
+    fractions[i] = ff;
     HS_EXPECT_TRUE(ff >= LO - 1e-6f && ff <= HI + 1e-6f);
     HS_EXPECT_NEAR(term.face_phase(1.0f, 0.7f, ff), 1.0f, 1e-5f);
     HS_EXPECT_NEAR(term.face_phase(0.0f, 0.7f, ff), 0.0f, 1e-5f);
-    if (std::fabs(ff - first) > 1e-4f)
+    if (std::fabs(ff - fractions[0]) > 1e-4f)
       varied = true;
   }
   HS_EXPECT_TRUE(varied);
+
+  carousel.segue().retarget(math::Y_AXIS);
+  bool rerolled = false;
+  for (int i = 0; i < FACES; ++i) {
+    const float ff = term.face_fade_frac(i);
+    HS_EXPECT_TRUE(ff >= LO - 1e-6f && ff <= HI + 1e-6f);
+    if (std::fabs(ff - fractions[i]) > 1e-4f)
+      rerolled = true;
+  }
+  HS_EXPECT_TRUE(rerolled);
 }
 
 /**
@@ -1163,6 +1172,23 @@ inline void test_segue_policies_forward_pause_gate() {
     HS_EXPECT_GT(probe.phase, held);
   };
   Segue::AllPolicies::for_each(holds_under_pause);
+}
+
+/** @brief Breakdown varies the class order across transitions. */
+inline void test_breakdown_reshuffles_class_ranks() {
+  const hs_test::ScopedRng saved_rng;
+  hs::random().seed(7u);
+  Segue::Breakdown bd;
+  constexpr std::array<uint8_t, 5> CLASSES{0, 1, 2, 3, 4};
+  bd.reorder(CLASSES);
+  const auto initial = bd;
+  bool varied = false;
+  for (int i = 0; i < 16; ++i) {
+    bd.reorder(CLASSES);
+    if (!std::equal(bd.rank, bd.rank + CLASSES.size(), initial.rank))
+      varied = true;
+  }
+  HS_EXPECT_TRUE(varied);
 }
 
 /**

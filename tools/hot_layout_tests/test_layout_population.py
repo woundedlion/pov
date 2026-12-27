@@ -2,6 +2,7 @@
 # Licensed under the PolyForm Noncommercial License 1.0.0
 """Independent ring starts and exact-feedback search checkpoints."""
 
+import io
 import json
 from pathlib import Path
 import random
@@ -62,7 +63,10 @@ class PopulationTests(unittest.TestCase):
             self.assertEqual(len(partial["trajectories"]), 4)
             self.assertEqual(len(partial["observations"]), 3)
             self.assertGreaterEqual(len(partial["pending"]), 5)
-            _, resumed = search_session(**kwargs, budgets=ls.SearchBudgets(max_candidates=16))
+            progress = io.StringIO()
+            _, resumed = search_session(
+                **kwargs, budgets=ls.SearchBudgets(max_candidates=16), progress_stream=progress)
+            self.assertIn("resuming exact replay", progress.getvalue())
             evidence = telemetry.read_events(log)
             final = json.loads(cp.read_text())["pending_colors"]
         self.assertEqual(final["revision"], 2)

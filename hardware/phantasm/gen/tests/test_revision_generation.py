@@ -60,12 +60,7 @@ REV13_GENERATED_PROJECT_FILES = GENERATED_PROJECT_FILES + (
 )
 
 
-class PrototypeContractTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.schematic = read(PROTOTYPE / "phantasm.kicad_sch")
-        cls.board = read(PROTOTYPE / "phantasm.kicad_pcb")
-
+class ClippedSilkscreenTests(unittest.TestCase):
     def test_clipped_silkscreen_moves_connected_linework(self):
         node = sexp.parse_one('''(footprint "fixture" (at 0 10 0)
           (fp_line (start 0.5 0) (end 0.5 0.2) (stroke (width 0.12)) (layer "F.SilkS"))
@@ -94,17 +89,8 @@ class PrototypeContractTests(unittest.TestCase):
         self.assertEqual([sexp.val(line, "layer")[0] for line in F(node, "fp_line")],
                          ["F.Fab", "F.SilkS"])
 
-    def test_input_capacitor_polarity_strokes_share_fab_layer(self):
-        footprint = footprints_by_ref(self.board)["C_IN"]
-        for start, end in (((-2.659698, -2.315), (-1.859698, -2.315)),
-                           ((-2.259698, -2.715), (-2.259698, -1.915))):
-            with self.subTest(start=start, end=end):
-                matching = [line for line in F(footprint, "fp_line")
-                            if tuple(map(float, sexp.val(line, "start"))) == start
-                            and tuple(map(float, sexp.val(line, "end"))) == end]
-                self.assertEqual(len(matching), 1)
-                self.assertEqual(sexp.val(matching[0], "layer"), ["F.Fab"])
 
+class TerminalEdgeTests(unittest.TestCase):
     def test_terminal_library_edges_follow_each_reference_pose(self):
         layout = SimpleNamespace(
             edge_placements={"J1": (10, 3.43, 270), "J2": (4.2, 20, 0)},
@@ -119,6 +105,8 @@ class PrototypeContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "terminal:two.*conflicting"):
             pcb.terminal_edge_distances(layout)
 
+
+class SchematicLegibilityTests(unittest.TestCase):
     def test_connector_ground_glyphs_clear_adjacent_wires(self):
         for revision in ("1.1", *GENERATION_REVISIONS):
             path = committed_project(revision) / "phantasm.kicad_sch"
@@ -166,6 +154,79 @@ class PrototypeContractTests(unittest.TestCase):
                 if revision == "1.1":
                     self.assertLess(supplies["+5V_LOGIC"][1], 158.75)
 
+
+class RevisionSelectionTests(unittest.TestCase):
+    def test_default_generation_target_is_1_2(self):
+        self.assertEqual(board.parse_args([]).revision, "1.2")
+        self.assertEqual(pcb.parse_args([]).revision, "1.2")
+
+    def test_positional_schematic_revision_mismatch_is_rejected(self):
+        root = sexp.parse_one('(export (design (sheet (name "/") (title_block (rev "1.2")))))')
+        with mock.patch.object(check, "export_netlist", return_value=root), \
+                mock.patch.object(check, "kicad_cli", return_value="unused"), \
+                contextlib.redirect_stderr(io.StringIO()) as error:
+            result = check.main(["--revision", "1.3", "rev_12.kicad_sch"])
+        self.assertEqual(result, 2)
+        self.assertIn("rev_12.kicad_sch: schematic revision 1.2 does not match requested 1.3",
+                      error.getvalue())
+        with contextlib.redirect_stderr(io.StringIO()) as error:
+            result = shorts.main(["--revision", "1.3", str(committed_project("1.2") / "phantasm.kicad_sch")])
+        self.assertEqual(result, 2)
+        self.assertIn("schematic revision 1.2 does not match requested 1.3", error.getvalue())
+
+    def test_shorts_accepts_matching_schematic_revisions(self):
+        for revision in SCHEMATIC_REVISIONS:
+            with self.subTest(revision=revision), contextlib.redirect_stdout(io.StringIO()):
+                path = committed_project(revision) / "phantasm.kicad_sch"
+                self.assertEqual(shorts.main(["--revision", revision, str(path)]), 0)
+
+    def test_schematic_revision_mismatch_is_rejected_before_placement(self):
+        root = sexp.parse_one('(export (design (sheet (name "/") (title_block (rev "1.2")))))')
+        with tempfile.TemporaryDirectory() as out, \
+                mock.patch.object(pcb, "export_netlist", return_value=root), \
+                mock.patch.object(pcb, "kicad_cli", return_value="unused"):
+            with self.assertRaisesRegex(SystemExit, "schematic revision 1.2.*revision 1.3"):
+                pcb.main(unplaced=True, revision="1.3", output_dir=out)
+
+
+class BoardRevisionTests(unittest.TestCase):
+    def test_led_resistors_follow_their_output_channels(self):
+        for revision, data_pin, clock_pin in (("1.2", "3", "6"), ("1.3", "6", "3")):
+            footprints = footprints_by_ref(read(committed_board(revision)))
+            nets = committed_board_nets(revision)
+            for ref, pin, net in (("R_D1", data_pin, "DATA_SRC"), ("R_D2", clock_pin, "CLK_SRC")):
+                with self.subTest(revision=revision, net=net):
+                    self.assertIn(f"U1.{pin}", nets[net])
+                    source_pad = next(p for p in F(footprints[ref], "pad") if str(p[1]) == "2")
+                    self.assertEqual(sexp.val(source_pad, "net")[-1], f"/{net}")
+                    self.assertLess(math.dist(pad_position(footprints[ref], "2"),
+                                              pad_position(footprints["U1"], pin)), 3)
+
+    def test_rev_12_board_fails_differential_gate(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertFalse(check.check(committed_board_nets("1.2"), "1.3"))
+        self.assertIn("FAIL SYNC_DE", output.getvalue())
+        self.assertIn("FAIL SYNC_A", output.getvalue())
+
+
+class PrototypeContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.schematic = read(PROTOTYPE / "phantasm.kicad_sch")
+        cls.board = read(PROTOTYPE / "phantasm.kicad_pcb")
+
+    def test_input_capacitor_polarity_strokes_share_fab_layer(self):
+        footprint = footprints_by_ref(self.board)["C_IN"]
+        for start, end in (((-2.659698, -2.315), (-1.859698, -2.315)),
+                           ((-2.259698, -2.715), (-2.259698, -1.915))):
+            with self.subTest(start=start, end=end):
+                matching = [line for line in F(footprint, "fp_line")
+                            if tuple(map(float, sexp.val(line, "start"))) == start
+                            and tuple(map(float, sexp.val(line, "end"))) == end]
+                self.assertEqual(len(matching), 1)
+                self.assertEqual(sexp.val(matching[0], "layer"), ["F.Fab"])
+
     def test_power_properties_and_signal_labels_clear_the_symbol_bodies(self):
         for revision in GENERATION_REVISIONS:
             with self.subTest(revision=revision):
@@ -200,10 +261,6 @@ class PrototypeContractTests(unittest.TestCase):
         self.assertEqual(sexp.val(F(properties["Footprint"], "effects")[0], "hide"), ["yes"])
         self.assertEqual(list(map(float, sexp.val(properties["Value"], "at")[:2])), [2.54, -7.62])
 
-    def test_default_generation_target_is_1_2(self):
-        self.assertEqual(board.parse_args([]).revision, "1.2")
-        self.assertEqual(pcb.parse_args([]).revision, "1.2")
-
     def test_teensy_usb_end_has_a_fabricated_orientation_mark(self):
         for source, footprint in (
                 ("generator", None),
@@ -222,40 +279,8 @@ class PrototypeContractTests(unittest.TestCase):
                 self.assertTrue(any(float(sexp.val(mark, "at")[0]) < left_pad
                                     for mark in marks))
 
-    def test_positional_schematic_revision_mismatch_is_rejected(self):
-        root = sexp.parse_one('(export (design (sheet (name "/") (title_block (rev "1.2")))))')
-        with mock.patch.object(check, "export_netlist", return_value=root), \
-                mock.patch.object(check, "kicad_cli", return_value="unused"), \
-                contextlib.redirect_stderr(io.StringIO()) as error:
-            result = check.main(["--revision", "1.3", "rev_12.kicad_sch"])
-        self.assertEqual(result, 2)
-        self.assertIn("rev_12.kicad_sch: schematic revision 1.2 does not match requested 1.3",
-                      error.getvalue())
-        with contextlib.redirect_stderr(io.StringIO()) as error:
-            result = shorts.main(["--revision", "1.3", str(committed_project("1.2") / "phantasm.kicad_sch")])
-        self.assertEqual(result, 2)
-        self.assertIn("schematic revision 1.2 does not match requested 1.3", error.getvalue())
-
-    def test_shorts_accepts_matching_schematic_revisions(self):
-        for revision in SCHEMATIC_REVISIONS:
-            with self.subTest(revision=revision), contextlib.redirect_stdout(io.StringIO()):
-                path = committed_project(revision) / "phantasm.kicad_sch"
-                self.assertEqual(shorts.main(["--revision", revision, str(path)]), 0)
-
     def test_committed_board_matches_differential_electrical_partition(self):
         self.assertTrue(check.check(committed_board_nets("1.3"), "1.3"))
-
-    def test_led_resistors_follow_their_output_channels(self):
-        for revision, data_pin, clock_pin in (("1.2", "3", "6"), ("1.3", "6", "3")):
-            footprints = footprints_by_ref(read(committed_board(revision)))
-            nets = committed_board_nets(revision)
-            for ref, pin, net in (("R_D1", data_pin, "DATA_SRC"), ("R_D2", clock_pin, "CLK_SRC")):
-                with self.subTest(revision=revision, net=net):
-                    self.assertIn(f"U1.{pin}", nets[net])
-                    source_pad = next(p for p in F(footprints[ref], "pad") if str(p[1]) == "2")
-                    self.assertEqual(sexp.val(source_pad, "net")[-1], f"/{net}")
-                    self.assertLess(math.dist(pad_position(footprints[ref], "2"),
-                                              pad_position(footprints["U1"], pin)), 3)
 
     def test_front_layout_preserves_full_terminal_approaches(self):
         footprints = footprints_by_ref(self.board)
@@ -372,13 +397,6 @@ class PrototypeContractTests(unittest.TestCase):
         self.assertEqual(shorts.analyze(self.schematic)[0], [])
         self.assertEqual(dangling_pins(self.schematic), [])
 
-    def test_rev_12_board_fails_differential_gate(self):
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            self.assertFalse(check.check(committed_board_nets("1.2"), "1.3"))
-        self.assertIn("FAIL SYNC_DE", output.getvalue())
-        self.assertIn("FAIL SYNC_A", output.getvalue())
-
     def test_connector_pad_swap_is_rejected(self):
         nets = committed_board_nets("1.3")
         nets["SYNC_A"].remove("J3B.1")
@@ -402,14 +420,6 @@ class PrototypeContractTests(unittest.TestCase):
             for other in refs[index + 1:]:
                 self.assertFalse(pcb_pack.boxes_overlap(courtyards[ref], courtyards[other]),
                                  f"{ref}/{other}")
-
-    def test_schematic_revision_mismatch_is_rejected_before_placement(self):
-        root = sexp.parse_one('(export (design (sheet (name "/") (title_block (rev "1.2")))))')
-        with tempfile.TemporaryDirectory() as out, \
-                mock.patch.object(pcb, "export_netlist", return_value=root), \
-                mock.patch.object(pcb, "kicad_cli", return_value="unused"):
-            with self.assertRaisesRegex(SystemExit, "schematic revision 1.2.*revision 1.3"):
-                pcb.main(unplaced=True, revision="1.3", output_dir=out)
 
     def test_revision_13_requires_fixed_placement(self):
         with tempfile.TemporaryDirectory() as out:

@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <functional>
 #include <vector>
 
 namespace hs_test::shader_chain_tests {
@@ -123,6 +124,33 @@ inline Pattern::knotwork_detail::PolylineHit
 knotwork_nearest(Pattern::knotwork_detail::FacePoint2D q,
                  const Pattern::knotwork_detail::RibbonPolyline &line) {
   return nearest_on_polyline(q, line, 1.0f / line.segments);
+}
+
+/**
+ * @brief Checks spherical proximity to strands outside a selected pair.
+ * @tparam Compare Distance comparison.
+ * @param dir Unit sample direction.
+ * @param strands Face centerlines.
+ * @param count Active centerline count.
+ * @param h_over_edge Face height in edge lengths.
+ * @param skip_a First excluded strand.
+ * @param skip_b Second excluded strand, or the same strand again.
+ * @param limit Distance threshold.
+ * @param compare Inclusive by default.
+ * @return Whether any remaining strand meets the threshold.
+ */
+template <typename Compare = std::less_equal<>>
+inline bool
+knotwork_strand_near(const math::Vector &dir,
+                     const Pattern::knotwork_detail::FaceWeave::Lines &strands,
+                     int count, float h_over_edge, int skip_a, int skip_b,
+                     float limit, Compare compare = {}) {
+  for (int k = 0; k < count; ++k) {
+    if (k != skip_a && k != skip_b &&
+        compare(dist_polyline_sphere(dir, strands[k], h_over_edge).dist, limit))
+      return true;
+  }
+  return false;
 }
 
 /** @brief Ribbon widths stay within the knotwork search radius multiplier. */
@@ -607,16 +635,9 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
                       ->side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
               const math::Vector center_u =
                   math::gnomonic_lift(center.x, center.y, h_over_edge);
-              bool isolated = true;
-              for (int k = 0; k < strand_count; ++k) {
-                if (k != i && k != j &&
-                    dist_polyline_sphere(center_u, strands[k], h_over_edge)
-                            .dist <= prepared.shadow_limit + 0.025f) {
-                  isolated = false;
-                  break;
-                }
-              }
-              if (!isolated)
+              if (knotwork_strand_near(center_u, strands, strand_count,
+                                       h_over_edge, i, j,
+                                       prepared.shadow_limit + 0.025f))
                 continue;
 
               const int winner =
@@ -641,16 +662,9 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
                       dist_polyline_sphere(pt_u, strands[j], h_over_edge)
                               .dist >= prepared.outer * 0.7f)
                     continue;
-                  bool near_third = false;
-                  for (int k = 0; k < strand_count; ++k) {
-                    if (k != i && k != j &&
-                        dist_polyline_sphere(pt_u, strands[k], h_over_edge)
-                                .dist <= prepared.shadow_limit) {
-                      near_third = true;
-                      break;
-                    }
-                  }
-                  if (near_third)
+                  if (knotwork_strand_near(pt_u, strands, strand_count,
+                                           h_over_edge, i, j,
+                                           prepared.shadow_limit))
                     continue;
                   HS_EXPECT_EQ(knotwork_top_entry(knotwork_face_ray(face, pt),
                                                   prepared, distances)
@@ -717,17 +731,8 @@ inline void test_shader_chain_knotwork_parallel_strands_cast_no_shadow() {
       if (dist_polyline_sphere(pt_u, strands[i], parallel_h).dist >=
           parallel_radius)
         continue;
-      bool extra_near = false;
-      for (int k = 0; k < strand_count; ++k) {
-        if (k == 0 || k == i)
-          continue;
-        if (dist_polyline_sphere(pt_u, strands[k], parallel_h).dist <=
-            parallel_radius) {
-          extra_near = true;
-          break;
-        }
-      }
-      if (extra_near)
+      if (knotwork_strand_near(pt_u, strands, strand_count, parallel_h, 0, i,
+                               parallel_radius))
         continue;
       check_opacity(pt);
       ++checked_parallel;
@@ -826,16 +831,9 @@ inline void test_shader_chain_knotwork_polyline_vertex_crossings_alternate() {
                 const auto top = knotwork_top_entry(knotwork_face_ray(face, pt),
                                                     vprep, vdistances);
                 HS_EXPECT_GT(top.coverage, 0.5f);
-                bool isolated = true;
-                for (int k = 0; k < face.sides * bands; ++k) {
-                  if (k != band && k != other &&
-                      dist_polyline_sphere(pt_u, fstrands[k], h_e).dist <
-                          vprep.outer) {
-                    isolated = false;
-                    break;
-                  }
-                }
-                if (isolated) {
+                if (!knotwork_strand_near(pt_u, fstrands, face.sides * bands,
+                                          h_e, band, other, vprep.outer,
+                                          std::less<>{})) {
                   HS_EXPECT_EQ(top.entry -
                                    vprep.table->face_he_offset[f] * bands,
                                is_over ? band : other);
@@ -2600,14 +2598,8 @@ inline void test_shader_chain_knotwork_strand_half_width() {
               0.5f * (line.points[seg].y + line.points[seg + 1].y)};
           const math::Vector mid_u =
               math::gnomonic_lift(mid_2d.x, mid_2d.y, h_e);
-          bool isolated = true;
-          for (int k = 1; k < strand_count; ++k) {
-            if (dist_polyline_sphere(mid_u, strands[k], h_e).dist < iso_limit) {
-              isolated = false;
-              break;
-            }
-          }
-          if (!isolated)
+          if (knotwork_strand_near(mid_u, strands, strand_count, h_e, 0, 0,
+                                   iso_limit, std::less<>{}))
             continue;
 
           const math::Vector a =

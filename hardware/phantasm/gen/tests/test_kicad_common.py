@@ -75,8 +75,20 @@ class FindKicadCliTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"KICAD_CLI": str(cli)}), \
                     mock.patch.object(kicad_common, "kicad_cli_version",
                                       return_value=ADJACENT_PATCH), \
-                    self.assertRaises(SystemExit):
+                    self.assertRaisesRegex(SystemExit, "KICAD_CLI reports KiCad"):
                 kicad_common.find_kicad_cli()
+
+    def test_pinned_env_override_precedes_discovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cli = Path(directory) / "kicad-cli"
+            cli.touch()
+            with mock.patch.dict(os.environ, {"KICAD_CLI": str(cli)}), \
+                    mock.patch.object(kicad_common.glob, "glob") as discover, \
+                    mock.patch.object(kicad_common, "kicad_cli_version",
+                                      return_value=kicad_common.KICAD_VERSION) as version:
+                self.assertEqual(kicad_common.find_kicad_cli(), str(cli))
+            version.assert_called_once_with(str(cli))
+            discover.assert_not_called()
 
     def test_pinned_path_binary_survives_an_unpinned_stock_install(self):
         stock = r"C:\Program Files\KiCad\9.0\bin\kicad-cli.exe"

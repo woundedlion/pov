@@ -36,7 +36,7 @@
           "kind": "LINEAR"
         },
         "storage": "binary32",
-        "unit": "ratio"
+        "unit": "radian-per-frame"
       },
       {
         "classification": "preset",
@@ -50,7 +50,7 @@
           "kind": "LINEAR"
         },
         "storage": "binary32",
-        "unit": "ratio"
+        "unit": "radian-per-frame"
       }
     ],
     "path_policies": [

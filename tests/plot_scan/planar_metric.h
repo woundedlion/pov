@@ -128,9 +128,14 @@ inline void test_planar_arc_length_matches_fine_quadrature() {
   float max_rel_err = 0.0f;
   for (int trial = 0; trial < 3000; ++trial) {
     math::Basis basis = math::make_basis(math::Quaternion(), rand_unit());
-    float r1 = hs::rand_f(0.2f, 1.2f), r2 = hs::rand_f(0.2f, 1.2f);
-    float t1 = hs::rand_f(-math::PI_F, math::PI_F),
-          t2 = t1 + hs::rand_f(0.15f, 0.8f);
+    const bool wide = trial % 3 == 0;
+    const auto radius = [wide] {
+      return wide ? hs::rand_f(1.3f, 1.5f) : hs::rand_f(0.2f, 1.2f);
+    };
+    const float r1 = radius(), r2 = radius();
+    const float t1 = hs::rand_f(-math::PI_F, math::PI_F);
+    const float t2 =
+        t1 + (wide ? hs::rand_f(1.2f, 1.6f) : hs::rand_f(0.15f, 0.8f));
     math::Vector a =
         Plot::azimuthal_unproject(r1 * std::cos(t1), r1 * std::sin(t1), basis);
     math::Vector b =
@@ -153,8 +158,9 @@ inline void test_planar_arc_length_matches_fine_quadrature() {
     float got = Plot::planar_arc_length(a, b, basis);
     float geo = az_arc_exact(a, b);
 
-    HS_EXPECT_NEAR(got, fine, 0.05f * fine + 5e-3f);
-    if (fine > geo * 1.005f)
+    const float tolerance = 0.05f * fine + 5e-3f;
+    HS_EXPECT_NEAR(got, fine, tolerance);
+    if (fine - geo > tolerance)
       ++bows;
     max_rel_err = std::max(max_rel_err, std::abs(got - fine) / (fine + 1e-4f));
   }

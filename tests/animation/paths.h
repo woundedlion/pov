@@ -18,6 +18,19 @@ namespace hs_test::animation_tests {
 // Path::get_point
 // ============================================================================
 
+/** @brief Path eases the sample fraction before scaling it to the domain. */
+inline void test_path_append_segment_applies_easing() {
+  constexpr int SAMPLES = 4;
+  constexpr float DOMAIN_SCALE = 3.0f;
+  Path<SAMPLES + 1> path;
+  path.append_segment([](float t) { return math::Vector(t, 0, 0); },
+                      DOMAIN_SCALE, SAMPLES, [](float t) { return t * t; });
+  for (int i = 0; i <= SAMPLES; ++i) {
+    const float t = static_cast<float>(i) / SAMPLES;
+    HS_EXPECT_EQ(path.get_point(t).x, t * t * DOMAIN_SCALE);
+  }
+}
+
 /** @brief Verifies adjacent segments share their boundary sample and interpolate linearly. */
 inline void test_path_adjacent_segments_fill_exact_capacity() {
   Path<5> path;

@@ -522,7 +522,22 @@ inline void test_octet_4d_canonical_boundary_directions() {
     }
   }
   HS_EXPECT_GT(lit, directions.size() * 9 / 3);
-  auto prepared = Trace::prepare(settings);
+}
+
+/** @brief Long rays and tiny cells exhaust the 4D octet trace budget. */
+inline void test_octet_4d_extreme_scales_exhaust_budget() {
+  reset_globals();
+  namespace Trace = SDF::LatticeTrace;
+  TraceFixture fixture;
+  Trace::Settings &settings = fixture.settings;
+  settings.pixel_half_angle = .5f * math::coarse_pixel_pitch<288, 144>();
+  settings.domain = Raycast::SamplingDomain::SLICE_4D;
+  settings.center = {{.255f, .465f, .645f, .375f}};
+  settings.embedding = math::Mat4::identity();
+  math::rotate_plane(settings.embedding, 0, 3, math::PI_F / 2);
+  settings.radial_start = 0.0f;
+  const auto prepared = Trace::prepare(settings);
+  HS_EXPECT_TRUE(prepared.valid);
   auto camera = prepared.camera;
   camera.interval.far = 1e12f;
   auto limits = prepared.limits;

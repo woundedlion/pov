@@ -509,12 +509,14 @@ inline void case_pullback_unbound_modulation_column() {
 
 /** @brief A modulation operator rejects an unknown source. */
 inline void case_pullback_operator_invalid_modulation_source() {
-  Pullback::Interp::Op::ModulationParams params;
-  (void)Pullback::Modulation::init(params.modulation);
+  using Op = Pullback::Interp::Op::ModulateColorV1;
+  Op::Params params;
+  Op::State state;
+  Op::advance(state, params);
   death_admitted();
   params.modulation.source =
       static_cast<Pattern::SourceKind>(opaque<uint8_t>(0xff));
-  (void)Pullback::Modulation::init(params.modulation);
+  Op::advance(state, params);
 }
 
 /** @brief Death case: the generated-palette operator rejects an unknown palette

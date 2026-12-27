@@ -207,7 +207,7 @@ class PreCommitHook(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("clang-format failed", done.stdout + done.stderr)
 
-    def check_missing_linter(self, tool, name, content):
+    def test_missing_ruff_fails_the_commit(self):
         directory = self.repo / "linter-bin"
         directory.mkdir()
         for command in ("sh", "git", "dirname", "mktemp", "rm", "mkdir",
@@ -219,13 +219,13 @@ class PreCommitHook(unittest.TestCase):
             proxy.write_text(f'#!/bin/sh\nexec {shlex.quote(resolved)} "$@"\n',
                              encoding="utf-8", newline="\n")
             proxy.chmod(0o755)
-        (self.repo / name).write_text(content, encoding="utf-8", newline="\n")
-        self.git("add", name)
+        (self.repo / "sample.py").write_bytes(b"value = 1\n")
+        self.git("add", "sample.py")
         result = self.run_hook(PATH=str(directory))
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn(f"{tool} not found", result.stdout + result.stderr)
+        self.assertIn("ruff not found", result.stdout + result.stderr)
 
-        linter = directory / tool
+        linter = directory / "ruff"
         linter.write_text('#!/bin/sh\necho FIXTURE_LINTER_RAN\n'
                           'exit "${FIXTURE_LINTER_EXIT:-0}"\n',
                           encoding="utf-8", newline="\n")
@@ -236,9 +236,6 @@ class PreCommitHook(unittest.TestCase):
         failed = self.run_hook(PATH=str(directory), FIXTURE_LINTER_EXIT="7")
         self.assertEqual(failed.returncode, 7, failed.stdout + failed.stderr)
         self.assertIn("FIXTURE_LINTER_RAN", failed.stdout)
-
-    def test_missing_ruff_fails_the_commit(self):
-        self.check_missing_linter("ruff", "sample.py", "value = 1\n")
 
     def eslint_stub(self):
         path = self.repo / "node_modules" / ".bin" / "eslint"
