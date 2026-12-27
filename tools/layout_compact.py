@@ -165,10 +165,13 @@ def ensure_compact_trace(trace_path: Path, cache_dir: Path | None = None) -> Com
                     length = int(item["length"])
                     rep = int(item.get("repeat", 1))
                     lm.check_compact_run(selectors[sid], length, rep)
-                    arr.append(sid)
-                    arr.append(off)
-                    arr.append(length)
-                    arr.append(rep)
+                    try:
+                        arr.extend((sid, off, length, rep))
+                    except OverflowError as exc:
+                        raise ValueError(
+                            f"{trace_path}: compact run out of range for {selectors[sid]!r}: "
+                            f"offset={off}, length={length}, repeat={rep}"
+                        ) from exc
                     n_runs += 1
                 count_section_edges(
                     (None if selectors[sid].startswith(NON_SECTION_PREFIXES) else sid for sid in arr[0::4]),

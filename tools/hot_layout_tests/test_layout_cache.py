@@ -75,7 +75,7 @@ class LayoutCacheTests(TempDirCase):
         window = {"frame": 2, "runs": [{"selector": "section", "offset": 0, "length": 2}]}
         for name, windows, patched, error in (
             ("interrupted", [window], {"side_effect": KeyboardInterrupt}, KeyboardInterrupt),
-            ("malformed", [window, {"frame": 3, "runs": [dict(window["runs"][0], offset=-1)]}], {}, OverflowError),
+            ("malformed", [window, {"frame": 3, "runs": [dict(window["runs"][0], offset=-1)]}], {}, ValueError),
         ):
             source, cache_dir = self.root / f"{name}.json", self.root / name
             at.write_trace_json(source, _trace_payload(windows=windows))
@@ -84,6 +84,19 @@ class LayoutCacheTests(TempDirCase):
                     compact.ensure_compact_trace(source, cache_dir)
                 self.assertEqual(publish.called, name == "interrupted")
                 self.assertEqual(list(cache_dir.iterdir()), [])
+
+    def test_compact_trace_names_the_overflowing_run(self) -> None:
+        for field in ("offset", "repeat"):
+            with self.subTest(field=field):
+                source = self.root / f"{field}.json"
+                run = {"selector": "section", "offset": 0, "length": 2}
+                run[field] = 2**32
+                at.write_trace_json(source, _trace_payload(windows=[{"frame": 2, "runs": [run]}]))
+                with self.assertRaises(ValueError) as error:
+                    compact.ensure_compact_trace(source)
+                self.assertIn(str(source), str(error.exception))
+                self.assertIn("section", str(error.exception))
+                self.assertIn(f"{field}={2**32}", str(error.exception))
 
     def test_compact_trace_follows_an_edit_with_a_restored_modification_time(self) -> None:
         source, cache = self.root / "trace.json", self.root / "compact"
