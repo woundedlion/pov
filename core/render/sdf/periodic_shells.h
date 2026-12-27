@@ -216,57 +216,63 @@ shell_brightness(float incidence) {
   return SHADED ? FLOOR + (1.0f - FLOOR) * incidence * incidence : 1.0f;
 }
 
-/** @brief Emits the roots or filtered tangent of one single-owner shell.
+/** @brief Emits ordered roots or a filtered tangent for one shell.
+ * @tparam SHADED Whether shell incidence shades the layer.
+ * @tparam SINGLE_OWNER Whether the ray has a single shell owner.
+ * @tparam Depth Root depth function.
+ * @tparam Distance Tangent clearance function.
+ * @tparam Emit Layer sink type.
  * @param prepared Prepared shell constants.
- * @param tau Layer crossing in cells.
- * @param cell World cell size.
- * @param along Along-ray cell offset.
- * @param offset2 Squared cell offset.
+ * @param crossing Layer crossing in world units.
  * @param a Squared ray length.
  * @param inverse_a Reciprocal of a.
- * @param half_inverse_radius Reciprocal diameter.
- * @param radius Sphere radius in world units.
+ * @param b Ray projection of the offset from the sphere center.
+ * @param c Squared offset minus squared radius.
+ * @param inverse_radius Reciprocal radius for incidence.
  * @param filtered Whether the footprint is filtered.
  * @param near Near ray bound.
  * @param far Far ray bound.
+ * @param depth Computes the depth function once per pair of roots.
+ * @param distance View clearance from ray offset and center distance.
  * @param emit Layer sink.
  * @return Whether tracing may continue.
- * @tparam SHADED Whether shell incidence shades the layer.
- * @tparam Emit Layer sink type.
  */
-template <bool SHADED, typename Emit>
-__attribute__((always_inline)) inline bool emit_single_owner_shell(
-    const PreparedPeriodicShells &prepared, float tau, float cell, float along,
-    float offset2, float a, float inverse_a, float half_inverse_radius,
-    float radius, bool filtered, float near, float far, Emit &&emit) {
-  const float crossing = tau * cell;
-  const float b = along * cell;
-  const float c = offset2 * cell * cell - prepared.radius_squared;
+template <bool SHADED, bool SINGLE_OWNER, typename Depth, typename Distance,
+          typename Emit>
+__attribute__((always_inline)) inline bool emit_shell_intersections(
+    const PreparedPeriodicShells &prepared, float crossing, float a,
+    float inverse_a, float b, float c, float inverse_radius, bool filtered,
+    float near, float far, Depth &&depth, Distance &&distance, Emit &&emit) {
   const float discriminant = b * b - a * c;
   if (discriminant >= 0) {
     const float root_value = sqrtf(discriminant);
-    const float incidence = fminf(root_value * (2 * half_inverse_radius), 1.0f);
+    const float incidence = fminf(root_value * inverse_radius, 1.0f);
     const float shade = shell_brightness<SHADED>(incidence);
     const float times[2] = {crossing + (-b - root_value) * inverse_a,
                             crossing + (-b + root_value) * inverse_a};
-    const float depth = discriminant * half_inverse_radius;
+    const auto root_depth = depth(discriminant);
     for (int root = 0; root < 2; ++root) {
       const float t = times[root];
       if (t < near || t > far || (root == 1 && t == times[0]))
         continue;
       const float width = prepared.footprint.at(t);
       const float coverage =
-          width > 0 ? footprint_coverage<true>(width, depth) : 1.0f;
+          width > 0 ? footprint_coverage<true>(width, root_depth(t - crossing))
+                    : 1.0f;
       if (!emit(t, coverage, shade)) {
         return false;
       }
     }
   } else if (filtered) {
-    const float t = crossing - b * inverse_a;
+    const float u = -b * inverse_a;
+    // Keep the single-owner fused subtraction. The general march uses
+    // the same rounded offset for the ray position and projection.
+    const float t = SINGLE_OWNER ? crossing - b * inverse_a : crossing + u;
     const float squared = c + prepared.radius_squared - b * b * inverse_a;
     const float width = prepared.footprint.at(t);
     if (t >= near && t <= far && squared > 0 && width > 0) {
-      const float coverage = footprint_coverage(width, sqrtf(squared) - radius);
+      const float coverage =
+          footprint_coverage(width, distance(u, sqrtf(squared)));
       if (coverage > 0 && !emit(t, coverage, shell_brightness<SHADED>(0.0f))) {
         return false;
       }
@@ -436,7 +442,6 @@ retain_shell_candidate(const PreparedPeriodicShells &prepared,
   const float crossing = tau * ray.cell;
   const float b = along * ray.cell;
   const float c = offset2 * ray.cell * ray.cell - prepared.radius_squared;
-  const float discriminant = b * b - ray.a * c;
   float gradient[DIMENSIONS];
   gradient[ray.k] = 0;
   for (int n = 0; n < OTHERS; ++n)
@@ -446,58 +451,39 @@ retain_shell_candidate(const PreparedPeriodicShells &prepared,
                         for (int axis = 0; axis < DIMENSIONS; ++axis)
                           point[axis] = gradient[axis] + u * ray.ambient[axis];
                       };
-  if (discriminant >= 0) {
-    const float root_value = sqrtf(discriminant);
-    const float incidence = fminf(root_value * ray.inverse_radius, 1.0f);
-    const float shade = shell_brightness<SHADED>(incidence);
-    const float times[2] = {crossing + (-b - root_value) * ray.inverse_a,
-                            crossing + (-b + root_value) * ray.inverse_a};
-    for (int root = 0; root < 2; ++root) {
-      const float t = times[root];
-      if (t < ray.near || t > ray.far || (root == 1 && t == times[0]))
-        continue;
-      const float width = prepared.footprint.at(t);
-      float coverage = 1.0f;
-      if (width > 0) {
-        float point[DIMENSIONS];
-        at(t - crossing, point);
-        const float length2 =
-            shell_projected_length2<DIMENSIONS>(ray.camera, point);
-        const float inverse_length =
-            length2 > 1e-20f && Raycast::finite(length2) ? 1 / sqrtf(length2)
-                                                         : 0;
-        const float depth = .5f * discriminant * ray.inverse_a * inverse_length;
-        coverage = footprint_coverage<true>(width, depth);
-      }
-      if constexpr (WIDE)
-        storage.retain(count, cutoff, t, coverage, shade);
-      else
-        pending[count++] = {t, coverage, shade};
-    }
-  } else if (ray.filtered) {
-    const float u = -b * ray.inverse_a;
-    const float t = crossing + u;
-    const float squared = c + prepared.radius_squared - b * b * ray.inverse_a;
-    const float width = prepared.footprint.at(t);
-    if (t >= ray.near && t <= ray.far && squared > 0 && width > 0) {
-      const float length = sqrtf(squared);
-      float distance = length - ray.radius;
-      if constexpr (DIMENSIONS == 4) {
-        float point[DIMENSIONS];
-        at(u, point);
-        distance = projected_shell_distance<DIMENSIONS>(ray.camera, point,
-                                                        length, distance);
-      }
-      const float coverage = footprint_coverage(width, distance);
-      if (coverage > 0) {
-        if constexpr (WIDE)
-          storage.retain(count, cutoff, t, coverage,
-                         shell_brightness<SHADED>(0.0f));
-        else
-          pending[count++] = {t, coverage, shell_brightness<SHADED>(0.0f)};
-      }
-    }
-  }
+  const auto depth = [&](float discriminant) HS_HOT_INLINE {
+    return [&, discriminant](float u) HS_HOT_INLINE {
+      float point[DIMENSIONS];
+      at(u, point);
+      const float length2 =
+          shell_projected_length2<DIMENSIONS>(ray.camera, point);
+      const float inverse_length =
+          length2 > 1e-20f && Raycast::finite(length2) ? 1 / sqrtf(length2) : 0;
+      return .5f * discriminant * ray.inverse_a * inverse_length;
+    };
+  };
+  const auto distance = [&](float u, float length)
+                            __attribute__((always_inline)) {
+                              const float clearance = length - ray.radius;
+                              if constexpr (DIMENSIONS == 4) {
+                                float point[DIMENSIONS];
+                                at(u, point);
+                                return projected_shell_distance<DIMENSIONS>(
+                                    ray.camera, point, length, clearance);
+                              }
+                              return clearance;
+                            };
+  const auto emit = [&](float t, float coverage, float shade)
+                        __attribute__((always_inline)) {
+                          if constexpr (WIDE)
+                            storage.retain(count, cutoff, t, coverage, shade);
+                          else
+                            pending[count++] = {t, coverage, shade};
+                          return true;
+                        };
+  emit_shell_intersections<SHADED, false>(
+      prepared, crossing, ray.a, ray.inverse_a, b, c, ray.inverse_radius,
+      ray.filtered, ray.near, ray.far, depth, distance, emit);
 }
 
 /** @brief Admits a filtered tangent when the cell has no exact roots.
@@ -694,6 +680,13 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_3d(
   ShellSample result;
   LayerComposite composite;
   int layers = 0;
+  const auto depth = [&](float discriminant) HS_HOT_INLINE {
+    const float value = discriminant * half_inverse_radius;
+    return [value](float) HS_HOT_INLINE { return value; };
+  };
+  const auto distance =
+      [&](float, float length)
+          __attribute__((always_inline)) { return length - radius; };
   const auto emit = [&](float t, float coverage,
                         float brightness) __attribute__((always_inline)) {
     return composite_shell_layer(t, coverage, brightness, limits, appearance,
@@ -711,9 +704,12 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_3d(
     const float offset2 = ey * ey + ez * ez;
     const float along = ey * ambient[i] + ez * ambient[j];
     if (offset2 - along * along < reach * reach) {
-      if (!emit_single_owner_shell<SHADED>(prepared, tau, cell, along, offset2,
-                                           a, inverse_a, half_inverse_radius,
-                                           radius, filtered, near, far, emit)) {
+      const float crossing = tau * cell;
+      const float b = along * cell;
+      const float c = offset2 * cell * cell - prepared.radius_squared;
+      if (!emit_shell_intersections<SHADED, true>(
+              prepared, crossing, a, inverse_a, b, c, 2 * half_inverse_radius,
+              filtered, near, far, depth, distance, emit)) {
         result.color = composite.premultiplied();
         return result;
       }
