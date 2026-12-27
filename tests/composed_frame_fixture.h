@@ -7,6 +7,7 @@
  */
 #pragma once
 
+#include "core/pattern/noise.h"
 #include "core/render/pullback/composed_effect.h"
 #include "tests/test_fixture.h"
 
@@ -47,6 +48,17 @@ struct ComposedFrameWhiteBox {
    * @return Whether the fused path is active. */
   template <typename FX> static bool admitted(const typename FX::Frame &frame) {
     return FX::admitted(frame);
+  }
+
+  /** @brief Samples the fused noise source.
+   * @tparam FX Composed effect type.
+   * @param direction Admitted unit direction.
+   * @param source Prepared source controls.
+   * @return Signed noise after contrast mapping. */
+  template <typename FX>
+  static float sample_source(const Pattern::SphereDirection &direction,
+                             const Pattern::SphereNoise::Prepared &source) {
+    return FX::sample_source(direction, source);
   }
 
   /** @brief Persistent-arena bytes one instance claims.

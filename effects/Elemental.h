@@ -560,6 +560,22 @@ public:
   }
 
 private:
+  /** @brief Samples the unit-frequency noise source.
+   * @param direction Admitted direction after displacement.
+   * @param src Prepared source controls.
+   * @return Signed noise after contrast mapping. */
+  static HS_HOT_INLINE float
+  sample_source(const Pattern::SphereDirection &direction,
+                const Pattern::SphereNoise::Prepared &src) {
+    const auto q =
+        Pattern::SphereNoise::shift_coordinate(direction.value(), src);
+    const auto raw =
+        src.basis == math::NoiseBasis::SIMPLEX
+            ? src.noise.get_noise_single_unit_default(q.x, q.y, q.z)
+            : math::sample_noise_octaves(src.noise, src.basis, q);
+    return Pattern::noise_contrast(raw, src.contrast);
+  }
+
   HS_HOT_ITCM_MEMBER static Color4 pixel(const Frame &f, math::Vector v) {
     const auto &p = f.prepared;
     const auto &params = f.ctx.params;
@@ -584,13 +600,7 @@ private:
     // Clang fast-math rounds the unit-frequency shortcut differently.
     const float sample = Pattern::SphereNoise::sample(direction, src);
 #else
-    const auto q =
-        Pattern::SphereNoise::shift_coordinate(direction.value(), src);
-    const auto raw =
-        src.basis == math::NoiseBasis::SIMPLEX
-            ? src.noise.get_noise_single_unit_default(q.x, q.y, q.z)
-            : math::sample_noise_octaves(src.noise, src.basis, q);
-    const float sample = Pattern::noise_contrast(raw, src.contrast);
+    const float sample = sample_source(direction, src);
 #endif
     const Pullback::FieldSample field{hs::clamp(0.5f * (1 + sample), 0.f, 1.f),
                                       1.f, v, 0.f};

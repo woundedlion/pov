@@ -45,6 +45,7 @@ inline int run_composed_effect_tests() {
   ModuleFixture fixture("composed_effect");
   HS_RUN(test_elemental_circle_rows);
   HS_RUN(test_elemental_circle_cube);
+  HS_RUN(test_elemental_device_source);
   HS_RUN(test_elemental_circle_columns);
   HS_RUN(test_elemental_lazy_hue_column);
   HS_RUN(test_elemental_circle_live_endpoints);

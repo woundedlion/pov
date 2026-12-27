@@ -97,6 +97,29 @@ inline void test_elemental_circle_cube() {
   }
 }
 
+/// The device noise shortcut agrees with the ordered source for each preset.
+inline void test_elemental_device_source() {
+  using FX = Elemental<SMALL_W, SMALL_H>;
+  for (size_t i = 0; i < FX::PRESET_IDS.size(); ++i) {
+    HS_CONTEXT("preset", i);
+    reset_globals();
+    FX effect;
+    effect.init();
+    ComposedFrameWhiteBox::set_params(effect, FX::preset(i).params);
+    const FX::Frame frame(effect.frame_for_test());
+    const auto &source =
+        std::get<Pattern::SphereNoise::Prepared>(frame.prepared);
+    for (const auto &v :
+         {math::X_AXIS, math::Y_AXIS, math::Z_AXIS,
+          math::Vector(0.3f, 0.8f, -0.6f), math::Vector(-0.9f, 0.1f, 0.4f)}) {
+      const auto direction = Pattern::SphereDirection::admit(v);
+      HS_EXPECT_NEAR(
+          ComposedFrameWhiteBox::sample_source<FX>(direction, source),
+          Pattern::SphereNoise::sample(direction, source), 1e-5f);
+    }
+  }
+}
+
 /// The specialized column follows the ordered engine for the authored bank and edits.
 inline void test_elemental_circle_columns() {
   using FX = Elemental<SMALL_W, SMALL_H>;
