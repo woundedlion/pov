@@ -56,7 +56,9 @@ struct BranchChainAttr {
   uint8_t root_hue_u8 = 0u;      /**< Quantized root hue in [0, 255]. */
 
   /** @return Generation depth below Animation::BRANCH_GENERATION_COUNT. */
-  uint8_t generation() const { return gen_and_curve & GENERATION_MASK; }
+  uint8_t generation() const {
+    return gen_and_curve & Animation::BRANCH_GENERATION_MASK;
+  }
 
   /** @return Block fade curve enum. */
   Animation::BranchFadeCurve fade_curve() const {
@@ -120,7 +122,7 @@ struct BranchChainAttr {
         .noise_unit = noise_unit,
         .life_frames = life_frames,
         .gen_and_curve = static_cast<uint8_t>(
-            (generation & GENERATION_MASK) |
+            (generation & Animation::BRANCH_GENERATION_MASK) |
             ((static_cast<uint8_t>(curve) & Animation::BRANCH_BLOCK_CURVE_MASK)
              << CURVE_SHIFT)),
         .depth_norm_scale = depth_norm_scale,
@@ -131,8 +133,6 @@ struct BranchChainAttr {
 
 private:
   static constexpr uint8_t CURVE_SHIFT = 4; ///< Offset of the fade curve.
-  static constexpr uint8_t GENERATION_MASK =
-      Animation::BRANCH_GENERATION_COUNT - 1; ///< Masks generation depth.
   static_assert(Animation::BRANCH_GENERATION_COUNT <= (1u << CURVE_SHIFT),
                 "Branch generation must fit below the fade curve");
 };

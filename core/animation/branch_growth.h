@@ -1304,8 +1304,9 @@ private:
       const uint16_t ni = ctx.node_count++;
       int16_t ox = 0, oy = 0;
       branch_encode_octahedral(wp, ox, oy);
-      ctx.scratch->store_node(ni, ctx.cur_birth_q8, ox, oy,
-                              static_cast<uint8_t>(n_u7 | 0x80u));
+      ctx.scratch->store_node(
+          ni, ctx.cur_birth_q8, ox, oy,
+          static_cast<uint8_t>(n_u7 | BranchPlotNode::MEMBER_END));
       ctx.cur_pos = wp;
 
       auto &run = ctx.scratch->runs[ctx.cur_run_idx];
@@ -1324,8 +1325,9 @@ private:
         const uint16_t prev_run = ctx.cur_run_idx;
         const uint8_t prev_last = static_cast<uint8_t>(run.node_count - 1u);
         const uint16_t dup_ni = ctx.node_count++;
-        ctx.scratch->store_node(dup_ni, ctx.cur_birth_q8, ox, oy,
-                                static_cast<uint8_t>(n_u7 | 0x80u));
+        ctx.scratch->store_node(
+            dup_ni, ctx.cur_birth_q8, ox, oy,
+            static_cast<uint8_t>(n_u7 | BranchPlotNode::MEMBER_END));
 
         const uint16_t next_r = ctx.run_count++;
         auto &nr = ctx.scratch->runs[next_r];
@@ -1337,8 +1339,8 @@ private:
         nr.parent_node = prev_last;
         nr.energy_u8 = quantize_unit_u8(energy);
         nr.gen_flags = static_cast<uint8_t>(
-            (generation & (BRANCH_GENERATION_COUNT - 1)) |
-            BRANCH_RUN_OWNS_FIRST | BRANCH_RUN_CONTINUATION);
+            (generation & BRANCH_GENERATION_MASK) | BRANCH_RUN_OWNS_FIRST |
+            BRANCH_RUN_CONTINUATION);
         ctx.scratch->chain_fork_order[next_r] = fork_order;
         ctx.cur_run_idx = next_r;
       }
@@ -1920,15 +1922,16 @@ private:
                           scratch->node_noise_and_end[p_abs_node]);
       ctx.node_count = node_before + 1u;
 
-      scratch->runs[f_run] = {fork_start_q8,
-                              fork_start_q8 + fork_life_q8,
-                              node_before,
-                              1u,
-                              static_cast<uint8_t>(qf.parent_run),
-                              qf.parent_node,
-                              quantize_unit_u8(qf.energy),
-                              static_cast<uint8_t>((qf.tree_depth & 0x0Fu) |
-                                                   BRANCH_RUN_OWNS_FIRST)};
+      scratch->runs[f_run] = {
+          fork_start_q8,
+          fork_start_q8 + fork_life_q8,
+          node_before,
+          1u,
+          static_cast<uint8_t>(qf.parent_run),
+          qf.parent_node,
+          quantize_unit_u8(qf.energy),
+          static_cast<uint8_t>((qf.tree_depth & BRANCH_GENERATION_MASK) |
+                               BRANCH_RUN_OWNS_FIRST)};
       scratch->chain_fork_order[f_run] = qf.fork_order;
       ctx.cur_run_idx = f_run;
       ctx.cur_birth_q8 = fork_start_q8;
@@ -2002,21 +2005,22 @@ private:
     const float n0 = noise.sample_scalar(start_p, params.noise_scale,
                                          ctx.loop_off, &stats_data.noise_evals);
     const uint8_t n0_u7 = quantize_noise_u7(n0);
-    scratch->store_node(0u, base_q8, ox0, oy0,
-                        static_cast<uint8_t>(n0_u7 | 0x80u));
+    scratch->store_node(
+        0u, base_q8, ox0, oy0,
+        static_cast<uint8_t>(n0_u7 | BranchPlotNode::MEMBER_END));
     ctx.node_count = 1u;
 
     const uint32_t life0_q8 = compute_gen_life_q8(launch.generation);
-    scratch->runs[0] = {base_q8,
-                        base_q8 + life0_q8,
-                        0u,
-                        1u,
-                        0xFFu,
-                        0u,
-                        quantize_unit_u8(launch.energy),
-                        static_cast<uint8_t>((launch.generation &
-                                              (BRANCH_GENERATION_COUNT - 1)) |
-                                             BRANCH_RUN_OWNS_FIRST)};
+    scratch->runs[0] = {
+        base_q8,
+        base_q8 + life0_q8,
+        0u,
+        1u,
+        0xFFu,
+        0u,
+        quantize_unit_u8(launch.energy),
+        static_cast<uint8_t>((launch.generation & BRANCH_GENERATION_MASK) |
+                             BRANCH_RUN_OWNS_FIRST)};
     scratch->chain_fork_order[0] = 0u;
     ctx.run_count = 1u;
     ctx.cur_run_idx = 0u;
@@ -2854,8 +2858,7 @@ private:
       }
     }
     if (empty > keep_free)
-      jents[first_empty].raw =
-          static_cast<uint16_t>(0x8000u | (child_slot & 0x7FFFu));
+      jents[first_empty] = BranchJoinedEntry::block_slot(child_slot);
   }
 
   HS_FLASH_MEMBER uint16_t reserve_steered_block(const math::Vector &start_p,
@@ -2931,7 +2934,7 @@ private:
       rh.start_offset = 0u;
       rh.energy_u8 = e_u8;
       rh.gen_and_flags = static_cast<uint8_t>(
-          (launch.generation & (BRANCH_GENERATION_COUNT - 1)) |
+          (launch.generation & BRANCH_GENERATION_MASK) |
           (r == 0u ? BRANCH_RUN_OWNS_FIRST
                    : (BRANCH_RUN_CONTINUATION | BRANCH_RUN_DEAD)));
     }
@@ -2960,7 +2963,8 @@ private:
           BranchScanNode sn{};
           branch_encode_octahedral(start_p, sn.base.oct_x, sn.base.oct_y);
           sn.base.hop_units = 0u;
-          sn.base.noise_and_end = static_cast<uint8_t>(n0_u7 | 0x80u);
+          sn.base.noise_and_end =
+              static_cast<uint8_t>(n0_u7 | BranchPlotNode::MEMBER_END);
           sn.lat_i16 =
               detail::encode_lat_i16(asinf(hs::clamp(start_p.y, -1.0f, 1.0f)));
           std::memcpy(blk_ptr + node_off, &sn, sizeof(BranchScanNode));
@@ -2972,7 +2976,8 @@ private:
       BranchPlotNode pn{};
       branch_encode_octahedral(start_p, pn.oct_x, pn.oct_y);
       pn.hop_units = 0u;
-      pn.noise_and_end = static_cast<uint8_t>(n0_u7 | 0x80u);
+      pn.noise_and_end =
+          static_cast<uint8_t>(n0_u7 | BranchPlotNode::MEMBER_END);
       std::memcpy(blk_ptr + write_off, &pn, sizeof(BranchPlotNode));
     }
 
@@ -3320,8 +3325,8 @@ private:
       BranchScanNode sn{};
       branch_encode_octahedral(tip.pos, sn.base.oct_x, sn.base.oct_y);
       sn.base.hop_units = static_cast<uint8_t>(hop_units);
-      sn.base.noise_and_end =
-          static_cast<uint8_t>(noise_u7 | (seal_now ? 0x80u : 0x00u));
+      sn.base.noise_and_end = static_cast<uint8_t>(
+          noise_u7 | (seal_now ? BranchPlotNode::MEMBER_END : 0x00u));
       sn.lat_i16 = lat_i16;
       detail::store_scan_member_fields(sn, fields, seg_arc, arc_unit);
       std::memcpy(blk_ptr + node_off + idx * node_sz, &sn,
@@ -3330,7 +3335,8 @@ private:
       BranchPlotNode pn{};
       branch_encode_octahedral(tip.pos, pn.oct_x, pn.oct_y);
       pn.hop_units = static_cast<uint8_t>(hop_units);
-      pn.noise_and_end = static_cast<uint8_t>(noise_u7 | 0x80u);
+      pn.noise_and_end =
+          static_cast<uint8_t>(noise_u7 | BranchPlotNode::MEMBER_END);
       std::memcpy(blk_ptr + node_off + idx * node_sz, &pn,
                   sizeof(BranchPlotNode));
     }

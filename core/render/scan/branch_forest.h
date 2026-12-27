@@ -145,7 +145,7 @@ decode_parent_join(const ForestT &forest,
   out_birth_q8 = forest.run_start_q8(blk, rh);
   if (rh.parent_run >= blk.dropped_count && rh.parent_run < blk.run_count) {
     const auto pn = forest.read_plot_node(blk, rh.parent_run, rh.parent_node);
-    out_noise_u7 = static_cast<uint8_t>(pn.noise_and_end & 0x7Fu);
+    out_noise_u7 = pn.noise_u7();
     return pn.pos();
   }
   out_noise_u7 = 0u;
@@ -197,7 +197,7 @@ decode_first_member(const ForestT &forest,
     cur_birth += static_cast<uint32_t>(sn0.base.hop_units) * unit_q8;
     out.local_a = sn0.base.pos();
     out.birth_a = cur_birth;
-    out.noise_a_u7 = static_cast<uint8_t>(sn0.base.noise_and_end & 0x7Fu);
+    out.noise_a_u7 = sn0.base.noise_u7();
     out.lat_a_rad = Animation::detail::decode_lat_i16(sn0.lat_i16);
     first_end_candidate = 1u;
   } else {
@@ -715,7 +715,7 @@ struct BranchForest {
           run_cum_units += sn0.base.hop_units;
           prev_local_p = sn0.base.pos();
           prev_birth_q8 = r_start_q8 + run_cum_units * unit_q8;
-          prev_noise_u7 = static_cast<uint8_t>(sn0.base.noise_and_end & 0x7Fu);
+          prev_noise_u7 = sn0.base.noise_u7();
           prev_lat_rad = Animation::detail::decode_lat_i16(sn0.lat_i16);
           node_start = 1u;
         } else {
@@ -781,8 +781,7 @@ struct BranchForest {
             continue;
 
           const math::Vector cur_local_p = sn.base.pos();
-          const uint8_t cur_noise_u7 =
-              static_cast<uint8_t>(sn.base.noise_and_end & 0x7Fu);
+          const uint8_t cur_noise_u7 = sn.base.noise_u7();
           const float cur_lat_rad =
               Animation::detail::decode_lat_i16(sn.lat_i16);
 
@@ -962,7 +961,7 @@ struct BranchForest {
                                 static_cast<float>(cblk->depth_norm_scale_u8));
             metas[settled_count] = member_meta(
                 cline, dm.birth_a, dm.birth_b, dm.noise_a_u7,
-                static_cast<uint8_t>(dm.end_sn.base.noise_and_end & 0x7Fu),
+                dm.end_sn.base.noise_u7(),
                 static_cast<float>(clife_q8) * INV_TIME, crh.energy(),
                 cblk->root_hue(), child_depth, cgen, cblk->fade_curve());
             ++settled_count;

@@ -275,6 +275,9 @@ HS_HOT_INLINE inline math::Vector branch_decode_octahedral(int16_t ix,
 
 /** @brief Compact 6-byte node stored in Plot runs and at the head of Scan nodes. */
 struct BranchPlotNode {
+  static constexpr uint8_t MEMBER_END = 0x80u; ///< Scan member-end bit.
+  static constexpr uint8_t NOISE_MASK = MEMBER_END - 1u; ///< Packed noise bits.
+
   int16_t oct_x;     ///< Octahedral x coordinate.
   int16_t oct_y;     ///< Octahedral y coordinate.
   uint8_t hop_units; ///< Cumulative-rounded hop duration in run time units.
@@ -285,19 +288,21 @@ struct BranchPlotNode {
   HS_HOT_INLINE math::Vector pos() const {
     return branch_decode_octahedral(oct_x, oct_y);
   }
+  /** @return Seven-bit noise value. */
+  HS_HOT_INLINE uint8_t noise_u7() const { return noise_and_end & NOISE_MASK; }
   /** @return Noise value normalized to [0, 1]. */
   float noise_unit() const {
-    return static_cast<float>(noise_and_end & 0x7Fu) * (1.0f / 127.0f);
+    return static_cast<float>(noise_u7()) * (1.0f / 127.0f);
   }
   /** @return Whether this node closes a Scan member. */
-  bool member_end() const { return (noise_and_end & 0x80u) != 0u; }
+  bool member_end() const { return (noise_and_end & MEMBER_END) != 0u; }
   /**
    * @brief Sets the Scan member-end flag without altering noise bits.
    * @param end Whether this node closes a Scan member.
    */
   void set_member_end(bool end) {
-    noise_and_end = end ? static_cast<uint8_t>(noise_and_end | 0x80u)
-                        : static_cast<uint8_t>(noise_and_end & 0x7Fu);
+    noise_and_end =
+        end ? static_cast<uint8_t>(noise_and_end | MEMBER_END) : noise_u7();
   }
 };
 static_assert(sizeof(BranchPlotNode) == 6);
@@ -314,7 +319,9 @@ static_assert(sizeof(BranchScanNode) == 12);
 
 /** @brief Number of generation values in a packed run header. */
 inline constexpr int BRANCH_GENERATION_COUNT = 16;
-static_assert((BRANCH_GENERATION_COUNT & (BRANCH_GENERATION_COUNT - 1)) == 0);
+/** @brief Packed generation bits. */
+inline constexpr uint8_t BRANCH_GENERATION_MASK = BRANCH_GENERATION_COUNT - 1;
+static_assert((BRANCH_GENERATION_COUNT & BRANCH_GENERATION_MASK) == 0);
 
 /** @brief Run header flags packed into BranchRunHeader::gen_and_flags. */
 enum BranchRunFlags : uint8_t {
@@ -341,9 +348,7 @@ struct BranchRunHeader {
       gen_and_flags; ///< Low 4 bits: generation; high 4 bits: BranchRunFlags.
 
   /** @return Generation depth (0..15). */
-  uint8_t generation() const {
-    return gen_and_flags & (BRANCH_GENERATION_COUNT - 1);
-  }
+  uint8_t generation() const { return gen_and_flags & BRANCH_GENERATION_MASK; }
   /** @return Energy normalized to [0, 1]. */
   float energy() const {
     return static_cast<float>(energy_u8) * (1.0f / 255.0f);
@@ -378,15 +383,26 @@ static_assert(sizeof(BranchScanGroupRecord) == 12);
 
 /** @brief 2-byte joined-child slot stored after BranchScanGroupRecord. */
 struct BranchJoinedEntry {
+  static constexpr uint16_t BLOCK_BIT = 0x8000u;         ///< Child block tag.
+  static constexpr uint16_t INDEX_MASK = BLOCK_BIT - 1u; ///< Child index bits.
+
   uint16_t raw =
       0xFFFFu; ///< 0xFFFF empty; bit 15 clear = run idx; bit 15 set = block slot.
 
+  /**
+   * @brief Encodes a child block reference.
+   * @param slot Child block slot in [0, 32766].
+   * @return Tagged block slot.
+   */
+  static constexpr BranchJoinedEntry block_slot(uint16_t slot) {
+    return {static_cast<uint16_t>(BLOCK_BIT | (slot & INDEX_MASK))};
+  }
   /** @return True when this entry names no child. */
   bool is_empty() const { return raw == 0xFFFFu; }
   /** @return True when this entry references a child block slot. */
-  bool is_block_slot() const { return raw != 0xFFFFu && (raw & 0x8000u) != 0u; }
+  bool is_block_slot() const { return !is_empty() && (raw & BLOCK_BIT) != 0u; }
   /** @return In-block run index or child block slot depending on is_block_slot(). */
-  uint16_t index() const { return raw & 0x7FFFu; }
+  uint16_t index() const { return raw & INDEX_MASK; }
 };
 static_assert(sizeof(BranchJoinedEntry) == 2);
 
