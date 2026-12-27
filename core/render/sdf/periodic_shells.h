@@ -216,6 +216,14 @@ shell_brightness(float incidence) {
   return SHADED ? FLOOR + (1.0f - FLOOR) * incidence * incidence : 1.0f;
 }
 
+/** @brief Combined coverage of coincident front and back sheets.
+ * @param coverage Coverage of one sheet.
+ * @return Coverage of both sheets before opacity is applied. */
+__attribute__((always_inline)) inline constexpr float
+shell_tangent_coverage(float coverage) {
+  return coverage * (2.0f - coverage);
+}
+
 /** @brief Emits ordered roots or a filtered tangent for one shell.
  * @tparam SHADED Whether shell incidence shades the layer.
  * @tparam SINGLE_OWNER Whether the ray has a single shell owner.
@@ -251,15 +259,17 @@ __attribute__((always_inline)) inline bool emit_shell_intersections(
     const float times[2] = {crossing + (-b - root_value) * inverse_a,
                             crossing + (-b + root_value) * inverse_a};
     const auto root_depth = depth(discriminant);
-    for (int root = 0; root < 2; ++root) {
+    const bool tangent = times[0] == times[1];
+    for (int root = 0; root < (tangent ? 1 : 2); ++root) {
       const float t = times[root];
-      if (t < near || t > far || (root == 1 && t == times[0]))
+      if (t < near || t > far)
         continue;
       const float width = prepared.footprint.at(t);
       const float coverage =
           width > 0 ? footprint_coverage<true>(width, root_depth(t - crossing))
                     : 1.0f;
-      if (!emit(t, coverage, shade)) {
+      if (!emit(t, tangent ? shell_tangent_coverage(coverage) : coverage,
+                shade)) {
         return false;
       }
     }
@@ -273,7 +283,8 @@ __attribute__((always_inline)) inline bool emit_shell_intersections(
     if (t >= near && t <= far && squared > 0 && width > 0) {
       const float coverage =
           footprint_coverage(width, distance(u, sqrtf(squared)));
-      if (coverage > 0 && !emit(t, coverage, shell_brightness<SHADED>(0.0f))) {
+      if (coverage > 0 && !emit(t, shell_tangent_coverage(coverage),
+                                shell_brightness<SHADED>(0.0f))) {
         return false;
       }
     }
@@ -595,6 +606,8 @@ HS_O3_FN __attribute__((always_inline)) inline bool composite_shell_cell(
           .25f * (roots.far - roots.near) * fabsf(incidence) * inverse_length;
       hit.coverage = footprint_coverage<true>(width, depth);
     }
+    if (roots.near == roots.far)
+      hit.coverage = shell_tangent_coverage(hit.coverage);
     result.trace.contribution = hit;
     appearance.composite(composite, t, hit.coverage);
     if (composite.saturated()) {

@@ -550,7 +550,7 @@ inline void test_periodic_shell_traversal_budgets() {
       camera, {1, 0, 0}, 1, .3f, {.04f, 0}, limits, appearance);
   HS_EXPECT_EQ(filtered.trace.counters.layers, 1);
   HS_EXPECT_FALSE(filtered.trace.contribution.verified);
-  HS_EXPECT_NEAR(filtered.trace.contribution.coverage, .25f, 1e-5f);
+  HS_EXPECT_NEAR(filtered.trace.contribution.coverage, .4375f, 1e-5f);
   const auto unfiltered = SDF::detail::reference::shade_periodic_shells(
       camera, {1, 0, 0}, 1, .3f, {}, limits, appearance);
   HS_EXPECT_EQ(unfiltered.trace.counters.layers, 0);
@@ -565,8 +565,9 @@ inline void test_periodic_shell_traversal_budgets() {
       (ambient_distance - .3f) * ambient_distance / .245f;
   HS_EXPECT_EQ(slice_filtered.trace.counters.layers, 1);
   HS_EXPECT_FALSE(slice_filtered.trace.contribution.verified);
+  const float uncovered = .5f + projected_distance / FOOTPRINT.at(.5f);
   HS_EXPECT_NEAR(slice_filtered.trace.contribution.coverage,
-                 .5f - projected_distance / FOOTPRINT.at(.5f), 1e-5f);
+                 1 - uncovered * uncovered, 1e-5f);
   HS_EXPECT_NEAR(slice_filtered.trace.contribution.normal.y, 1, 1e-6f);
 
   camera.center = {{-.5f, .235f, 0, .18f}};
@@ -705,7 +706,6 @@ inline void compare_shell_march(const ShellMarchCase (&cases)[Count],
             trace(prepared, camera, direction, limits, appearance, layers);
         const Pixel expected = cells.color.color * cells.color.alpha;
         HS_EXPECT_EQ(march.status, cells.trace.status);
-        // Tangent-root rounding can choose either side of the silhouette jump.
         mismatched += max_channel_gap(march.color, expected) > 24;
         ++compared;
         hits += cells.trace.counters.layers > 0;
@@ -892,9 +892,10 @@ shell_neighborhood(const Raycast::PreparedCamera &camera,
     if (discriminant >= 0) {
       const float half_chord = sqrtf(discriminant) / a;
       const float center = -b / a;
+      const bool tangent = center - half_chord == center + half_chord;
       for (const int sign : {-1, 1}) {
         const float T = center + sign * half_chord;
-        if (T < near || T > far || (sign == 1 && half_chord == 0))
+        if (T < near || T > far || (sign == 1 && tangent))
           continue;
         float g[4] = {};
         for (int k = 0; k < dimensions; ++k)
@@ -903,8 +904,10 @@ shell_neighborhood(const Raycast::PreparedCamera &camera,
         const float length = projected(g);
         const float depth =
             length > 0 ? half_chord * half_chord / (2 * length) : 0;
+        const float coverage =
+            width > 0 ? hs::clamp(.5f + depth / width, 0.0f, 1.0f) : 1.0f;
         found.push_back(
-            {T, width > 0 ? hs::clamp(.5f + depth / width, 0.0f, 1.0f) : 1.0f});
+            {T, tangent ? coverage + (1 - coverage) * coverage : coverage});
       }
     } else if (footprint.angular_span > 0) {
       const float t = -b / a;
@@ -920,7 +923,7 @@ shell_neighborhood(const Raycast::PreparedCamera &camera,
         const float distance = (length - r) * length / projected_value;
         const float coverage = hs::clamp(.5f - distance / width, 0.0f, 1.0f);
         if (coverage > 0)
-          found.push_back({t, coverage});
+          found.push_back({t, coverage + (1 - coverage) * coverage});
       }
     }
     int k = 0;
@@ -936,35 +939,39 @@ shell_neighborhood(const Raycast::PreparedCamera &camera,
   return found;
 }
 
-/** @brief An exact tangent contributes once at half coverage. */
+/** @brief At full opacity, filtered shell alpha is continuous across tangency. */
 inline void test_periodic_shell_tangent_reference() {
   Raycast::PreparedCamera camera;
-  camera.center = {{-.5f, .25f, 0, 0}};
   camera.interval = {.25f, .75f};
-  const Raycast::Footprint footprint{.01f, 0};
-  const auto hits =
-      shell_neighborhood(camera, math::X_AXIS, 1, .25f, footprint);
+  constexpr Raycast::Footprint FOOTPRINT{.01f, 0};
   PaletteFixture<ConstantPalette> fixture;
-  const Raycast::Appearance appearance{.1f, 0, 1, &fixture.palette.view()};
-  const auto prepared =
-      SDF::prepare_periodic_shells(camera, 1, .25f, footprint);
-  HS_EXPECT_TRUE(prepared.single_owner);
-  LayerComposite expected;
-  appearance.composite(expected, .5f, .5f);
-  HS_EXPECT_GT(expected.premultiplied().r, 0);
+  const Raycast::Appearance appearance{0, 0, 4, &fixture.palette.view()};
   SDF::ShellLayerStorage layers;
-  const auto single = SDF::trace_periodic_shells_3d(
-      prepared, camera, math::X_AXIS, {}, appearance);
-  const auto general = SDF::trace_periodic_shells_march<3>(
-      prepared, camera, math::X_AXIS, {}, appearance, layers);
-  for (const auto &trace : {single, general}) {
-    HS_EXPECT_EQ(trace.status, Raycast::TraceStatus::RANGE_COMPLETE);
-    HS_EXPECT_EQ(trace.color, expected.premultiplied());
-  }
-  HS_EXPECT_EQ(hits.size(), size_t{1});
-  if (hits.size() == 1) {
-    HS_EXPECT_EQ(hits.front().t, .5f);
-    HS_EXPECT_EQ(hits.front().coverage, .5f);
+  for (const float offset : {-1e-6f, 0.0f, 1e-6f}) {
+    camera.center = {{-.5f, .25f + offset, 0, 0}};
+    const auto hits =
+        shell_neighborhood(camera, math::X_AXIS, 1, .25f, FOOTPRINT);
+    HS_EXPECT_EQ(hits.size(), offset < 0 ? size_t{2} : size_t{1});
+    LayerComposite expected;
+    for (const auto &hit : hits)
+      appearance.composite(expected, hit.t, hit.coverage);
+    HS_EXPECT_NEAR(expected.finish().alpha, .75f, .00025f);
+    const auto prepared =
+        SDF::prepare_periodic_shells(camera, 1, .25f, FOOTPRINT);
+    HS_EXPECT_TRUE(prepared.single_owner);
+    const auto cells = SDF::detail::reference::shade_periodic_shells(
+        prepared, camera, math::X_AXIS, {}, appearance);
+    HS_EXPECT_EQ(cells.trace.status, Raycast::TraceStatus::RANGE_COMPLETE);
+    HS_EXPECT_EQ(cells.trace.counters.layers, offset < 0 ? 2 : 1);
+    HS_EXPECT_NEAR(cells.color.alpha, expected.finish().alpha, 1e-5f);
+    const auto single = SDF::trace_periodic_shells_3d(
+        prepared, camera, math::X_AXIS, {}, appearance);
+    const auto general = SDF::trace_periodic_shells_march<3>(
+        prepared, camera, math::X_AXIS, {}, appearance, layers);
+    for (const auto &trace : {single, general}) {
+      HS_EXPECT_EQ(trace.status, Raycast::TraceStatus::RANGE_COMPLETE);
+      HS_EXPECT_LE(max_channel_gap(trace.color, expected.premultiplied()), 1);
+    }
   }
 }
 
