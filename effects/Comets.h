@@ -250,9 +250,8 @@ private:
     // The newest record's sub-poses are reached over this frame.
     const size_t length = node->trail.length();
     const auto &newest = node->trail.get(length - 1);
-    const float span = static_cast<float>(length);
-    const float scale = !was_full && length > 1 ? span / (span - 1) : 1.0f;
-    const float shift = was_full ? 1.0f / TRAIL_LENGTH : 0.0f;
+    const float span = static_cast<float>(was_full ? TRAIL_LENGTH : length);
+    const auto [scale, shift] = Animation::TrailAge{span, was_full}.start();
     const auto &previous_palette =
         palette_moves ? drawn_palette : baked_palette;
     const bool timed = !Spacetime::flat_surface();

@@ -180,6 +180,34 @@ private:
   Trail<math::Snorm3, CAP> snapshots;
 };
 
+/** @brief Maps trail progress back across a recording step. */
+struct TrailAge {
+  float spans;  ///< Contributing age intervals, positive after eviction.
+  bool evicted; ///< Whether recording evicted the tail.
+
+  /** @brief Precomputed progress transform for a trail. */
+  struct Transform {
+    float scale; ///< Progress multiplier.
+    float shift; ///< Eviction offset.
+  };
+
+  /** @brief Precomputes the frame-start progress transform.
+   * @return Scale and shift before clamping at the previous head. */
+  HS_HOT_INLINE Transform start() const {
+    return {filling() ? spans / (spans - 1.0f) : 1.0f, shift()};
+  }
+
+  /** @brief Precomputes the change in progress for interpolation.
+   * @return Scale and shift for the unclamped change from frame end to start. */
+  HS_HOT_INLINE Transform delta() const {
+    return {filling() ? 1.0f / (spans - 1.0f) : 0.0f, shift()};
+  }
+
+private:
+  HS_HOT_INLINE bool filling() const { return !evicted && spans > 1.0f; }
+  HS_HOT_INLINE float shift() const { return evicted ? 1.0f / spans : 0.0f; }
+};
+
 } // namespace Animation
 
 /**

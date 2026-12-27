@@ -453,9 +453,8 @@ private:
     const float bound = retain_trail_endpoints(vertices, history_indices);
     const float palette_shift = phase_delta / params.scale_factor -
                                 (was_full ? 1.0f / TRAIL_LENGTH : 0.0f);
-    const float eviction_step = was_full ? 1.0f / active : 0.0f;
-    const float fill_step =
-        !was_full && active > 1.0f ? 1.0f / (active - 1.0f) : 0.0f;
+    const auto [fill_step, eviction_step] =
+        Animation::TrailAge{active, was_full}.delta();
     auto shade = [=, this](float palette_t, float time) HS_HOT_INLINE {
       const float age_t = palette_t / fill_scale;
       const float age_shift = eviction_step + age_t * fill_step;
