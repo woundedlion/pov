@@ -120,67 +120,82 @@ struct CometsWhiteBox {
     HS_EXPECT_GT(checked, 0);
   }
 
-  /**
-   * @brief Scans the trail at a camera held still.
-   * @param c Effect whose trail is drawn.
-   * @param palette_moves Whether the LUT moved since the last frame.
-   * @return Displayed frame.
-   */
-  static std::vector<Pixel> draw_trail(C &c, bool palette_moves) {
-    return draw_captured<SMALL_W, SMALL_H>(
-        c, [&](Canvas &canvas) { c.draw_trail(canvas, palette_moves); });
-  }
-  static void hold_camera(C &c) { c.orientation.collapse(); }
   static const BakedPalette &baked_palette(const C &c) {
     return c.baked_palette.view();
   }
   static const BakedPalette &drawn_palette(const C &c) {
     return c.drawn_palette.view();
   }
-  static void rebake_crossfade(C &c, const BakedPalette &from,
-                               const BakedPalette &to, float w) {
-    c.baked_palette.rebake_crossfade(from, to, w);
-  }
-  static void restore_palette(C &c, const BakedPalette &saved) {
-    c.baked_palette.rebake_copy(saved);
-  }
   static bool wipe_pending(const C &c) { return c.wipe.pending; }
+
+  /** @brief Compares a sweep with each disc's colors in consecutive histories.
+   * @param records Number of frames before the measured sweep.
+   * @param wipe Whether the palette changes during the sweep. */
+  static void check_trail_colors(int records, bool wipe) {
+    HS_CONTEXT("prior records", records);
+    HS_CONTEXT("wipe", wipe);
+    reset_globals();
+    C fx;
+    fx.init();
+    hs_test::run_frames(fx, records - 2);
+    if (wipe)
+      roll_palette_over(fx);
+    hs_test::run_frames(fx, 2);
+
+    auto &trail = fx.node->trail;
+    const auto shade = [&](float t) {
+      Color4 color = fx.baked_palette.get(t);
+      color.alpha *= math::quintic_kernel(t) * fx.params.alpha;
+      return color;
+    };
+    std::vector<Color4> previous;
+    deep_tween(trail, [&](const math::Quaternion &, float t) {
+      previous.push_back(shade(t));
+    });
+    // The last sub-pose of an evicted record starts its successor.
+    const size_t first =
+        records == C::TRAIL_LENGTH ? trail.get(0).length() - 1 : 0;
+    hs_test::run_frames(fx, 1);
+    if (wipe)
+      HS_EXPECT_FALSE(drawn_palette(fx).same_entries(baked_palette(fx)));
+    std::vector<Pixel> actual;
+    capture_frame<SMALL_W, SMALL_H>(fx, actual);
+
+    const auto expected = column_time_oracle<SMALL_W, SMALL_H>([&](float u) {
+      return draw_captured<SMALL_W, SMALL_H>(fx, [&](Canvas &canvas) {
+        ScratchScope scope(scratch_arena_a);
+        auto basis = Scan::prepare_column_basis<SMALL_W, SMALL_H>(
+            scratch_arena_a, fx.orientation);
+        Scan::ColumnBasisScope column_scope(canvas, basis);
+        size_t i = first;
+        deep_tween(trail, [&](size_t record, size_t sub,
+                              const math::Quaternion &q, float t) {
+          const Color4 start =
+              i < previous.size() ? previous[i++] : previous.back();
+          if (record + 1 == trail.length() &&
+              u < float(sub) / (trail.get(record).length() - 1))
+            return;
+          const Color4 color = start.lerp(shade(t), u);
+          auto shader = [&](const math::Vector &, Fragment &f) {
+            f.color = color;
+          };
+          const auto center =
+              fx.orientation.orient(math::rotate(fx.node->v, q));
+          Scan::Point::draw<SMALL_W, SMALL_H>(fx.filters, canvas, center,
+                                              fx.params.thickness, shader);
+        });
+      });
+    });
+    HS_EXPECT_GT(expect_frames_within("comets trail", actual, expected, 2), 30);
+  }
 };
 
-/** @brief Channel bound of a Comets column against its crossfaded-LUT
- *  oracle. */
-inline constexpr int COMETS_WIPE_BOUND = 2;
-
-/**
- * @brief Each column of a trail drawn during a palette wipe shades its discs
- *        from the LUT crossfaded to its sweep time, on both arms.
- */
-inline void test_comets_wipe_shades_at_column_time() {
+/** @brief Trail age and palette changes follow the sweep on both arms. */
+inline void test_comets_trail_shades_at_column_time() {
   using WB = CometsWhiteBox;
-  reset_globals();
-  WB::C effect;
-  effect.init();
-  hs_test::run_frames(effect, 24);
-  WB::roll_palette_over(effect);
-  hs_test::run_frames(effect, WB::wipe_frames() / 4);
-  WB::hold_camera(effect);
-  HS_EXPECT_FALSE(
-      WB::drawn_palette(effect).same_entries(WB::baked_palette(effect)));
-
-  ScratchScope scope(scratch_arena_b);
-  BakedPaletteStorage saved;
-  saved.clone_from(WB::baked_palette(effect), scratch_arena_b);
-  const std::vector<Pixel> drawn = WB::draw_trail(effect, true);
-  const std::vector<Pixel> expected =
-      column_time_oracle<SMALL_W, SMALL_H>([&](float u) {
-        WB::rebake_crossfade(effect, WB::drawn_palette(effect), saved, u);
-        const std::vector<Pixel> frame = WB::draw_trail(effect, false);
-        WB::restore_palette(effect, saved);
-        return frame;
-      });
-  HS_EXPECT_GT(
-      expect_frames_within("comets wipe", drawn, expected, COMETS_WIPE_BOUND),
-      30);
+  WB::check_trail_colors(24, true);
+  WB::check_trail_colors(WB::C::TRAIL_LENGTH - 1, false);
+  WB::check_trail_colors(WB::C::TRAIL_LENGTH, false);
 }
 
 /**

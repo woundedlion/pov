@@ -15,7 +15,7 @@ void run_comets_cases() {
   HS_RUN(CometsWhiteBox::test_paths_close);
   HS_RUN(CometsWhiteBox::test_births_skip_earlier_columns);
   HS_RUN(run_case, test_comets_rollover_skipped_mid_wipe);
-  HS_RUN(run_case, test_comets_wipe_shades_at_column_time);
+  HS_RUN(run_case, test_comets_trail_shades_at_column_time);
   HS_RUN(run_case, test_comets_wipe_history);
   HS_RUN(run_case, test_comets_palette_rolls_while_presets_paused);
   if (effects_full_suite()) {

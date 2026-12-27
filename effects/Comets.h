@@ -215,13 +215,14 @@ public:
       wipe.step(baked_palette, palette);
     }
 
+    const bool was_full = node->trail.length() == TRAIL_LENGTH;
     node->trail.record(node->orientation);
 
     // Alpha below one slider LSB: skip rasterizing; the trail still records.
     if (params.alpha < MIN_VISIBLE_ALPHA)
       return;
 
-    draw_trail(canvas, palette_moves);
+    draw_trail(canvas, palette_moves, was_full);
   }
 
 private:
@@ -236,20 +237,26 @@ private:
    * @param palette_moves Whether the palette LUT changed since the last
    *        frame; each column then shades at its sweep time between
    *        `drawn_palette` and the current LUT.
-   * @details Each column sees the world orientation at its sweep time, and a
-   * sub-pose recorded this frame lights only the columns swept after it was
-   * reached.
+   * @param was_full Whether recording evicted the oldest frame.
+   * @details Each column sees the orientation and trail colors at its sweep
+   * time. New sub-poses light only the columns swept after their birth.
    */
-  void draw_trail(Canvas &canvas, bool palette_moves) {
+  void draw_trail(Canvas &canvas, bool palette_moves, bool was_full) {
     HS_PROFILE(cm_draw_trail);
     ScratchScope column_guard(scratch_arena_a);
     Scan::ColumnBasis column_basis =
         Scan::prepare_column_basis<W, H>(scratch_arena_a, orientation);
     Scan::ColumnBasisScope column_scope(canvas, column_basis);
     // The newest record's sub-poses are reached over this frame.
-    const auto &newest = node->trail.get(node->trail.length() - 1);
-    const int newest_last =
-        !Spacetime::flat_surface() ? newest.length() - 1 : 0;
+    const size_t length = node->trail.length();
+    const auto &newest = node->trail.get(length - 1);
+    const float span = static_cast<float>(length);
+    const float scale = !was_full && length > 1 ? span / (span - 1) : 1.0f;
+    const float shift = was_full ? 1.0f / TRAIL_LENGTH : 0.0f;
+    const auto &previous_palette =
+        palette_moves ? drawn_palette : baked_palette;
+    const bool timed = !Spacetime::flat_surface();
+    const int newest_last = timed ? newest.length() - 1 : 0;
     // A disc that cannot reach the clip over the frame draws nothing.
     const bool culls = !params.debug_bb && !canvas.debug();
     const float sweep = column_basis.azimuth ? column_basis.sweep_arc : 0.0f;
@@ -262,26 +269,26 @@ private:
       math::Vector v_final = orientation.orient(v_local);
       if (culls && !Plot::cap_may_touch_clip<H>(cap, v_final))
         return;
-      const float fade = math::quintic_kernel(t) * params.alpha;
       Color4 color = baked_palette.get(t);
-      color.alpha *= fade;
-      auto fragment_shader = [&](const math::Vector &, Fragment &f) {
-        f.color = color;
-      };
-      column_basis.birth = newest_last > 0 && record + 1 == node->trail.length()
+      color.alpha *= math::quintic_kernel(t) * params.alpha;
+      column_basis.birth = newest_last > 0 && record + 1 == length
                                ? static_cast<float>(sub) / newest_last
                                : 0.0f;
 
       HS_PROFILE_DEEP(cm_point_scan);
-      if (palette_moves) {
-        Color4 drawn = drawn_palette.get(t);
-        drawn.alpha *= fade;
+      if (timed) {
+        const float previous_t = fminf(1.0f, t * scale + shift);
+        Color4 drawn = previous_palette.get(previous_t);
+        drawn.alpha *= math::quintic_kernel(previous_t) * params.alpha;
         auto timed_shader = [&](const math::Vector &, Fragment &f, float u) {
           f.color = drawn.lerp(color, u);
         };
         Scan::Point::draw<W, H>(filters, canvas, v_final, params.thickness,
                                 timed_shader, params.debug_bb);
       } else {
+        auto fragment_shader = [&](const math::Vector &, Fragment &f) {
+          f.color = color;
+        };
         Scan::Point::draw<W, H>(filters, canvas, v_final, params.thickness,
                                 fragment_shader, params.debug_bb);
       }
