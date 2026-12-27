@@ -677,6 +677,18 @@ template <typename State, typename Binding>
 concept ParamsPreparedProvider =
     PreparedProvider<State, Binding> && Detail::ParamsProvider<State, Binding>;
 
+/** @brief A parameter provider with the fields read by the warp envelope.
+ * @tparam State Parameter provider.
+ * @tparam Binding Chain binding.
+ * @tparam EnvelopePolicy Displacement envelope policy. */
+template <typename State, typename Binding, typename EnvelopePolicy>
+concept EnvelopeParamsProvider =
+    Detail::ParamsProvider<State, Binding> &&
+    (!std::is_same_v<EnvelopePolicy, EdgeFadeEnvelope> ||
+     requires(const typename Binding::FrameState &frame) {
+       { State::params(frame).edge_width } -> std::convertible_to<float>;
+     });
+
 /** @brief Length of a stage delta, or zero when @p required is false.
     @param delta Stage displacement.
     @param required Whether to measure it.
@@ -1323,7 +1335,8 @@ struct WaveShear : PrepareFromState<State> {
    */
   template <typename CandidateBinding>
   static constexpr bool PROVIDER_VALID =
-      ParamsPreparedProvider<State, CandidateBinding> &&
+      PreparedProvider<State, CandidateBinding> &&
+      EnvelopeParamsProvider<State, CandidateBinding, EnvelopePolicy> &&
       requires(const typename CandidateBinding::FrameState &frame) {
         { State::params(frame).strength } -> std::convertible_to<float>;
         { State::params(frame).frequency } -> std::convertible_to<float>;
@@ -1331,11 +1344,7 @@ struct WaveShear : PrepareFromState<State> {
         { State::prepare(frame).rotation_cos } -> std::convertible_to<float>;
         { State::prepare(frame).rotation_sin } -> std::convertible_to<float>;
         { State::path_length_required(frame) } -> std::same_as<bool>;
-      } &&
-      (!std::is_same_v<EnvelopePolicy, EdgeFadeEnvelope> ||
-       requires(const typename CandidateBinding::FrameState &frame) {
-         { State::params(frame).edge_width } -> std::convertible_to<float>;
-       });
+      };
 
   /// Slot state `State::prepare` resolves.
   using Prepared = StatePrepared<State>;
@@ -1515,7 +1524,8 @@ struct VectorNoise : PrepareFromState<State> {
    */
   template <typename CandidateBinding>
   static constexpr bool PROVIDER_VALID =
-      ParamsPreparedProvider<State, CandidateBinding> &&
+      PreparedProvider<State, CandidateBinding> &&
+      EnvelopeParamsProvider<State, CandidateBinding, EnvelopePolicy> &&
       requires(const typename CandidateBinding::FrameState &frame) {
         { State::params(frame).strength } -> std::convertible_to<float>;
         { State::params(frame).scale } -> std::convertible_to<float>;
@@ -1526,11 +1536,7 @@ struct VectorNoise : PrepareFromState<State> {
           State::prepare(frame).noise_loop.offset
         } -> std::convertible_to<math::Vector>;
         { State::path_length_required(frame) } -> std::same_as<bool>;
-      } &&
-      (!std::is_same_v<EnvelopePolicy, EdgeFadeEnvelope> ||
-       requires(const typename CandidateBinding::FrameState &frame) {
-         { State::params(frame).edge_width } -> std::convertible_to<float>;
-       });
+      };
 
   /// Slot state `State::prepare` resolves.
   using Prepared = StatePrepared<State>;
@@ -1583,18 +1589,14 @@ struct CurlFlow : ApproximationDefaults {
    */
   template <typename CandidateBinding>
   static constexpr bool PROVIDER_VALID =
-      Detail::ParamsProvider<State, CandidateBinding> &&
+      EnvelopeParamsProvider<State, CandidateBinding, EnvelopePolicy> &&
       requires(const typename CandidateBinding::FrameState &frame) {
         { State::params(frame).strength } -> std::convertible_to<float>;
         { State::params(frame).scale } -> std::convertible_to<float>;
         { State::phase(frame) } -> std::same_as<float>;
         { State::noise(frame) } -> std::same_as<const FastNoiseLite &>;
         { State::path_length_required(frame) } -> std::same_as<bool>;
-      } &&
-      (!std::is_same_v<EnvelopePolicy, EdgeFadeEnvelope> ||
-       requires(const typename CandidateBinding::FrameState &frame) {
-         { State::params(frame).edge_width } -> std::convertible_to<float>;
-       });
+      };
 
   /** @brief This frame's point on the plane domain's time loop. */
   using Prepared = math::Vector;
