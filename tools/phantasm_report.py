@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tarfile
 
+from layout_records import SHIPPING_RPM
 from parse_phantasm_profile import capture, PROVENANCE, sweep_logs
 from parse_profile import marker_group_key, parse_capture
 
@@ -106,7 +107,7 @@ def schedules(revision):
 def instrumented(path):
     """Keep separate counter windows. Never attribute these costs to a shipping frame."""
     body = path.read_text(encoding="utf-8", errors="replace")
-    header = re.search(r"^profile harness: effect=(\S+) config=ship .*?\brpm=480\b", body, re.M)
+    header = re.search(rf"^profile harness: effect=(\S+) config=ship .*?\brpm={SHIPPING_RPM}\b", body, re.M)
     provenance = dict(PROVENANCE.findall(body))
     sidecar = path.with_suffix(".provenance")
     if "source_sha" not in provenance and sidecar.is_file():

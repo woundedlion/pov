@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 
 from cpp_roster import playlist_shows
+from layout_records import SHIPPING_RPM
 from parse_profile import DISPLAY_WINDOW_US
 
 SELECTION = re.compile(r"^profile selected index=(\d+) segment=(\d+) role=(\w+) rows=(\d+) rpm=(\d+)$")
@@ -91,7 +92,7 @@ def capture(log, roster):
     completed = []
     for line in body.splitlines():
         if found := SELECTION.fullmatch(line):
-            if index is not None or int(found[4]) != len(roster) or int(found[5]) != 480:
+            if index is not None or int(found[4]) != len(roster) or int(found[5]) != SHIPPING_RPM:
                 raise ValueError(f'{log}: unexpected playlist selection')
             index = int(found[1])
             segment, role = int(found[2]), found[3]

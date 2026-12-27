@@ -26,6 +26,8 @@ import time
 import serial
 from serial.tools import list_ports
 
+from layout_records import SHIPPING_RPM
+
 TEENSY_VID = 0x16C0
 # Host receive queue requested where the driver supports it (Windows).
 RX_BUFFER_BYTES = 1 << 20
@@ -57,7 +59,7 @@ class PlaylistSelection:
             expected_role = b"standalone" if self.segment is not None else b"synchronized"
             if (self.roster is not None or int(effect) != self.effect
                     or int(segment) != expected_segment or role != expected_role
-                    or int(rpm) != 480 or int(roster) not in range(self.effect + 1, 65)):
+                    or int(rpm) != SHIPPING_RPM or int(roster) not in range(self.effect + 1, 65)):
                 raise SystemExit(f"Unexpected profile selection: {line!r}")
             self.roster = int(roster)
         elif match := PLAYLIST_BUILD.match(line):
