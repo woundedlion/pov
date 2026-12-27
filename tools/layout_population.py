@@ -77,18 +77,15 @@ def _perturb(ref, seed, rng, names, donor=None):
     return colors
 
 
-def starts(ref, seed, sources, random_seed, *, prioritize_solver):
+def starts(ref, seed, sources, random_seed):
     """Construct independent feasible trajectories with a bounded retry count."""
     rng = random.Random(random_seed)
     result = []
-    pending = [item for item in sources if item[0] == "elite"][:4]
+    solved = [item for item in sources if item[0] == "cpsat"]
+    pending = solved[:2] + [item for item in sources if item[0] == "elite"][:4]
     pending.append(("seed", seed))
-    pending.extend(item for item in sources if item[0] != "elite")
-    if prioritize_solver:
-        # Reserve room before the six-start cap, including when four elites were supplied.
-        solved = [s for s in pending if s[0] == "cpsat"]
-        others = [s for s in pending if s[0] != "cpsat"]
-        pending = solved[:2] + others + solved[2:]
+    pending.extend(item for item in sources if item[0] not in ("elite", "cpsat"))
+    pending.extend(solved[2:])
     for _ in range(32):
         if pending:
             origin, colors = pending.pop(0)

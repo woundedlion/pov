@@ -2445,10 +2445,7 @@ class _PopulationSearch:
                 journal.event("elite_rejected", reason=str(exc))
         sources.append(("incumbent", self.placement_colors(self.scorer.anchor_placement)))
         sources.extend(("cpsat", c) for c in starts if c != colors)
-        trajectories = layout_population.starts(
-            ref_state, colors, sources, self.options.random_seed,
-            prioritize_solver=self.options.variant == "population-global-exact",
-        )
+        trajectories = layout_population.starts(ref_state, colors, sources, self.options.random_seed)
         archive = layout_population.result_values(self.session.rank_evaluated(), self.options.objective)
         return layout_population.make_state(trajectories, self.options.random_seed, archive)
 

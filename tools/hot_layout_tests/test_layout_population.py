@@ -164,6 +164,12 @@ class PopulationTests(unittest.TestCase):
             **_fixture(), elite_recipes=[winner.recipe], budgets=ls.SearchBudgets(max_candidates=1))
         self.assertEqual(next(iter(repeated.evaluated)), winner.canonical_key)
 
+    def test_four_elites_and_incumbent_leave_room_for_solver(self):
+        sources = [("elite", {"s0": i}) for i in range(1, 5)]
+        sources.extend([("incumbent", {"s0": 5}), ("cpsat", {"s0": 6})])
+        starts = population.starts(_fixture()["ref_state"], {"s0": 0}, sources, random_seed=1)
+        self.assertIn(("cpsat", {"s0": 6}), [(t["origin"], t["colors"]) for t in starts])
+
     def test_joint_start_gets_replayed(self):
         """The global pass must reach ordered replay even with competing starting layouts."""
         import layout_cpsat
