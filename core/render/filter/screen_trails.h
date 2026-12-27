@@ -35,12 +35,7 @@ public:
    * @brief Constructs a screen trail buffer with the given fade lifetime.
    * @param lifetime Per-frame fade divisor in frames, in [1, 16777216].
    */
-  Trails(int lifetime) : lifetime(lifetime) {
-    HS_CHECK(lifetime > 0, "Screen::Trails: lifetime %d must be positive",
-             lifetime);
-    HS_CHECK(lifetime <= MAX_LIFETIME, "Screen::Trails: lifetime %d exceeds %d",
-             lifetime, MAX_LIFETIME);
-  }
+  Trails(int lifetime) : lifetime(checked_lifetime(lifetime)) {}
 
   /**
    * @brief Retunes the trail length at runtime.
@@ -48,11 +43,7 @@ public:
    * @details Shortening caps buffered points to the new remaining lifetime.
    */
   void set_lifetime(int new_lifetime) {
-    HS_CHECK(new_lifetime > 0, "Screen::Trails: lifetime %d must be positive",
-             new_lifetime);
-    HS_CHECK(new_lifetime <= MAX_LIFETIME,
-             "Screen::Trails: lifetime %d exceeds %d", new_lifetime,
-             MAX_LIFETIME);
+    checked_lifetime(new_lifetime);
     if (new_lifetime < lifetime && points) {
       points.check_storage_alive("Screen::Trails");
       for (DecayPixel &point : points.live())
@@ -137,6 +128,17 @@ public:
   }
 
 private:
+  /** @brief Checks the trail fade divisor.
+   * @param lifetime Requested duration in frames.
+   * @return Validated lifetime. */
+  static int checked_lifetime(int lifetime) {
+    HS_CHECK(lifetime > 0, "Screen::Trails: lifetime %d must be positive",
+             lifetime);
+    HS_CHECK(lifetime <= MAX_LIFETIME, "Screen::Trails: lifetime %d exceeds %d",
+             lifetime, MAX_LIFETIME);
+    return lifetime;
+  }
+
   /**
    * @brief Trail alpha at or below which a sample seeds nothing and a buffered point
    * emits nothing.

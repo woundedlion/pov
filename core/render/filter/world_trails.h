@@ -51,10 +51,7 @@ public:
    * @details Upper bound is structural: ttl is a uint8_t, so lifetime > 255
    * would wrap the trail length.
    */
-  Trails(int lifetime) : lifetime(lifetime) {
-    HS_CHECK(lifetime > 0 && lifetime <= 255,
-             "World::Trails: lifetime %d outside [1, 255]", lifetime);
-  }
+  Trails(int lifetime) : lifetime(checked_lifetime(lifetime)) {}
 
   /**
    * @brief Retunes the trail length at runtime.
@@ -62,8 +59,7 @@ public:
    * @details Shortening caps buffered points to the new remaining lifetime.
    */
   void set_lifetime(int new_lifetime) {
-    HS_CHECK(new_lifetime > 0 && new_lifetime <= 255,
-             "World::Trails: lifetime %d outside [1, 255]", new_lifetime);
+    checked_lifetime(new_lifetime);
     if (new_lifetime < lifetime && items) {
       items.check_storage_alive("World::Trails");
       for (Item &item : items.live())
@@ -195,6 +191,15 @@ public:
   uint32_t records() const { return recorded_samples; }
 
 private:
+  /** @brief Checks the trail fade divisor.
+   * @param lifetime Requested duration in frames.
+   * @return Validated lifetime. */
+  static int checked_lifetime(int lifetime) {
+    HS_CHECK(lifetime > 0 && lifetime <= 255,
+             "World::Trails: lifetime %d outside [1, 255]", lifetime);
+    return lifetime;
+  }
+
   /** @brief Seeds a source sample with rounded incoming age.
    * @param v Source point.
    * @param age Incoming age in frames. */
