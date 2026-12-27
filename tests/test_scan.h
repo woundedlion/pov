@@ -213,6 +213,7 @@ inline int run_scan_tests() {
   HS_RUN(test_ripple_separated_motion_plan);
   HS_RUN(test_ripple_displaced_motion_plan);
   HS_RUN(test_ripple_overlapping_motion_plan);
+  HS_RUN(test_ripple_moving_face_columns);
   HS_RUN(test_motion_plan_jump_ignores_clip);
   HS_RUN(test_endpoint_history_start);
   HS_RUN(test_plan_motion_recorded_start);

@@ -520,6 +520,45 @@ inline void test_ripple_overlapping_motion_plan() {
   });
 }
 
+/** @brief A face with moving endpoints stays visible at the ripple crest. */
+inline void test_ripple_moving_face_columns() {
+  constexpr int W = 288, H = 144;
+  constexpr float HALF_PI = math::PI_F / 2;
+  constexpr float DISTANCE = 1.006f;
+  constexpr float AMPLITUDE = 0.12f;
+  constexpr float THETA = HALF_PI - AMPLITUDE;
+  auto pool = make_ripple_pool(AMPLITUDE, 0.35f);
+  pool.wave.center = math::Vector::from_spherical(THETA - DISTANCE, HALF_PI);
+  const std::array source{
+      math::Vector::from_spherical(THETA, HALF_PI),
+      math::Vector::from_spherical(THETA + 0.002f, HALF_PI - 0.002f),
+      math::Vector::from_spherical(THETA + 0.002f, HALF_PI + 0.002f)};
+  ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
+  MeshState mesh;
+  build_single_face(mesh, source.size(), [&](size_t i) {
+    return ripple_params_transform(source[i], pool.wave);
+  });
+  const auto before = pool.wave.during_step(0.0f);
+  for (size_t i = 0; i < source.size(); ++i)
+    HS_EXPECT_GT(
+        hs_test::chord_angle_between(
+            mesh.vertices[i], ripple_params_transform(source[i], before)),
+        Scan::HELD_VERTEX_ARC<W>);
+  const auto middle =
+      ripple_params_transform(source[0], pool.wave.during_step(0.5f));
+  HS_EXPECT_NEAR(atan2f(middle.z, middle.x), HALF_PI, math::PI_F / W);
+  const Scan::ModelPath path{source.data()};
+  const float bound = Scan::motion_bound(path, source.size(), pool);
+  render_window_frame<W, H>(0, W, [&](Pipeline<W, H> &, Canvas &canvas) {
+    const auto plan = Scan::plan_motion<W>(canvas, mesh, path, bound, pool,
+                                           Scan::EndpointCamera::none(),
+                                           scratch_arena_b, scratch_arena_a);
+    HS_EXPECT_TRUE(plan.active);
+    if (plan.active)
+      HS_EXPECT_LE(math::wrap(W / 4 - plan.columns[0], W), plan.columns[1]);
+  });
+}
+
 /** @brief Every clip of a frame takes the same jump decision, whichever
  *  vertices it sees. */
 inline void test_motion_plan_jump_ignores_clip() {

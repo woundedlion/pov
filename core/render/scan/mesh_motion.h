@@ -617,8 +617,7 @@ HS_HOT_INLINE inline void add_band_arcs(const RippleMotion::RippleBand *bands,
 }
 
 /**
- * @brief Bound on how far a vertex strays from its endpoint between two
- *        nearly coincident endpoints.
+ * @brief Bound on a vertex's excursion from its endpoint over a frame.
  * @param model_arc The vertex's model motion over the frame (radians).
  * @param length Bound on its path's length.
  * @param apart Arc between its endpoints.
@@ -729,9 +728,9 @@ HS_HOT_FLASH_MEMBER bool motion_jumps(const ModelPath &path, size_t count,
  *         when any vertex, seen or not, moves past MAX_VERTEX_MOTION_PIXELS.
  * @details The faces the clip can see with a moving vertex are picked; any
  * non-held motion among them activates deformation. A picked face whose
- * vertices all move at most HELD_VERTEX_ARC draws once. For coincident endpoints,
- * half the swept ripple bands' path bound covers any excursion between the
- * endpoints. Each candidate vertex is evaluated at the frame's start.
+ * vertices all move at most HELD_VERTEX_ARC draws once. Swept ripple bands
+ * bound the excursion between endpoints. Each candidate vertex is evaluated
+ * at the frame's start.
  * The scan captures it from its column there.
  */
 template <int W, typename Pool, typename Camera>
@@ -783,6 +782,7 @@ HS_HOT_FLASH_MEMBER MotionPlan plan_motion(
   for (int b = 0; b < band_count; ++b)
     bands[b].center = camera(bands[b].center);
   const float held_cos = cosf(HELD_VERTEX_ARC<W>);
+  constexpr float COLUMN = math::TWO_PI_F / W;
   float min_cos = 1.0f;
   float interior_arc = 0.0f;
   const auto end_moment = path.moment(1.0f);
@@ -807,8 +807,15 @@ HS_HOT_FLASH_MEMBER MotionPlan plan_motion(
     if (band_count != 0) {
       const math::Vector model = camera(path.at(i, end_moment));
       add_band_arcs(bands, band_count, model, end, reach, bend);
-      if (c < held_cos)
-        reach = fmaxf(reach, cosine_arc(c));
+      if (c < held_cos) {
+        const float apart = cosine_arc(c);
+        reach = fmaxf(reach, apart);
+        if (bend > 0.0f && reach > apart + COLUMN) {
+          // The endpoint span already reserves a column for bend.
+          const float excursion = interior_reach(model_arc, reach, apart, bend);
+          interior_arc = fmaxf(interior_arc, excursion - COLUMN);
+        }
+      }
     }
     if (c >= held_cos) {
       if (reach == model_arc) {
@@ -820,17 +827,17 @@ HS_HOT_FLASH_MEMBER MotionPlan plan_motion(
         plan.moving[i] = 0;
         continue;
       }
-      interior_arc = fmaxf(interior_arc, fminf(reach, bound));
+      interior_arc = fmaxf(interior_arc, reach);
     }
     plan.start[i] = vertex_column(start, *canvas.column_basis(), 0.0f, W);
     plan.moving[i] = vertex_flags(reach);
   }
-  const float arc = fmaxf(interior_arc, acosf(hs::clamp(min_cos, -1.0f, 1.0f)));
+  const float arc =
+      fmaxf(fminf(interior_arc, bound), acosf(hs::clamp(min_cos, -1.0f, 1.0f)));
   if (drop_held_faces(mesh, plan.moving, plan.columns) == 0)
     return plan;
   plan.active = true;
-  moving_face_columns<W>(canvas, mesh, arc + math::TWO_PI_F / W, plan.columns,
-                         radii);
+  moving_face_columns<W>(canvas, mesh, arc + COLUMN, plan.columns, radii);
   return plan;
 }
 
