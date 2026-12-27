@@ -1931,8 +1931,7 @@ inline void test_shader_chain_knotwork_ring_crossings() {
                 ++ring_visits;
                 const int index = other - RING_OTHER;
                 const float dz =
-                    weave->sample_z(b, t) -
-                    weave->sample_ring_z({x, y}, weave->shape.sides, index);
+                    weave->sample_z(b, t) - weave->sample_ring_z({x, y}, index);
                 HS_EXPECT_TRUE(over ? dz > 0 : dz < 0);
                 HS_EXPECT_TRUE(weave->center_curve(index).nearest({x, y}).dist <
                                1e-5f);

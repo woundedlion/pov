@@ -186,7 +186,7 @@ blended_strands(const FaceWeave &weave, const SectorSegHot *segments,
     const int grid_legs = count;
     for (int c = 0; c < weave.center_count(); ++c)
       legs[count++] = {-1 - c, weave.center_curve(c).nearest(q).dist,
-                       weave.sample_ring_z(q, weave.shape.sides, c)};
+                       weave.sample_ring_z(q, c)};
     for (int i = 0; i < grid_legs;) {
       int stop = i + 1, near = i;
       for (; stop < grid_legs && legs[stop].strand == legs[i].strand; ++stop)

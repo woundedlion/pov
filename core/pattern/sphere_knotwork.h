@@ -2345,7 +2345,7 @@ private:
             continue;
           NearStrand entry{hit.dist,
                            hit.t,
-                           weave.sample_ring_z(q, sides, c),
+                           weave.sample_ring_z(q, c),
                            RING_STRAND,
                            static_cast<uint8_t>(c),
                            0,

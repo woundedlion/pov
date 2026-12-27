@@ -1787,12 +1787,10 @@ struct FaceWeave {
   }
 
   /** @param q Point in polygon face coordinates.
-   * @param sides Number of polygon sides.
    * @param index Center curve.
    * @return Smooth 3D height of the center ring in [-1, 1]. */
-  HS_HOT_INLINE float sample_ring_z(FacePoint2D q, int sides,
-                                    int index = 0) const {
-    return sample_center_z(ring_sector_fraction(q, sides), index);
+  HS_HOT_INLINE float sample_ring_z(FacePoint2D q, int index = 0) const {
+    return sample_center_z(ring_sector_fraction(q, shape.sides), index);
   }
 
   /** @param u Angular position within the sector.
@@ -1864,7 +1862,7 @@ struct FaceWeave {
         }
         for (int c = 0; c < center_count(); ++c)
           if (center_curve(c).nearest(q).dist * shape.depth < reach)
-            cross(sample_ring_z(q, shape.sides, c));
+            cross(sample_ring_z(q, c));
       }
       if (step[i] > MIN_STEP)
         split |= 1u << i;
@@ -2537,7 +2535,7 @@ public:
                   fy += p.y * push;
                 }
               } else if (fabsf(dr) < min_sep && fabsf(dr) > 1.0e-5f) {
-                const float dz = (zi - sample_ring_z(p, shape.sides)) * z_scale;
+                const float dz = (zi - sample_ring_z(p)) * z_scale;
                 const float d3_sq = dr * dr + dz * dz;
                 if (d3_sq < min_sep_sq) {
                   const float d3 = sqrtf(d3_sq);
