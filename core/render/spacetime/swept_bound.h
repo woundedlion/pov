@@ -77,7 +77,7 @@ HS_HOT_INLINE inline SweptHull swept_hull(const math::Vector *captures,
 /**
  * @brief Height interval of the directions a frame's swept primitive can
  *        reach.
- * @param points Unit captures of the primitive's vertices at the frame's
+ * @param captures Unit captures of the primitive's vertices at the frame's
  *        start and end.
  * @param count Number of captures, at least 1.
  * @param pad As swept_hull().
@@ -86,9 +86,9 @@ HS_HOT_INLINE inline SweptHull swept_hull(const math::Vector *captures,
  * @return False when the captures spread too far apart to bound, leaving
  *         [-1, 1].
  */
-HS_HOT_INLINE inline bool swept_heights(const math::Vector *points, int count,
+HS_HOT_INLINE inline bool swept_heights(const math::Vector *captures, int count,
                                         float pad, float &low, float &high) {
-  const SweptHull hull = swept_hull(points, count, pad);
+  const SweptHull hull = swept_hull(captures, count, pad);
   hull.heights(low, high);
   return hull.bounded();
 }
@@ -96,7 +96,7 @@ HS_HOT_INLINE inline bool swept_heights(const math::Vector *points, int count,
 /**
  * @brief Whether a frame's swept primitive stays on the side a plane's normal
  *        points to, for a plane through the centre.
- * @param points Unit captures of the primitive's vertices at the frame's
+ * @param captures Unit captures of the primitive's vertices at the frame's
  *        start and end.
  * @param count Number of captures.
  * @param pad As swept_hull().
@@ -107,11 +107,11 @@ HS_HOT_INLINE inline bool swept_heights(const math::Vector *points, int count,
  * @details The half-space is convex and holds the origin on its boundary, so
  * it holds the captures' normalized convex hull with them.
  */
-HS_HOT_INLINE inline bool swept_beyond(const math::Vector *points, int count,
+HS_HOT_INLINE inline bool swept_beyond(const math::Vector *captures, int count,
                                        float pad, const math::Vector &normal) {
   const float margin = pad * sqrtf(math::dot(normal, normal));
   for (int i = 0; i < count; ++i)
-    if (!(math::dot(points[i], normal) > margin))
+    if (!(math::dot(captures[i], normal) > margin))
       return false;
   return true;
 }

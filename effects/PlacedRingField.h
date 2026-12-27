@@ -18,7 +18,6 @@
 #include <tuple>
 #include "core/animation/animation.h"
 #include "core/color/palette_selection.h"
-#include "core/math/scalar_kernels.h"
 #include "core/mesh/solids.h"
 #include "core/platform/effect_identity.h"
 #include "core/render/filter/screen_anti_alias.h"

@@ -642,7 +642,7 @@ inline void test_dreamballs_select_mid_fade_out_respawns() {
                                    true);
 }
 
-/** @brief Pose rotation per frame at the peak of a slice spin, radians. */
+/** @brief Pose rotation per frame at the peak of a view spin, radians. */
 inline constexpr float FAST_SPIN = 0.12f;
 
 /** @brief DreamBalls orbit, transported framing, pose and fade match frozen

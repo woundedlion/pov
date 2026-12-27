@@ -579,11 +579,11 @@ HS_HOT_INLINE void deform_planned(Canvas &canvas, MeshState &mesh,
                                   float reach, ScanFn &&scan) {
   deform_mesh<W, H>(
       canvas, mesh,
-      Scan::VertexCapture{.active = plan.active,
-                          .columns = plan.columns,
-                          .moving = plan.moving,
-                          .start = plan.start,
-                          .reach = reach},
+      VertexCapture{.active = plan.active,
+                    .columns = plan.columns,
+                    .moving = plan.moving,
+                    .start = plan.start,
+                    .reach = reach},
       scratch,
       [&](size_t i, float u) HS_HOT_INLINE {
         return capture_position(plan, *path, ripples, camera, i, u);

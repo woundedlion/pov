@@ -66,16 +66,17 @@ inline bool polygon_is_concave(const float *xy, int count) {
  * @param mesh Source vertex storage.
  * @param idx Face vertex indices.
  * @param count Face vertex count.
- * @param v_value Source vertex count.
+ * @param num_vertices Source vertex count.
  * @param zx Receives centered x coordinates.
  * @param zy Receives centered y coordinates.
  * @return Sum of squared centered coordinates. */
 HS_COLD static float project_bake_face(const MeshState &mesh,
                                        const uint16_t *idx, int count,
-                                       size_t v_value, float *zx, float *zy) {
+                                       size_t num_vertices, float *zx,
+                                       float *zy) {
   math::Vector center(0, 0, 0);
   for (int k = 0; k < count; ++k) {
-    HS_CHECK(static_cast<size_t>(idx[k]) < v_value,
+    HS_CHECK(static_cast<size_t>(idx[k]) < num_vertices,
              "mesh face vertex index out of range");
     center = center + mesh.vertices[idx[k]];
   }

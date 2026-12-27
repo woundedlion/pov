@@ -6,7 +6,6 @@
  * @brief Raymarch white-box cases. */
 #pragma once
 
-#include "core/math/scalar_kernels.h"
 #include "effects/Raymarch.h"
 #include "effects/common/palette_recipes.h"
 #include "tests/effects/fixture.h"

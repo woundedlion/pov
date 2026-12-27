@@ -220,10 +220,11 @@ HS_O3_BEGIN
  */
 template <int W, int H, typename PipelineT, bool MinimalFragment,
           bool COLUMN_TIME, bool INLINE_RUNS, typename FragmentShaderT>
-HS_HOT_INLINE inline void rasterize_face_body(
-    PipelineT &pipeline, Canvas &canvas, const SDF::PreparedFace &shape,
-    FragmentShaderT &fragment_shader, const Scan::ColumnBasis *time,
-    FaceProjectionColumn *projections) {
+HS_HOT_INLINE inline void
+rasterize_face_body(PipelineT &pipeline, Canvas &canvas,
+                    const SDF::PreparedFace &shape,
+                    FragmentShaderT &fragment_shader, const ColumnBasis *time,
+                    FaceProjectionColumn *projections) {
   const auto &cr = source_clip<W, H>(pipeline, canvas);
   const auto xc = cr.x_clip();
 
@@ -532,7 +533,7 @@ template <int W, int H, typename PipelineT, bool MinimalFragment = false,
           typename FragmentShaderT>
 HS_NOINLINE_NOCLONE inline void rasterize_face_column_time(
     PipelineT &pipeline, Canvas &canvas, const SDF::PreparedFace &shape,
-    FragmentShaderT &fragment_shader, const Scan::ColumnBasis &time,
+    FragmentShaderT &fragment_shader, const ColumnBasis &time,
     FaceProjectionColumn *projections) {
   rasterize_face_body<W, H, PipelineT, MinimalFragment, true, false>(
       pipeline, canvas, shape, fragment_shader, &time, projections);
@@ -632,7 +633,7 @@ struct FacePadTables {
    * @param time Column-time state, or null for a static frame.
    * @return Padding tables valid for the arena scope. */
   template <int W, int H>
-  static FacePadTables prepare(Arena &arena, const Scan::ColumnBasis *time) {
+  static FacePadTables prepare(Arena &arena, const ColumnBasis *time) {
     const float sweep = time && time->azimuth ? time->sweep_arc : 0.0f;
     FacePadTables result{time ? time->mesh.face_pads : nullptr,
                          time ? time->mesh.compact_face_pads : nullptr,

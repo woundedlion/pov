@@ -414,9 +414,9 @@ HS_HOT_FLASH_MEMBER FaceKind classify_face(const SweptMesh &d, size_t face,
  * @param copy The copy.
  * @param arm The arm, 0 or 1.
  */
-HS_HOT_FLASH_MEMBER void scan_copy(const SweptMesh &d,
-                                   const Scan::FaceArmCopy &copy, int arm) {
-  Scan::ColumnBasis face_time = *d.canvas.column_basis();
+HS_HOT_FLASH_MEMBER void scan_copy(const SweptMesh &d, const FaceArmCopy &copy,
+                                   int arm) {
+  ColumnBasis face_time = *d.canvas.column_basis();
   face_time.mesh.face_copy = &copy;
   ColumnBasisScope scope(d.canvas, face_time);
   {
@@ -491,7 +491,7 @@ HS_HOT_FLASH_MEMBER void draw_arm_copy(const SweptMesh &d,
       identity[k] = static_cast<uint16_t>(k);
     }
   }
-  const Scan::FaceArmCopy copy{face, vertices, identity, order, count};
+  const FaceArmCopy copy{face, vertices, identity, order, count};
   scan_copy(d, copy, arm);
 }
 
@@ -530,8 +530,8 @@ HS_HOT_FLASH_MEMBER void sweep_face(const SweptMesh &d, size_t face) {
       middle = middle + paths[k].middle;
     }
   }
-  const Scan::PoleFaceSweep sweep{face, paths, count, middle.y > 0.0f};
-  Scan::ColumnBasis face_time = *d.canvas.column_basis();
+  const PoleFaceSweep sweep{face, paths, count, middle.y > 0.0f};
+  ColumnBasis face_time = *d.canvas.column_basis();
   face_time.mesh.face_sweep = &sweep;
   ColumnBasisScope time_scope(d.canvas, face_time);
   d.callbacks.draw(d.callbacks.scan_context);
@@ -575,8 +575,7 @@ HS_HOT_FLASH_MEMBER bool place_pass(const SweptMesh &d,
                                           width, arm)
               : detail::face_columns_meet(d.columns + 2 * f, arm * quarter,
                                           (arm + 1) * quarter, d.clip, width);
-      d.selected[f] = draw ? Scan::detail::FacePass::WINDOWED
-                           : Scan::detail::FacePass::SKIPPED;
+      d.selected[f] = draw ? FacePass::WINDOWED : FacePass::SKIPPED;
       if (!draw)
         continue;
 #if HS_ENABLE_TEST_HOOKS
@@ -623,7 +622,7 @@ HS_HOT_FLASH_MEMBER void scan_swept_faces(const SweptMesh &d) {
     for (size_t f = 0; f < faces; ++f) {
       if (!mesh_visible(d.canvas.column_basis()->mesh.visible_faces, f)) {
         tables.kinds[f] = CULLED_FACE;
-        d.selected[f] = Scan::detail::FacePass::SKIPPED;
+        d.selected[f] = FacePass::SKIPPED;
         continue;
       }
       const uint8_t kind =
@@ -634,8 +633,8 @@ HS_HOT_FLASH_MEMBER void scan_swept_faces(const SweptMesh &d) {
       shared |= kind == HELD_FACE || kind == SHARED_FACE;
       polar |= kind == POLAR_FACE;
       d.selected[f] = kind == HELD_FACE || kind == SHARED_FACE
-                          ? Scan::detail::FacePass::SHARED
-                          : Scan::detail::FacePass::SKIPPED;
+                          ? FacePass::SHARED
+                          : FacePass::SKIPPED;
 #if HS_ENABLE_TEST_HOOKS
       mesh_capture_counters.shared_faces += kind == SHARED_FACE;
       mesh_capture_counters.cross_faces += kind == CROSS_FACE;
@@ -663,7 +662,7 @@ HS_HOT_FLASH_MEMBER void scan_swept_faces(const SweptMesh &d) {
   }
   for (size_t f = 0; polar && f < faces; ++f)
     if (tables.kinds[f] == POLAR_FACE)
-      d.selected[f] = Scan::detail::FacePass::SKIPPED;
+      d.selected[f] = FacePass::SKIPPED;
   if (shared) {
     place_pass(d, tables, SHARED_FACE, 0);
     d.callbacks.draw(d.callbacks.scan_context);
@@ -681,7 +680,7 @@ HS_HOT_FLASH_MEMBER void scan_swept_faces(const SweptMesh &d) {
     }
     for (size_t f = 0; f < faces; ++f) {
       if (tables.kinds[f] == SEAM_FACE)
-        d.selected[f] = Scan::detail::FacePass::SKIPPED;
+        d.selected[f] = FacePass::SKIPPED;
       if (tables.kinds[f] == CROSS_FACE &&
           detail::face_columns_meet(d.columns + 2 * f, 0, half, d.clip, width,
                                     arm))

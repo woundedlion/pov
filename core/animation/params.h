@@ -283,6 +283,8 @@ struct DriverOptions {
  */
 class Driver : public PausableParamAnimationBase<Driver> {
 public:
+  using Options = DriverOptions; ///< Wrap and pause controls.
+
   /**
    * @brief Constructs a Driver animation for continuous progression.
    * @param mutant The float variable to modify.

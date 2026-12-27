@@ -90,7 +90,7 @@ private:
 
   /** @brief Draw-scoped setup for admitting and rasterizing scan faces. */
   template <int W, int H> struct FaceScan {
-    const Scan::ColumnBasis *time;     ///< Column-time pose, if active.
+    const ColumnBasis *time;           ///< Column-time pose, if active.
     float sweep;                       ///< Basis sweep arc in radians.
     float bounds_margin;               ///< Angular slack for face bounds.
     FaceProjectionColumn *projections; ///< Scratch for per-column projections.
@@ -166,8 +166,8 @@ private:
     detail::check_face_offsets(mesh);
     check_face_index_domain(fi, fi_size, mesh.vertices.size());
     const uint8_t *selected_faces = time ? time->mesh.selected_faces : nullptr;
-    const uint8_t drawn_face = window.active ? Scan::detail::FacePass::WINDOWED
-                                             : Scan::detail::FacePass::SHARED;
+    const uint8_t drawn_face =
+        window.active ? detail::FacePass::WINDOWED : detail::FacePass::SHARED;
     for (size_t i = 0; i < num_f; ++i) {
       if (time && !mesh_visible(time->mesh.visible_faces, i))
         continue;
@@ -201,11 +201,12 @@ private:
    */
   template <int W, int H, typename PipelineT, typename FragmentShaderT,
             typename FaceShaderSetupT>
-  HS_HOT_INLINE static void raster_face(
-      PipelineT &pipeline, Canvas &canvas, const SDF::PreparedFace &shape,
-      size_t i, FragmentShaderT &fragment_shader,
-      FaceShaderSetupT &face_shader_setup, const Scan::ColumnBasis *time,
-      float sweep, FaceProjectionColumn *projections) {
+  HS_HOT_INLINE static void
+  raster_face(PipelineT &pipeline, Canvas &canvas,
+              const SDF::PreparedFace &shape, size_t i,
+              FragmentShaderT &fragment_shader,
+              FaceShaderSetupT &face_shader_setup, const ColumnBasis *time,
+              float sweep, FaceProjectionColumn *projections) {
 #if HS_ENABLE_TEST_HOOKS
     face_audit_index = i;
 #endif
@@ -254,8 +255,7 @@ private:
   template <int W, int H, typename PipelineT, typename FragmentShaderT,
             typename FaceShaderSetupT>
   HS_HOT_FLASH_MEMBER static void
-  draw_face_copy(PipelineT &pipeline, Canvas &canvas,
-                 const Scan::FaceArmCopy &copy,
+  draw_face_copy(PipelineT &pipeline, Canvas &canvas, const FaceArmCopy &copy,
                  FragmentShaderT &fragment_shader, Arena &arena,
                  FaceShaderSetupT &face_shader_setup) {
     check_canvas_dims<W, H>(canvas);
@@ -309,7 +309,7 @@ private:
     } else {
       if constexpr (std::is_same_v<FragmentShaderT, FragmentShaderRef>)
         check_fragment_shader(fragment_shader);
-      const Scan::ColumnBasis *own = canvas.column_basis();
+      const ColumnBasis *own = canvas.column_basis();
       if (own)
         check_mesh_pass(own->mesh, mesh.num_faces(), mesh.vertices.size());
       if (own && own->mesh.face_sweep)
@@ -436,7 +436,7 @@ private:
             }
           };
           if (time && time->mesh.face_sweep) {
-            const Scan::PoleFaceSweep &sweep = *time->mesh.face_sweep;
+            const PoleFaceSweep &sweep = *time->mesh.face_sweep;
             auto *vertices =
                 scratch_arena.allocate_n<math::Vector>(sweep.count);
             auto *indices = scratch_arena.allocate_n<uint16_t>(sweep.count);
@@ -455,7 +455,7 @@ private:
             return;
           }
           if (time && time->mesh.face_copy) {
-            const Scan::FaceArmCopy &copy = *time->mesh.face_copy;
+            const FaceArmCopy &copy = *time->mesh.face_copy;
             scan_face({copy.vertices, copy.count}, {copy.indices, copy.count},
                       copy.face, pieces);
             return;
@@ -489,9 +489,8 @@ private:
             typename FaceShaderSetupT>
   HS_HOT_FLASH_MEMBER static void
   draw_face_sweep(PipelineT &pipeline, Canvas &canvas,
-                  const Scan::PoleFaceSweep &sweep,
-                  FragmentShaderT &fragment_shader, Arena &arena,
-                  FaceShaderSetupT &face_shader_setup) {
+                  const PoleFaceSweep &sweep, FragmentShaderT &fragment_shader,
+                  Arena &arena, FaceShaderSetupT &face_shader_setup) {
     HS_PROFILE(scan_face_sweep);
     check_canvas_dims<W, H>(canvas);
     check_pipeline_prepared(pipeline, canvas);
@@ -540,15 +539,15 @@ private:
             typename FaceShaderSetupT>
   HS_HOT_FLASH_MEMBER static void
   scan_swept_face(PipelineT &pipeline, Canvas &canvas,
-                  const Scan::PoleFaceSweep &sweep, SweptFace<W, H> &face,
+                  const PoleFaceSweep &sweep, SweptFace<W, H> &face,
                   FragmentShaderT &fragment_shader,
                   FaceShaderSetupT &face_shader_setup) {
-    const Scan::ColumnBasis &time = *column_basis(pipeline, canvas);
+    const ColumnBasis &time = *column_basis(pipeline, canvas);
     const auto &cr = source_clip<W, H>(pipeline, canvas);
     const WindowPieces clip =
         window_pieces<W>(cr.x_clip(), canvas.time_window());
-    const Scan::SweepWedge wedge =
-        Scan::SweepWedge::of(sweep, SWEEP_ROW_REACH<W> + time.sweep_arc);
+    const SweepWedge wedge =
+        SweepWedge::of(sweep, SWEEP_ROW_REACH<W> + time.sweep_arc);
     constexpr bool TIMED_SHADER =
         Spacetime::reads_time<FragmentShaderT, const math::Vector &,
                               Fragment &>;

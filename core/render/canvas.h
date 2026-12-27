@@ -630,9 +630,9 @@ public:
 
   /**
    * @brief Fills the current display clip, excluding its render margin.
-   * @param colour Fill colour.
+   * @param color Fill color.
    */
-  HS_FLASH_MEMBER void fill_display_clip(Pixel colour) {
+  HS_FLASH_MEMBER void fill_display_clip(Pixel color) {
     const int c = effect.cur.load(std::memory_order_relaxed);
     const ClipRegion &clip = effect.clip_region;
     const int span = clip.x_end - clip.x_start;
@@ -640,12 +640,12 @@ public:
 
     if (span == effect.frame_width) {
       std::fill_n(buffer + clip.y_start * effect.frame_width,
-                  span * (clip.y_end - clip.y_start), colour);
+                  span * (clip.y_end - clip.y_start), color);
       return;
     }
 
     for (int y = clip.y_start; y < clip.y_end; ++y) {
-      std::fill_n(buffer + y * effect.frame_width + clip.x_start, span, colour);
+      std::fill_n(buffer + y * effect.frame_width + clip.x_start, span, color);
     }
   }
 

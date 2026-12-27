@@ -191,7 +191,7 @@ struct ScanRef : PipelineRef {
  * @details A pipeline whose world stages may move points does not compile.
  */
 template <typename PipelineT>
-__attribute__((always_inline)) inline const Scan::ColumnBasis *
+__attribute__((always_inline)) inline const ColumnBasis *
 column_basis([[maybe_unused]] const PipelineT &pipeline, const Canvas &canvas) {
   static_assert(
       leaves_world_unmoved<PipelineT>,
@@ -309,10 +309,9 @@ template <int W, int H> struct ColumnBasisTable {
    * @details A history of one pose, as after construction or a snap, has no
    * motion.
    */
-  HS_HOT_FLASH_MEMBER Scan::ColumnBasis prepare(const math::Quaternion *history,
-                                                int count,
-                                                bool state_moves = false) {
-    Scan::ColumnBasis time;
+  HS_HOT_FLASH_MEMBER ColumnBasis prepare(const math::Quaternion *history,
+                                          int count, bool state_moves = false) {
+    ColumnBasis time;
     if (!needed(history, count, state_moves))
       return time;
     math::TrigLUT<W, H>::ensure();
@@ -343,9 +342,9 @@ template <int W, int H> struct ColumnBasisTable {
    * @return Column-time state, as the history form gives it for the two-pose
    *         history.
    */
-  HS_HOT_FLASH_MEMBER Scan::ColumnBasis
-  prepare(const math::Quaternion &previous, const math::Quaternion &current,
-          bool state_moves = false) {
+  HS_HOT_FLASH_MEMBER ColumnBasis prepare(const math::Quaternion &previous,
+                                          const math::Quaternion &current,
+                                          bool state_moves = false) {
     const math::Quaternion history[] = {previous, current};
     return prepare(history, 2, state_moves);
   }
@@ -516,7 +515,7 @@ drifted_direction(const math::Vector &p, const math::Vector &drift, int x) {
  */
 template <int W, int H>
 inline bool lit_cap(const math::Vector &axis, float radius,
-                    const Scan::ColumnBasis &time, LitCap &lit) {
+                    const ColumnBasis &time, LitCap &lit) {
   constexpr int HALF = W / 2;
   const float drift = sqrtf(math::dot(time.drift, time.drift));
   int first, last;
@@ -552,7 +551,7 @@ inline bool lit_cap(const math::Vector &axis, float radius,
 template <int W> struct DriftColumns {
   static constexpr int HALF = W / 2; ///< Distinct sweep fractions.
 
-  Scan::ColumnBasis view; ///< State reading the entries, without a drift.
+  ColumnBasis view; ///< State reading the entries, without a drift.
 
   /**
    * @brief Allocates the entries, none filled.
@@ -560,7 +559,7 @@ template <int W> struct DriftColumns {
    * @param time Column-time state with a rotated basis and a drift; must
    *        outlive this object.
    */
-  HS_FLASH_MEMBER DriftColumns(Arena &arena, const Scan::ColumnBasis &time)
+  HS_FLASH_MEMBER DriftColumns(Arena &arena, const ColumnBasis &time)
       : time(time), table(arena.allocate_n<math::Vector>(W)),
         filled(arena.allocate_n<bool>(HALF)) {
     std::fill_n(filled, HALF, false);
@@ -572,7 +571,7 @@ template <int W> struct DriftColumns {
     view.birth = time.birth;
   }
 
-  DriftColumns(Arena &, const Scan::ColumnBasis &&) = delete;
+  DriftColumns(Arena &, const ColumnBasis &&) = delete;
 
   /**
    * @brief Fills a column's entries unless already filled.
@@ -599,9 +598,9 @@ private:
     filled[c] = true;
   }
 
-  const Scan::ColumnBasis &time; ///< Frame state and the shape's drift.
-  math::Vector *table;           ///< Azimuth entries, then up entries.
-  bool *filled;                  ///< Whether each column's are filled.
+  const ColumnBasis &time; ///< Frame state and the shape's drift.
+  math::Vector *table;     ///< Azimuth entries, then up entries.
+  bool *filled;            ///< Whether each column's are filled.
 };
 
 /// Largest change of a drift across a compact shape's seeing columns that
@@ -628,11 +627,11 @@ inline constexpr float DRIFT_SETTLE_ARC = 0.1f * math::TWO_PI_F / W;
  * boundary, does not settle.
  */
 template <int W, int H>
-HS_FLASH_MEMBER inline bool settle_drift(const Scan::ColumnBasis &time,
+HS_FLASH_MEMBER inline bool settle_drift(const ColumnBasis &time,
                                          const math::Vector &drift,
                                          float radius, math::Basis &basis) {
   const float angle = sqrtf(math::dot(drift, drift));
-  Scan::ColumnBasis moving = time;
+  ColumnBasis moving = time;
   moving.sweep_arc = time.sweep_arc + angle;
   moving.sweep_rate = time.sweep_rate + angle;
   moving.drift = math::Vector(0.0f, 0.0f, 0.0f);
@@ -772,7 +771,7 @@ template <int W, int H> struct ObjectBasisTable {
  * @return Column-time state for the frame's scans.
  */
 template <int W, int H>
-HS_HOT_FLASH_MEMBER Scan::ColumnBasis
+HS_HOT_FLASH_MEMBER ColumnBasis
 prepare_column_basis(Arena &arena, const math::Quaternion *history, int count,
                      bool state_moves = false) {
   if (!ColumnBasisTable<W, H>::needed(history, count, state_moves))
@@ -792,10 +791,10 @@ prepare_column_basis(Arena &arena, const math::Quaternion *history, int count,
  * @return Column-time state for the frame's scans.
  */
 template <int W, int H>
-inline Scan::ColumnBasis prepare_column_basis(Arena &arena,
-                                              const math::Quaternion &previous,
-                                              const math::Quaternion &current,
-                                              bool state_moves = false) {
+inline ColumnBasis prepare_column_basis(Arena &arena,
+                                        const math::Quaternion &previous,
+                                        const math::Quaternion &current,
+                                        bool state_moves = false) {
   const math::Quaternion history[] = {previous, current};
   return prepare_column_basis<W, H>(arena, history, 2, state_moves);
 }
@@ -814,7 +813,7 @@ inline Scan::ColumnBasis prepare_column_basis(Arena &arena,
  *         sub-frame path.
  */
 template <int W, int H, int CAP>
-HS_HOT_FLASH_MEMBER Scan::ColumnBasis
+HS_HOT_FLASH_MEMBER ColumnBasis
 prepare_column_basis(Arena &arena, const math::Orientation<CAP> &orientation,
                      bool state_moves = false) {
   const auto history = orientation.history();
@@ -833,18 +832,18 @@ public:
    * @param canvas Canvas whose later scans read the state.
    * @param state State to install; must outlive the scope.
    */
-  ColumnBasisScope(Canvas &canvas, const Scan::ColumnBasis &state)
+  ColumnBasisScope(Canvas &canvas, const ColumnBasis &state)
       : canvas(canvas), saved(canvas.column_basis()) {
     canvas.set_column_basis(&state);
   }
-  ColumnBasisScope(Canvas &, const Scan::ColumnBasis &&) = delete;
+  ColumnBasisScope(Canvas &, const ColumnBasis &&) = delete;
   ~ColumnBasisScope() { canvas.set_column_basis(saved); }
   ColumnBasisScope(const ColumnBasisScope &) = delete;
   ColumnBasisScope &operator=(const ColumnBasisScope &) = delete;
 
 private:
-  Canvas &canvas;                 ///< Canvas carrying the state.
-  const Scan::ColumnBasis *saved; ///< State installed before the scope.
+  Canvas &canvas;           ///< Canvas carrying the state.
+  const ColumnBasis *saved; ///< State installed before the scope.
 };
 
 } // namespace Scan

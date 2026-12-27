@@ -652,8 +652,8 @@ HS_HOT_INLINE inline float unwrap_capture(float u, float centre) {
  *         accuracy.
  */
 HS_HOT_INLINE inline float capture_fraction(const math::Vector &p,
-                                            const Scan::ColumnBasis &time,
-                                            float u, int width) {
+                                            const ColumnBasis &time, float u,
+                                            int width) {
   const int x = hs::clamp(static_cast<int>(u * (width / 2)), 0, width / 2 - 1);
   const math::Vector tangent = math::cross(time.azimuth[x], time.up[x]);
   const float fraction =
@@ -672,8 +672,8 @@ HS_HOT_INLINE inline float capture_fraction(const math::Vector &p,
  * @return capture_fraction() in 65536ths of an arm, wrapping at 1.
  */
 HS_HOT_INLINE inline uint16_t vertex_column(const math::Vector &p,
-                                            const Scan::ColumnBasis &time,
-                                            float u, int width) {
+                                            const ColumnBasis &time, float u,
+                                            int width) {
   return static_cast<uint16_t>(static_cast<uint32_t>(
       capture_fraction(p, time, u, width) * 65536.0f + 0.5f));
 }
@@ -918,7 +918,7 @@ deform_mesh(Canvas &canvas, MeshState &mesh, const VertexCapture &capture,
            "mesh deformation needs column azimuth state");
   ScratchScope guard(scratch);
   uint8_t *selected = scratch.allocate_n<uint8_t>(mesh.num_faces());
-  Scan::ColumnBasis time = *canvas.column_basis();
+  ColumnBasis time = *canvas.column_basis();
   check_mesh_pass(time.mesh, mesh.num_faces(), mesh.vertices.size());
   time.mesh.selection_face_count = mesh.num_faces();
   time.mesh.selection_vertex_count = mesh.vertices.size();

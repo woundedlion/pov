@@ -188,7 +188,7 @@ public:
 
     timeline.add(
         0, Animation::PeriodicTimer(SPIN_PERIOD_FRAMES,
-                                    [this](Canvas &) { this->spin_slices(); },
+                                    [this](Canvas &) { this->spin_view(); },
                                     {.repeat = true}));
     timeline.add(
         WALK_DELAY_FRAMES,
@@ -894,7 +894,7 @@ private:
    * @brief Kicks off a full-turn rotation of the global orientation about a
    *        fresh random axis.
    */
-  void spin_slices() {
+  void spin_view() {
     math::Vector axis = math::random_vector();
     timeline.add(0, Animation::Rotation<W>(global_orientation, axis,
                                            2 * math::PI_F, SPIN_FRAMES,

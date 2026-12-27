@@ -3380,7 +3380,7 @@ inline const Case *all_cases(int &n) {
               {"sdf_mesh_bake_bad_vertex",
                case_sdf_mesh_bake_bad_vertex,
                "core/render/sdf/face_class_bake.h",
-               "(static_cast<size_t>(idx[k]) < v_value) mesh face vertex index out of range"},
+               "(static_cast<size_t>(idx[k]) < num_vertices) mesh face vertex index out of range"},
               {"sdf_interval_overflow",
                case_sdf_interval_overflow,
                "core/render/sdf/common.h",
