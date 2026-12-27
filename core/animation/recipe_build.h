@@ -861,9 +861,9 @@ protected:
    * @param step Lowered primitive step; a hankin step has no entry, since its
    * leg rebuilds its own arrival from the topology it swept.
    * @param seed Mesh at the start of the leg.
-   * @param a Output arena for even pipeline stages.
-   * @param b Scratch arena for odd pipeline stages.
-   * @return The op applied to the current build seed at its exact parameter.
+   * @param a Arena receiving the returned mesh.
+   * @param b Scratch arena.
+   * @return The op applied to @p seed at its exact parameter.
    */
   HS_FLASH_MEMBER static PolyMesh clean_endpoint(const Solids::OpStep &step,
                                                  const PolyMesh &seed, Arena &a,

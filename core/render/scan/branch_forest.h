@@ -65,7 +65,7 @@ struct BranchScanMemberMeta {
   float life_frames = 1.0f;   ///< Run lifetime, frames.
   float energy = 1.0f;        ///< Run energy in [0, 1].
   float glow_gain = 1.0f;     ///< Constant run opacity multiplier.
-  float root_hue = 0.0f;      ///< Root lineage hue in [0, 1).
+  float root_hue = 0.0f;      ///< Root lineage hue in [0, 1].
   float depth_norm = 0.0f;    ///< Clamped generation / depth_norm_scale.
   float authored_half = 0.0f; ///< Tapered authored half-width in radians.
   uint8_t generation = 0u;    ///< Generation depth.

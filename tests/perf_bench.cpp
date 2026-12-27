@@ -55,7 +55,7 @@ template <typename Effect> void apply_segment_clip(Effect &effect) {
 }
 
 /** @brief Measures one effect after a fixed warmup.
- * @param name Effect name, or null to suppress the individual measurement.
+ * @param name Effect name, or null to skip the printed row.
  * @param temporal Selects column-time sampling.
  * @param clipped Selects the segment clip.
  * @return Microseconds per frame. */

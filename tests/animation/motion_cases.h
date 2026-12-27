@@ -15,7 +15,7 @@
 
 namespace hs_test::animation_tests {
 
-/** @brief Internal-angle allowance for float drift after 600 cycles, radians. */
+/** @brief Internal-angle tolerance for drift over repeated cycles, radians. */
 constexpr float MOTION_WARP_TOL = 1e-4f;
 
 /** @brief Repeating motion tracks the path across the seam and resists warp. */

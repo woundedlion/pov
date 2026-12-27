@@ -130,8 +130,9 @@ inline bool &child_unhandled_illegal_instruction() {
  * @param capture_path File receiving the child's stdout and stderr.
  * @param timeout_ms Maximum child runtime in milliseconds.
  * @param timed_out Set when the child is killed at the deadline.
- * @return The child's process exit code on Windows, its `waitpid` status on
- *         POSIX. -1 on a spawn failure, a wait failure, or a timeout.
+ * @return Windows exit code or POSIX `waitpid` status. Returns -1 on failure
+ *         to create or wait for the child, or on timeout. On POSIX the child
+ *         exits with 126 on redirection failure or 127 on exec failure.
  */
 inline int run_child(const char *capture_path, unsigned timeout_ms,
                      bool &timed_out) {
@@ -283,9 +284,9 @@ inline int run_child(const char *capture_path, unsigned timeout_ms,
  * @brief Spawns the test binary as a child running the given death case.
  * @param name Case selector published with the HS_DEATH_CHILD harness marker.
  * @param timeout_ms Maximum child runtime in milliseconds.
- * @return The child's process exit code on Windows, its `waitpid` status on
- *         POSIX. -1 on a spawn failure, a wait failure, or a timeout
- *         (the child is killed).
+ * @return Windows exit code or POSIX `waitpid` status. Returns -1 on failure
+ *         to create or wait for the child, or on timeout. On POSIX the child
+ *         exits with 126 on redirection failure or 127 on exec failure.
  * @details Child stdout/stderr are redirected to child_capture_path() and the
  *          tail is loaded into child_output(), so the caller can require the
  *          HS_CHECK breadcrumb of the guard the case is supposed to fire.

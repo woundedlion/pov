@@ -844,7 +844,7 @@ inline void test_solve_hankin_vertex_ramps_are_continuous() {
 }
 
 // ---------------------------------------------------------------------------
-// CompiledHankin::clone
+// `CompiledHankin` lifetime
 // ---------------------------------------------------------------------------
 
 /**
@@ -1012,6 +1012,10 @@ inline void test_compile_hankin_recompiles_after_arena_reset() {
   check_face_counts_consistent(out);
   check_indices_in_range(out);
 }
+
+// ---------------------------------------------------------------------------
+// Topology keys and corner symmetry
+// ---------------------------------------------------------------------------
 
 /**
  * @brief Verifies dual seeds compile to distinct topology keys even though

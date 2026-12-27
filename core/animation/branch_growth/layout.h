@@ -567,10 +567,11 @@ struct BranchGrowthStats {
   /// Spawns lost to the active-tip limit, a full table, event heap or pool,
   /// or a block with no initial edge.
   uint32_t dropped_spawns = 0;
-  uint32_t dropped_forks = 0;  ///< Forks dropped due to capacity limits.
+  /// Forks lost to capacity, start-offset overflow or an empty build.
+  uint32_t dropped_forks = 0;
   uint32_t dropped_events = 0; ///< Event pushes rejected by the heap.
   uint32_t compactions = 0;    ///< Number of pool compactions run.
-  uint32_t noise_evals = 0;    ///< Cumulative scalar noise evaluations.
+  uint32_t noise_evals = 0;    ///< FastNoiseLite calls including domain warps.
   uint32_t max_generation = 0; ///< Highest generation reached since regrow.
   float sim_time_sec = 0.0f;   ///< Elapsed simulation seconds (non-wrapped).
   float noise_phase = 0.0f;    ///< Wrapped noise loop phase in [0, 1).

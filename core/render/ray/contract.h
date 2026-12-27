@@ -74,7 +74,7 @@ enum class TraceStatus {
   SURFACE,          /**< Verified surface found. */
   RANGE_COMPLETE,   /**< Entire requested interval traversed. */
   SATURATED,        /**< Contribution consumer stopped accepting layers. */
-  BUDGET_EXHAUSTED, /**< A tracing work limit was reached. */
+  BUDGET_EXHAUSTED, /**< Step, query, candidate or layer limit reached. */
   UNRESOLVED, /**< Search could not establish a safe next step or boundary. */
   UNSUPPORTED_START, /**< Query cannot trace from the initial membership. */
   INVALID_QUERY      /**< Invalid ray, query or sampling contract. */
@@ -83,7 +83,7 @@ enum class TraceStatus {
 /** @brief Per-trace work budgets and world-distance refinement tolerance. */
 struct TraceLimits {
   int max_steps = 64;       /**< Maximum marching or traversal steps. */
-  int max_refinements = 12; /**< Maximum boundary refinement iterations. */
+  int max_refinements = 12; /**< Refinement limit yields `UNRESOLVED`. */
   int max_candidates = 128; /**< Maximum candidate events inspected. */
   int max_layers = 32;      /**< Maximum composited contributions. */
   int max_queries = 96;     /**< Maximum distance query evaluations. */

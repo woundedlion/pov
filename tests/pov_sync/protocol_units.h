@@ -240,9 +240,8 @@ inline void test_config_validation() {
   ++gp.gap_timeout_cols;
   HS_EXPECT_STREQ(gp.valid(), nullptr);
 
-  // Same ordering against the beacon pitch. At the shipped W the pulse-pitch
-  // clause always binds first, so isolate this one on a canvas wide enough to
-  // carry a beacon pitch above the boundary pitch.
+  // A valid beacon pitch above the boundary pitch requires a wider canvas
+  // than the shipped width.
   Config bg = test_config();
   bg.W = 1024;
   bg.glitch_filter_cycles = 10000;
@@ -275,9 +274,7 @@ inline void test_config_validation() {
   cz.commit_revs = 0;
   expect_rejects(cz, "commit_revs > 0");
 
-  // A negative epoch_repeats casts to a huge uint32_t and wraps the refractory
-  // sum, so the relation below it reads true; only the explicit sign gate
-  // rejects the config.
+  // A negative `epoch_repeats` wraps the sum, so the refractory check passes.
   Config ne = test_config();
   ne.epoch_repeats = -1;
   HS_EXPECT_TRUE(ne.refractory_revs >

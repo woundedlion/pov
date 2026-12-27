@@ -245,9 +245,10 @@ closest_horizontal_approach(const math::Vector &origin, float dx, float dz) {
  * `2 |c| |d| / r^3`, `r` the chord's least distance from the axis, and the
  * linear model errs by an eighth of that. The point lies within the deviation
  * of the chord, which subtends at most `1.05 deviation / r` radians while the
- * deviation is at most `r / 2`. The guard adds a column for the column's own
- * width and the solved column's rounding, scaled by the rate at which the
- * sweep gains on the track.
+ * deviation is at most `r / 2`. The extra column covers column width, rounding
+ * of the solved column and `vector_to_column` azimuth error
+ * (`FAST_ATAN2_MAX_ERROR`). The guard divides this reach by the
+ * rate at which the sweep gains on the track.
  */
 template <int W>
 HS_HOT_INLINE bool model_track(const math::Vector &from, const math::Vector &to,

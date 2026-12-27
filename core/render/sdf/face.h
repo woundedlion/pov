@@ -247,7 +247,7 @@ private:
   const int16_t *lut_data =
       nullptr;            /**< Class LUT samples; null = exact path. */
   int lut_n = 0;          /**< LUT grid resolution per axis. */
-  int32_t lut_q_safe = 0; /**< safe_dist in quantized units. */
+  int32_t lut_q_safe = 0; /**< Cell diagonal plus bind deviation, quantized. */
   float lut_ax;           ///< Grid-x coefficient on px.
   float lut_bx;           ///< Grid-x coefficient on py.
   float lut_cx;           ///< Grid-x constant term.

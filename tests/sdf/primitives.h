@@ -54,7 +54,7 @@ inline void test_fold_phi_above_pi_reflects() {
 inline void test_fold_phi_full_range() {
   // 2π + 0.2 folds to 0.2.
   HS_EXPECT_NEAR(SDF::fold_phi(2.0f * math::PI_F + 0.2f), 0.2f, 1e-5f);
-  // acosf(cosf(3π)) = π.
+  // 3π folds to π.
   HS_EXPECT_NEAR(SDF::fold_phi(3.0f * math::PI_F), math::PI_F, 1e-5f);
   // -1.5π folds to 0.5π.
   HS_EXPECT_NEAR(SDF::fold_phi(-1.5f * math::PI_F), 0.5f * math::PI_F, 1e-5f);

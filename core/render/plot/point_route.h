@@ -564,7 +564,7 @@ private:
    *        the projection floor requires measuring the chord again.
    * @details The shader borrows the caller's color cache for this draw.
    * The physical curvature bound selects the number of pieces.
-   * Each piece solves its arm crossing once and emits one spatial AA splat.
+   * Each piece passes every arm crossing it owns to `emit()`.
    */
   template <typename Sink>
   HS_FLASH_MEMBER void

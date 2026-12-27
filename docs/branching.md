@@ -148,7 +148,9 @@ lateral shoots. Fixed edges trace great-circle arcs. Above zero, the
 At four levels, one Lightning span can contain 16 pieces, Flowsnake 81 and
 Koch 256, before adding any forks. The two-piece rules stop at six levels.
 The engine limits detail on short arcs and can omit growth when storage
-fills. If a tree looks crowded or stops adding fine branches, reduce
+fills. A chain cannot open a new run or start a side fork more than about
+16 seconds after the span begins, so very slow, long spans can stop early
+without splitting. If a tree looks crowded or stops adding fine branches, reduce
 **Mid Lvls**, **Branches** or **Fork Depth**.
 
 | Control | Field | Range | Effect |

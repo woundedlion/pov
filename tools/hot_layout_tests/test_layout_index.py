@@ -1,6 +1,6 @@
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
-"""Parity of indexed placement transactions and independent ordered replay."""
+"""Parity of indexed placement transactions and full ordered replay."""
 
 from array import array
 from dataclasses import replace

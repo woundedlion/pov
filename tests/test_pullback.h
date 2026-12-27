@@ -2215,7 +2215,7 @@ inline void test_pullback_custom_grid_preparation() {
   HS_EXPECT_NEAR(Grid::sample(INPUT, FRAME, prepared), std::sin(1.0f), 2e-3f);
 }
 
-/** @brief Large displacements remain finite with the bounded overflow policy. */
+/** @brief Displacement matches double-precision length through float square overflow. */
 inline void test_pullback_displacement_overflow() {
   for (const math::Complex delta :
        {math::Complex(3.0f, 4.0f), math::Complex(0.0f, 0.0f),

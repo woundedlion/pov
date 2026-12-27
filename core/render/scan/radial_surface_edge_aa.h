@@ -333,7 +333,7 @@ private:
     bool found = false; ///< A primary boundary intersects the footprint.
     bool all = false;   ///< Angular radius reaches half a star period.
     bool tip = false; ///< The primary boundary follows an outer-tip trajectory.
-    bool paired = false; ///< A compatible secondary boundary is retained.
+    bool paired = false;        ///< A secondary boundary is retained.
     bool terminal_back = false; ///< Secondary boundary is a terminal sheet.
     int last = -1;              ///< Last examined source interval.
     int sides;                  ///< Number of outer vertices in the unit star.
@@ -461,7 +461,8 @@ private:
       return 2 * fabsf(y * w - v * z) <= fabsf(det) &&
              2 * fabsf(u * z - x * w) <= fabsf(det);
     }
-    /** @brief Retains nearest compatible boundary lines in the pixel footprint. */
+    /** @brief Retains the nearest boundary and an optional second line from
+     * a compatible same-sheet edge or the last later-born terminal edge. */
     HS_HOT_FLASH_MEMBER void record(Point A, Point B, float first_birth,
                                     float last_birth, float front_sign = 1,
                                     bool is_tip = false,

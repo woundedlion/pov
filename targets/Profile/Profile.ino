@@ -47,7 +47,7 @@
 //   HS_PROFILE_EPOCH_REVS    epoch length override in revolutions (default:
 //                            one hour at RPM)
 //   HS_PROFILE_ORDERED_CYCLE `HankinSolids` follows `ConwayGraph::ORDERED_TOUR`
-//   HS_PROFILE_TRANS_SPEED   "Trans Speed" applied after init
+//   HS_PROFILE_TRANS_SPEED   `IslamicStars` "Trans Speed" from the first shape
 //   HS_PROFILE_MSP_WARMUP   MindSplatter state-only steps in its first draw
 //   HS_PROFILE_PRESET        zero-based fixed preset selected after init
 //   HS_PROFILE_SHAPESHIFTER_COUNT ShapeShifter count requires HS_PROFILE_PRESET

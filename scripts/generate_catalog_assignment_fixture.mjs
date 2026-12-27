@@ -88,7 +88,7 @@ function planarAssignments(operator, catalog) {
     ...families.map(([key]) => `  (void)${key};`), '}'];
 }
 
-/** Emits non-template setters whose bodies typecheck every catalog assignment. */
+/** Emits non-template setters that typecheck catalog assignments except the affine path-length selector. */
 export function catalogAssignmentFixture(catalog) {
   const names = catalog.operators.map(operator => operator.id);
   if (new Set(names).size !== names.length || names.some(id => id !== PLANAR_SOURCE_OPERATOR && !FAMILIES[id]) ||

@@ -326,10 +326,11 @@ HS_FLASH_INLINE inline T interpolate(const T &a, const T &b, float t) {
   return out;
 }
 
-/** @brief Whether every tabled field is finite and inside its range.
+/** @brief Whether each tabled field is finite and in range and each topology
+ *         selector is below its value count.
  *  @tparam T Parameter family.
  *  @param value Family to check.
- *  @return True when every field passes. */
+ *  @return True when every field and selector passes. */
 template <HasFields T> HS_FLASH_INLINE inline bool valid(const T &value) {
   for (const auto &field : T::FIELDS) {
     if (!field.description().valid(value))

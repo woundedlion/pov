@@ -243,7 +243,7 @@ inline SphereTilingEdgeBand::SphereTilingEdgeBand(float line_thickness,
   sine_squared = sine * sine;
 }
 
-/// Narrow-band cubemap shared by the denser baked solids.
+/// Optional thin-band cubemap index over one solid's edges.
 struct SphereTilingNarrowIndex {
   static constexpr int STEPS = 48; ///< Cells along one cube face axis.
   static constexpr float OUTER =

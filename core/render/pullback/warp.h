@@ -790,11 +790,11 @@ closest_repeat_offset(const math::Complex &delta,
 
 /** @brief Displacement an affine step measures its path length on, under a
     reduction fixed at compile time.
-    @tparam Reduction RECTANGULAR for an axis-aligned prepared repeat;
-    GENERAL accepts any.
+    @tparam Reduction RECTANGULAR requires an axis-aligned repeat. GENERAL
+    accepts any repeat. UNWRAPPED returns the raw displacement.
     @param delta Stage displacement.
     @param repeat Prepared repeat lattice.
-    @return @p delta reduced modulo @p repeat. */
+    @return @p delta reduced modulo @p repeat or left unwrapped. */
 template <RepeatReduction Reduction>
 __attribute__((always_inline)) inline math::Complex
 repeat_offset(const math::Complex &delta, const PreparedRepeat &repeat) {
@@ -857,14 +857,14 @@ affine_coords(const math::Complex &input, const Prepared &prepared) {
 /**
  * @brief Affine frame change whose path length is measured under a reduction
  *        fixed at compile time.
- * @tparam Reduction RECTANGULAR for an axis-aligned prepared repeat;
- *         GENERAL accepts any.
+ * @tparam Reduction RECTANGULAR requires an axis-aligned repeat. GENERAL
+ *         accepts any repeat. UNWRAPPED measures the raw displacement.
  * @tparam Form Parts to evaluate; an omitted part is skipped as identity.
  * @tparam Prepared PreparedAffineSlot-shaped slot state.
  * @param input Plane coordinate.
  * @param prepared Frame rotation and affine coefficients.
- * @param path_length_required Measure the step's path length modulo the
- *        prepared repeat lattice; else 0.
+ * @param path_length_required Measure the step's path length under
+ *        @p Reduction, otherwise return zero length.
  * @return Warped coordinate and path length.
  */
 template <RepeatReduction Reduction, AffineForm Form = AffineForm::GENERAL,
@@ -1205,7 +1205,8 @@ vector_noise(const math::Complex &input, const Params &params, float amplitude,
 /**
  * @brief AffineFrame warp policy.
  * @tparam State Provider with Binding and FrameState types and
- * prepare(frame), path_length_required(frame) accessors.
+ * `prepare(frame)` and `path_length_required(frame)` accessors. Optional
+ * `repeat_reduction()` fixes the path-length reduction at compile time.
  */
 template <typename State> struct AffineFrame : PrepareFromState<State> {
   using Binding = typename State::Binding; ///< Binding of the provider `State`.

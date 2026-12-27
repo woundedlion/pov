@@ -123,8 +123,9 @@ struct ContourFrame {
  * @brief Radii, waveform and draw order of up to @p MAX concentric contours.
  * @tparam MAX Contour capacity.
  * @details Contour i sits at radius fraction (i + 0.5) / count, remapped by
- * the spacing law. Tables are bound once from an arena and refilled by
- * prepare() when the count or spacing changes.
+ * the spacing law. Tables are bound once from an arena. Each `prepare()`
+ * call fills the radius, trig and draw-order tables for a count and spacing.
+ * `prepare_waveform()` fills the waveform table.
  */
 template <int MAX> class ContourLayout {
   static_assert(MAX > 0 && MAX - 1 <= UINT16_MAX,

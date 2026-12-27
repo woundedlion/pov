@@ -123,7 +123,7 @@ inline void test_wireframe_reuses_geodesic_cull_span() {
 }
 
 // ============================================================================
-// Scan::Mesh::draw / SDF::PreparedFace — solid fill: interior lit, tiling has no holes
+// Near-horizon culling and per-face shader setup
 // ============================================================================
 
 /** @brief Near-horizon face interiors survive distance and raster culls. */
@@ -818,6 +818,10 @@ inline void test_class_bake_budget_accounting() {
   HS_EXPECT_EQ(low_quality.lut_bytes, size_t{0});
 }
 
+// ============================================================================
+// Face concavity
+// ============================================================================
+
 /**
  * @brief Rotates a polygon's vertex list by one position.
  * @param xy Source x/y pairs.
@@ -980,6 +984,10 @@ inline void test_face_concavity_agrees() {
   for (size_t i = 0; i < 4; ++i)
     check_face_concavity_agrees(i);
 }
+
+// ============================================================================
+// Mesh edge cases and face bounds
+// ============================================================================
 
 /** @brief Empty meshes emit nothing; one triangular face draws only its patch. */
 inline void test_empty_and_single_face_meshes() {

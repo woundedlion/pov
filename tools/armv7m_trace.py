@@ -1989,9 +1989,9 @@ class UnicornPhantasmTracer:
     """Execute shipping Phantasm ARMv7E-M ELF bytes via Unicorn Cortex-M7 JIT.
 
     Boots `.text.itcm`, `.data`, `.bss`, `.bss.dma`, and FLASH once, runs
-    `__init_array` + `init_geometry_luts()` + `configure_segment()`, and
-    snapshots post-init DTCM/RAM2 so each playlist effect resets
-    cleanly in milliseconds before tracing target frames.
+    `__init_array`, sets `segment_id`, then calls `configure_segment()` and
+    `init_geometry_luts()`. Each effect restores the resulting DTCM/RAM2
+    snapshot before its trace.
     """
 
     def __init__(
