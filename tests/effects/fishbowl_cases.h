@@ -123,11 +123,14 @@ struct FishbowlWhiteBox {
         // shaded at the fraction throughout.
         auto shade = [&](float palette_t, float) {
           const float age = palette_t / fill;
+          const float previous_slot =
+              palette_t * FX::TRAIL_LENGTH + (full ? 1.0f : 0.0f);
+          const float previous_age = previous_slot / prior_records;
           Color4 color = fx.shade_trail(
               palette_t -
                   (1.0f - fraction) * (advance / fx.params.scale_factor -
                                        (full ? 1.0f / FX::TRAIL_LENGTH : 0.0f)),
-              age);
+              previous_age + fraction * (age - previous_age));
           if (age > (active - 1.0f + fraction) / active)
             color.alpha = 0.0f;
           return color;

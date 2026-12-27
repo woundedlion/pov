@@ -436,8 +436,8 @@ private:
     const float fill_scale = palette_fill_scale(node->trail.length());
 
     const bool growing = node->trail.get(node->trail.length() - 1).length() > 1;
-    const size_t active =
-        build_trail_vertices(vertices, history_indices, fill_scale);
+    const float active = static_cast<float>(
+        build_trail_vertices(vertices, history_indices, fill_scale));
 
     const bool timed = !Spacetime::flat_surface();
     Fragments points;
@@ -453,12 +453,16 @@ private:
     const float bound = retain_trail_endpoints(vertices, history_indices);
     const float palette_shift = phase_delta / params.scale_factor -
                                 (was_full ? 1.0f / TRAIL_LENGTH : 0.0f);
-    auto shade = [&](float palette_t, float time) HS_HOT_INLINE {
+    const float eviction_step = was_full ? 1.0f / active : 0.0f;
+    const float fill_step =
+        !was_full && active > 1.0f ? 1.0f / (active - 1.0f) : 0.0f;
+    auto shade = [=, this](float palette_t, float time) HS_HOT_INLINE {
       const float age_t = palette_t / fill_scale;
-      Color4 color =
-          shade_trail(palette_t - (1.0f - time) * palette_shift, age_t);
+      const float age_shift = eviction_step + age_t * fill_step;
+      Color4 color = shade_trail(palette_t - (1.0f - time) * palette_shift,
+                                 age_t + (1.0f - time) * age_shift);
       const float birth =
-          growing ? fmaxf(0.0f, age_t * active - (active - 1)) : 0.0f;
+          growing ? fmaxf(0.0f, age_t * active - (active - 1.0f)) : 0.0f;
       if (time < birth)
         color.alpha = 0.0f;
       return color;

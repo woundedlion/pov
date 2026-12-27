@@ -12,7 +12,7 @@
 
 namespace hs_test::effects_tests {
 
-/** @brief Warped Fishbowl endpoints, births and palette match frozen columns. */
+/** @brief Fishbowl motion, births, fade and palette match frozen columns. */
 inline void test_fishbowl_temporal_trail_oracle() {
   const ScopedTemporalSampling temporal_sampling(true);
   for (bool full : {false, true}) {
