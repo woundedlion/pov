@@ -1490,6 +1490,100 @@ def _workload_counts_for_frame(
     return workload_counts
 
 
+@dataclass(frozen=True)
+class _RecordedTrace:
+    """Capture data with external counts and render digests applied."""
+
+    trace: lr.TraceRecord
+    frames: Mapping[int, FrameExecutionResult]
+    branch_counts: Mapping[str, int] | None
+    block_counts: Mapping[str, int]
+    frame_step_counts: Mapping[int, int]
+    render_hashes: Mapping[int, str]
+    render_hash: str | None
+    unicorn: bool
+
+
+@dataclass(frozen=True)
+class _WindowComparison:
+    """Frame-level evidence independent of the workload totals."""
+
+    control_flow_matched: bool
+    render_output_matched: bool
+    anchor_us: float | None
+    reasons: tuple[str, ...]
+    checked: bool
+
+
+def _compare_window(
+    win: lr.FrameTraceWindow,
+    obs: DeviceWorkloadObservation,
+    recorded: _RecordedTrace,
+) -> _WindowComparison:
+    """Compare one window with its frame-specific device checks."""
+    reasons: list[str] = []
+    f_num = win.frame
+    cf_ok = True
+    render_ok = True
+    anchor_us = win.anchor_us
+    has_frame_check = False
+
+    if obs.frame_step_counts is not None and f_num in obs.frame_step_counts:
+        has_frame_check = True
+        if recorded.frame_step_counts.get(f_num) != int(obs.frame_step_counts[f_num]):
+            cf_ok = False
+            reasons.append(f"frame {f_num}: step count diverged from device")
+
+    if f_num in obs.frames:
+        f_obs = obs.frames[f_num]
+        if f_obs.anchor_us is not None:
+            anchor_us = float(f_obs.anchor_us)
+        has_frame_check = has_frame_check or f_obs.has_check
+        f_rec = recorded.frames.get(f_num)
+        if f_obs.branch_counts:
+            if recorded.branch_counts is None:
+                raise ValueError(f"frame {f_num}: Unicorn does not record branch_counts")
+            cmp_branches = (
+                f_rec.branch_counts
+                if f_rec is not None and not recorded.unicorn
+                else _workload_counts_for_frame(recorded.trace, f_num, "branch_counts", recorded.branch_counts)
+            )
+            if dict(f_obs.branch_counts) != dict(cmp_branches):
+                cf_ok = False
+                reasons.append(f"frame {f_num}: branch_counts diverged from device")
+        if f_obs.block_counts:
+            cmp_blocks = (
+                f_rec.block_counts
+                if f_rec is not None
+                else _workload_counts_for_frame(recorded.trace, f_num, "block_counts", recorded.block_counts)
+            )
+            if dict(f_obs.block_counts) != dict(cmp_blocks):
+                cf_ok = False
+                reasons.append(f"frame {f_num}: block_counts diverged from device")
+        if f_obs.step_count is not None:
+            if recorded.unicorn and f_num not in recorded.frame_step_counts:
+                raise ValueError(f"frame {f_num}: Unicorn does not record step_count")
+            cmp_steps = (
+                f_rec.step_count
+                if f_rec is not None and not recorded.unicorn
+                else recorded.frame_step_counts.get(f_num)
+            )
+            if cmp_steps != f_obs.step_count:
+                cf_ok = False
+                reasons.append(f"frame {f_num}: step_count diverged from device")
+        if f_obs.render_hash is not None:
+            cmp_hash = (
+                f_rec.render_hash
+                if (f_rec is not None and f_rec.render_hash is not None)
+                else recorded.render_hashes.get(f_num, recorded.render_hash)
+            )
+            if cmp_hash != f_obs.render_hash:
+                render_ok = False
+                reasons.append(f"frame {f_num}: render_hash diverged from device")
+
+    return _WindowComparison(cf_ok, render_ok, anchor_us, tuple(reasons), has_frame_check)
+
+
 def validate_ordered_trace_against_device(
     capture_or_trace: EmulatedWorkloadCapture | UnicornTraceCapture | lr.TraceRecord,
     device_observation: DeviceWorkloadObservation | Mapping[str, Any] | None,
@@ -1507,13 +1601,14 @@ def validate_ordered_trace_against_device(
     """
     unicorn = isinstance(capture_or_trace, UnicornTraceCapture)
     frame_by_num: dict[int, FrameExecutionResult] = {}
-    cap_branches: Mapping[str, int] = {}
+    cap_branches: Mapping[str, int] | None = {}
     cap_blocks: Mapping[str, int] = {}
     cap_steps: Mapping[int, int] = {}
     cap_renders: Mapping[int, str] = {}
     if isinstance(capture_or_trace, UnicornTraceCapture):
         trace = capture_or_trace.trace
         frame_by_num = {item.frame: item for item in capture_or_trace.frame_records}
+        cap_branches = None
         block_totals: Counter[str] = Counter()
         for item in capture_or_trace.frame_records:
             block_totals.update(item.block_counts)
@@ -1532,18 +1627,22 @@ def validate_ordered_trace_against_device(
         cap_renders = capture_or_trace.render_hashes
     else:
         trace = capture_or_trace
-    rec_branches = dict(cap_branches if recorded_branch_counts is None else recorded_branch_counts)
-    rec_blocks = dict(cap_blocks if recorded_block_counts is None else recorded_block_counts)
-    rec_steps = {
-        int(k): int(v)
-        for k, v in (cap_steps if recorded_frame_step_counts is None else recorded_frame_step_counts).items()
-    }
-    rec_renders: dict[int, str] = (
-        {int(k): str(v) for k, v in recorded_render_hashes.items()}
-        if isinstance(recorded_render_hashes, Mapping)
-        else dict(cap_renders)
+    branches = cap_branches if recorded_branch_counts is None else recorded_branch_counts
+    steps = cap_steps if recorded_frame_step_counts is None else recorded_frame_step_counts
+    recorded = _RecordedTrace(
+        trace=trace,
+        frames=frame_by_num,
+        branch_counts=None if branches is None else dict(branches),
+        block_counts=dict(cap_blocks if recorded_block_counts is None else recorded_block_counts),
+        frame_step_counts={int(k): int(v) for k, v in steps.items()},
+        render_hashes=(
+            {int(k): str(v) for k, v in recorded_render_hashes.items()}
+            if isinstance(recorded_render_hashes, Mapping)
+            else dict(cap_renders)
+        ),
+        render_hash=recorded_render_hashes if isinstance(recorded_render_hashes, str) else None,
+        unicorn=unicorn,
     )
-    workload_render = recorded_render_hashes if isinstance(recorded_render_hashes, str) else None
 
     # Non-shipping traces offered as ordered are already downgraded to sampled by TraceRecord.
     if trace.evidence_level != "ordered" or trace.trace_source not in lr.SHIPPING_ORDERED_SOURCES:
@@ -1637,102 +1736,43 @@ def validate_ordered_trace_against_device(
     unchecked: set[int] = set()
 
     if unicorn:
-        if obs.branch_counts and recorded_branch_counts is None:
+        if obs.branch_counts and recorded.branch_counts is None:
             raise ValueError("Unicorn does not record branch_counts")
-        if obs.frame_step_counts and not obs.frame_step_counts.keys() <= rec_steps.keys():
+        if obs.frame_step_counts and not obs.frame_step_counts.keys() <= recorded.frame_step_counts.keys():
             raise ValueError("Unicorn does not record frame_step_counts")
 
     # An empty count map means the device did not observe those counts.
     if obs.branch_counts:
-        if dict(obs.branch_counts) != rec_branches:
+        if dict(obs.branch_counts) != recorded.branch_counts:
             cf_ok_global = False
             reasons.append("workload branch_counts diverged from device")
     if obs.block_counts:
-        if dict(obs.block_counts) != rec_blocks:
+        if dict(obs.block_counts) != recorded.block_counts:
             cf_ok_global = False
             reasons.append("workload block_counts diverged from device")
     if obs.render_hash is not None:
-        candidate_hash = workload_render
+        candidate_hash = recorded.render_hash
         if candidate_hash is None and len(trace.windows) == 1:
-            candidate_hash = rec_renders.get(trace.windows[0].frame)
+            candidate_hash = recorded.render_hashes.get(trace.windows[0].frame)
         if candidate_hash != obs.render_hash:
             render_ok_global = False
             reasons.append("workload render_hash diverged from device")
 
     kept: list[lr.FrameTraceWindow] = []
+    workload_matched = cf_ok_global and render_ok_global
     cf_ok_all = cf_ok_global
     render_ok_all = render_ok_global
     for win in trace.windows:
-        f_num = win.frame
-        win_cf_ok = cf_ok_global
-        win_render_ok = render_ok_global
-        anchor_us = win.anchor_us
-        has_frame_check = False
-
-        if obs.frame_step_counts is not None and f_num in obs.frame_step_counts:
-            has_frame_check = True
-            if rec_steps.get(f_num) != int(obs.frame_step_counts[f_num]):
-                win_cf_ok = False
-                reasons.append(f"frame {f_num}: step count diverged from device")
-
-        if f_num in obs.frames:
-            f_obs = obs.frames[f_num]
-            if f_obs.anchor_us is not None:
-                anchor_us = float(f_obs.anchor_us)
-            has_frame_check = has_frame_check or f_obs.has_check
-            f_rec = frame_by_num.get(f_num)
-            if f_obs.branch_counts:
-                if unicorn and recorded_branch_counts is None:
-                    raise ValueError(f"frame {f_num}: Unicorn does not record branch_counts")
-                cmp_branches = (
-                    f_rec.branch_counts
-                    if f_rec is not None and not unicorn
-                    else _workload_counts_for_frame(trace, f_num, "branch_counts", rec_branches)
-                )
-                if dict(f_obs.branch_counts) != dict(cmp_branches):
-                    win_cf_ok = False
-                    reasons.append(f"frame {f_num}: branch_counts diverged from device")
-            if f_obs.block_counts:
-                cmp_blocks = (
-                    f_rec.block_counts
-                    if f_rec is not None
-                    else _workload_counts_for_frame(trace, f_num, "block_counts", rec_blocks)
-                )
-                if dict(f_obs.block_counts) != dict(cmp_blocks):
-                    win_cf_ok = False
-                    reasons.append(f"frame {f_num}: block_counts diverged from device")
-            if f_obs.step_count is not None:
-                if unicorn and f_num not in rec_steps:
-                    raise ValueError(f"frame {f_num}: Unicorn does not record step_count")
-                cmp_steps = f_rec.step_count if f_rec is not None and not unicorn else rec_steps.get(f_num)
-                if cmp_steps != f_obs.step_count:
-                    win_cf_ok = False
-                    reasons.append(f"frame {f_num}: step_count diverged from device")
-            if f_obs.render_hash is not None:
-                cmp_hash = (
-                    f_rec.render_hash
-                    if (f_rec is not None and f_rec.render_hash is not None)
-                    else rec_renders.get(f_num, workload_render)
-                )
-                if cmp_hash != f_obs.render_hash:
-                    win_render_ok = False
-                    reasons.append(f"frame {f_num}: render_hash diverged from device")
-
-        cf_ok_all &= win_cf_ok
-        render_ok_all &= win_render_ok
-        if not (has_workload_check or has_frame_check):
-            unchecked.add(f_num)
-        if not (win_cf_ok and win_render_ok):
-            divergent_frames.add(f_num)
+        comparison = _compare_window(win, obs, recorded)
+        cf_ok_all &= comparison.control_flow_matched
+        render_ok_all &= comparison.render_output_matched
+        reasons.extend(comparison.reasons)
+        if not (has_workload_check or comparison.checked):
+            unchecked.add(win.frame)
+        if workload_matched and comparison.control_flow_matched and comparison.render_output_matched:
+            kept.append(replace(win, anchor_us=comparison.anchor_us))
         else:
-            kept.append(
-                lr.FrameTraceWindow(
-                    frame=win.frame,
-                    runs=win.runs,
-                    anchor_us=anchor_us,
-                    phase=win.phase,
-                )
-            )
+            divergent_frames.add(win.frame)
 
     has_device_check = has_workload_check or any(win.frame not in unchecked for win in trace.windows)
     if has_device_check and unchecked:
