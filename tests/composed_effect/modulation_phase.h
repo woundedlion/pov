@@ -495,6 +495,31 @@ inline void test_river_stones_color_tail() {
                                    "modulate2">();
 }
 
+/** @brief RiverStones' spatial controls follow the active modulation source. */
+inline void test_river_stones_modulation_controls() {
+  reset_globals();
+  RiverStones<SMALL_W, SMALL_H> effect;
+  effect.init();
+  for (size_t preset : {0u, 1u, 0u}) {
+    HS_CONTEXT("preset", static_cast<int>(preset));
+    HS_EXPECT_TRUE(effect.selectPreset(preset));
+    const auto source = ComposedFrameWhiteBox::params(effect)
+                            .template get<"modulate">()
+                            .modulation.source;
+    for (const char *name :
+         {"modulate.Pattern Scale", "modulate.Pattern Speed"}) {
+      const auto *control = effect.getParameters().find(name);
+      HS_EXPECT(control != nullptr, name);
+      if (control)
+        HS_EXPECT_EQ(control->readonly,
+                     source == Pattern::SourceKind::DISPLACEMENT);
+    }
+    const auto *amount =
+        effect.getParameters().find("modulate.Modulation Amount");
+    HS_EXPECT_TRUE(amount && !amount->readonly);
+  }
+}
+
 /** @brief Both scheduled departures blend the authored noise and displacement hue contributions. */
 inline void test_river_stones_modulation_morph() {
   using namespace Pullback;

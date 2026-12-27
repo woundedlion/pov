@@ -71,11 +71,11 @@ HS_SIZE_FLASH_MEMBER inline void register_scalar_family(
     }
 }
 
-/// Whether the resource is a modulation recipe that permits topology changes.
+/// Whether a resource's modulation controls depend on the live source.
 template <typename Resource>
-inline constexpr bool DYNAMIC_MODULATION = [] {
+inline constexpr bool SWITCHABLE_MODULATION = [] {
   if constexpr (Resource::KIND == ResourceKind::MODULATION)
-    return Resource::Family::DYNAMIC;
+    return Resource::Family::DYNAMIC || Resource::Family::SPATIAL_OR_PATH;
   return false;
 }();
 
@@ -83,12 +83,14 @@ inline constexpr bool DYNAMIC_MODULATION = [] {
  * @tparam Resource Keyed resource.
  * @tparam Enabled Whether the GUI needs names for this resource. */
 template <typename Resource, bool Enabled = HS_ENABLE_PARAM_GUI_BRIDGE &&
-                                            DYNAMIC_MODULATION<Resource>>
+                                            SWITCHABLE_MODULATION<Resource>>
 struct ModulationControlNames {};
 /** @brief Names used to refresh active-control flags.
  * @tparam Resource Flexible modulation resource. */
 template <typename Resource> struct ModulationControlNames<Resource, true> {
-  std::array<const char *, Modulation::Controls::EXTRA_SCHEMA.size()>
+  std::array<const char *, Resource::Family::DYNAMIC
+                               ? Modulation::Controls::EXTRA_SCHEMA.size()
+                               : 2>
       modulation_control_names{}; ///< Persistent registered names.
 };
 
@@ -395,6 +397,7 @@ protected:
       if constexpr (Resource::KIND == ResourceKind::MODULATION)
         register_modulation<Resource>(family.modulation);
     });
+    refresh_modulation_controls();
     constexpr size_t NAME_BYTES = ComposedDetail::parameter_name_bytes<SpecT>(
         typename Params::ResourceTypes{});
     HS_CHECK(persistent_arena.get_offset() - name_start == NAME_BYTES,
@@ -411,15 +414,20 @@ protected:
     if (!storage)
       return;
     effect().params.visit([&]<typename Resource>(const auto &family) {
-      if constexpr (Resource::KIND == ResourceKind::MODULATION) {
+      if constexpr (ComposedDetail::SWITCHABLE_MODULATION<Resource>) {
+        const auto &names =
+            storage->template get<Resource::KEY>().modulation_control_names;
+        if (!names[0])
+          return;
         if constexpr (Resource::Family::DYNAMIC) {
-          const auto &names =
-              storage->template get<Resource::KEY>().modulation_control_names;
-          if (!names[0])
-            return;
           for (size_t index = 0; index < names.size(); ++index)
             effect().mark_readonly(names[index], !Modulation::Controls::active(
                                                      family.modulation, index));
+        } else {
+          const bool displacement =
+              family.modulation.source == Pattern::SourceKind::DISPLACEMENT;
+          for (const char *name : names)
+            effect().mark_readonly(name, displacement);
         }
       }
     });
@@ -519,17 +527,25 @@ private:
             .modulation_control_names[index] = name;
 #endif
       }
-      refresh_modulation_controls();
       return;
     }
-    for (const auto &field :
-         Modulation::control_fields(config, Resource::Family::SOURCE)) {
+    const auto fields =
+        Modulation::control_fields(config, Resource::Family::SOURCE);
+    for (size_t index = 0; index < fields.size(); ++index) {
+      const auto &field = fields[index];
       if (!field.value)
         continue;
-      effect().register_animated_param(
-          resource_parameter_name<Resource>(field.name), field.value, field.min,
-          field.max);
+      const char *name = resource_parameter_name<Resource>(field.name);
+      effect().register_animated_param(name, field.value, field.min, field.max);
       set_parameter_stage(ParameterStage::COLORIZE);
+#if HS_ENABLE_PARAM_GUI_BRIDGE
+      if constexpr (Resource::Family::SPATIAL_OR_PATH)
+        if (index != 0)
+          effect()
+              .modulation_control_storage()
+              ->template get<Resource::KEY>()
+              .modulation_control_names[index - 1] = name;
+#endif
     }
   }
 

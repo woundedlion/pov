@@ -43,6 +43,7 @@ struct DeathRegistration
   /// Composed registration implementation.
   using Registration =
       Pullback::ComposedRegistration<DeathRegistration, Traits>;
+  using ParamHost::mark_readonly;
   using ParamHost::register_animated_param;
   using ParamHost::register_animated_enum8_param;
   using ParamHost::set_last_parameter_group;
