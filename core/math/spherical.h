@@ -149,14 +149,14 @@ inline Basis make_basis(const Quaternion &orientation, const Vector &normal) {
 
 /**
  * @brief First tangent-basis vector at a unit vertex.
- * @details The frame's second vector is cross(normal, u). Crosses against
- *          +Y, swapping to +X when |normal.y| exceeds POLE_REFERENCE_COS.
+ * @details The frame's second vector is cross(normal, u).
  * @param normal Unit vertex normal.
+ * @param pole_reference_cos Maximum |normal.y| for the +Y reference, otherwise +X.
  * @return A unit tangent at @p normal.
  */
-HS_O3_FN inline Vector tangent_axis(const Vector &normal) {
-  constexpr float POLE_REFERENCE_COS = 0.99f;
-  const Vector axis = std::abs(normal.y) > POLE_REFERENCE_COS ? X_AXIS : Y_AXIS;
+HS_O3_FN inline Vector tangent_axis(const Vector &normal,
+                                    float pole_reference_cos = 0.99f) {
+  const Vector axis = std::abs(normal.y) > pole_reference_cos ? X_AXIS : Y_AXIS;
   return cross(normal, axis).normalized();
 }
 

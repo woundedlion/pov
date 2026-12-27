@@ -203,9 +203,7 @@ struct VertexFrame {
                  .lift((*table.polygons)[side_k].vertices[owner.edge])
                  .normalized();
     }
-    const math::Vector pole =
-        fabsf(axis.y) < 0.95f ? math::Vector{0, 1, 0} : math::Vector{1, 0, 0};
-    x = math::cross(axis, pole).normalized();
+    x = math::tangent_axis(axis, 0.95f);
     y = math::cross(axis, x);
   }
 
