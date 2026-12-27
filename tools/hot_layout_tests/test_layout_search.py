@@ -1328,6 +1328,19 @@ class CompactReplayAndMoveTests(TempDirCase):
         )
         self.assertTrue(has_cross_zone, "expected a cross-zone exchange under the quotas")
 
+    def test_exchange_pools_count_active_singletons_once(self) -> None:
+        names = ("a", "b", "c")
+        ref = lref.build_reference_zones(
+            {"hot": names}, dict.fromkeys(names, 32), dict.fromkeys(names, 32),
+        )
+        a, b, _ = ref.zones["hot"]
+        active = {("hot", 0, 1): ((b,), "previous_end"), ("hot", 1, 2): ((a,), "previous_end")}
+        with patch.object(li, "_propose_exchanges") as exchanges:
+            ls.propose_neighbor_moves(ref, active, rng=random.Random(7), focus_keys=frozenset({a, b}))
+        focus, destinations = exchanges.call_args.args[1:3]
+        self.assertCountEqual(focus, active)
+        self.assertCountEqual(destinations, [*active, ("hot", 2, 3)])
+
     def test_local_moves_keep_every_section_when_slot_width_and_contents_differ(self) -> None:
         for sizes, hot, cold in (
             ({"t": 64, "a": 32, "b": 32}, ("t",), ("a", "b")),

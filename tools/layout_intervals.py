@@ -713,7 +713,7 @@ def propose_neighbor_moves(
         for idx in range(span.start_index, span.end_index)
         if moves.current_keys(slot := (span.zone, idx, idx + 1)) is not None
     ]
-    atomic_slots = list(active.keys()) + free_singletons
+    atomic_slots = list(dict.fromkeys([*active, *free_singletons]))
     rng.shuffle(atomic_slots)
     focus_slots = [s for s in atomic_slots if in_focus(s)]
     _propose_exchanges(moves, focus_slots, atomic_slots, conflicting_sets, free_sets, exchange_limit)
