@@ -51,8 +51,6 @@ DRC_OK = "ok"
 DRC_MISSING = "tool-missing"
 DRC_FAILED = "failed"
 DRC_RULES = "rules"
-MIN_STANDARD_VIA_DIAMETER_MM = fab_gates.MIN_STANDARD_VIA_DIAMETER_MM
-MIN_STANDARD_VIA_DRILL_MM = fab_gates.MIN_STANDARD_VIA_DRILL_MM
 
 # Fast / critical nets for the 24 MHz SPI + sync (source-side names
 # DATA_SRC/CLK_SRC/SYNC_SRC are pre-terminator stubs -- included as fast too).
@@ -199,15 +197,9 @@ def _analyze_routing(path, root, revision):
         n = resolve_net(b)
         p = xy(b, "at")
         netvias[n] = netvias.get(n, 0) + 1
-        try:
-            diameter = fab_gates.finite_mm(field(b, "size"))
-            drill = fab_gates.finite_mm(field(b, "drill"))
-        except (TypeError, ValueError):
+        _, _, errors = fab_gates.via_dimensions(b)
+        if errors:
             small_vias.append(p)
-        else:
-            if (diameter < MIN_STANDARD_VIA_DIAMETER_MM or
-                    drill < MIN_STANDARD_VIA_DRILL_MM):
-                small_vias.append(p)
         if n == "GND" and p:
             gnd_pts.append(p)
         if n in CRIT and p:
@@ -426,8 +418,8 @@ def _print_candidate_ranking(results):
     for si, k in sorted(ranked, reverse=True):
         print(f"{k:>6} {si:>12.1f}  {drc_tag(k)}")
     print("  eligible: 'ok' = clean after zone refill.")
-    print(f"  ineligible: 'VIA' = SMALL VIAS, below {MIN_STANDARD_VIA_DIAMETER_MM:g}/"
-          f"{MIN_STANDARD_VIA_DRILL_MM:.2f} mm; 'GEOM' = invalid via position or spacing;"
+    print(f"  ineligible: 'VIA' = SMALL VIAS, below {fab_gates.MIN_STANDARD_VIA_DIAMETER_MM:g}/"
+          f"{fab_gates.MIN_STANDARD_VIA_DRILL_MM:.2f} mm; 'GEOM' = invalid via position or spacing;"
           " '?' and 'FAILED' = NOT GATED, no DRC"
           " result; 'BACK' = BACK-SIDE FOOTPRINTS, a footprint not on F.Cu;"
           " 'RULES' = project/zone floor refusal; 'REAL' = REAL FAULTS,"

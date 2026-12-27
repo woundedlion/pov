@@ -245,6 +245,21 @@ def finite_mm(value):
     return mm
 
 
+def via_dimensions(via):
+    """Return the diameter and drill in mm and any fabrication floor violations."""
+    try:
+        diameter = finite_mm(sexp.val(via, "size", [])[0])
+        drill = finite_mm(sexp.val(via, "drill", [])[0])
+    except (IndexError, TypeError, ValueError):
+        return None, None, ["size or drill is invalid"]
+    errors = []
+    if diameter < MIN_STANDARD_VIA_DIAMETER_MM:
+        errors.append(f"{diameter:g} mm diameter is below {MIN_STANDARD_VIA_DIAMETER_MM:g} mm")
+    if drill < MIN_STANDARD_VIA_DRILL_MM:
+        errors.append(f"{drill:g} mm drill is below {MIN_STANDARD_VIA_DRILL_MM:g} mm")
+    return diameter, drill, errors
+
+
 def validate_via_geometry(pcb_path, min_vias=MIN_BOARD_VIAS, board=None):
     root = board if board is not None else read_board(
         pcb_path, ViaGeometryError, "PCB vias")
@@ -260,14 +275,10 @@ def validate_via_geometry(pcb_path, min_vias=MIN_BOARD_VIAS, board=None):
     valid_vias = []
     for index, via in enumerate(vias, 1):
         at = sexp.val(via, "at", [])
-        size = sexp.val(via, "size", [])
-        drill = sexp.val(via, "drill", [])
         location = ",".join(str(value) for value in at[:2]) or f"index {index}"
-        try:
-            diameter_mm = finite_mm(size[0])
-            drill_mm = finite_mm(drill[0])
-        except (IndexError, TypeError, ValueError):
-            diagnostics.append(f"via at {location}: size or drill is invalid")
+        diameter_mm, _, errors = via_dimensions(via)
+        diagnostics.extend(f"via at {location}: {error}" for error in errors)
+        if diameter_mm is None:
             continue
         try:
             x_mm = finite_mm(at[0])
@@ -276,14 +287,6 @@ def validate_via_geometry(pcb_path, min_vias=MIN_BOARD_VIAS, board=None):
             diagnostics.append(f"via at {location}: position is invalid")
             continue
         valid_vias.append((x_mm, y_mm, diameter_mm, resolve_net(via)))
-        if diameter_mm < MIN_STANDARD_VIA_DIAMETER_MM:
-            diagnostics.append(
-                f"via at {location}: {diameter_mm:g} mm diameter is below "
-                f"{MIN_STANDARD_VIA_DIAMETER_MM:g} mm")
-        if drill_mm < MIN_STANDARD_VIA_DRILL_MM:
-            diagnostics.append(
-                f"via at {location}: {drill_mm:g} mm drill is below "
-                f"{MIN_STANDARD_VIA_DRILL_MM:g} mm")
 
     # Copper spacing is a different-net rule: same-net stitching vias may sit
     # as close as the drills allow. An unnetted via belongs to no net, so it

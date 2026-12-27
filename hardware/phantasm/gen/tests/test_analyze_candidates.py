@@ -201,6 +201,14 @@ class AnalyzeTests(unittest.TestCase):
 
         self.assertEqual(self.analyze_source(source)["small_vias"], 1)
 
+    def test_undersized_via_with_invalid_position_reports_both_faults(self):
+        source = SYNTHETIC_BOARD.replace("(at 3 4) (size 0.6)", "(at nan 4) (size 0.4)")
+        result = self.analyze_source(source)
+        self.assertEqual(result["small_vias"], 1)
+        self.assertEqual(analyze_candidates.gate_tag(result), "VIA")
+        self.assertIn("diameter is below", result["via_error"])
+        self.assertIn("position is invalid", result["via_error"])
+
     def test_u1_spacing_uses_its_own_decoupler(self):
         footprints = (
             '(footprint "Logic" (at 0 0) (property "Reference" "U1"))'
