@@ -108,6 +108,8 @@ private:
       return {0, 0, input.dir, input.path_length};
     const auto v = Pattern::SphereDirection::admit(input.dir).value();
     const float r = sqrtf(v.x * v.x + v.z * v.z);
+    const float pole_dy = 1 - fabsf(v.y);
+    const float pole_d2 = r * r + pole_dy * pole_dy;
     const float polar = atan2f(r, v.y);
     const float longitude = (r == 0 ? 0 : atan2f(v.z, v.x)) + params.phase;
     const float width = params.line_thickness;
@@ -152,7 +154,12 @@ private:
       const float dy = cosf(angle) - v.y;
       const float dr = radial - r;
       const float chord = 2 * sinf(0.5f * (error - slope * (angle - polar)));
-      const float d2 = dy * dy + dr * dr + r * radial * chord * chord;
+      float d2 = dy * dy + dr * dr + r * radial * chord * chord;
+      // Both sweeps reach both poles, even when projection finds an outer arm.
+      if (pole_d2 < d2) {
+        d2 = pole_d2;
+        angle = v.y < 0 ? math::PI_F : 0.0f;
+      }
       const float reach = sign == over && height > 0 ? shadow_limit : outer;
       if (d2 >= reach * reach)
         continue;

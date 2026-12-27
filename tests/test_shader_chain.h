@@ -201,6 +201,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_spherical_cells_policy);
   HS_RUN(test_shader_chain_spherical_fragments);
   HS_RUN(test_shader_chain_spherical_lissajous);
+  HS_RUN(test_shader_chain_lissajous_polar_coverage);
   HS_RUN(test_shader_chain_spherical_tiling_edges);
   HS_RUN(test_shader_chain_spherical_tiling_faces);
   HS_RUN(test_shader_chain_spherical_tiling_registry);

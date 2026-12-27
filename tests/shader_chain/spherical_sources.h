@@ -787,6 +787,34 @@ inline void test_shader_chain_spherical_lissajous() {
       0);
 }
 
+/** @brief Wide strokes cover both poles even when the tangent points outward. */
+inline void test_shader_chain_lissajous_polar_coverage() {
+  using Model = In::Op::SampleSphericalLissajous;
+  Model::Params params;
+  params.azimuth_turns = 16;
+  params.polar_turns = 1;
+  params.line_thickness = 0.15f;
+  const auto prepared = Model::prepare({}, params, {});
+  for (float sign : {1.0f, -1.0f}) {
+    const math::Vector point{0, sign * cosf(0.11f), -sign * sinf(0.11f)};
+    float nearest = 2;
+    constexpr int STEPS = 8192;
+    for (int i = 0; i < STEPS; ++i) {
+      const auto curve =
+          math::lissajous(params.azimuth_turns, params.polar_turns,
+                          params.phase, math::TWO_PI_F * i / STEPS);
+      nearest = std::min(nearest, (point - curve).length());
+    }
+    const float expected =
+        math::quintic_kernel((params.line_thickness - nearest) /
+                             (params.line_thickness * params.line_softness));
+    const auto actual = Model::run({point, 0}, {}, params, prepared);
+    HS_EXPECT_GT(expected, 0.5f);
+    HS_EXPECT_NEAR(actual.coverage, expected, 1e-5f);
+    HS_EXPECT_NEAR(actual.value, sign > 0 ? 0.0f : 0.5f, 1e-5f);
+  }
+}
+
 /** @brief Spherical fragments retain the field under a keeping material. */
 inline void test_shader_chain_spherical_fragments() {
   In::FrameContext ctx;
