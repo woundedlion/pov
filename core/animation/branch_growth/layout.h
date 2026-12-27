@@ -738,9 +738,7 @@ rotate_around_axis(const math::Vector &v, const math::Vector &axis,
                    float angle) {
   const float c = cosf(angle);
   const float s = sinf(angle);
-  const float d = math::dot(axis, v);
-  const math::Vector cr = math::cross(axis, v);
-  return v * c + cr * s + axis * (d * (1.0f - c));
+  return math::rotate_about_axis(v, axis, c, s);
 }
 
 /**

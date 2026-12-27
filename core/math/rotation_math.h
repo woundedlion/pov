@@ -54,6 +54,31 @@ __attribute__((always_inline)) constexpr Vector cross(const Vector &v1,
                 v1.x * v2.y - v1.y * v2.x);
 }
 
+/// Direction relative to a right-handed rotation.
+enum class AxisRotation {
+  FORWARD, ///< Apply the supplied angle.
+  INVERSE  ///< Apply the negative of the supplied angle.
+};
+
+/** @brief Rotates a vector about a unit axis.
+ * @tparam Direction Whether to apply the right-handed rotation or its inverse.
+ * @param v Vector to rotate.
+ * @param unit_axis Unit rotation axis.
+ * @param cosine Cosine of the angle.
+ * @param sine Sine of the signed angle.
+ * @return Rotated vector. */
+template <AxisRotation Direction = AxisRotation::FORWARD>
+__attribute__((always_inline)) constexpr Vector
+rotate_about_axis(const Vector &v, const Vector &unit_axis, float cosine,
+                  float sine) {
+  const float projection = dot(unit_axis, v);
+  const Vector transverse = cross(unit_axis, v);
+  const Vector rotated = Direction == AxisRotation::INVERSE
+                             ? v * cosine - transverse * sine
+                             : v * cosine + transverse * sine;
+  return rotated + unit_axis * (projection * (1.0f - cosine));
+}
+
 /**
  * @brief Normalizes a vector with `constexpr_sqrt`.
  * @param v Nonzero vector.

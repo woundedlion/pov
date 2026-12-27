@@ -369,8 +369,8 @@ step_field(const math::Vector &input, const F &field, float strength,
         const math::Vector axis = math::cross(p, half_step) / angle;
         const float cosine = cosf(angle);
         const float sine = sinf(angle);
-        velocity = cosine * velocity - sine * math::cross(axis, velocity) +
-                   (1.0f - cosine) * math::dot(axis, velocity) * axis;
+        velocity = math::rotate_about_axis<math::AxisRotation::INVERSE>(
+            velocity, axis, cosine, sine);
       }
       return finish(p, distance * velocity);
     };
