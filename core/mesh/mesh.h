@@ -509,6 +509,28 @@ HS_HOT_INLINE inline void face_loop(const HalfEdgeMesh &he_mesh, uint16_t start,
   } while (current != start);
 }
 
+/** @brief Visits each distinct origin in first half-edge order.
+ * @tparam VisitorFn Callable accepting a half-edge index and its origin index.
+ * @param he_mesh Half-edge connectivity to walk.
+ * @param visited_verts Scratch flags, one per source vertex.
+ * @param vertex_count Number of source vertices.
+ * @param visitor Invoked with the first outgoing half-edge of each origin. */
+template <typename VisitorFn>
+HS_HOT_INLINE inline void
+for_each_vertex_origin(const HalfEdgeMesh &he_mesh, bool *visited_verts,
+                       size_t vertex_count, VisitorFn &&visitor) {
+  std::fill_n(visited_verts, vertex_count, false);
+  for (size_t i = 0; i < he_mesh.half_edges.size(); ++i) {
+    const auto he_idx = static_cast<uint16_t>(i);
+    const HalfEdge &he = he_mesh.half_edges[he_idx];
+    const uint16_t origin_idx = he_mesh.half_edges[he.prev].vertex;
+    if (visited_verts[origin_idx])
+      continue;
+    visited_verts[origin_idx] = true;
+    visitor(he_idx, origin_idx);
+  }
+}
+
 /**
  * @brief Visit half-edges around a vertex.
  * @details The walk stops at an unpaired half-edge. At a boundary vertex it

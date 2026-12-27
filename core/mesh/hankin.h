@@ -215,38 +215,31 @@ HS_COLD static void emit_hankin_rosettes(const HalfEdgeMesh &he_mesh,
                                          const uint16_t *he_to_midpoint_idx,
                                          const uint16_t *he_to_dynamic_idx) {
   bool *visited_verts = temp_arena.allocate_n<bool>(vertex_count);
-  std::fill_n(visited_verts, vertex_count, false);
 
   // Per-orbit scratch: two indices (midpoint, dynamic vertex) per orbit step.
   uint16_t *face_indices = temp_arena.allocate_n<uint16_t>(2 * index_count);
 
-  for (size_t i = 0; i < he_mesh.half_edges.size(); ++i) {
-    uint16_t he_start_idx = static_cast<uint16_t>(i);
-    const HalfEdge &he_start = he_mesh.half_edges[he_start_idx];
-    // Rosette origin: he_start's tail vertex.
-    uint16_t origin_idx = he_mesh.half_edges[he_start.prev].vertex;
-    if (visited_verts[origin_idx])
-      continue;
-    visited_verts[origin_idx] = true;
+  for_each_vertex_origin(
+      he_mesh, visited_verts, vertex_count,
+      [&](uint16_t he_start_idx, uint16_t) {
+        int count = 0;
 
-    int count = 0;
+        vertex_orbit<OrbitDir::PAIR_NEXT>(
+            he_mesh, he_start_idx, [&](uint16_t curr_idx) {
+              face_indices[count++] = he_to_midpoint_idx[curr_idx];
+              const uint16_t next_edge_idx =
+                  he_mesh.half_edges[he_mesh.half_edges[curr_idx].pair].next;
+              face_indices[count++] = narrow_index(
+                  compiled.static_offset + he_to_dynamic_idx[next_edge_idx]);
+            });
 
-    vertex_orbit<OrbitDir::PAIR_NEXT>(
-        he_mesh, he_start_idx, [&](uint16_t curr_idx) {
-          face_indices[count++] = he_to_midpoint_idx[curr_idx];
-          const uint16_t next_edge_idx =
-              he_mesh.half_edges[he_mesh.half_edges[curr_idx].pair].next;
-          face_indices[count++] = narrow_index(
-              compiled.static_offset + he_to_dynamic_idx[next_edge_idx]);
-        });
-
-    // count = 2 * vertex degree; degree 2 (quad rosette) is legal.
-    HS_CHECK(count >= 4, "Hankin rosette winding has degree < 2");
-    compiled.face_counts.push_back(narrow_face_count(count));
-    for (int k = count - 1; k >= 0; --k) {
-      compiled.faces.push_back(face_indices[k]);
-    }
-  }
+        // count = 2 * vertex degree; degree 2 (quad rosette) is legal.
+        HS_CHECK(count >= 4, "Hankin rosette winding has degree < 2");
+        compiled.face_counts.push_back(narrow_face_count(count));
+        for (int k = count - 1; k >= 0; --k) {
+          compiled.faces.push_back(face_indices[k]);
+        }
+      });
 }
 
 /**

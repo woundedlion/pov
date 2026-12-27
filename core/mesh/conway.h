@@ -116,34 +116,27 @@ inline void emit_vertex_orbit_faces(const HalfEdgeMesh &he_mesh,
                                     uint16_t *orbit_buf, size_t vertex_count,
                                     Winding winding, ValueFn &&value_of,
                                     uint16_t *origins = nullptr) {
-  std::fill_n(visited_verts, vertex_count, false);
-  for (size_t i = 0; i < he_mesh.half_edges.size(); ++i) {
-    uint16_t he_start_idx = static_cast<uint16_t>(i);
-    const HalfEdge &he_start = he_mesh.half_edges[he_start_idx];
+  for_each_vertex_origin(
+      he_mesh, visited_verts, vertex_count,
+      [&](uint16_t he_start_idx, uint16_t origin_idx) HS_HOT_INLINE {
+        int orbit_count = 0;
+        vertex_orbit<DIR>(he_mesh, he_start_idx, [&](uint16_t idx) {
+          orbit_buf[orbit_count++] = narrow_index(value_of(idx));
+        });
 
-    uint16_t origin_idx = he_mesh.half_edges[he_start.prev].vertex;
-    if (visited_verts[origin_idx])
-      continue;
-    visited_verts[origin_idx] = true;
-
-    int orbit_count = 0;
-    vertex_orbit<DIR>(he_mesh, he_start_idx, [&](uint16_t idx) {
-      orbit_buf[orbit_count++] = narrow_index(value_of(idx));
-    });
-
-    if (orbit_count >= 3) {
-      if (origins)
-        origins[out_mesh.face_counts.size()] = origin_idx;
-      out_mesh.face_counts.push_back(narrow_face_count(orbit_count));
-      if (winding == Winding::FLIPPED) {
-        for (int k = orbit_count - 1; k >= 0; --k)
-          out_mesh.faces.push_back(orbit_buf[k]);
-      } else {
-        for (int k = 0; k < orbit_count; ++k)
-          out_mesh.faces.push_back(orbit_buf[k]);
-      }
-    }
-  }
+        if (orbit_count >= 3) {
+          if (origins)
+            origins[out_mesh.face_counts.size()] = origin_idx;
+          out_mesh.face_counts.push_back(narrow_face_count(orbit_count));
+          if (winding == Winding::FLIPPED) {
+            for (int k = orbit_count - 1; k >= 0; --k)
+              out_mesh.faces.push_back(orbit_buf[k]);
+          } else {
+            for (int k = 0; k < orbit_count; ++k)
+              out_mesh.faces.push_back(orbit_buf[k]);
+          }
+        }
+      });
 }
 
 /**
