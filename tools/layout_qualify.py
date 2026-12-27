@@ -914,7 +914,9 @@ def plan_measurements(
 
     def slot_workload(idx: int) -> ProtectedWorkload:
         effect = roster[idx]
-        return ProtectedWorkload(f"slot-{idx}-{effect}", effect, idx, slot_predecessor(roster, idx))
+        workload_id = f"slot-{idx}-{effect}"
+        qualify_phantasm.require(workload_id not in by_id, f"{workload_id}: synthetic workload ID conflicts with policy")
+        return ProtectedWorkload(workload_id, effect, idx, slot_predecessor(roster, idx))
 
     def resolve_names(items: Sequence[str]) -> list[ProtectedWorkload]:
         found: list[ProtectedWorkload] = []
@@ -937,9 +939,8 @@ def plan_measurements(
                     displaced_names.append(effect)
                 else:
                     synthetic = slot_workload(idx)
-                    if synthetic.workload_id not in by_id:
-                        by_id[synthetic.workload_id] = synthetic
-                        by_effect.setdefault(effect, []).append(synthetic)
+                    by_id[synthetic.workload_id] = synthetic
+                    by_effect[effect] = [synthetic]
                     displaced_names.append(synthetic.workload_id)
             for workload in policy.workloads:
                 displaced_names.append(workload.workload_id)
@@ -959,21 +960,12 @@ def plan_measurements(
         ("segment_dependent", segment_workloads),
     )
 
-    seen_keys: set[tuple[str, int, str, tuple[int, int | None], int | None, str, int]] = set()
+    seen: set[str] = set()
     ordered_workloads: list[tuple[str, ProtectedWorkload]] = []
     for reason, group in tiers:
         for workload in group:
-            dedup_key = (
-                workload.workload_id,
-                workload.segment,
-                workload.required_predecessor,
-                workload.frame_range,
-                workload.seed,
-                workload.mode,
-                workload.rpm,
-            )
-            if dedup_key not in seen_keys:
-                seen_keys.add(dedup_key)
+            if workload.workload_id not in seen:
+                seen.add(workload.workload_id)
                 ordered_workloads.append((reason, workload))
 
     schedule: list[ScheduledMeasurement] = []

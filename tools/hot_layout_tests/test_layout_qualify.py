@@ -717,6 +717,12 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
             with self.subTest(predecessor=predecessor), self.assertRaisesRegex(ValueError, "does not immediately precede"):
                 lq.entry_slot_for_workload(workload, roster)
 
+    def test_plan_measurements_rejects_synthetic_id_collision(self) -> None:
+        workload = lq.ProtectedWorkload("slot-1-B", "A", 0, "boot")
+        policy = self.make_policy([workload], {}, {})
+        with self.assertRaisesRegex(ValueError, "slot-1-B: synthetic workload ID conflicts"):
+            lq.plan_measurements(policy, roster=["A", "B"], boards=["BOARD-A"], audit_diff={"full_roster": True})
+
     def test_plan_measurements_widens_when_owner_becomes_empty_and_alternates_repeats(self) -> None:
         roster = ["Knotwork", "ForkFest", "AshCloud"]
         workloads = (
