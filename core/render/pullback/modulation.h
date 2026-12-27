@@ -611,6 +611,9 @@ struct Params {
   static constexpr std::array<Field<Params>, 0> FIELDS{}; ///< Nested controls.
 };
 
+/// Maximum absolute hue rotation offered by modulation controls, in turns.
+inline constexpr float MAX_HUE_AMOUNT = 4.0f;
+
 /**
  * @brief X-macro roster of the color.modulate.v1 control slots, in schema
  *        order.
@@ -622,7 +625,7 @@ struct Params {
  */
 #define HS_MODULATION_SLOTS(F, E)                                              \
   F(MODULATION_AMOUNT, "modulation-amount", mechanic.amount, ANY_SOURCE,       \
-    false, -4.0f, 4.0f, LERP)                                                  \
+    false, -MAX_HUE_AMOUNT, MAX_HUE_AMOUNT, LERP)                              \
   F(PATTERN_SCALE, "pattern-scale", noise.scale, NOISE_SOURCE, false,          \
     Pattern::MIN_NOISE_SCALE, Pattern::MAX_NOISE_SCALE, LOG_POSITIVE)          \
   F(PATTERN_SPEED, "pattern-speed", noise.speed, NOISE_SOURCE, false,          \
@@ -899,8 +902,8 @@ control_fields(Config &config, Pattern::SourceKind source) {
                               ? Pattern::MAX_BAKED_AXIAL_FREQUENCY
                               : Pattern::MAX_AXIAL_FREQUENCY;
   std::array<ControlField, 3> fields{};
-  fields[0] = {AMOUNT_LABEL, &config.mechanic.amount, unit ? 0.0f : -4.0f,
-               unit ? 1.0f : 4.0f};
+  fields[0] = {AMOUNT_LABEL, &config.mechanic.amount,
+               unit ? 0.0f : -MAX_HUE_AMOUNT, unit ? 1.0f : MAX_HUE_AMOUNT};
   switch (source) {
   case Pattern::SourceKind::NOISE:
     fields[1] = {source_scale_label(source), &config.noise.scale,

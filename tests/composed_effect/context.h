@@ -680,8 +680,9 @@ inline void check_resource_slider_registration(const FX &effect) {
       }
 
       const bool unit = ColorModulation::unit_mechanic(config.mechanic.kind);
-      require_target(&config.mechanic.amount, unit ? 0.0f : -4.0f,
-                     unit ? 1.0f : 4.0f);
+      require_target(&config.mechanic.amount,
+                     unit ? 0.0f : -Pullback::Modulation::MAX_HUE_AMOUNT,
+                     unit ? 1.0f : Pullback::Modulation::MAX_HUE_AMOUNT);
       const float axial_max =
           config.evaluation == Pattern::Evaluation::BAKED_CUBE
               ? Pattern::MAX_BAKED_AXIAL_FREQUENCY
