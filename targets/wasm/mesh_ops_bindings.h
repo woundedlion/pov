@@ -658,9 +658,9 @@ public:
    */
   static const char *op_name(Solids::Op op) {
     const char *name = Solids::op_name(op);
-    if (name[0] == '?')
-      HS_CHECK(false, "unhandled Solids::Op %d in op_name",
-               static_cast<int>(op));
+    // no death case: Embind-only lookup of authored recipe steps.
+    HS_CHECK(name[0] != '?', "unhandled Solids::Op %d in op_name",
+             static_cast<int>(op));
     return name;
   }
 
