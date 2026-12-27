@@ -2438,15 +2438,12 @@ selected `tests/` files, which the exhaustive check exempts.
 
 ### 9.2 daydream (web simulator)
 
-The module map below describes the documentation snapshot pinned by `daydream`
-in `tools/build_pins.py`, which the exhaustive-tree gate validates. The
-[frontend development guide](https://github.com/woundedlion/daydream/blob/master/docs/development.md)
-describes module ownership and local validation commands. Its
-[module inventory](https://github.com/woundedlion/daydream/blob/master/docs/development.md#module-inventory-additions)
-lists modules added since the pinned revision.
+The tree below follows the daydream revision pinned in `tools/build_pins.py`.
+The documentation check verifies every tracked module under `src/` against that
+revision. The [frontend development guide](https://github.com/woundedlion/daydream/blob/master/docs/development.md)
+covers module ownership and local validation.
 
-The `src/` directory groups handwritten browser modules by responsibility.
-The Profiler module and bundled sweep in `tools/` postdate the pinned revision.
+The Profiler in `tools/` reads the bundled sweep data from `profiler.json`.
 The public simulator and design-tool pages retain their existing URLs.
 Holosphere installs runtime assets and their provenance under `generated/`;
 these outputs and the emitted binding declarations are ignored. Authored object
@@ -2464,7 +2461,6 @@ This README and the screenshots remain mirrored from Holosphere.
 ```
 ├── index.html                  Main simulator page
 ├── favicon.svg                 Sphere-mark favicon
-├── vendor-importmap.js         Offline import-map model for generation and tests
 ├── src/                        Handwritten browser modules
 │   ├── app/                    Startup, lifecycle, and application state
 │   │   ├── app_boot.js         Module startup, initial render, and boot-failure handling
@@ -2517,6 +2513,7 @@ This README and the screenshots remain mirrored from Holosphere.
 │   │   ├── effect_roster.js    Effects and display metadata per resolution, workbench effects, default effect
 │   │   ├── effect_sequencing.js Effect and resolution apply pipeline with its switch/rollback transaction
 │   │   ├── param_sync.js       DOM-free parameter logic: engine-to-control sync, enum choices, export blockers
+│   │   ├── shader_controls.js  Shader panel control order, grouping, visibility and selector choices
 │   │   └── shader_stages.js    Engine parameter grouping and stage control labels
 │   ├── segments/               Worker pool, protocol, layout, and compositing
 │   │   ├── module_warmer.js    Deduplicated warm-up of the WASM module graph before a pool spawn
@@ -2570,8 +2567,10 @@ This README and the screenshots remain mirrored from Holosphere.
 │   │   ├── module_load_guard.js Reports entry-module load and syntax failures through the loading overlay
 │   │   ├── page_lifecycle.js   Per-frame scheduler, media-query watch, and page teardown hooks
 │   │   ├── pointer_drag.js     Pointer-capture drag on one element and its padding-box rect
+│   │   ├── shader_parameter_rules.js Shader parameter groups, visibility, limits and numeric conversions shared by the panel and workbench
 │   │   ├── slider.js           Labelled range slider with live readout, and a keyboard ARIA proxy for painted sliders
-│   │   └── url.js              Browser history URL replacement with refused-write reporting
+│   │   ├── url.js              Browser history URL replacement with refused-write reporting
+│   │   └── wasm_build_badge.js Installed WASM build ID and timestamp for the simulator and workbench
 │   ├── types/                  Browser API declarations
 │   │   └── file_system_access.d.ts showSaveFilePicker declaration missing from lib.dom
 │   └── workbench/              Shader, palettes, solids, Möbius, Lissajous, and branching tools
@@ -2616,6 +2615,7 @@ This README and the screenshots remain mirrored from Holosphere.
 │       │   ├── chain_document_store.js Validated chain store, edit dispatch, and history
 │       │   ├── chain_palette.js Operator palette gestures, placement, and anchor state
 │       │   ├── chain_param_rows.js Inline stage controls, parameter ranges, and pending slider edits
+│       │   ├── chain_planar_controls.js Planar source variants and per-preset controls
 │       │   ├── chain_planar_source.js Planar source family and preset variant selection
 │       │   ├── chain_pointer.js Defers blur actions while a control is pressed
 │       │   ├── chain_presentation.js Carrier bands, replacement offers, and field formatting for the chain strip
