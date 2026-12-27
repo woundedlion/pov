@@ -1682,6 +1682,25 @@ struct Ornament {
   }
 };
 
+/** @brief Stable insertion sort for crossing records.
+ * @tparam T Record type.
+ * @tparam Less Strict ordering predicate.
+ * @param items Records to sort in place.
+ * @param count Number of records.
+ * @param less Returns true if the first record precedes the second. */
+template <class T, class Less>
+inline HS_FLASH_INLINE void insertion_sort(T *items, size_t count, Less less) {
+  for (size_t i = 1; i < count; ++i) {
+    const T key = items[i];
+    size_t j = i;
+    while (j > 0 && less(key, items[j - 1])) {
+      items[j] = items[j - 1];
+      --j;
+    }
+    items[j] = key;
+  }
+}
+
 inline constexpr int Z_LUT_SAMPLES =
     64; ///< Height samples per canonical ribbon.
 inline constexpr int RING_Z_SAMPLES =
@@ -1960,17 +1979,9 @@ struct FaceWeave {
     }
 
     // Deduplicate vertex intersections across adjacent segments per other.
-    for (size_t i = 1; i < count; ++i) {
-      const Hit key = hits[i];
-      size_t j = i;
-      while (j > 0 &&
-             (key.other < hits[j - 1].other ||
-              (key.other == hits[j - 1].other && key.t < hits[j - 1].t))) {
-        hits[j] = hits[j - 1];
-        --j;
-      }
-      hits[j] = key;
-    }
+    insertion_sort(hits, count, [](const Hit &a, const Hit &b) HS_FLASH_INLINE {
+      return a.other < b.other || (a.other == b.other && a.t < b.t);
+    });
     size_t unique = 0;
     for (size_t i = 0; i < count; ++i) {
       if (unique > 0 && hits[i].other == hits[unique - 1].other &&
@@ -1979,17 +1990,10 @@ struct FaceWeave {
       hits[unique++] = hits[i];
     }
 
-    for (size_t i = 1; i < unique; ++i) {
-      const Hit key = hits[i];
-      size_t j = i;
-      while (j > 0 &&
-             (key.t < hits[j - 1].t ||
-              (key.t == hits[j - 1].t && key.other < hits[j - 1].other))) {
-        hits[j] = hits[j - 1];
-        --j;
-      }
-      hits[j] = key;
-    }
+    insertion_sort(hits, unique,
+                   [](const Hit &a, const Hit &b) HS_FLASH_INLINE {
+                     return a.t < b.t || (a.t == b.t && a.other < b.other);
+                   });
 
     // Adjacent boundary ports enter opposite checkerboard regions.
     bool over = (band & 1) == 0;
@@ -2079,15 +2083,9 @@ struct FaceWeave {
         continue;
       if (c > 0)
         ring_hits += capacity;
-      for (size_t i = 1; i < ring_count; ++i) {
-        const RingHit key = ring_hits[i];
-        size_t j = i;
-        while (j > 0 && key.u < ring_hits[j - 1].u) {
-          ring_hits[j] = ring_hits[j - 1];
-          --j;
-        }
-        ring_hits[j] = key;
-      }
+      insertion_sort(ring_hits, ring_count,
+                     [](const RingHit &a, const RingHit &b)
+                         HS_FLASH_INLINE { return a.u < b.u; });
       for (size_t i = 0; i < ring_count; ++i) {
         const auto &a = ring_hits[i], &b = ring_hits[(i + 1) % ring_count];
         const float gap = b.u - a.u + (i + 1 == ring_count ? 1.0f : 0.0f);
