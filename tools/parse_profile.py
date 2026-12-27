@@ -30,8 +30,8 @@ import re
 import sys
 from collections import Counter
 
-CPU_HZ = 600_000_000
-CYC_PER_US = CPU_HZ // 1_000_000
+from teensy_memory import CPU_CYCLES_PER_US
+
 DISPLAY_WINDOW_US = 62_500  # half-revolution at 480 RPM
 
 HEADER_RE = re.compile(
@@ -989,10 +989,10 @@ def cmd_validate(windows, effect, scope):
     check(have, "richest window carries a root 'frame' counter and a wall sum"
                 + ("" if have else " — nothing in this capture is measurable"))
     if have:
-        model_us = root["cyc"] / float(CYC_PER_US)
+        model_us = root["cyc"] / float(CPU_CYCLES_PER_US)
         ppm = abs(model_us - w.wall[3]) / w.wall[3] * 1e6
         check(ppm <= 5,
-              f"root cyc/{CYC_PER_US} vs wall sum within 5 ppm "
+              f"root cyc/{CPU_CYCLES_PER_US} vs wall sum within 5 ppm "
               f"({ppm:.1f} ppm, frames {w.f_start}-{w.f_end})")
 
     print(f"\n{'VALID' if ok else 'INVALID'}: {effect}")

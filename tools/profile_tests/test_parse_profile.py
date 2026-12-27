@@ -1301,7 +1301,6 @@ class FirmwareConstants(unittest.TestCase):
         ini = (REPO / "platformio.ini").read_text(encoding="utf-8")
         f_cpu = re.search(r"^board_build\.f_cpu = (\d+)L", ini, re.M)
         self.assertIsNotNone(f_cpu, "board_build.f_cpu not found in platformio.ini")
-        self.assertEqual(pp.CPU_HZ, int(f_cpu[1]))
         self.assertEqual(teensy_memory.CPU_HZ, int(f_cpu[1]))
 
 

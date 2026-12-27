@@ -118,6 +118,7 @@ class CodeListTests(unittest.TestCase):
             ("device captures", layout_pipeline.CAPTURE_CODE, ("layout_qualify.py",), {
                 **_CAPTURE_EXCLUSIONS,
                 "layout_records.py": "validates captures whose stored values come from the log or key",
+                "teensy_memory.py": "supplies the clock for counter validation outside device capture parsing",
             }),
             ("manifests", layout_audit.MANIFEST_CODE, ("layout_audit.py",), _MANIFEST_READERS),
             ("relinks", layout_pipeline.RELINK_CODE, _BUILD_HOOKS, _MANIFEST_READERS),
