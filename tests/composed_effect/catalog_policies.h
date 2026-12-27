@@ -47,6 +47,24 @@ inline void test_palette_selection_schema_parity() {
     HS_EXPECT_STREQ(b.topology_gate.field, expected.field);
     HS_EXPECT_EQ(b.topology_gate.values, expected.values);
   }
+
+  const auto check_selector = [](const char *id, uint16_t mask) {
+    HS_CONTEXT(id);
+    for (const auto &field : Chain::TOPOLOGY)
+      if (std::string_view(field.id) == id) {
+        HS_EXPECT_STREQ(field.topology_gate.field, "palette-type");
+        HS_EXPECT_EQ(field.topology_gate.values, mask);
+        return;
+      }
+    HS_EXPECT_TRUE(false);
+  };
+  using Type = Op::PaletteType;
+  check_selector("palette-harmony", Pullback::live_values(Type::GENERATED));
+  check_selector("palette-lightness-curve",
+                 Pullback::live_values(Type::GENERATED));
+  check_selector("palette-name",
+                 Pullback::live_values(Type::PROCEDURAL, Type::MUTATING));
+  check_selector("palette-name-b", Pullback::live_values(Type::MUTATING));
 }
 
 /** @brief Copies matching numeric controls across catalog parameter layouts.

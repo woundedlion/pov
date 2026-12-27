@@ -102,7 +102,11 @@ inline constexpr TopologyGate CYCLING_GENERATED_PALETTE_GATE{
 /// Activation gate for authored perceptual palette controls.
 inline constexpr TopologyGate GENERATED_PALETTE_GATE{
     "palette-type", live_values(PaletteType::GENERATED)};
-/// Activation gate for cosine mutation strength.
+/// Activation gate for the primary named palette.
+inline constexpr TopologyGate NAMED_PALETTE_GATE{
+    "palette-type",
+    live_values(PaletteType::PROCEDURAL, PaletteType::MUTATING)};
+/// Activation gate for the second named palette and mutation strength.
 inline constexpr TopologyGate MUTATING_PALETTE_GATE{
     "palette-type", live_values(PaletteType::MUTATING)};
 /// Activation gate for RGB gradient stops.
@@ -168,17 +172,18 @@ struct GeneratedPaletteParams : Color::ColorControls, PaletteSelection {
           PALETTE_TYPE_IDS, 0},
       TopologyField<GeneratedPaletteParams>{
           "palette-harmony", &GeneratedPaletteParams::palette_harmony,
-          PALETTE_HARMONY_IDS, static_cast<uint8_t>(PaletteHarmony::TRIADIC)},
+          PALETTE_HARMONY_IDS, static_cast<uint8_t>(PaletteHarmony::TRIADIC),
+          false, GENERATED_PALETTE_GATE},
       TopologyField<GeneratedPaletteParams>{
           "palette-lightness-curve",
           &GeneratedPaletteParams::palette_lightness_curve,
-          PALETTE_LIGHTNESS_CURVE_IDS, 0},
+          PALETTE_LIGHTNESS_CURVE_IDS, 0, false, GENERATED_PALETTE_GATE},
       TopologyField<GeneratedPaletteParams>{
           "palette-name", &GeneratedPaletteParams::palette_name,
-          PALETTE_NAME_IDS, 0},
+          PALETTE_NAME_IDS, 0, false, NAMED_PALETTE_GATE},
       TopologyField<GeneratedPaletteParams>{
           "palette-name-b", &GeneratedPaletteParams::palette_name_b,
-          PALETTE_NAME_IDS, 19},
+          PALETTE_NAME_IDS, 19, false, MUTATING_PALETTE_GATE},
       TopologyField<GeneratedPaletteParams>{
           "phase-motion", &GeneratedPaletteParams::phase_motion,
           PHASE_MOTION_IDS, static_cast<uint8_t>(PalettePhaseMotion::SINE)},
