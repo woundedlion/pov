@@ -98,6 +98,8 @@ def _ordered_case_layouts(
         order = case.strategy_rankings[strategy]
         if not order:
             return None
+        if len(set(order)) != len(order):
+            raise ValueError(f"case {case.case_id!r} ranking for {strategy!r} contains duplicate layout_id")
         resolved: list[FalsificationLayout] = []
         for layout_id in order:
             if layout_id not in by_id:

@@ -153,6 +153,12 @@ class FalsificationEvaluationTests(unittest.TestCase):
                 lf.evaluate_falsification([changed])
         self.assertEqual(lf.evaluate_falsification([case], strategies=("temporal", "planner")).verdict, "advance")
 
+    def test_ranking_rejects_repeated_layout_ids(self) -> None:
+        case = replace(self._build_case("heldout", "ashcloud_sampler"),
+                       strategy_rankings={"temporal": ("win", "win")})
+        with self.assertRaisesRegex(ValueError, "case 'heldout' ranking for 'temporal'.*duplicate"):
+            lf.evaluate_falsification([case], shortlist_size=2)
+
     def test_strategy_without_a_ranking_is_inconclusive(self) -> None:
         strategies = ("temporal", "planner")
         win = replace(self._build_case("gain", "ashcloud_sampler"),
