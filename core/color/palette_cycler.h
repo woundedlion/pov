@@ -466,12 +466,8 @@ private:
       return update_display && display_dirty && fade_active;
     ++frame;
     if (!fade_active) {
-      if (frame >= dwell) {
-        if (provider == nullptr)
-          begin_fade();
-        fade_active = true;
-        frame = 0;
-      }
+      if (frame >= dwell)
+        begin_fade();
       return false;
     }
     if (frame >= fade) {
@@ -497,15 +493,10 @@ private:
         break;
       }
       remaining = advance - static_cast<float>(frames_to_end);
-      if (!fade_active) {
-        if (provider == nullptr)
-          begin_fade();
-        fade_active = true;
-        frame = 0;
-        sub_frame = 0.0f;
-      } else {
+      if (!fade_active)
+        begin_fade();
+      else
         finish_fade(false);
-      }
     }
     if (!fade_active || (frame == 0 && sub_frame == 0.0f)) {
       if (update_display && display_dirty) {
@@ -616,7 +607,10 @@ private:
   }
 
   HS_FLASH_MEMBER void begin_fade() {
-    if ((key_morph_mask & (1u << current)) != 0)
+    fade_active = true;
+    frame = 0;
+    sub_frame = 0.0f;
+    if (provider != nullptr || (key_morph_mask & (1u << current)) != 0)
       return;
     rebake_entry(fade_from, entries[current]);
     rebake_entry(fade_to, entries[next_of(current)]);
