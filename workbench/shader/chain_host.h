@@ -881,11 +881,10 @@ public:
       if (!morph->time.easing || morph->time.duration == 0 ||
           morph->time.evaluation > morph->time.duration)
         return ParamSetResult::INADMISSIBLE;
-      while (source_index < ops.size() &&
-             morph->instance != ops[source_index].instance)
-        ++source_index;
-      if (source_index == ops.size())
+      const auto found = find_instance(morph->instance);
+      if (!found)
         return ParamSetResult::UNKNOWN_PARAM;
+      source_index = *found;
       if (!Pullback::Interp::supports_source_morph(*ops[source_index].op) ||
           ops[source_index].stride == 2)
         return ParamSetResult::INADMISSIBLE;
@@ -1408,6 +1407,14 @@ private:
     uint16_t field;
   };
 
+  std::optional<size_t> find_instance(std::string_view instance) const {
+    const auto ops = program.ops();
+    for (size_t index = 0; index < ops.size(); ++index)
+      if (instance == ops[index].instance)
+        return index;
+    return std::nullopt;
+  }
+
   std::optional<NamedField> find_named_field(const char *name) const {
     const auto ops = program.ops();
     for (size_t index = 0; index < ops.size(); ++index)
@@ -1505,11 +1512,10 @@ private:
         source_to[PARAM_BYTES];
     for (size_t n = 0; n < modulations.size(); ++n) {
       const auto &write = modulations[n];
-      size_t index = 0;
-      while (index < ops.size() && write.instance != ops[index].instance)
-        ++index;
-      if (index == ops.size())
+      const auto found = find_instance(write.instance);
+      if (!found)
         return ParamSetResult::UNKNOWN_PARAM;
+      const size_t index = *found;
       const auto mix_status = blend_mix_status(write.mix);
       if (mix_status != ParamSetResult::APPLIED)
         return mix_status;
