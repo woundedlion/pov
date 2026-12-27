@@ -899,6 +899,8 @@ inline void test_root_layouts() {
           const float fraction =
               (static_cast<float>(i) + 0.5f) / static_cast<float>(paths.size());
           HS_EXPECT_NEAR(start.y, 1.0f - 2.0f * fraction, TOL);
+          if (i == 1)
+            HS_EXPECT_GT(start.z, 0.0f);
         }
         for (size_t j = 0; j < i; ++j)
           HS_EXPECT_FALSE(approx_vec(start, paths[j].front(), TOL));

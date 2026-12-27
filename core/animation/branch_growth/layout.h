@@ -18,6 +18,7 @@
 
 #include "core/math/3dmath.h"
 #include "core/math/noise_field.h"
+#include "core/math/spherical.h"
 #include "core/memory.h"
 #include "core/vendor/FastNoiseLite_config.h"
 #include "core/vendor/FastNoiseLite.h"
@@ -882,12 +883,8 @@ create_root_geometry(const BranchingParams &params, uint8_t index,
   case BranchRootLayout::SYMMETRIC: {
     const uint8_t hubs = std::clamp<uint8_t>(total, 2u, 16u);
     const uint8_t hi = index % hubs;
-    const float y = 1.0f - 2.0f * ((static_cast<float>(hi) + 0.5f) /
-                                   static_cast<float>(hubs));
-    const float r = sqrtf(fmaxf(0.0f, 1.0f - y * y));
-    constexpr float GOLDEN = math::PI_F * (3.0f - 2.2360679775f);
-    const float theta = static_cast<float>(hi) * GOLDEN;
-    out_p = math::Vector(r * cosf(theta), y, r * sinf(theta));
+    out_p = math::fib_spiral(hubs, 0.5f, hi);
+    out_p.z = -out_p.z; // Hubs advance toward +z.
     const math::Vector e1 = math::perpendicular_axis(out_p);
     const math::Vector e2 = math::cross(out_p, e1);
     const float az = u0 * math::TWO_PI_F;
