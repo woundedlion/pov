@@ -71,7 +71,7 @@ trace_events(const Events &events, Raycast::Interval interval,
       return false;
     }
     ++layers;
-    HS_PROFILE_DEEP(hl_layer_composite);
+    HS_PROFILE_DEEP(ray_layer_composite);
     appearance.composite(composite, pending_t, pending_coverage);
     pending = false;
     if (composite.saturated()) {
@@ -81,7 +81,7 @@ trace_events(const Events &events, Raycast::Interval interval,
     return true;
   };
   while (true) {
-    HS_PROFILE_DEEP(hl_event_step);
+    HS_PROFILE_DEEP(ray_event_step);
     size_t first = 0;
     for (size_t k = 1; k < SLOTS; ++k)
       if (next[k] < next[first])
@@ -102,7 +102,7 @@ trace_events(const Events &events, Raycast::Interval interval,
       uint32_t feature;
       const float coverage = events.coverage(stream[first], t, feature);
       if (coverage <= 0.0f) {
-        HS_PROFILE_DEEP(hl_event_miss);
+        HS_PROFILE_DEEP(ray_event_miss);
       } else if (!pending) {
         pending = true;
         pending_t = t;

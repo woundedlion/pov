@@ -82,7 +82,7 @@ trace_events(Adapter &adapter, Interval interval, const TraceLimits &limits,
     return true;
   };
   while (true) {
-    HS_PROFILE_DEEP(hl_event_step);
+    HS_PROFILE_DEEP(ray_event_step);
     float nearest = interval.far;
     size_t first = COUNT;
     for (size_t i = 0; i < COUNT; ++i) {

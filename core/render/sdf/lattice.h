@@ -321,7 +321,7 @@ __attribute__((always_inline)) inline TraceHit
 trace_plane(const math::Vec4 &ray_origin, const math::Vec4 &direction,
             int plane_axis, float distance, float plane_step,
             const PreparedTrace &prepared) {
-  HS_PROFILE_DEEP(hl_plane_eval);
+  HS_PROFILE_DEEP(lattice_plane_eval);
 
   const float coverage_outer_radius =
       prepared.outer_radius_base +
@@ -482,7 +482,7 @@ __attribute__((always_inline)) inline LayerComposite
 composite_crossings(const math::Vector &normal,
                     const PreparedShading &prepared) {
   static_assert(SHELLS <= MAX_SHELLS);
-  HS_PROFILE_DEEP(hl_shade);
+  HS_PROFILE_DEEP(lattice_shade);
   static_assert(CrossingList::CAPACITY <= Raycast::TraceLimits{}.max_layers);
   const auto &lattice = prepared.lattice;
   const math::Vec4 direction =
@@ -518,7 +518,7 @@ composite_crossings(const math::Vector &normal,
     for (uint8_t shell = 0;
          shell < shell_count && distance < lattice.far_distance;
          ++shell, distance += step) {
-      HS_PROFILE_DEEP(hl_event_step);
+      HS_PROFILE_DEEP(ray_event_step);
       const float coverage =
           trace_plane<SLICE_4D>(origin, direction, axis, distance, step,
                                 lattice)

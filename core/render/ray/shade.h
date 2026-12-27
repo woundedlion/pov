@@ -153,7 +153,7 @@ public:
     LayerComposite layers;
     int composited = 0;
     for (int index = 0; index < count;) {
-      HS_PROFILE_DEEP(hl_layer_composite);
+      HS_PROFILE_DEEP(ray_layer_composite);
       if constexpr (LIMIT_LAYERS) {
         if (composited >= limits.max_layers) {
           if constexpr (!std::is_same_v<Result, LayerComposite>)
@@ -205,7 +205,7 @@ shade_events(Adapter &adapter, Interval interval, const TraceLimits &limits,
   LayerComposite composite;
   auto trace = trace_events(
       adapter, interval, limits, [&](const Contribution &hit) HS_HOT_INLINE {
-        HS_PROFILE_DEEP(hl_layer_composite);
+        HS_PROFILE_DEEP(ray_layer_composite);
         appearance.composite(composite, hit.t, hit.coverage);
         return !composite.saturated();
       });
