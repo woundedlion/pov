@@ -3561,8 +3561,11 @@ def _qualify_and_recommend(
     roster = tuple(build_audit.image_record.playlist)
     winner_recipe_path: Path | None = None
 
-    if st7.get("status") != "done":
-        (state_dir / WINNER_RECIPE_FILE).unlink(missing_ok=True)
+    if st7.get("status") != "done" or st7.get("decision_status") == "superseded":
+        for decision_file in DECISION_FILES:
+            (state_dir / decision_file).unlink(missing_ok=True)
+        checkpoint["status"] = "in_progress"
+        st7.pop("decision_status", None)
         st7["status"] = "in_progress"
         save_cp()
         winner_id = st6.get("winner_id")

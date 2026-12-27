@@ -1538,8 +1538,10 @@ class LayoutPipelineTests(TempDirCase):
         trial = json.loads((second.state_dir / "trial_record.json").read_bytes())
         self.assertEqual(Path(trial["candidate_log"]), custom)
 
-    def test_source_change_during_qualification_supersedes_recommendation(self) -> None:
+    def test_superseded_qualification_retries_on_return_to_the_original_commit(self) -> None:
         state_dir = self.tmp / "opt" / "changed_during_qualification"
+        cfg = self._full_config(state_dir)
+        original = self.tree_sha, self.commit_sha
         hooks, counts = self._build_hooks()
         qualify = hooks.qualify_fn
         assert qualify is not None
@@ -1550,13 +1552,18 @@ class LayoutPipelineTests(TempDirCase):
             self.commit_sha = "d" * 40
             return evidence
 
-        outcome = lp.run_pipeline(self._full_config(state_dir),
-                                  hooks=replace(hooks, qualify_fn=qualify_then_change_source),
+        outcome = lp.run_pipeline(cfg, hooks=replace(hooks, qualify_fn=qualify_then_change_source),
                                   stream=io.StringIO())
         self.assertEqual(counts["qualify"], 1)
         recommendation = json.loads(outcome.recommendation_path.read_bytes())
         self.assertEqual(recommendation["status"], "superseded")
         self.assertFalse(recommendation["recommend"])
+
+        self.tree_sha, self.commit_sha = original
+        resumed = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(counts["qualify"], 2)
+        self.assertEqual(resumed.status, "done")
+        self.assertEqual(json.loads(resumed.recommendation_path.read_bytes())["status"], "recommend")
 
     def _baseline_fixture(self, cfg: lp.PipelineConfig) -> tuple[lp.PipelineHooks, lq.HardwareRun]:
         hooks, _ = self._build_hooks(supply_workloads=False)
