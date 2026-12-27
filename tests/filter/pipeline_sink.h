@@ -7,6 +7,7 @@
 /** @file
  * @brief Pipeline sink test cases and fixtures. */
 
+#include "core/render/pipeline_ref.h"
 #include "tests/filter/context.h"
 
 namespace hs_test::filter_tests {

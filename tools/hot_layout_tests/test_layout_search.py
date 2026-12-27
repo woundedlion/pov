@@ -406,9 +406,10 @@ class SearchPhaseTests(TempDirCase):
         self.assertTrue(self.session(budgets=ls.SearchBudgets(time_limit_s=0)).expired())
 
     def test_ring_replay_reserves_time_for_the_final_shortlist(self):
-        session = self.session(shortlist_size=3, budgets=ls.SearchBudgets(time_limit_s=100.0))
-        ring = ls._RingReplay(session, ls._ColoringModel([], {}, {}, {}, {}, {}), {}, [])
-        with patch.object(ls.time, "monotonic", return_value=session.started_at + 50.0):
+        with patch.object(ls.time, "monotonic", return_value=0.0) as clock:
+            session = self.session(shortlist_size=3, budgets=ls.SearchBudgets(time_limit_s=100.0))
+            ring = ls._RingReplay(session, ls._ColoringModel([], {}, {}, {}, {}, {}), {}, [])
+            clock.return_value = 50.0
             self.assertFalse(ring.expired())
             self.assertTrue(ring.expired(carried_s=50.0))
             ring.replay_s = 12.0
