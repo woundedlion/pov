@@ -21,10 +21,6 @@ namespace Scan {
  */
 HS_O3_BEGIN
 struct DistortedRingStack {
-  /** @brief Stroke-reach pad in the candidate table's bounds, absorbing
-   *  fast_acos error and float slop. */
-  static constexpr float REACH_PAD = 1e-3f;
-
   /**
    * @brief Caller-owned map from a pixel's (polar, azimuth) cell to the range
    *        of stack rings that can light it; rebuilt unless the range reports ready.
@@ -138,7 +134,7 @@ struct DistortedRingStack {
         gmax = __builtin_fmaxf(gmax, hi);
         k_begin = k_next - 1;
       }
-      const float reach = ring.thickness + REACH_PAD;
+      const float reach = ring.thickness + SDF::RING_ACOS_PAD;
       const float band_lo = fmaxf(0.0f, ring.target_angle + gmin - reach);
       const float band_hi = fminf(math::PI_F, ring.target_angle + gmax + reach);
       const float sin_min = fminf(sinf(band_lo), sinf(band_hi));

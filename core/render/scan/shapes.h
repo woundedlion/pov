@@ -901,7 +901,7 @@ private:
           slot_sweep[s] = math::fast_acos(hs::clamp(
                               math::dot(shapes[s].normal, previous_normals[s]),
                               -1.0f, 1.0f)) +
-                          1e-3f;
+                          SDF::RING_ACOS_PAD;
           max_slot_sweep = std::max(max_slot_sweep, slot_sweep[s]);
         }
       }
@@ -922,7 +922,7 @@ private:
       return;
 
     // Covering ring: the middle member inflated by the worst centerline
-    // deviation plus thickness. The 1e-3 absorbs fast_acos error.
+    // deviation plus thickness.
     const int mid = n / 2;
     auto member_reach = [&](const math::Vector &mid_axis,
                             const math::Vector &member_axis,
@@ -930,7 +930,8 @@ private:
       const float dev =
           math::fast_acos(
               hs::clamp(math::dot(mid_axis, member_axis), -1.0f, 1.0f)) +
-          std::abs(shapes[s].target_angle - shapes[mid].target_angle) + 1e-3f;
+          std::abs(shapes[s].target_angle - shapes[mid].target_angle) +
+          SDF::RING_ACOS_PAD;
       return shapes[s].thickness + dev;
     };
     float pad_th = shapes[mid].thickness;
@@ -957,7 +958,7 @@ private:
         } else {
           pad *= 1.0f + max_slot_sweep * max_slot_sweep;
         }
-        pad += 1e-3f;
+        pad += SDF::RING_ACOS_PAD;
       }
       SDF::band_edge_cosines(shapes[mid].target_angle - pad,
                              shapes[mid].target_angle + pad, cover_cos_max,

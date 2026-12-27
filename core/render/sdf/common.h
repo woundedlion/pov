@@ -1110,6 +1110,10 @@ inline CapBounds swept_cap(const CapBounds &cap, float arc) {
 inline constexpr float MOVED_AXIS_SLACK =
     static_cast<float>(math::FAST_ACOS_MAX_ERROR);
 
+/// Angular padding for ring coverage and candidate bounds, in radians.
+inline constexpr float RING_ACOS_PAD =
+    static_cast<float>(10.0 * math::FAST_ACOS_MAX_ERROR);
+
 /**
  * @brief Azimuth an axis turns through about the canvas pole.
  * @param from Starting axis.
