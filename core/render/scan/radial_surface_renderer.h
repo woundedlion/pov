@@ -8,6 +8,7 @@
  * @brief Column-time spherical rendering of paired radial surfaces.
  */
 
+#include "core/memory.h"
 #include "core/render/scan/radial_surface_math.h"
 #include "core/render/scan/radial_surface_types.h"
 #include "core/render/scan/radial_surface.h"
@@ -189,6 +190,35 @@ public:
   }
 };
 
+/** @brief Shared polar samples for the radial surface scan.
+ * @tparam W,H Canvas dimensions. */
+template <int W, int H> struct RadialSurfaceRows {
+  using Lut = math::TrigLUT<W, H>; ///< Undisplaced pixel directions.
+  static constexpr size_t STORAGE_BYTES =
+      2 * H * sizeof(float);                  ///< Maximum scratch bytes.
+  const float *sin_phi = Lut::sin_phi.data(); ///< Sine of the polar angle.
+  const float *cos_phi = Lut::cos_phi.data(); ///< Cosine of the polar angle.
+
+  /** @param arena Scratch space for displaced rows.
+   * @param displacement Vertical offset in rows, positive downward. */
+  HS_HOT_INLINE RadialSurfaceRows(Arena &arena, float displacement) {
+    if (displacement == 0)
+      return;
+    Lut::ensure();
+    const float angle = -displacement * math::RADIANS_PER_ROW<H>;
+    const float s = sinf(angle), c = cosf(angle);
+    auto *sines = arena.allocate_n<float>(2 * H);
+    auto *cosines = sines + H;
+    for (int y = 0; y < H; ++y) {
+      const float sy = Lut::sin_phi[y], cy = Lut::cos_phi[y];
+      sines[y] = sy * c + cy * s;
+      cosines[y] = cy * c - sy * s;
+    }
+    sin_phi = sines;
+    cos_phi = cosines;
+  }
+};
+
 /** @brief Draws two hemisphere charts using the common column-time scan.
  * @tparam W,H Canvas dimensions.
  * @tparam Surface Prepared similar-polygon family.
@@ -207,7 +237,7 @@ public:
  * @param lower_bound Maps footprint radius to its first possible interval.
  * @param shade Maps a hit to a linear color.
  * @param stats Optional coverage census.
- * @param row_displacement Vertical scan offset, rows.
+ * @param row_displacement Vertical offset in rows, positive downward.
  */
 template <int W, int H, class Surface, class Area, class Prepare, class Ensure,
           class LowerBound, class Shade>
@@ -217,10 +247,8 @@ HS_HOT_FLASH_MEMBER void draw_radial_surface(
     Ensure &&ensure, LowerBound &&lower_bound, Shade &&shade,
     SurfaceAreaStats *stats = nullptr, float row_displacement = 0) {
   using Point = typename Surface::Point;
-  const float displacement_sine =
-      sinf(-row_displacement * math::RADIANS_PER_ROW<H>);
-  const float displacement_cosine =
-      cosf(-row_displacement * math::RADIANS_PER_ROW<H>);
+  ScratchScope scope(scratch_arena_b);
+  const RadialSurfaceRows<W, H> rows(scratch_arena_b, row_displacement);
   bool near_ready = false, far_ready = false;
   Shader::draw_column_times<W, H>(
       canvas,
@@ -237,10 +265,6 @@ HS_HOT_FLASH_MEMBER void draw_radial_surface(
         };
         const auto r = local(radial), v = local(up), t = local(tangent);
         return [&, r, v, t](float sine, float cosine) HS_HOT_INLINE {
-          const float shifted_sine =
-              sine * displacement_cosine + cosine * displacement_sine;
-          cosine = cosine * displacement_cosine - sine * displacement_sine;
-          sine = shifted_sine;
           const auto p = r * sine + v * cosine;
           const auto center = radial_chart_point<Point>(p);
           bool &ready = center.far ? far_ready : near_ready;
@@ -262,6 +286,7 @@ HS_HOT_FLASH_MEMBER void draw_radial_surface(
                        round_linear_channel(result.g),
                        round_linear_channel(result.b));
         };
-      });
+      },
+      rows);
 }
 } // namespace Scan

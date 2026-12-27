@@ -71,7 +71,8 @@ public:
     return 2 * (RadialSurfaceCandidateMask<>::STORAGE_BYTES + sizeof(Family)) +
            (MAX_INTERVALS + 1) * (sizeof(typename Family::Knot) +
                                   3 * sizeof(float) + sizeof(SurfaceColor)) +
-           (RADIUS_BINS + 1) * sizeof(uint16_t) + 32;
+           (RADIUS_BINS + 1) * sizeof(uint16_t) +
+           RadialSurfaceRows<W, H>::STORAGE_BYTES + 32;
   }
 
   /** @brief Draws the surface.
@@ -81,7 +82,7 @@ public:
    * @param frame Phase, twist, opacity, palette and orientation.
    * @param timed Whether to evaluate geometry at each column time.
    * @param stats Optional coverage counters.
-   * @param row_displacement Vertical scan offset in rows.
+   * @param row_displacement Vertical offset in rows, positive downward.
    */
   template <bool COUNT = false, bool MASK = true>
   HS_HOT_FLASH_MEMBER static void

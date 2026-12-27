@@ -139,6 +139,21 @@ inline std::vector<float> surface_kernel_motion(const SurfaceMotionCase &pose,
   return out;
 }
 
+/** @brief A positive displacement moves the surface toward larger row indices. */
+inline void test_surface_row_displacement() {
+  const auto pose = surface_fixture_motion();
+  const auto reference = surface_kernel_motion(pose, true, 1, 0);
+  for (int offset : {-1, 1}) {
+    const auto shifted = surface_kernel_motion(pose, true, 1, offset);
+    double error = 0;
+    for (int y = 1; y < ORACLE_H - 1; ++y)
+      for (int x = 0; x < ORACLE_W; ++x)
+        error += std::abs(shifted[y * ORACLE_W + x] -
+                          reference[(y - offset) * ORACLE_W + x]);
+    HS_EXPECT_LT(error / ((ORACLE_H - 2) * ORACLE_W), .001);
+  }
+}
+
 /** @brief Stitched clip tiles equal the full frame in both sampling modes. */
 inline void test_surface_clips() {
   const auto pose = surface_reset_pose();

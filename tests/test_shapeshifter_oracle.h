@@ -29,6 +29,7 @@ inline int run_shapeshifter_oracle_tests() {
   HS_RUN(radial_surface_tests::run_radial_surface_cases);
   HS_RUN(radial_surface_mask_tests::run_radial_surface_mask_cases);
   HS_RUN(test_surface_seams);
+  HS_RUN(test_surface_row_displacement);
   HS_RUN(test_surface_clips);
   HS_RUN(test_surface_matches_contour_definition);
   HS_RUN(test_surface_mask_parity);
