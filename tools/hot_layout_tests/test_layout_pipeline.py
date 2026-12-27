@@ -2972,6 +2972,8 @@ class LayoutPipelineTests(PipelineCase):
         probe = {
             path.resolve() for folder in ("core", "hardware", "targets") for path in (repo / folder).rglob("*")
             if path.suffix in (".h", ".cpp", ".ino")
+            # A parallel PlatformIO build creates a temporary copy beside the sketch.
+            and not path.name.endswith(".ino.cpp")
             and re.search(r"HS_RENDER_HASH_PROBE|pov_render_hash_probe\.h",
                           path.read_text(encoding="utf-8", errors="replace"))
         }
