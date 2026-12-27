@@ -1274,6 +1274,33 @@ struct PlanBuildScratch {
   uint8_t run_order[MAX_RUNS];  ///< Kept run indices in expiry order.
   uint8_t old_to_new[MAX_RUNS]; ///< Build-to-packed index map, 0xFF if absent.
   uint8_t chain_fork_order[MAX_RUNS]; ///< Nesting level used for run pruning.
+
+  /**
+   * @brief Stores a packed node in the plan.
+   * @param index Absolute scratch node index.
+   * @param birth_q8 Absolute birth time in Q8 ticks.
+   * @param oct_x Octahedral x coordinate.
+   * @param oct_y Octahedral y coordinate.
+   * @param noise_and_end Packed noise and member-end flag.
+   */
+  HS_FLASH_INLINE void store_node(uint16_t index, uint32_t birth_q8,
+                                  int16_t oct_x, int16_t oct_y,
+                                  uint8_t noise_and_end) {
+    node_birth_q8[index] = birth_q8;
+    node_oct[index * 2u] = oct_x;
+    node_oct[index * 2u + 1u] = oct_y;
+    node_noise_and_end[index] = noise_and_end;
+  }
+
+  /**
+   * @brief Reads a plan node position.
+   * @param index Absolute scratch node index.
+   * @return Decoded unit position on the sphere.
+   */
+  HS_FLASH_INLINE math::Vector node_pos(uint16_t index) const {
+    return branch_decode_octahedral(node_oct[index * 2u],
+                                    node_oct[index * 2u + 1u]);
+  }
 };
 
 static_assert(sizeof(PlanBuildScratch) <= DEFAULT_SCRATCH_A_SIZE,

@@ -1304,10 +1304,8 @@ private:
       const uint16_t ni = ctx.node_count++;
       int16_t ox = 0, oy = 0;
       branch_encode_octahedral(wp, ox, oy);
-      ctx.scratch->node_birth_q8[ni] = ctx.cur_birth_q8;
-      ctx.scratch->node_oct[ni * 2u] = ox;
-      ctx.scratch->node_oct[ni * 2u + 1u] = oy;
-      ctx.scratch->node_noise_and_end[ni] = static_cast<uint8_t>(n_u7 | 0x80u);
+      ctx.scratch->store_node(ni, ctx.cur_birth_q8, ox, oy,
+                              static_cast<uint8_t>(n_u7 | 0x80u));
       ctx.cur_pos = wp;
 
       auto &run = ctx.scratch->runs[ctx.cur_run_idx];
@@ -1326,11 +1324,8 @@ private:
         const uint16_t prev_run = ctx.cur_run_idx;
         const uint8_t prev_last = static_cast<uint8_t>(run.node_count - 1u);
         const uint16_t dup_ni = ctx.node_count++;
-        ctx.scratch->node_birth_q8[dup_ni] = ctx.cur_birth_q8;
-        ctx.scratch->node_oct[dup_ni * 2u] = ox;
-        ctx.scratch->node_oct[dup_ni * 2u + 1u] = oy;
-        ctx.scratch->node_noise_and_end[dup_ni] =
-            static_cast<uint8_t>(n_u7 | 0x80u);
+        ctx.scratch->store_node(dup_ni, ctx.cur_birth_q8, ox, oy,
+                                static_cast<uint8_t>(n_u7 | 0x80u));
 
         const uint16_t next_r = ctx.run_count++;
         auto &nr = ctx.scratch->runs[next_r];
@@ -1788,8 +1783,7 @@ private:
     if (!dr.owns_first()) {
       const uint16_t p_abs =
           scratch.runs[sr.parent_run].first_node + sr.parent_node;
-      join_p = branch_decode_octahedral(scratch.node_oct[p_abs * 2u],
-                                        scratch.node_oct[p_abs * 2u + 1u]);
+      join_p = scratch.node_pos(p_abs);
       centroid += join_p;
       const float plat = asinf(hs::clamp(join_p.y, -1.0f, 1.0f));
       lat_min = plat;
@@ -1802,8 +1796,7 @@ private:
 
     for (uint8_t k = 0u; k < sr.node_count; ++k) {
       const uint16_t ni = sr.first_node + k;
-      pack.p_arr[k] = branch_decode_octahedral(scratch.node_oct[ni * 2u],
-                                               scratch.node_oct[ni * 2u + 1u]);
+      pack.p_arr[k] = scratch.node_pos(ni);
       run_cum_units += hops[k];
       pack.birth_arr[k] = sr.start_q8 + run_cum_units * r_unit;
       centroid += pack.p_arr[k];
@@ -1928,10 +1921,8 @@ private:
     const float n0 = noise.sample_scalar(start_p, params.noise_scale,
                                          ctx.loop_off, &stats_data.noise_evals);
     const uint8_t n0_u7 = quantize_noise_u7(n0);
-    scratch->node_birth_q8[0] = base_q8;
-    scratch->node_oct[0] = ox0;
-    scratch->node_oct[1] = oy0;
-    scratch->node_noise_and_end[0] = static_cast<uint8_t>(n0_u7 | 0x80u);
+    scratch->store_node(0u, base_q8, ox0, oy0,
+                        static_cast<uint8_t>(n0_u7 | 0x80u));
     ctx.node_count = 1u;
 
     const uint32_t life0_q8 = compute_gen_life_q8(launch.generation);
@@ -1973,9 +1964,7 @@ private:
         const uint16_t prev_node =
             ctx.node_count - 2u -
             (scratch->runs[ctx.cur_run_idx].node_count == 1u);
-        const math::Vector prev_p =
-            branch_decode_octahedral(scratch->node_oct[prev_node * 2u],
-                                     scratch->node_oct[prev_node * 2u + 1u]);
+        const math::Vector prev_p = scratch->node_pos(prev_node);
         const math::Vector d = chain.end_pos - prev_p;
         chain.end_heading =
             detail::sphere_tangent_toward(chain.end_pos, chain.end_pos + d);
@@ -2005,9 +1994,7 @@ private:
 
         const auto &prun = scratch->runs[qf.parent_run];
         const uint16_t p_abs_node = prun.first_node + qf.parent_node;
-        const math::Vector pivot =
-            branch_decode_octahedral(scratch->node_oct[p_abs_node * 2u],
-                                     scratch->node_oct[p_abs_node * 2u + 1u]);
+        const math::Vector pivot = scratch->node_pos(p_abs_node);
         const math::Vector fend =
             branch_decode_octahedral(qf.oct_qx, qf.oct_qy);
 
@@ -2017,13 +2004,10 @@ private:
 
         // Copy pivot node temporarily at node_before; decide owns_first after building.
         const uint16_t f_run = ctx.run_count++;
-        scratch->node_birth_q8[node_before] = fork_start_q8;
-        scratch->node_oct[node_before * 2u] =
-            scratch->node_oct[p_abs_node * 2u];
-        scratch->node_oct[node_before * 2u + 1u] =
-            scratch->node_oct[p_abs_node * 2u + 1u];
-        scratch->node_noise_and_end[node_before] =
-            scratch->node_noise_and_end[p_abs_node];
+        scratch->store_node(node_before, fork_start_q8,
+                            scratch->node_oct[p_abs_node * 2u],
+                            scratch->node_oct[p_abs_node * 2u + 1u],
+                            scratch->node_noise_and_end[p_abs_node]);
         ctx.node_count = node_before + 1u;
 
         scratch->runs[f_run] = {fork_start_q8,
