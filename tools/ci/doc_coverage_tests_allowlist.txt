@@ -88,7 +88,6 @@ tests/pullback_manifest_check.cpp
 tests/ray_events/context.h
 tests/run_tests.cpp
 tests/runtime_display_geometry_check.cpp
-tests/scan/circle_point.h
 tests/scan/filled_shapes.h
 tests/shader_chain/default_chain_mirror.h
 tests/shader_chain/effect_cases.h

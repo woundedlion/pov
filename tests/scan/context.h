@@ -56,9 +56,11 @@ held_volume_columns(const math::Vector &centre, const math::Quaternion &q) {
 struct EpilogueCapture {
   /** @brief One plotted sample from the scan epilogue. */
   struct Point {
-    int x, y;         ///< Pixel column and row.
-    Pixel color;      ///< Emitted RGB color.
-    float age, alpha; ///< Fragment age and coverage-adjusted opacity.
+    int x;       ///< Pixel column.
+    int y;       ///< Pixel row.
+    Pixel color; ///< Emitted RGB color.
+    float age;   ///< Fragment age.
+    float alpha; ///< Coverage-adjusted opacity.
   };
   /// Samples in plot order.
   std::vector<Point> points;
