@@ -412,13 +412,25 @@ private:
  *  @brief Adds the stalls since @p var to a `hs::g_plot_stalls` bucket.
  *  @param field `hs::PlotStalls` member.
  *  @param var Sample declared by `HS_PLOT_STALL_START`. */
+/** @def HS_PLOT_STALL_BATCH(name, field)
+ *  @brief Starts a DWT batch that records its final interval on scope exit.
+ *  @param name Name of the declared `hs::DwtStallBatch`.
+ *  @param field `hs::PlotStalls` member. */
+/** @def HS_PLOT_STALL_STEP(name)
+ *  @brief Counts one operation toward the next batch interval.
+ *  @param name Batch declared by `HS_PLOT_STALL_BATCH`. */
 #ifdef HS_PROFILE_PLOT_STALLS
 #define HS_PLOT_STALL_START(var)                                               \
   const hs::DwtStallSample var = hs::plot_stall_sample()
 #define HS_PLOT_STALL_STOP(field, var) hs::g_plot_stalls.field.add(var)
+#define HS_PLOT_STALL_BATCH(name, field)                                       \
+  hs::DwtStallBatch name(hs::g_plot_stalls.field)
+#define HS_PLOT_STALL_STEP(name) name.step()
 #else
 #define HS_PLOT_STALL_START(var)
 #define HS_PLOT_STALL_STOP(field, var) ((void)0)
+#define HS_PLOT_STALL_BATCH(name, field)
+#define HS_PLOT_STALL_STEP(name) ((void)0)
 #endif
 
 #include "core/platform/cycle_counting.h"

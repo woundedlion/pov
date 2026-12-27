@@ -174,17 +174,13 @@ constexpr math::NoiseBasis noise_basis(PlanarKind kind) {
  * @param id Family-qualified field id, or a common field id.
  * @return The family kind mask, or zero for a common field. */
 constexpr uint16_t planar_field_sources(std::string_view id) {
-  size_t length = 0;
-  uint16_t sources = 0;
   for (size_t index = 0; index < std::size(PLANAR_FAMILY_IDS); ++index) {
     const auto prefix = PLANAR_FAMILY_IDS[index];
-    if (prefix.size() > length && id.size() > prefix.size() &&
-        id.starts_with(prefix) && id[prefix.size()] == '-') {
-      length = prefix.size();
-      sources = PLANAR_FAMILY_MASKS[index];
-    }
+    if (id.size() > prefix.size() && id.starts_with(prefix) &&
+        id[prefix.size()] == '-')
+      return PLANAR_FAMILY_MASKS[index];
   }
-  return sources;
+  return 0;
 }
 
 } // namespace Pullback::Source

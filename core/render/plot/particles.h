@@ -57,9 +57,7 @@ struct ParticleSystem {
                Fragments &trail, ArenaVector<math::Vector> &orig) {
 
     HS_PROFILE(plot_ps_tween);
-#ifdef HS_PROFILE_PLOT_STALLS
-    hs::DwtStallBatch history_batch(hs::g_plot_stalls.history_vertex);
-#endif
+    HS_PLOT_STALL_BATCH(history_batch, history_vertex);
     auto emit = [&](const math::Vector &v, float t) {
       trail.emplace_back(
           Fragment{.pos = v, .v0 = t, .v2 = v2, .v3 = particle_life});
@@ -67,9 +65,7 @@ struct ParticleSystem {
         vertex_shader(trail.back());
       if (has_deferred_shader)
         orig.push_back(v);
-#ifdef HS_PROFILE_PLOT_STALLS
-      history_batch.step();
-#endif
+      HS_PLOT_STALL_STEP(history_batch);
     };
     if constexpr (SAMPLE_STRIDE == 1) {
       p.history.tween(emit);
@@ -80,9 +76,6 @@ struct ParticleSystem {
       if (append_live_tip)
         emit(p.position, 1.0f);
     }
-#ifdef HS_PROFILE_PLOT_STALLS
-    history_batch.finish();
-#endif
   }
 
   /** @brief Sampling stride declared by the particle system, or 1.

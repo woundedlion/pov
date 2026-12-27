@@ -179,6 +179,8 @@ inline constexpr uint32_t BRANCH_TIME_SCALE = 1u << BRANCH_TIME_SHIFT;
 inline constexpr uint32_t BRANCH_REBASE_THRESHOLD = 1u << 31;
 /// Amount subtracted from all stored times on rebase.
 inline constexpr uint32_t BRANCH_REBASE_STEP = 1u << 30;
+/// Fraction of remaining fade time to wait before the next BURST wave.
+inline constexpr float BRANCH_BURST_WAIT_FRACTION = 0.92f;
 /// Maximum nodes in a Plot run.
 inline constexpr uint8_t BRANCH_PLOT_RUN_NODES = 64u;
 /// Default maximum nodes in a Scan run.
@@ -928,12 +930,19 @@ inline constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;
 
 /**
  * @param lat_rad Latitude in radians.
+ * @return Clamped latitude in signed 16-bit units before rounding.
+ */
+HS_HOT_INLINE inline float scale_lat_i16(float lat_rad) {
+  constexpr float INV_HALF_PI = 2.0f / math::PI_F;
+  return hs::clamp(lat_rad * INV_HALF_PI, -1.0f, 1.0f) * 32767.0f;
+}
+
+/**
+ * @param lat_rad Latitude in radians.
  * @return Signed 16-bit encoding over [-pi/2, pi/2].
  */
 HS_HOT_INLINE inline int16_t encode_lat_i16(float lat_rad) {
-  constexpr float INV_HALF_PI = 2.0f / math::PI_F;
-  return static_cast<int16_t>(
-      lroundf(hs::clamp(lat_rad * INV_HALF_PI, -1.0f, 1.0f) * 32767.0f));
+  return static_cast<int16_t>(lroundf(scale_lat_i16(lat_rad)));
 }
 
 /**
@@ -950,9 +959,7 @@ inline float decode_lat_i16(int16_t lat_i16) {
  * @return Signed 16-bit encoding over [-pi/2, pi/2] rounded down (conservative floor).
  */
 HS_HOT_INLINE inline int16_t encode_lat_min_i16(float lat_rad) {
-  constexpr float INV_HALF_PI = 2.0f / math::PI_F;
-  return static_cast<int16_t>(
-      floorf(hs::clamp(lat_rad * INV_HALF_PI, -1.0f, 1.0f) * 32767.0f));
+  return static_cast<int16_t>(floorf(scale_lat_i16(lat_rad)));
 }
 
 /**
@@ -960,9 +967,7 @@ HS_HOT_INLINE inline int16_t encode_lat_min_i16(float lat_rad) {
  * @return Signed 16-bit encoding over [-pi/2, pi/2] rounded up (conservative ceil).
  */
 HS_HOT_INLINE inline int16_t encode_lat_max_i16(float lat_rad) {
-  constexpr float INV_HALF_PI = 2.0f / math::PI_F;
-  return static_cast<int16_t>(
-      ceilf(hs::clamp(lat_rad * INV_HALF_PI, -1.0f, 1.0f) * 32767.0f));
+  return static_cast<int16_t>(ceilf(scale_lat_i16(lat_rad)));
 }
 
 /**

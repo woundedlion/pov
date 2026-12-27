@@ -1257,8 +1257,8 @@ scan_region_column_time(int y_min, int y_max, IntervalFn &&get_intervals,
  * @param pixel_fn See scan_region.
  * @param xc Column-arc clip.
  * @param time Column-time state, read only with COLUMN_TIME.
- * @param scratch Arena holding the per-row interval buffers for the scan.
  * @param reach Optional callable (int x) invoked before column x's basis read.
+ * @param scratch Arena holding the per-row interval buffers for the scan.
  * @details The fixed-meridian walk and its pixel body inline into the FLASH
  * row loop. A column-time walk stays one out-of-line call per run, in ITCM on
  * Teensy.
@@ -1268,8 +1268,8 @@ template <int W, int H, bool COLUMN_TIME, typename IntervalFn, typename PixelFn,
 HS_HOT_FLASH_MEMBER void
 scan_region_flash(int y_min, int y_max, IntervalFn &&get_intervals,
                   PixelFn &&pixel_fn, ClipRegion::XClip xc,
-                  const Scan::ColumnBasis *time,
-                  Arena &scratch = scratch_arena_b, ReachFn reach = {}) {
+                  const Scan::ColumnBasis *time, ReachFn reach = {},
+                  Arena &scratch = scratch_arena_b) {
   scan_region_body<W, H, COLUMN_TIME, !COLUMN_TIME>(
       y_min, y_max, get_intervals, pixel_fn, xc, time, scratch, reach);
 }
@@ -1497,7 +1497,7 @@ rasterize_column_time_body(PipelineT &pipeline, Canvas &canvas,
   };
   if constexpr (IN_FLASH)
     scan_region_flash<W, H, true>(y_lo, y_hi, intervals, pixel, xc, &view,
-                                  scratch_arena_b, reach);
+                                  reach);
   else
     scan_region_column_time<W, H>(y_lo, y_hi, intervals, pixel, xc, view,
                                   reach);

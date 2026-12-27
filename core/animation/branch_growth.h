@@ -1013,7 +1013,8 @@ private:
       }
     }
     return static_cast<uint32_t>(
-        lroundf(0.92f * static_cast<float>(latest_death - frame_start)));
+        lroundf(BRANCH_BURST_WAIT_FRACTION *
+                static_cast<float>(latest_death - frame_start)));
   }
 
   HS_FLASH_MEMBER void ensure_lifecycle_event(uint32_t frame_start) {

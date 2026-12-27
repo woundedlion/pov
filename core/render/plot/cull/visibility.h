@@ -912,9 +912,7 @@ cartesian_quadrant_trail_gate(const CartesianQuadrantClip &clip,
   if (!clip.active || trail.size() < 2)
     return CartesianTrailGateResult::EXACT_FALLBACK;
 
-#ifdef HS_PROFILE_PLOT_STALLS
-  hs::DwtStallBatch gate_batch(hs::g_plot_stalls.trail_gate);
-#endif
+  HS_PLOT_STALL_BATCH(gate_batch, trail_gate);
   float latitude_max = -1.0f;
   float max_chord2 = 0.0f;
   for (size_t k = 0; k < trail.size(); ++k) {
@@ -924,9 +922,7 @@ cartesian_quadrant_trail_gate(const CartesianQuadrantClip &clip,
       const math::Vector d = p - trail[k - 1].pos;
       max_chord2 = fmaxf(max_chord2, math::dot(d, d));
     }
-#ifdef HS_PROFILE_PLOT_STALLS
-    gate_batch.step();
-#endif
+    HS_PLOT_STALL_STEP(gate_batch);
   }
 
   // Every point on a minor arc lies within half its arc of one endpoint, and
@@ -934,24 +930,16 @@ cartesian_quadrant_trail_gate(const CartesianQuadrantClip &clip,
   const float slack = (math::PI_F * 0.25f) * sqrtf(max_chord2);
   if (latitude_max + slack <
       clip.latitude_threshold - CARTESIAN_LATITUDE_SLACK) {
-#ifdef HS_PROFILE_PLOT_STALLS
-    gate_batch.step();
-    gate_batch.finish();
-#endif
+    HS_PLOT_STALL_STEP(gate_batch);
     return CartesianTrailGateResult::LATITUDE_REJECT;
   }
 
   float meridian_max = -1.0f;
   for (const Fragment &f : trail) {
     meridian_max = fmaxf(meridian_max, clip.meridian_sign * f.pos.z);
-#ifdef HS_PROFILE_PLOT_STALLS
-    gate_batch.step();
-#endif
+    HS_PLOT_STALL_STEP(gate_batch);
   }
-#ifdef HS_PROFILE_PLOT_STALLS
-  gate_batch.step();
-  gate_batch.finish();
-#endif
+  HS_PLOT_STALL_STEP(gate_batch);
   if (meridian_max + slack < clip.meridian_threshold - math::EPS_GEOMETRIC)
     return CartesianTrailGateResult::MERIDIAN_REJECT;
   return CartesianTrailGateResult::EXACT_FALLBACK;
@@ -986,9 +974,7 @@ trail_gate_prologue(const ClipRegion &cr, const ClipRegion::XClip &xc,
                     const Fragments &trail) {
   const size_t n = trail.size();
   auto *rows = scratch_arena_a.allocate_n<float>(n);
-#ifdef HS_PROFILE_PLOT_STALLS
-  hs::DwtStallBatch gate_batch(hs::g_plot_stalls.trail_gate);
-#endif
+  HS_PLOT_STALL_BATCH(gate_batch, trail_gate);
   float row_lo_t = 1e9f, row_hi_t = -1e9f;
   float min_sp2 = 1.0f;
   float max_chord2 = 0.0f;
@@ -1002,9 +988,7 @@ trail_gate_prologue(const ClipRegion &cr, const ClipRegion::XClip &xc,
       const math::Vector d = pt - trail[k - 1].pos;
       max_chord2 = fmaxf(max_chord2, math::dot(d, d));
     }
-#ifdef HS_PROFILE_PLOT_STALLS
-    gate_batch.step();
-#endif
+    HS_PLOT_STALL_STEP(gate_batch);
   }
   // arc <= (pi/2)*chord on [0, pi]; an edge's interior latitude extremum lies
   // within arc/2 of an endpoint and phi is 1-Lipschitz in arc length, so this
@@ -1013,10 +997,7 @@ trail_gate_prologue(const ClipRegion &cr, const ClipRegion::XClip &xc,
   const float row_margin = (max_arc * 0.5f) * math::ROWS_PER_RADIAN<H>;
   if (!cr.could_intersect_y(row_lo_t - row_margin,
                             row_hi_t + row_margin + GEODESIC_ROW_AA_PAD)) {
-#ifdef HS_PROFILE_PLOT_STALLS
-    gate_batch.step();
-    gate_batch.finish();
-#endif
+    HS_PLOT_STALL_STEP(gate_batch);
     HS_PLOT_RENDER_COUNT(prologue_row_rejects);
     return {rows, nullptr, true};
   }
@@ -1044,9 +1025,7 @@ trail_gate_prologue(const ClipRegion &cr, const ClipRegion::XClip &xc,
       cum += d;
       cum_lo = fminf(cum_lo, cum);
       cum_hi = fmaxf(cum_hi, cum);
-#ifdef HS_PROFILE_PLOT_STALLS
-      gate_batch.step();
-#endif
+      HS_PLOT_STALL_STEP(gate_batch);
     }
     // Near a pole the plotted column is float noise, so only cull by the
     // column arc when the whole trail provably stays clear.
@@ -1054,19 +1033,13 @@ trail_gate_prologue(const ClipRegion &cr, const ClipRegion::XClip &xc,
       int col_s, col_len;
       finish_col_span<W>(cols[0] + cum_lo, cum_hi - cum_lo, col_s, col_len);
       if (!ClipRegion::arcs_overlap(xc.rs, xc.length(W), col_s, col_len, W)) {
-#ifdef HS_PROFILE_PLOT_STALLS
-        gate_batch.step();
-        gate_batch.finish();
-#endif
+        HS_PLOT_STALL_STEP(gate_batch);
         HS_PLOT_RENDER_COUNT(prologue_column_rejects);
         return {rows, cols, true};
       }
     }
   }
-#ifdef HS_PROFILE_PLOT_STALLS
-  gate_batch.step();
-  gate_batch.finish();
-#endif
+  HS_PLOT_STALL_STEP(gate_batch);
   return {rows, cols, false};
 }
 

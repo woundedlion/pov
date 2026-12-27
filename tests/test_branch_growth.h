@@ -26,6 +26,7 @@
 namespace hs_test {
 namespace branch_growth_tests {
 
+using Animation::BRANCH_BURST_WAIT_FRACTION;
 using Animation::BRANCH_DEFAULT_SCAN_JOIN_LIMIT;
 using Animation::BRANCH_DEFAULT_SCAN_RUN;
 using Animation::BRANCH_DEFAULT_SCAN_SIDESHOOT_RESERVE;
@@ -1203,7 +1204,8 @@ inline void test_burst_respawn_uses_packed_fade_limit() {
     HS_EXPECT_LT(stored_seconds, p.fade_seconds);
 
     const uint32_t death = last_birth + life;
-    const uint32_t tolerance = (life * 8u + 99u) / 100u;
+    const uint32_t tolerance = static_cast<uint32_t>(
+        std::ceil(life * (1.0 - BRANCH_BURST_WAIT_FRACTION)));
     uint32_t respawn = 0;
     while (sim.frame_end_q8() <= death + tolerance && respawn == 0u) {
       sim.advance(1.0f);
@@ -1259,7 +1261,8 @@ inline void test_burst_respawn_tracks_fork_fade() {
   for (const auto *b = sim.first_block(); b; b = sim.next_block(b))
     if (b->base_time >= idle)
       respawn = b->base_time;
-  HS_EXPECT_NEAR(respawn, idle + 0.92 * (death - idle), 1.0);
+  HS_EXPECT_NEAR(respawn, idle + BRANCH_BURST_WAIT_FRACTION * (death - idle),
+                 1.0);
 }
 
 /** @brief Initialization caps preconfigured BURST timing before the first advance. */

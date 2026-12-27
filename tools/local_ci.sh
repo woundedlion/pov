@@ -378,7 +378,7 @@ run_lane() {
 # Prepares the dedicated worktree for each commit and runs the commit's own copy
 # of this script there. Only full runs use the passed-commit record.
 run_commits() {
-  local common main dir passed sha entry npm_stamp lock_blob env_dir
+  local common main dir lock passed sha entry npm_stamp lock_blob env_dir
   local commits=() jobs=()
   while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
     commits+=("$1")

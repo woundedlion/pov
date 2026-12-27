@@ -147,12 +147,12 @@ def _pair(before, after, allowance, goal):
     peak = max(before["frames"].values())
     delta = max(after["frames"].values()) - peak
     limit = min(allowance, lm.default_allowance_us(peak))
-    covered = goal <= before["frames"].keys()
+    has_goal = goal <= before["frames"].keys()
     return dict(control_log=before["log_sha256"], trial_log=after["log_sha256"],
                 healthy=healthy(before) and healthy(after),
                 delta_us=delta, allowance_us=limit, within_allowance=delta <= limit,
                 target_delta_us=(max(after["frames"][f] for f in goal)
-                                 - max(before["frames"][f] for f in goal)) if covered else None)
+                                 - max(before["frames"][f] for f in goal)) if has_goal else None)
 
 
 def _context_report(control, trials, matched, forecast, min_pairs):
