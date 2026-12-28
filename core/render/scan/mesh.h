@@ -606,9 +606,9 @@ private:
           face.probe(p, res);
           float alpha;
           if (solid_admit<W>(res.dist, alpha))
-            shade_solid_span<W, TIMED_SHADER, false, true>(
+            shade_span<W, TIMED_SHADER, false, true>(
                 pipeline, canvas, column, x, 1, y, p, res, frag,
-                fragment_shader, alpha, per_column);
+                fragment_shader, alpha, 0.0f, per_column);
         }
       }
     }

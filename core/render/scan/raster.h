@@ -166,7 +166,7 @@ HS_HOT_INLINE inline void plot_span(PipelineT &pipeline, Canvas &canvas, int x,
 }
 
 /**
- * @brief Shades an admitted solid sample and plots it across a column span.
+ * @brief Shades an admitted sample and plots it across a column span.
  * @tparam W Canvas width in pixels.
  * @tparam TIMED Whether @p shader has a time-aware form.
  * @tparam MINIMAL Whether only `v1` is loaded; see rasterize_face.
@@ -184,7 +184,9 @@ HS_HOT_INLINE inline void plot_span(PipelineT &pipeline, Canvas &canvas, int x,
  * @param result Distance query of @p p.
  * @param frag Fragment scratch.
  * @param shader Fragment shader.
- * @param alpha Coverage from solid_admit().
+ * @param alpha Coverage the shaded color is plotted at.
+ * @param coverage Coverage register value: a stroke's coverage, 0 for a solid;
+ *        read only without MINIMAL.
  * @param per_column Whether the time-aware form shades each column at its
  *        sweep time; read only with TIMED.
  * @param debug Whether to tint the shaded color and plot at full coverage.
@@ -194,11 +196,11 @@ HS_HOT_INLINE inline void plot_span(PipelineT &pipeline, Canvas &canvas, int x,
 template <int W, bool TIMED, bool MINIMAL, bool ADMITTED, typename PipelineT,
           typename ShaderT>
 HS_HOT_INLINE inline void
-shade_solid_span(PipelineT &pipeline, Canvas &canvas, int x, int time_x,
-                 int span, int y, const math::Vector &p,
-                 const SDF::DistanceResult &result, Fragment &frag,
-                 ShaderT &shader, float alpha, [[maybe_unused]] bool per_column,
-                 bool debug = false) {
+shade_span(PipelineT &pipeline, Canvas &canvas, int x, int time_x, int span,
+           int y, const math::Vector &p, const SDF::DistanceResult &result,
+           Fragment &frag, ShaderT &shader, float alpha,
+           [[maybe_unused]] float coverage, [[maybe_unused]] bool per_column,
+           bool debug = false) {
   const auto load = [&]() HS_HOT_INLINE {
     if constexpr (MINIMAL) {
 #ifndef NDEBUG
@@ -206,7 +208,7 @@ shade_solid_span(PipelineT &pipeline, Canvas &canvas, int x, int time_x,
 #endif
       frag.v1 = result.raw_dist;
     } else {
-      load_fragment(frag, result, p, 0.0f);
+      load_fragment(frag, result, p, coverage);
     }
   };
   const auto finish = [&]() HS_HOT_INLINE {
@@ -590,16 +592,20 @@ process_pixel_body(int x, int y, const math::Vector &p, PipelineT &pipeline,
   constexpr bool COLUMN_SHADER = std::is_same_v<ShaderFn, ColumnShader>;
   constexpr bool TIMED =
       Spacetime::reads_time<const ShaderFn, const math::Vector &, Fragment &>;
+  const auto shade = [&](int columns, float alpha,
+                         float register_coverage) HS_HOT_INLINE {
+    bool per_column = TIMED;
+    if constexpr (COLUMN_SHADER)
+      per_column = fragment_shader.reads_time;
+    shade_span<W, TIMED, false, false>(
+        pipeline, canvas, x, x, columns, y, p, result_scratch, frag_scratch,
+        fragment_shader, alpha, register_coverage, per_column, debug_bb);
+  };
   if constexpr (SOLID) {
     float alpha = 1.0f;
     if (!solid_admit<W>(d, alpha) && !debug_bb)
       return span;
-    bool per_column = TIMED;
-    if constexpr (COLUMN_SHADER)
-      per_column = fragment_shader.reads_time;
-    shade_solid_span<W, TIMED, false, false>(
-        pipeline, canvas, x, x, span, y, p, result_scratch, frag_scratch,
-        fragment_shader, alpha, per_column, debug_bb);
+    shade(span, alpha, 0.0f);
   } else if (debug_bb || d < threshold) {
     float alpha;
     if constexpr (PROVIDED_COVERAGE)
@@ -608,26 +614,7 @@ process_pixel_body(int x, int y, const math::Vector &p, PipelineT &pipeline,
       alpha = SDF::stroke_coverage(d, result_scratch.size);
     if (!debug_bb && alpha <= MIN_ALPHA)
       return span;
-
-    load_fragment(frag_scratch, result_scratch, p, alpha);
-    if constexpr (COLUMN_SHADER) {
-      if (fragment_shader.reads_time)
-        fragment_shader(p, frag_scratch, Spacetime::column_time<W>(x));
-      else
-        fragment_shader(p, frag_scratch);
-    } else if constexpr (TIMED) {
-      fragment_shader(p, frag_scratch, Spacetime::column_time<W>(x));
-    } else {
-      fragment_shader(p, frag_scratch);
-    }
-    if (debug_bb) {
-      frag_scratch.color.color = debug_tint(frag_scratch.color.color);
-      frag_scratch.color.alpha = 1.0f;
-      alpha = 1.0f;
-    }
-    if (frag_scratch.color.alpha > MIN_ALPHA)
-      pipeline.plot(canvas, x, y, frag_scratch.color.color, frag_scratch.age,
-                    frag_scratch.color.alpha * alpha);
+    shade(1, alpha, alpha);
   }
   return span;
 }

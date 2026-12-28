@@ -478,9 +478,9 @@ rasterize_face_body(PipelineT &pipeline, Canvas &canvas,
         float alpha;
         if (solid_admit<W>(d, alpha)) {
           HS_PROFILE_DEEP(raster_shade);
-          shade_solid_span<W, TIMED_SHADER, MinimalFragment, true>(
+          shade_span<W, TIMED_SHADER, MinimalFragment, true>(
               pipeline, canvas, x, x, span, y, p, res, frag, fragment_shader,
-              alpha, per_column);
+              alpha, 0.0f, per_column);
         }
         x += span;
       }
