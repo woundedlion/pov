@@ -11,6 +11,8 @@ export const DEFAULT_BLANK_FLOOR = 0.01;
 export const DEFAULT_CAPTURE_OFFSET_MS = 30_000;
 
 export const CAPTURE_OFFSETS_MS = Object.freeze({
+  HankinSolids: 62_000,
+  IslamicStars: 180_000,
   RingShower: 10_000,
 });
 

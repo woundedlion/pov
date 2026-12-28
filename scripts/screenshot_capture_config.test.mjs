@@ -16,11 +16,11 @@ test('configured effects resolve to their fixed capture offsets', () => {
 });
 
 test('unconfigured effects use the default capture offset', () => {
-  assert.equal(captureOffsetMs('HankinSolids'), DEFAULT_CAPTURE_OFFSET_MS);
+  assert.equal(captureOffsetMs('UnconfiguredEffect'), DEFAULT_CAPTURE_OFFSET_MS);
 });
 
 test('a global override takes precedence for every effect', () => {
-  for (const effect of [...Object.keys(CAPTURE_OFFSETS_MS), 'HankinSolids'])
+  for (const effect of [...Object.keys(CAPTURE_OFFSETS_MS), 'UnconfiguredEffect'])
     assert.equal(captureOffsetMs(effect, 0), 0);
 });
 
