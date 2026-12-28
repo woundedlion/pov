@@ -2022,6 +2022,51 @@ def unpack_measurement(
     return list(provided), {}
 
 
+def _charge_runs(runs: Sequence[HardwareRun], charged: set[str]) -> float:
+    """Sum board minutes, deduplicating runs with a log digest."""
+    total = 0.0
+    for run in runs:
+        if run.log_sha256:
+            if run.log_sha256 in charged:
+                continue
+            charged.add(run.log_sha256)
+        for slot in run.slots:
+            total += estimate_board_minutes(len(slot.frames_by_number), rpm=slot.rpm)
+    return total
+
+
+def _projected_workload_minutes(
+    workload: ProtectedWorkload,
+    control_runs: Mapping[str, Sequence[HardwareRun]],
+    repeat_count: int,
+) -> float:
+    """Estimate repeated slot time including the required predecessor when available."""
+    target_minutes = 0.0
+    for ctrl_name in REQUIRED_CONTROLS:
+        for ctrl_run in control_runs.get(ctrl_name, ()):
+            for index, slot in enumerate(ctrl_run.slots):
+                if not workload.matches_slot(slot):
+                    continue
+                target_minutes = estimate_board_minutes(len(slot.frames_by_number), rpm=slot.rpm)
+                if workload.required_predecessor in ("boot", "any"):
+                    return target_minutes * repeat_count
+                # Scoped baselines may omit the preceding slot.
+                if index and ctrl_run.slots[index - 1].effect == workload.required_predecessor:
+                    prev = ctrl_run.slots[index - 1]
+                    prev_minutes = estimate_board_minutes(len(prev.frames_by_number), rpm=prev.rpm)
+                    return (prev_minutes + target_minutes) * repeat_count
+    return target_minutes * repeat_count
+
+
+def _select_winner(trials: Sequence[FinalistDeviceTrial], objective: str) -> FinalistDeviceTrial | None:
+    """Rank qualified trials by headroom, breaking ties in shortlist order."""
+    def survivor_key(trial: FinalistDeviceTrial) -> tuple[float, float]:
+        return objective_statistics(sorted(trial.effective_headroom_us.values()), objective)
+
+    survivors = (trial for trial in trials if trial.status == "qualified")
+    return max(survivors, key=survivor_key, default=None)
+
+
 def evaluate_device_shortlist(
     policy: EvaluationPolicy,
     finalists: Sequence[ShortlistFinalist],
@@ -2068,34 +2113,6 @@ def evaluate_device_shortlist(
                     PEAK_LIMIT_EXCLUSIVE_US - max(obs.peak_us for _, obs in matched)
                 )
                 break
-
-    def charge_runs(runs: Sequence[HardwareRun], charged: set[str]) -> float:
-        total = 0.0
-        for run in runs:
-            if run.log_sha256:
-                if run.log_sha256 in charged:
-                    continue
-                charged.add(run.log_sha256)
-            for slot in run.slots:
-                total += estimate_board_minutes(len(slot.frames_by_number), rpm=slot.rpm)
-        return total
-
-    def projected_workload_minutes(workload: ProtectedWorkload) -> float:
-        target_minutes = 0.0
-        for ctrl_name in REQUIRED_CONTROLS:
-            for ctrl_run in control_runs.get(ctrl_name, ()):
-                for index, slot in enumerate(ctrl_run.slots):
-                    if not workload.matches_slot(slot):
-                        continue
-                    target_minutes = estimate_board_minutes(len(slot.frames_by_number), rpm=slot.rpm)
-                    if workload.required_predecessor in ("boot", "any"):
-                        return target_minutes * policy.repeat_count
-                    # Scoped baselines may omit the preceding slot.
-                    if index and ctrl_run.slots[index - 1].effect == workload.required_predecessor:
-                        prev = ctrl_run.slots[index - 1]
-                        prev_minutes = estimate_board_minutes(len(prev.frames_by_number), rpm=prev.rpm)
-                        return (prev_minutes + target_minutes) * policy.repeat_count
-        return target_minutes * policy.repeat_count
 
     policy_issues = policy.policy_issues()
     charged_logs: set[str] = set()
@@ -2191,12 +2208,12 @@ def evaluate_device_shortlist(
                 pre_runs = candidate_runs_by_workload[(finalist.candidate_id, workload_id)]
 
             if pre_runs is not None and len(pre_runs) > 0:
-                projected = charge_runs(pre_runs, charged_logs.copy())
+                projected = _charge_runs(pre_runs, charged_logs.copy())
                 if device_budget_minutes is not None and total_board_minutes + projected > device_budget_minutes + 1e-9:
                     status = "budget_exhausted"
                     break
             elif pre_runs is None and measurement_provider is not None:
-                projected = projected_workload_minutes(workload)
+                projected = _projected_workload_minutes(workload, control_runs, policy.repeat_count)
                 if device_budget_minutes is not None and (
                     total_board_minutes >= device_budget_minutes - 1e-9
                     or (projected > 0.0 and total_board_minutes + projected > device_budget_minutes + 1e-9)
@@ -2223,7 +2240,7 @@ def evaluate_device_shortlist(
                 break
 
             live_extra_ctrl = [run for runs in extra_controls.values() for run in runs]
-            step_minutes = charge_runs((*cand_runs, *live_extra_ctrl), charged_logs)
+            step_minutes = _charge_runs((*cand_runs, *live_extra_ctrl), charged_logs)
             total_board_minutes += step_minutes
             finalist_minutes += step_minutes
             if device_budget_minutes is not None and total_board_minutes > device_budget_minutes + 1e-9:
@@ -2290,16 +2307,7 @@ def evaluate_device_shortlist(
                 trial, status="held_pending_measurement", missing_workloads=tuple(sorted(missing)),
                 drop_reason="falsified prediction requires a direct measurement",
             )
-    winner: FinalistDeviceTrial | None = None
-    if not policy_issues:
-        survivors = [(idx, trial) for idx, trial in enumerate(trials) if trial.status == "qualified"]
-        if survivors:
-            def survivor_key(item: tuple[int, FinalistDeviceTrial]) -> tuple[float, float, int]:
-                idx, trial = item
-                headrooms = sorted(trial.effective_headroom_us.values())
-                return (*objective_statistics(headrooms, objective), -idx)
-
-            _, winner = max(survivors, key=survivor_key)
+    winner = None if policy_issues else _select_winner(trials, objective)
 
     return DeviceSelectionReport(
         policy_id=policy.policy_id,
