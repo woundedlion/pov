@@ -153,7 +153,7 @@ def main(unplaced=False, force=False, force_teensy_library=False,
     out, sch = schematic_generator.revision_paths(revision, output_dir)
     ctx = generation_context(revision, unplaced, out)
     if ctx.front_fixed_layout and not unplaced:
-        sys.exit("ERROR revision 1.3 has a fixed placement and requires --unplaced")
+        sys.exit(f"ERROR revision {ctx.revision} has a fixed placement and requires --unplaced")
     reset_uid_sequence()
     if unplaced:
         require_writable(os.path.join(out, UNPLACED_FILE), force, UNPLACED_REASON)
