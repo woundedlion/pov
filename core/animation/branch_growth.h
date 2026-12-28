@@ -2522,16 +2522,14 @@ private:
 
   void spawn_root_tip(uint8_t index, uint8_t total, uint32_t node_seed,
                       uint32_t start_q8, bool is_relay_leader) {
-    math::Vector p, h, fixed_end;
-    bool has_fixed = false;
-    detail::create_root_geometry(params, index, total, node_seed, p, h,
-                                 fixed_end, has_fixed);
+    const auto [p, h, fixed_end] =
+        detail::create_root_geometry(params, index, total, node_seed);
     const float jit = 1.0f + (branch_seeded_unit(node_seed, 4u) * 2.0f - 1.0f) *
                                  params.interval_jitter * 0.6f;
-    const float base_arc = has_fixed ? detail::unit_arc(p, fixed_end)
+    const float base_arc = fixed_end ? detail::unit_arc(p, *fixed_end)
                                      : fmaxf(0.03f, params.span_arc);
     const float target_arc =
-        has_fixed ? base_arc : fmaxf(0.025f, base_arc * jit);
+        fixed_end ? base_arc : fmaxf(0.025f, base_arc * jit);
     const float root_hue =
         fmodf(static_cast<float>(index) /
                       static_cast<float>(total > 0u ? total : 1u) +
@@ -2539,14 +2537,14 @@ private:
               1.0f);
 
     launch_chain(p, h,
-                 {.fixed_end = has_fixed ? &fixed_end : nullptr,
+                 {.fixed_end = fixed_end ? &*fixed_end : nullptr,
                   .target_arc = target_arc,
                   .base_arc = base_arc,
                   .root_hue = root_hue,
                   .node_seed = node_seed,
                   .start_q8 = start_q8,
                   .budget_edges = 2048u,
-                  .can_apical_split = !has_fixed,
+                  .can_apical_split = !fixed_end,
                   .is_relay_leader = is_relay_leader});
   }
 

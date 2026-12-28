@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <optional>
 
 #include "core/math/3dmath.h"
 #include "core/math/noise_field.h"
@@ -792,22 +793,25 @@ sphere_tangent_toward(const math::Vector &p, const math::Vector &q) {
   return math::perpendicular_axis(p);
 }
 
+/** @brief Placement of a root on the unit sphere. */
+struct RootGeometry {
+  math::Vector pos;                      ///< Unit position.
+  math::Vector heading;                  ///< Unit tangent heading.
+  std::optional<math::Vector> fixed_end; ///< Endpoint of a fixed span.
+};
+
 /**
  * @brief Places a root on the unit sphere.
  * @param params Root layout and steering parameters.
  * @param index Zero-based root index.
  * @param total Number of roots in the wave.
  * @param node_seed Seed for placement and heading jitter.
- * @param out_p Root position.
- * @param out_h Unit tangent heading.
- * @param out_fixed_end Endpoint when the layout fixes the span.
- * @param out_has_fixed Whether the endpoint is fixed.
+ * @return Root placement, with an endpoint when the layout fixes the span.
  */
-HS_FLASH_MEMBER inline void
+HS_FLASH_MEMBER inline RootGeometry
 create_root_geometry(const BranchingParams &params, uint8_t index,
-                     uint8_t total, uint32_t node_seed, math::Vector &out_p,
-                     math::Vector &out_h, math::Vector &out_fixed_end,
-                     bool &out_has_fixed) {
+                     uint8_t total, uint32_t node_seed) {
+  RootGeometry root;
   static constexpr std::array<std::array<math::Vector, 2>, 12> OCT_EDGES = {{
       {math::Vector(0, 1, 0), math::Vector(1, 0, 0)},
       {math::Vector(0, 1, 0), math::Vector(0, 0, 1)},
@@ -825,7 +829,6 @@ create_root_geometry(const BranchingParams &params, uint8_t index,
   const float u0 = branch_seeded_unit(node_seed, 1u);
   const float u1 = branch_seeded_unit(node_seed, 2u);
   const float u2 = branch_seeded_unit(node_seed, 3u);
-  out_has_fixed = false;
 
   if (params.root_layout == BranchRootLayout::LOOP) {
     const uint8_t n = total < 3u ? 3u : total;
@@ -838,60 +841,58 @@ create_root_geometry(const BranchingParams &params, uint8_t index,
         (static_cast<float>(i0) / static_cast<float>(n)) * math::TWO_PI_F;
     const float a1 =
         (static_cast<float>(i1) / static_cast<float>(n)) * math::TWO_PI_F;
-    out_p = math::Vector(cl * cosf(a0), sl, cl * sinf(a0));
-    out_fixed_end = math::Vector(cl * cosf(a1), sl, cl * sinf(a1));
-    out_h = sphere_tangent_toward(out_p, out_fixed_end);
-    out_has_fixed = true;
-    return;
+    root.pos = math::Vector(cl * cosf(a0), sl, cl * sinf(a0));
+    root.fixed_end = math::Vector(cl * cosf(a1), sl, cl * sinf(a1));
+    root.heading = sphere_tangent_toward(root.pos, *root.fixed_end);
+    return root;
   }
   if (params.root_layout == BranchRootLayout::CAGE) {
     const auto &edge = OCT_EDGES[index % 12u];
-    out_p = edge[0];
-    out_fixed_end = edge[1];
-    out_h = sphere_tangent_toward(out_p, out_fixed_end);
-    out_has_fixed = true;
-    return;
+    root.pos = edge[0];
+    root.fixed_end = edge[1];
+    root.heading = sphere_tangent_toward(root.pos, *root.fixed_end);
+    return root;
   }
 
   const float tot = static_cast<float>(total > 0u ? total : 1u);
   switch (params.root_layout) {
   case BranchRootLayout::SINGLE: {
-    out_p = math::Vector(0.0f, 1.0f, 0.0f);
+    root.pos = math::Vector(0.0f, 1.0f, 0.0f);
     const float az = (static_cast<float>(index) / tot) * math::TWO_PI_F +
                      (u0 - 0.5f) * params.angle_jitter * 0.35f;
-    out_h = math::Vector(cosf(az), 0.0f, sinf(az));
+    root.heading = math::Vector(cosf(az), 0.0f, sinf(az));
     break;
   }
   case BranchRootLayout::BIPOLAR: {
     const bool north = (index % 2u) == 0u;
-    out_p = math::Vector(0.0f, north ? 1.0f : -1.0f, 0.0f);
+    root.pos = math::Vector(0.0f, north ? 1.0f : -1.0f, 0.0f);
     const uint8_t half = static_cast<uint8_t>((total + 1u) / 2u);
     const float hf = static_cast<float>(half > 0u ? half : 1u);
     const float slot = static_cast<float>(index / 2u);
     const float az = (slot / hf) * math::TWO_PI_F +
                      (north ? 0.0f : math::PI_F / hf) + (u0 - 0.5f) * 0.25f;
-    out_h = math::Vector(cosf(az), 0.0f, sinf(az));
+    root.heading = math::Vector(cosf(az), 0.0f, sinf(az));
     break;
   }
   case BranchRootLayout::EQUATOR: {
     const float az = (static_cast<float>(index) / tot) * math::TWO_PI_F;
-    out_p = math::Vector(cosf(az), 0.0f, sinf(az));
+    root.pos = math::Vector(cosf(az), 0.0f, sinf(az));
     const float tilt =
         ((index % 2u) == 0u ? 1.0f : -1.0f) * (0.95f + (u0 - 0.5f) * 0.35f);
     const float tx = -sinf(az);
     const float tz = cosf(az);
-    out_h = math::Vector(cosf(tilt) * tx, sinf(tilt), cosf(tilt) * tz);
+    root.heading = math::Vector(cosf(tilt) * tx, sinf(tilt), cosf(tilt) * tz);
     break;
   }
   case BranchRootLayout::SYMMETRIC: {
     const uint8_t hubs = std::clamp<uint8_t>(total, 2u, 16u);
     const uint8_t hi = index % hubs;
-    out_p = math::fib_spiral(hubs, 0.5f, hi);
-    out_p.z = -out_p.z; // Hubs advance toward +z.
-    const math::Vector e1 = math::perpendicular_axis(out_p);
-    const math::Vector e2 = math::cross(out_p, e1);
+    root.pos = math::fib_spiral(hubs, 0.5f, hi);
+    root.pos.z = -root.pos.z; // Hubs advance toward +z.
+    const math::Vector e1 = math::perpendicular_axis(root.pos);
+    const math::Vector e2 = math::cross(root.pos, e1);
     const float az = u0 * math::TWO_PI_F;
-    out_h = (e1 * cosf(az) + e2 * sinf(az)).normalized();
+    root.heading = (e1 * cosf(az) + e2 * sinf(az)).normalized();
     break;
   }
   case BranchRootLayout::SCATTER:
@@ -899,14 +900,15 @@ create_root_geometry(const BranchingParams &params, uint8_t index,
     const float z = 1.0f - 2.0f * u0;
     const float r = sqrtf(fmaxf(0.0f, 1.0f - z * z));
     const float phi = u1 * math::TWO_PI_F;
-    out_p = math::Vector(r * cosf(phi), z, r * sinf(phi));
-    const math::Vector e1 = math::perpendicular_axis(out_p);
-    const math::Vector e2 = math::cross(out_p, e1);
+    root.pos = math::Vector(r * cosf(phi), z, r * sinf(phi));
+    const math::Vector e1 = math::perpendicular_axis(root.pos);
+    const math::Vector e2 = math::cross(root.pos, e1);
     const float az = u2 * math::TWO_PI_F;
-    out_h = (e1 * cosf(az) + e2 * sinf(az)).normalized();
+    root.heading = (e1 * cosf(az) + e2 * sinf(az)).normalized();
     break;
   }
   }
+  return root;
 }
 
 /**
