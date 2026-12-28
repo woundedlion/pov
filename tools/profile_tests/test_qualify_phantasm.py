@@ -124,6 +124,20 @@ class Qualification(unittest.TestCase):
         self.assertEqual(json.loads(output.read_text(encoding="utf-8")), result)
         self.assertTrue((self.root / "report.json").is_file())
 
+    def test_unreadable_playlist_exits_as_a_tooling_error(self):
+        output = self.root / "result.json"
+        command = ["qualify", "verify", "--image", str(self.root),
+                   "--evidence", str(self.root), "--output", str(output)]
+        with (mock.patch.object(sys, "argv", command),
+              mock.patch.object(qualify, "cached_image", return_value=self.build),
+              mock.patch.object(qualify, "phantasm_playlist",
+                                side_effect=qualify.LayoutError("no show rows")),
+              mock.patch.object(qualify.subprocess, "check_output", return_value=self.revision),
+              mock.patch.object(sys, "stderr", new_callable=io.StringIO) as errors):
+            self.assertEqual(qualify.main(), 2)
+        self.assertIn("qualification failed: no show rows", errors.getvalue())
+        self.assertFalse(output.exists())
+
     def test_report_reads_raw_frames_and_rejects_stale_logs(self):
         result = self.verify()
         (self.root / "qualification.json").write_text(json.dumps(result), encoding="utf-8")
