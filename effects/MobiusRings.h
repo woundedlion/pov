@@ -119,14 +119,11 @@ public:
     }
     warp.advance();
 
-    // A wipe rebakes the LUT once per frame after its arming frame.
-    const bool palette_moves =
-        !Spacetime::flat_surface() && wipe.rebakes_this_step();
+    bool palette_moves;
     {
       HS_PROFILE(mr_wipe_rebake);
-      if (palette_moves)
-        drawn_palette.rebake_copy(baked_palette);
-      wipe.step(baked_palette, palette);
+      palette_moves = wipe.step(baked_palette, palette, drawn_palette,
+                                !Spacetime::flat_surface());
     }
 
     // Integer modulo before the float cast: a float frame counter would lose

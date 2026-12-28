@@ -65,4 +65,23 @@ struct PaletteWipe {
       --frames_remaining;
     }
   }
+
+  /**
+   * @brief Advances the wipe, retaining the previous LUT for timed sampling.
+   * @tparam Source Palette type exposing Color4 get(float) const.
+   * @param baked Current LUT.
+   * @param source Palette mutated by the in-flight ColorWipe.
+   * @param drawn Separate baked storage for the previous LUT.
+   * @param timed Whether columns interpolate between frames.
+   * @return Whether this step captured the previous LUT.
+   */
+  template <typename Source>
+  bool step(BakedPaletteStorage &baked, const Source &source,
+            BakedPaletteStorage &drawn, bool timed) {
+    const bool moves = timed && rebakes_this_step();
+    if (moves)
+      drawn.rebake_copy(baked);
+    step(baked, source);
+    return moves;
+  }
 };
