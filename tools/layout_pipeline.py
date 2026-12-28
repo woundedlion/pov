@@ -2174,6 +2174,77 @@ def _certify_trace(
     return result.trace, updated
 
 
+def _run_pending_traces(
+    ctx: PassContext,
+    pending_traces: Sequence[tuple[int, int, str, tuple[int, ...], str]],
+    traces_dir: Path,
+    ref_placement: lm.Placement,
+    finish_trace: Callable[[int, str, str, dict[str, Any]], None],
+) -> None:
+    """Trace cache misses and checkpoint each success, including after a worker failure."""
+    config, hooks, build_audit = ctx.config, ctx.hooks, ctx.build_audit
+    active_policy = ctx.model.active_policy
+    upper_cost = ctx.model.upper_refill_cost_us()
+    manifest_for_workers = ctx.state_dir / lc.MANIFEST_FILE
+    if (
+        pending_traces
+        and hooks.trace_effect_fn is None
+        and config.workers > 1
+        and len(pending_traces) > 1
+    ):
+        elf_str = str(qp.artifact_path(build_audit.image_dir, "elf"))
+        man_str = str(manifest_for_workers)
+        with ProcessPoolExecutor(max_workers=config.workers) as pool:
+            fut_map = {
+                pool.submit(
+                    _trace_effect_worker,
+                    elf_str,
+                    man_str,
+                    eff,
+                    slot_idx,
+                    frames,
+                    str(traces_dir / f"{eff}.json.gz"),
+                    active_policy,
+                    upper_cost,
+                ): (pos, eff, tkey)
+                for pos, slot_idx, eff, frames, tkey in pending_traces
+            }
+            first_error: Exception | None = None
+            for fut in as_completed(fut_map):
+                pos, eff, tkey = fut_map[fut]
+                try:
+                    meta = fut.result()
+                except Exception as exc:
+                    if first_error is None:
+                        first_error = exc
+                    continue
+                finish_trace(pos, eff, tkey, meta)
+            if first_error is not None:
+                raise first_error
+    else:
+        unicorn_tracer: at.UnicornPhantasmTracer | None = None
+        for pos, slot_idx, eff, frames, tkey in pending_traces:
+            if hooks.trace_effect_fn is not None:
+                raw_cap = hooks.trace_effect_fn(eff, slot_idx, build_audit, frames)
+            else:
+                if unicorn_tracer is None:
+                    unicorn_tracer = at.UnicornPhantasmTracer(
+                        qp.artifact_path(build_audit.image_dir, "elf"),
+                        build_audit.manifest,
+                    )
+                raw_cap = unicorn_tracer.trace_effect(eff, frames=frames)
+
+            if isinstance(raw_cap, at.UnicornTraceCapture):
+                trace, records, wall_seconds = raw_cap.trace, raw_cap.frame_records, raw_cap.wall_seconds
+            else:
+                trace, records, wall_seconds = raw_cap, (), 0.0
+            meta = payloads.write_trace_payload(
+                trace, records, wall_seconds, slot_idx, frames, traces_dir / f"{eff}.json.gz",
+                ref_placement, active_policy, upper_cost,
+            )
+            finish_trace(pos, eff, tkey, meta)
+
+
 def _auto_trace_workloads(
     ctx: PassContext,
     *,
@@ -2240,7 +2311,6 @@ def _auto_trace_workloads(
     upper_cost = ctx.model.upper_refill_cost_us()
     traces_dir = state_dir / "traces"
     traces_dir.mkdir(parents=True, exist_ok=True)
-    manifest_for_workers = state_dir / lc.MANIFEST_FILE
 
     trace_code = lc.code_digest(TRACE_CODE)
     tracer_id = "hook" if hooks.trace_effect_fn is not None else unicorn_identity()
@@ -2333,64 +2403,7 @@ def _auto_trace_workloads(
             file=ctx.out,
         )
 
-    # Run Unicorn tracing (parallel across CPU cores when workers > 1 and no custom hook).
-    if (
-        pending_traces
-        and hooks.trace_effect_fn is None
-        and config.workers > 1
-        and len(pending_traces) > 1
-    ):
-        elf_str = str(qp.artifact_path(build_audit.image_dir, "elf"))
-        man_str = str(manifest_for_workers)
-        with ProcessPoolExecutor(max_workers=config.workers) as pool:
-            fut_map = {
-                pool.submit(
-                    _trace_effect_worker,
-                    elf_str,
-                    man_str,
-                    eff,
-                    slot_idx,
-                    frames,
-                    str(traces_dir / f"{eff}.json.gz"),
-                    active_policy,
-                    upper_cost,
-                ): (pos, eff, tkey)
-                for pos, slot_idx, eff, frames, tkey in pending_traces
-            }
-            first_error: Exception | None = None
-            for fut in as_completed(fut_map):
-                pos, eff, tkey = fut_map[fut]
-                try:
-                    meta = fut.result()
-                except Exception as exc:
-                    if first_error is None:
-                        first_error = exc
-                    continue
-                finish_trace(pos, eff, tkey, meta)
-            if first_error is not None:
-                raise first_error
-    else:
-        unicorn_tracer: at.UnicornPhantasmTracer | None = None
-        for pos, slot_idx, eff, frames, tkey in pending_traces:
-            if hooks.trace_effect_fn is not None:
-                raw_cap = hooks.trace_effect_fn(eff, slot_idx, build_audit, frames)
-            else:
-                if unicorn_tracer is None:
-                    unicorn_tracer = at.UnicornPhantasmTracer(
-                        qp.artifact_path(build_audit.image_dir, "elf"),
-                        build_audit.manifest,
-                    )
-                raw_cap = unicorn_tracer.trace_effect(eff, frames=frames)
-
-            if isinstance(raw_cap, at.UnicornTraceCapture):
-                trace, records, wall_seconds = raw_cap.trace, raw_cap.frame_records, raw_cap.wall_seconds
-            else:
-                trace, records, wall_seconds = raw_cap, (), 0.0
-            meta = payloads.write_trace_payload(
-                trace, records, wall_seconds, slot_idx, frames, traces_dir / f"{eff}.json.gz",
-                ref_placement, active_policy, upper_cost,
-            )
-            finish_trace(pos, eff, tkey, meta)
+    _run_pending_traces(ctx, pending_traces, traces_dir, ref_placement, finish_trace)
 
     _check_observation_keys(
         supplied_obs, roster, {str(meta.get("workload_id")) for meta in traced_effects.values()},
