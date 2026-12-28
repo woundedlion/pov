@@ -265,7 +265,7 @@ inline void test_planned_fork_overflow_count() {
   HS_EXPECT_GT(owned.sim->stats().dropped_forks, 255u);
 }
 
-/** @brief The live tip limit counts skipped splits and clipped children. */
+/** @brief The live tip limit counts every refused child of a split. */
 inline void test_apical_tip_limit_drops() {
   OwnedSim<TestSim> owned;
   auto &sim = *owned.sim;
@@ -288,7 +288,7 @@ inline void test_apical_tip_limit_drops() {
     sim.advance(1.0f);
   HS_EXPECT_EQ(sim.stats().max_generation, 1u);
   HS_EXPECT_EQ(sim.stats().growing_chains, 1u);
-  HS_EXPECT_EQ(sim.stats().dropped_spawns, 3u);
+  HS_EXPECT_EQ(sim.stats().dropped_spawns, 2u * p.branches - 1u);
 }
 
 /** @brief Steered and planned forks honor the live tip limit. */

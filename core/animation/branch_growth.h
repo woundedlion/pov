@@ -2433,7 +2433,7 @@ private:
       if (!split && !can_graft_at_end(finished.is_relay_leader()))
         break;
       if (growing_chain_count >= params.max_active_tips) {
-        ++stats_data.dropped_spawns;
+        stats_data.dropped_spawns += split ? params.branches : 1u;
       } else if (split) {
         split_tip(finished, params.max_active_tips - growing_chain_count,
                   ev.time_q8);
