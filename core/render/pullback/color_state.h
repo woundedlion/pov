@@ -538,6 +538,7 @@ struct PathModulationMix {
   bool active() const { return fraction >= 0.0f; }
 
   /** @brief Blends source signals for a statically selected mechanic.
+   * @tparam Kind Modulation mechanic shared by both endpoints.
    * @param spatial Spatial source signal.
    * @param path Displacement path length.
    * @return Equivalent signal for a unit-strength mechanic. */
@@ -582,6 +583,7 @@ struct ModulationState {
   /// Transition between a spatial and a displacement signal.
   PathModulationMix path_mix{};
   /** @brief Selects or blends the signal this layer consumes.
+   * @tparam MixPath Whether the layer can blend path and spatial signals.
    * @param spatial Spatial source signal.
    * @param path Displacement path length.
    * @return Signal after any enabled source transition. */

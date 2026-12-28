@@ -115,7 +115,8 @@ inline void expect_color_within(const Color4 &actual, const Color4 &expected,
   HS_EXPECT_NEAR(actual.alpha, expected.alpha, alpha_tolerance);
 }
 
-/** @brief Asserts baked LUTs agree within FAST_MATH_CODE_SLACK per channel, alpha exact.
+/** @brief Asserts baked LUTs agree within FAST_MATH_CODE_SLACK per channel
+ *        and FAST_MATH_REL_SLACK on alpha.
  * @param a First LUT.
  * @param b Second LUT. */
 inline void expect_baked_equal(const BakedPalette &a, const BakedPalette &b) {

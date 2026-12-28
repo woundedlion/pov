@@ -1106,9 +1106,8 @@ private:
                           (SphereField::HAS_SOUTH_POLE && point.y == H - 1);
     return pole_row ? point : field.project(position);
   }
-  // populate_warp_field() canonicalizes the stored column offset onto
-  // [-W*WARP_SCALE/2, W*WARP_SCALE/2] and clamps the elapsed-scaled offset
-  // to that range before the int16_t cast.
+  // The elapsed-scaled column offset is clamped to half a turn in either
+  // direction, with a quarter-turn forward limit under column time.
   static_assert(W * WARP_SCALE * 0.5f <= 32767.0f,
                 "Feedback<W,H>: canonical warp offset must fit int16_t");
   // Under runtime geometry, row offsets saturate at +/-32767 WARP_SCALE units.

@@ -109,7 +109,7 @@ private:
     effect = e;
     HS_CHECK(effect->height() == S / 2,
              "POVDisplay: effect canvas height must equal S/2");
-    // Odd width truncates w/2, misregistering the bottom hemisphere.
+    // Odd width truncates w/2, misregistering the bottom arm.
     HS_CHECK(effect->width() % 2 == 0,
              "POVDisplay: effect canvas width must be even");
     x = 0;

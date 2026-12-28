@@ -160,7 +160,8 @@ public:
    * @param sink Splat sink every stroke lands in.
    * @param chords Planar chord walker, bound for CONTOUR_MAX_VERTICES.
    * @param layout Prepared radii, waveform and draw order.
-   * @param frame Shape, counts, twist, opacity, palette and orientation.
+   * @param frame Shape, counts, twist, opacity and palette. The orientation
+   *              must be the one bound to this stack.
    */
   template <int MAX>
 #if defined(__EMSCRIPTEN__)

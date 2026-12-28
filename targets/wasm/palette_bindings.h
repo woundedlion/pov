@@ -80,7 +80,8 @@ struct PaletteOps {
   }
 
   /**
-   * @brief Publishes every effect-owned palette recipe.
+   * @brief Publishes the palette tuner's effect recipes and tuner-only
+   *        starting recipes.
    * @return JS array of {name, randomHue, recipe}, each recipe in the schema
    *         compileAndBakeV4() and inspectV4() accept.
    */

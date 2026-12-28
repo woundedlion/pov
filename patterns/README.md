@@ -106,10 +106,13 @@ the reveal.
 `choreography.dwell` gives each preset's hold in ticks (1–65535), lists every
 preset when present and is required for promotion. In a promoted multi-preset
 bank, a preset departs by at most one edge, to its successor in that order, and
-a timed departure is shorter than its dwell. `absent_edge_fallback` sets `SNAP`
-or `REJECT` for each of `manual`, `automatic`, `synchronized`, `restore` and
-`authoring`; promoting a multi-preset bank needs `automatic: SNAP` when a preset
-has no edge.
+a timed departure is shorter than its dwell.
+
+Each entry in `absent_edge_fallback` must be `SNAP` or `REJECT`. The workbench
+uses `manual` for preset stepping and `automatic` for Show playback. Promotion
+of a multi-preset bank requires `automatic: SNAP` when a preset has no edge.
+The schema also requires and validates `synchronized`, `restore` and `authoring`,
+which have no effect on playback or promotion.
 
 ## Generated and hand-authored sources
 

@@ -320,7 +320,7 @@ inline constexpr int SEAM_CHECK_COLUMNS = 3;
  * depth and inradius move by at most twice its largest vertex gap, the
  * gnomonic stretch of a face within a quarter turn of its centre. Colours
  * are compared on the boundary columns' pixels a pixel clear of every edge.
- * Faces around a pole draw once and leave no copies.
+ * Faces reaching a pole leave no copies.
  */
 template <int W, int H, typename EffectT, typename ToleranceFn,
           typename SetupFn>

@@ -13,8 +13,8 @@
  * @brief Effect roster: pulls in every effect header plus the HS_EFFECT_LIST
  *        X-macro.
  *
- * Roster effects include core/engine/engine.h instead; including this header
- * from one recurses.
+ * Effect headers must not include this roster. They include
+ * `core/engine/engine.h` or `core/render/pullback/composed_effect.h`.
  */
 
 #include "targets/composed_effect_includes.h"

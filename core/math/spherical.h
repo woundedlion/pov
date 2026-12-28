@@ -39,7 +39,8 @@ struct SphericalCap {
 /**
  * @brief Calculates a point on the Fibonacci spiral on the unit sphere.
  * @param n The total number of points in the spiral (must be positive).
- * @param eps The epsilon offset for the spiral.
+ * @param eps Latitude offset in index units. A value of 0.5 centers each point
+ *            in its equal-area band.
  * @param i The index of the point to calculate.
  * @return The point on the unit sphere.
  */
@@ -187,8 +188,9 @@ inline Vector parallel_transport(const Vector &from, const Vector &to,
  * @brief Adjusted basis and radius for drawing on the opposite side of the
  * sphere.
  * @param basis The current basis {u, v, w}.
- * @param radius Angular radius (0-2).
- * @return A pair containing the adjusted Basis and radius.
+ * @param radius Angular radius in hemisphere units, in [0, 2]. A radius of 1
+ *               gives a great circle.
+ * @return The adjusted basis and radius in hemisphere units.
  */
 inline std::pair<Basis, float> get_antipode(const Basis &basis, float radius) {
   if (radius > 1.0f) {

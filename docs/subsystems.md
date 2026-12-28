@@ -580,9 +580,10 @@ blending the lit times of a read between columns as its taps are blended.
   there: a frame older past the forward cut, a frame younger behind the
   backward one.
 
-Lattice offsets carry the elapsed scale of their displacement, and the stored
-column offset is clamped to half a turn before its 16-bit store. A warp field
-that moves with its noise time keeps the field one step before it
+Lattice offsets carry the elapsed scale of their displacement. Under column
+time, the 16-bit column offset is clamped to half a turn backward and a
+quarter turn forward. A warp field that moves with its noise time keeps the
+field one step before it
 (`Filter::Pixel::FeedbackWarpCache` alternates two buffer sets), and each node
 reads the two blended at its column's lit time: an arm's first column the
 earlier field, its last the later, so the field runs on unbroken across each

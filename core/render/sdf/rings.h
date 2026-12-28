@@ -579,8 +579,8 @@ public:
                 poles. */
 
   static constexpr int MAX_SEARCH_CELLS =
-      64; /**< Outward search budget per side; only near-pole chart compression
-             approaches it. */
+      64; /**< Outward search budget per side. Exhausting the budget yields
+             a lower bound on distance. */
 
   /** @brief Outward search cells per side for a knot count.
    * @param n Number of periodic polyline knots.

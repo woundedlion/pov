@@ -26,9 +26,10 @@
 namespace SDF {
 
 // --- Rasterization constants ------------------------------------------------
-/** Angular margin on stroke and mesh row bands. */
+/** Angular margin on line and mesh row bands. */
 inline constexpr float BOUNDS_MARGIN = 0.05f;
-/** Margin on cap row bands, face cull radii and class-LUT boxes. */
+/** Margin on cap and distorted-ring row bands, face cull radii and
+ * class-LUT boxes. */
 inline constexpr float BOUNDS_MARGIN_WIDE = 0.1f;
 /** Minimum horizontal projection length for interval culling. */
 inline constexpr float MIN_HORIZONTAL_PROJ = 0.01f;

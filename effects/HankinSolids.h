@@ -378,9 +378,9 @@ private:
   /**
    * @brief Builds the clean node mesh at one end of an edge from the held
    * seed — the registry chain, decomposed.
+   * @param seed_base Held seed mesh.
    * @param e Edge whose endpoint mesh is built.
    * @param to_end True for the t_to end, false for the t_from end.
-   * @param seed_base Held seed mesh.
    * @param a Output arena for even pipeline stages.
    * @param b Scratch arena for odd pipeline stages.
    * @return The endpoint mesh: the leg seed at t = 0, the ambo crossover at

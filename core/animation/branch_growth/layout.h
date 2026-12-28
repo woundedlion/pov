@@ -206,7 +206,7 @@ inline constexpr float BRANCH_MAX_ARC_STEP = 0.024f;
 inline constexpr uint8_t BRANCH_SIDE_SHOOT_HOP_PERIOD = 4u;
 /// Maximum planned leaf chord arc in radians.
 inline constexpr float BRANCH_MAX_PLAN_ARC = 0.1f;
-/// Minimum target leaf arc in radians (~2.3 px at W=288) for adaptive subdivision.
+/// Leaf arc in radians at or below which subdivision stops.
 inline constexpr float BRANCH_MIN_SUBDIV_ARC = 0.05f;
 /// Maximum duration of a single hop in seconds.
 inline constexpr float BRANCH_MAX_HOP_SECONDS = 16.0f;
@@ -1208,8 +1208,8 @@ HS_FLASH_MEMBER inline void seed_scan_group(BranchScanGroupRecord &grp,
 }
 
 /**
- * @brief Caps requested subdivision depth so leaf segments stay near or above
- *        BRANCH_MIN_SUBDIV_ARC.
+ * @brief Stops at the requested depth or the first depth with an estimated
+ *        leaf arc at or below `BRANCH_MIN_SUBDIV_ARC`, whichever comes first.
  * @param mode Midpoint motif.
  * @param requested Requested subdivision depth.
  * @param span_arc Great-circle arc of the span in radians.
@@ -1323,8 +1323,8 @@ struct MidpointTask {
   math::Vector a;                ///< Span start, or the fork pivot.
   math::Vector b;                ///< Span end.
   uint32_t seed = 0u;            ///< Deterministic subdivision seed.
-  float delta = 0.0f;            ///< Displacement amplitude.
-  float local_mag = 0.0f;        ///< Local displacement magnitude.
+  float delta = 0.0f;            ///< Signed midpoint displacement in radians.
+  float local_mag = 0.0f;        ///< Midpoint noise magnitude in [0, 1].
   uint8_t kind = KIND_SUBDIVIDE; ///< Pending span operation.
   uint8_t level = 0u;            ///< Subdivision depth, zero at the root.
   int8_t chirality = 1;          ///< Signed turn direction.

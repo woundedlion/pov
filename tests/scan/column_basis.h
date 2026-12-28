@@ -231,8 +231,8 @@ inline void basis_stack_shader(int s, const math::Vector &, Fragment &f) {
  * @param[out] slots Ring indices in stack order.
  * @param basis Common ring orientation.
  * @param knots Distortion samples for each ring.
- * @param first Initial radius in radians.
- * @param step Radius increment in radians. */
+ * @param first Initial radius in hemisphere units.
+ * @param step Radius increment in hemisphere units. */
 template <size_t N, int LUT_N>
 inline void fill_basis_stack(DistortedRingArray<N> &rings, int8_t (&slots)[N],
                              const math::Basis &basis,

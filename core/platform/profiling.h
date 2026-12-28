@@ -119,7 +119,7 @@ struct PlotCounts {
   uint32_t shader_calls = 0;       /**< Fragment-shader invocations. */
   uint32_t plotted_samples = 0;    /**< Samples passed to the pipeline. */
   uint32_t steps_peak = 0;         /**< Peak steps walked in one segment. */
-  uint32_t backstops = 0;          /**< Capacity backstop trips. */
+  uint32_t backstops = 0;          /**< Cached and single-pass step caps hit. */
 
   /** @brief Zeroes every count. */
   void reset() { *this = {}; }

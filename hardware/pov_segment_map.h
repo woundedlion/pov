@@ -5,7 +5,7 @@
 
 /**
  * @file pov_segment_map.h
- * @brief Pure segment-ID and index arithmetic for the segmented POV driver.
+ * @brief Segment IDs, indices and column/window timing for the POV drivers.
  *
  * Layout: two arms, with N/2 contiguous row bands per arm.
  *   Arm A samples canvas column x; arm B samples column (x + W/2) % W.

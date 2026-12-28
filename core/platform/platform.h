@@ -23,7 +23,6 @@
 #define HS_SOURCE_FILE __FILE__
 #endif
 
-// ---------------------------------------------------------------------------
 /**
  * @brief Always-on invariant trap that survives NDEBUG.
  * @param cond Condition that must hold; the macro traps when it is false.

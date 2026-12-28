@@ -1327,7 +1327,7 @@ directory printed by `bash tools/fw_cache.sh get phantasm` for CACHE. The
 following command checks paired captures without uploading firmware.
 
 ```
-python tools/qualify_phantasm.py verify --image CACHE --evidence CAPTURES --output report.json
+python tools/qualify_phantasm.py verify --image CACHE --evidence CAPTURES --output CAPTURES/qualification.json
 ```
 
 CAPTURES contains two `full-sweep-PORT.log` files with corresponding
@@ -1345,13 +1345,14 @@ Live paired sweeps and layout finalist captures require the headless uploader
 (`python tools/setup_teensy_uploader.py`) for device and firmware receipts.
 
 ```
-python tools/qualify_phantasm.py run --image CACHE --evidence NEW_DIR --output report.json --ports COM3 COM4 --dry-run
+python tools/qualify_phantasm.py run --image CACHE --evidence NEW_DIR --output NEW_DIR/qualification.json --ports COM3 COM4 --dry-run
 ```
 
 Dry run stops before device locking or upload. With both devices available,
 remove `--dry-run` to flash and capture the full shipping image in parallel
-under the normal device locks. Choose a new evidence directory for each
-attempt. The runner checks the staged HEX, ELF and map digests before upload.
+under the normal device locks. A live `run` also writes `NEW_DIR/report.json`
+for Daydream’s Profiler. Choose a new evidence directory for each attempt.
+The runner checks the staged HEX, ELF and map digests before upload.
 It leaves the candidate on the boards. Restore the approved firmware through
 the normal uploader after experimental runs. A timing failure returns 1 with
 per-effect measurements. Invalid or incomplete evidence returns 2.
