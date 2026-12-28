@@ -423,7 +423,7 @@ private:
       return;
     const BakedPalette &palette = selected_palette();
     const int sides = drawn_sides(params);
-    const ShapeType shape = selected_shape();
+    const ShapeType shape = params.shape;
     const bool planar_star = shape == ShapeType::PLANAR_STAR;
     if (planar_star)
       layout.prepare_star_sides(sides);
@@ -449,7 +449,7 @@ private:
   void draw_contours(Canvas &canvas, const BakedPalette &palette, int count,
                      int sides, ShapeType shape) {
     const bool planar_star = shape == ShapeType::PLANAR_STAR;
-    const PhaseFunction function = selected_function();
+    const PhaseFunction function = params.function;
     prepare_waveform(function, count);
     const Plot::ContourFrame frame{palette,
                                    orientation,
@@ -504,12 +504,6 @@ private:
         canvas, math::make_basis(orientation.get(), math::X_AXIS), count, sides,
         palette);
   }
-
-  /** @brief Returns the selected Plot primitive. */
-  ShapeType selected_shape() const { return params.shape; }
-
-  /** @brief Returns the selected phase waveform. */
-  PhaseFunction selected_function() const { return params.function; }
 
   /**
    * @brief Samples a phase waveform.

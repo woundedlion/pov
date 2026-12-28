@@ -183,8 +183,8 @@ struct ShapeShifterWhiteBox {
       effect.prepare_count(count);
     const auto &palette = effect.selected_palette();
     const int sides = OracleEffect::drawn_sides(effect.params);
-    const ShapeType shape = effect.selected_shape();
-    const auto function = effect.selected_function();
+    const ShapeType shape = effect.params.shape;
+    const auto function = effect.params.function;
     const math::Basis basis =
         math::make_basis(effect.orientation.get(), math::X_AXIS);
     const float global_alpha = effect.alpha * effect.preset_opacity;
