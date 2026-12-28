@@ -27,12 +27,12 @@ import serial
 from serial.tools import list_ports
 
 from layout_records import SHIPPING_RPM
+from parse_phantasm_profile import SELECTION
 
 TEENSY_VID = 0x16C0
 # Host receive queue requested where the driver supports it (Windows).
 RX_BUFFER_BYTES = 1 << 20
 SELECTION_TIMEOUT_S = 15
-PROFILE_SELECTION = re.compile(rb"profile selected index=(\d+) segment=(\d+) role=(\w+) rows=(\d+) rpm=(\d+)")
 PLAYLIST_BUILD = re.compile(rb"build idx=(\d+) ")
 
 
@@ -53,10 +53,10 @@ class PlaylistSelection:
         return f"P{self.effect:02d}{segment}\n".encode("ascii")
 
     def observe(self, line):
-        if match := PROFILE_SELECTION.fullmatch(line.strip()):
+        if match := SELECTION.fullmatch(line.decode("utf-8", errors="replace").strip()):
             effect, segment, role, roster, rpm = match.groups()
             expected_segment = self.segment if self.segment is not None else 0
-            expected_role = b"standalone" if self.segment is not None else b"synchronized"
+            expected_role = "standalone" if self.segment is not None else "synchronized"
             if (self.roster is not None or int(effect) != self.effect
                     or int(segment) != expected_segment or role != expected_role
                     or int(rpm) != SHIPPING_RPM or int(roster) not in range(self.effect + 1, 65)):
