@@ -161,7 +161,8 @@ install: smoke
     {{ wasm_command }}cmake --build --preset wasm-release-install
     node scripts/wasm_smoke.mjs {{ daydream_module_arg }}
 
-# Windows only: build and flash the bench image under the per-board device lock.
+# Build and flash the bench image under the per-board device lock.
+[windows]
 bench:
     bash tools/upload_one.sh bench
 
@@ -178,7 +179,8 @@ python-test:
 python-ci:
     bash tools/ci/python_tests.sh
 
-# Windows only: capture one authored slot on the full Phantasm image.
+# Capture one authored slot on the full Phantasm image.
+[windows]
 profile effect="DisplacementField" timeout="3600":
     bash tools/profile_one.sh {{ effect }} {{ timeout }}
 
