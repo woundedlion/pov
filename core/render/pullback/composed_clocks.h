@@ -118,14 +118,23 @@ public:
   template <ResourceKey Key> auto &get() { return clocks.template get<Key>(); }
 
   /** @brief Captures clocks and burst schedulers for a moving endpoint.
-   * @param source Current resource clocks. */
-  HS_FLASH_MEMBER void capture_circle(const ComposedClocks &source) {
+   * @param source Current resource clocks.
+   * @param drawn Last drawn frame, before the timeline stepped the lens. */
+  HS_FLASH_MEMBER void capture_circle(const ComposedClocks &source,
+                                      const FrameState &drawn) {
     clocks = source.clocks;
     params->visit([&]<typename Resource>(const auto &) {
       if constexpr (std::is_same_v<typename Resource::Family,
                                    SphereAnimation::BurstRippleParams>)
         owned->template get<Resource::KEY>().ripples =
             source.owned->template get<Resource::KEY>().ripples;
+      else if constexpr (std::is_same_v<typename Resource::Family,
+                                        Lens::MobiusGeneratorParams>) {
+        auto &lens = clocks.template get<Resource::KEY>();
+        const auto &last = drawn.resources.template get<Resource::KEY>();
+        lens.angle = last.angle;
+        lens.magnitude = last.magnitude;
+      }
     });
   }
 

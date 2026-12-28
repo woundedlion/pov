@@ -337,7 +337,7 @@ public:
     requires SpecT::CIRCLE_DEPARTURES
   {
     auto &out = *circle_source;
-    out.clocks.capture_circle(clocks);
+    out.clocks.capture_circle(clocks, state->current);
     out.palette.capture_circle(palette);
     prepare_circle_source(out);
     if constexpr (TEMPORAL_SAMPLING)

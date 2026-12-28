@@ -52,7 +52,7 @@ inline void test_mobius_automatic_departures_interpolate_generator() {
   }
 }
 
-/** @brief A moving Circle source shares the lens phase but keeps its own speed. */
+/** @brief Circle motion starts at the last drawn lens pose and retains the source speed. */
 inline void test_mobius_circle_clocks() {
   using FX = MobiusGrid<SMALL_W, SMALL_H>;
   using Runtime =
@@ -62,10 +62,22 @@ inline void test_mobius_circle_clocks() {
   auto params = FX::initial_params();
   const auto from = params;
   Clocks live(params), outgoing(from);
-  outgoing.capture_circle(live);
+  reset_globals();
+  StubEffect effect(SMALL_W, SMALL_H);
+  Canvas canvas(effect);
+  FX::FrameState drawn{};
+  auto &last = drawn.resources.get<"lens">();
+  last.angle = 0.25f;
+  last.magnitude = 0.75f;
+  auto &lens = live.get<"lens">();
+  Animation::LensPhase phase(lens.angle, lens.magnitude, 1.5f, 4);
+  phase.step(canvas);
+  HS_EXPECT_NE(lens.angle, last.angle);
+  HS_EXPECT_NE(lens.magnitude, last.magnitude);
+  outgoing.capture_circle(live, drawn);
+  HS_EXPECT_EQ(outgoing.get<"lens">().angle, last.angle);
+  HS_EXPECT_EQ(outgoing.get<"lens">().magnitude, last.magnitude);
   params.get<"source">().speed = 0.0f;
-  live.get<"lens">().angle = 0.25f;
-  live.get<"lens">().magnitude = 1.5f;
   live.advance();
   outgoing.advance_circle(live);
   HS_EXPECT_EQ(outgoing.get<"lens">().angle, live.get<"lens">().angle);
