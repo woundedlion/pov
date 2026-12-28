@@ -17,7 +17,8 @@ from git_test_env import require_tool
 CONTROLLER = Path(__file__).resolve().parents[1] / "remote_build.ps1"
 
 HARNESS = """
-param([string] $Controller, [string] $Bundle, [switch] $Status, [switch] $Build)
+param([string] $Controller, [string] $Bundle, [switch] $Status, [switch] $Build,
+      [string] $RunId, [switch] $Abandon, [int] $StatusCode = 0)
 $ErrorActionPreference = 'Stop'
 $parseErrors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile(
@@ -36,7 +37,10 @@ if ($Status -or $Build) {
     $state = $Bundle
     function Get-Tree { return @{} }
     function Get-Pair { return @{slot = 'gram-0123456789abcdef0123'; daydream = @{root = $state}} }
-    function Invoke-Logged { throw 'Unexpected external command' }
+    function Invoke-Logged($Program, $Arguments) {
+        if ($Status -and $Arguments[1] -eq "$worker status $slot") { return $StatusCode }
+        throw 'Unexpected external command'
+    }
     if ($Build) {
         function Read-CleanCommit { return 'b' * 40 }
         function Send-Commit {}
@@ -104,7 +108,7 @@ class RemoteBuildTests(unittest.TestCase):
         self.assertEqual(record["state"], "failed")
         self.assertIn(f"Worker ZIP is unavailable for {run_id}", record["error"])
 
-    def test_status_retries_failed_zip_verification_before_passing_build(self):
+    def make_interrupted_build(self, stage, exit_code, **fields):
         slot = "gram-0123456789abcdef0123"
         run_id = "a" * 32
         directory = self.root / "slots" / slot / run_id
@@ -117,13 +121,31 @@ class RemoteBuildTests(unittest.TestCase):
             "exitCodes": {}, "finishedAt": None, "packageStagedAt": None,
             "hs": "b" * 40, "dd": "c" * 40,
         }), encoding="utf-8")
+        (self.root / "result.json").write_text(json.dumps({
+            "slot": slot, "run": run_id, "job": "build", "stage": stage, "exit_code": exit_code,
+            "engine": "b" * 40, "frontend": "c" * 40, **fields,
+        }), encoding="utf-8")
+        return request
+
+    def test_abandon_intermediate_result_requires_explicit_request_and_worker_status(self):
+        request = self.make_interrupted_build("running", None)
+        status = (self.root, "-Status", "-RunId", request.parent.name)
+        for args in ((), ("-Abandon", "-StatusCode", "1")):
+            result = self.run_harness(*status, *args)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("pending or unknown", result.stderr)
+            self.assertEqual(json.loads(request.read_text(encoding="utf-8"))["state"], "remote-unknown")
+
+        result = self.run_harness(*status, "-Abandon")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(request.read_text(encoding="utf-8"))["state"], "abandoned")
+
+    def test_status_retries_failed_zip_verification_before_passing_build(self):
         archive = self.root / "engine.zip"
         good = b"verified bundle"
-        (self.root / "result.json").write_text(json.dumps({
-            "slot": slot, "run": run_id, "job": "build", "stage": "passed", "exit_code": 0,
-            "engine": "b" * 40, "frontend": "c" * 40, "artifact": archive.name,
-            "sha256": hashlib.sha256(good).hexdigest(),
-        }), encoding="utf-8")
+        request = self.make_interrupted_build(
+            "passed", 0, artifact=archive.name, sha256=hashlib.sha256(good).hexdigest())
+        directory = request.parent
 
         archive.write_bytes(b"incomplete")
         for _ in range(2):

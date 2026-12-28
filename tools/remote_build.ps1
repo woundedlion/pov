@@ -500,7 +500,7 @@ try {
         $remoteCode = Read-RemoteExit $result
         if ($null -eq $remoteCode) {
             $code = Invoke-Logged $ssh @($aliasName, "$worker status $slot") (Join-Path $slotDirectory 'status.log')
-            if ($Abandon -and $record.state -eq 'remote-unknown' -and !$code -and !$result) {
+            if ($Abandon -and $record.state -eq 'remote-unknown' -and !$code) {
                 if ($WorkerRunId) { $record.workerRunId = $null }
                 Save-Finished $record 'abandoned'
                 Write-Host "Abandoned local request $($record.id)."
