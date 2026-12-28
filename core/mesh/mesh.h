@@ -662,11 +662,8 @@ HS_COLD static inline void require_closed_manifold(const HalfEdgeMesh &he_mesh,
     if (fan_size[origin] == 0)
       continue;
     size_t walked = 0;
-    uint16_t curr = static_cast<uint16_t>(i);
-    do {
-      walked++;
-      curr = he_mesh.half_edges[he_mesh.half_edges[curr].prev].pair;
-    } while (curr != i && walked <= num_half_edges);
+    vertex_orbit<OrbitDir::PREV_PAIR>(he_mesh, static_cast<uint16_t>(i),
+                                      [&](uint16_t) { ++walked; });
     HS_CHECK(walked == fan_size[origin],
              "MeshOps::%s requires a vertex manifold (split vertex fan)", op);
     fan_size[origin] = 0;
