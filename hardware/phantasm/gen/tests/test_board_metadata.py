@@ -6,6 +6,7 @@ from decimal import Decimal
 from dataclasses import replace
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 
 GEN_DIR = Path(__file__).resolve().parent.parent
@@ -56,6 +57,12 @@ class BoardMetadataTests(unittest.TestCase):
         self.assertIn(facts, updated)
         self.assertTrue(updated.startswith("before\n"))
         self.assertTrue(updated.endswith("\nafter\n"))
+
+    def test_board_defaults_to_sibling_readme(self):
+        board, readme, _, _ = self.cli_fixture()
+        with patch.object(board_metadata, "__file__", board.parent / "gen" / "board_metadata.py"):
+            self.assertEqual(board_metadata.main(["--board", str(board), "--write-readme"]), 0)
+        self.assertNotIn("stale", readme.read_text(encoding="utf-8"))
 
     def test_fresh_facts_pass_the_check(self):
         _, _, _, args = self.cli_fixture()

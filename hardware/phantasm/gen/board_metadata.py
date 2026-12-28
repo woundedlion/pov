@@ -349,7 +349,7 @@ def main(argv=None):
     base = Path(__file__).resolve().parent.parent / ROUTED_REVISION
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--board", type=Path, default=base / "phantasm.kicad_pcb")
-    parser.add_argument("--readme", type=Path, default=base / "README.md")
+    parser.add_argument("--readme", type=Path, help="defaults to README.md beside the board")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--write-readme", action="store_true")
@@ -360,14 +360,15 @@ def main(argv=None):
         validate_mechanical_width(metadata)
         facts = render_facts(metadata)
         if args.check or args.write_readme:
+            readme_path = args.readme or args.board.parent / "README.md"
             try:
-                readme = args.readme.read_text(encoding="utf-8")
+                readme = readme_path.read_text(encoding="utf-8")
             except UnicodeError as error:
-                raise MetadataError(f"cannot read {args.readme}: {error}") from error
+                raise MetadataError(f"cannot read {readme_path}: {error}") from error
             if args.check:
                 check_facts(readme, facts)
             else:
-                atomic_write_text(args.readme, replace_facts(readme, facts))
+                atomic_write_text(readme_path, replace_facts(readme, facts))
         else:
             print(facts)
     except (MetadataError, OSError) as error:
