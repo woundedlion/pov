@@ -563,7 +563,7 @@
           "kind": "SNAP"
         },
         "storage": "binary32",
-        "unit": "ratio"
+        "unit": "count"
       },
       {
         "classification": "preset",
@@ -647,7 +647,7 @@
           "kind": "SNAP"
         },
         "storage": "binary32",
-        "unit": "ratio"
+        "unit": "count"
       },
       {
         "classification": "preset",
@@ -661,7 +661,7 @@
           "kind": "SNAP"
         },
         "storage": "binary32",
-        "unit": "ratio"
+        "unit": "count"
       }
     ],
     "path_policies": [

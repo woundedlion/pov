@@ -152,6 +152,10 @@ export function declarationFromCatalogField(label, field, operator) {
       ].includes(operator) ? 'radian-per-frame'
       : operator === 'sphere.displace.ripple.v2' && fieldId === 'period' ? 'frame'
       : operator === 'sphere.displace.ripple.v2' && fieldId === 'burst-rate' ? 'per-frame'
+      : operator === 'warp.affine.v4' && ['repeat-cells', 'translation-x', 'translation-y'].includes(fieldId) ? 'count'
+      : fieldId === 'seed' && [
+        KNOTWORK_OPERATOR, 'sample.spherical-truchet.v1', 'sample.spherical-cells.v1',
+      ].includes(operator) ? 'count'
       : operator === 'sample.spherical-lissajous.v1' && fieldId.endsWith('-turns') ? 'count'
       : operator === 'sample.spherical-lissajous.v1' && fieldId === 'line-thickness' ? 'radian'
       : operator === FRAGMENT_COORDINATE_OPERATOR && fieldId === 'repeats' ? 'count'

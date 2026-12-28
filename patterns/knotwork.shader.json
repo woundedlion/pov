@@ -951,7 +951,7 @@
           "kind": "SNAP"
         },
         "storage": "binary32",
-        "unit": "ratio"
+        "unit": "count"
       },
       {
         "classification": "preset",
