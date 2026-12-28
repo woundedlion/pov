@@ -118,8 +118,7 @@ public:
           if (c.alpha <= Filter::TRAIL_EMIT_ALPHA_FLOOR)
             continue;
 
-          // SDF::Ring takes a half-width; the band thickens at the trail
-          // head and tail.
+          // The band thickens at the trail head.
           const float th = trail_half_width(t, PIXEL_WIDTH);
           trail_slots.shapes[slots] = SDF::Ring(
               Render::Ring(math::make_basis(qs[j], math::Y_AXIS), 1.0f), th);
@@ -153,9 +152,7 @@ private:
    * @return Angular half-width in radians.
    */
   HS_HOT_INLINE float trail_half_width(float t, float pixel_width) const {
-    return ((t < 0.01f || t > 0.95f) ? 2.0f * pixel_width
-                                     : 1.0f * pixel_width) *
-           params.thickness;
+    return (t > 0.95f ? 2.0f * pixel_width : pixel_width) * params.thickness;
   }
 
   /**
