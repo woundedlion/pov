@@ -560,9 +560,11 @@ private:
                   Pattern::SphereLutView::SIZE * sizeof(*previous_noise_lut));
   }
 
+#if HS_ENABLE_TEST_ORACLES
   float sample_color_noise(const math::Vector &direction) const {
     return Pattern::sample_sphere_lut({color_noise_lut, true}, direction);
   }
+#endif
 
   HS_O3_FN HS_HOT_INLINE float sample_color_noise(
       const ReactionGraph::CubemapLUT::Projection &projection) const {
@@ -1045,17 +1047,14 @@ private:
                  round_linear_channel(accum_b));
   }
 
-  HS_HOT_FLASH_MEMBER Pixel shade_render(
-      uint16_t pigment, float t, float scale, const math::Vector &center_rv,
-      const ReactionGraph::CubemapLUT::Projection *projection) const {
+  HS_HOT_FLASH_MEMBER Pixel
+  shade_render(uint16_t pigment, float t, float scale,
+               const ReactionGraph::CubemapLUT::Projection &projection) const {
     float noise_value = 0;
     {
       HS_PROFILE_DEEP(grd_shader_noise);
       if (shimmer_cache.noise_enabled())
-        noise_value = projection != nullptr
-                          ? sample_color_noise(*projection)
-                          : sample_color_noise(
-                                Base::inverse_orientation.apply(center_rv));
+        noise_value = sample_color_noise(projection);
     }
     return shade_pigment(pigment, t, scale, noise_value);
   }
@@ -1064,7 +1063,7 @@ private:
   HS_HOT_FLASH_MEMBER Pixel shade_column_full(
       int seed, const math::Vector &center_rv, const math::Vector *nodes,
       const Grid &grid, const Column &column, const Flags &hot_flags,
-      const ReactionGraph::CubemapLUT::Projection *projection) const {
+      const ReactionGraph::CubemapLUT::Projection &projection) const {
     constexpr uint32_t SAMPLES = Grid::SAMPLES;
     float weights[SAMPLES] = {}, weighted_b[SAMPLES] = {};
     uint16_t pigment;
@@ -1108,15 +1107,16 @@ private:
     if (!covered)
       return Pixel(0, 0, 0);
     return shade_render(pigment, t_sum / covered, covered * (1.0f / SAMPLES),
-                        center_rv, projection);
+                        projection);
   }
 
 #if HS_ENABLE_TEST_ORACLES
   template <typename Grid>
-  Pixel shade_pixel_full(
-      int seed, const math::Vector &center_rv, const math::Vector *world_nodes,
-      const Grid &grid, int x, const uint8_t *hot_flags = nullptr,
-      const ReactionGraph::CubemapLUT::Projection *projection = nullptr) const {
+  Pixel shade_pixel_full(int seed, const math::Vector &center_rv,
+                         const math::Vector *world_nodes, const Grid &grid,
+                         int x, const uint8_t *hot_flags = nullptr) const {
+    const auto projection = ReactionGraph::CubemapLUT::project(
+        Base::inverse_orientation.apply(center_rv));
     return shade_column_full(seed, center_rv, world_nodes, grid,
                              meridian_column<Grid>(x), hot_flags, projection);
   }
@@ -1141,8 +1141,7 @@ private:
    * @param hot_flags Per-node flags, a byte array or HotBits; a pixel whose
    *        center node is unflagged shades black. A null array shades every
    *        pixel.
-   * @param projection Pixel's precomputed cubemap projection for color noise,
-   *        or null to project `center_rv`.
+   * @param projection Pixel's cubemap projection for color noise.
    * @return The finished alpha-premultiplied pixel.
    * @details Accepts seeds inside a proven nearest-node radius immediately;
    * boundary pixels check the neighbors. Sub-samples share the center
@@ -1152,7 +1151,7 @@ private:
   HS_HOT_INLINE Pixel shade_column_pixel(
       int seed, const math::Vector &center_rv, const math::Vector *nodes,
       const Grid &grid, const Column &column, const Flags &hot_flags,
-      const ReactionGraph::CubemapLUT::Projection *projection) const {
+      const ReactionGraph::CubemapLUT::Projection &projection) const {
     static_assert(B_CULL_THRESHOLD == B_COLOR_FLOOR);
     constexpr uint32_t SAMPLES = Grid::SAMPLES;
     // bRC: row R, left/right C; off-diagonals average diagonal inverse weights.
@@ -1250,7 +1249,7 @@ private:
                   hs::clamp(b01 * inverse_cross, 0.0f, 1.0f) +
                   hs::clamp(b10 * inverse_cross, 0.0f, 1.0f);
     return shade_render(pigment, t_sum / covered, covered * (1.0f / SAMPLES),
-                        center_rv, projection);
+                        projection);
   }
 
   /**
@@ -1263,15 +1262,14 @@ private:
    * @param x Pixel column.
    * @param hot_flags Per-node flags; a pixel whose center node is unflagged
    *        shades black.
-   * @param projection Pixel's precomputed cubemap projection for color noise,
-   *        or null to project `center_rv`.
+   * @param projection Pixel's cubemap projection for color noise.
    * @return The finished alpha-premultiplied pixel.
    */
   template <typename Grid>
   HS_O3_FN Pixel shade_pixel(
       int seed, const math::Vector &center_rv, const math::Vector *world_nodes,
       const Grid &grid, int x, HotBits hot_flags,
-      const ReactionGraph::CubemapLUT::Projection *projection = nullptr) const {
+      const ReactionGraph::CubemapLUT::Projection &projection) const {
     return shade_column_pixel(seed, center_rv, world_nodes, grid,
                               meridian_column<Grid>(x), hot_flags, projection);
   }
@@ -1279,10 +1277,11 @@ private:
 #if HS_ENABLE_TEST_ORACLES
   /** @brief Byte-flag reference entry; null flags disable culling. */
   template <typename Grid>
-  HS_O3_FN Pixel shade_pixel(
-      int seed, const math::Vector &center_rv, const math::Vector *world_nodes,
-      const Grid &grid, int x, const uint8_t *hot_flags = nullptr,
-      const ReactionGraph::CubemapLUT::Projection *projection = nullptr) const {
+  HS_O3_FN Pixel shade_pixel(int seed, const math::Vector &center_rv,
+                             const math::Vector *world_nodes, const Grid &grid,
+                             int x, const uint8_t *hot_flags = nullptr) const {
+    const auto projection = ReactionGraph::CubemapLUT::project(
+        Base::inverse_orientation.apply(center_rv));
     return shade_column_pixel(seed, center_rv, world_nodes, grid,
                               meridian_column<Grid>(x), hot_flags, projection);
   }
@@ -1305,7 +1304,7 @@ private:
   HS_HOT_FLASH_MEMBER Pixel shade_lattice_pixel(
       int seed, const math::Vector &center, const Grid &grid,
       const Scan::ObjectColumn &frame, const HotBits &hot_flags,
-      const ReactionGraph::CubemapLUT::Projection *projection) const {
+      const ReactionGraph::CubemapLUT::Projection &projection) const {
     return shade_column_pixel(seed, center, Base::nodes, grid,
                               LatticeColumn{frame}, hot_flags, projection);
   }
@@ -1435,7 +1434,7 @@ private:
               ReactionGraph::CubemapLUT::project(object_direction);
           const int seed = Base::cube_lut.lookup(projection);
           return hot2[seed] ? shade_pixel(seed, center, world_nodes, grid, x,
-                                          hot1, &projection)
+                                          hot1, projection)
                             : Pixel(0, 0, 0);
         });
   }
@@ -1459,7 +1458,7 @@ private:
           const auto projection = ReactionGraph::CubemapLUT::project(center);
           const int seed = Base::cube_lut.lookup(projection);
           return hot2[seed] ? shade_lattice_pixel(seed, center, grid, frame,
-                                                  hot1, &projection)
+                                                  hot1, projection)
                             : Pixel(0, 0, 0);
         });
   }
