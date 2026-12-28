@@ -402,11 +402,11 @@ private:
     for (const Galaxy &g : galaxies) {
       const math::Vector core = rotation.apply(g.core);
       if (params.black_hole) {
-        Scan::Point::draw<W, H>(Scan::ScanRef(filters, canvas), canvas, core,
-                                BULGE_RADIUS, hole_shader);
+        Scan::Point::draw<W, H, false>(Scan::ScanRef(filters, canvas), canvas,
+                                       core, BULGE_RADIUS, hole_shader);
       } else {
-        Scan::Point::draw<W, H>(Scan::ScanRef(filters, canvas), canvas, core,
-                                BULGE_RADIUS, bulge_shader);
+        Scan::Point::draw<W, H, false>(Scan::ScanRef(filters, canvas), canvas,
+                                       core, BULGE_RADIUS, bulge_shader);
       }
     }
   }

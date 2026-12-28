@@ -282,14 +282,16 @@ private:
         auto timed_shader = [&](const math::Vector &, Fragment &f, float u) {
           f.color = drawn.lerp(color, u);
         };
-        Scan::Point::draw<W, H>(filters, canvas, v_final, params.thickness,
-                                timed_shader, params.debug_bb);
+        Scan::Point::draw<W, H, false>(filters, canvas, v_final,
+                                       params.thickness, timed_shader,
+                                       params.debug_bb);
       } else {
         auto fragment_shader = [&](const math::Vector &, Fragment &f) {
           f.color = color;
         };
-        Scan::Point::draw<W, H>(filters, canvas, v_final, params.thickness,
-                                fragment_shader, params.debug_bb);
+        Scan::Point::draw<W, H, false>(filters, canvas, v_final,
+                                       params.thickness, fragment_shader,
+                                       params.debug_bb);
       }
     });
   }

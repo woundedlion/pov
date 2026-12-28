@@ -390,8 +390,8 @@ private:
     auto shader = [&](const math::Vector &, Fragment &fragment) {
       fragment.color = color;
     };
-    Scan::Circle::draw<W, H>(Scan::ScanRef(plot_filters, canvas), canvas,
-                             star.corner_basis(), cap_radius, shader);
+    Scan::Circle::draw<W, H, false>(Scan::ScanRef(plot_filters, canvas), canvas,
+                                    star.corner_basis(), cap_radius, shader);
   }
 
   HS_FLASH_MEMBER void draw_planar_star_pole_caps(Canvas &canvas,

@@ -90,6 +90,38 @@ inline void test_point_draws_the_analytic_cap() {
   }
 }
 
+/** @brief Disabling point azimuth preserves coverage for both shader signatures. */
+inline void test_point_optional_azimuth() {
+  constexpr int W = 96, H = 64;
+  const auto render = [&](bool uv, bool timed) {
+    bool saw_azimuth = false;
+    const auto frame = render_stub_frame<W, H>([&](auto &pipe, Canvas &canvas) {
+      auto shade = [&](const math::Vector &, Fragment &f) {
+        saw_azimuth |= f.v0 != 0.0f;
+        f.color = Color4(Pixel(60000, 60000, 60000), f.v2);
+      };
+      auto draw = [&](auto shader) {
+        if (uv)
+          Scan::Point::draw<W, H>(pipe, canvas, math::X_AXIS, 0.3f, shader);
+        else
+          Scan::Point::draw<W, H, false>(pipe, canvas, math::X_AXIS, 0.3f,
+                                         shader);
+      };
+      if (timed)
+        draw([&](const math::Vector &p, Fragment &f, float) { shade(p, f); });
+      else
+        draw(shade);
+    });
+    HS_EXPECT_EQ(saw_azimuth, uv);
+    return frame;
+  };
+  for (bool timed : {false, true}) {
+    const auto reference = render(true, timed);
+    HS_EXPECT_GT(count_lit(reference), size_t{0});
+    HS_EXPECT_TRUE(render(false, timed) == reference);
+  }
+}
+
 /**
  * @brief Verifies a pole-centred cap really exercises the full-row-scan regime.
  * @details Point::draw at +Y builds a ring whose axis has no horizontal

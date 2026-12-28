@@ -521,7 +521,7 @@ struct RingGroup {
    * @param shader Per-ring fragment shader (see RingShaderT).
    * @param debug_bb When true, or under canvas.debug(), rasterize each current
    *        endpoint ring separately with ordinary column birth and drift,
-   *        per-ring row intervals and v0/v1/v3 per pixel.
+   *        per-ring row intervals and no UVs.
    * @param previous_normals Optional previous slot axes for the fused path.
    *        With temporal sampling, each slot follows the great circle to its
    *        current axis at column time `surface_time(x, W)`. Bounds expand by
@@ -557,10 +557,11 @@ struct RingGroup {
           };
           if constexpr (std::is_constructible_v<ScanRef, PipelineT &>) {
             ScanRef ref(pipeline);
-            Scan::rasterize<W, H>(ref, canvas, shapes[s], slot_shader, true);
+            Scan::rasterize<W, H, false>(ref, canvas, shapes[s], slot_shader,
+                                         true);
           } else {
-            Scan::rasterize<W, H, true>(pipeline, canvas, shapes[s],
-                                        slot_shader, true);
+            Scan::rasterize<W, H, false>(pipeline, canvas, shapes[s],
+                                         slot_shader, true);
           }
         }
         return;
@@ -1192,6 +1193,7 @@ struct Point : detail::PulledBackDraws<Point> {
    * @brief Draws a dot centered on a unit vector.
    * @tparam W Canvas width in pixels.
    * @tparam H Canvas height in pixels.
+   * @tparam ComputeUVs Whether to compute the azimuth in v0.
    * @tparam PipelineT Scan::ScanRef, or a reference to a typed pipeline
    *         Scan::pulls_back_per_pixel admits.
    * @param pipeline Plotting pipeline receiving the final colors.
@@ -1201,19 +1203,20 @@ struct Point : detail::PulledBackDraws<Point> {
    * @param fragment_shader Shader invoked per covered pixel.
    * @param debug_bb When true, renders the bounding box for debugging.
    */
-  template <int W, int H, typename PipelineT = ScanRef>
+  template <int W, int H, bool ComputeUVs = true, typename PipelineT = ScanRef>
   static void draw(std::type_identity_t<PipelineT> pipeline, Canvas &canvas,
                    const math::Vector &p, float thickness,
                    FragmentShaderRef fragment_shader, bool debug_bb = false) {
     const Render::Ring ring(math::make_basis(math::Quaternion(), p), 0.0f);
-    Ring::draw<W, H>(pipeline, canvas, ring, thickness, fragment_shader,
-                     debug_bb);
+    Ring::draw<W, H, ComputeUVs>(pipeline, canvas, ring, thickness,
+                                 fragment_shader, debug_bb);
   }
 
   /**
    * @brief Draws a dot whose shader reads its column's sweep time.
    * @tparam W Canvas width in pixels.
    * @tparam H Canvas height in pixels.
+   * @tparam ComputeUVs Whether to compute the azimuth in v0.
    * @tparam PipelineT Scan::ScanRef, or a reference to a typed pipeline
    *         Scan::pulls_back_per_pixel admits.
    * @param pipeline Plotting pipeline receiving the final colors.
@@ -1224,13 +1227,14 @@ struct Point : detail::PulledBackDraws<Point> {
    *        sweep fraction.
    * @param debug_bb When true, renders the bounding box for debugging.
    */
-  template <int W, int H, typename PipelineT = ScanRef>
+  template <int W, int H, bool ComputeUVs = true, typename PipelineT = ScanRef>
   static void draw(std::type_identity_t<PipelineT> pipeline, Canvas &canvas,
                    const math::Vector &p, float thickness,
                    TimedShaderRef fragment_shader, bool debug_bb = false) {
     const SDF::Ring shape(
         Render::Ring(math::make_basis(math::Quaternion(), p), 0.0f), thickness);
-    Scan::rasterize<W, H>(pipeline, canvas, shape, fragment_shader, debug_bb);
+    Scan::rasterize<W, H, ComputeUVs>(pipeline, canvas, shape, fragment_shader,
+                                      debug_bb);
   }
 };
 

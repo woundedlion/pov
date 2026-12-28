@@ -134,6 +134,7 @@ inline int run_scan_tests() {
   HS_RUN(test_overlapping_fills_composite_blend);
 
   HS_RUN(test_point_draws_the_analytic_cap);
+  HS_RUN(test_point_optional_azimuth);
   HS_RUN(test_pole_centred_cap_takes_the_full_row_scan);
   HS_RUN(test_circle_and_point_keep_exact_pixel_centers);
   HS_RUN(test_circle_and_point_match_their_rings);
