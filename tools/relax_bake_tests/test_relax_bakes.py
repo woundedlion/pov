@@ -2,6 +2,8 @@
 """Host tests for the relax-bake header generator (tools/relax_bakes.py)."""
 
 import argparse
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
@@ -157,6 +159,27 @@ class ParseDump(unittest.TestCase):
         dump, _ = make_dump("foo", 8, [(1, 1, 1)], 0x1)
         with self.assertRaisesRegex(ValueError, "outside a block"):
             relax_bakes.parse_dump(dump.split("\n", 1)[1])
+
+
+class CommandLine(unittest.TestCase):
+    def test_bad_dumps_use_the_cli_diagnostic(self):
+        dump, _ = make_dump("foo", 8, [(1, 1, 1)], 0x1)
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "missing.txt"
+            for args, message in ((["--dump", str(missing)], missing.name),
+                                  (["--stdin"], "missing RELAX_BAKE_COMPLETE")):
+                with (
+                    self.subTest(args=args),
+                    unittest.mock.patch.object(sys, "argv", ["relax_bakes.py", "emit", *args]),
+                    unittest.mock.patch.object(sys, "stdin", io.StringIO(dump.rsplit("\n", 1)[0])),
+                    unittest.mock.patch.object(relax_bakes, "ASSET") as asset,
+                    contextlib.redirect_stderr(io.StringIO()) as err,
+                ):
+                    with self.assertRaises(SystemExit) as raised:
+                        relax_bakes.main()
+                    self.assertEqual(raised.exception.code, 2)
+                    self.assertIn(message, err.getvalue())
+                    asset.write_text.assert_not_called()
 
 
 class EmitHeader(unittest.TestCase):

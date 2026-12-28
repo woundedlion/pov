@@ -264,7 +264,10 @@ def main() -> None:
     add_dump_source(check_parser)
     check_parser.set_defaults(func=check)
     args = parser.parse_args()
-    args.func(args)
+    try:
+        args.func(args)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":
