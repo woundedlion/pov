@@ -305,6 +305,11 @@ inline void check_step_leg_smoke(
 
   LegDrawProbe probe;
   auto cb = [&](Canvas &, const MeshState &m, const OpLeg::Shading &sh) {
+    if (probe.drawn == 0 && kind == StepLegKind::RELAX) {
+      HS_EXPECT_TRUE(sh.leg != nullptr);
+      HS_EXPECT_EQ(sh.drawn_frame, 0.0f);
+      HS_EXPECT_EQ(sh.frame, 1.0f);
+    }
     probe.observe(m, sh);
     if (frames_out)
       frames_out->push_back(probe.prev_v);
@@ -582,6 +587,7 @@ inline void test_opleg_step_leg_smoke() {
     check_step_leg_smoke(StepLegKind::RELAX, site,
                          RecipeLegLengths::RELAX_LEG_FRAMES,
                          RELAX_MAX_STEP_CHORD);
+  check_step_leg_smoke(StepLegKind::RELAX, RELAX_LEG_SITES[0], 2, 1.0f);
 }
 
 /**

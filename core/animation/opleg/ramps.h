@@ -28,7 +28,9 @@ inline HS_FLASH_MEMBER void OpLeg::finish_frame(Canvas &canvas,
   HS_CHECK(compiled.face_counts.size() == face_ramp.size(),
            "OpLeg: sweep changed the compiled face count");
 
-  const float previous_w = tr.drawn ? tr.drawn_weight : w;
+  float previous_w = tr.drawn_weight;
+  if (!tr.drawn)
+    previous_w = tr.kind == LegKind::GATED_SWAP ? w : tr.blend_fn(0, duration);
   tr.drawn = true;
   tr.drawn_weight = w;
   Shading sh{blend_ramps(tr, w, seed_side), face_ramp.data(), face_ramp.size()};

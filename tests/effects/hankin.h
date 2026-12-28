@@ -653,8 +653,7 @@ inline void test_hankinsolids_seam_copies_are_one_polygon() {
 }
 
 /**
- * @brief A morph leg hands each draw the vertices of the frame it drew last,
- *        none on its first draw or on a redraw of the same frame.
+ * @brief Morph motion starts at frame zero and stops on paused redraws.
  */
 inline void test_hankinsolids_morph_draws_carry_previous_vertices() {
   using WB = HankinSolidsWhiteBox;
@@ -672,7 +671,8 @@ inline void test_hankinsolids_morph_draws_carry_previous_vertices() {
   HS_EXPECT_GE(recorder.draws.size(), size_t{8});
   if (recorder.draws.size() < 8)
     return;
-  HS_EXPECT_FALSE(recorder.draws[0].has_previous);
+  HS_EXPECT_TRUE(recorder.draws[0].has_previous);
+  HS_EXPECT_TRUE(recorder.draws[0].previous != recorder.draws[0].vertices);
   bool moved = false;
   for (size_t d = 1; d < recorder.draws.size(); ++d) {
     HS_CONTEXT("draw", static_cast<long long>(d));

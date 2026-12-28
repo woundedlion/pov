@@ -54,8 +54,7 @@ struct LegDrawProbe {
       HS_EXPECT_LT(static_cast<int>(sh.face_ramp[f]), ramp_count);
     HS_EXPECT_TRUE(sh.bank != nullptr && sh.ramp_from != nullptr &&
                    sh.ramp_to != nullptr);
-    const float previous = drawn == 0 ? sh.weight : last_weight;
-    HS_EXPECT_EQ(sh.previous_weight, previous);
+    HS_EXPECT_EQ(sh.previous_weight, last_weight);
     last_weight = sh.weight;
     if (!prev_v.empty()) {
       HS_EXPECT_EQ(m.vertices.size(), prev_v.size());

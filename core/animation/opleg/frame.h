@@ -39,7 +39,7 @@ inline HS_FLASH_MEMBER void OpLeg::draw_frame(Canvas &canvas) {
 
   PolyMesh swept;
   const size_t a_before = scratch_arena_a.get_offset();
-  const bool moved = tr.drawn && tr.drawn_frame != frame;
+  const bool moved = tr.drawn_frame != frame;
   const bool per_vertex = tr.kind != LegKind::CONWAY_SWEEP;
   // The swept vertices of the frame drawn last, for the draw to move from;
   // a leg that sweeps vertex by vertex hands its path instead.
@@ -55,17 +55,17 @@ inline HS_FLASH_MEMBER void OpLeg::draw_frame(Canvas &canvas) {
       }
       swept_at(tr, frame, swept, connectivity ? &*connectivity : nullptr);
     }
-    if (moved && !per_vertex && swept.vertices.size() == tr.drawn_vertices &&
-        previous_fits(swept.vertices.size(),
-                      scratch_arena_a.get_offset() - a_before)) {
+    const size_t vertices = swept.vertices.size();
+    if (moved && !per_vertex && (!tr.drawn || vertices == tr.drawn_vertices) &&
+        previous_fits(vertices, scratch_arena_a.get_offset() - a_before)) {
       HS_PROFILE(hk_conway_previous);
-      drawn = scratch_arena_a.allocate_n<math::Vector>(tr.drawn_vertices);
+      drawn = scratch_arena_a.allocate_n<math::Vector>(vertices);
       ScratchScope prior_a(scratch_arena_a);
       PolyMesh prior;
       swept_at(tr, tr.drawn_frame, prior, &*connectivity);
-      if (prior.vertices.size() == tr.drawn_vertices)
+      if (prior.vertices.size() == vertices)
         std::memcpy(drawn, prior.vertices.data(),
-                    tr.drawn_vertices * sizeof(math::Vector));
+                    vertices * sizeof(math::Vector));
       else
         drawn = nullptr;
     }

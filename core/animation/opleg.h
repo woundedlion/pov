@@ -175,7 +175,8 @@ public:
   /**
    * @brief Per-frame shading and previous geometry handed to the draw
    * callback.
-   * @details Scratch-backed; valid for the current frame only.
+   * @details Scratch-backed, valid for the current frame only. The initial
+   * previous pose of a swept leg is its frame-zero pose.
    */
   struct Shading {
     const BakedPalette *ramps; /**< One blended LUT per (from, to) pair. */
@@ -187,7 +188,7 @@ public:
     const uint8_t *ramp_from = nullptr; /**< Per-pair from palette. */
     const uint8_t *ramp_to = nullptr;   /**< Per-pair to palette. */
     float weight = 0.0f;                /**< Crossfade weight `ramps` carry. */
-    /// Crossfade weight last drawn, or `weight` on the first draw.
+    /// Previous crossfade weight. Sweeps start at frame zero.
     float previous_weight = 0.0f;
     /** The drawn mesh's vertices at the leg frame drawn last, index for
      * index. Null when the leg has no previous vertices indexed like the drawn
