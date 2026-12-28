@@ -1425,7 +1425,7 @@ private:
     if constexpr (TEMPORAL_SAMPLING)
       from.interval.reset();
     if (!transition.freeze_outgoing) {
-      out.clocks.advance();
+      out.clocks.advance_circle(clocks);
       out.palette.advance();
       out.palette.step();
       prepare_circle_source(out);

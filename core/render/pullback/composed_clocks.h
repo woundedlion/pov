@@ -258,6 +258,18 @@ public:
     });
   }
 
+  /** @brief Advances a moving Circle source with the timeline's lens phases.
+   * @param live Clocks stepped by the current frame's timeline. */
+  HS_HOT_INLINE void advance_circle(const ComposedClocks &live) {
+    advance();
+    params->visit([&]<typename Resource>(const auto &) {
+      if constexpr (std::is_same_v<typename Resource::Family,
+                                   Lens::MobiusGeneratorParams>)
+        clocks.template get<Resource::KEY>() =
+            live.clocks.template get<Resource::KEY>();
+    });
+  }
+
   /**
    * @brief Writes each resource's frame view: clocks, ripples and radial
    *        tables, noise generators, modulation sources and chamber noise.

@@ -52,6 +52,27 @@ inline void test_mobius_automatic_departures_interpolate_generator() {
   }
 }
 
+/** @brief A moving Circle source shares the lens phase but keeps its own speed. */
+inline void test_mobius_circle_clocks() {
+  using FX = MobiusGrid<SMALL_W, SMALL_H>;
+  using Runtime =
+      Pullback::ComposedEffect<SMALL_W, SMALL_H, FX, MobiusGridSpec>;
+  using Clocks = Pullback::ComposedClocks<
+      Pullback::ComposedTraits<SMALL_W, MobiusGridSpec>, Runtime>;
+  auto params = FX::initial_params();
+  const auto from = params;
+  Clocks live(params), outgoing(from);
+  outgoing.capture_circle(live);
+  params.get<"source">().speed = 0.0f;
+  live.get<"lens">().angle = 0.25f;
+  live.get<"lens">().magnitude = 1.5f;
+  live.advance();
+  outgoing.advance_circle(live);
+  HS_EXPECT_EQ(outgoing.get<"lens">().angle, live.get<"lens">().angle);
+  HS_EXPECT_EQ(outgoing.get<"lens">().magnitude, live.get<"lens">().magnitude);
+  HS_EXPECT_EQ(outgoing.get<"source">().primary, from.get<"source">().speed);
+}
+
 /** @brief Captured generator sliders replay exactly. */
 inline void test_mobius_captured_parameter_restore() {
   reset_globals();
