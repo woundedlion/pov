@@ -93,7 +93,7 @@ COLUMN_CALLEES = {
         "landings": "render/scan/polar_rows.h",
         "border_value": "pattern/ribbon.h",
         "sample_cross_edge_join": "pattern/sphere_knotwork.h",
-        "select_face": "pattern/knotwork_weave.h",
+        "select_face": "pattern/knotwork_solid.h",
         "shade_column_time": "render/scan/shader.h",
         "shade_final": "render/pullback/color.h",
         "shade_layered_palette": "render/pullback/color_state.h",
