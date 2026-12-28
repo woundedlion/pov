@@ -1165,7 +1165,7 @@ private:
         return Pixel(0, 0, 0);
       const float limit = render_support_limit<Grid>();
       if (limit <= 0.0f ||
-          Base::dist2(center_rv, nodes[center]) > limit * limit)
+          math::distance_squared(nodes[center], center_rv) > limit * limit)
         return shade_column_full(seed, center_rv, nodes, grid, column,
                                  hot_flags, projection);
       pigment = state.pigment[center];

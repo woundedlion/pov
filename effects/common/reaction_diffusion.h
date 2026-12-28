@@ -118,17 +118,6 @@ protected:
   static constexpr float KERNEL_MIN_TOTAL_WEIGHT = 1e-4f;
 
   /**
-   * @brief Squared Euclidean distance between two points (no sqrt).
-   * @param a First point.
-   * @param b Second point.
-   * @return Squared distance between `a` and `b`.
-   */
-  HS_O3_FN static float dist2(const math::Vector &a, const math::Vector &b) {
-    float dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
-    return dx * dx + dy * dy + dz * dz;
-  }
-
-  /**
    * @brief Invokes `on_weight(w)` with the compact biweight weight of one squared
    *        distance, skipping nodes outside the support radius.
    * @tparam OnWeight Callable accepting the kernel weight.
@@ -217,10 +206,10 @@ protected:
    */
   HS_O3_FN static int refine_center(const math::Vector &rv,
                                     const math::Vector *nodes, int seed) {
-    float best_d2 = dist2(rv, nodes[seed]);
+    float best_d2 = math::distance_squared(nodes[seed], rv);
     int best = seed;
     for_each_neighbor(seed, [&](int ni) {
-      float d = dist2(rv, nodes[ni]);
+      float d = math::distance_squared(nodes[ni], rv);
       if (d < best_d2) {
         best_d2 = d;
         best = ni;
@@ -267,7 +256,7 @@ protected:
   HS_O3_FN static int refine_render_center(const math::Vector &rv,
                                            const math::Vector *nodes,
                                            int seed) {
-    float best_d2 = dist2(rv, nodes[seed]);
+    float best_d2 = math::distance_squared(nodes[seed], rv);
     float safe_d2 = seed >= POLE_BAND && seed < RD_N - POLE_BAND
                         ? BULK_CERTIFIED_D2
                         : POLE_CERTIFIED_D2;
@@ -275,7 +264,7 @@ protected:
       return seed;
     int best = seed;
     for_each_neighbor(seed, [&](int ni) {
-      float d = dist2(rv, nodes[ni]);
+      float d = math::distance_squared(nodes[ni], rv);
       if (d < best_d2) {
         best_d2 = d;
         best = ni;
@@ -322,7 +311,7 @@ protected:
                                                const math::Vector *positions,
                                                OnWeight &&on_weight) {
     for (int j = 0; j < RD_K + 1; ++j)
-      with_biweight_weight(dist2(rv, positions[j]),
+      with_biweight_weight(math::distance_squared(positions[j], rv),
                            [&](float w) HS_HOT_INLINE { on_weight(j, w); });
   }
 
@@ -535,7 +524,7 @@ protected:
                                          const math::Vector *nodes, int center,
                                          OnWeight &&on_weight) {
     auto visit = [&](int i) {
-      with_biweight_weight(dist2(rv, nodes[i]),
+      with_biweight_weight(math::distance_squared(nodes[i], rv),
                            [&](float w) { on_weight(i, w); });
     };
     visit(center);
