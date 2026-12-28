@@ -204,8 +204,6 @@ jobs:
       - name: Build
         run: cmake --build --preset tests --target test_engine
 
-      - *ccache_stats
-
       - name: Test
         env:
           HS_SMOKE_FRAMES: *deep_smoke_frames
@@ -221,6 +219,8 @@ jobs:
 
       - name: Test physical display plot and scan
         run: bash tools/ci/p1_plot_scan.sh -DCMAKE_CXX_COMPILER=clang++-22
+
+      - *ccache_stats
 
       - name: Save ccache on master
         if: github.ref == 'refs/heads/master'
@@ -311,6 +311,8 @@ jobs:
 
       - name: Build
         run: cmake --build --preset tests --target run_tests
+
+      - *ccache_stats
 
       - name: Run the instrumented suite
         # %p gives each module process and death-harness child its own profile.
