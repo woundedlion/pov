@@ -128,9 +128,12 @@ def plan(rows, sweeps, queue, band_us=0):
     observed = {}
     roster = [r["effect"] for r in rows]
     require(set(queue) <= set(roster), "unknown queued effect")
+    require(all(isinstance(frames, list) for frames in queue.values()), "queued frames must be lists")
     for row in rows:
         effect = row["effect"]
-        frames = set(queue.get(effect, ()))
+        queued = queue.get(effect, ())
+        require(all(type(f) is int for f in queued), f"{effect}: queued frames must be integers")
+        frames = set(queued)
         for image, slots in sweeps:
             slot = slots[effect]
             require(slot.segment == 0 and slot.has_contiguous_live_frames(), f"{effect}: invalid slot")
@@ -441,7 +444,7 @@ def _run(args):
     require(not out.is_relative_to(root) and not root.is_relative_to(out), "use a separate output directory")
     roster = [r["effect"] for r in rows]
     sweeps = [_sweep(directory, roster) for directory in args.sweep]
-    report = plan(rows, sweeps, lc.read_json(args.queue) if args.queue else {}, args.band_us)
+    report = plan(rows, sweeps, lc.read_json_object(args.queue) if args.queue else {}, args.band_us)
     report["elf"] = elf
     report["sweep_receipts"] = {str(d.resolve()): file_digest(d / "qualification.json") for d in args.sweep}
     report["manifest_sha256"] = file_digest(root / MANIFEST)
@@ -459,7 +462,7 @@ def _run(args):
     else:
         if report["windows"] and not args.observations:
             raise ValueError("supply --observations with hardware hashes")
-        observations = lc.read_json(args.observations) if args.observations else {}
+        observations = lc.read_json_object(args.observations) if args.observations else {}
         if args.observations:
             report["device_observations_sha256"] = file_digest(args.observations)
         print(json.dumps(publish(root, out, rows, elf, report, observations, args.wait_seconds)))

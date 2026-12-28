@@ -81,6 +81,28 @@ class CommandTests(TempDirCase):
         self.assertEqual(exit_code.exception.code, 2)
         self.assertIn(expand.AUDIT_STAMP, errors.getvalue())
 
+    def test_publish_rejects_malformed_inputs_before_copying_firmware(self):
+        library, out = self.root / "library", self.root / "out"
+        queue, observations = self.root / "queue.json", self.root / "observations.json"
+        expand._write(library / expand.MANIFEST, {"playlist": ["Test"]})
+        row = dict(effect="Test", live_frames={"2": 15}, certified_frames=[])
+        for frames, hashes, message in (
+            (["Test"], {}, "queue.json: expected top-level JSON object"),
+            ({"Test": 5}, {}, "queued frames must be lists"),
+            ({"Test": [[]]}, {}, "queued frames must be integers"),
+            ({"Test": [2]}, [], "observations.json: expected top-level JSON object"),
+        ):
+            expand._write(queue, frames)
+            expand._write(observations, hashes)
+            with (self.subTest(message=message), patch.object(expand, "_library", return_value=([row], "elf")),
+                  contextlib.redirect_stderr(io.StringIO()) as errors):
+                with self.assertRaises(SystemExit) as exit_code:
+                    expand.main(["publish", "--library", str(library), "--out", str(out),
+                                 "--queue", str(queue), "--observations", str(observations)])
+                self.assertEqual(exit_code.exception.code, 2)
+                self.assertIn(message, errors.getvalue())
+                self.assertFalse(out.exists())
+
     def test_options_an_action_does_not_use_are_refused(self):
         plan = ["--library", "lib", "--out", "out", "--queue", "queue.json"]
         for argv, message in (
