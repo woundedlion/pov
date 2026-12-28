@@ -17,6 +17,7 @@ import tempfile
 from typing import Any
 
 import armv7m_trace as at
+import hot_layout as hl
 from elf32 import SHT_PROGBITS, read_sections
 import layout_cache as lc
 import layout_model as lm
@@ -470,25 +471,17 @@ def estimate_phases(
     return phases
 
 
-def main() -> None:
-    """Export phase boundaries from paired baseline captures and the matching checkout."""
-    import hot_layout
+def _export_phases(profile: Path, output: Path) -> None:
     import layout_audit
     import qualify_phantasm as qp
 
-    parser = argparse.ArgumentParser(description=main.__doc__)
-    parser.add_argument("--profile", type=Path, required=True, help="Paired full-sweep directory")
-    parser.add_argument("--output", type=Path, required=True, help="New CSV for --coverage-phases")
-    args = parser.parse_args()
-    if args.output.exists() or not args.output.parent.is_dir():
-        parser.error(f"--output {args.output} must be a new file in an existing directory")
     root = Path(__file__).resolve().parents[1]
-    roster = hot_layout.phantasm_playlist(str(root))
-    logs = sweep_logs(args.profile)
+    roster = hl.phantasm_playlist(str(root))
+    logs = sweep_logs(profile)
     if len(logs) != 2:
-        parser.error("expected two full-sweep logs")
+        raise ValueError("expected two full-sweep logs")
     build = qp.image_digests(qp.archive_dir(logs[0]))
-    certificate = qp.certificate(args.profile, roster, dict(build, commit=""), "")
+    certificate = qp.certificate(profile, roster, dict(build, commit=""), "")
     source = certificate["capture_source"]
     try:
         captured_tree = layout_audit.git(root, "rev-parse", "--verify", "--quiet", f"{source}^{{tree}}")
@@ -496,8 +489,8 @@ def main() -> None:
         captured_tree = None
     if (captured_tree != layout_audit.git(root, "rev-parse", "HEAD^{tree}")
             or layout_audit.git(root, "status", "--porcelain", "--untracked-files=no")):
-        parser.error(f"--profile {args.profile} was captured at commit {source}, "
-                     "expected a checkout of its tree without uncommitted changes")
+        raise ValueError(f"--profile {profile} was captured at commit {source}, "
+                         "expected a checkout of its tree without uncommitted changes")
     timings = authored_timings(root, roster)
     rows = []
     for board, log in zip(certificate["boards"], logs, strict=True):
@@ -518,10 +511,24 @@ def main() -> None:
                 schedule = []
             for p in estimate_phases(effect, slot["frames"] + 1, schedule, spawns):
                 rows.append((effect, p.preset_index, p.phase, p.first, p.last, build["hex_sha256"]))
-    with args.output.open("x", newline="", encoding="utf-8") as f:
+    with output.open("x", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(("effect", "preset_index", "phase", "first", "last", "baseline_hex"))
         writer.writerows(rows)
+
+
+def main() -> None:
+    """Export phase boundaries from paired baseline captures and the matching checkout."""
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("--profile", type=Path, required=True, help="Paired full-sweep directory")
+    parser.add_argument("--output", type=Path, required=True, help="New CSV for --coverage-phases")
+    args = parser.parse_args()
+    if args.output.exists() or not args.output.parent.is_dir():
+        parser.error(f"--output {args.output} must be a new file in an existing directory")
+    try:
+        _export_phases(args.profile, args.output)
+    except (OSError, LookupError, ValueError, TypeError, hl.LayoutError, subprocess.CalledProcessError) as exc:
+        parser.exit(2, f"layout_coverage failed: {exc}\n")
 
 
 if __name__ == "__main__":

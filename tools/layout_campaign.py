@@ -4,6 +4,8 @@
 
 import argparse
 import math
+import sqlite3
+import subprocess
 import time
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -433,7 +435,10 @@ def main():
     if args.limit < 0 or args.within_us < 0 or min(args.workers, args.budget, args.max_effects, args.repeats,
                                                  args.finalists, args.batch) < 1:
         parser.error("invalid campaign budget")
-    run(args)
+    try:
+        run(args)
+    except (OSError, LookupError, ValueError, TypeError, hl.LayoutError, subprocess.CalledProcessError, sqlite3.Error) as exc:
+        parser.exit(2, f"layout_campaign failed: {exc}\n")
 
 
 if __name__ == "__main__":

@@ -50,6 +50,15 @@ class Experiments(TempDirCase):
     def scan(self, *records):
         return experiments.scan(self.db, [self.root], "gcc", records)
 
+    def test_command_reports_a_missing_scan_directory(self):
+        missing = self.root / "missing"
+        argv = ["experiments", "--db", str(self.db), "--scan", str(missing)]
+        with patch.object(sys, "argv", argv), redirect_stderr(io.StringIO()) as errors, \
+                self.assertRaises(SystemExit) as exit_code:
+            experiments.main()
+        self.assertEqual(exit_code.exception.code, 2)
+        self.assertEqual(errors.getvalue().strip(), f"layout_experiments failed: {missing}: missing experiment directory")
+
     def test_named_focused_capture_preserves_receipt_binding(self):
         self.write("trial", 0, focused=True)
         path = self.root / "trial"

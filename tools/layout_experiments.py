@@ -310,7 +310,10 @@ def main():
     parser.add_argument("--records", type=Path, nargs="+", default=(),
                         help="Trusted image record JSON files (one record or a list per file)")
     args = parser.parse_args()
-    print(json.dumps(scan(args.db, args.scan, args.compiler, args.records), indent=2))
+    try:
+        print(json.dumps(scan(args.db, args.scan, args.compiler, args.records), indent=2))
+    except (OSError, LookupError, ValueError, TypeError, hl.LayoutError, subprocess.CalledProcessError, sqlite3.Error) as exc:
+        parser.exit(2, f"layout_experiments failed: {exc}\n")
 
 
 if __name__ == "__main__":

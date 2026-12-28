@@ -76,6 +76,16 @@ class AuthoredTimingTests(TempDirCase):
         self.assertNotIn("Fixed", errors.getvalue())
         self.assertEqual(cov.read_phases(output, "image")["Dynamic"], [cov.Phase(None, "slot", 2, 9)])
 
+    def test_export_reports_a_missing_firmware_image(self):
+        for i in range(2):
+            (self.root / f"full-sweep-{i}.log").touch()
+        argv = ["export", "--profile", str(self.root), "--output", str(self.root / "phases.csv")]
+        with patch.object(sys, "argv", argv), redirect_stderr(io.StringIO()) as errors, \
+                self.assertRaises(SystemExit) as exit_code:
+            cov.main()
+        self.assertEqual(exit_code.exception.code, 2)
+        self.assertRegex(errors.getvalue(), r"^layout_coverage failed: .*full-sweep-0_image")
+
     def test_export_rejects_an_unusable_output_before_reading_the_profile(self):
         existing = self.root / "phases.csv"
         existing.write_text("kept", encoding="utf-8")

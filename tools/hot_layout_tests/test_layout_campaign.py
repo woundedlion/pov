@@ -3,7 +3,9 @@
 """Frame joins, cache invalidation, learning gates and portfolio accounting."""
 
 from array import array
+from contextlib import redirect_stderr
 import hashlib
+import io
 import os
 from pathlib import Path
 import sys
@@ -54,6 +56,17 @@ class CampaignTests(unittest.TestCase):
         bad = dict(self.after, spills=1, frames={100: 59000, 101: 59000, 102: 58995})
         self.assertEqual(campaign.trace_queue([self.before, bad], {"E": self.meta}), {"E": [101]})
         self.assertEqual(campaign.trace_queue([bad], {"E": self.meta}, 5), {"E": [101, 102]})
+
+    def test_command_reports_a_missing_input(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            argv = ["campaign", "--input", str(root / "missing.json"), "--db", str(root / "archive.sqlite"),
+                    "--output-dir", directory]
+            with patch.object(sys, "argv", argv), redirect_stderr(io.StringIO()) as errors, \
+                    self.assertRaises(SystemExit) as exit_code:
+                campaign.main()
+        self.assertEqual(exit_code.exception.code, 2)
+        self.assertRegex(errors.getvalue(), r"^layout_campaign failed: .*missing\.json")
 
     def test_inputs_the_campaign_cannot_honor_are_rejected(self):
         model = dict(calibration_report=dict(quarantined_workloads=["E"]))
