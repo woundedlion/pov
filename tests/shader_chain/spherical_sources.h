@@ -7,6 +7,7 @@
 /** @file spherical_sources.h
  * @brief Spherical source carriers, composed policies and instance clocks. */
 
+#include "core/pattern/polyhedron_quad_grid.h"
 #include "core/render/pullback/composed_compact_tiling.h"
 #include "tests/shader_chain_fixture.h"
 #include <algorithm>
@@ -1924,8 +1925,24 @@ inline void test_shader_chain_spherical_knotwork_solids() {
   }
 }
 
-/** @brief Knotwork face tables fit the weave budget and pair opposite selectors. */
+/** @brief Solid face tables pair opposite selectors and knotwork fits the weave budget. */
 inline void test_shader_chain_spherical_knotwork_tables() {
+  const auto expected_pairs = [](size_t count, auto selector) -> size_t {
+    for (size_t f = 0; f < count; ++f) {
+      const auto face = selector(f);
+      const float tolerance = 1e-2f * face.length();
+      bool paired = false;
+      for (size_t g = 0; g < count; ++g) {
+        if ((face + selector(g)).length() < tolerance) {
+          paired = true;
+          break;
+        }
+      }
+      if (!paired)
+        return 0;
+    }
+    return count / 2;
+  };
   using Model = In::Op::SampleSphericalKnotwork;
   for (uint8_t solid = 0; solid < std::size(Model::Params::SOLID_IDS);
        ++solid) {
@@ -1941,6 +1958,10 @@ inline void test_shader_chain_spherical_knotwork_tables() {
       sizes[sides] = true;
     }
     HS_EXPECT_LE(all_orders, Pattern::knotwork_detail::MAX_WEAVES);
+    HS_EXPECT_EQ(tbl->pair_count,
+                 expected_pairs(tbl->face_count, [&](size_t f) {
+                   return tbl->faces[f].selector;
+                 }));
     for (uint8_t p = 0; p < tbl->pair_count; ++p) {
       const auto &fa = tbl->faces[tbl->antipodes[p][0]];
       const auto &fb = tbl->faces[tbl->antipodes[p][1]];
@@ -1952,6 +1973,15 @@ inline void test_shader_chain_spherical_knotwork_tables() {
                    Pattern::KnotworkSolid::TRUNCATED_TETRAHEDRON)
                    ->pair_count,
                uint8_t{0});
+  for (size_t solid = 1; solid < std::size(Pattern::QUAD_GRID_SOLID_IDS);
+       ++solid) {
+    HS_CONTEXT("quad_solid", static_cast<int>(solid));
+    const auto *tbl =
+        Pattern::quad_solid_table(static_cast<Pattern::QuadGridSolid>(solid));
+    HS_EXPECT_EQ(tbl->pair_count,
+                 expected_pairs(tbl->parent_count,
+                                [&](size_t f) { return tbl->selectors[f]; }));
+  }
 }
 
 /** @brief Symmetric dodecahedral knotwork distinguishes weave orders. */

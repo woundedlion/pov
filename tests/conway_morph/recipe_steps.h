@@ -10,8 +10,10 @@
 #include "tests/conway_morph/topology.h"
 
 #include <algorithm>
-#include <vector>
 #include <array>
+#include <cmath>
+#include <span>
+#include <vector>
 
 namespace hs_test::conway_morph_tests {
 
@@ -602,9 +604,7 @@ inline void test_opleg_step_paused_holds_frame() {
                        CHORD_MAX, math::ease_in_out_sin, &held, PAUSE_AFTER,
                        &held_weights);
   HS_EXPECT_SIZE_OR_RETURN(unpaused, (size_t)FRAMES);
-  HS_EXPECT_EQ(held.size(), (size_t)(FRAMES + PAUSED_REDRAWS));
-  if (held.size() != (size_t)(FRAMES + PAUSED_REDRAWS))
-    return;
+  HS_EXPECT_SIZE_OR_RETURN(held, FRAMES + PAUSED_REDRAWS);
   HS_EXPECT_SIZE_OR_RETURN(unpaused_weights, unpaused.size());
   HS_EXPECT_SIZE_OR_RETURN(held_weights, held.size());
 

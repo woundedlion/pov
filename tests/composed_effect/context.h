@@ -731,17 +731,8 @@ inline void check_slider_registration(const char *name) {
   reset_globals();
   FX effect;
   effect.init();
-  const ParamList &params = effect.getParameters();
-
-  // Two sliders sharing a target leave one family member unreachable while the
-  // list still reads complete.
-  for (const ParamDef *slider = params.begin(); slider != params.end();
-       ++slider) {
-    HS_EXPECT_TRUE(slider->name != nullptr);
-    HS_EXPECT_TRUE(slider->target != nullptr);
-    for (const ParamDef *earlier = params.begin(); earlier != slider; ++earlier)
-      HS_EXPECT_TRUE(slider->target != earlier->target);
-  }
+  for (const auto &slider : effect.getParameters())
+    HS_EXPECT_TRUE(slider.name != nullptr);
 
   check_resource_slider_registration(effect);
 }

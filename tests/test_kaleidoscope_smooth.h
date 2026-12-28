@@ -8,8 +8,8 @@
 #pragma once
 
 #include "effects/KaleidoscopeSmooth.h"
-#include "tests/pixel_test_util.h"
-#include "tests/composed_chain_fixture.h"
+#include "tests/composed_frame_fixture.h"
+#include "tests/test_fixture.h"
 
 namespace hs_test {
 namespace kaleidoscope_smooth_tests {
@@ -51,16 +51,9 @@ inline void test_kaleidoscope_smooth_transition_contract() {
   HS_EXPECT_FALSE(WB::transition_active(effect));
 }
 
-/** @brief The exported chain renders each Smooth preset equivalently. */
-inline void test_kaleidoscope_smooth_chain_equivalence() {
-  for (size_t preset = 0; preset < FX::PRESET_IDS.size(); ++preset)
-    composed_chain_tests::verify_export<FX>(preset);
-}
-
 inline int run_kaleidoscope_smooth_tests() {
   ModuleFixture fixture("kaleidoscope_smooth");
   HS_RUN(test_kaleidoscope_smooth_transition_contract);
-  HS_RUN(test_kaleidoscope_smooth_chain_equivalence);
   return fixture.result();
 }
 

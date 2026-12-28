@@ -166,7 +166,7 @@ inline void test_late_planned_forks() {
   p.span_arc = 2.4f;
   p.interval_jitter = 0.0f;
   p.noise_type = BranchNoiseType::NONE;
-  p.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+  p.steering_mode = BranchSteeringMode::DEFLECT;
   sim.regrow(p);
 
   const auto *root = sim.first_block();
@@ -202,7 +202,7 @@ inline void test_refused_fork_counts_nested_forks() {
   p.fade_seconds = 8.0f;
   p.fork_ttl = 1.0f;
   p.noise_type = BranchNoiseType::NONE;
-  p.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+  p.steering_mode = BranchSteeringMode::DEFLECT;
   sim.regrow(p);
 
   const auto *root = sim.first_block();
@@ -258,7 +258,7 @@ inline void test_planned_fork_overflow_count() {
   params.fork_depth = 5;
   params.midpoint_fork = 1.0f;
   params.termination_chance = 0.0f;
-  params.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+  params.steering_mode = BranchSteeringMode::DEFLECT;
   params.noise_type = BranchNoiseType::NONE;
   owned.sim->regrow(params);
   HS_EXPECT_EQ(owned.sim->stats().live_blocks, 1u);
@@ -307,7 +307,7 @@ inline void test_side_shoots_honor_tip_limit() {
     params.subdivisions = subdivisions;
     params.fork_depth = subdivisions ? 1 : 2;
     if (subdivisions)
-      params.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+      params.steering_mode = BranchSteeringMode::DEFLECT;
     sim.regrow(params);
     HS_EXPECT_EQ(sim.stats().dropped_forks, 0u);
     for (int frame = 0; frame < 120; ++frame) {
@@ -874,7 +874,7 @@ inline void test_short_arc_interpolation() {
   HS_EXPECT_VEC(midpoint, (math::X_AXIS + end).normalized(), 1e-7f);
 }
 
-/** @brief A short span can still resolve an on-time interior node. */
+/** @brief Scan simplification requires a short arc and on-time midpoint. */
 inline void test_short_scan_span() {
   using Animation::detail::ScanSpanPoint;
   const ScanSpanPoint start{math::X_AXIS, 0u};
@@ -884,6 +884,17 @@ inline void test_short_scan_span() {
   };
   HS_EXPECT_TRUE(Animation::detail::scan_span_within_tol<288>(start, end, 1u,
                                                               2u, point_at));
+
+  const auto accepts = [&](float arc, uint32_t birth_q8) {
+    const ScanSpanPoint stop{{cosf(arc), sinf(arc), 0.0f}, 512u};
+    const ScanSpanPoint middle{(start.pos + stop.pos).normalized(), birth_q8};
+    return Animation::detail::scan_span_within_tol<288>(
+        start, stop, 1u, 2u, [&](uint8_t) { return middle; });
+  };
+  HS_EXPECT_TRUE(accepts(0.1f, 256u));
+  HS_EXPECT_FALSE(accepts(0.1f, 384u));
+  HS_EXPECT_FALSE(
+      accepts(Animation::BRANCH_SCAN_SIMPLIFY_MAX_ARC + 0.1f, 256u));
 }
 
 /** @brief Root placements match their spherical layouts. */
@@ -1315,7 +1326,7 @@ inline void test_branch_init_caps_active_fade() {
 
 /** @brief Burst mode retires the first wave and spawns another. */
 inline void test_burst_wave_retirement() {
-  OwnedSim<TestSim> burst(sizeof(TestSim) + 262144u, 16.0f);
+  OwnedSim<TestSim> burst;
   BranchingParams bp = branch_configs::CESARO_PARAMS;
   bp.growth_mode = BranchGrowthMode::BURST;
   bp.fade_seconds = 0.6f;
@@ -1339,7 +1350,7 @@ inline void test_burst_wave_retirement() {
 
 /** @brief Relay mode sustains live runs across waves. */
 inline void test_relay_liveness() {
-  OwnedSim<TestSim> relay(sizeof(TestSim) + 262144u, 16.0f);
+  OwnedSim<TestSim> relay;
   BranchingParams rp = branch_configs::RELAY_PARAMS;
   rp.growth_mode = BranchGrowthMode::RELAY;
   rp.fade_seconds = 1.0f;
@@ -1351,7 +1362,7 @@ inline void test_relay_liveness() {
 
 /** @brief Rebasing preserves live block ages and growing tip clocks. */
 inline void test_clock_rebase() {
-  OwnedSim<TestSim> rb(sizeof(TestSim) + 262144u, 16.0f);
+  OwnedSim<TestSim> rb;
   auto &sim = *rb.sim;
   BranchingParams rebase_params{};
   rebase_params.growth_mode = BranchGrowthMode::BURST;
@@ -1712,7 +1723,7 @@ inline void test_overflow_drop_and_recovery() {
 
 /** @brief Scan stroke metadata maintains lat bands, cap radius, turn flags, and joined slots. */
 inline void test_scan_metadata_invariants() {
-  OwnedSim<TestSim> o(sizeof(TestSim) + 262144u, 16.0f);
+  OwnedSim<TestSim> o;
   o.sim->set_scan_limits(BRANCH_DEFAULT_SCAN_RUN,
                          BRANCH_DEFAULT_SCAN_JOIN_LIMIT,
                          BRANCH_DEFAULT_SCAN_SIDESHOOT_RESERVE);
@@ -1825,7 +1836,7 @@ inline void test_scan_metadata_invariants() {
 
 /** @brief Scan simplification seals member_end and merges flat spans; idle frames preserve the block bytes. */
 inline void test_scan_simplification_and_idle_frame() {
-  OwnedSim<TestSim> o(sizeof(TestSim) + 262144u, 16.0f);
+  OwnedSim<TestSim> o;
   BranchingParams p = ForkFestFixture::STORM_PARAMS;
   p.stroke = BranchStroke::SCAN;
   p.subdivisions = 0u;
@@ -1888,7 +1899,7 @@ inline void test_scan_simplification_and_idle_frame() {
 
 /** @brief Relay staggers root spawns while burst spawns them together. */
 inline void test_relay_stagger() {
-  OwnedSim<TestSim> relay_sim(sizeof(TestSim) + 262144u, 16.0f);
+  OwnedSim<TestSim> relay_sim;
   BranchingParams rp{};
   rp.growth_mode = BranchGrowthMode::RELAY;
   rp.root_layout = BranchRootLayout::BIPOLAR;
@@ -1930,7 +1941,7 @@ inline void test_relay_stagger() {
 inline void test_adaptive_subdivisions() {
   auto count_nodes_for_arc = [&](BranchMidpointMode motif, uint8_t subdivs,
                                  float span_arc) -> uint32_t {
-    OwnedSim<TestSim> sim(sizeof(TestSim) + 262144u, 16.0f);
+    OwnedSim<TestSim> sim;
     BranchingParams ap{};
     ap.growth_mode = BranchGrowthMode::BURST;
     ap.root_layout = BranchRootLayout::SINGLE;
@@ -2295,7 +2306,7 @@ inline void test_planned_scan_split_keeps_visible_endpoint() {
   p.jaggedness = 0.1f;
   p.fade_seconds = 0.4f;
   p.noise_type = BranchNoiseType::NONE;
-  p.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+  p.steering_mode = BranchSteeringMode::DEFLECT;
   sim.regrow(p);
   const BranchBlockHeader *root = sim.first_block();
   HS_EXPECT_TRUE(root != nullptr);
@@ -2354,7 +2365,7 @@ inline void test_planned_scan_terminal_continuation_heading() {
   p.interval_jitter = 0.0f;
   p.jaggedness = 0.0f;
   p.noise_type = BranchNoiseType::NONE;
-  p.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+  p.steering_mode = BranchSteeringMode::DEFLECT;
   sim.regrow(p);
 
   const auto *root = sim.first_block();
@@ -2473,7 +2484,7 @@ inline void test_planned_spawn_requires_event_slot() {
   p.subdivisions = 2;
   p.fork_depth = 1;
   p.midpoint_fork = 1.0f;
-  p.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+  p.steering_mode = BranchSteeringMode::DEFLECT;
   p.noise_type = BranchNoiseType::NONE;
   owned.sim->regrow(p);
   const auto &stats = owned.sim->stats();
@@ -2602,7 +2613,7 @@ inline void test_compacted_planned_origin() {
     p.interval_jitter = 0.0f;
     p.jaggedness = 0.0f;
     p.noise_type = BranchNoiseType::NONE;
-    p.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+    p.steering_mode = BranchSteeringMode::DEFLECT;
     sim.regrow(p);
     sim.advance(33.0f);
     const auto *root = sim.first_block();

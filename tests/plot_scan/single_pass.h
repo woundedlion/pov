@@ -229,23 +229,17 @@ inline void test_rasterize_single_pass_balances_terminal_interval() {
   points.push_back(a);
   points.push_back(b);
 
-  auto draw = [&](bool single_pass) {
-    hs_test::StubEffect fx(W, H);
-    CapturePipeline pipeline;
-    Canvas canvas(fx);
+  auto draw = [&]<bool SinglePass>() {
     std::vector<float> samples;
     auto shader = [&](const math::Vector &, Fragment &f) {
       samples.push_back(f.v0);
     };
-    if (single_pass)
-      Plot::rasterize<W, H, Plot::RasterConfig{.single_pass = true}>(
-          pipeline, canvas, points, shader);
-    else
-      Plot::rasterize<W, H>(pipeline, canvas, points, shader);
+    capture_raster_policy<W, H, Plot::RasterConfig{.single_pass = SinglePass}>(
+        points, shader);
     return samples;
   };
-  std::vector<float> single = draw(true);
-  std::vector<float> cached = draw(false);
+  const auto single = draw.template operator()<true>();
+  const auto cached = draw.template operator()<false>();
 
   HS_EXPECT_SIZE_OR_RETURN(single, size_t{3});
   HS_EXPECT_SIZE_OR_RETURN(single, cached.size());
@@ -273,25 +267,19 @@ inline void test_rasterize_step_budget_backstop_finishes_segment() {
     std::vector<math::Vector> plotted;
     uint32_t backstops = 0;
   };
-  auto draw = [&](bool single_pass) {
-    hs_test::StubEffect fx(W, H);
-    CapturePipeline pipeline;
+  auto draw = [&]<bool SinglePass>() {
     hs::g_scan_metrics.reset();
-    {
-      Canvas canvas(fx);
-      if (single_pass)
-        Plot::rasterize<W, H, Plot::RasterConfig{.single_pass = true}>(
-            pipeline, canvas, points, noop_shader);
-      else
-        Plot::rasterize<W, H>(pipeline, canvas, points, noop_shader);
-    }
-    fx.advance_display();
-    return Capture{pipeline.plotted, hs::g_scan_metrics.plot_backstop_hits};
+    return Capture{
+        capture_raster_policy<W, H,
+                              Plot::RasterConfig{.single_pass = SinglePass}>(
+            points, noop_shader)
+            .plotted,
+        hs::g_scan_metrics.plot_backstop_hits};
   };
 
   const ScopedStepBudget budget(BUDGET);
-  const Capture single = draw(true);
-  const Capture cached = draw(false);
+  const Capture single = draw.template operator()<true>();
+  const Capture cached = draw.template operator()<false>();
 
   HS_EXPECT_EQ(single.backstops, uint32_t{1});
   HS_EXPECT_EQ(cached.backstops, uint32_t{1});
@@ -328,14 +316,10 @@ inline void test_rasterize_second_backstop_stops_and_plots_terminal() {
   Fragments points;
   bind_trail(points, endpoints);
   const ScopedStepBudget budget(BUDGET);
-  hs_test::StubEffect effect(W, H);
-  CapturePipeline pipeline;
   hs::g_scan_metrics.reset();
-  {
-    Canvas canvas(effect);
-    Plot::rasterize<W, H, Plot::RasterConfig{.single_pass = true}>(
-        pipeline, canvas, points, noop_shader);
-  }
+  const auto pipeline =
+      capture_raster_policy<W, H, Plot::RasterConfig{.single_pass = true}>(
+          points, noop_shader);
   HS_EXPECT_SIZE_OR_RETURN(pipeline.plotted, 2 * BUDGET + 1);
   HS_EXPECT_EQ(hs::g_scan_metrics.plot_backstop_hits, 1u);
   HS_EXPECT_VEC(pipeline.plotted.front(), a, 1e-6f);
@@ -873,12 +857,9 @@ inline void test_rasterize_single_pass_geodesic_endpoints_and_omit_end() {
   bind_trail(points, ends);
 
   auto draw = [&](bool omit_end) {
-    hs_test::StubEffect fx(W, H);
-    CapturePipeline pipeline;
-    Canvas canvas(fx);
-    Plot::rasterize<W, H, Plot::RasterConfig{.single_pass = true}>(
-        pipeline, canvas, points, noop_shader, {.omit_end = omit_end});
-    return pipeline.plotted;
+    return capture_raster_policy<W, H, Plot::RasterConfig{.single_pass = true}>(
+               points, noop_shader, {.omit_end = omit_end})
+        .plotted;
   };
   const std::vector<math::Vector> complete = draw(false);
   const std::vector<math::Vector> omitted = draw(true);
@@ -909,16 +890,14 @@ inline void test_rasterize_single_pass_geodesic_stress_arcs_are_gap_free() {
   }};
 
   for (const auto &[start, end] : arcs) {
-    hs_test::StubEffect fx(W, H);
     ScratchScope sc(plot_arena());
     Fragments points;
     const math::Vector ends[] = {start, end};
     bind_trail(points, ends);
 
-    CapturePipeline pipeline;
-    Canvas canvas(fx);
-    Plot::rasterize<W, H, Plot::RasterConfig{.single_pass = true}>(
-        pipeline, canvas, points, noop_shader);
+    const auto pipeline =
+        capture_raster_policy<W, H, Plot::RasterConfig{.single_pass = true}>(
+            points, noop_shader);
 
     HS_EXPECT_GT(pipeline.plotted.size(), size_t{2});
     HS_EXPECT_LE((max_projected_gap<W, H>(pipeline.plotted)), 1.5f);

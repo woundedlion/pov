@@ -336,6 +336,35 @@ inline void test_effect_transition_shorter_replacement_preserves_progress() {
   HS_EXPECT_EQ(adapter.envelopes.back(), 0.0f);
 }
 
+/** @brief Lengthening a fade preserves progress and never brightens the output. */
+inline void test_effect_transition_longer_replacement_preserves_progress() {
+  TransitionAdapter adapter;
+  hs::EffectTransitionController controller(adapter);
+  const hs::EffectTransitionRequest INITIAL{
+      "alien-brain", "alien-brain", hs::EffectTransitionOrigin::AUTOMATIC, 60};
+  HS_EXPECT_EQ(controller.request(INITIAL), hs::EffectTransitionStatus::OK);
+  for (int i = 0; i < INITIAL.fade_ticks / 2; ++i)
+    controller.tick();
+  HS_EXPECT_MIN_SIZE_OR_RETURN(adapter.envelopes, 1);
+  const float before = adapter.envelopes.back();
+
+  const hs::EffectTransitionRequest REPLACEMENT{
+      "kaleidoscope-hex-bright", "kaleidoscope-hex-bright",
+      hs::EffectTransitionOrigin::AUTOMATIC, 120};
+  HS_EXPECT_EQ(controller.request(REPLACEMENT), hs::EffectTransitionStatus::OK);
+  controller.tick();
+  HS_EXPECT_LE(adapter.envelopes.back(), before);
+  HS_EXPECT_NEAR(adapter.envelopes.back(), before,
+                 1.0f / INITIAL.fade_ticks + 1e-6f);
+  for (int i = 0; i < REPLACEMENT.fade_ticks && adapter.envelopes.back() > 0.0f;
+       ++i) {
+    const float previous = adapter.envelopes.back();
+    controller.tick();
+    HS_EXPECT_LE(adapter.envelopes.back(), previous);
+  }
+  HS_EXPECT_EQ(adapter.envelopes.back(), 0.0f);
+}
+
 /** @brief A failed transition without a restorable effect allows a failsafe retry. */
 inline void test_effect_transition_failsafe_retry() {
   TransitionAdapter adapter;

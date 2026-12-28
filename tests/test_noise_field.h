@@ -566,11 +566,7 @@ inline void test_half_radian_exp_map_approximation() {
       for (int distance_step = 0; distance_step <= 64; ++distance_step) {
         const math::Vector displacement =
             (0.5f * distance_step / 64.0f) * tangent;
-        const float distance = displacement.length();
-        const math::Vector exact =
-            distance == 0.0f ? v
-                             : cosf(distance) * v +
-                                   (sinf(distance) / distance) * displacement;
+        const math::Vector exact = sphere_exp_reference(v, displacement);
         const math::Vector approximate =
             math::sphere_exp_map_half_radian(v, displacement);
         max_error =

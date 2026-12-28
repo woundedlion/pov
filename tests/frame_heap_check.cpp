@@ -5,6 +5,7 @@
 // Counts operator new calls during effect construction, initialization, preset
 // changes, and rendering.
 #include "targets/effects.h"
+#include "tests/departing_effect.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 
@@ -14,6 +15,7 @@
 #include <cstdlib>
 #include <memory>
 #include <new>
+#include <variant>
 
 namespace {
 
@@ -73,10 +75,11 @@ void draw_without_heap(const char *name) {
   HS_CONTEXT("width", W);
   hs_test::reset_globals();
   hs_test::pin_frame_clock(0);
-  std::unique_ptr<E<W, H>> effect;
+  using Probe = hs_test::DepartingEffect<E<W, H>>;
+  std::unique_ptr<Probe> effect;
   {
     CountAllocations count;
-    effect = std::make_unique<E<W, H>>();
+    effect = std::make_unique<Probe>();
     effect->init();
     HS_EXPECT_EQ(g_allocations, 1);
   }
@@ -103,6 +106,17 @@ void draw_without_heap(const char *name) {
     }
     HS_EXPECT_TRUE(selected);
     draw(FRAMES_PER_PRESET);
+  }
+  if constexpr (W == hs_test::effects_tests::SMALL_W &&
+                H == hs_test::effects_tests::SMALL_H) {
+    CountAllocations count;
+    frames = effect->measure_handoffs(
+        frames, [](const Segue::Preset::Departure &departure, int duration) {
+          return std::holds_alternative<Segue::Preset::Lerp>(departure)
+                     ? std::min(duration, FRAMES_PER_PRESET)
+                     : duration;
+        });
+    allocations += g_allocations;
   }
   if (allocations != 0)
     std::printf("  HEAP %-20s %d allocation(s) over %d frames @ %dx%d\n", name,

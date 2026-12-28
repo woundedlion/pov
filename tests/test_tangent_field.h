@@ -276,16 +276,6 @@ inline void test_potential_divergence_and_curl() {
     }
 }
 
-/** @brief Exact sphere exponential.
- * @param p Unit base direction.
- * @param tangent Tangent displacement at p, with length in radians.
- * @return Unit direction reached by the displacement. */
-inline math::Vector exponential(math::Vector p, math::Vector tangent) {
-  const float length = tangent.length();
-  return length > 1e-8f ? p * cosf(length) + tangent * (sinf(length) / length)
-                        : p;
-}
-
 /** @brief Potentials and their flows follow the fold groups. */
 inline void test_invariants_and_vector_fields_follow_fold_groups() {
   const TF::TermType TYPES[] = {TF::TermType::TETRAHEDRAL,
@@ -306,7 +296,8 @@ inline void test_invariants_and_vector_fields_follow_fold_groups() {
     const auto poloidal = single_term(term);
     const auto image_sample = [&](const TF::PotentialField &field,
                                   math::Vector point, float strength) {
-      const auto warped = exponential(point, field.velocity(point) * strength);
+      const auto warped =
+          sphere_exp_reference(point, field.velocity(point) * strength);
       return lenses::polyhedral_kaleidoscope_lens(warped,
                                                   MIRROR_SETS[symmetry]);
     };
@@ -351,7 +342,8 @@ inline void test_invariants_and_vector_fields_follow_fold_groups() {
   const auto azimuthal_toroidal = single_term(azimuthal);
   const auto image_sample = [](const TF::PotentialField &field,
                                math::Vector point, float strength) {
-    const auto warped = exponential(point, field.velocity(point) * strength);
+    const auto warped =
+        sphere_exp_reference(point, field.velocity(point) * strength);
     return lenses::kaleidoscope_lens(warped);
   };
   float reflected_image_difference = 0.0f;
@@ -531,8 +523,8 @@ inline void test_fold_advisory_precedes_sampled_jacobian_onset() {
           speed > 1e-5f ? u / speed : math::cross(p, seed).normalized();
       const auto f = math::cross(p, e);
       const auto derivative = [&](math::Vector axis) {
-        return (field.velocity(exponential(p, axis * 0.0005f)) -
-                field.velocity(exponential(p, axis * -0.0005f))) /
+        return (field.velocity(sphere_exp_reference(p, axis * 0.0005f)) -
+                field.velocity(sphere_exp_reference(p, axis * -0.0005f))) /
                0.001f;
       };
       const auto de = derivative(e), df = derivative(f);
@@ -580,14 +572,16 @@ inline void test_fold_advisory_precedes_sampled_jacobian_onset() {
       if (index % 50 == 0) {
         const float strength = advisory * 1.3f;
         const auto transform = [&](math::Vector point) {
-          return exponential(point, field.velocity(point) * strength);
+          return sphere_exp_reference(point, field.velocity(point) * strength);
         };
-        const auto mapped_de = (transform(exponential(p, e * 0.0005f)) -
-                                transform(exponential(p, e * -0.0005f))) /
-                               0.001f;
-        const auto mapped_df = (transform(exponential(p, f * 0.0005f)) -
-                                transform(exponential(p, f * -0.0005f))) /
-                               0.001f;
+        const auto mapped_de =
+            (transform(sphere_exp_reference(p, e * 0.0005f)) -
+             transform(sphere_exp_reference(p, e * -0.0005f))) /
+            0.001f;
+        const auto mapped_df =
+            (transform(sphere_exp_reference(p, f * 0.0005f)) -
+             transform(sphere_exp_reference(p, f * -0.0005f))) /
+            0.001f;
         const float numeric =
             math::dot(transform(p), math::cross(mapped_de, mapped_df));
         HS_EXPECT_NEAR(jacobian(strength), numeric, 0.002f);
@@ -617,8 +611,10 @@ inline void test_potential_value_derivatives() {
       const auto e = math::cross(p, math::Y_AXIS).normalized();
       const auto gradient = term.sample(p).gradient;
       for (const auto tangent : {e, math::cross(p, e)}) {
-        const float plus = term.sample(exponential(p, tangent * STEP)).value;
-        const float minus = term.sample(exponential(p, tangent * -STEP)).value;
+        const float plus =
+            term.sample(sphere_exp_reference(p, tangent * STEP)).value;
+        const float minus =
+            term.sample(sphere_exp_reference(p, tangent * -STEP)).value;
         HS_EXPECT_NEAR((plus - minus) / (2 * STEP),
                        math::dot(gradient, tangent), tolerance);
       }

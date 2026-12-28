@@ -441,28 +441,36 @@ inline constexpr int PARITY_CHANNEL_TOLERANCE<CosmicEyeball<SMALL_W, SMALL_H>> =
 template <>
 inline constexpr int
     PARITY_CHANNEL_TOLERANCE<KaleidoscopeHexOil<SMALL_W, SMALL_H>> = 1;
+/// KaleidoscopeSmooth keeps single-step tolerance under fast math.
+template <>
+inline constexpr int
+    PARITY_CHANNEL_TOLERANCE<KaleidoscopeSmooth<SMALL_W, SMALL_H>> = 1;
 /// RiverStones keeps single-step tolerance under fast math.
 template <>
 inline constexpr int PARITY_CHANNEL_TOLERANCE<RiverStones<SMALL_W, SMALL_H>> =
     1;
+
+/** @brief Maximum opacity difference for document parity.
+ * @tparam FX Effect type under test. */
+template <typename FX> inline constexpr float PARITY_ALPHA_TOLERANCE = 1e-6f;
+#if HS_TEST_FAST_MATH
+/// KaleidoscopeMelt opacity tolerance under fast math.
+template <>
+inline constexpr float
+    PARITY_ALPHA_TOLERANCE<KaleidoscopeMelt<SMALL_W, SMALL_H>> = 2e-6f;
+#endif
 
 /** @brief Compares a product's typed and document-built rendering.
  * @tparam FX Effect type under test.
  */
 template <typename FX> inline void document_render_parity() {
   for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index)
-    composed_chain_tests::verify_export<FX>(index,
-                                            PARITY_CHANNEL_TOLERANCE<FX>);
+    composed_chain_tests::verify_export<FX>(index, PARITY_CHANNEL_TOLERANCE<FX>,
+                                            PARITY_ALPHA_TOLERANCE<FX>);
 }
 
 /** @brief GridWorms parity uses its own camera and column-time comparison. */
 template <> inline void document_render_parity<GridWorms<SMALL_W, SMALL_H>>() {}
-/** @brief KaleidoscopeMelt parity uses effect-specific alpha tolerances. */
-template <>
-inline void document_render_parity<KaleidoscopeMelt<SMALL_W, SMALL_H>>() {}
-/** @brief KaleidoscopeSmooth parity runs with its effect-local preset sweep. */
-template <>
-inline void document_render_parity<KaleidoscopeSmooth<SMALL_W, SMALL_H>>() {}
 
 /** @brief Product pixels match the authored document-built chains. */
 inline void test_product_document_pipelines() {

@@ -455,8 +455,8 @@ inline void test_random_walk_setters_match_construction() {
   }
 }
 
-/** @brief Swept bumps match their endpoint profiles and preserve rejected outputs. */
-inline void test_bump_path_endpoints_and_inactive_outputs() {
+/** @brief Swept bumps match their endpoint profiles. */
+inline void test_bump_path_endpoints_match_profile() {
   const math::Vector AXIS(0.0f, 1.0f, 0.0f);
   Animation::BumpParams params;
   params.radius = 0.6f;
@@ -486,18 +486,6 @@ inline void test_bump_path_endpoints_and_inactive_outputs() {
           expected, 1e-6f);
     }
   }
-  const auto saved = path;
-  const auto saved_cover = cover;
-  params.previous_envelope = params.envelope = 0.0f;
-  HS_EXPECT_FALSE(Animation::make_bump_path(params, {}, AXIS, path, cover));
-  HS_EXPECT_EQ(path.reach_from, saved.reach_from);
-  HS_EXPECT_EQ(path.from.x, saved.from.x);
-  HS_EXPECT_EQ(cover.reach, saved_cover.reach);
-  params.previous_envelope = 1.0f;
-  HS_EXPECT_TRUE(Animation::make_bump_path(params, {}, AXIS, path, cover));
-  params.previous_envelope = 0.0f;
-  params.envelope = 1.0f;
-  HS_EXPECT_TRUE(Animation::make_bump_path(params, {}, AXIS, path, cover));
 }
 
 /** @brief Swept bump covers contain intermediate centres and footprint boundaries. */

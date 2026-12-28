@@ -203,7 +203,6 @@ inline void test_rasterize_planar_segment_gap_free_arclength() {
  */
 inline void test_rasterize_planar_arc_registers_track_drawn_arc() {
   constexpr int W = 128, H = 64;
-  hs_test::StubEffect fx(W, H);
   ScratchScope sc(plot_arena());
   Fragments points;
 
@@ -218,19 +217,13 @@ inline void test_rasterize_planar_arc_registers_track_drawn_arc() {
   // Bare control points default v0/v1 to 0.
   bind_trail(points, ends);
 
-  CapturePipeline pipe;
   std::vector<float> v0s, v1s;
   auto capture = [&](const math::Vector &, Fragment &f) {
     v0s.push_back(f.v0);
     v1s.push_back(f.v1);
   };
-  {
-    Canvas c(fx);
-    Plot::rasterize<W, H>(
-        pipe, c, points, capture,
-        {.projection = Plot::RasterProjection::planar(basis)});
-  }
-  fx.advance_display();
+  capture_raster_policy<W, H, Plot::RasterConfig{}>(
+      points, capture, {.projection = Plot::RasterProjection::planar(basis)});
 
   HS_EXPECT_MIN_SIZE_OR_RETURN(v1s, 11);
   HS_EXPECT_SIZE_OR_RETURN(v0s, v1s.size());

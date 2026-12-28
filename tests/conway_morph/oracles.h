@@ -12,7 +12,6 @@
 #include <optional>
 #include <span>
 #include <vector>
-#include <cstring>
 #include <cmath>
 #include <limits>
 

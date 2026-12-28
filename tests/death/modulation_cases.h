@@ -25,7 +25,7 @@ inline void case_modulation_unit_amount_invalid() {
   (void)ColorModulation::Opacity::prepare({opaque(2.0f)});
 }
 /** @brief Modulation validation rejects an unknown mechanic. */
-inline void case_modulation_unknown_prepare() {
+inline void case_modulation_unknown_mechanic() {
   ColorModulation::Params params;
   ColorModulation::validate(params);
   death_admitted();

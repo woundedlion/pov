@@ -73,8 +73,8 @@
       "measured_baseline": 2810,
       "configuration_baselines": {
         "native-debug": 2810,
-        "wasm-release": 2189,
-        "wasm-strict-fp": 2188
+        "wasm-release": 2810,
+        "wasm-strict-fp": 2810
       },
       "resolution_baselines": {
         "native-debug": {
@@ -82,18 +82,18 @@
           "288x144": 2810
         },
         "wasm-release": {
-          "96x20": 2099,
-          "288x144": 2189
+          "96x20": 2687,
+          "288x144": 2810
         },
         "wasm-strict-fp": {
-          "96x20": 2099,
-          "288x144": 2188
+          "96x20": 2687,
+          "288x144": 2810
         }
       },
       "accepted_limit": 3066,
       "unit": "channel code",
       "limit_provenance": "worst recorded configuration/resolution baseline 2810 plus 256 channel codes of margin (3066)",
-      "measurement_provenance": "repo-owned native Debug capture with the composed AlienBrain bank plus release/strict-FP WASM captures at revision 9aeaabebaabb42ad7fbc65f812dbf9e7dbfa5693, both roster resolutions and named preset-6/7/10 probes"
+      "measurement_provenance": "Preset-6/7/10 probes at both resolutions. Native Debug with the composed AlienBrain bank on 9aeaabebaabb42ad7fbc65f812dbf9e7dbfa5693 and release/strict-FP WASM on 9154c5ca3 with HS_DISPLAY_PROFILE=0."
     }
   ]
 }

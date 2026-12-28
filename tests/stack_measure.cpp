@@ -12,7 +12,6 @@
  * a stand-in for the device's log line.
  */
 #include <algorithm>
-#include <array>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -21,6 +20,7 @@
 
 #include "targets/effects.h"
 #include "core/memory.h"
+#include "tests/departing_effect.h"
 #include "tests/test_fixture.h"
 
 static_assert(hs_test::PRODUCTION_RENDER_CAPABILITIES,
@@ -111,58 +111,10 @@ void device_log_line(const char *, va_list) {
   line[sizeof(line) - 1] = 0;
 }
 
-template <typename EffectT> struct DepartingEffect : EffectT {
-  static constexpr bool CHOREOGRAPHED =
-      requires { EffectT::preset_departure(size_t{0}); };
-
-  void draw(int frame) { hs_test::draw_pinned_frame(*this, frame); }
-
-  void depart(size_t index, int frame) {
-    HS_CHECK(this->change_preset(index,
-                                 PresetHost::PresetChangeOrigin::SYNCHRONIZED),
-             "stack probe preset selection failed: %zu", index);
-    if constexpr (CHOREOGRAPHED)
-      this->hold_initial_preset(0);
-    draw(frame);
-    if constexpr (CHOREOGRAPHED) {
-      using Base = typename EffectT::ChoreographedEffect;
-      if (Segue::Preset::frames(EffectT::preset_departure(index)) > 0)
-        HS_CHECK(this->Base::transition.active &&
-                     this->Base::transition.from_index == index,
-                 "stack probe missed departure from preset %zu", index);
-    }
-  }
-
-  void measure_handoffs(int dwell) {
-    if constexpr (CHOREOGRAPHED) {
-      using Base = typename EffectT::ChoreographedEffect;
-      using namespace Segue::Preset;
-      std::array<bool, std::variant_size_v<Departure>> measured{};
-      int frame = FRAMES;
-      for (size_t index = 0; index < this->getPresetCount(); ++index) {
-        const auto departure = EffectT::preset_departure(index);
-        const int duration = frames(departure);
-        if (duration <= dwell || measured[departure.index()] ||
-            !(polar(departure) || std::holds_alternative<Fade>(departure) ||
-              std::holds_alternative<Collapse>(departure)))
-          continue;
-        measured[departure.index()] = true;
-        depart(index, frame++);
-        for (int step = 0; step < duration && this->Base::transition.active;
-             ++step)
-          draw(frame++);
-        HS_CHECK(!this->Base::transition.active &&
-                     this->Base::transition.adopted,
-                 "stack probe missed handoff from preset %zu", index);
-      }
-    }
-  }
-};
-
 template <typename EffectT> __attribute__((noinline)) void run_effect() {
   hs_test::reset_globals();
   hs_test::pin_frame_clock(0);
-  auto *effect = construct_effect<DepartingEffect<EffectT>>();
+  auto *effect = construct_effect<hs_test::DepartingEffect<EffectT>>();
   const int presets = static_cast<int>(effect->getPresetCount());
   const int opening = presets > 1 ? FRAMES / 2 : FRAMES;
   const int dwell =
@@ -175,8 +127,16 @@ template <typename EffectT> __attribute__((noinline)) void run_effect() {
       effect->draw(f);
     }
   }
-  if (presets > 1)
-    effect->measure_handoffs(dwell);
+  if (presets > 1) {
+    using namespace Segue::Preset;
+    effect->measure_handoffs(
+        FRAMES, [dwell](const Departure &departure, int duration) {
+          const bool midpoint = polar(departure) ||
+                                std::holds_alternative<Fade>(departure) ||
+                                std::holds_alternative<Collapse>(departure);
+          return midpoint && duration > dwell ? duration : 0;
+        });
+  }
   volatile auto px = effect->get_pixel(0, 0); // keep the render live
   (void)px;
   delete effect;

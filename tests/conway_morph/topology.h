@@ -23,6 +23,9 @@ namespace hs_test::conway_morph_tests {
 /** Samples per edge sweep. */
 constexpr int SWEEP_SAMPLES = 16;
 
+/** Collapsing-edge chord floor at ConwayGraph::T_JITTERBUG_OCTA_MIN, with margin. */
+inline constexpr float JITTERBUG_MIN_EDGE_CHORD = 0.019f;
+
 /**
  * @brief Tracks mesh and shading invariants for swept (non-gated) `OpLeg` draws.
  * @details Requires matching, constant face counts, valid ramp indices,
@@ -228,7 +231,7 @@ inline void test_edge_sweeps_hold_topology() {
             out, [&](const math::Vector &a, const math::Vector &b) {
               min_edge = std::min(min_edge, math::distance_between(a, b));
             });
-        HS_EXPECT_GE(min_edge, 0.019f);
+        HS_EXPECT_GE(min_edge, JITTERBUG_MIN_EDGE_CHORD);
       }
     }
 

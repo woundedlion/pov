@@ -364,9 +364,7 @@ inline void test_distorted_ring_sin_shift_varies_by_azimuth() {
   HS_EXPECT_NEAR(r_off.raw_dist, AMP, 5e-4f);
 }
 
-/**
- * @brief Verifies flat mode preserves the exact zero-knot polar distance.
- */
+/** @brief Flat rings match zero-knot distance and phase-relative progress. */
 inline void test_distorted_ring_flat_matches_zero_knots() {
   {
     const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
@@ -389,12 +387,12 @@ inline void test_distorted_ring_flat_matches_zero_knots() {
   constexpr int LUT_N = 16;
   float knots[LUT_N] = {};
 
-  auto check = [&](const math::Basis &basis, float radius) {
+  auto check = [&](const math::Basis &basis, float radius, float origin) {
     constexpr float THICKNESS = 0.08f;
-    SDF::FlatDistortedRing flat(Render::Ring(basis, radius), THICKNESS);
+    const Render::Ring ring(basis, radius, origin);
+    SDF::FlatDistortedRing flat(ring, THICKNESS);
     SDF::KnotPrefilter pf;
-    SDF::DistortedRing polyline(Render::Ring(basis, radius), THICKNESS, knots,
-                                LUT_N, pf);
+    SDF::DistortedRing polyline(ring, THICKNESS, knots, LUT_N, pf);
     const float target = radius * (math::PI_F / 2.0f);
     const float AZIMUTHS[] = {0.0f, 1e-5f, math::PI_F / 2.0f, math::PI_F,
                               2.0f * math::PI_F - 1e-5f};
@@ -416,11 +414,13 @@ inline void test_distorted_ring_flat_matches_zero_knots() {
     HS_EXPECT_EQ(no_uv.t, 0.0f);
   };
 
-  check(math::make_basis(math::Quaternion(), math::Y_AXIS), 0.01f);
-  check(math::make_basis(math::Quaternion(), math::X_AXIS), 1.0f);
+  check(math::make_basis(math::Quaternion(), math::Y_AXIS), 0.01f, 0.0f);
+  const auto equator = math::make_basis(math::Quaternion(), math::X_AXIS);
+  check(equator, 1.0f, 0.0f);
+  check(equator, 1.0f, 0.37f);
   check(math::make_basis(math::Quaternion(),
                          math::Vector(0.3f, 0.8f, -0.5f).normalized()),
-        1.99f);
+        1.99f, 0.0f);
 }
 
 /**

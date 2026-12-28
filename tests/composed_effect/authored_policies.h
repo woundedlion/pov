@@ -500,9 +500,19 @@ inline void test_authored_projection_bindings_match_operators() {
   verify_authored_projection<ProjectionKind::ICOSAHEDRAL, ProjectIcosahedral>();
 }
 
+/** @brief Dynamic modulation with a baked noise default.
+ * @tparam B Pipeline binding. */
+template <typename B>
+using DynamicModulationProvider =
+    Pullback::ModulationProvider<B, "modulation", Pattern::SourceKind::NOISE,
+                                 Pattern::Evaluation::BAKED_CUBE, true, false>;
+
 /** @brief Composed fixture with a flexible modulation recipe.
- * @tparam PathTracked Whether surface displacement tracks the sampled path. */
-template <bool PathTracked> struct FlexibleModulationSpec : Pullback::Spec {
+ * @tparam PathTracked Whether surface displacement tracks the sampled path.
+ * @tparam Provider Modulation provider for the pipeline binding. */
+template <bool PathTracked,
+          template <typename> class Provider = DynamicModulationProvider>
+struct FlexibleModulationSpec : Pullback::Spec {
   /// Fixed projection pose.
   static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
   /** @brief Typed stage sequence evaluated by the probe.
@@ -521,10 +531,7 @@ template <bool PathTracked> struct FlexibleModulationSpec : Pullback::Spec {
       Pullback::Stage::Colorize<
           Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
               B, Pullback::Color::BrightnessEnvelope::NONE>>>,
-      Pullback::Stage::Modulate<
-          Pullback::Color::Modulate<Pullback::ModulationProvider<
-              B, "modulation", Pattern::SourceKind::NOISE,
-              Pattern::Evaluation::BAKED_CUBE, true, false>>>>;
+      Pullback::Stage::Modulate<Pullback::Color::Modulate<Provider<B>>>>;
 };
 
 /** @brief Flexible modulation in a path-tracked pipeline. */
@@ -779,29 +786,17 @@ inline void test_untracked_dynamic_modulation_refuses_displacement() {
   effect.draw_frame();
 }
 
+/** @brief Baked noise or path displacement.
+ * @tparam B Pipeline binding. */
+template <typename B>
+using BakedPathModulationProvider =
+    Pullback::DirectOrDisplacementProvider<B, "modulation",
+                                           Pattern::SourceKind::NOISE,
+                                           Pattern::Evaluation::BAKED_CUBE>;
+
 /** @brief Baked spatial modulation that presets switch to displacement. */
-struct BakedPathModulationSpec : Pullback::Spec {
-  static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
-  /** @brief Typed stage sequence evaluated by the probe.
-   * @tparam B Pipeline binding.
-   */
-  template <typename B>
-  using Pipeline = Pullback::Pipeline<
-      B, Pullback::Stage::Rotate<Pullback::OuterCameraProvider<B>>,
-      Pullback::Stage::Displace<Pullback::Surface::PeriodicRipple<
-          Pullback::SurfaceProvider<B, Pullback::PeriodicRippleParams, true>>>,
-      Pullback::Stage::Project<typename Pullback::ProjectionPolicyFor<
-          Pullback::ProjectionKind::STEREOGRAPHIC, B>::Type>,
-      Pullback::Stage::Sample<typename Pullback::SourcePolicyFor<
-          Pullback::GridSourceParams, B>::Type>,
-      Pullback::Stage::Colorize<
-          Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
-              B, Pullback::Color::BrightnessEnvelope::NONE>>>,
-      Pullback::Stage::Modulate<
-          Pullback::Color::Modulate<Pullback::DirectOrDisplacementProvider<
-              B, "modulation", Pattern::SourceKind::NOISE,
-              Pattern::Evaluation::BAKED_CUBE>>>>;
-};
+using BakedPathModulationSpec =
+    FlexibleModulationSpec<true, BakedPathModulationProvider>;
 
 /** @brief Composed effect whose presets select a baked cube or displacement. */
 struct BakedPathModulationProbe

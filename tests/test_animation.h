@@ -46,7 +46,7 @@ inline int run_animation_tests() {
   Canvas fake_cv(fake_fx);
   fake_canvas_ptr() = &fake_cv;
 
-  HS_RUN(test_bump_path_endpoints_and_inactive_outputs);
+  HS_RUN(test_bump_path_endpoints_match_profile);
   HS_RUN(test_bump_path_reach_cut_and_rejected_outputs);
   HS_RUN(test_bump_cover_contains_swept_footprint);
 

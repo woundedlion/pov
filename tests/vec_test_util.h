@@ -38,6 +38,16 @@ inline math::Vector apply_matrix(const lenses::ReflectionGroup::Matrix &matrix,
           matrix[2][0] * p.x + matrix[2][1] * p.y + matrix[2][2] * p.z};
 }
 
+/** @brief Exact sphere exponential.
+ * @param p Unit base direction.
+ * @param tangent Tangent displacement at p, with length in radians.
+ * @return Unit direction reached by the displacement. */
+inline math::Vector sphere_exp_reference(math::Vector p, math::Vector tangent) {
+  const float length = tangent.length();
+  return length > 1e-8f ? p * cosf(length) + tangent * (sinf(length) / length)
+                        : p;
+}
+
 /** @brief Closed-form twist angle at a signed height.
  * @param total Total twist angle.
  * @param distribution Twist concentration.

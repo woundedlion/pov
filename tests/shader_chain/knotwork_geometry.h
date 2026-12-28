@@ -212,13 +212,16 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
       HS_CONTEXT("knotwork_solid", static_cast<int>(solid));
       for (auto curve : {KnotworkCurve::CELTIC, KnotworkCurve::ISLAMIC,
                          KnotworkCurve::BAROQUE}) {
+        HS_CONTEXT("knotwork_curve", static_cast<int>(curve));
         params.curve = static_cast<uint8_t>(curve);
         for (auto motif :
              {KnotworkMotif::PARALLEL, KnotworkMotif::FRAMED_ROSETTE,
               KnotworkMotif::SCALLOPED_STAR, KnotworkMotif::TWISTED_ROPE}) {
+          HS_CONTEXT("knotwork_motif", static_cast<int>(motif));
           params.motif = static_cast<uint8_t>(motif);
-          for (float weave : {0.0f, 1.0f / 3.0f, 2.0f / 3.0f, 1.0f}) {
-            params.weave = weave;
+          for (int thirds = 0; thirds <= 3; ++thirds) {
+            HS_CONTEXT("weave_thirds", thirds);
+            params.weave = thirds / 3.0f;
             const auto prepared = SphereKnotwork::prepare(params);
             const auto &distances = metrics->prepare(prepared);
             const auto &face = prepared.table->faces[0];
@@ -348,9 +351,11 @@ inline void test_shader_chain_spherical_knotwork_strand_and_topology_ids() {
 
   // Every solid, port count, motif, and symmetry mode stays seam-free.
   for (auto identity : {KnotworkIdentity::STRAND, KnotworkIdentity::TOPOLOGY}) {
+    HS_CONTEXT("identity", static_cast<int>(identity));
     params.identity = static_cast<uint8_t>(identity);
     for (uint8_t solid = 0; solid < std::size(KnotworkCatalog::SOLID_IDS);
          ++solid) {
+      HS_CONTEXT("solid", solid);
       params.solid = solid;
       params.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
       params.motif = static_cast<uint8_t>(KnotworkMotif::TWISTED_ROPE);
@@ -360,12 +365,15 @@ inline void test_shader_chain_spherical_knotwork_strand_and_topology_ids() {
     params.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_ICOSAHEDRON);
     for (uint8_t ports = 0; ports < std::size(KnotworkCatalog::PORTS_IDS);
          ++ports) {
+      HS_CONTEXT("ports", ports);
       params.ports = ports;
       for (uint8_t motif = 0; motif < std::size(KnotworkCatalog::MOTIF_IDS);
            ++motif) {
+        HS_CONTEXT("motif", motif);
         params.motif = motif;
         for (uint8_t sym = 0; sym < std::size(KnotworkCatalog::SYMMETRY_IDS);
              ++sym) {
+          HS_CONTEXT("symmetry", sym);
           params.symmetry = sym;
           HS_EXPECT_GT(count_identities(params), size_t{0});
         }
@@ -488,8 +496,14 @@ inline void test_shader_chain_knotwork_equal_height_ring_layers() {
   const auto normal =
       (*view.table->polygons)[4 - knotwork_detail::MIN_POLYGON_SIDES]
           .normals[0];
+  const auto &weave = *view.weaves[view.face_weave[0]];
+  const float depth = weave.shape.depth;
+  const float ring_ratio = weave.center_curve(0).radius / depth;
+  constexpr float STRAND_CENTERLINE_OVER_DEPTH = 0.8725f;
+  const float midpoint =
+      0.5f * (atanf(ring_ratio) + atanf(STRAND_CENTERLINE_OVER_DEPTH));
   for (float delta : {-0.005f, 0.005f}) {
-    const float r = 0.5f * tanf(0.5f * (atanf(0.55f) + atanf(0.8725f)) + delta);
+    const float r = depth * tanf(midpoint + delta);
     const auto hit = knotwork_identity(
         knotwork_face_ray(view.table->faces[0], {normal.x * r, normal.y * r}),
         view, cube_distances);
@@ -1935,6 +1949,7 @@ inline void test_shader_chain_knotwork_ring_crossings() {
     maximal.curve = static_cast<uint8_t>(KnotworkCurve::CELTIC);
     for (uint8_t motif = 0; motif < std::size(KnotworkCatalog::MOTIF_IDS);
          ++motif) {
+      HS_CONTEXT("motif", motif);
       maximal.motif = motif;
       const auto prepared = SphereKnotwork::prepare(maximal, *weaves, *solids);
       for (const auto *weave : prepared.weaves) {
@@ -2130,6 +2145,7 @@ inline void test_shader_chain_knotwork_catalog_motif_sweep() {
   for (uint8_t i = 0; i < std::size(KnotworkCatalog::MOTIF_IDS) - FIRST_MOTIF;
        ++i) {
     p.motif = FIRST_MOTIF + i;
+    HS_CONTEXT("motif", p.motif);
     p.curve = FIRST_CURVE + i % CURVES;
     p.center = i % std::size(KnotworkCatalog::CENTER_IDS);
     p.vertex = i % std::size(KnotworkCatalog::VERTEX_IDS);
@@ -2304,8 +2320,10 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
   using namespace Pattern::knotwork_detail;
 
   for (KnotworkSolid solid : {KnotworkSolid::OCTAHEDRON, KnotworkSolid::CUBE}) {
+    HS_CONTEXT("solid", static_cast<int>(solid));
     const float weave = solid == KnotworkSolid::OCTAHEDRON ? 0.30701f : 0.34f;
     for (uint8_t c = 0; c < std::size(KnotworkCatalog::CURVE_IDS); ++c) {
+      HS_CONTEXT("curve", c);
       SphereKnotwork::Params params{};
       params.solid = static_cast<uint8_t>(solid);
       params.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
@@ -2418,6 +2436,16 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
   HS_EXPECT_NEAR(weight_neg, weight_pos, 0.05f);
 }
 
+/// Clear-flank probe distance in ribbon half-widths.
+inline constexpr float FLANK_PROBE_REACH = 1.45f;
+
+/** @brief Checks the geodesic half-width of a ribbon.
+ * @param measured Half-coverage distance in radians.
+ * @param expected Nominal half-width in radians. */
+inline void expect_half_width(float measured, float expected) {
+  HS_EXPECT_NEAR(measured, expected, fmaxf(0.002f, expected * 0.03f));
+}
+
 /**
  * @brief Bisects the half-coverage crossing along a bracketed interval.
  * @tparam Coverage Callable returning coverage at a coordinate.
@@ -2471,15 +2499,15 @@ expect_ring_half_width(const In::Op::SampleSphericalKnotwork::Prepared &prep,
           (center_dir * cosf(theta) + tangent * sinf(theta)).normalized();
       return Model::run({dir, 0.0f}, {}, params, prep).coverage;
     };
+    const float probe_out = expected_rad * FLANK_PROBE_REACH;
     if (sample_theta(theta_ring) < 0.99f ||
-        sample_theta(theta_ring + expected_rad * 1.45f) > 0.01f ||
-        sample_theta(theta_ring - expected_rad * 1.45f) > 0.01f)
+        sample_theta(theta_ring + probe_out) > 0.01f ||
+        sample_theta(theta_ring - probe_out) > 0.01f)
       continue;
-    const float measured =
-        half_coverage_crossing(sample_theta, theta_ring,
-                               theta_ring + expected_rad * 1.45f) -
-        theta_ring;
-    HS_EXPECT_NEAR(measured, expected_rad, fmaxf(0.002f, expected_rad * 0.03f));
+    const float measured = half_coverage_crossing(sample_theta, theta_ring,
+                                                  theta_ring + probe_out) -
+                           theta_ring;
+    expect_half_width(measured, expected_rad);
     return true;
   }
   return false;
@@ -2660,7 +2688,7 @@ inline void test_shader_chain_knotwork_strand_half_width() {
           if (sample_at(0.0f) < 0.99f)
             continue;
           for (float sign : {1.0f, -1.0f}) {
-            const float probe_out = expected_rad * 1.45f;
+            const float probe_out = expected_rad * FLANK_PROBE_REACH;
             const math::Vector dir_out =
                 (mid * cosf(sign * probe_out) + normal * sinf(sign * probe_out))
                     .normalized();
@@ -2693,8 +2721,7 @@ inline void test_shader_chain_knotwork_strand_half_width() {
               }
             }
             const float measured = 2.0f * asinf(0.5f * sqrtf(nearest_sq));
-            HS_EXPECT_NEAR(measured, expected_rad,
-                           fmaxf(0.002f, expected_rad * 0.03f));
+            expect_half_width(measured, expected_rad);
             min_w = fminf(min_w, measured);
             max_w = fmaxf(max_w, measured);
             ++probed;
@@ -2804,7 +2831,7 @@ inline void test_shader_chain_knotwork_center_half_width() {
         return Model::run({dir, 0.0f}, {}, params, prep).coverage;
       };
       HS_EXPECT_GT(sample_at(0.0f), 0.99f);
-      const float probe_out = expected_rad * 1.45f;
+      const float probe_out = expected_rad * FLANK_PROBE_REACH;
       bool checked_star = false;
       for (float sign : {1.0f, -1.0f}) {
         if (sample_at(sign * probe_out) > 0.01f)
@@ -2812,8 +2839,7 @@ inline void test_shader_chain_knotwork_center_half_width() {
         const float measured = half_coverage_crossing(
             [&](float distance) { return sample_at(sign * distance); }, 0.0f,
             probe_out);
-        HS_EXPECT_NEAR(measured, expected_rad,
-                       fmaxf(0.002f, expected_rad * 0.03f));
+        expect_half_width(measured, expected_rad);
         checked_star = true;
       }
       HS_EXPECT_TRUE(checked_star);
@@ -2903,12 +2929,12 @@ inline void test_shader_chain_knotwork_vertex_loop_width_and_seam() {
           (v_axis * cosf(psi) + tangent * sinf(psi)).normalized();
       return Model::run({dir, 0.0f}, {}, params, prep).coverage;
     };
-    const float outside = psi_loop - expected_rad * 1.45f;
+    const float outside = psi_loop - expected_rad * FLANK_PROBE_REACH;
     if (sample_psi(psi_loop) < 0.99f || sample_psi(outside) > 0.01f)
       continue;
     const float measured =
         psi_loop - half_coverage_crossing(sample_psi, psi_loop, outside);
-    HS_EXPECT_NEAR(measured, expected_rad, fmaxf(0.002f, expected_rad * 0.03f));
+    expect_half_width(measured, expected_rad);
     if (cur_sides == 3)
       checked_tri = true;
     else if (cur_sides == 6)
@@ -2933,6 +2959,7 @@ inline void test_shader_chain_knotwork_grid_parity() {
     for (KnotworkMotif motif :
          {KnotworkMotif::COUNTER_WEAVE, KnotworkMotif::RINGED_STAR,
           KnotworkMotif::TRISKELE}) {
+      HS_CONTEXT("parity_motif", static_cast<int>(motif));
       Model::Params params{};
       params.solid = static_cast<uint8_t>(solid);
       params.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);

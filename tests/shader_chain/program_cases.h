@@ -156,6 +156,7 @@ inline void test_shader_chain_state_restore_values() {
 
 inline void test_shader_chain_table_integrity() {
   for (const In::OperatorDescriptor &op : In::OPERATOR_TABLE) {
+    HS_CONTEXT(op.operator_id);
     HS_EXPECT_TRUE(op.operator_id != nullptr && op.display_name != nullptr);
     HS_EXPECT_LE(static_cast<int>(op.input), static_cast<int>(op.output));
     HS_EXPECT_TRUE(op.runtime.construct_params != nullptr);
@@ -193,8 +194,10 @@ inline void test_shader_chain_table_integrity() {
        {"project.peirce.v2", "project.peirce-square-fast.v2",
         "project.bonne.v2", "project.airocean.v2", "warp.affine.v2",
         "warp.affine.v3", "warp.affine-periodic.v1", "sample.grid.v2",
-        "sample.twin-wave.v2", "colorize.generated-palette.v2"})
+        "sample.twin-wave.v2", "colorize.generated-palette.v2"}) {
+    HS_CONTEXT(id);
     HS_EXPECT_TRUE(In::find_operator(id) == nullptr);
+  }
   HS_EXPECT_TRUE(In::find_operator("sample.grid.v4") != nullptr);
   HS_EXPECT_TRUE(In::find_operator("sample.grid.v1") == nullptr);
   HS_EXPECT_TRUE(In::find_operator("sphere.displace.curl.v2") != nullptr);

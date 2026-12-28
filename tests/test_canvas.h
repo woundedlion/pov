@@ -32,6 +32,7 @@ inline int run_canvas_tests() {
   HS_RUN(test_effect_transition_fences_hold);
   HS_RUN(test_effect_transition_replacement_pause_and_restore);
   HS_RUN(test_effect_transition_shorter_replacement_preserves_progress);
+  HS_RUN(test_effect_transition_longer_replacement_preserves_progress);
   HS_RUN(test_effect_transition_failsafe_retry);
   HS_RUN(test_effect_transition_refusal_branches);
   HS_RUN(test_preset_state_machine);

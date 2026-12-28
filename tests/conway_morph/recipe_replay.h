@@ -490,8 +490,8 @@ inline constexpr Solids::OpStep CHAIN_AMBO_TRUNCATE[] = {
     {Solids::Op::AMBO}, {Solids::Op::TRUNCATE, 0.33f}};
 inline constexpr Solids::Recipe DODECAHEDRON_KIS_RECIPE =
     Solids::make_recipe(Solids::BaseMesh::DODECAHEDRON, CHAIN_KIS);
-inline constexpr Solids::Recipe CUBE_KIS_DUAL_RECIPE = {
-    ConwayGraph::CUBE, CHAIN_KIS_DUAL, std::size(CHAIN_KIS_DUAL)};
+inline constexpr Solids::Recipe CUBE_KIS_DUAL_RECIPE =
+    Solids::make_recipe(Solids::BaseMesh::CUBE, CHAIN_KIS_DUAL);
 inline constexpr Solids::Recipe ICOSAHEDRON_AMBO_DUAL_RECIPE =
     Solids::make_recipe(Solids::BaseMesh::ICOSAHEDRON, CHAIN_AMBO_DUAL);
 inline constexpr Solids::Recipe DODECAHEDRON_HK62_DUAL_RECIPE =

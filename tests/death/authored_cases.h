@@ -142,7 +142,7 @@ inline void case_authored_rossby_invalid_order() {
 }
 
 /** @brief Death case: The symmetric field rejects an unknown symmetry. */
-inline void case_authored_symmetric_invalid_topology() {
+inline void case_authored_symmetric_invalid_symmetry() {
   (void)Pullback::Surface::symmetric_field(opaque<uint8_t>(0xff), 0, 0.0f);
 }
 
@@ -160,7 +160,7 @@ inline void case_authored_tangent_invalid_integrator() {
 }
 
 /** @brief Death case: An authored curl rejects an unknown noise basis. */
-inline void case_authored_surface_curl_invalid_topology() {
+inline void case_authored_surface_curl_invalid_basis() {
   authored_surface_prepare<Pullback::Surface::AuthoredSurfaceNoiseParams>(
       [](auto &params) { params.basis = opaque<uint8_t>(0xff); });
 }

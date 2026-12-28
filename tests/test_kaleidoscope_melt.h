@@ -9,7 +9,8 @@
 
 #include "effects/KaleidoscopeMelt.h"
 #include "tests/pixel_test_util.h"
-#include "tests/composed_chain_fixture.h"
+#include "tests/composed_frame_fixture.h"
+#include "tests/test_fixture.h"
 
 namespace hs_test {
 namespace kaleidoscope_melt_tests {
@@ -17,15 +18,6 @@ namespace kaleidoscope_melt_tests {
 using effects_tests::SMALL_H;
 using effects_tests::SMALL_W;
 using FX = KaleidoscopeMelt<SMALL_W, SMALL_H>;
-
-/** @brief The exported chain renders the Melt preset equivalently. */
-inline void test_kaleidoscope_melt_chain_equivalence() {
-#if HS_TEST_FAST_MATH
-  composed_chain_tests::verify_export<FX>(0, 2, 2e-6f);
-#else
-  composed_chain_tests::verify_export<FX>(0);
-#endif
-}
 
 /**
  * @brief The palette cache follows admission as authored color controls
@@ -71,7 +63,6 @@ inline void test_kaleidoscope_melt_cache_controls() {
 
 inline int run_kaleidoscope_melt_tests() {
   ModuleFixture fixture("kaleidoscope_melt");
-  HS_RUN(test_kaleidoscope_melt_chain_equivalence);
   HS_RUN(test_kaleidoscope_melt_cache_controls);
   return fixture.result();
 }

@@ -540,9 +540,13 @@ inline void test_shader_chain_combined_color_admission() {
   effect.init();
   WB::ensure_modulation(effect, "displacement");
   WB::ensure_modulation(effect, "modulation");
-  HS_EXPECT_EQ(effect.updateParameter("displacement.modulation-evaluation", 0),
-               ParamSetResult::APPLIED);
-  HS_EXPECT_EQ(effect.updateParameter("displacement.modulation-source", 4),
+  HS_EXPECT_EQ(
+      effect.updateParameter("displacement.modulation-evaluation",
+                             static_cast<float>(Pattern::Evaluation::DIRECT)),
+      ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.updateParameter(
+                   "displacement.modulation-source",
+                   static_cast<float>(Pattern::SourceKind::DISPLACEMENT)),
                ParamSetResult::APPLIED);
   HS_EXPECT_EQ(effect.updateParameter("displacement.modulation-amount", .5f),
                ParamSetResult::APPLIED);

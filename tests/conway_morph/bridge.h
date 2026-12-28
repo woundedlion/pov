@@ -11,6 +11,7 @@
 #include "tests/conway_morph/oracles.h"
 #include "tests/probe_test_util.h"
 
+#include <algorithm>
 #include <vector>
 
 namespace hs_test::conway_morph_tests {

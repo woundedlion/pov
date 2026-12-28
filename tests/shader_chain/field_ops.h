@@ -223,13 +223,15 @@ inline void test_shader_chain_probability_response() {
   HS_EXPECT_NEAR(Op::probability(.5f, params, prepared), .9f, 1e-6f);
 
   params = {};
-  params.distribution = 1;
+  params.distribution =
+      static_cast<uint8_t>(In::Op::ProbabilityDistribution::POISSON);
   params.rate = 2;
   prepared = Op::prepare(ctx, params, state);
   HS_EXPECT_NEAR(Op::probability(.5f, params, prepared), .632120559f, 1e-6f);
   params.rate = 0;
   HS_EXPECT_EQ(Op::probability(1, params, prepared), 0);
-  params.distribution = 2;
+  params.distribution =
+      static_cast<uint8_t>(In::Op::ProbabilityDistribution::NORMAL);
   params.deviation = .1f;
   prepared = Op::prepare(ctx, params, state);
   HS_EXPECT_NEAR(Op::probability(.3f, params, prepared), .022749858f, 1e-6f);

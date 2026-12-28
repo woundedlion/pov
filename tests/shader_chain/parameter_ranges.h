@@ -166,6 +166,7 @@ inline void test_shader_chain_axis_ranges() {
 
 /** @brief Harmonic choices follow the active term and its paired degree/order. */
 inline void test_shader_chain_harmonic_ranges() {
+  using math::tangent_field::TermType;
   reset_globals();
   ShaderChainWhiteBox::FX effect;
   effect.init();
@@ -186,8 +187,10 @@ inline void test_shader_chain_harmonic_ranges() {
                ParamSetResult::INADMISSIBLE);
   HS_EXPECT_EQ(effect.updateParameter("field.term-1-l", 0),
                ParamSetResult::INADMISSIBLE);
-  HS_EXPECT_EQ(effect.updateParameter("field.term-1-type", 1),
-               ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(
+      effect.updateParameter("field.term-1-type",
+                             static_cast<float>(TermType::TETRAHEDRAL)),
+      ParamSetResult::APPLIED);
   HS_EXPECT_EQ(parameter_range(effect, "field.term-1-l")[0], 0.0f);
   HS_EXPECT_EQ(parameter_range(effect, "field.term-1-l")[1], 8.0f);
   HS_EXPECT_EQ(parameter_range(effect, "field.term-1-m")[0], 0.0f);
@@ -196,14 +199,16 @@ inline void test_shader_chain_harmonic_ranges() {
                ParamSetResult::APPLIED);
   HS_EXPECT_EQ(parameter_range(effect, "field.term-1-type")[0], 1.0f);
   HS_EXPECT_EQ(parameter_range(effect, "field.term-1-type")[1], 3.0f);
-  HS_EXPECT_EQ(effect.updateParameter("field.term-1-type", 0),
+  HS_EXPECT_EQ(effect.updateParameter("field.term-1-type",
+                                      static_cast<float>(TermType::MODE)),
                ParamSetResult::INADMISSIBLE);
   HS_EXPECT_EQ(requested_param(effect, "field.term-1-m"), 7.0f);
   HS_EXPECT_EQ(effect.updateParameter("field.term-1-l", 8),
                ParamSetResult::APPLIED);
   HS_EXPECT_EQ(parameter_range(effect, "field.term-1-type")[0], 0.0f);
   HS_EXPECT_EQ(parameter_range(effect, "field.term-1-type")[1], 3.0f);
-  HS_EXPECT_EQ(effect.updateParameter("field.term-1-type", 0),
+  HS_EXPECT_EQ(effect.updateParameter("field.term-1-type",
+                                      static_cast<float>(TermType::MODE)),
                ParamSetResult::APPLIED);
   HS_EXPECT_EQ(parameter_range(effect, "field.term-1-l")[0], 7.0f);
   HS_EXPECT_EQ(parameter_range(effect, "field.term-1-m")[1], 8.0f);

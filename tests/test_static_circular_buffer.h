@@ -863,10 +863,7 @@ inline void test_nontrivial_swap_after_wrap_and_adl() {
     HS_EXPECT_EQ(wrapped[i].value, i + 3);
 }
 
-/**
- * @brief Verifies swap survives a wrapped head, so the exchanged buffers keep
- *        logical order rather than backing-slot order.
- */
+/** @brief Wrapped buffers preserve logical order across swap and append. */
 inline void test_swap_after_wrap() {
   StaticCircularBuffer<int, 3> wrapped;
   for (int i = 1; i <= 5; ++i)
@@ -880,6 +877,11 @@ inline void test_swap_after_wrap() {
   HS_EXPECT_EQ(linear[0], 3);
   HS_EXPECT_EQ(linear[1], 4);
   HS_EXPECT_EQ(linear[2], 5);
+
+  wrapped.push_back(10);
+  linear.push_back(6);
+  HS_EXPECT_TRUE((wrapped == StaticCircularBuffer<int, 3>{9, 10}));
+  HS_EXPECT_TRUE((linear == StaticCircularBuffer<int, 3>{4, 5, 6}));
 }
 
 /**

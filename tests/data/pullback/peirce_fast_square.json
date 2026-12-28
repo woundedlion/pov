@@ -48,16 +48,16 @@
       "domain": "FRAMEBUFFER",
       "aggregation": "MAXIMUM",
       "measured_baseline": 106,
-      "configuration_baselines": { "native-debug": 106, "wasm-release": 100, "wasm-strict-fp": 100 },
+      "configuration_baselines": { "native-debug": 106, "wasm-release": 106, "wasm-strict-fp": 106 },
       "resolution_baselines": {
         "native-debug": { "96x20": 91, "288x144": 106 },
-        "wasm-release": { "96x20": 100, "288x144": 97 },
-        "wasm-strict-fp": { "96x20": 100, "288x144": 97 }
+        "wasm-release": { "96x20": 94, "288x144": 106 },
+        "wasm-strict-fp": { "96x20": 91, "288x144": 106 }
       },
       "accepted_limit": 256,
       "unit": "channel code",
       "limit_provenance": "unchanged 256-code projection ceiling, isolated from the independently qualified hue approximation by neutral hue modulation",
-      "measurement_provenance": "native Debug and release/strict-FP WASM captures on facc9a852 with neutral-hue projection isolation, both roster resolutions and named preset-4 probes; authored-hue coupled maxima remain diagnostic: native 100/1534 and both WASM modes 158/697 at 96x20/288x144; the unchanged full-production hue oracle retains its separate 3066-code ceiling"
+      "measurement_provenance": "Neutral-hue preset-4 probes at both resolutions. Native Debug on facc9a852 and release/strict-FP WASM on 9154c5ca3 with HS_DISPLAY_PROFILE=0. Authored-hue diagnostic maxima at 96x20/288x144 were 100/1534 for native and strict-FP, 103/1534 for release."
     }
   ]
 }

@@ -40,7 +40,7 @@ if(DEFINED FIXTURE_DIR)
       "-DANIM_HEADER=${FIXTURE_DIR}/fixture.h" -P "${CMAKE_CURRENT_LIST_FILE}"
       RESULT_VARIABLE _rc ERROR_VARIABLE _error)
     if(_rc EQUAL 0 OR NOT _error MATCHES "concrete animation type missing.*Missing")
-      message(FATAL_ERROR "missing animation accepted or wrong diagnostic: ${_error}")
+      message(FATAL_ERROR "missing animation accepted or wrong diagnostic for `${_declaration}`: ${_error}")
     endif()
     file(WRITE "${FIXTURE_DIR}/fixture.h"
       "class Present : public AnimationBase<Present> {};\n${_declaration};\nLARGEST_CONCRETE_ANIM_SIZE = largest_sizeof<Present, Missing>();\n")
@@ -48,7 +48,7 @@ if(DEFINED FIXTURE_DIR)
       "-DANIM_HEADER=${FIXTURE_DIR}/fixture.h" -P "${CMAKE_CURRENT_LIST_FILE}"
       RESULT_VARIABLE _rc ERROR_VARIABLE _error)
     if(NOT _rc EQUAL 0)
-      message(FATAL_ERROR "packed animation rejected: ${_error}")
+      message(FATAL_ERROR "packed animation rejected for `${_declaration}`: ${_error}")
     endif()
   endforeach()
   file(WRITE "${FIXTURE_DIR}/fixture.h"

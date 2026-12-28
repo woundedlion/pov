@@ -136,6 +136,7 @@ if(EMSCRIPTEN)
     ${CMAKE_CURRENT_SOURCE_DIR})
   hs_capture_feature_defines(pullback_capture_wasm)
   target_compile_definitions(pullback_capture_wasm PRIVATE
+    HS_DISPLAY_PROFILE=0
     HS_TIMELINE_MAX_ANIM_BYTES=256
     HS_GLOBAL_ARENA_BYTES=${HS_WASM_ARENA_BYTES})
   target_compile_options(pullback_capture_wasm PRIVATE "-Wall" "-Wextra" "-g0")
