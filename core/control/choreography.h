@@ -456,16 +456,26 @@ protected:
                   !has_hook<Control::ChoreographyHook::PRESET_PARAMS>())
       static_assert(preset_rows_are_valid(),
                     "preset row is outside its parameter fields");
+    constexpr auto FAULT = departure_fault();
+    static_assert(FAULT != DepartureFault::DWELL,
+                  "a preset's departure is not shorter than its dwell");
+    static_assert(FAULT != DepartureFault::NULL_EASING,
+                  "a timed departure has null easing");
+    static_assert(FAULT != DepartureFault::POLAR,
+                  "a polar control or duration is invalid");
+    static_assert(FAULT != DepartureFault::CIRCLE_WIDTH,
+                  "Circle antialias width is outside [0, MAX_ANTIALIAS_WIDTH]");
+    static_assert(FAULT != DepartureFault::OPACITY,
+                  "Fade and polar departures require a PRESET_OPACITY binding");
+    static_assert(FAULT != DepartureFault::IDS,
+                  "polar departures require PRESET_IDS");
     static_assert(
-        departures_are_supported(),
-        "a preset's departure is not shorter than its dwell, a polar control "
-        "or duration is invalid, a Circle antialias width is outside "
-        "[0, MAX_ANTIALIAS_WIDTH], a timed departure has null easing, or its "
-        "effect lacks the departure's hook (a BLEND_PARAMS binding "
-        "or parameter fields for Lerp, a PRESET_OPACITY binding for "
-        "Fade, a PRESET_HEIGHT binding for Collapse, PRESET_OPACITY and "
-        "PRESET_IDS for polar departures, and renderer support for "
-        "frozen, polar or Circle departures)");
+        FAULT != DepartureFault::RENDERER,
+        "renderer does not support a frozen, polar or Circle departure");
+    static_assert(FAULT != DepartureFault::HEIGHT,
+                  "Collapse requires a PRESET_HEIGHT binding");
+    static_assert(FAULT != DepartureFault::BLEND,
+                  "Lerp requires a BLEND_PARAMS binding or parameter fields");
     if (change.origin == PresetChangeOrigin::AUTOMATIC && transition.active)
       return false;
     const Params target = preset_target(change.to);
@@ -857,48 +867,65 @@ private:
     return false;
   }
 
-  /** @brief Checks that departures fit the dwell and support their required hooks.
-   * @return Whether every departure is valid for its preset. */
-  static consteval bool departures_are_supported() {
+  /** @brief Authored departure validation result. */
+  enum class DepartureFault {
+    NONE,         ///< Valid preset bank.
+    DWELL,        ///< Departure reaches the end of the dwell.
+    NULL_EASING,  ///< Timed departure without easing.
+    POLAR,        ///< Invalid polar duration or control.
+    CIRCLE_WIDTH, ///< Invalid Circle antialias width.
+    OPACITY,      ///< Missing opacity hook.
+    IDS,          ///< Missing polar seed identifiers.
+    RENDERER,     ///< Unsupported rendering policy.
+    HEIGHT,       ///< Missing height hook.
+    BLEND,        ///< Missing interpolation policy.
+  };
+
+  /** @return First departure fault in preset order, or `NONE`. */
+  static consteval DepartureFault departure_fault() {
     constexpr bool TAKES_OPACITY =
         has_hook<Control::ChoreographyHook::PRESET_OPACITY>();
     for (size_t index = 0; index < preset_count_of(); ++index) {
       const auto departure = preset_departure(index);
       const auto frames = Segue::Preset::frames(departure);
-      if (frames >= preset_dwell(index) ||
-          (frames > 0 && !Segue::Preset::easing(departure)))
-        return false;
+      if (frames >= preset_dwell(index))
+        return DepartureFault::DWELL;
+      if (frames > 0 && !Segue::Preset::easing(departure))
+        return DepartureFault::NULL_EASING;
       if (!Segue::Preset::valid_polar(departure))
-        return false;
+        return DepartureFault::POLAR;
       if (const auto *circle = std::get_if<Segue::Preset::Circle>(&departure)) {
         if (!(circle->antialias >= 0.0f &&
               circle->antialias <= Segue::Preset::Circle::MAX_ANTIALIAS_WIDTH))
-          return false;
+          return DepartureFault::CIRCLE_WIDTH;
       }
       if (frames == 0)
         continue;
-      if (Segue::Preset::polar(departure) &&
-          (!TAKES_OPACITY || !requires { Derived::PRESET_IDS; }))
-        return false;
+      if (Segue::Preset::polar(departure)) {
+        if (!TAKES_OPACITY)
+          return DepartureFault::OPACITY;
+        if constexpr (!requires { Derived::PRESET_IDS; })
+          return DepartureFault::IDS;
+      }
       if (Segue::Preset::polar(departure) ||
           std::holds_alternative<Segue::Preset::Circle>(departure) ||
           Segue::Preset::freezes_outgoing(departure)) {
         if constexpr (requires { Derived::supports_departure(departure); }) {
           if (!Derived::supports_departure(departure))
-            return false;
+            return DepartureFault::RENDERER;
         } else
-          return false;
+          return DepartureFault::RENDERER;
       }
       if (std::holds_alternative<Segue::Preset::Collapse>(departure) &&
           !has_hook<Control::ChoreographyHook::PRESET_HEIGHT>())
-        return false;
+        return DepartureFault::HEIGHT;
       if (std::holds_alternative<Segue::Preset::Fade>(departure) &&
           !TAKES_OPACITY)
-        return false;
+        return DepartureFault::OPACITY;
       if (std::holds_alternative<Segue::Preset::Lerp>(departure) && !BLENDS)
-        return false;
+        return DepartureFault::BLEND;
     }
-    return true;
+    return DepartureFault::NONE;
   }
 
   /** @brief Startup parameters: the `INITIAL_PARAMS` hook when bound,

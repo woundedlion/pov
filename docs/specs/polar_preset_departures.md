@@ -130,7 +130,7 @@ and knows nothing about the visual policy.
 
 ### Arm a frozen source
 
-1. Use `apply_preset`, `departures_are_supported`, the existing
+1. Use `apply_preset`, `departure_fault`, the existing
    `transition_admitted` hook where bound and the usual slot checks.
    Refusal leaves the source intact. On saturation restart dwell.
    [PresetHost](../../core/control/preset_host.h) commits the target index

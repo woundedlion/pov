@@ -44,7 +44,9 @@ struct HookFixture : ChoreographedEffect<HookFixture, HookParams> {
 #else
   static constexpr Segue::Preset::Crumble DEPARTURE{5};
 #endif
+#ifndef HS_HOOK_CRUMBLE_NO_IDS
   static constexpr std::array<const char *, 2> PRESET_IDS{"a", "b"};
+#endif
   void release_departure() {}
   static constexpr bool supports_departure(const Segue::Preset::Departure &) {
 #ifdef HS_HOOK_REFUSE_RENDERER

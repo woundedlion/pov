@@ -97,18 +97,22 @@ elseif(GROUP STREQUAL "hooks")
   check_hooks("choreography hooks: duplicate binding" -DHS_HOOK_DUPLICATE)
   check_hooks("choreography hooks: declaration owner mismatch"
     -DHS_HOOK_FACTORY_TYPO)
-  check_hooks("effect lacks the departure.s hook" -DHS_HOOK_FADE_NO_OPACITY)
-  check_hooks("effect lacks the departure.s hook" -DHS_HOOK_LERP_NO_BLEND)
+  check_hooks("require a PRESET_OPACITY binding" -DHS_HOOK_FADE_NO_OPACITY)
+  check_hooks("Lerp requires a BLEND_PARAMS binding" -DHS_HOOK_LERP_NO_BLEND)
   check_hooks("polar control or duration is invalid"
     -DHS_HOOK_CRUMBLE -DHS_HOOK_CRUMBLE_TOO_SHORT)
   check_hooks("Circle antialias width is outside"
     -DHS_HOOK_CIRCLE -DHS_HOOK_CIRCLE_TOO_WIDE)
-  check_hooks("renderer support for" -DHS_HOOK_CRUMBLE -DHS_HOOK_REFUSE_RENDERER)
-  check_hooks("renderer support for" -DHS_HOOK_CRUMBLE -DHS_HOOK_FADE_NO_OPACITY)
+  check_hooks("renderer does not support"
+    -DHS_HOOK_CRUMBLE -DHS_HOOK_REFUSE_RENDERER)
+  check_hooks("require a PRESET_OPACITY binding"
+    -DHS_HOOK_CRUMBLE -DHS_HOOK_FADE_NO_OPACITY)
+  check_hooks("polar departures require PRESET_IDS"
+    -DHS_HOOK_CRUMBLE -DHS_HOOK_CRUMBLE_NO_IDS)
   check_hooks("has null easing" -DHS_HOOK_LERP_NULL_EASING)
   check_hooks("has null easing" -DHS_HOOK_FADE_NULL_EASING)
   check_hooks("has null easing" -DHS_HOOK_COLLAPSE -DHS_HOOK_COLLAPSE_NULL_EASING)
-  check_hooks("effect lacks the departure.s hook"
+  check_hooks("Collapse requires a PRESET_HEIGHT binding"
     -DHS_HOOK_COLLAPSE -DHS_HOOK_COLLAPSE_NO_HEIGHT)
   check_hooks("departure is not shorter than its dwell"
     -DHS_HOOK_DEPARTURE_OUTLASTS)
