@@ -850,7 +850,7 @@ HS_FLASH_MEMBER inline float crossing_parameter(FacePoint2D a, FacePoint2D b,
 
 /** @brief Cumulative spherical arc length along a canonical ribbon. */
 struct SegmentLengths {
-  std::array<float, knotwork_detail::MAX_STRAND_SEGMENTS + 1>
+  std::array<float, MAX_STRAND_SEGMENTS + 1>
       prefix{};         ///< Ribbon fractions at segment boundaries.
   float inv_length = 0; ///< Reciprocal of the canonical ribbon length.
   float arc_scale = 0;  ///< Squared ribbon length over six.
@@ -873,8 +873,7 @@ struct SegmentLengths {
    * @param b Face-plane end.
    * @param depth Face height in edge units.
    * @return Angle subtended at the sphere center. */
-  static HS_HOT_INLINE float arc(knotwork_detail::FacePoint2D a,
-                                 knotwork_detail::FacePoint2D b, float depth) {
+  static HS_HOT_INLINE float arc(FacePoint2D a, FacePoint2D b, float depth) {
     const float dx = b.x - a.x, dy = b.y - a.y;
     const float cross = a.x * dy - a.y * dx;
     const float h2 = depth * depth;

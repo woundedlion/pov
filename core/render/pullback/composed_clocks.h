@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <string_view>
 #include <type_traits>
+#include <variant>
 #include "core/math/noise_field.h"
 #include "core/render/pullback/composed_descriptors.h"
 #include "core/render/pullback/composed_planar.h"

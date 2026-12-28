@@ -369,6 +369,18 @@ struct EdgeWorldsheet {
                          deviation + HULL_PAD);
   }
 
+  /** @brief Fits a quadratic path to three equally spaced samples.
+   * @param start,middle,end Positions at frame fractions 0, 0.5 and 1.
+   * @param curve Output coefficients c0, c1, c2. */
+  HS_HOT_INLINE static void fit(const math::Vector &start,
+                                const math::Vector &middle,
+                                const math::Vector &end,
+                                math::Vector (&curve)[3]) {
+    curve[0] = start;
+    curve[1] = middle * 4.0f - start * 3.0f - end;
+    curve[2] = (start + end - middle * 2.0f) * 2.0f;
+  }
+
   /** @brief Evaluates a path held as polynomial coefficients.
    * @param curve Coefficients c0, c1, c2.
    * @param t Frame fraction.
@@ -428,19 +440,14 @@ struct EdgeWorldsheet {
       const math::Vector offset = middle - chord_middle;
       bend = fmaxf(bend, math::dot(offset, offset));
       travel = fmaxf(travel, math::distance_squared(start, end));
-      if (source) {
-        sources[k][0] = start;
-        sources[k][1] = middle * 4.0f - start * 3.0f - end;
-        sources[k][2] = (start + end - middle * 2.0f) * 2.0f;
-      }
+      if (source)
+        fit(start, middle, end, sources[k]);
       if (fixed) {
         start = pose.apply(start);
         middle = pose.apply(middle);
         end = pose.apply(end);
       }
-      curves[k][0] = start;
-      curves[k][1] = middle * 4.0f - start * 3.0f - end;
-      curves[k][2] = (start + end - middle * 2.0f) * 2.0f;
+      fit(start, middle, end, curves[k]);
       if (poses) {
         start = start_pose.apply(start);
         end = end_pose.apply(end);

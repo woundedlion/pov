@@ -531,7 +531,6 @@ struct BranchTip {
   uint8_t scan_member_start =
       0xFFu; ///< Run node index starting current open Scan member (0xFF = parent join).
   uint8_t run_cap = 0u; ///< Nodes per run in the steered block reservation.
-  uint8_t pad[1]{};     ///< Alignment padding.
 
   /// Occupied tip slot.
   static constexpr uint8_t FLAG_ACTIVE = 0x01u;

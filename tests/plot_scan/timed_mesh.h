@@ -935,9 +935,7 @@ inline void test_column_blended_length_bound() {
                           : trial % 2 ? chord_middle
                                       : nudge(chord_middle, 0.1f * reach);
       sagitta = fmaxf(sagitta, math::distance_between(middle, chord_middle));
-      frame.curves[k][0] = starts[k];
-      frame.curves[k][1] = middle * 4.0f - starts[k] * 3.0f - ends[k];
-      frame.curves[k][2] = (starts[k] + ends[k] - middle * 2.0f) * 2.0f;
+      Frame::fit(starts[k], middle, ends[k], frame.curves[k]);
     }
     frame.bases[0] = Frame::arc(starts[0], starts[1]);
     frame.bases[1] = Frame::arc(ends[0], ends[1]);

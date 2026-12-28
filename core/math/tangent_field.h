@@ -351,7 +351,7 @@ private:
  * @param lipschitz Uniform covariant derivative bound.
  * @return Conservative fold threshold, or infinity for a zero field. */
 inline float fold_strength(float speed, float lipschitz) {
-  const float denominator = hypotf(lipschitz, sqrtf(2.0f) * speed) + lipschitz;
+  const float denominator = hypotf(lipschitz, SQRT_2 * speed) + lipschitz;
   return denominator > 0.0f ? 2.0f / denominator
                             : std::numeric_limits<float>::infinity();
 }

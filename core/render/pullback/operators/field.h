@@ -262,7 +262,7 @@ struct CoverageProbability : ValueStateModel<ProbabilityClockState> {
                  0, 1, 1};
     if (params.distribution ==
         static_cast<uint8_t>(ProbabilityDistribution::NORMAL)) {
-      out.normal_scale = 1.0f / (params.deviation * sqrtf(2.0f));
+      out.normal_scale = 1.0f / (params.deviation * math::SQRT_2);
       out.normal_low = erff(-params.mean * out.normal_scale);
       out.normal_span =
           erff((1.0f - params.mean) * out.normal_scale) - out.normal_low;

@@ -20,7 +20,6 @@ from typing import NotRequired, TypedDict
 
 from teensy_memory import (FLASH_PROGRAM_BYTES as FLASH_PROGRAM_BYTES,
                            FLEXRAM_BANK_BYTES as FLEXRAM_BANK_BYTES,
-                           MEMORY_MAP as MEMORY_MAP,
                            REGION_BOUNDS,
                            region_for_address as region_for_address)
 from teensy_budget_schema import (

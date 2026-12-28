@@ -1874,9 +1874,9 @@ class _LocalWalk:
     stagnant: Counter[str] = field(default_factory=Counter)
 
     def stall(self, target_id: str) -> None:
-        """Count a step without progress; the second one in a row saturates the workload."""
+        """Count a stalled step toward workload saturation."""
         self.stagnant[target_id] += 1
-        if self.stagnant[target_id] >= 2:
+        if self.stagnant[target_id] >= STAGNATION_LIMIT:
             self.saturated.add(target_id)
 
     def move(self, candidate: EvaluatedSearchCandidate, active: ActiveIntervals, target_id: str) -> None:
@@ -1887,6 +1887,16 @@ class _LocalWalk:
 
 #: Predicted loss that a local walk accepts with probability 1/e.
 ANNEALING_TEMPERATURE_US = 150.0
+#: Consecutive stalled steps that saturate a workload.
+STAGNATION_LIMIT = 2
+#: Largest corpus replayed without screening.
+UNSCREENED_WORKLOAD_LIMIT = 3
+#: Minimum modeled gain for a screened move, in microseconds.
+SCREEN_MIN_GAIN_US = 25.0
+#: Minimum refill reduction when the refill cost is known.
+SCREEN_MIN_REFILLS = 4
+#: Maximum screened moves to replay per step.
+SCREEN_MOVE_LIMIT = 3
 
 
 def _accepts_loss(
@@ -1949,7 +1959,7 @@ class _LocalSearch:
         if not moves:
             walk.stall(target_id)
             return
-        if len(self.scorer.corpus.modeled) > 3:
+        if len(self.scorer.corpus.modeled) > UNSCREENED_WORKLOAD_LIMIT:
             moves = self.screen(walk, seed, step, target_id, moves)
         trials = self.replay(walk, seed, target_id, moves)
         if trials:
@@ -2026,13 +2036,15 @@ class _LocalSearch:
         target_id: str,
         moves: Sequence[LocalMove],
     ) -> list[LocalMove]:
-        """Keep the three new moves that most reduce the target's refills, replaying only that workload."""
+        """Keep the new moves that most reduce the target's refills, replaying only that workload."""
         started = time.monotonic()
         upper_cost = self.scorer.upper_cost
         current = walk.current.total_refills_by_workload[target_id]
         fresh = [move for move in moves if move[1].canonical_key not in self.session.evaluated]
         refills = self.scorer.target_refills(target_id, [resolved for _, resolved in fresh])
-        threshold = max(4, int(round(25.0 / max(upper_cost, 1e-6)))) if upper_cost > 0 else 1
+        threshold = 1
+        if upper_cost > 0:
+            threshold = max(SCREEN_MIN_REFILLS, int(round(SCREEN_MIN_GAIN_US / max(upper_cost, 1e-6))))
         improving = sorted(
             ((count, move) for move, count in zip(fresh, refills, strict=True) if current - count >= threshold),
             key=lambda item: item[0],
@@ -2043,11 +2055,11 @@ class _LocalSearch:
             walk.stall(target_id)
             best_drop = max((current - count for count in refills), default=0)
             self.session.log(f"{label} (best -{best_drop}) in {time.monotonic() - started:.1f}s "
-                             f"(stagnant={walk.stagnant[target_id]}/2)")
+                             f"(stagnant={walk.stagnant[target_id]}/{STAGNATION_LIMIT})")
             return []
         self.session.log(f"{label} (best -{current - improving[0][0]} refills) "
                          f"in {time.monotonic() - started:.1f}s")
-        return [move for _, move in improving[:3]]
+        return [move for _, move in improving[:SCREEN_MOVE_LIMIT]]
 
     def replay(
         self,

@@ -12,7 +12,7 @@ import sys
 from hot_layout import LayoutError, phantasm_playlist
 from layout_audit import cached_image
 from layout_cache import file_digest as digest
-from layout_records import LIVE_PEAK_LIMIT_US, SHIPPING_RPM
+from layout_records import FIRST_LIVE_FRAME, LIVE_PEAK_LIMIT_US, SHIPPING_RPM
 from parse_phantasm_profile import PROVENANCE, SELECTION, capture, raw_payload, receipt_path, sweep_logs
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -105,7 +105,8 @@ def inspect_log(path, roster, expected):
     results = []
     for (index, margin), slot in zip(builds, slots):
         timeline = [frame for _, frame in slot.frames]
-        require(timeline == list(range(2, len(timeline) + 2)), f"{slot.effect}: missing live frame")
+        require(timeline == list(range(FIRST_LIVE_FRAME, FIRST_LIVE_FRAME + len(timeline))),
+                f"{slot.effect}: missing live frame")
         times = sorted(render for render, _ in slot.frames)
         require(times[0] > 0, f"{slot.effect}: invalid draw duration")
         peak, frame = max(slot.frames)

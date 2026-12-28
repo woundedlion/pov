@@ -17,7 +17,7 @@ import subprocess
 import sys
 import tarfile
 
-from layout_records import SHIPPING_RPM
+from layout_records import FIRST_LIVE_FRAME, SHIPPING_RPM, is_commit
 from parse_phantasm_profile import capture, PROVENANCE, sweep_logs
 from parse_profile import marker_group_key, parse_capture
 
@@ -47,7 +47,7 @@ def load_sweep(directory, result=None):
             trace = [us for us, _ in slot.frames]
             n = len(trace)
             if (slot.effect != row["effect"] or n != row["frames"] or not n
-                    or any(frame != i for i, (_, frame) in enumerate(slot.frames, 2))
+                    or any(frame != i for i, (_, frame) in enumerate(slot.frames, FIRST_LIVE_FRAME))
                     or max(slot.frames) != (row["peak_us"], row["frame"])
                     or sorted(trace)[(99 * n - 1) // 100] != row["p99_us"]
                     or slot.build_us != row["setup_us"] or slot.spills != row["spills"]):
@@ -81,7 +81,7 @@ def preset_starts(bank):
 
 def schedules(revision):
     """Use only the captured source. An exported evidence bundle may have no Git history."""
-    if not re.fullmatch("[a-f0-9]{40}", revision):
+    if not is_commit(revision):
         return {}
     try:
         archive = subprocess.check_output(
@@ -114,7 +114,7 @@ def instrumented(path):
         metadata = sidecar.read_text(encoding="utf-8", errors="replace")
         provenance = dict(PROVENANCE.findall(metadata))
     source = provenance.get("source_sha", "")
-    if not re.fullmatch("[0-9a-f]{40}", source):
+    if not is_commit(source):
         raise ValueError("missing or invalid source_sha")
     if provenance.get("source_dirty") == "1":
         source += "-dirty"

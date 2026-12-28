@@ -1363,7 +1363,7 @@ struct SphereKnotwork {
             lroundf(hs::clamp(value, 0.0f, 1.0f) / IDENTITY_SCALE));
       };
       const bool per_loop = ids.identity == KnotworkIdentity::STRAND;
-      std::array<bool, knotwork_detail::MAX_WEAVES> measured{};
+      std::array<bool, MAX_WEAVES> measured{};
       for (int f = 0; f < table.face_count; ++f) {
         const auto w = face_weave[f];
         if (measured[w])
@@ -1455,8 +1455,7 @@ struct SphereKnotwork {
       for (int c = 0; c < p.vertex_count(); ++c)
         vertex_lengths[c].set(p.vertex_weave->curves[c].measure(vertex_arc));
       for (int v = 0; v < table.vertex_count; ++v) {
-        const float height =
-            0.5f + 0.5f * knotwork_detail::VertexFrame(table, v).axis.y;
+        const float height = 0.5f + 0.5f * VertexFrame(table, v).axis.y;
         const int first =
             numbered.count - (table.vertex_count - v) * ids.vertex_curves;
         for (int c = 0; c < p.vertex_count(); ++c)

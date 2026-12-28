@@ -105,12 +105,12 @@ Feedback<W, H>::measure_reach(const CoarseGrid &grid, const WarpField &warp,
           [&](int i) { return base + (i >> 1) * columns + (i & 1 ? cx1 : cx); },
           back);
       for (int arm = 0; arm < W; arm += HALF) {
-        const int first = cx * downsample - arm;
-        if (first + downsample <= 0 || first >= HALF)
+        const int past_arm = cx * downsample - arm;
+        if (past_arm + downsample <= 0 || past_arm >= HALF)
           continue;
-        if (first - back < MARGIN) {
-          span = std::max(span, first + downsample);
-          deepest = fminf(deepest, first - back);
+        if (past_arm - back < MARGIN) {
+          span = std::max(span, past_arm + downsample);
+          deepest = fminf(deepest, past_arm - back);
         }
       }
     };

@@ -1899,25 +1899,18 @@ template <int W, int H, typename Shape>
 SourceLatitude source_latitude(const Shape &shape,
                                const math::LatitudeGeometry &geometry,
                                float pad) {
-  if constexpr (requires {
-                  shape.a.template get_vertical_bounds<H>();
-                  shape.b.template get_vertical_bounds<H>();
-                }) {
-    using A = std::remove_cvref_t<decltype(shape.a)>;
-    using B = std::remove_cvref_t<decltype(shape.b)>;
-    if constexpr (std::is_same_v<Shape, SDF::Subtract<A, B>>) {
-      return source_latitude<W, H>(shape.a, geometry, pad);
-    } else if constexpr (std::is_same_v<Shape, SDF::Union<A, B>> ||
-                         std::is_same_v<Shape, SDF::SmoothUnion<A, B>> ||
-                         std::is_same_v<Shape, SDF::Intersection<A, B>>) {
-      if constexpr (std::is_same_v<Shape, SDF::SmoothUnion<A, B>>)
-        pad += shape.k;
-      const auto a = source_latitude<W, H>(shape.a, geometry, pad);
-      const auto b = source_latitude<W, H>(shape.b, geometry, pad);
-      if constexpr (std::is_same_v<Shape, SDF::Intersection<A, B>>)
-        return {fmaxf(a.north, b.north), fminf(a.south, b.south)};
-      return {fminf(a.north, b.north), fmaxf(a.south, b.south)};
-    }
+  if constexpr (detail::IS_CSG_NODE<Shape, SDF::Subtract>) {
+    return source_latitude<W, H>(shape.a, geometry, pad);
+  } else if constexpr (detail::IS_CSG_NODE<Shape, SDF::Union> ||
+                       detail::IS_CSG_NODE<Shape, SDF::SmoothUnion> ||
+                       detail::IS_CSG_NODE<Shape, SDF::Intersection>) {
+    if constexpr (detail::IS_CSG_NODE<Shape, SDF::SmoothUnion>)
+      pad += shape.k;
+    const auto a = source_latitude<W, H>(shape.a, geometry, pad);
+    const auto b = source_latitude<W, H>(shape.b, geometry, pad);
+    if constexpr (detail::IS_CSG_NODE<Shape, SDF::Intersection>)
+      return {fmaxf(a.north, b.north), fminf(a.south, b.south)};
+    return {fminf(a.north, b.north), fmaxf(a.south, b.south)};
   }
   if constexpr (requires { shape.shape; }) {
     using Child = std::remove_cvref_t<decltype(shape.shape)>;

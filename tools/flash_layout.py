@@ -1327,8 +1327,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         TypeError,
         hl.LayoutError,
         at.TraceCaptureError,
-        at.TraceValidationError,
-        lr.TraceTransferError,
     ) as exc:
         print(f"flash_layout {args.command} failed: {exc}", file=sys.stderr)
         return 2

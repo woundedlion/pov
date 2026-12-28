@@ -195,7 +195,7 @@ inline float normalization(int l, int m) {
   for (int64_t i = static_cast<int64_t>(l) + abs_m; i > l - abs_m; --i)
     ratio /= static_cast<float>(i);
   float n = sqrtf(((2.0f * l + 1.0f) / (4.0f * math::PI_F)) * ratio);
-  return (m != 0) ? sqrtf(2.0f) * n : n;
+  return (m != 0) ? math::SQRT_2 * n : n;
 }
 
 /**

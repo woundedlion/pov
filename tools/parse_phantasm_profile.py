@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 
 from cpp_roster import playlist_shows
-from layout_records import SHIPPING_RPM
+from layout_records import SHIPPING_RPM, is_commit, is_sha256
 from parse_profile import DISPLAY_WINDOW_US
 
 SELECTION = re.compile(r"^profile selected index=(\d+) segment=(\d+) role=(\w+) rows=(\d+) rpm=(\d+)$")
@@ -85,7 +85,7 @@ def capture(log, roster):
     revision = provenance.get('source_sha', '')
     image = provenance.get('phantasm_hex_sha256', '')
     source_dirty = provenance.get('source_dirty') == '1'
-    if not re.fullmatch('[0-9a-f]{40}', revision) or not re.fullmatch('[0-9a-f]{64}', image):
+    if not is_commit(revision) or not is_sha256(image):
         raise ValueError(f'{log}: missing exact firmware provenance')
     current = None
     index = None
