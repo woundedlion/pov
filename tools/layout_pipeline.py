@@ -1905,14 +1905,38 @@ def _advance_coverage(
     return state["status"]
 
 
+def _validate_budgets(config: PipelineConfig) -> None:
+    """Reject invalid limits before opening the pipeline state."""
+    for value, name in (
+        (config.workers, "workers"), (config.shortlist_size, "--shortlist-size"),
+        (config.max_episodes_per_window, "--max-episodes-per-window"), (config.coverage_frames, "--coverage-frames"),
+    ):
+        if value < 1:
+            raise ValueError(f"{name} must be positive")
+    for value, name in (
+        (config.max_candidates, "--max-candidates"), (config.max_added_padding_bytes, "--max-added-padding-bytes"),
+        (config.coverage_rounds, "--coverage-rounds"),
+    ):
+        if value < 0:
+            raise ValueError(f"{name} must be non-negative")
+    lr.require_nonnegative(config.min_gain_us, "--min-gain-us")
+    lr.require_nonnegative(config.cpsat_time_limit_s, "--cpsat-time-limit-s")
+    lr.require_nonnegative(config.coverage_bins, "coverage bins")
+    lr.require_nonnegative(config.coverage_error_us, "--coverage-error-us")
+    lr.require_nonnegative(config.max_capture_age_days, "--capture-max-age-days")
+    if config.minimum_margin_us is not None:
+        lr.require_nonnegative(config.minimum_margin_us, "--minimum-margin-us")
+    if config.time_limit_s is not None:
+        lr.require_nonnegative(config.time_limit_s, "--time-limit")
+    if config.device_budget_minutes is not None:
+        qp.require(config.device_budget_minutes >= 0.0, "--device-budget-minutes must be non-negative")
+
+
 def run_pipeline(
     config: PipelineConfig, *, hooks: PipelineHooks | None = None, stream: Any | None = None,
 ) -> PipelineOutcome:
     """Continue through committed coverage revisions until terminal or blocked."""
-    if config.workers < 1:
-        raise ValueError("workers must be positive")
-    lr.require_nonnegative(config.coverage_bins, "coverage bins")
-    lr.require_nonnegative(config.max_capture_age_days, "--capture-max-age-days")
+    _validate_budgets(config)
     ports = sorted(map(qp.normalize_port, config.ports), key=lambda port: (len(port), port))
     config = replace(config, ports=tuple(ports))
     if config.coverage_phases or config.coverage_failures:
