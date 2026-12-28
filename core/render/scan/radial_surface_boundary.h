@@ -32,8 +32,6 @@ public:
     float finish_angle = 0;    ///< Optional unwrapped second argument.
     bool angles_known = false; ///< Whether endpoint arguments are supplied.
     bool knot = false;         ///< Whether this is a knot-edge minimum.
-    /// Angular representative within half an edge sector.
-    float center_angle = 0;
     /// Source interval, or knot index for knot boundaries.
     int origin_interval = 0;
   };
@@ -148,7 +146,6 @@ public:
                       b.phase,
                       low == 0.0f && high == 1.0f,
                       false,
-                      .5f * (a.phase + b.phase),
                       i});
     }
     for (int endpoint : {0, count})
@@ -173,16 +170,14 @@ public:
                               low, high))
             continue;
         }
-        visit(Candidate{
-            transform(surface.knot(endpoint),
-                      {start.x + low * e.x, start.y + low * e.y}),
-            transform(surface.knot(endpoint),
-                      {start.x + high * e.x, start.y + high * e.y}),
-            surface.knot(endpoint).phase + edge * period * .5f,
-            surface.knot(endpoint).phase + (edge + 1) * period * .5f,
-            low == 0 && high == 1, false,
-            surface.knot(endpoint).phase + (edge + .5f) * period * .5f,
-            endpoint});
+        visit(
+            Candidate{transform(surface.knot(endpoint),
+                                {start.x + low * e.x, start.y + low * e.y}),
+                      transform(surface.knot(endpoint),
+                                {start.x + high * e.x, start.y + high * e.y}),
+                      surface.knot(endpoint).phase + edge * period * .5f,
+                      surface.knot(endpoint).phase + (edge + 1) * period * .5f,
+                      low == 0 && high == 1, false, endpoint});
       }
 
     const auto &m0 = surface.edge_metrics(0), &m1 = surface.edge_metrics(1);
@@ -224,7 +219,6 @@ public:
             0,
             false,
             true,
-            c.phase + (edge + .5f) * period * .5f,
             i});
       }
     }
