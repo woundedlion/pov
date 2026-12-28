@@ -544,8 +544,7 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
       world_identity ? ScreenStepAxes{} : screen_step_axes(pipeline);
   size_t len = points.size();
   const auto check_point = [](const Fragment &point) {
-    HS_CHECK(std::isfinite(point.pos.x) && std::isfinite(point.pos.y) &&
-                 std::isfinite(point.pos.z),
+    HS_CHECK(math::finite(point.pos),
              "rasterize control points must be finite");
   };
   for (const Fragment &point : points)

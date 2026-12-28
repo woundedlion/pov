@@ -257,6 +257,15 @@ constexpr Vector operator/(const Vector &v, float s) {
 }
 
 /**
+ * @brief Whether every component of a vector is finite.
+ * @param v Vector to test.
+ * @return False if any component is infinite or NaN.
+ */
+HS_HOT_INLINE inline bool finite(const Vector &v) {
+  return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
+
+/**
  * @brief Normalizes, returning `fallback` when the vector is degenerate (zero
  * length) instead of trapping.
  * @param v The vector to normalize.

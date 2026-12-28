@@ -466,8 +466,7 @@ public:
     float stretch = 1.0f;
     return cap_from<0>(c, cap, stretch) &&
            stretch <= MAPPED_CAP_STRETCH_LIMIT && std::isfinite(cap.cosine) &&
-           std::isfinite(cap.axis.x) && std::isfinite(cap.axis.y) &&
-           std::isfinite(cap.axis.z);
+           math::finite(cap.axis);
   }
 
   /**

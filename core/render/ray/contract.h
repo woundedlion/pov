@@ -12,6 +12,7 @@
 namespace Raycast {
 
 using hs::finite;
+using math::finite;
 
 /** @brief Ray-parameter range [near, far] in world units. */
 struct Interval {
@@ -25,15 +26,6 @@ struct Interval {
     return finite(near) && finite(far) && near >= 0.0f && far > near;
   }
 };
-
-/**
- * @brief Whether every component of a vector is finite.
- * @param p Vector to test.
- * @return False if any component is infinite or NaN.
- */
-inline bool finite(const math::Vector &p) {
-  return finite(p.x) && finite(p.y) && finite(p.z);
-}
 
 /** @brief Parametric ray with a unit direction and a traced interval. */
 struct Ray {

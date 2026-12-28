@@ -785,8 +785,7 @@ inline math::Vector noise_transform(const math::Vector &v,
                                     const Animation::NoiseParams &params) {
   if (params.amplitude <= Animation::FIELD_AMPLITUDE_CUT)
     return v;
-  HS_AUDIT_CHECK(std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z),
-                 "noise_transform: non-finite direction");
+  HS_AUDIT_CHECK(math::finite(v), "noise_transform: non-finite direction");
 
   float scale = params.scale;
   float time_val = params.time;

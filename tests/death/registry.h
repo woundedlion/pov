@@ -49,22 +49,13 @@ inline const Case *all_cases(int &n) {
               // animation
               {"ripple_nonfinite_center", case_ripple_nonfinite_center,
                "core/animation/params.h",
-               "(std::isfinite(center.x) && "
-               "std::isfinite(center.y) && "
-               "std::isfinite(center.z)) "
-               "Ripple center must be finite"},
+               "(math::finite(center)) Ripple center must be finite"},
               {"ball_drop_nonfinite_normal", case_ball_drop_nonfinite_normal,
                "core/animation/params.h",
-               "(std::isfinite(normal.x) && "
-               "std::isfinite(normal.y) && "
-               "std::isfinite(normal.z)) "
-               "BallDrop normal must be finite"},
+               "(math::finite(normal)) BallDrop normal must be finite"},
               {"random_walk_nonfinite_start", case_random_walk_nonfinite_start,
                "core/animation/motion.h",
-               "(std::isfinite(v_start.x) && "
-               "std::isfinite(v_start.y) && "
-               "std::isfinite(v_start.z)) "
-               "RandomWalk start direction must be finite"},
+               "(math::finite(v_start)) RandomWalk start direction must be finite"},
               {"motion_zero_duration", case_motion_zero_duration,
                "core/animation/motion.h",
                "(duration >= 1) Motion duration must be positive"},
@@ -73,10 +64,7 @@ inline const Case *all_cases(int &n) {
                "(duration >= 1) Rotation duration must be positive"},
               {"rotation_nonfinite_axis", case_rotation_nonfinite_axis,
                "core/animation/motion.h",
-               "(std::isfinite(axis.x) && "
-               "std::isfinite(axis.y) && "
-               "std::isfinite(axis.z)) "
-               "Rotation axis must be finite"},
+               "(math::finite(axis)) Rotation axis must be finite"},
               {"lens_phase_nonfinite_scale", case_lens_phase_nonfinite_scale,
                "core/animation/params.h",
                "(std::isfinite(scale)) Lens phase scale must be finite"},
@@ -1111,8 +1099,7 @@ inline const Case *all_cases(int &n) {
                "(k <= static_cast<size_t>(MAX_K)) KDTree::nearest k exceeds MAX_K"},
               {"spatial_kdtree_nonfinite_point",
                case_spatial_kdtree_nonfinite_point, "core/spatial/kd_tree.h",
-               "(std::isfinite(points[i].x) && std::isfinite(points[i].y) && "
-               "std::isfinite(points[i].z)) KDTree source point is not finite"},
+               "(math::finite(points[i])) KDTree source point is not finite"},
               {"spatial_kdtree_too_many_points",
                case_spatial_kdtree_too_many_points, "core/spatial/kd_tree.h",
                "(count <= MAX_POINTS) KDTree source point count exceeds int16_t child-link index range"},
@@ -1190,8 +1177,7 @@ inline const Case *all_cases(int &n) {
                "(m2 >= EPS_NORMALIZE_SQ) Vector::normalized: degenerate"},
               {"noise_transform_nan", case_noise_transform_nan,
                "core/animation/transformer.h",
-               "(std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z)) "
-               "noise_transform: non-finite direction"},
+               "(math::finite(v)) noise_transform: non-finite direction"},
               {"spherical_field_zero_spacing", case_spherical_field_zero_spacing,
                "core/math/spherical_field.h",
                "(spacing > 0) SphericalFieldLayout: spacing must be > 0"},
@@ -2375,11 +2361,11 @@ inline const Case *all_cases(int &n) {
                "(rows.size() == cols.size()) hoisted point projection rows and columns differ in length"},
               {"raster_nonfinite_seam", case_raster_nonfinite_seam,
                "core/render/plot/raster.h",
-               "(std::isfinite(point.pos.x) && std::isfinite(point.pos.y) && std::isfinite(point.pos.z)) rasterize control points must be finite"},
+               "(math::finite(point.pos)) rasterize control points must be finite"},
               {"raster_nonfinite_point", case_raster_nonfinite_point,
                "core/render/plot/raster.h",
-               "(std::isfinite(point.pos.x) && std::isfinite(point.pos.y) && std::isfinite(point.pos.z)) rasterize control points must be finite"},
-              {"raster_single_nonfinite_point", case_raster_single_nonfinite_point, "core/render/plot/raster.h", "(std::isfinite(point.pos.x) && std::isfinite(point.pos.y) && std::isfinite(point.pos.z)) rasterize control points must be finite"},
+               "(math::finite(point.pos)) rasterize control points must be finite"},
+              {"raster_single_nonfinite_point", case_raster_single_nonfinite_point, "core/render/plot/raster.h", "(math::finite(point.pos)) rasterize control points must be finite"},
               {"raster_default_policy_balanced_sampling",
                case_raster_default_policy_balanced_sampling,
                "core/render/plot/raster.h",

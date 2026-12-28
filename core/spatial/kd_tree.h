@@ -122,9 +122,7 @@ public:
     for (size_t i = 0; i < count; ++i) {
       // A NaN coordinate compares equivalent to every value, which breaks the
       // strict weak ordering build()'s comparator owes std::nth_element.
-      HS_CHECK(std::isfinite(points[i].x) && std::isfinite(points[i].y) &&
-                   std::isfinite(points[i].z),
-               "KDTree source point is not finite");
+      HS_CHECK(math::finite(points[i]), "KDTree source point is not finite");
       indices[i] = static_cast<int>(i);
     }
 
