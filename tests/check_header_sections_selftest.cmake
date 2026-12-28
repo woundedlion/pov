@@ -57,17 +57,21 @@ file(WRITE "${WORK}/tests/test_alpha.h" "${_header}")
 string(REPLACE "  HS_EXPECT_TRUE(true);\n" "" _missing_assertion "${_part}")
 file(WRITE "${WORK}/tests/alpha/guards.h" "${_missing_assertion}")
 check_gate("${CALL_GATE}" FALSE "test cases reach no assertion")
-file(WRITE "${WORK}/tests/alpha/guards.h" [=[namespace {
-  static void assert_guard(int x) noexcept;
-  static void assert_guard(int x) noexcept {
-    HS_EXPECT_TRUE(x > 0);
+set(_static_helper [=[namespace {
+  static void assert_guard(int x, int lower, int offset) noexcept;
+  static void assert_guard(int x, int lower = {}, int offset = {}) noexcept {
+    HS_EXPECT_TRUE(x + offset > lower);
   }
 }
 inline void test_guard() {
   assert_guard(1);
 }
 ]=])
+file(WRITE "${WORK}/tests/alpha/guards.h" "${_static_helper}")
 check_gate("${CALL_GATE}" TRUE "all 1 case definitions")
+string(REPLACE "HS_EXPECT_TRUE(x + offset > lower);" "" _empty_helper "${_static_helper}")
+file(WRITE "${WORK}/tests/alpha/guards.h" "${_empty_helper}")
+check_gate("${CALL_GATE}" FALSE "test cases reach no assertion")
 file(WRITE "${WORK}/tests/alpha/guards.h" "${_part}")
 string(REPLACE "#include \"tests/alpha/guards.h\"\n" "" _missing_include "${_header}")
 file(WRITE "${WORK}/tests/test_alpha.h" "${_missing_include}")
