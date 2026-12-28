@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -327,6 +328,12 @@ class FabricationWiringTests(unittest.TestCase):
 
 
 class PackagePromotionTests(unittest.TestCase):
+    def test_cli_reports_output_directory_errors(self):
+        with mock.patch.object(sys, "argv", ["fab.py"]), \
+                mock.patch.object(os, "makedirs", side_effect=PermissionError("out is locked")), \
+                self.assertRaisesRegex(SystemExit, "^ERROR out is locked$"):
+            runpy.run_path(str(GEN / "fab.py"), run_name="__main__")
+
     def test_only_the_command_line_run_reports_the_package_paths(self):
         with tempfile.TemporaryDirectory() as directory, contextlib.ExitStack() as stack:
             out = Path(directory)

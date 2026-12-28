@@ -1416,7 +1416,10 @@ def fabricate(revision=ROUTED_REVISION, *, validate_only=False, refill_zones=Tru
 
 if __name__ == "__main__":
     args = parse_args()
-    if args.verify:
-        verify_main()
-    else:
-        main(args.revision)
+    try:
+        if args.verify:
+            verify_main()
+        else:
+            main(args.revision)
+    except (OSError, ValueError) as error:
+        sys.exit(f"ERROR {error}")
