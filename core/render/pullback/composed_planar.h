@@ -4,8 +4,14 @@
  */
 #pragma once
 
+#include <array>
 #include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
 #include <optional>
+#include <tuple>
+#include <type_traits>
 #include <utility>
 #include "core/render/pullback/composed_parameters.h"
 #include "core/render/pullback/planar_source.h"

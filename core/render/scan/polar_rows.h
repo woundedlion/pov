@@ -12,7 +12,6 @@
 #include <cstring>
 #include <cstdint>
 #include <functional>
-#include <type_traits>
 #include "core/math/pixel_mapping.h"
 #include "core/math/scalar_kernels.h"
 #include "core/math/scalar_noise.h"

@@ -21,6 +21,7 @@ from typing import NotRequired, TypedDict
 from teensy_memory import (FLASH_PROGRAM_BYTES as FLASH_PROGRAM_BYTES,
                            FLEXRAM_BANK_BYTES as FLEXRAM_BANK_BYTES,
                            MEMORY_MAP as MEMORY_MAP,
+                           REGION_BOUNDS,
                            region_for_address as region_for_address)
 from teensy_budget_schema import (
     BudgetSchemaError as BudgetSchemaError,
@@ -220,11 +221,13 @@ def fallback_sizes_from_size_a(text: str) -> dict[str, RegionSizes]:
     initialized_data = sum(size for name, size, addr in allocated
                            if name == ".data" and region_for_address(addr) == "DTCM")
     flash = totals["FLASH"] + totals["ITCM"] + initialized_data
+    dtcm_lo, dtcm_hi = REGION_BOUNDS["DTCM"]
+    ocram_lo, ocram_hi = REGION_BOUNDS["OCRAM"]
     return {
         "flash": {"used": flash, "free": FLASH_PROGRAM_BYTES - flash},
-        "ram1": {"used": ram1, "free": 0x80000 - ram1},
+        "ram1": {"used": ram1, "free": dtcm_hi - dtcm_lo - ram1},
         "ram2": {"used": totals["OCRAM"],
-                 "free": 0x80000 - totals["OCRAM"]},
+                 "free": ocram_hi - ocram_lo - totals["OCRAM"]},
     }
 
 

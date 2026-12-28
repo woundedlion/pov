@@ -4,7 +4,12 @@
  */
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <optional>
+#include <type_traits>
+#include <utility>
+#include <variant>
 #include "core/render/pullback/composed_resources.h"
 #include "core/render/pullback/composed_spec_policies.h"
 #include "core/render/pullback.h"

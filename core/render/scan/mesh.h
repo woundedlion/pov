@@ -4,11 +4,12 @@
  */
 #pragma once
 
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <type_traits>
-#include <utility>
 #include "core/render/sdf.h"
 #include "core/render/shading.h"
 #include "core/render/sdf/face_classes.h"

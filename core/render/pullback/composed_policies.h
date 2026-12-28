@@ -4,6 +4,13 @@
  */
 #pragma once
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+#include <tuple>
+#include <type_traits>
+#include <utility>
 #include "core/render/pullback/composed_planar.h"
 #include "core/render/pullback/composed_spec_policies.h"
 

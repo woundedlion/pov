@@ -11,8 +11,8 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
-#include <cstring>
 
 #include "core/platform/attributes.h"
 #include "core/render/ray/camera.h"
@@ -253,8 +253,7 @@ canonical_octet_order(const std::array<float, 4> &ambient) {
   // Magnitudes rank by their IEEE bits, which order non-negative floats.
   std::array<uint32_t, 4> magnitudes;
   for (int axis = 0; axis < 4; ++axis) {
-    std::memcpy(&magnitudes[axis], &ambient[axis], sizeof(float));
-    magnitudes[axis] &= 0x7FFFFFFFu;
+    magnitudes[axis] = std::bit_cast<uint32_t>(ambient[axis]) & 0x7FFFFFFFu;
   }
   std::array<uint8_t, 4> order;
   for (uint8_t axis = 0; axis < 4; ++axis) {
@@ -435,7 +434,7 @@ walk_octet_family(const OctetWalk4 &state, int flipped, float sign,
   const float inverse_plane = inverse * state.inverse_scale;
   const float threshold_scale =
       (FIXED_ONE * FIXED_ONE / 0.9999f) * inverse_plane * inverse_plane;
-  const float THRESHOLD_MARGIN = 3 * FIXED_ERROR * FIXED_ONE * FIXED_ONE;
+  constexpr float THRESHOLD_MARGIN = 3 * FIXED_ERROR * FIXED_ONE * FIXED_ONE;
   const float advance_step = count > 1 ? step : 0.0f;
   std::array<uint32_t, 4> starts, advances;
   for (int m = 0; m < 4; ++m) {

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 
 #include "core/math/cube_projection.h"
@@ -126,6 +127,9 @@ HS_HOT_INLINE inline math::Vector unrotate_edge(math::Vector p,
 
 inline constexpr int MIN_POLYGON_SIDES = 3;  ///< Smallest regular face.
 inline constexpr int MAX_POLYGON_SIDES = 10; ///< Largest regular face.
+/// Number of distinct regular face side counts.
+inline constexpr size_t SIDE_BUCKETS =
+    MAX_POLYGON_SIDES - MIN_POLYGON_SIDES + 1;
 
 /** @brief Geometry shared by regular faces with the same side count. */
 struct PolygonGeometry {
@@ -139,8 +143,7 @@ struct PolygonGeometry {
 };
 
 /// Regular face geometry indexed by side count.
-using PolygonGeometries =
-    std::array<PolygonGeometry, MAX_POLYGON_SIDES - MIN_POLYGON_SIDES + 1>;
+using PolygonGeometries = std::array<PolygonGeometry, SIDE_BUCKETS>;
 
 /** @brief Populates regular polygon geometry indexed by `sides - MIN_POLYGON_SIDES`.
  * @param geometries Destination array filled in place. */
@@ -189,9 +192,8 @@ struct PolygonSolidTable {
   static constexpr size_t MAX_HALF_EDGES =
       Solids::MAX_SOLID_FACE_SLOTS; ///< Directed edge capacity.
 
-  static constexpr size_t SIDE_BUCKETS = knotwork_detail::MAX_POLYGON_SIDES -
-                                         knotwork_detail::MIN_POLYGON_SIDES +
-                                         1; ///< Polygon side-count buckets.
+  static constexpr size_t SIDE_BUCKETS =
+      knotwork_detail::SIDE_BUCKETS; ///< Polygon side-count buckets.
 
   /** @brief Candidate selectors for a square on the unit cube. */
   struct FaceCell {

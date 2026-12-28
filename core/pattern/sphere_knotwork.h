@@ -1127,8 +1127,7 @@ struct SphereKnotwork {
           cosf(fminf(0.32f * table->edge_arc + shadow_angle, math::PI_F));
 
       const auto symmetry = static_cast<KnotworkSymmetry>(params.symmetry);
-      std::array<std::array<uint8_t, MAX_POLYGON_SIDES>,
-                 MAX_POLYGON_SIDES - MIN_POLYGON_SIDES + 1>
+      std::array<std::array<uint8_t, MAX_POLYGON_SIDES>, SIDE_BUCKETS>
           shape_ids{};
       ids = {};
       ids.solid = solid;

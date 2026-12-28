@@ -12,6 +12,8 @@
 #include "tests/test_harness.h"
 #include "tests/animation/canvas_fixture.h"
 #include <array>
+#include <cmath>
+#include <limits>
 #include <vector>
 
 namespace hs_test::animation_tests {

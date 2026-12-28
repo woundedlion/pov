@@ -4,6 +4,12 @@
  */
 #pragma once
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+#include <type_traits>
+#include <utility>
 #include "core/render/pullback/composed_policies.h"
 
 /** @file composed_descriptors.h

@@ -6,6 +6,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <type_traits>
 #include "core/animation/orientation.h"
 #include "core/math/3dmath.h"
 #include "core/memory.h"

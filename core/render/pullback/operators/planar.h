@@ -9,7 +9,15 @@
 #if HS_ENABLE_CHAIN_INTERPRETER
 
 #include <algorithm>
+#include <array>
 #include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <optional>
+#include <string_view>
+#include <utility>
+#include <variant>
 
 #include "core/render/pullback/operators/sample.h"
 #include "core/render/pullback/planar_source.h"

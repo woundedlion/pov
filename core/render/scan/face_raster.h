@@ -8,10 +8,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <span>
-#include <type_traits>
-#include <utility>
 #include "core/render/sdf.h"
 #include "core/render/shading.h"
 #include "core/color/color.h"

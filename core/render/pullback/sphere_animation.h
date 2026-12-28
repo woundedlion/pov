@@ -7,6 +7,15 @@
 /** @file sphere_animation.h
  * @brief Ripple burst scheduling and grouped, radial-table evaluation. */
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <limits>
+#include <string_view>
+
 #include "core/math/scalar_noise.h"
 #include "core/memory.h"
 #include "core/render/pullback/surface.h"

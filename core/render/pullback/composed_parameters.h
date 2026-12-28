@@ -4,6 +4,14 @@
  */
 #pragma once
 
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <span>
+#include <string_view>
+#include <type_traits>
 #include "core/render/pullback/composed_providers.h"
 #include "core/render/pullback/spatial_walk.h"
 

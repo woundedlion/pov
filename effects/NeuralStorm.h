@@ -91,6 +91,16 @@ class NeuralStorm
   static constexpr uint16_t CROWDING_DENSITY = 6 * DEPOSIT;
   /** @brief Maximum accumulated trail density per node. */
   static constexpr uint16_t DENSITY_CAP = 35 * DEPOSIT;
+  /** @brief Trough escape limit as a multiple of the turn angle. */
+  static constexpr float ESCAPE_TURN_MULTIPLIER = 2.16f;
+  /** @brief Maximum random deflection in radians above the crowding threshold. */
+  static constexpr float CROWDED_JITTER = .93f;
+  /** @brief Shorter canvases dim in proportion to their row count. */
+  static constexpr float FULL_GAIN_ROWS = 90.f;
+  /** @brief Fraction of peak intensity between pulses. */
+  static constexpr float RESTING_INTENSITY = .21f;
+  /** @brief Additional intensity fraction at peak excitation. */
+  static constexpr float PULSE_INTENSITY = .79f;
   static constexpr float MAX_SPEED = .03f;
   static constexpr float MAX_SURGE = .035f;
   /** @brief Six prior anchors in newest-first order, plus a live tip. */
@@ -320,13 +330,14 @@ private:
                  static_cast<uint16_t>(params.threshold * DEPOSIT),
                  [PROBABILITY](int) { return hs::rand_f() < PROBABILITY; });
     }
-    const Animation::Chemotaxis STEERING({.distance = params.sensor_distance,
-                                          .angle = params.sensor_angle,
-                                          .turn = params.turn,
-                                          .escape = 2.16f * params.turn,
-                                          .jitter = params.exploration,
-                                          .crowding = CROWDING_DENSITY,
-                                          .crowded_jitter = .93f});
+    const Animation::Chemotaxis STEERING(
+        {.distance = params.sensor_distance,
+         .angle = params.sensor_angle,
+         .turn = params.turn,
+         .escape = ESCAPE_TURN_MULTIPLIER * params.turn,
+         .jitter = params.exploration,
+         .crowding = CROWDING_DENSITY,
+         .crowded_jitter = CROWDED_JITTER});
     const int COUNT = populate();
     auto sample = [this](const math::Vector &position) {
       return field.density(nodes.lookup(position));
@@ -378,7 +389,7 @@ private:
     const math::RotationMatrix ROTATION(orient.placement().endpoint());
     const math::RotationMatrix PREVIOUS_ROTATION(orient.placement().at(0).pose);
     const auto FLASH = hue_rotate(flash, params.hue).color;
-    const float GAIN = params.brightness * std::min(1.f, H / 90.f);
+    const float GAIN = params.brightness * std::min(1.f, H / FULL_GAIN_ROWS);
     ScratchScope tint_storage(scratch_arena_a);
     BakedPaletteStorage palette;
     palette.bake(scratch_arena_a, StrandPalette{strand, params.hue});
@@ -405,7 +416,8 @@ private:
             (LATITUDE + tints[p.color_seed >> 8]) & (HUE_STEPS - 1);
         const auto LIGHT = palette.get_color_unit(HUE * (1.f / HUE_STEPS))
                                .lerp16(FLASH, frac_to_q16(PULSE));
-        const float INTENSITY = GAIN * (.21f + .79f * PULSE);
+        const float INTENSITY =
+            GAIN * (RESTING_INTENSITY + PULSE_INTENSITY * PULSE);
         math::Vector end = p.position;
         for (int age = 0; age < HISTORY - 1; ++age) {
           const auto &anchor = p.trail[age];
