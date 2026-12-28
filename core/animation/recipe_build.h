@@ -833,11 +833,9 @@ protected:
       ScratchScope b_guard(scratch_arena_b);
       PolyMesh x = Solids::build_steps(seed, build_step_chain, x_prefix,
                                        scratch_arena_a, scratch_arena_b);
-      PolyMesh Xc;
-      MeshOps::clone(x, Xc, scratch_arena_a);
       PolyMesh authored =
-          kis_of_dual ? MeshOps::needle(Xc, scratch_arena_a, scratch_arena_b)
-                      : MeshOps::kis(Xc, scratch_arena_a, scratch_arena_b);
+          kis_of_dual ? MeshOps::needle(x, scratch_arena_a, scratch_arena_b)
+                      : MeshOps::kis(x, scratch_arena_a, scratch_arena_b);
       MeshOps::reconcile_vertices(build_seed, authored, build_next_seed,
                                   persistent_arena, scratch_arena_a);
     }
