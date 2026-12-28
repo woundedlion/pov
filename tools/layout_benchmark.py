@@ -463,25 +463,37 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("target must be finite")
     if layout_native.library_path() and not layout_native.enabled():
         parser.error(f"{layout_native.LIBRARY_ENV} does not name a compatible library")
-    spec = lc.read_json(args.input)
-    if not spec.get("workloads") or spec.get("objective", SearchDefaults.objective) != "headroom_value":
-        parser.error("paired campaign requires workloads and the log-headroom objective")
-    if isinstance(spec.get("manifest"), str):
-        spec["manifest"] = lc.read_json(Path(spec["manifest"]))
-    budgets = spec.get("budgets", {})
-    if "max_steps_per_seed" in budgets:
-        parser.error("the cold seed search does not support budgets.max_steps_per_seed")
-    for name, given, fixed in (("shortlist_size", spec.get("shortlist_size"), SHORTLIST_SIZE),
-                               ("budgets.time_limit_s", budgets.get("time_limit_s"), SEARCH_TIME_LIMIT),
-                               ("seeds", spec.get("seeds"), list(SEEDS))):
-        if given not in (None, fixed):
-            parser.error(f"the campaign sets {name} to {fixed}, but the input gives {given}")
-    spec["shortlist_size"] = SHORTLIST_SIZE
-    spec["budgets"] = {**budgets, "time_limit_s": SEARCH_TIME_LIMIT}
-    spec["budgets"].setdefault("max_candidates", 17)
     out = args.output_dir
-    out.mkdir(parents=True, exist_ok=False)
-    manifest, workloads = freeze(spec, args, variants)
+    created = False
+    try:
+        spec = lc.read_json_object(args.input)
+        if not spec.get("workloads") or spec.get("objective", SearchDefaults.objective) != "headroom_value":
+            parser.error("paired campaign requires workloads and the log-headroom objective")
+        if isinstance(spec.get("manifest"), str):
+            spec["manifest"] = lc.read_json_object(Path(spec["manifest"]))
+        budgets = spec.get("budgets", {})
+        if not isinstance(budgets, dict):
+            parser.error("budgets must be an object")
+        if "max_steps_per_seed" in budgets:
+            parser.error("the cold seed search does not support budgets.max_steps_per_seed")
+        for name, given, fixed in (("shortlist_size", spec.get("shortlist_size"), SHORTLIST_SIZE),
+                                   ("budgets.time_limit_s", budgets.get("time_limit_s"), SEARCH_TIME_LIMIT),
+                                   ("seeds", spec.get("seeds"), list(SEEDS))):
+            if given not in (None, fixed):
+                parser.error(f"the campaign sets {name} to {fixed}, but the input gives {given}")
+        spec["shortlist_size"] = SHORTLIST_SIZE
+        spec["budgets"] = {**budgets, "time_limit_s": SEARCH_TIME_LIMIT}
+        spec["budgets"].setdefault("max_candidates", 17)
+        out.mkdir(parents=True, exist_ok=False)
+        created = True
+        manifest, workloads = freeze(spec, args, variants)
+    except (OSError, KeyError, TypeError, ValueError, hl.LayoutError) as exc:
+        if created:
+            try:
+                shutil.rmtree(out)
+            except OSError as cleanup:
+                parser.error(f"{exc}; failed to clean up {out}: {cleanup}")
+        parser.error(str(exc))
     write(out / "input.json", spec)
     write(out / "manifest.json", manifest)
     files = [Path(p) for p in manifest["digests"]] + [out / "input.json", out / "manifest.json"]

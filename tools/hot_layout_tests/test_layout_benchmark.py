@@ -178,6 +178,35 @@ class PairedBenchmarkTests(TempDirCase):
         self.assertIn("does not name a compatible library", err.getvalue())
         self.assertFalse(out.exists())
 
+    def test_bad_campaign_files_fail_before_creating_output(self):
+        source, out = self.root / "search.json", self.root / "campaign"
+        for spec in (None, [], {"workloads": [{"workload_id": "w"}],
+                                "manifest": str(self.root / "missing.json")}):
+            if spec is not None:
+                bench.write(source, spec)
+            with self.subTest(spec=spec), contextlib.redirect_stderr(io.StringIO()) as err, \
+                    self.assertRaises(SystemExit) as raised:
+                bench.main(["--input", str(source), "--output-dir", str(out)])
+            self.assertEqual(raised.exception.code, 2)
+            self.assertNotIn("Traceback", err.getvalue())
+            self.assertFalse(out.exists())
+
+    def test_failed_freeze_allows_retry_in_the_same_directory(self):
+        source, out = self.root / "search.json", self.root / "campaign"
+        opts = ["--input", str(source), "--output-dir", str(out)]
+        workload = {"workload_id": "w"}
+        bench.write(source, {"workloads": [workload, workload]})
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as raised:
+            bench.main(opts)
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("duplicate workload", err.getvalue())
+        self.assertFalse(out.exists())
+        bench.write(source, {"workloads": [workload]})
+        with mock.patch.object(bench, "run", side_effect=InterruptedError), \
+                self.assertRaises(InterruptedError):
+            bench.main(opts)
+        self.assertTrue((out / "manifest.json").exists())
+
     def test_campaign_freezes_search_dependencies(self):
         """Editing the flash ceiling during a trial invalidates the frozen search."""
         source = self.root / "search.json"
@@ -328,8 +357,9 @@ class PairedBenchmarkTests(TempDirCase):
         with mock.patch.dict(sys.modules, {"layout_telemetry": mock.Mock()}), \
                 mock.patch.object(bench, "measure", side_effect=search):
             self.assertEqual(bench.main(opts), 0)
-            with self.assertRaises(FileExistsError):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
                 bench.main(opts)
+            self.assertEqual(raised.exception.code, 2)
         report = bench.lc.read_json(out / "report.json")
         self.assertEqual(len(calls), 6)
         self.assertEqual(report["summary"]["seed"]["completed"], 5)
