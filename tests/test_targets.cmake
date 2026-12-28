@@ -133,7 +133,7 @@ _hs_module_executable(test_all_effects ${_hs_roster_groups})
 target_link_libraries(test_all_effects PRIVATE ${_hs_effect_case_objects})
 foreach(_group IN LISTS _hs_effect_groups)
   if(_group STREQUAL "shapeshifter")
-    _hs_module_executable(test_shapeshifter shapeshifter effect_cases_shapeshifter_cases)
+    _hs_module_executable(test_shapeshifter shapeshifter effect_cases_shapeshifter)
   else()
     _hs_module_executable(test_${_group} ${_group})
   endif()
@@ -144,7 +144,7 @@ set_target_properties(hs_cases_render_hashes test_render_hashes PROPERTIES EXCLU
 
 foreach(_group IN LISTS _hs_effect_case_groups)
   string(REGEX REPLACE "^effect_cases_" "" _family "${_group}")
-  if(_family STREQUAL "shapeshifter_cases")
+  if(_family STREQUAL "shapeshifter")
     # ShapeShifter's oracle and tiles share the effect-local case object.
     continue()
   endif()

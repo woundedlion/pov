@@ -308,6 +308,12 @@ inline void test_screen_step_axes_match_stage_walk() {
   check(single, tweened.length());
   check(composed, tweened.length());
   check(replicated, 3);
+  math::Orientation<> slices[] = {tweened, half};
+  slices[1].push(math::make_rotation(math::Z_AXIS, 0.3f));
+  using Slice = Filter::World::OrientSlice;
+  Pipeline<W, H, Slice> sliced{Slice(slices, math::X_AXIS)};
+  sliced.init_storage(persistent_arena);
+  check(sliced, slices[0].length() + slices[1].length());
 }
 
 } // namespace plot_scan_tests

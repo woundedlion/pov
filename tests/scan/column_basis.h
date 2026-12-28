@@ -7,6 +7,8 @@
 /** @file
  * @brief Column basis test cases and fixtures. */
 
+#include <span>
+
 #include "tests/scan/context.h"
 
 namespace hs_test::scan_tests {
@@ -44,6 +46,13 @@ static_assert(requires(MovingVolumePipeline &pipeline, Canvas &canvas,
 struct BasisMotion {
   math::Quaternion previous; /**< Orientation at the previous endpoint. */
   math::Quaternion current;  /**< Orientation at the current endpoint. */
+
+  /** @brief Interpolates the reference pose.
+   * @param u Frame fraction.
+   * @return Normalized spherical interpolation of the endpoints. */
+  math::Quaternion at(float u) const {
+    return math::slerp(previous, current, u).normalized();
+  }
 };
 
 /** @brief Display clip of one oracle render. */
@@ -118,8 +127,7 @@ inline std::vector<Pixel> render_column_oracle(const BasisMotion &motion,
                                                DrawFn &&draw) {
   return render_state_oracle<W, H>(
       [&](auto &pipeline, Canvas &canvas, float u) {
-        draw(pipeline, canvas,
-             math::slerp(motion.previous, motion.current, u).normalized());
+        draw(pipeline, canvas, motion.at(u));
       });
 }
 
@@ -270,6 +278,16 @@ inline void build_basis_octahedron(MeshState &mesh, Arena &arena) {
   build_meshstate_solid<Solids::Octahedron>(mesh, arena);
 }
 
+/** @brief Rotates mesh vertices from a fixed reference pose.
+ * @param mesh Destination mesh.
+ * @param base Reference positions in vertex order.
+ * @param q Rotation from the reference pose. */
+inline void pose_mesh(MeshState &mesh, std::span<const math::Vector> base,
+                      const math::Quaternion &q) {
+  for (size_t i = 0; i < base.size(); ++i)
+    mesh.vertices[i] = math::rotate(base[i], q);
+}
+
 /** @brief Builds a distorted ring stack draw for a column pose.
  * @tparam W,H Canvas dimensions.
  * @return Pose-dependent draw callable. */
@@ -317,8 +335,7 @@ template <int W, int H> inline void with_basis_shapes(auto check) {
   std::vector<math::Vector> base(mesh.vertices.begin(), mesh.vertices.end());
   const auto solid = [&](auto &pipeline, Canvas &canvas,
                          const math::Quaternion &q) {
-    for (size_t i = 0; i < base.size(); ++i)
-      mesh.vertices[i] = math::rotate(base[i], q);
+    pose_mesh(mesh, base, q);
     Scan::Mesh::draw<W, H>(pipeline, canvas, mesh, basis_face_shader,
                            scratch_arena_b);
   };
@@ -552,8 +569,7 @@ template <int W, int H> inline void check_column_basis_blocks() {
   std::vector<math::Vector> base(mesh.vertices.begin(), mesh.vertices.end());
   const auto fan = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
                        const math::Quaternion &q) {
-    for (size_t i = 0; i < base.size(); ++i)
-      mesh.vertices[i] = math::rotate(base[i], q);
+    pose_mesh(mesh, base, q);
     Scan::Mesh::draw<W, H>(pipeline, canvas, mesh, basis_face_shader,
                            scratch_arena_b);
   };
@@ -690,8 +706,7 @@ inline void test_column_shader_inputs_reload_per_column() {
       ClobberingColumnShader shader{clobber, &repeats,
                                     on_mesh ? nullptr : &mismatches};
       if (on_mesh) {
-        for (size_t i = 0; i < base.size(); ++i)
-          mesh.vertices[i] = math::rotate(base[i], q);
+        pose_mesh(mesh, base, q);
         auto setup = [](size_t, float) {};
         Scan::Mesh::draw_specialized<W, H>(pipeline, canvas, mesh, shader,
                                            scratch_arena_b, nullptr, setup);
@@ -1222,8 +1237,7 @@ inline void test_volume_columns_match_rotated_placements() {
     };
     constexpr float BOUNDS = 0.36f;
     const auto place = [&](float u) {
-      const math::Quaternion q =
-          math::slerp(camera.previous, camera.current, u).normalized();
+      const math::Quaternion q = camera.at(u);
       return std::pair{math::rotate(anchor, q), q * spin(u)};
     };
 
@@ -1526,10 +1540,7 @@ inline void test_object_column_basis_matches_rotated_meridian() {
             last = x;
             ++visits[static_cast<size_t>(y) * W + x];
             const math::Quaternion inverse =
-                math::slerp(motion.previous, motion.current,
-                            Spacetime::SamplingSurface<W>::time(x))
-                    .normalized()
-                    .conjugate();
+                motion.at(Spacetime::SamplingSurface<W>::time(x)).conjugate();
             const float sp = math::TrigLUT<W, H>::sin_phi[y];
             const float cp = math::TrigLUT<W, H>::cos_phi[y];
             const math::Vector meridian(sp * math::TrigLUT<W, H>::cos_theta(x),

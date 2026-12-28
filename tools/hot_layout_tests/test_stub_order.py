@@ -37,12 +37,12 @@ def _image():
         strings += name.encode() + b"\0"
     names = b"\0.text.code\0.symtab\0.strtab\0"
     blobs = [bytes(code), bytes(symbols), bytes(strings), names]
-    offsets, at = [], 52
+    offsets, cursor = [], 52
     for blob in blobs:
-        offsets.append(at)
-        at += len(blob)
+        offsets.append(cursor)
+        cursor += len(blob)
     header = b"\x7fELF\x01\x01\x01" + bytes(9) + struct.pack(
-        "<HHIIIIIHHHHHH", 2, 40, 1, BASE, 0, at, 0, 52, 32, 0, 40, 5, 4)
+        "<HHIIIIIHHHHHH", 2, 40, 1, BASE, 0, cursor, 0, 52, 32, 0, 40, 5, 4)
     table = bytes(40)
     for name, kind, address, link, entry, blob, offset in (
             (1, 1, BASE, 0, 0, blobs[0], offsets[0]), (12, 2, 0, 3, 16, blobs[1], offsets[1]),

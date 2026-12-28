@@ -5,6 +5,7 @@
 #pragma once
 
 #include "tests/shader_chain_fixture.h"
+#include "tests/json_test_util.h"
 #include "tests/shader_chain/default_chain_mirror.h"
 #include "tests/shader_chain/lifecycle.h"
 

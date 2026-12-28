@@ -16,6 +16,7 @@
 #include <new>
 #include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -23,8 +24,6 @@
 
 #include "core/render/pullback/catalog_export.h"
 #include "core/render/pullback/interpreter.h"
-#include "tests/composed_frame_fixture.h"
-#include "tests/json_test_util.h"
 #include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/vec_test_util.h"

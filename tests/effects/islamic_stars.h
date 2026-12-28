@@ -455,8 +455,7 @@ inline void test_islamicstars_seed_sprite_fade_in() {
     HS_EXPECT_FALSE(IslamicBuildProbe::build_active(effect));
   }
 
-  effect.draw_frame();
-  effect.advance_display();
+  hs_test::run_frames(effect, 1);
   HS_EXPECT_TRUE(IslamicBuildProbe::build_active(effect));
 }
 
@@ -667,8 +666,7 @@ inline void test_islamicstars_pause_holds_shape() {
   IslamicBuildProbe::set_burst_size(effect, 1);
   effect.init();
   const size_t held = effect.getPresetIndex();
-  effect.draw_frame();
-  effect.advance_display();
+  hs_test::run_frames(effect, 1);
   effect.setAnimationsPaused(true);
   bool built = false;
   for (int frame = 0; frame < 400; ++frame) {

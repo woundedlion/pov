@@ -96,8 +96,7 @@ inline void test_gnomonicstars_stars_drift_from_last_draw() {
   GnomonicStars<W, H> fx;
   fx.init();
   HS_EXPECT_FALSE(WB::warp_drawn(fx));
-  fx.draw_frame();
-  fx.advance_display();
+  hs_test::run_frames(fx, 1);
   HS_EXPECT_TRUE(WB::warp_drawn(fx));
 
   const float cull_drift = WB::cull_drift<W, H>();
@@ -152,8 +151,7 @@ inline void test_gnomonicstars_draw_uses_previous_centres() {
   const ScopedTemporalSampling temporal(true);
   GnomonicStars<W, H> fx;
   fx.init();
-  fx.draw_frame();
-  fx.advance_display();
+  hs_test::run_frames(fx, 1);
   const auto render = [&](float angle) {
     return draw_captured<W, H>(fx, [&](Canvas &canvas) {
       GnomonicStarsWhiteBox::draw_with_history(fx, canvas, angle);

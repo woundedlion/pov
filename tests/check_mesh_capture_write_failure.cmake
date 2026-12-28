@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.29)
 function(expect_replay_failure name value diagnostic)
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env --unset=HS_FACE_AUDIT_PIX
-      --unset=HS_FACE_AUDIT_IMAGES CI= HS_MESH_CAPTURE_ONLY=3
+      --unset=HS_FACE_AUDIT_IMAGES --unset=HS_ISLAMICSTARS_ONLY CI= HS_MESH_CAPTURE_ONLY=3
       HS_REPLAY_PRESET=6 HS_REPLAY_TRANS_SPEED=4 HS_REPLAY_FRAMES=1
       "${name}=${value}" "${TEST_BIN}" effects
     RESULT_VARIABLE result OUTPUT_VARIABLE stdout ERROR_VARIABLE stderr
@@ -22,6 +22,11 @@ expect_replay_failure(HS_FACE_AUDIT_PIX /dev/full
 expect_replay_failure(HS_FACE_AUDIT_IMAGES /dev/full
   "image audit capture must write and close")
 
+foreach(lever IN ITEMS HS_MESH_CAPTURE_ONLY HS_ISLAMICSTARS_ONLY)
+  foreach(value IN ITEMS "true" "3x" "2147483648")
+    expect_replay_failure("${lever}" "${value}" "${lever} must be an integer")
+  endforeach()
+endforeach()
 foreach(frames IN ITEMS "0" "-1" "garbage" "1x" "2147483648")
   expect_replay_failure(HS_REPLAY_FRAMES "${frames}"
     "HS_REPLAY_FRAMES must be a positive integer")

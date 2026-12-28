@@ -151,7 +151,7 @@ class PopulationTests(unittest.TestCase):
             log = Path(temp) / "search.jsonl"
             elite = {"schema": 1, "departure": {"effect": "missing"}}
             ls.run_layout_search(**_fixture(), elite_recipes=[elite],
-                                       candidate_log_path=log, budgets=ls.SearchBudgets(max_candidates=1))
+                                 candidate_log_path=log, budgets=ls.SearchBudgets(max_candidates=1))
             reasons = [row["reason"] for row in telemetry.read_events(log)
                        if row["event"] == "elite_rejected"]
         self.assertEqual(reasons, ["departure effect unavailable"])
@@ -188,7 +188,7 @@ class PopulationTests(unittest.TestCase):
             journal = Path(directory) / "events.jsonl"
             run = _fixture() | dict(solver="cpsat", search_variant="population-global-exact")
             ls.run_layout_search(**run, candidate_log_path=journal,
-                                       budgets=ls.SearchBudgets(max_candidates=5, max_steps_per_seed=1))
+                                 budgets=ls.SearchBudgets(max_candidates=5, max_steps_per_seed=1))
             events = [json.loads(row) for row in journal.read_text().splitlines()]
             starts = [row for row in events if row.get("operator") == "exact-start"]
             self.assertEqual(starts[0]["origin"], "cpsat")

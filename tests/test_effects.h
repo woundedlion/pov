@@ -6,10 +6,8 @@
  * @brief Effects white-box suite. */
 #pragma once
 
-#include <charconv>
 #include <cmath>
 #include <cstdlib>
-#include <cstring>
 
 #include "tests/effects/fixture.h"
 #include "tests/effects/case_runners.h"
@@ -33,25 +31,30 @@ inline int run_effects_tests() {
 
   const char *islamic_only = hs_test::env_var("HS_ISLAMICSTARS_ONLY");
   const char *mesh_only = hs_test::env_var("HS_MESH_CAPTURE_ONLY");
-  const int mesh_mode = mesh_only ? std::atoi(mesh_only) : 0;
-  const bool islamic_mode = islamic_only && std::atoi(islamic_only) != 0;
+  int mesh_mode = 0, islamic_mode = 0;
+  if (mesh_only && *mesh_only &&
+      !hs_test::parse_integer(mesh_only, mesh_mode)) {
+    HS_EXPECT(false, "HS_MESH_CAPTURE_ONLY must be an integer");
+    return fixture.result();
+  }
+  if (islamic_only && *islamic_only &&
+      !hs_test::parse_integer(islamic_only, islamic_mode)) {
+    HS_EXPECT(false, "HS_ISLAMICSTARS_ONLY must be an integer");
+    return fixture.result();
+  }
   if (mesh_mode != 0 || islamic_mode)
     run_effect_case_mesh_seam_dark_sample_guards();
   if (mesh_mode == 3) {
     int frames = PROFILE_REPLAY_FRAMES;
     if (const char *value = hs_test::env_var("HS_REPLAY_FRAMES")) {
-      const char *end = value + std::strlen(value);
-      const auto parsed = std::from_chars(value, end, frames);
-      if (parsed.ec != std::errc{} || parsed.ptr != end || frames <= 0) {
+      if (!hs_test::parse_integer(value, frames) || frames <= 0) {
         HS_EXPECT(false, "HS_REPLAY_FRAMES must be a positive integer");
         return fixture.result();
       }
     }
     size_t index = 6;
     if (const char *value = hs_test::env_var("HS_REPLAY_PRESET")) {
-      const char *end = value + std::strlen(value);
-      const auto parsed = std::from_chars(value, end, index);
-      if (parsed.ec != std::errc{} || parsed.ptr != end) {
+      if (!hs_test::parse_integer(value, index)) {
         HS_EXPECT(false, "HS_REPLAY_PRESET must be a nonnegative integer");
         return fixture.result();
       }

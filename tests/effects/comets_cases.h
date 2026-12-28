@@ -292,8 +292,7 @@ inline void test_comets_manual_preset_restarts_path() {
   HS_EXPECT_EQ(WB::node_orientation(effect), math::Quaternion());
   HS_EXPECT_EQ(WB::trail_length(effect), 0u);
 
-  effect.draw_frame();
-  effect.advance_display();
+  hs_test::run_frames(effect, 1);
   const math::Quaternion first_step = WB::node_orientation(effect);
   HS_EXPECT_EQ(WB::trail_length(effect), 1u);
 
@@ -302,8 +301,7 @@ inline void test_comets_manual_preset_restarts_path() {
   HS_EXPECT_EQ(WB::node_orientation(effect), math::Quaternion());
   HS_EXPECT_EQ(WB::trail_length(effect), 0u);
 
-  effect.draw_frame();
-  effect.advance_display();
+  hs_test::run_frames(effect, 1);
   HS_EXPECT_EQ(WB::node_orientation(effect), first_step);
 
   // Manual selection pauses the automatic dwell countdown as well as

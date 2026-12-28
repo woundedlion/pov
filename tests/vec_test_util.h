@@ -22,6 +22,43 @@
 
 namespace hs_test {
 
+namespace reference3d {
+
+/// Cartesian point for double-precision geometry oracles.
+using Point = std::array<double, 3>;
+
+/** @brief Converts a vector to double precision.
+ * @param v Source vector.
+ * @return Cartesian components. */
+inline Point point(const math::Vector &v) { return {v.x, v.y, v.z}; }
+
+/** @brief Computes a scalar product.
+ * @param a,b Input vectors.
+ * @return Dot product. */
+inline double dot(const Point &a, const Point &b) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+/** @brief Computes a vector product.
+ * @param a,b Input vectors.
+ * @return Cross product of a and b. */
+inline Point cross(const Point &a, const Point &b) {
+  return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+          a[0] * b[1] - a[1] * b[0]};
+}
+
+/** @brief Normalizes a nonzero vector.
+ * @param p Input vector.
+ * @return Unit direction. */
+inline Point normalized(Point p) {
+  const double length = std::sqrt(dot(p, p));
+  for (double &component : p)
+    component /= length;
+  return p;
+}
+
+} // namespace reference3d
+
 /// Chamber mirrors in reflection-group sweep order.
 inline constexpr std::array MIRROR_SETS = {
     lenses::TETRAHEDRAL_MIRRORS,     lenses::OCTAHEDRAL_MIRRORS,

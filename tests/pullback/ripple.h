@@ -335,14 +335,17 @@ inline void test_pullback_periodic_ripple() {
  * @param view Unit sample direction.
  * @param prepared Active waves.
  * @param support_margin Optional closest distance to a wave support boundary.
+ * @param path Optional total angular travel in radians.
  * @return Displaced direction. */
 inline math::Vector ripple_test_sequential(
     math::Vector view,
     const Pullback::SphereAnimation::PreparedRipples &prepared,
-    float *support_margin = nullptr) {
+    float *support_margin = nullptr, float *path = nullptr) {
+  if (path)
+    *path = 0.0f;
   for (uint8_t i = 0; i < prepared.count; ++i) {
     const auto &wave = prepared.waves[i].ripple;
-    if (support_margin && wave.amplitude > 0.001f) {
+    if (support_margin && wave.amplitude > RippleKernel::NEGLIGIBLE_AMPLITUDE) {
       const float distance =
           acosf(hs::clamp(math::dot(view, wave.center), -1.0f, 1.0f));
       for (float edge : {wave.phase - 2.0f * wave.half_width(),
@@ -350,8 +353,12 @@ inline math::Vector ripple_test_sequential(
         if (edge > 0.0f && edge < math::PI_F)
           *support_margin = fminf(*support_margin, fabsf(distance - edge));
     }
-    view = Pullback::Surface::periodic_ripple(view, prepared.waves[i], false)
-               .sphere;
+    const auto next =
+        Pullback::Surface::periodic_ripple(view, prepared.waves[i], false)
+            .sphere;
+    if (path)
+      *path += 2.0f * asinf(0.5f * (next - view).length());
+    view = next;
   }
   return view;
 }
@@ -514,7 +521,7 @@ inline void test_pullback_grouped_ripple_parameter_grid() {
               max_error, max_interior_error, cutoff_exceptions);
 }
 
-/** @brief Pole, pole-crossing and large-angle guards preserve sequential geometry. */
+/** @brief Ripple guards preserve sequential geometry and angular travel. */
 inline void test_pullback_grouped_ripple_guards() {
   using namespace Pullback::SphereAnimation;
   PreparedRipples prepared{};
@@ -525,10 +532,12 @@ inline void test_pullback_grouped_ripple_guards() {
   for (const math::Vector &view :
        {math::Y_AXIS, -math::Y_AXIS, math::X_AXIS, 1.0001f * math::X_AXIS,
         math::Vector(sinf(0.02f), cosf(0.02f), 0.0f)}) {
-    const auto expected = ripple_test_sequential(view, prepared);
+    float path;
+    const auto expected =
+        ripple_test_sequential(view, prepared, nullptr, &path);
     const auto result = grouped_ripples(view, prepared, true);
     HS_EXPECT_VEC(result.sphere, expected, 1e-5f);
-    HS_EXPECT_TRUE(std::isfinite(result.path_length));
+    HS_EXPECT_NEAR(result.path_length, path, 1e-4f);
   }
 }
 

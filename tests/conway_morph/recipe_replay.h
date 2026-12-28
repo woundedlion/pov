@@ -10,7 +10,6 @@
 #include <vector>
 #include <array>
 #include <algorithm>
-#include <set>
 #include <span>
 
 namespace hs_test::conway_morph_tests {
@@ -91,19 +90,6 @@ make_replay_leg(const Solids::OpStep &step, const PolyMesh &cur, int frames,
 }
 
 /**
- * @brief Counts the distinct topology classes of a face range.
- * @param topology Class of each face.
- * @param first First face counted.
- * @param last One past the last face counted.
- * @return Number of distinct classes.
- */
-inline int distinct_class_count(const uint16_t *topology, size_t first,
-                                size_t last) {
-  return static_cast<int>(
-      std::set<uint16_t>(topology + first, topology + last).size());
-}
-
-/**
  * @brief Counts the distinct bank palettes worn by a shape's faces.
  * @param face_palette Bank index of each face.
  * @return Number of distinct in-range palettes.
@@ -136,23 +122,6 @@ inline void expect_palette_follows_class(const std::vector<int> &full_topo,
           ++asymmetric;
   }
   HS_EXPECT_EQ(asymmetric, 0);
-}
-
-/**
- * @brief Checks that the target palettes form a permutation of the bank.
- * @param landing Leg's palette assignment.
- */
-inline void
-expect_target_permutation(const Animation::OpLeg::Landing &landing) {
-  using Animation::OpLeg;
-  bool seen_to[OpLeg::PALETTES] = {};
-  for (int i = 0; i < OpLeg::PALETTES; ++i) {
-    HS_EXPECT_LE((int)landing.to_palette[i], OpLeg::PALETTES - 1);
-    if (landing.to_palette[i] < OpLeg::PALETTES)
-      seen_to[landing.to_palette[i]] = true;
-  }
-  for (bool s : seen_to)
-    HS_EXPECT_TRUE(s);
 }
 
 /**

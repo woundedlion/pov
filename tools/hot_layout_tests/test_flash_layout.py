@@ -427,13 +427,8 @@ class FlashLayoutCliTests(TempDirCase):
                 read.assert_called_once_with(manifest)
 
     def test_search_rejects_unsupported_budgets(self) -> None:
-        spec = self.root / "spec.json"
-        spec.write_text(json.dumps({"budgets": {"max_relinks": 2}}), encoding="utf-8")
-        with redirect_stderr(io.StringIO()) as stderr:
-            self.assertEqual(fl_cli.main([
-                "search", "--input", str(spec), "--output-dir", str(self.root / "out"),
-            ]), 2)
-        self.assertIn("unsupported search budgets: max_relinks", stderr.getvalue())
+        spec = {"budgets": {"max_relinks": 2}}
+        self.assertIn("unsupported search budgets: max_relinks", self.run_failing("search", spec))
 
     @staticmethod
     def _debug_monitor_spec(**frame) -> dict:
@@ -491,14 +486,8 @@ class FlashLayoutCliTests(TempDirCase):
             ("falsify", {"cases": [{"heldout": True}]}, "falsify case keys: heldout"),
             ("falsify", {"cases": [{"layouts": [{"peak_us": 1}]}]}, "falsify layout keys: peak_us"),
         ):
-            with self.subTest(command=command, message=message), redirect_stderr(io.StringIO()) as stderr:
-                path = self.root / "spec.json"
-                path.write_text(json.dumps(spec), encoding="utf-8")
-                output = "--output-dir" if command == "search" else "--output"
-                self.assertEqual(fl_cli.main([
-                    command, "--input", str(path), output, str(self.root / "out"),
-                ]), 2)
-                self.assertIn(message, stderr.getvalue())
+            with self.subTest(command=command, message=message):
+                self.assertIn(message, self.run_failing(command, spec))
 
     def test_search_rejects_seeds_and_steps_its_variant_does_not_use(self) -> None:
         path = self.root / "spec.json"
@@ -1147,25 +1136,19 @@ class FlashLayoutCliTests(TempDirCase):
         tr_json = at.read_trace_json(trace_out)
         self.assertTrue(tr_json["device_validated"])
 
-        replay_spec = self.root / "replay_spec.json"
-        replay_out = self.root / "replay_out.json"
-        replay_spec.write_text(
-            json.dumps({
-                "model": {
-                    "replacement_policy": "lru",
-                    "policy_measured": True,
-                    "sequential_refill_cost_us": [5.0, 5.0],
-                    "nonsequential_refill_cost_us": [5.0, 5.0],
-                    "refill_cost_measured": True,
-                },
-                "reference": {"a": [0x60010000, 4]},
-                "candidates": {"cand_1": {"a": [0x60010020, 4]}},
-                "workloads": [{"workload_id": "w_fork", "effect": "ForkFest", "trace": str(trace_out)}],
-            }),
-            encoding="utf-8",
-        )
-        self.assertEqual(fl_cli.main(["replay", "--input", str(replay_spec), "--output", str(replay_out)]), 0)
-        self.assertEqual(json.loads(replay_out.read_text(encoding="utf-8"))["ranking"]["status"], "ranked")
+        report = self._decision("replay", {
+            "model": {
+                "replacement_policy": "lru",
+                "policy_measured": True,
+                "sequential_refill_cost_us": [5.0, 5.0],
+                "nonsequential_refill_cost_us": [5.0, 5.0],
+                "refill_cost_measured": True,
+            },
+            "reference": {"a": [0x60010000, 4]},
+            "candidates": {"cand_1": {"a": [0x60010020, 4]}},
+            "workloads": [{"workload_id": "w_fork", "effect": "ForkFest", "trace": str(trace_out)}],
+        })
+        self.assertEqual(report["ranking"]["status"], "ranked")
 
     def test_cli_search_writes_shortlist_and_trial_intervals(self) -> None:
         search_spec = self.root / "search_spec.json"
@@ -1189,20 +1172,13 @@ class FlashLayoutCliTests(TempDirCase):
         return two_effect_policy("pol-cli", [["w_fork", "*", 200], ["w_ash", "*", 200]])
 
     def test_cli_schedule_assigns_workloads(self) -> None:
-        policy_dict = self._cli_policy()
-        sched_spec = self.root / "sched_spec.json"
-        sched_out = self.root / "sched_out.json"
-        sched_spec.write_text(
-            json.dumps({
-                "policy": policy_dict,
-                "roster": ["ForkFest", "AshCloud"],
-                "boards": ["SER-1", "SER-2"],
-                "high_risk_workloads": ["w_fork"],
-            }),
-            encoding="utf-8",
-        )
-        self.assertEqual(fl_cli.main(["schedule", "--input", str(sched_spec), "--output", str(sched_out)]), 0)
-        self.assertGreaterEqual(json.loads(sched_out.read_text(encoding="utf-8"))["count"], 1)
+        report = self._decision("schedule", {
+            "policy": self._cli_policy(),
+            "roster": ["ForkFest", "AshCloud"],
+            "boards": ["SER-1", "SER-2"],
+            "high_risk_workloads": ["w_fork"],
+        })
+        self.assertGreaterEqual(report["count"], 1)
 
     WINNER_FILES = {"hex": b"win-hex-bytes", "elf": b"win-elf", "map": b"win-map"}
     WINNER_SHA = hashlib.sha256(WINNER_FILES["hex"]).hexdigest()
@@ -1419,40 +1395,34 @@ class FlashLayoutCliTests(TempDirCase):
         self.assertIn("reused or copied tuning/prior capture", self.run_failing("recommend", spec, "--strict"))
 
     def test_cli_falsify_advances_the_safer_strategy(self) -> None:
-        fals_spec = self.root / "fals_spec.json"
-        fals_out = self.root / "fals_out.json"
-        fals_spec.write_text(
-            json.dumps({
-                "shortlist_size": 1,
-                "strategies": ["temporal", "planner"],
-                "cases": [{
-                    "case_id": "c1",
-                    "family": "fam_holdout",
-                    "held_out": True,
-                    "layouts": [
-                        {
-                            "layout_id": "l_good",
-                            "worst_peak_us": 54_000.0,
-                            "predicted_peak_us": 54_200.0,
-                            "safe_gain": True,
-                            "independently_qualified": True,
-                            "device_minutes": 1.0,
-                        },
-                        {
-                            "layout_id": "l_bad",
-                            "worst_peak_us": 60_500.0,
-                            "predicted_peak_us": 58_000.0,
-                            "allowance_violated": True,
-                            "device_minutes": 1.0,
-                        },
-                    ],
-                    "strategy_rankings": {"temporal": ["l_good", "l_bad"], "planner": ["l_bad", "l_good"]},
-                }],
-            }),
-            encoding="utf-8",
-        )
-        self.assertEqual(fl_cli.main(["falsify", "--input", str(fals_spec), "--output", str(fals_out)]), 0)
-        self.assertEqual(json.loads(fals_out.read_text(encoding="utf-8"))["verdict"], "advance")
+        report = self._decision("falsify", {
+            "shortlist_size": 1,
+            "strategies": ["temporal", "planner"],
+            "cases": [{
+                "case_id": "c1",
+                "family": "fam_holdout",
+                "held_out": True,
+                "layouts": [
+                    {
+                        "layout_id": "l_good",
+                        "worst_peak_us": 54_000.0,
+                        "predicted_peak_us": 54_200.0,
+                        "safe_gain": True,
+                        "independently_qualified": True,
+                        "device_minutes": 1.0,
+                    },
+                    {
+                        "layout_id": "l_bad",
+                        "worst_peak_us": 60_500.0,
+                        "predicted_peak_us": 58_000.0,
+                        "allowance_violated": True,
+                        "device_minutes": 1.0,
+                    },
+                ],
+                "strategy_rankings": {"temporal": ["l_good", "l_bad"], "planner": ["l_bad", "l_good"]},
+            }],
+        })
+        self.assertEqual(report["verdict"], "advance")
 
 
 if __name__ == "__main__":

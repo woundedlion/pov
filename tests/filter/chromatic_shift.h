@@ -18,7 +18,7 @@ namespace hs_test::filter_tests {
 
 /**
  * @brief Verifies ChromaticShift emits the original colour plus three
- *        single-channel copies shifted to x+1/x+2/x+3 (R, G, B respectively),
+ *        single-channel copies offset from the nearest column,
  *        and that Spread scales those offsets and the segment margin.
  */
 inline void test_chromatic_shift_fanout() {
@@ -36,12 +36,12 @@ inline void test_chromatic_shift_fanout() {
   Tap taps[8]{};
   int count = 0;
   Pixel src(100, 150, 200);
-  cs.plot(10.0f, 5.0f, src, 0.0f, 1.0f,
-          [&](float x, float y, const Pixel &c, float, float a) {
-            if (count < 8)
-              taps[count] = {x, y, c, a};
-            ++count;
-          });
+  const auto record = [&](float x, float y, const Pixel &c, float, float a) {
+    if (count < 8)
+      taps[count] = {x, y, c, a};
+    ++count;
+  };
+  cs.plot(10.0f, 5.0f, src, 0.0f, 1.0f, record);
 
   // Original + 3 channel-shifted copies.
   HS_EXPECT_EQ(count, 4);
@@ -78,32 +78,27 @@ inline void test_chromatic_shift_fanout() {
   HS_EXPECT_EQ(taps[3].c.g, 0);
   HS_EXPECT_EQ(taps[3].c.b, src.b);
 
-  count = 0;
-  cs.plot(63.0f, 5.0f, src, 0.0f, 1.0f,
-          [&](float x, float y, const Pixel &c, float, float a) {
-            if (count < 8)
-              taps[count] = {x, y, c, a};
-            ++count;
-          });
-  HS_EXPECT_EQ(count, 4);
-  HS_EXPECT_EQ(taps[0].x, 63.0f);
-  HS_EXPECT_EQ(taps[1].x, 0.0f);
-  HS_EXPECT_EQ(taps[2].x, 1.0f);
-  HS_EXPECT_EQ(taps[3].x, 2.0f);
-  HS_EXPECT_EQ(taps[1].c.r, src.r);
-  HS_EXPECT_EQ(taps[2].c.g, src.g);
-  HS_EXPECT_EQ(taps[3].c.b, src.b);
+  const auto check_fringe = [&](float x, float red) {
+    count = 0;
+    cs.plot(x, 5.0f, src, 0.0f, 1.0f, record);
+    HS_EXPECT_EQ(count, 4);
+    HS_EXPECT_EQ(taps[0].x, x);
+    HS_EXPECT_EQ(taps[1].x, red);
+    HS_EXPECT_EQ(taps[2].x, red + 1);
+    HS_EXPECT_EQ(taps[3].x, red + 2);
+    HS_EXPECT_EQ(taps[1].c.r, src.r);
+    HS_EXPECT_EQ(taps[2].c.g, src.g);
+    HS_EXPECT_EQ(taps[3].c.b, src.b);
+  };
+  check_fringe(63.0f, 0.0f);
+  check_fringe(10.6f, 12.0f);
+  check_fringe(63.6f, 1.0f);
 
   // A wider Spread scales every fringe offset and the margin that covers them.
   static_assert(Filter::Pixel::ChromaticShift<W, 3>::segment_margin == 9);
   Filter::Pixel::ChromaticShift<W, 3> wide;
   count = 0;
-  wide.plot(10.0f, 5.0f, src, 0.0f, 1.0f,
-            [&](float x, float y, const Pixel &c, float, float a) {
-              if (count < 8)
-                taps[count] = {x, y, c, a};
-              ++count;
-            });
+  wide.plot(10.0f, 5.0f, src, 0.0f, 1.0f, record);
   HS_EXPECT_EQ(count, 4);
   HS_EXPECT_NEAR(taps[0].x, 10.0f, 1e-5f);
   HS_EXPECT_NEAR(taps[1].x, 13.0f, 1e-5f);

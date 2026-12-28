@@ -8,7 +8,6 @@
 #pragma once
 
 #include "tests/plot_scan/sampling_fixture.h"
-#include "tests/plot_scan/geodesic_trig.h"
 #include "tests/plot_scan/raster_fixture.h"
 #include "tests/plot_scan/line.h"
 #include "tests/plot_scan/row_clip.h"
@@ -163,7 +162,6 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_swept_bounds_cover_moving_edges);
   HS_RUN(test_swept_heights_refuse_wide_spreads);
 
-  HS_RUN(test_geodesic_sincos_bit_parity);
   HS_RUN(test_line_sample_endpoints_and_unit_length);
   HS_RUN(test_line_sample_interior_between_endpoints);
   HS_RUN(test_line_sample_degenerate_segment);

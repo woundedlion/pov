@@ -253,9 +253,7 @@ inline void test_opleg_hankin_sweep_smoke() {
 
     Arena seed_scratch(morph_temp_buf, sizeof(morph_temp_buf));
     PolyMesh seed = site.seed(leg, seed_scratch);
-    std::vector<uint8_t> pal(seed.face_counts.size());
-    for (size_t f = 0; f < seed.face_counts.size(); ++f)
-      pal[f] = static_cast<uint8_t>(f % Animation::OpLeg::PALETTES);
+    const auto pal = cyclic_palettes(seed.face_counts.size());
 
     Animation::OpLeg::PaletteHandoff handoff{.bank = &bank.bank,
                                              .prev_face_palette = pal.data(),

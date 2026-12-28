@@ -12,7 +12,6 @@
 #include "tests/probe_test_util.h"
 
 #include <algorithm>
-#include <vector>
 
 namespace hs_test::conway_morph_tests {
 
@@ -34,16 +33,7 @@ inline int hankin_star_class_count(const PolyMesh &mesh, Arena &a, Arena &b) {
   MeshState hk;
   MeshOps::update_hankin(ch, hk, a, 0.0f);
   MeshOps::classify_faces_by_topology(hk, b, b, b);
-  int classes = 0;
-  std::vector<bool> seen(hk.topology.size());
-  for (size_t f = 0; f < mesh.face_counts.size(); ++f) {
-    const size_t id = hk.topology[f];
-    if (!seen[id]) {
-      seen[id] = true;
-      ++classes;
-    }
-  }
-  return classes;
+  return distinct_class_count(hk.topology.data(), 0, mesh.face_counts.size());
 }
 
 /**

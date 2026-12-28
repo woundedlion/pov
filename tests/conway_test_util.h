@@ -16,7 +16,38 @@
 #include "tests/mesh_test_util.h"
 #include "tests/test_fixture.h"
 
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
 namespace hs_test {
+
+/**
+ * @brief Checks that the target palettes form a permutation of the bank.
+ * @param landing Leg's palette assignment.
+ */
+inline void
+expect_target_permutation(const Animation::OpLeg::Landing &landing) {
+  using Animation::OpLeg;
+  bool seen_to[OpLeg::PALETTES] = {};
+  for (int i = 0; i < OpLeg::PALETTES; ++i) {
+    HS_EXPECT_LE((int)landing.to_palette[i], OpLeg::PALETTES - 1);
+    if (landing.to_palette[i] < OpLeg::PALETTES)
+      seen_to[landing.to_palette[i]] = true;
+  }
+  for (bool s : seen_to)
+    HS_EXPECT_TRUE(s);
+}
+
+/** @brief Assigns palettes cyclically in face order.
+ * @param faces Number of faces.
+ * @return One bank index per face. */
+inline std::vector<uint8_t> cyclic_palettes(size_t faces) {
+  std::vector<uint8_t> palettes(faces);
+  for (size_t f = 0; f < faces; ++f)
+    palettes[f] = static_cast<uint8_t>(f % Animation::OpLeg::PALETTES);
+  return palettes;
+}
 
 /** @brief Steps a morph leg and advances its effect's display per frame.
  * @tparam Leg Morph animation.

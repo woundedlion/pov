@@ -15,6 +15,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <set>
 
 namespace hs_test::conway_morph_tests {
 
@@ -44,6 +45,19 @@ using ConwayGraph::T_EPS;
 template <typename M> inline void classify_in_scratch(M &mesh, Arena &target) {
   MeshOps::classify_faces_by_topology(mesh, scratch_arena_a, scratch_arena_b,
                                       target);
+}
+
+/**
+ * @brief Counts the distinct topology classes of a face range.
+ * @param topology Class of each face.
+ * @param first First face counted.
+ * @param last One past the last face counted.
+ * @return Number of distinct classes.
+ */
+inline int distinct_class_count(const uint16_t *topology, size_t first,
+                                size_t last) {
+  return static_cast<int>(
+      std::set<uint16_t>(topology + first, topology + last).size());
 }
 
 /**

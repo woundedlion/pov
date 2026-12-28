@@ -178,7 +178,7 @@ inline void test_shader_chain_atlas_full_face_edge_fade() {
   for (float scale : {0.25f, 1.0f, 4.0f}) {
     projection.coordinate_scale = scale;
     source.edge_width = 0.5f * scale;
-    HS_EXPECT_TRUE(source.edge_width <= width_field->max);
+    HS_EXPECT_LE(source.edge_width, width_field->max);
     program.prepare(ctx);
     for (size_t index = 0; index < std::size(points); ++index) {
       const PB::SphereSample seed{points[index].normalized(), 0.0f};
@@ -438,7 +438,7 @@ inline void expect_project_parameter_control(In::ChainProgram &program,
         !plane_identical(BoundStage::run(seed, mirror, prepared),
                          BoundStage::run(seed, changed, changed_prepared));
   }
-  HS_EXPECT_TRUE(differences > 0);
+  HS_EXPECT_GT(differences, 0);
   expect_project_op_parity<BoundStage>(program, ctx);
 }
 
@@ -536,10 +536,10 @@ inline void test_shader_chain_peirce_square_dispatch() {
     const int views = static_cast<int>(sweep_views().size());
     if (meridian == 0.0f) {
       HS_EXPECT_EQ(fast_matches, views);
-      HS_EXPECT_TRUE(exact_matches < views);
+      HS_EXPECT_LT(exact_matches, views);
     } else {
       HS_EXPECT_EQ(exact_matches, views);
-      HS_EXPECT_TRUE(fast_matches < views);
+      HS_EXPECT_LT(fast_matches, views);
     }
   }
 }

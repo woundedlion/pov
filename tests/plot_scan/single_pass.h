@@ -341,14 +341,9 @@ inline void test_rasterize_default_sampling_policy_parity() {
   constexpr float POLICY_TOL = 1e-4f;
   ScratchScope sc(plot_arena());
   Fragments points;
-  points.bind(plot_arena(), 18);
-  const math::Basis shape_basis = math::make_basis(
-      math::Quaternion(0.91f, -0.17f, 0.31f, 0.21f).normalized(), math::X_AXIS);
-  constexpr float RADIUS = 0.83f;
-  Plot::Star<Plot::PlanarProjection>::sample(
-      points, Render::Star(shape_basis, RADIUS, 8, 0.73f));
-  const math::Basis planar_basis =
-      Plot::planar_chart_basis(math::get_antipode(shape_basis, RADIUS).first.v);
+  const math::Basis planar_basis = sample_planar_star(
+      points, {math::Quaternion(0.91f, -0.17f, 0.31f, 0.21f).normalized(),
+               0.83f, 8, 0.73f});
 
   auto capture = [&]<Plot::RasterSamplingPolicy Policy>() {
     auto shader = [](const math::Vector &, Fragment &f) {

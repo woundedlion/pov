@@ -486,8 +486,7 @@ inline void test_hankinsolids_handoff_history() {
   }
   Spacetime::set_flat_surface(false);
   effect.setAnimationsPaused(false);
-  effect.draw_frame();
-  effect.advance_display();
+  hs_test::run_frames(effect, 1);
   HS_EXPECT_EQ(WB::drawn_cycle_frame(effect), 4);
   HS_EXPECT_EQ(WB::cycle_frame(effect), 5);
   Spacetime::set_flat_surface(true);
@@ -683,10 +682,7 @@ inline void test_hankinsolids_morph_draws_carry_previous_vertices() {
   }
   HS_EXPECT_TRUE(moved);
   HS_EXPECT_EQ(effect.updateParameter("Angle", 0.3f), ParamSetResult::APPLIED);
-  effect.draw_frame();
-  effect.advance_display();
-  effect.draw_frame();
-  effect.advance_display();
+  hs_test::run_frames(effect, 2);
   HS_EXPECT_FALSE(recorder.draws.back().has_previous);
 }
 

@@ -13,6 +13,7 @@
 #include <vector>
 #include <bit>
 #include <cmath>
+#include <cinttypes>
 #include <algorithm>
 #include <numbers>
 #include <string_view>
@@ -97,9 +98,7 @@ inline void test_partial_bookend_classification() {
       Solids::finalize_solid(MeshOps::dual(seed, aux, temp), persist);
   classify_in_scratch(dual, persist);
   const size_t faces = dual.face_counts.size() + dual.vertices.size();
-  std::vector<uint8_t> palettes(faces);
-  for (size_t f = 0; f < faces; ++f)
-    palettes[f] = static_cast<uint8_t>(f % OpLeg::PALETTES);
+  const auto palettes = cyclic_palettes(faces);
   const OpLeg::PaletteHandoff handoff{
       .bank = &bank.bank,
       .prev_face_palette = palettes.data(),
@@ -178,11 +177,9 @@ inline void test_prepared_bridge() {
   Arena persist(morph_persist_buf, sizeof(morph_persist_buf));
   const PolyMesh seed = build_step_leg_seed(WIDE_TRUNCATED_BRIDGE, persist);
   const auto prepared = OpLeg::prepare_bridge(seed, persist);
-  std::vector<uint8_t> palettes(seed.face_counts.size());
+  const auto palettes = cyclic_palettes(seed.face_counts.size());
   std::vector<math::Vector> centroids(seed.face_counts.size());
   MeshOps::face_centroids_into(seed, centroids.data());
-  for (size_t f = 0; f < palettes.size(); ++f)
-    palettes[f] = static_cast<uint8_t>(f % OpLeg::PALETTES);
   const OpLeg::PaletteHandoff handoff{.bank = &bank.bank,
                                       .prev_face_palette = palettes.data(),
                                       .prev_faces = palettes.size(),
@@ -724,9 +721,7 @@ inline void check_geometric_closing(
   using Animation::OpLeg;
   const size_t nf = arrival_centroids.size();
   Arena geometric_arena(morph_aux_buf, sizeof(morph_aux_buf));
-  std::vector<uint8_t> geometric_palette(nf);
-  for (size_t f = 0; f < nf; ++f)
-    geometric_palette[f] = static_cast<uint8_t>(f % OpLeg::PALETTES);
+  const auto geometric_palette = cyclic_palettes(nf);
   OpLeg::PaletteHandoff geometric_handoff{
       .bank = &bank.bank,
       .prev_face_palette = geometric_palette.data(),
@@ -745,23 +740,6 @@ inline void check_geometric_closing(
 }
 
 /**
- * @brief Summed absolute 8-bit channel difference between two frames.
- * @param a,b Same-sized frames.
- * @return Summed channel difference.
- */
-inline long long frame_color_difference(const std::vector<Pixel> &a,
-                                        const std::vector<Pixel> &b) {
-  long long sum = 0;
-  for (size_t i = 0; i < a.size(); ++i) {
-    const int dr = std::abs((a[i].r >> 8) - (b[i].r >> 8));
-    const int dg = std::abs((a[i].g >> 8) - (b[i].g >> 8));
-    const int db = std::abs((a[i].b >> 8) - (b[i].b >> 8));
-    sum += dr + dg + db;
-  }
-  return sum;
-}
-
-/**
  * @brief Drives the dual bridge's medial -> closing-leg handoff on every
  *        DUAL-leg seed and pins the face correspondence across the seam.
  * @details The closing leg's face list is block-transposed against the
@@ -774,7 +752,7 @@ inline void check_opleg_dual_bridge_seam(bool preserve_palettes) {
   constexpr int SWEEP = 24;
   constexpr int RW = 288, RH = 144;
   // The seam step's summed difference, in control-step units.
-  constexpr long long SEAM_CONTROL_RATIO_MAX = 10;
+  constexpr uint64_t SEAM_CONTROL_RATIO_MAX = 10;
 
   static Pipeline<RW, RH> filters;
 
@@ -802,9 +780,7 @@ inline void check_opleg_dual_bridge_seam(bool preserve_palettes) {
       ambo_p = Solids::finalize_solid(MeshOps::ambo(p, aux, temp), leg);
     }
     const size_t nf = ambo_p.face_counts.size();
-    std::vector<uint8_t> pal2(nf);
-    for (size_t face = 0; face < nf; ++face)
-      pal2[face] = static_cast<uint8_t>(face % OpLeg::PALETTES);
+    const auto pal2 = cyclic_palettes(nf);
     hs_test::StubEffect fx(RW, RH);
     std::vector<Pixel> snaps[3]; // leg-2 last, leg-3 first, leg-3 second
     const uint8_t *expected_palettes = pal2.data();
@@ -903,8 +879,10 @@ inline void check_opleg_dual_bridge_seam(bool preserve_palettes) {
       HS_EXPECT_GT(count_lit(frame), static_cast<size_t>(RW * RH / 100));
     }
 
-    const long long seam_sum = frame_color_difference(snaps[0], snaps[1]);
-    const long long ctrl_sum = frame_color_difference(snaps[1], snaps[2]);
+    const uint64_t seam_sum =
+        compare_buffers(snaps[0], snaps[1]).total_absolute_error;
+    const uint64_t ctrl_sum =
+        compare_buffers(snaps[1], snaps[2]).total_absolute_error;
     HS_EXPECT_LT(seam_sum, SEAM_CONTROL_RATIO_MAX * ctrl_sum);
 
     if (preserve_palettes) {
@@ -913,7 +891,7 @@ inline void check_opleg_dual_bridge_seam(bool preserve_palettes) {
       HS_EXPECT_EQ(drawn, SWEEP);
     }
     std::printf("  [opleg seam] %s: F=%zu blocks %zu/%zu, color difference "
-                "%lld (control %lld, limit %lld)%s\n",
+                "%" PRIu64 " (control %" PRIu64 ", limit %" PRIu64 ")%s\n",
                 site.name, nf, df, nf - df, seam_sum, ctrl_sum,
                 SEAM_CONTROL_RATIO_MAX * ctrl_sum,
                 hs_test::stats().failed != failed_before ? " FAILED" : "");

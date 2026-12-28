@@ -163,6 +163,7 @@ inline void test_lerp_oklch_achromatic_hue() {
   OKLCH red = srgb_to_oklch(255, 0, 0);
   OKLCH from_gray = lerp_oklch(a, red, 0.5f);
   HS_EXPECT_NEAR(from_gray.h, red.h, 1e-6f);
+  HS_EXPECT_NEAR(lerp_oklch(red, a, 0.5f).h, red.h, 1e-6f);
 }
 
 /**

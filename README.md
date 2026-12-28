@@ -2183,7 +2183,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── run_effect_cases_ring_spin.cpp Ring spin case wrappers and focused runner
 │   ├── run_effect_cases_rings.cpp Rings case wrappers and focused runner
 │   ├── run_effect_cases_roster.cpp Roster case wrappers and focused runner
-│   ├── run_effect_cases_shapeshifter_cases.cpp ShapeShifter case wrappers and focused runner
+│   ├── run_effect_cases_shapeshifter.cpp ShapeShifter case wrappers and focused runner
 │   ├── run_effect_cases_spherical_harmonics.cpp Spherical harmonics case wrappers and focused runner
 │   ├── hd107s_test_util.h Shared HD107S calibration reset helper
 │   ├── probe_test_util.h  Captured-failure probes that restore harness state

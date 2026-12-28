@@ -205,16 +205,15 @@ inline void test_scan_pulls_back_through_replicas() {
   orientation.push(motion.current);
   Pipeline<W, H, Filter::World::Replicate<W>, Filter::World::Orient> spun(
       COPIES, orientation);
-  HS_EXPECT_GT(
-      expect_factored_tolerance<W>(
-          "replicate then orient", render_through<W, H>(spun, pulled),
-          render_state_oracle<W, H>([&](Pipeline<W, H> &pipeline,
-                                        Canvas &canvas, float u) {
-            const math::Quaternion q =
-                math::slerp(motion.previous, motion.current, u).normalized();
-            copies(pipeline, canvas, [&](int k) { return q * turn(k); });
-          })),
-      200);
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "replicate then orient", render_through<W, H>(spun, pulled),
+                   render_state_oracle<W, H>(
+                       [&](Pipeline<W, H> &pipeline, Canvas &canvas, float u) {
+                         const math::Quaternion q = motion.at(u);
+                         copies(pipeline, canvas,
+                                [&](int k) { return q * turn(k); });
+                       })),
+               200);
 }
 
 /** @brief Finds the filled pole of a star.
@@ -240,8 +239,9 @@ inline void test_scan_pulls_back_through_orient_slice() {
                                    math::Orientation<>(tilt.previous)};
   slices[0].push(swing.current);
   slices[1].push(tilt.current);
-  Pipeline<W, H, Filter::World::OrientSlice> sliced(Filter::World::OrientSlice(
-      std::span<const math::Orientation<>>(slices), math::Y_AXIS));
+  const Filter::World::OrientSlice selector(
+      std::span<const math::Orientation<>>(slices), math::Y_AXIS);
+  Pipeline<W, H, Filter::World::OrientSlice> sliced(selector);
   const math::Basis south_basis =
       math::make_basis(math::Quaternion(), PULLED_SOUTH);
   const math::Basis north_basis =
@@ -252,8 +252,6 @@ inline void test_scan_pulls_back_through_orient_slice() {
     const SDF::Union<SDF::Star, SDF::Star> both(south_star, north_star);
     Scan::rasterize<W, H, false>(pipeline, canvas, both, basis_flat_shader);
   };
-  const Filter::World::OrientSlice selector(
-      std::span<const math::Orientation<>>(slices), math::Y_AXIS);
   const auto slice_of = [&](const SDF::Star &star, const math::Vector &normal) {
     return selector.slice_of(star_interior(star, normal));
   };
@@ -283,16 +281,13 @@ inline void test_scan_pulls_back_through_orient_slice() {
                          })),
                  20);
   }
-  HS_EXPECT_GT(
-      expect_factored_tolerance<W>(
-          "column time", render_through<W, H>(sliced, pulled),
-          render_state_oracle<W, H>([&](Pipeline<W, H> &pipeline,
-                                        Canvas &canvas, float u) {
-            parts(pipeline, canvas,
-                  math::slerp(swing.previous, swing.current, u).normalized(),
-                  math::slerp(tilt.previous, tilt.current, u).normalized());
-          })),
-      20);
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "column time", render_through<W, H>(sliced, pulled),
+                   render_state_oracle<W, H>(
+                       [&](Pipeline<W, H> &pipeline, Canvas &canvas, float u) {
+                         parts(pipeline, canvas, swing.at(u), tilt.at(u));
+                       })),
+               20);
 }
 
 /**
@@ -345,8 +340,7 @@ inline void test_scan_pulls_back_orient_slice_under_column_basis() {
           math::Vector(1.0f, 0.3f, 0.0f).normalized(), 0.4f))};
   const Filter::World::OrientSlice selector(
       std::span<const math::Orientation<>>(slices), math::Y_AXIS);
-  Pipeline<W, H, Filter::World::OrientSlice> sliced(Filter::World::OrientSlice(
-      std::span<const math::Orientation<>>(slices), math::Y_AXIS));
+  Pipeline<W, H, Filter::World::OrientSlice> sliced(selector);
   const auto slice_of = [&](const math::Vector &normal,
                             const math::Quaternion &q) {
     const math::Basis basis = math::make_basis(q, normal);
@@ -368,8 +362,7 @@ inline void test_scan_pulls_back_orient_slice_under_column_basis() {
   };
   const auto expected = render_state_oracle<W, H>(
       [&](Pipeline<W, H> &pipeline, Canvas &canvas, float u) {
-        const math::Quaternion q =
-            math::slerp(motion.previous, motion.current, u).normalized();
+        const math::Quaternion q = motion.at(u);
         for (size_t slice : {0u, 1u})
           for (const math::Vector &normal : {PULLED_SOUTH, PULLED_NORTH})
             if (slice_of(normal, q) == slice) {
@@ -421,16 +414,13 @@ inline void test_scan_pulls_back_through_later_and_identity_stages() {
                      render_stub_frame<W, H>(through_hole(motion.current))),
                  40);
   }
-  HS_EXPECT_GT(
-      expect_factored_tolerance<W>(
-          "hole column time", render_through<W, H>(holed, pulled),
-          render_state_oracle<W, H>([&](Pipeline<W, H> &pipeline,
-                                        Canvas &canvas, float u) {
-            through_hole(
-                math::slerp(motion.previous, motion.current, u).normalized())(
-                pipeline, canvas);
-          })),
-      40);
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "hole column time", render_through<W, H>(holed, pulled),
+                   render_state_oracle<W, H>(
+                       [&](Pipeline<W, H> &pipeline, Canvas &canvas, float u) {
+                         through_hole(motion.at(u))(pipeline, canvas);
+                       })),
+               40);
 
   const ScopedTemporalSampling frame_time(false);
   for (bool flip : {false, true}) {
@@ -445,9 +435,7 @@ inline void test_scan_pulls_back_through_later_and_identity_stages() {
     const Filter::World::OrientSlice selector(
         std::span<const math::Orientation<>>(slices), math::Y_AXIS);
     Pipeline<W, H, Filter::World::Orient, Filter::World::OrientSlice> later(
-        turned,
-        Filter::World::OrientSlice(std::span<const math::Orientation<>>(slices),
-                                   math::Y_AXIS));
+        turned, selector);
     const math::Basis sb = math::make_basis(math::Quaternion(), PULLED_SOUTH);
     const math::Basis nb = math::make_basis(math::Quaternion(), PULLED_NORTH);
     const SDF::Star south_star(Render::Star(sb, SLICE_STAR_RADIUS, 5));
@@ -1706,10 +1694,7 @@ inline void test_moving_ring_group_pulls_back_at_column_times() {
   const auto expected = [&](auto pull) {
     return render_state_oracle<W, H>(
         [&](Pipeline<W, H> &pipeline, Canvas &canvas, float u) {
-          const math::Quaternion inverse =
-              math::slerp(motion.previous, motion.current, u)
-                  .normalized()
-                  .conjugate();
+          const math::Quaternion inverse = motion.at(u).conjugate();
           SDF::Ring group[N];
           rings(u, group);
           rasterize_ring_preimages(pipeline, canvas, group,

@@ -163,7 +163,7 @@ inline void test_elemental_circle_columns() {
     HS_EXPECT_LE(worst, DOCUMENT_CHANNEL_TOLERANCE);
     hs::clear_mock_time();
   };
-  for (int i : {0, 1, 2, 3}) {
+  for (size_t i = 0; i < FX::PRESET_IDS.size(); ++i) {
     HS_CONTEXT("preset", i);
     check(FX::preset(i).params, true);
   }

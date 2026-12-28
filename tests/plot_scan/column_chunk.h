@@ -115,23 +115,7 @@ inline void test_cap_ring_arc_contains_cap_knots() {
  *  footprint knot. */
 inline void test_swept_bump_arc_contains_footprint_knots() {
   constexpr int MAX_KNOTS = 288, TIME_STEPS = 128;
-  using Point = std::array<double, 3>;
-  const auto dot = [](const Point &a, const Point &b) {
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  };
-  const auto normalized = [&](Point p) {
-    const double length = std::sqrt(dot(p, p));
-    for (double &component : p)
-      component /= length;
-    return p;
-  };
-  const auto cross = [](const Point &a, const Point &b) {
-    return Point{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
-                 a[0] * b[1] - a[1] * b[0]};
-  };
-  const auto point = [](const math::Vector &p) {
-    return Point{double(p.x), double(p.y), double(p.z)};
-  };
+  using namespace reference3d;
   const auto vector = [](const Point &p) {
     return math::Vector(float(p[0]), float(p[1]), float(p[2]));
   };

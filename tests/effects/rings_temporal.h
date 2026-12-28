@@ -7,9 +7,6 @@
 /** @file rings_temporal.h
  * @brief Frozen-column oracles for growing and warped rings. */
 
-#include <charconv>
-#include <cstring>
-
 #include "tests/effects/fixture.h"
 
 namespace hs_test::effects_tests {
@@ -48,11 +45,8 @@ struct RingTemporalOracle {
     const char *filter = hs_test::env_var("HS_RING_TEMPORAL_SCENARIO");
     if (!filter || !*filter)
       return true;
-    const char *end = filter + std::strlen(filter);
     int wanted = 0;
-    const auto parsed = std::from_chars(filter, end, wanted);
-    if (parsed.ec != std::errc{} || parsed.ptr != end || wanted < 0 ||
-        wanted > 5) {
+    if (!hs_test::parse_integer(filter, wanted) || wanted < 0 || wanted > 5) {
       HS_EXPECT(false, "HS_RING_TEMPORAL_SCENARIO must be a scenario number "
                        "from 0 to 5");
       return true;

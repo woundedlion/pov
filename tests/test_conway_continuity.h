@@ -36,7 +36,6 @@ namespace hs_test {
 namespace conway_continuity_tests {
 
 using ConwayGraph::T_EPS;
-using ConwayGraph::T_EPS_AMBO;
 
 inline uint8_t cc_geom_buf[256 * 1024]; /**< Mesh / compiled-hankin arena. */
 inline uint8_t cc_temp_buf[256 * 1024]; /**< Op scratch arena. */
@@ -589,7 +588,8 @@ inline void test_adopt_bridge_arrival_geometry() {
 
   PolyMesh tetra;
   build_solid<Solids::Tetrahedron>(tetra, geom);
-  PolyMesh swept = MeshOps::truncate(tetra, geom, temp, 0.5f - T_EPS_AMBO);
+  PolyMesh swept =
+      MeshOps::truncate(tetra, geom, temp, ConwayGraph::T_TRUNCATE_PINCH_LOWER);
   PolyMesh arrived = MeshOps::ambo(tetra, geom, temp);
   HS_EXPECT_EQ(swept.face_counts.size(), arrived.face_counts.size());
 
@@ -620,11 +620,7 @@ inline void test_adopt_bridge_arrival_geometry() {
 }
 
 /**
- * @brief Verifies the DUAL_SWAP ambo crossover: truncate(cube, 0.5 -
- *        T_EPS_AMBO) and truncate(dual(cube), 0.5 - T_EPS_AMBO) render the same
- *        pixels when faces are colored by their class signature (clean side
- *        count) — the mapping the crossover uses, since emission order flips
- *        at the dual.
+ * @brief Class-colored cube and dual agree at `ConwayGraph::T_TRUNCATE_PINCH_LOWER`.
  */
 inline void test_dual_swap_crossover_framebuffer() {
   Arena geom(cc_geom_buf, sizeof(cc_geom_buf));
@@ -635,8 +631,10 @@ inline void test_dual_swap_crossover_framebuffer() {
   build_solid<Solids::Cube>(cube, geom);
   PolyMesh octa = Solids::finalize_solid(MeshOps::dual(cube, aux, temp), geom);
 
-  PolyMesh from_cube = MeshOps::truncate(cube, aux, temp, 0.5f - T_EPS_AMBO);
-  PolyMesh from_octa = MeshOps::truncate(octa, geom, temp, 0.5f - T_EPS_AMBO);
+  PolyMesh from_cube =
+      MeshOps::truncate(cube, aux, temp, ConwayGraph::T_TRUNCATE_PINCH_LOWER);
+  PolyMesh from_octa =
+      MeshOps::truncate(octa, geom, temp, ConwayGraph::T_TRUNCATE_PINCH_LOWER);
 
   // Clean side count at the shared cuboctahedron: primaries keep the seed's
   // count, vertex faces the seed's vertex degree.
@@ -667,9 +665,7 @@ inline void test_dual_swap_crossover_framebuffer() {
   render_faces(b_wrong_px, b_ms,
                [&](int f) { return class_color(octa, f, true); });
 
-  // Both sides sit T_EPS_AMBO off the clean cuboctahedron in opposite
-  // directions, a sub-pixel geometry mismatch; a wrong class mapping instead
-  // flips whole interiors.
+  // At `T_TRUNCATE_PINCH_LOWER`, the two truncations differ by subpixel offsets.
   const DiffStats st = diff_stats(a_px, fill, b_px, fill);
   const DiffStats wrong = diff_stats(a_px, fill, b_wrong_px, fill);
   std::printf("  [dual-swap] truncate(cube) vs truncate(dual(cube)) at ambo: "
@@ -732,17 +728,6 @@ inline void step_and_snapshot(Animation::OpLeg &anim, hs_test::StubEffect &fx,
     anim.step(c);
   }
   fx.advance_display();
-}
-
-/**
- * @brief Builds the standard test palette handoff arrays for a seed departed
- *        by emission order.
- * @param seed Departed base mesh.
- * @param pal Receives one palette index per face (deterministic pattern).
- */
-inline void fill_emission_handoff(const PolyMesh &seed, uint8_t *pal) {
-  for (size_t f = 0; f < seed.face_counts.size(); ++f)
-    pal[f] = static_cast<uint8_t>(f % Animation::OpLeg::PALETTES);
 }
 
 /** Squared-distance band around the nearest survivor centroid that still counts
@@ -904,11 +889,7 @@ inline void test_crossfade_exact_at_endpoints_emission() {
 
   PolyMesh cube;
   build_solid<Solids::Cube>(cube, leg);
-  uint8_t pal[16];
-  HS_EXPECT_LE(cube.face_counts.size(), std::size(pal));
-  if (cube.face_counts.size() > std::size(pal))
-    return;
-  fill_emission_handoff(cube, pal);
+  const auto pal = cyclic_palettes(cube.face_counts.size());
 
   const int edge = find_directed_edge(ConwayGraph::EDGES, ConwayGraph::CUBE,
                                       ConwayGraph::TRUNCATED_CUBE);
@@ -917,7 +898,7 @@ inline void test_crossfade_exact_at_endpoints_emission() {
     return;
 
   Animation::OpLeg::PaletteHandoff handoff{.bank = &bank.bank,
-                                           .prev_face_palette = pal,
+                                           .prev_face_palette = pal.data(),
                                            .prev_faces =
                                                cube.face_counts.size()};
 
@@ -942,7 +923,7 @@ inline void test_crossfade_exact_at_endpoints_emission() {
   // Frame 1: p = 1/SWEEP < 20%, so w == 0 — the mapped from-state, exactly.
   step_and_snapshot(anim, fx, snap);
   HS_EXPECT_SIZE_OR_RETURN(snap.colors, landing.faces);
-  expect_frame_one_shading(snap, landing, pal, bank);
+  expect_frame_one_shading(snap, landing, pal.data(), bank);
 
   for (int f = 1; f < SWEEP / 2; ++f)
     step_and_snapshot(anim, fx, snap);
@@ -1030,11 +1011,7 @@ inline void test_palette_mapping_total_all_edges() {
     if (landing.primary_faces > seed.face_counts.size())
       continue;
 
-    // The landed assignment is a permutation of the bank slots.
-    std::array<uint8_t, Animation::OpLeg::PALETTES> perm = landing.to_palette;
-    std::sort(perm.begin(), perm.end());
-    for (int i = 0; i < Animation::OpLeg::PALETTES; ++i)
-      HS_EXPECT_EQ(static_cast<int>(perm[i]), i);
+    expect_target_permutation(landing);
 
     step_and_snapshot(anim, fx, snap); // frame 1: w == 0
     HS_EXPECT_EQ(snap.colors.size(), landing.faces);
@@ -1076,10 +1053,9 @@ inline void test_palette_mapping_deterministic() {
     Arena leg(cc_leg_buf, sizeof(cc_leg_buf));
     PolyMesh cube;
     build_solid<Solids::Cube>(cube, leg);
-    uint8_t pal[16];
-    fill_emission_handoff(cube, pal);
+    const auto pal = cyclic_palettes(cube.face_counts.size());
     Animation::OpLeg::PaletteHandoff handoff{.bank = &bank.bank,
-                                             .prev_face_palette = pal,
+                                             .prev_face_palette = pal.data(),
                                              .prev_faces =
                                                  cube.face_counts.size()};
 

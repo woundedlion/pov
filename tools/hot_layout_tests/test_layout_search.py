@@ -1031,6 +1031,8 @@ class CompactReplayAndMoveTests(TempDirCase):
         self.assertEqual(inc_cmp.refills, inc_lm.refills)
         self.assertEqual(inc_cmp.sequential_refills, inc_lm.sequential_refills)
         self.assertEqual(inc_cmp.refill_events_by_set, inc_lm.refill_events_by_set)
+        self.assertEqual(inc_cmp.nonsequential_refills, inc_lm.nonsequential_refills)
+        self.assertEqual(inc_cmp.refills_by_set, inc_lm.refills_by_set)
         with self.assertRaisesRegex(KeyError, "g1"):
             ls._bucket_compact_runs(
                 runs_arr, cmeta.selectors, {k: v for k, v in pl_new.items() if k != "g1"},
@@ -1047,8 +1049,6 @@ class CompactReplayAndMoveTests(TempDirCase):
         args = (*inputs, pl_new, frozenset({"s1"}), True, False)
         full = ls._score_compact_wl_worker((*args, False))
         self.assertEqual(ls._score_compact_wl_worker((*args, True)), full)
-        self.assertEqual(inc_cmp.nonsequential_refills, inc_lm.nonsequential_refills)
-        self.assertEqual(inc_cmp.refills_by_set, inc_lm.refills_by_set)
 
     def test_compact_buckets_skip_repeated_resident_lines(self) -> None:
         line = lm.CACHE_LINE_BYTES

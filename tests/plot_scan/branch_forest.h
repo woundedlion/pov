@@ -323,12 +323,10 @@ inline Animation::BranchingParams
 column_time_params(Animation::BranchGrowthMode mode,
                    Animation::BranchRootLayout layout) {
   auto p = make_test_params(mode, layout);
-  p.seeds = 1u;
   p.subdivisions = 0u;
   p.branches = 1u;
   p.max_depth = 1u;
   p.growth_speed = 2.0f;
-  p.fade_curve = Animation::BranchFadeCurve::CRISP;
   p.fade_seconds = 10.0f;
   p.noise_type = Animation::BranchNoiseType::NONE;
   return p;
@@ -401,7 +399,6 @@ template <int W> inline TestForest<W> *isolated_scan_group() {
   auto p = make_test_params(Animation::BranchGrowthMode::BURST,
                             Animation::BranchRootLayout::EQUATOR);
   p.stroke = Animation::BranchStroke::SCAN;
-  p.seeds = 1u;
   p.max_depth = 1u;
   p.branches = 1u;
   p.max_active_tips = 1u;
@@ -594,7 +591,6 @@ inline void test_branch_forest_isolated_node_plots_once() {
   ScratchScope persist_scope(persistent_arena);
   auto single_p = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
-  single_p.seeds = 1u;
   single_p.subdivisions = 0u;
   single_p.branches = 1u;
   single_p.max_depth = 1u;
@@ -648,10 +644,7 @@ inline void test_branch_forest_growing_length_increases_with_time() {
   constexpr int W = 144, H = 72;
   const ScopedTemporalSampling sampling(false);
   ScratchScope persist_scope(persistent_arena);
-  auto p = branch_forest_detail::make_test_params(
-      Animation::BranchGrowthMode::CONTINUOUS,
-      Animation::BranchRootLayout::SINGLE);
-  p.seeds = 1u;
+  auto p = branch_forest_detail::make_test_params();
   p.subdivisions = 0u;
   p.branches = 1u;
   p.max_depth = 1u;
@@ -1786,7 +1779,6 @@ inline void test_scan_branch_forest_run_joint() {
   auto p2 = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
   p2.stroke = Animation::BranchStroke::SCAN;
-  p2.seeds = 1u;
   p2.max_depth = 1u;
   p2.branches = 1u;
   p2.max_active_tips = 1u;
@@ -1837,14 +1829,12 @@ inline void test_scan_branch_forest_stale_join() {
   auto pr = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::RELAY, Animation::BranchRootLayout::EQUATOR);
   pr.stroke = Animation::BranchStroke::SCAN;
-  pr.seeds = 1u;
   pr.branches = 1u;
   pr.max_active_tips = 2u;
   pr.max_depth = 2u;
   pr.subdivisions = 1u;
   pr.fork_depth = 0u;
   pr.fork_ttl = 0.15f;
-  pr.fade_seconds = 6.0f;
   pr.growth_speed = 4.0f;
   auto *forest =
       branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
@@ -1871,7 +1861,6 @@ inline void test_scan_branch_forest_plot_transition() {
   p.stroke = Animation::BranchStroke::SCAN;
   p.seeds = 2u;
   p.subdivisions = 3u;
-  p.fork_depth = 2u;
   p.fade_seconds = 10.0f;
   auto *forest =
       branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(

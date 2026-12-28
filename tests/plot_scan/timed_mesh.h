@@ -194,15 +194,8 @@ inline void test_column_polar_edge_budget_per_arm() {
 /** @brief Polar arcs cover their independently intersected meridians. */
 inline void test_column_polar_arc_coverage() {
   constexpr int W = 288, H = 144;
-  using Vec = std::array<double, 3>;
-  const auto cross = [](const Vec &a, const Vec &b) -> Vec {
-    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
-            a[0] * b[1] - a[1] * b[0]};
-  };
-  const auto dot = [](const Vec &a, const Vec &b) {
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  };
-  const auto angle = [&](const Vec &a, const Vec &b) {
+  using namespace reference3d;
+  const auto angle = [](const Point &a, const Point &b) {
     const auto normal = cross(a, b);
     return std::atan2(std::sqrt(dot(normal, normal)), dot(a, b));
   };
@@ -220,8 +213,7 @@ inline void test_column_polar_arc_coverage() {
         const auto at = [&](size_t vertex, float) { return ends[vertex]; };
         const Plot::GeometryCallback geometry{at, {}, false};
         const RenderRun run = render_timed_edge<W, H>(geometry, 0.0f);
-        const Vec a{ends[0].x, ends[0].y, ends[0].z};
-        const Vec b{ends[1].x, ends[1].y, ends[1].z};
+        const Point a = point(ends[0]), b = point(ends[1]);
         const auto normal = cross(a, b);
         const double length = angle(a, b);
         const double pi = std::acos(-1.0);
@@ -230,13 +222,13 @@ inline void test_column_polar_arc_coverage() {
           const double theta = column * 2.0 * pi / W;
           const double sine = std::sin(theta), cosine = std::cos(theta);
           const double horizontal = normal[0] * cosine + normal[2] * sine;
-          const Vec point{std::abs(normal[1]) * cosine,
-                          -std::copysign(1.0, normal[1]) * horizontal,
-                          std::abs(normal[1]) * sine};
-          if (angle(a, point) + angle(point, b) > length + 1e-7)
+          const Point intersection{std::abs(normal[1]) * cosine,
+                                   -std::copysign(1.0, normal[1]) * horizontal,
+                                   std::abs(normal[1]) * sine};
+          if (angle(a, intersection) + angle(intersection, b) > length + 1e-7)
             continue;
-          const double phi =
-              std::atan2(std::hypot(point[0], point[2]), point[1]);
+          const double phi = std::atan2(
+              std::hypot(intersection[0], intersection[2]), intersection[1]);
           const double row = (phi - math::DisplayGeometry<H>::NORTH_PHI) *
                              math::ROWS_PER_RADIAN<H>;
           const double pole_row = hemisphere > 0.0f ? row : H - 1 - row;
@@ -1177,6 +1169,7 @@ inline void test_column_steady_lattice() {
 
 /** @brief Carried steady-edge samples match their point-route rendering. */
 inline void test_plot_steady_edge_matches_point_route() {
+  enum class Route { REFERENCE, CARRIED, BATCHED };
   constexpr int W = 288, H = 144;
 #if defined(HS_TEST_FAST_MATH)
   constexpr int BATCHED_CHANNEL_TOL = 1;
@@ -1191,7 +1184,7 @@ inline void test_plot_steady_edge_matches_point_route() {
     const math::RotationMatrix transform(rotation);
     const math::Vector starts[2] = {math::rotate(ends[0], rotation),
                                     math::rotate(ends[1], rotation)};
-    auto render = [&](int carried) {
+    auto render = [&](Route mode) {
       hs_test::StubEffect effect(W, H);
       Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> sink;
       {
@@ -1201,10 +1194,10 @@ inline void test_plot_steady_edge_matches_point_route() {
         auto shade = [](float, float) {
           return Color4(Pixel(65535, 32768, 16384), 0.3f);
         };
-        if (carried == 2) {
+        if (mode == Route::BATCHED) {
           HS_EXPECT_TRUE((Plot::Mesh::plot_steady_edge<W, H, true>(
               route, sink, canvas, starts, ends, 16, shade, &transform)));
-        } else if (carried) {
+        } else if (mode == Route::CARRIED) {
           HS_EXPECT_TRUE((Plot::Mesh::plot_steady_edge<W, H>(
               route, sink, canvas, starts, ends, 16, shade, &transform)));
         } else {
@@ -1227,8 +1220,9 @@ inline void test_plot_steady_edge_matches_point_route() {
       capture_frame<W, H>(effect, pixels);
       return pixels;
     };
-    const auto reference = render(0), candidate = render(1),
-               batched = render(2);
+    const auto reference = render(Route::REFERENCE);
+    const auto candidate = render(Route::CARRIED);
+    const auto batched = render(Route::BATCHED);
     uint32_t energy = 0;
     for (size_t i = 0; i < reference.size(); ++i) {
       energy += reference[i].r;

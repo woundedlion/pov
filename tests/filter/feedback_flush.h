@@ -1250,9 +1250,9 @@ inline void test_feedback_flush_straddled_taps_stay_on_branch() {
 inline void test_feedback_translucent_flush_matches_opaque_blend() {
   constexpr int W = 32, H = 16;
   constexpr Pixel BACKGROUND(7000, 11000, 17000);
-  const auto render = [&](float alpha, float pole_half_res) {
+  const auto render = [&](float alpha, float pole_half_res, bool temporal) {
     reset_globals();
-    const ScopedTemporalSampling sampling(false);
+    const ScopedTemporalSampling sampling(temporal);
     ScopedArenaSplit split(4096, 131072, 131072);
     StubEffect effect(W, H);
     auto [style, pipeline] =
@@ -1280,13 +1280,16 @@ inline void test_feedback_translucent_flush_matches_opaque_blend() {
     capture_frame<W, H>(effect, frame);
     return frame;
   };
-  const auto opaque = render(1.0f, 0.0f);
-  const auto translucent = render(0.5f, 0.0f);
-  HS_EXPECT_TRUE(render(0.5f, 2.0f) == translucent);
-  HS_EXPECT_SIZE_OR_RETURN(translucent, opaque.size());
-  for (size_t i = 0; i < opaque.size(); ++i) {
-    const Pixel expected = BACKGROUND.lerp16(opaque[i], frac_to_q16(0.5f));
-    HS_EXPECT_EQ(translucent[i], expected);
+  for (bool temporal : {false, true}) {
+    HS_CONTEXT("temporal", temporal);
+    const auto opaque = render(1.0f, 0.0f, temporal);
+    const auto translucent = render(0.5f, 0.0f, temporal);
+    HS_EXPECT_TRUE(render(0.5f, 2.0f, temporal) == translucent);
+    HS_EXPECT_SIZE_OR_RETURN(translucent, opaque.size());
+    for (size_t i = 0; i < opaque.size(); ++i) {
+      const Pixel expected = BACKGROUND.lerp16(opaque[i], frac_to_q16(0.5f));
+      HS_EXPECT_EQ(translucent[i], expected);
+    }
   }
 }
 

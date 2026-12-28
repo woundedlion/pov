@@ -36,6 +36,20 @@ struct PlanarShapeCase {
   float phase;
 };
 
+/** @brief Samples a planar star in the plot arena.
+ * @param points Destination fragments.
+ * @param star Contour parameters.
+ * @return Planar chart basis for the sampled contour. */
+inline math::Basis sample_planar_star(Fragments &points,
+                                      const PlanarShapeCase &star) {
+  points.bind(plot_arena(), 2 * star.sides + 2);
+  const math::Basis basis = math::make_basis(star.orientation, math::X_AXIS);
+  Plot::Star<Plot::PlanarProjection>::sample(
+      points, Render::Star(basis, star.radius, star.sides, star.phase));
+  return Plot::planar_chart_basis(
+      math::get_antipode(basis, star.radius).first.v);
+}
+
 /** @brief Whether any bilinear screen tap of a world point reaches the clip. */
 template <int W, int H>
 inline bool taps_in_clip(const ClipRegion &clip, const math::Vector &point) {

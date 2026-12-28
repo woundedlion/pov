@@ -5,6 +5,7 @@
 #pragma once
 
 #include "tests/shader_chain_fixture.h"
+#include "core/render/pullback/composed_providers.h"
 
 namespace hs_test::shader_chain_tests {
 

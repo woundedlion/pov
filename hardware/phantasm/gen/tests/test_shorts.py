@@ -63,7 +63,7 @@ def build(symbols=(), wires=(), labels=(), global_labels=(),
             out.append(f'(mirror {s["mirror"]})')
         out.append('(unit 1)')
         out.append(f'(property "Reference" "{s["ref"]}" (at 0 0 0))')
-        out.append(f'(property "Value" "{s["value"] or s["ref"]}" (at 0 0 0))')
+        out.append(f'(property "Value" "{s["value"]}" (at 0 0 0))')
         out.append(")")
     out.append(")")
     return sexp.parse(" ".join(out))[0]

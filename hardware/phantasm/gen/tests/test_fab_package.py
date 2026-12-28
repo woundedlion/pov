@@ -205,9 +205,7 @@ class ZipMembershipTests(unittest.TestCase):
             fab.zip_members(partial)
 
     def test_the_upload_zip_itself_is_not_a_member(self):
-        self.assertNotIn("phantasm-jlc-gerbers.zip",
-                         fab.zip_members(self.EXPORTED
-                                         + ("phantasm-jlc-gerbers.zip",)))
+        self.assertNotIn(fab.ARCHIVE, fab.zip_members(self.EXPORTED + (fab.ARCHIVE,)))
 
 
 FAB_GATES = {
@@ -371,10 +369,7 @@ class PackagePromotionTests(unittest.TestCase):
             metadata["R_E"].update(lcsc="C17408", side="bottom")
             metadata["U1"].update(lcsc="C155176", rotation=180.0)
 
-            def export(stage, args):
-                fixture_export(stage, args)
-
-            patch_fab_run(stack, out, export, parse_components=comps,
+            patch_fab_run(stack, out, fixture_export, parse_components=comps,
                           validate_assembly_metadata=metadata)
             fab.main()
 
@@ -513,24 +508,22 @@ class OutputLockTests(unittest.TestCase):
 class PackageManifestTests(unittest.TestCase):
     """Fabrication manifest membership and digests."""
 
-    ARCHIVE = "phantasm-jlc-gerbers.zip"
-
     def test_manifest_covers_members_assembly_data_and_the_archive(self):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         payloads = {"phantasm-F_Cu.gtl": b"G04 gerber*",
                     "phantasm-PTH.drl": b"M48 M30",
-                    self.ARCHIVE: b"zip bytes"}
+                    fab.ARCHIVE: b"zip bytes"}
         payloads.update((name, name.encode()) for name in fab.ASSEMBLY_MEMBERS)
         for name, data in payloads.items():
             (directory / name).write_bytes(data)
         members = ["phantasm-F_Cu.gtl", "phantasm-PTH.drl"]
         lines = fab.package_manifest(str(directory), members,
-                                     self.ARCHIVE).splitlines()
+                                     fab.ARCHIVE).splitlines()
         self.assertEqual(
             lines,
             [f"{hashlib.sha256(payloads[name]).hexdigest()}  {name}"
              for name in members + list(fab.ASSEMBLY_MEMBERS)
-             + [self.ARCHIVE]])
+             + [fab.ARCHIVE]])
 
     def test_the_assembly_csvs_travel_beside_the_zip(self):
         self.assertEqual(set(fab.ASSEMBLY_MEMBERS),

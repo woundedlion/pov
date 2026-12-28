@@ -41,32 +41,42 @@ inline constexpr ClipWindow QUADRANTS[] = {
     {ORACLE_H / 2, ORACLE_H, 0, ORACLE_W / 2},
     {ORACLE_H / 2, ORACLE_H, ORACLE_W / 2, ORACLE_W}};
 
-/** @brief Timed shipping contours agree across segment clips. */
+/** @brief Compares each timed segment with its full-frame pixels.
+ * @param state Full-canvas contour stack.
+ * @param step Waveform phase advance per frame. */
+inline void expect_timed_tiles_match(OracleState state, float step) {
+  HS_CONTEXT("shape", static_cast<int>(state.shape));
+  const TimedContourRenderOptions options{.step = step};
+  const auto full = render_timed_contours(state, options);
+  double energy = 0;
+  for (float luminance : full)
+    energy += luminance;
+  HS_EXPECT_GT(energy, 0.0);
+  for (const auto &clip : QUADRANTS) {
+    state.clip = clip;
+    const auto tile = render_timed_contours(state, options);
+    for (int y = clip.y0; y < clip.y1; ++y)
+      for (int x = clip.x0; x < clip.x1; ++x)
+        HS_EXPECT_NEAR(tile[y * ORACLE_W + x], full[y * ORACLE_W + x], 1e-5f);
+  }
+}
+
+/** @brief Timed contour stacks agree across segment clips. */
 inline void test_timed_tiles_match_full_frame() {
   for (size_t i = 0; i < ShapeShifterWhiteBox::PRESET_COUNT; ++i) {
     if (ShapeShifterWhiteBox::preset_is_surface(i))
       continue;
     HS_CONTEXT("preset", static_cast<int>(i + 1));
-    OracleState state = preset_state(i);
-    const float step = preset_phase_step(i);
-    const auto full = render_timed_contours(
-        state,
-        {.step = step, .timed = true, .fraction = 1.0f, .displacement = 0.0f});
-    double energy = 0;
-    for (float luminance : full)
-      energy += luminance;
-    HS_EXPECT_GT(energy, 0.0);
-    for (const auto &clip : QUADRANTS) {
-      state.clip = clip;
-      const auto tile = render_timed_contours(state, {.step = step,
-                                                      .timed = true,
-                                                      .fraction = 1.0f,
-                                                      .displacement = 0.0f});
-      for (int y = clip.y0; y < clip.y1; ++y)
-        for (int x = clip.x0; x < clip.x1; ++x)
-          HS_EXPECT_NEAR(tile[y * ORACLE_W + x], full[y * ORACLE_W + x], 1e-5f);
-    }
+    expect_timed_tiles_match(preset_state(i), preset_phase_step(i));
   }
+  OracleState state;
+  state.shape = OracleEffect::ShapeType::SPHERICAL_STAR;
+  state.count = 24;
+  state.sides = 5;
+  expect_timed_tiles_match(state, 0.016f);
+  state.shape = OracleEffect::ShapeType::PLANAR_POLYGON;
+  state.count = 16;
+  expect_timed_tiles_match(state, 0.016f);
 }
 
 /** @brief Compares stitched tiles with a full render.

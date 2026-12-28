@@ -22,7 +22,7 @@ namespace hs_test::module_runners {
 
 /** @brief Runs the shapeshifter effect cases.
  * @return Module failure count. */
-int run_shapeshifter_cases_tests() {
+int run_shapeshifter_tests() {
   ModuleFixture fixture("effects");
   effects_tests::run_shapeshifter_cases();
   return fixture.result();

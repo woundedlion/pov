@@ -5,6 +5,7 @@
 #pragma once
 
 #include "tests/shader_chain_fixture.h"
+#include "tests/composed_frame_fixture.h"
 #include "effects/AlienCore.h"
 #include "effects/Knotwork.h"
 #include <concepts>

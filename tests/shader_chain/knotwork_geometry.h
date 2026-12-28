@@ -127,14 +127,14 @@ knotwork_nearest(Pattern::knotwork_detail::FacePoint2D q,
   return nearest_on_polyline(q, line, 1.0f / line.segments);
 }
 
-/** @brief Maps a ribbon band across a face boundary.
- * @param shape Outgoing ribbon geometry.
- * @param band Band on the outgoing face.
- * @return Incoming band on the adjacent face. */
+/** @param shape Ribbon geometry of the incoming face.
+ * @param edge Exit edge on that face.
+ * @param band Local band.
+ * @return Entry edge of the strand ending at the exit edge. */
 inline int
-knotwork_next_band(const Pattern::knotwork_detail::RibbonShape &shape,
-                   int band) {
-  return shape.is_twisted() ? shape.bands - 1 - band : band;
+knotwork_entry_side(const Pattern::knotwork_detail::RibbonShape &shape,
+                    int edge, int band) {
+  return (edge + shape.sides - shape.skip_for(band)) % shape.sides;
 }
 
 /** @brief Follows a ribbon to the next face.
@@ -150,7 +150,7 @@ knotwork_exit(const Pattern::PolygonSolidTable &table,
               int side, int band) {
   const int edge = (side + shape.skip_for(band)) % shape.sides;
   return {table.twins[table.face_he_offset[face] + edge],
-          knotwork_next_band(shape, band)};
+          shape.mate_band(band)};
 }
 
 /**
@@ -1041,19 +1041,18 @@ inline void test_shader_chain_knotwork_curve_turns() {
     const auto view = Model::prepare({}, sp, *state);
     const auto &table = *view.table;
     const auto &face_a = table.faces[0];
-    const auto &polygon = (*table.polygons)[face_a.sides - MIN_POLYGON_SIDES];
     const auto &weave = *view.weaves[view.face_weave[0]];
     const auto twin = table.twins[table.face_he_offset[0] + 0];
     const auto &face_b = table.faces[twin.face];
+    const auto &incoming = *view.weaves[view.face_weave[twin.face]];
     FaceWeave::Lines lines{};
-    weave.fill_centerlines(polygon, lines);
+    incoming.fill_centerlines(
+        (*table.polygons)[face_b.sides - MIN_POLYGON_SIDES], lines);
     for (int b = 0; b < weave.shape.bands; ++b) {
-      const auto &la = lines[b];
-      const int inc_b = knotwork_next_band(weave.shape, b);
-      const int s_b =
-          (twin.edge + weave.shape.sides - weave.shape.skip_for(inc_b)) %
-          weave.shape.sides;
-      const auto &lb = lines[s_b * weave.shape.bands + inc_b];
+      const auto &la = weave.canonical[b];
+      const int inc_b = weave.shape.mate_band(b);
+      const int s_b = knotwork_entry_side(incoming.shape, twin.edge, inc_b);
+      const auto &lb = lines[s_b * incoming.shape.bands + inc_b];
       const float port_turn = knotwork_sphere_turn_deg(
           knotwork_face_ray(face_b, lb.points[lb.segments - 1]).value(),
           knotwork_face_ray(face_a, la.points[0]).value(),
@@ -1133,15 +1132,15 @@ inline void test_shader_chain_knotwork_cube_leaf_seam() {
   const auto &weave = *cube.weaves[cube.face_weave[0]];
   const auto twin = table.twins[table.face_he_offset[0]];
   const auto &neighbor = table.faces[twin.face];
+  const auto &incoming = *cube.weaves[cube.face_weave[twin.face]];
   FaceWeave::Lines lines{};
-  weave.fill_centerlines((*table.polygons)[face.sides - MIN_POLYGON_SIDES],
-                         lines);
+  incoming.fill_centerlines(
+      (*table.polygons)[neighbor.sides - MIN_POLYGON_SIDES], lines);
   for (int b = 0; b < weave.shape.bands; ++b) {
     HS_CONTEXT("cube_band", b);
     const auto &line = weave.canonical[b];
-    const int side =
-        (twin.edge + face.sides - weave.shape.skip_for(b)) % face.sides;
-    const auto &other = lines[side * weave.shape.bands + b];
+    const int side = knotwork_entry_side(incoming.shape, twin.edge, b);
+    const auto &other = lines[side * incoming.shape.bands + b];
     const float seam = knotwork_sphere_turn_deg(
         knotwork_face_ray(neighbor, other.points[other.segments - 1]).value(),
         knotwork_face_ray(face, line.points[0]).value(),
@@ -1284,8 +1283,8 @@ inline void test_shader_chain_knotwork_route_endpoint_phases() {
         HS_EXPECT_EQ(end.identity, start.identity);
         HS_EXPECT_EQ(end.progress, start.progress);
         HS_EXPECT_EQ(end.distance, start.distance);
-        HS_EXPECT_TRUE(metrics.ribbon(view, f, s, b, {n / 2, 0.0f}).progress >
-                       metrics.ribbon(view, f, s, b, {0, 0.0f}).progress);
+        HS_EXPECT_GT(metrics.ribbon(view, f, s, b, {n / 2, 0.0f}).progress,
+                     metrics.ribbon(view, f, s, b, {0, 0.0f}).progress);
       }
     }
   }
@@ -1506,7 +1505,7 @@ inline void test_shader_chain_knotwork_solid_reset() {
   auto table = std::make_unique<PolygonSolidTable>();
   build_polygon_solid_table(KnotworkSolid::CUBE, *table, polygon_geometries());
   HS_EXPECT_TRUE(table->ready);
-  HS_EXPECT_TRUE(table->vertex_count > 0);
+  HS_EXPECT_GT(table->vertex_count, 0);
 
   table->reset();
   HS_EXPECT_TRUE(!table->ready);
@@ -1780,7 +1779,7 @@ inline void test_shader_chain_knotwork_grid_matches_scan() {
     HS_EXPECT_NEAR(a.coverage, b.coverage, 1e-4f);
     if (a.coverage > 1e-4f) {
       const float delta = fabsf(a.value - b.value);
-      HS_EXPECT_TRUE(fminf(delta, 1 - delta) < 1e-4f);
+      HS_EXPECT_LT(fminf(delta, 1 - delta), 1e-4f);
     }
   }
 
@@ -1868,9 +1867,7 @@ inline void test_shader_chain_knotwork_folded_exit_join() {
     FaceWeave::Lines other_lines{};
     other.fill_centerlines(poly_other, other_lines);
     const auto &neighbor_start = other_lines[twin.edge];
-    const int neighbor_side =
-        (twin.edge + other_face.sides - other.shape.skip_for(0)) %
-        other_face.sides;
+    const int neighbor_side = knotwork_entry_side(other.shape, twin.edge, 0);
     const auto &neighbor_end = other_lines[neighbor_side];
 
     for (int step = 30; step <= 70; ++step) {
@@ -1965,8 +1962,8 @@ inline void test_shader_chain_knotwork_ring_crossings() {
                 const float dz =
                     weave->sample_z(b, t) - weave->sample_ring_z({x, y}, index);
                 HS_EXPECT_TRUE(over ? dz > 0 : dz < 0);
-                HS_EXPECT_TRUE(weave->center_curve(index).nearest({x, y}).dist <
-                               1e-5f);
+                HS_EXPECT_LT(weave->center_curve(index).nearest({x, y}).dist,
+                             1e-5f);
               });
           HS_EXPECT_TRUE(transverse);
         }
@@ -2088,7 +2085,7 @@ inline void test_shader_chain_knotwork_vertex_crossings() {
           float h = 0;
           ornament.curves[c].intersect({}, target,
                                        [&](float fraction) { h = fraction; });
-          HS_EXPECT_TRUE(h > 0);
+          HS_EXPECT_GT(h, 0);
           const auto hit = frame.axis * frame.depth + frame.x * (target.x * h) +
                            frame.y * (target.y * h);
           float previous = -1;
@@ -2111,10 +2108,10 @@ inline void test_shader_chain_knotwork_vertex_crossings() {
                   }
                   return value;
                 });
-            HS_EXPECT_TRUE(progress >= 0);
+            HS_EXPECT_GE(progress, 0);
             if (previous >= 0) {
               const float delta = fabsf(progress - previous);
-              HS_EXPECT_TRUE(fminf(delta, 1 - delta) < 1e-4f);
+              HS_EXPECT_LT(fminf(delta, 1 - delta), 1e-4f);
             }
             previous = progress;
           }
@@ -2125,7 +2122,7 @@ inline void test_shader_chain_knotwork_vertex_crossings() {
       } while (corner.face != solid.incident[vertex].face);
     }
   }
-  HS_EXPECT_TRUE(crossing_count > 0);
+  HS_EXPECT_GT(crossing_count, 0);
 }
 
 /** @brief Catalog motifs keep piece, identity and progress registers in range
@@ -2194,7 +2191,7 @@ inline void test_shader_chain_knotwork_catalog_motif_sweep() {
     HS_EXPECT_TRUE(trim_seen);
     HS_EXPECT_EQ(center_seen, data.vertices > data.ribbon_loops);
     HS_EXPECT_EQ(vertex_seen, data.count > data.vertices);
-    HS_EXPECT_TRUE(lit > 0.0f);
+    HS_EXPECT_GT(lit, 0.0f);
   }
 }
 
@@ -2231,7 +2228,7 @@ inline void test_shader_chain_knotwork_join_limit_matches_full_reach() {
     mixed.line_thickness = 0.104f;
     mixed.line_softness = 0.25f;
     const auto clipped = Model::prepare({}, mixed, *fresh);
-    HS_EXPECT_TRUE(clipped.join_limit < clipped.shadow_limit);
+    HS_EXPECT_LT(clipped.join_limit, clipped.shadow_limit);
     auto reference = clipped;
     reference.join_limit = reference.shadow_limit;
     expect_knotwork_samples_match(mixed, clipped, reference);

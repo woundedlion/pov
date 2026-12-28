@@ -506,22 +506,7 @@ template <int W, int H> struct FaceOraclePipeline {
 template <int W, int H>
 inline size_t count_culled_face_interior(const PolyMesh &mesh,
                                          std::span<const uint16_t> indices) {
-  using Point = std::array<double, 3>;
-  const auto dot = [](const Point &a, const Point &b) {
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  };
-  const auto cross = [](const Point &a, const Point &b) {
-    return Point{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
-                 a[0] * b[1] - a[1] * b[0]};
-  };
-  const auto point = [](const math::Vector &v) { return Point{v.x, v.y, v.z}; };
-  const auto normalized = [&](Point p) {
-    const double length = std::sqrt(dot(p, p));
-    for (double &component : p)
-      component /= length;
-    return p;
-  };
-
+  using namespace reference3d;
   Point center{};
   for (const uint16_t index : indices) {
     const Point v = point(mesh.vertices[index]);

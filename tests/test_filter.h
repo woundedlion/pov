@@ -7,8 +7,6 @@
 /** @file
  * @brief Filter test-module entry. */
 
-#include "core/render/filter/pixel_chromatic_shift.h"
-#include "core/render/filter/screen_anti_alias.h"
 #include "tests/filter/trait_inheritance.h"
 #include "tests/filter/pipeline_sink.h"
 #include "tests/filter/antialias.h"
@@ -110,6 +108,7 @@ inline int run_filter_tests() {
   HS_RUN(test_placement_folds_rotations_into_mobius);
   HS_RUN(test_placed_mobius_maps_caps_and_bounds_stretch);
   HS_RUN(test_placement_carries_ring_marker_and_line_ends);
+  HS_RUN(test_mobius_placement_near_singular_step);
   HS_RUN(test_mobius_placement_interval_lifecycle);
   HS_RUN(test_mobius_placement_half_turn_step);
   HS_RUN(test_placement_binding_takes_leading_stages);

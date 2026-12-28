@@ -328,6 +328,13 @@ inline void test_planar_sampler_from_cull_parity() {
   }
 }
 
+/** @brief Seven-point star for planar sampler comparisons.
+ * @return Off-axis star parameters. */
+inline PlanarShapeCase planar_policy_star() {
+  return {math::Quaternion(0.93f, -0.11f, 0.24f, 0.25f).normalized(), 0.74f, 7,
+          1.37f};
+}
+
 /**
  * @brief Planar compile-time policies preserve positions and default registers.
  * @details Register policies never change how a position is computed;
@@ -339,14 +346,8 @@ inline void test_rasterize_planar_policy_parity() {
   constexpr float POLICY_TOL = 1e-4f;
   ScratchScope sc(plot_arena());
   Fragments points;
-  points.bind(plot_arena(), 16);
-  const math::Basis shape_basis = math::make_basis(
-      math::Quaternion(0.93f, -0.11f, 0.24f, 0.25f).normalized(), math::X_AXIS);
-  constexpr float RADIUS = 0.74f;
-  Plot::Star<Plot::PlanarProjection>::sample(
-      points, Render::Star(shape_basis, RADIUS, 7, 1.37f));
   const math::Basis planar_basis =
-      Plot::planar_chart_basis(math::get_antipode(shape_basis, RADIUS).first.v);
+      sample_planar_star(points, planar_policy_star());
 
   struct Stream {
     std::vector<math::Vector> positions;
@@ -610,13 +611,8 @@ inline void test_rasterize_planar_arc_registers_skip_culled_segments() {
   constexpr int W = 128, H = 64;
   ScratchScope sc(plot_arena());
   Fragments points;
-  points.bind(plot_arena(), 16);
-  const math::Basis shape_basis = math::make_basis(
-      math::Quaternion(0.93f, -0.11f, 0.24f, 0.25f).normalized(), math::X_AXIS);
-  Plot::Star<Plot::PlanarProjection>::sample(
-      points, Render::Star(shape_basis, 0.74f, 7, 1.37f));
   const math::Basis planar_basis =
-      Plot::planar_chart_basis(math::get_antipode(shape_basis, 0.74f).first.v);
+      sample_planar_star(points, planar_policy_star());
 
   struct Sample {
     std::array<uint32_t, 3> pos;

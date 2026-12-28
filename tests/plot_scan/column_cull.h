@@ -126,7 +126,7 @@ template <int W> inline void check_column_band_consumers() {
           continue;
         const int end = xc.re + (xc.wrap ? W : 0);
         const auto clip = Plot::ClipBand<W, H>::of(canvas.clip());
-        const float COLUMN_HALF = clip.x_half + Plot::ClipBand<W, H>::PAD;
+        const float column_half = clip.x_half + Plot::ClipBand<W, H>::PAD;
         const auto cap = Plot::cap_columns(canvas.clip());
         const auto cuts = Plot::ColumnBand::of(xc).template cut_columns<W>(
             Plot::CLIP_CUT_COL_PAD);
@@ -135,8 +135,8 @@ template <int W> inline void check_column_band_consumers() {
         sink.prepare(canvas);
         HS_CONTEXT("band", rs, count);
         HS_CONTEXT("margin", margin);
-        HS_EXPECT_LE(clip.x_center - COLUMN_HALF, xc.rs - 2.5f);
-        HS_EXPECT_GE(clip.x_center + COLUMN_HALF, end + 1.5f);
+        HS_EXPECT_LE(clip.x_center - column_half, xc.rs - 2.5f);
+        HS_EXPECT_GE(clip.x_center + column_half, end + 1.5f);
         HS_EXPECT_LE(cap.longitude - cap.half_width, (xc.rs - 1) * COLUMN);
         HS_EXPECT_GE(cap.longitude + cap.half_width + Plot::CAP_ATAN2_PAD,
                      (end + 1) * COLUMN);

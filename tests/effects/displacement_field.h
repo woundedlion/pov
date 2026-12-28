@@ -780,11 +780,7 @@ inline void test_displacement_field_pause_holds_phase_only() {
       HS_EXPECT_GT(gain, 0.0f);
       HS_EXPECT_LT(gain, 1.0f);
     }
-    for (int frame = 0; frame < WB::fade_frames<SMALL_W, SMALL_H>() + 2;
-         ++frame) {
-      effect.draw_frame();
-      effect.advance_display();
-    }
+    hs_test::run_frames(effect, WB::fade_frames<SMALL_W, SMALL_H>() + 2);
     HS_EXPECT_TRUE(WB::in_noise(effect));
     HS_EXPECT_EQ(WB::hold(effect), hold);
     HS_EXPECT_NEAR(WB::gain(effect), fade_out ? gain : 1.0f, 1e-6f);
