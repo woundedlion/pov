@@ -1451,7 +1451,7 @@ rasterize_column_time_body(PipelineT &pipeline, Canvas &canvas,
       bounds = swept->template get_vertical_bounds<H>();
     } else {
       full_rows = true;
-      bounds = swept_rows<H>(bounds, sweep);
+      bounds = swept_band<H>(shape, sweep);
     }
   }
   if (!clamp_rows_to_clip(bounds, cr, y_lo, y_hi))

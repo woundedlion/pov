@@ -16,6 +16,7 @@
 
 #include <array>
 #include <cmath>
+#include <memory>
 
 namespace {
 constexpr int W = 96;
@@ -200,6 +201,73 @@ void test_render_caps() {
   HS_EXPECT_EQ(band.y_max, 13);
 }
 
+/** @brief Shape admitted to a smooth union regardless of its own reports.
+ * @tparam Shape Wrapped shape type. */
+template <typename Shape> struct Blending : Shape {
+  static constexpr bool BLENDS_SMOOTHLY = true;
+};
+
+/** @brief A column-time sweep brings a CSG child in the unlit cap into view. */
+void test_swept_csg_band() {
+  constexpr float SWEEP = 0.1f;
+  const math::Basis polar =
+      math::make_basis(math::Quaternion(), math::Vector(0, 1, 0));
+  const SDF::Ring ring(Render::Ring(polar, 0.02f / (0.5f * math::PI_F)), 0.01f);
+  const math::Vector vertices[] = {math::pixel_to_vector<W, H>(10.0f, 70.0f),
+                                   math::pixel_to_vector<W, H>(16.0f, 70.0f),
+                                   math::pixel_to_vector<W, H>(13.0f, 76.0f)};
+  const uint16_t INDICES[] = {0, 1, 2};
+  const auto storage = std::make_unique<SDF::FaceStorage>();
+  const SDF::Face face(vertices, INDICES, *storage, math::LatitudeGeometry(H),
+                       H, nullptr, nullptr, SDF::BOUNDS_MARGIN);
+  const SDF::Bounds parked = ring.get_vertical_bounds<H>();
+  HS_EXPECT_GT(parked.y_min, parked.y_max);
+  const SDF::Bounds alone = ring.swept(SWEEP).get_vertical_bounds<H>();
+  HS_EXPECT_LE(alone.y_min, alone.y_max);
+  const auto face_rows = face.get_vertical_bounds<H>();
+  HS_EXPECT_GT(face_rows.y_min, alone.y_max);
+
+  const auto covers = [&](const char *label, const auto &shape,
+                          const SDF::Bounds &child) {
+    HS_CONTEXT(label);
+    const SDF::Bounds band = Scan::swept_band<H>(shape, SWEEP);
+    HS_EXPECT_LE(band.y_min, child.y_min);
+    HS_EXPECT_GE(band.y_max, child.y_max);
+  };
+  const SDF::Union both(ring, face);
+  covers("union", both, alone);
+  constexpr float WELD = 0.05f;
+  const Blending<SDF::Ring> blending_ring{ring};
+  const Blending<SDF::Face> blending_face{face};
+  covers("smooth union", SDF::SmoothUnion(blending_ring, blending_face, WELD),
+         ring.swept(SWEEP + WELD).get_vertical_bounds<H>());
+  covers("subtract", SDF::Subtract(both, face), alone);
+  covers("intersection", SDF::Intersection(both, both), alone);
+  covers("repeat", SDF::AngularRepeat(both, 3), alone);
+
+  const hs_test::ScopedTemporalSampling sampling(true);
+  auto basis = std::make_unique<Scan::ColumnBasisTable<W, H>>();
+  const Scan::ColumnBasis time = basis->prepare(
+      math::make_rotation(math::X_AXIS, SWEEP), math::Quaternion());
+  const auto cap_pixels = [&](const auto &shape) {
+    hs_test::StubEffect effect(W, H);
+    Pipeline<W, H> pipeline;
+    {
+      Canvas canvas(effect);
+      canvas.set_column_basis(&time);
+      Scan::rasterize<W, H, false>(
+          pipeline, canvas, shape, [](const math::Vector &, Fragment &f) {
+            f.color = Color4(Pixel(52000, 21000, 9000), 1.0f);
+          });
+    }
+    effect.advance_display();
+    return hs_test::count_lit_region(effect, W, alone.y_max + 1);
+  };
+  const size_t lit = cap_pixels(ring);
+  HS_EXPECT_GT(lit, size_t{0});
+  HS_EXPECT_EQ(cap_pixels(both), lit);
+}
+
 /**
  * @brief Feedback distinguishes true pole rows from calibrated endpoint
  * rings.
@@ -229,5 +297,6 @@ int main() {
   test_feedback_endpoint_rings();
   hs_test::pole_geometry::check_feedback_device_budget<W, H>();
   test_render_caps();
+  test_swept_csg_band();
   return fixture.result() ? 1 : 0;
 }

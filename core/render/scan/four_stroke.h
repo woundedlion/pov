@@ -344,8 +344,7 @@ void rasterize_four_stroke_sdf(
            return padded.template get_horizontal_intervals<W, H>(y, out);
          }));
   } else {
-    walk(swept_rows<H>(shape.template get_vertical_bounds<H>(), padding),
-         [](int, auto &&) { return false; });
+    walk(swept_band<H>(shape, padding), [](int, auto &&) { return false; });
   }
 }
 

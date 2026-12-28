@@ -278,6 +278,50 @@ inline SDF::Bounds swept_rows(const SDF::Bounds &bounds, float sweep) {
       geometry.row_to_phi(static_cast<float>(bounds.y_max)) + sweep);
 }
 
+namespace detail {
+/** @brief Whether a shape type is a given two-child CSG node.
+ * @tparam Shape Shape type.
+ * @tparam Node CSG node template. */
+template <typename Shape, template <typename, typename> class Node>
+inline constexpr bool IS_CSG_NODE = false;
+/// A node instantiation matches its own template.
+template <typename A, typename B, template <typename, typename> class Node>
+inline constexpr bool IS_CSG_NODE<Node<A, B>, Node> = true;
+} // namespace detail
+
+/**
+ * @brief Row band covering a shape or CSG node swept by up to an arc.
+ * @tparam H Canvas height in rows.
+ * @tparam Shape Shape or CSG node type.
+ * @param shape Shape at the current endpoint.
+ * @param sweep Largest arc any point moves (radians).
+ * @return Rows covering every point within @p sweep of the shape, including
+ *         children that start outside the display.
+ */
+template <int H, typename Shape>
+inline SDF::Bounds swept_band(const Shape &shape, float sweep) {
+  if constexpr (SDF::SweptBounded<Shape>) {
+    return shape.swept(sweep).template get_vertical_bounds<H>();
+  } else if constexpr (detail::IS_CSG_NODE<Shape, SDF::Subtract>) {
+    return swept_band<H>(shape.a, sweep);
+  } else if constexpr (detail::IS_CSG_NODE<Shape, SDF::Intersection>) {
+    const SDF::Bounds a = swept_band<H>(shape.a, sweep);
+    const SDF::Bounds b = swept_band<H>(shape.b, sweep);
+    return {std::max(a.y_min, b.y_min), std::min(a.y_max, b.y_max)};
+  } else if constexpr (detail::IS_CSG_NODE<Shape, SDF::Union> ||
+                       detail::IS_CSG_NODE<Shape, SDF::SmoothUnion>) {
+    if constexpr (detail::IS_CSG_NODE<Shape, SDF::SmoothUnion>)
+      sweep += shape.k;
+    return SDF::union_vertical_bounds(swept_band<H>(shape.a, sweep),
+                                      swept_band<H>(shape.b, sweep), 0, H - 1);
+  } else {
+    if constexpr (requires { shape.folds_about_y(); })
+      if (shape.folds_about_y())
+        return swept_band<H>(shape.shape, sweep);
+    return swept_rows<H>(shape.template get_vertical_bounds<H>(), sweep);
+  }
+}
+
 /**
  * @brief Per-column pixel basis of a rigid rotation over one effect frame.
  * @tparam W Canvas width in columns.
