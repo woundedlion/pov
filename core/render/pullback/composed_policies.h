@@ -195,34 +195,34 @@ struct Spec {
 constexpr std::string_view projection_operator_id(ProjectionKind projection) {
   switch (projection) {
   case ProjectionKind::STEREOGRAPHIC:
-    return "project.stereographic.v2";
+    return Projection::OperatorId::STEREOGRAPHIC;
   case ProjectionKind::GNOMONIC_FOLDED:
   case ProjectionKind::GNOMONIC:
-    return "project.gnomonic.v2";
+    return Projection::OperatorId::GNOMONIC;
   case ProjectionKind::EQUIRECTANGULAR:
-    return "project.equirectangular.v2";
+    return Projection::OperatorId::EQUIRECTANGULAR;
   case ProjectionKind::FOLDED_SINUSOIDAL:
-    return "project.folded-sinusoidal.v2";
+    return Projection::OperatorId::FOLDED_SINUSOIDAL;
   case ProjectionKind::PEIRCE_SQUARE_FAST:
-    return "project.peirce-square-fast.v3";
+    return Projection::OperatorId::PEIRCE_SQUARE_FAST;
   case ProjectionKind::PEIRCE:
-    return "project.peirce.v3";
+    return Projection::OperatorId::PEIRCE;
   case ProjectionKind::BONNE:
-    return "project.bonne.v3";
+    return Projection::OperatorId::BONNE;
   case ProjectionKind::AIROCEAN:
-    return "project.airocean.v3";
+    return Projection::OperatorId::AIROCEAN;
   case ProjectionKind::TETRAHEDRAL:
-    return "project.tetrahedral.v1";
+    return Projection::OperatorId::TETRAHEDRAL;
   case ProjectionKind::CUBIC:
-    return "project.cubic.v1";
+    return Projection::OperatorId::CUBIC;
   case ProjectionKind::OCTAHEDRAL:
-    return "project.octahedral.v1";
+    return Projection::OperatorId::OCTAHEDRAL;
   case ProjectionKind::DODECAHEDRAL:
-    return "project.dodecahedral.v1";
+    return Projection::OperatorId::DODECAHEDRAL;
   case ProjectionKind::ICOSAHEDRAL:
-    return "project.icosahedral.v1";
+    return Projection::OperatorId::ICOSAHEDRAL;
   case ProjectionKind::CUBED_SPHERE:
-    return "project.cubed-sphere.v1";
+    return Projection::OperatorId::CUBED_SPHERE;
   case ProjectionKind::NONE:
     return {};
   }

@@ -197,7 +197,7 @@ struct ProjectOpModel : ValueStateModel<SpatialWalkState> {
 /** @brief SPHERE→PLANE crossing: the stereographic projection. */
 struct ProjectStereographic
     : ProjectOpModel<ProjectStereographic, ProjectChainParams> {
-  static constexpr const char *ID = "project.stereographic.v2";
+  static constexpr const char *ID = Projection::OperatorId::STEREOGRAPHIC;
   static constexpr const char *NAME = "Stereographic";
 
   /** @brief Bound at the stereographic pole cap. @return The bound. */
@@ -217,7 +217,7 @@ struct ProjectStereographic
 struct ProjectFoldedSinusoidal
     : ProjectOpModel<ProjectFoldedSinusoidal, RegularProjectChainParams> {
   static constexpr bool EDGE_DISTANCE_AVAILABLE = false;
-  static constexpr const char *ID = "project.folded-sinusoidal.v2";
+  static constexpr const char *ID = Projection::OperatorId::FOLDED_SINUSOIDAL;
   static constexpr const char *NAME = "Folded Sinusoidal";
 
   static ProjectionResult project(const math::Vector &local,
@@ -229,7 +229,7 @@ struct ProjectFoldedSinusoidal
 /** @brief SPHERE→PLANE crossing: the equirectangular projection. */
 struct ProjectEquirectangular
     : ProjectOpModel<ProjectEquirectangular, MeridianProjectChainParams> {
-  static constexpr const char *ID = "project.equirectangular.v2";
+  static constexpr const char *ID = Projection::OperatorId::EQUIRECTANGULAR;
   static constexpr const char *NAME = "Equirectangular";
 
   static ProjectionResult project(const math::Vector &local,
@@ -261,7 +261,7 @@ static_assert(
 /** @brief SPHERE→PLANE crossing: the gnomonic projection under a hemisphere
     topology. */
 struct ProjectGnomonic : ProjectOpModel<ProjectGnomonic, GnomonicChainParams> {
-  static constexpr const char *ID = "project.gnomonic.v2";
+  static constexpr const char *ID = Projection::OperatorId::GNOMONIC;
   static constexpr const char *NAME = "Gnomonic";
 
   static Prepared prepare(const FrameContext &ctx, const Params &params,
@@ -367,7 +367,7 @@ struct PeirceChainParams : ScaledProjectParams<MeridianProjectChainParams> {
     layout topology. */
 struct ProjectPeirceV3
     : ProjectOpModel<ProjectPeirceV3, PeirceChainParams, true> {
-  static constexpr const char *ID = "project.peirce.v3";
+  static constexpr const char *ID = Projection::OperatorId::PEIRCE;
   static constexpr const char *NAME = "Peirce Layout";
   static Prepared prepare(const FrameContext &ctx, const Params &params,
                           const State &state) {
@@ -389,7 +389,7 @@ struct ProjectPeirceV3
 struct ProjectPeirceSquareFastV3
     : ProjectOpModel<ProjectPeirceSquareFastV3,
                      ScaledProjectParams<ProjectChainParams>> {
-  static constexpr const char *ID = "project.peirce-square-fast.v3";
+  static constexpr const char *ID = Projection::OperatorId::PEIRCE_SQUARE_FAST;
   static constexpr const char *NAME = "Peirce Scaled Fast Square";
   static constexpr bool APPROXIMATE = true;
   static constexpr ApproximationOracleId ORACLE =
@@ -405,7 +405,7 @@ struct ProjectPeirceSquareFastV3
 /** @brief SPHERE→PLANE crossing: the scaled Bonne projection. */
 struct ProjectBonneV3
     : ProjectOpModel<ProjectBonneV3, ScaledProjectParams<BonneChainParams>> {
-  static constexpr const char *ID = "project.bonne.v3";
+  static constexpr const char *ID = Projection::OperatorId::BONNE;
   static constexpr const char *NAME = "Bonne Scaled";
   static Prepared prepare(const FrameContext &ctx, const Params &params,
                           const State &state) {
@@ -426,7 +426,7 @@ struct ProjectBonneV3
 struct ProjectAiroceanV3
     : ProjectOpModel<ProjectAiroceanV3,
                      ScaledProjectParams<AiroceanChainParams>, true> {
-  static constexpr const char *ID = "project.airocean.v3";
+  static constexpr const char *ID = Projection::OperatorId::AIROCEAN;
   static constexpr const char *NAME = "Airocean Scaled";
   static Prepared prepare(const FrameContext &ctx, const Params &params,
                           const State &state) {
@@ -448,28 +448,33 @@ struct ProjectAiroceanV3
 template <typename Solid> struct PolyhedralAtlasIdentity;
 /** @brief Tetrahedral atlas identity. */
 template <> struct PolyhedralAtlasIdentity<Solids::Tetrahedron> {
-  static constexpr const char *ID = "project.tetrahedral.v1"; ///< Operator id.
-  static constexpr const char *NAME = "Tetrahedral Atlas";    ///< Display name.
+  static constexpr const char *ID =
+      Projection::OperatorId::TETRAHEDRAL;                 ///< Operator id.
+  static constexpr const char *NAME = "Tetrahedral Atlas"; ///< Display name.
 };
 /** @brief Cubic atlas identity. */
 template <> struct PolyhedralAtlasIdentity<Solids::Cube> {
-  static constexpr const char *ID = "project.cubic.v1"; ///< Operator id.
-  static constexpr const char *NAME = "Cubic Atlas";    ///< Display name.
+  static constexpr const char *ID =
+      Projection::OperatorId::CUBIC;                 ///< Operator id.
+  static constexpr const char *NAME = "Cubic Atlas"; ///< Display name.
 };
 /** @brief Octahedral atlas identity. */
 template <> struct PolyhedralAtlasIdentity<Solids::Octahedron> {
-  static constexpr const char *ID = "project.octahedral.v1"; ///< Operator id.
-  static constexpr const char *NAME = "Octahedral Atlas";    ///< Display name.
+  static constexpr const char *ID =
+      Projection::OperatorId::OCTAHEDRAL;                 ///< Operator id.
+  static constexpr const char *NAME = "Octahedral Atlas"; ///< Display name.
 };
 /** @brief Dodecahedral atlas identity. */
 template <> struct PolyhedralAtlasIdentity<Solids::Dodecahedron> {
-  static constexpr const char *ID = "project.dodecahedral.v1"; ///< Operator id.
+  static constexpr const char *ID =
+      Projection::OperatorId::DODECAHEDRAL;                 ///< Operator id.
   static constexpr const char *NAME = "Dodecahedral Atlas"; ///< Display name.
 };
 /** @brief Icosahedral atlas identity. */
 template <> struct PolyhedralAtlasIdentity<Solids::Icosahedron> {
-  static constexpr const char *ID = "project.icosahedral.v1"; ///< Operator id.
-  static constexpr const char *NAME = "Icosahedral Atlas";    ///< Display name.
+  static constexpr const char *ID =
+      Projection::OperatorId::ICOSAHEDRAL;                 ///< Operator id.
+  static constexpr const char *NAME = "Icosahedral Atlas"; ///< Display name.
 };
 
 /** @brief Parameter family of the polyhedral atlas operators. */
@@ -548,7 +553,7 @@ static_assert(appended_block_size_matches<CubedSphereChainParams,
 struct ProjectCubedSphere
     : ProjectOpModel<ProjectCubedSphere,
                      ScaledProjectParams<CubedSphereChainParams>, true> {
-  static constexpr const char *ID = "project.cubed-sphere.v1";
+  static constexpr const char *ID = Projection::OperatorId::CUBED_SPHERE;
   static constexpr const char *NAME = "Cubed Sphere";
 
   /** @brief Whether the selected layout measures distance to a cut.

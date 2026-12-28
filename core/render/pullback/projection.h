@@ -46,6 +46,39 @@ static_assert(std::size(PROJECTION_FRAME_IDS) ==
 
 namespace Projection {
 
+/** @brief Versioned catalog ids of the projection operators. */
+namespace OperatorId {
+/// Stereographic projection.
+inline constexpr const char *STEREOGRAPHIC = "project.stereographic.v2";
+/// Gnomonic projection.
+inline constexpr const char *GNOMONIC = "project.gnomonic.v2";
+/// Equirectangular projection.
+inline constexpr const char *EQUIRECTANGULAR = "project.equirectangular.v2";
+/// Folded sinusoidal projection.
+inline constexpr const char *FOLDED_SINUSOIDAL = "project.folded-sinusoidal.v2";
+/// Fast Peirce square projection.
+inline constexpr const char *PEIRCE_SQUARE_FAST =
+    "project.peirce-square-fast.v3";
+/// Peirce quincuncial projection.
+inline constexpr const char *PEIRCE = "project.peirce.v3";
+/// Bonne projection.
+inline constexpr const char *BONNE = "project.bonne.v3";
+/// Airocean projection.
+inline constexpr const char *AIROCEAN = "project.airocean.v3";
+/// Tetrahedral projection.
+inline constexpr const char *TETRAHEDRAL = "project.tetrahedral.v1";
+/// Cubic projection.
+inline constexpr const char *CUBIC = "project.cubic.v1";
+/// Octahedral projection.
+inline constexpr const char *OCTAHEDRAL = "project.octahedral.v1";
+/// Dodecahedral projection.
+inline constexpr const char *DODECAHEDRAL = "project.dodecahedral.v1";
+/// Icosahedral projection.
+inline constexpr const char *ICOSAHEDRAL = "project.icosahedral.v1";
+/// Cubed sphere projection.
+inline constexpr const char *CUBED_SPHERE = "project.cubed-sphere.v1";
+} // namespace OperatorId
+
 /** @brief Gnomonic hemisphere selection; MIRRORED reflects y < 0 across
     the equator, while FOLDED overlays antipodes. */
 enum class GnomonicHemisphere : uint8_t { FOLDED, FRONT, BACK, MIRRORED };
