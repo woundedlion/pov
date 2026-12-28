@@ -289,10 +289,6 @@ public:
    *  @return True when the parameters are equal. */
   bool params_constant() const { return constant_params; }
 
-  /** @brief Current endpoint.
-   *  @return The current frame. */
-  const FrameState &current() const { return end; }
-
 private:
   const FrameState &start;
   const FrameState &end;
