@@ -124,7 +124,7 @@ private:
     const float height =
         params.weave *
         (1.0f - math::smooth_ramp(0.25f, 0.5f, fabsf(band - crossing)));
-    const int over = params.weave > 0 && (crossing & 1) ? -1 : 1;
+    const int over = (crossing & 1) ? -1 : 1;
     const float shadow_limit = 2 * outer;
     struct Hit {
       float value = 0;
@@ -186,12 +186,6 @@ private:
     if (bottom.coverage <= 0)
       return {top.coverage > 0 ? top.value : 0, top.coverage, input.dir,
               input.path_length};
-    if (params.weave == 0) {
-      if (bottom.coverage > top.coverage)
-        std::swap(top, bottom);
-      return Source::ribbon_layers(
-          input, {top.value, top.coverage, bottom.value, bottom.coverage});
-    }
     const float transmission = Pattern::ribbon::transmission_at_strength(
         height, top.distance, std::max(0.0f, outer - fringe), outer,
         1.0f / (3 * outer));

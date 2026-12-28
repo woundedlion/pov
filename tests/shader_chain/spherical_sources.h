@@ -776,6 +776,19 @@ inline void test_shader_chain_spherical_lissajous() {
   const auto flat = Model::run({lower, 0}, {}, params, prepared);
   HS_EXPECT_EQ(flat.coverage, 1);
   HS_EXPECT_FALSE(flat.has_underlay());
+  PB::Color::GeneratedPaletteState palette{};
+  palette.mapping = PB::Color::PaletteMappingWeights::single(
+      PB::Color::PaletteMapping::LINEAR);
+  palette.palette = shared_resources().context().palettes[0];
+  palette.mapping_frequency = 1;
+  const auto crossing_color = [&](float weave) {
+    params.weave = weave;
+    const auto sample = Model::run({crossing, 0}, {}, params, prepared);
+    HS_EXPECT_TRUE(sample.has_underlay());
+    return PB::Color::apply_generated_palette(sample, palette).color.color;
+  };
+  const auto equal = crossing_color(0.0f);
+  HS_EXPECT_LE(max_channel_gap(equal, crossing_color(1e-5f)), 2);
   params.weave = 1;
 
   // Even polar winding counts put crossings at whole latitude intervals.
