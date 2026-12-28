@@ -1296,7 +1296,7 @@ inline void test_construction_window_predicates() {
 
 // ── ContentTracker / output-envelope units ────────────────────────────────
 
-/** @brief The output envelope pins ramp endpoints and monotone fade-in and fade-out. */
+/** @brief The output envelope fades smoothly and monotonically in both directions. */
 inline void test_effect_output_envelope() {
   constexpr uint32_t DURATION_REVS = 48;
   constexpr int WIDTH = 288;
@@ -1309,9 +1309,10 @@ inline void test_effect_output_envelope() {
                  1e-6f);
   HS_EXPECT_EQ(effect_output_envelope(48, DURATION_REVS, 0, WIDTH), 0.0f);
 
+  constexpr float MAX_STEP = 4.0f / (2 * WIDTH);
   float previous_in = 0.0f;
   float previous_out = 1.0f;
-  for (int column = 1; column < 2 * WIDTH; ++column) {
+  for (int column = 1; column <= 2 * WIDTH; ++column) {
     const uint32_t rev = static_cast<uint32_t>(column / WIDTH);
     const int x = column % WIDTH;
     const float fade_in = effect_output_envelope(rev, DURATION_REVS, x, WIDTH);
@@ -1323,6 +1324,8 @@ inline void test_effect_output_envelope() {
     HS_EXPECT_LE(fade_out, 1.0f);
     HS_EXPECT_GE(fade_in, previous_in);
     HS_EXPECT_LE(fade_out, previous_out);
+    HS_EXPECT_LE(fade_in - previous_in, MAX_STEP);
+    HS_EXPECT_LE(previous_out - fade_out, MAX_STEP);
     previous_in = fade_in;
     previous_out = fade_out;
   }

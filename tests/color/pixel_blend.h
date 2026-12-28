@@ -27,14 +27,10 @@ inline void test_lerp16_endpoints() {
   Pixel b(40000, 50000, 60000);
 
   Pixel at0 = a.lerp16(b, 0);
-  HS_EXPECT_EQ(at0.r, a.r);
-  HS_EXPECT_EQ(at0.g, a.g);
-  HS_EXPECT_EQ(at0.b, a.b);
+  HS_EXPECT_EQ(at0, a);
 
   Pixel at1 = a.lerp16(b, 65535);
-  HS_EXPECT_EQ(at1.r, b.r);
-  HS_EXPECT_EQ(at1.g, b.g);
-  HS_EXPECT_EQ(at1.b, b.b);
+  HS_EXPECT_EQ(at1, b);
 }
 
 /**
@@ -66,9 +62,7 @@ inline void test_lerp16_rounds_to_nearest() {
   Pixel b(1, 2, 4);
   Pixel m = a.lerp16(b, 49152); // 0.75
   // True values 0.75 / 1.5 / 3.0 -> round-to-nearest 1 / 2 / 3 (floor: 0 / 1 / 3).
-  HS_EXPECT_EQ(m.r, 1);
-  HS_EXPECT_EQ(m.g, 2);
-  HS_EXPECT_EQ(m.b, 3);
+  HS_EXPECT_EQ(m, Pixel(1, 2, 3));
 }
 
 /**
@@ -153,9 +147,7 @@ inline void test_blend_outputs_denormal_alpha() {
 
   const Color4 same_rgb(from.color, 2.0f * alpha);
   const Color4 unchanged = blend_outputs(from, same_rgb, 0.5f);
-  HS_EXPECT_EQ(unchanged.color.r, from.color.r);
-  HS_EXPECT_EQ(unchanged.color.g, from.color.g);
-  HS_EXPECT_EQ(unchanged.color.b, from.color.b);
+  HS_EXPECT_EQ(unchanged.color, from.color);
 #endif
 }
 
@@ -169,16 +161,12 @@ inline void test_blend_outputs_endpoints_verbatim() {
   const Color4 to(Pixel(40000, 50000, 60000), 0.75f);
   for (float mix : {0.0f, -1.0f}) {
     const Color4 out = blend_outputs(from, to, mix);
-    HS_EXPECT_EQ(out.color.r, from.color.r);
-    HS_EXPECT_EQ(out.color.g, from.color.g);
-    HS_EXPECT_EQ(out.color.b, from.color.b);
+    HS_EXPECT_EQ(out.color, from.color);
     HS_EXPECT_EQ(out.alpha, from.alpha);
   }
   for (float mix : {1.0f, 2.0f}) {
     const Color4 out = blend_outputs(from, to, mix);
-    HS_EXPECT_EQ(out.color.r, to.color.r);
-    HS_EXPECT_EQ(out.color.g, to.color.g);
-    HS_EXPECT_EQ(out.color.b, to.color.b);
+    HS_EXPECT_EQ(out.color, to.color);
     HS_EXPECT_EQ(out.alpha, to.alpha);
   }
 }
@@ -201,9 +189,7 @@ inline void test_blend_outputs_tiny_normal_alpha() {
     const Color4 result = blend_outputs(start, end, MIX);
     const double expected = (1.0 - MIX) + static_cast<double>(MIX) * end_alpha;
     HS_EXPECT_EQ(result.alpha, static_cast<float>(expected));
-    HS_EXPECT_EQ(result.color.r, start.color.r);
-    HS_EXPECT_EQ(result.color.g, start.color.g);
-    HS_EXPECT_EQ(result.color.b, start.color.b);
+    HS_EXPECT_EQ(result.color, start.color);
   }
 }
 
@@ -335,9 +321,7 @@ inline void test_layer_composite_reveals_background() {
   empty.add(Pixel(0, 60000, 0), 0.5f);
   const Color4 partial = empty.finish();
   HS_EXPECT_EQ(partial.alpha, 0.75f);
-  HS_EXPECT_EQ(partial.color.r, 40000);
-  HS_EXPECT_EQ(partial.color.g, 20000);
-  HS_EXPECT_EQ(partial.color.b, 0);
+  HS_EXPECT_EQ(partial.color, Pixel(40000, 20000, 0));
   HS_EXPECT_FALSE(empty.saturated());
   empty.add(Pixel(0, 0, 60000), 1.0f);
   HS_EXPECT_TRUE(empty.saturated());

@@ -77,6 +77,7 @@ class CandidateBoardTests(unittest.TestCase):
             (candidates / "Candidate_2").mkdir()
             prefixed = candidates / "Quilter_phantasm_unplaced.kicad_pcb_Candidate_4"
             prefixed.mkdir()
+            (candidates / f"{prefixed.name}.zip").touch()
 
             with mock.patch.object(analyze_candidates, "CANDIDATES", str(candidates)):
                 self.assertEqual(analyze_candidates.default_candidates(),

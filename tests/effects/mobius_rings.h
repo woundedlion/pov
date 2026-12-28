@@ -200,75 +200,46 @@ struct MobiusRingsWhiteBox {
     return capture_mean_channel<W, H>(fx);
   }
 
+private:
+  template <int W, int H>
+  static void compare_columns(const char *label, float direction,
+                              const MobiusRingsRenderOptions &options = {},
+                              const SeamCompareOptions &seam = {}) {
+    seam_compare_render<W, H>(
+        [&](bool timed, float t, float shift) {
+          return render<W, H>(timed, t, shift, direction, options);
+        },
+        label, seam);
+  }
+
+public:
   /** @brief Warps, pole fades, grid spread and colour follow both arm cuts in
    *         both directions. */
   static void test_column_time_oracle() {
     for (float direction : {-1.0f, 1.0f}) {
       HS_CONTEXT("direction", static_cast<long long>(direction));
-      seam_compare_render<96, 20>(
-          [&](bool timed, float t, float shift) {
-            return render<96, 20>(timed, t, shift, direction);
-          },
-          "MobiusRings 96x20");
-      seam_compare_render<288, 144>(
-          [&](bool timed, float t, float shift) {
-            return render<288, 144>(timed, t, shift, direction);
-          },
-          "MobiusRings 288x144");
-    }
-    for (float direction : {-1.0f, 1.0f}) {
-      HS_CONTEXT("direction", static_cast<long long>(direction));
-      seam_compare_render<96, 20>(
-          [&](bool timed, float t, float shift) {
-            return render<96, 20>(timed, t, shift, direction, {.wrap = true});
-          },
-          "MobiusRings wrap 96x20", {.bidirectional = true});
-      seam_compare_render<288, 144>(
-          [&](bool timed, float t, float shift) {
-            return render<288, 144>(timed, t, shift, direction, {.wrap = true});
-          },
-          "MobiusRings wrap 288x144", {.bidirectional = true});
+      compare_columns<96, 20>("MobiusRings 96x20", direction);
+      compare_columns<288, 144>("MobiusRings 288x144", direction);
+      compare_columns<96, 20>("MobiusRings wrap 96x20", direction,
+                              {.wrap = true}, {.bidirectional = true});
+      compare_columns<288, 144>("MobiusRings wrap 288x144", direction,
+                                {.wrap = true}, {.bidirectional = true});
+      compare_columns<96, 20>("MobiusRings grid spread 96x20", direction,
+                              {.spread = 0.2f});
+      compare_columns<288, 144>("MobiusRings grid spread 288x144", direction,
+                                {.spread = 0.05f});
     }
     for (int count_change : {-1, 1}) {
       HS_CONTEXT("count_change", count_change);
-      seam_compare_render<96, 20>(
-          [&](bool timed, float t, float shift) {
-            return render<96, 20>(timed, t, shift, 1.0f,
-                                  {.count_change = count_change});
-          },
-          "MobiusRings count change 96x20");
-      seam_compare_render<288, 144>(
-          [&](bool timed, float t, float shift) {
-            return render<288, 144>(timed, t, shift, 1.0f,
-                                    {.count_change = count_change});
-          },
-          "MobiusRings count change 288x144");
+      compare_columns<96, 20>("MobiusRings count change 96x20", 1.0f,
+                              {.count_change = count_change});
+      compare_columns<288, 144>("MobiusRings count change 288x144", 1.0f,
+                                {.count_change = count_change});
     }
-    for (float direction : {-1.0f, 1.0f}) {
-      HS_CONTEXT("direction", static_cast<long long>(direction));
-      seam_compare_render<96, 20>(
-          [&](bool timed, float t, float shift) {
-            return render<96, 20>(timed, t, shift, direction, {.spread = 0.2f});
-          },
-          "MobiusRings grid spread 96x20");
-      seam_compare_render<288, 144>(
-          [&](bool timed, float t, float shift) {
-            return render<288, 144>(timed, t, shift, direction,
-                                    {.spread = 0.05f});
-          },
-          "MobiusRings grid spread 288x144");
-    }
-    // A still pose leaves the counts as the only motion.
-    seam_compare_render<96, 20>(
-        [&](bool timed, float t, float shift) {
-          return render<96, 20>(timed, t, shift, 0.0f, {.spread = 0.05f});
-        },
-        "MobiusRings still grid spread 96x20");
-    seam_compare_render<288, 144>(
-        [&](bool timed, float t, float shift) {
-          return render<288, 144>(timed, t, shift, 0.0f, {.spread = 0.05f});
-        },
-        "MobiusRings still grid spread 288x144");
+    compare_columns<96, 20>("MobiusRings still grid spread 96x20", 0.0f,
+                            {.spread = 0.05f});
+    compare_columns<288, 144>("MobiusRings still grid spread 288x144", 0.0f,
+                              {.spread = 0.05f});
   }
 
   /** @brief Every device clip preserves displayed pixels; board 1's left-arm

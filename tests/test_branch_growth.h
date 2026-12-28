@@ -2387,6 +2387,95 @@ inline void test_planned_scan_split_keeps_visible_endpoint() {
   HS_EXPECT_EQ(children, 2u);
 }
 
+/** @brief Endpoint splits honor fan angle, leader bias and pruning depth. */
+inline void test_endpoint_split_fan_and_pruning() {
+  const auto check = [](uint8_t branches, float leader_bias) {
+    HS_CONTEXT("branches", branches);
+    HS_CONTEXT("leader_bias", static_cast<int>(leader_bias));
+    OwnedSim<TestSim> owned;
+    auto &sim = *owned.sim;
+    const BranchingParams p{.growth_mode = BranchGrowthMode::BURST,
+                            .root_layout = BranchRootLayout::SINGLE,
+                            .seeds = 1,
+                            .max_depth = 3,
+                            .branches = branches,
+                            .branch_angle_rad = 0.6f,
+                            .asymmetry = 0.0f,
+                            .spiral = 0.0f,
+                            .span_arc = 0.4f,
+                            .fork_scale = 0.75f,
+                            .speed_scale = 1.0f,
+                            .angle_jitter = 0.0f,
+                            .interval_jitter = 0.0f,
+                            .termination_chance = 1.0f,
+                            .subdivisions = 0,
+                            .fork_depth = 0,
+                            .midpoint_fork = 0.0f,
+                            .leader_bias = leader_bias,
+                            .tropism = 0.0f,
+                            .growth_speed = 2.0f,
+                            .max_active_tips = 16,
+                            .fade_seconds = 4.0f,
+                            .fork_ttl = 1.0f,
+                            .noise_type = BranchNoiseType::NONE,
+                            .steering_mode = BranchSteeringMode::DEFLECT,
+                            .noise_strength = 0.0f,
+                            .seed = 1337,
+                            .stroke = BranchStroke::PLOT};
+    sim.regrow(p);
+    for (int frame = 0; frame < 16; ++frame)
+      sim.advance(1.0f);
+    const auto children_of = [&](const BranchBlockHeader &parent) {
+      std::vector<const BranchBlockHeader *> children;
+      for (auto *b = sim.first_block(); b; b = sim.next_block(b))
+        if (b->is_live() && b->parent_slot == parent.slot)
+          children.push_back(b);
+      return children;
+    };
+    const auto *root = sim.first_block();
+    HS_EXPECT_TRUE(root);
+    if (!root)
+      return;
+    const auto children = children_of(*root);
+    HS_EXPECT_EQ(children.size(), branches);
+    for (const auto *child : children)
+      HS_EXPECT_EQ(children_of(*child).size(), 1u);
+    if (branches != 2 || children.size() != 2)
+      return;
+
+    const auto count = sim.run_header(*root, 0).node_count;
+    HS_EXPECT_GE(count, 2u);
+    if (count < 2)
+      return;
+    const auto joint = sim.read_plot_node(*root, 0, count - 1).pos();
+    const auto incoming =
+        math::cross(sim.read_plot_node(*root, 0, count - 2).pos(), joint);
+    std::array<float, 2> turns{};
+    for (size_t i = 0; i < turns.size(); ++i) {
+      const auto &child = *children[i];
+      HS_EXPECT_GE(sim.run_header(child, 0).node_count, 2u);
+      if (sim.run_header(child, 0).node_count < 2)
+        return;
+      const auto outgoing =
+          math::cross(joint, sim.read_plot_node(child, 0, 1).pos());
+      turns[i] = atan2f(math::dot(joint, math::cross(incoming, outgoing)),
+                        math::dot(incoming, outgoing));
+    }
+    if (leader_bias == 0.0f) {
+      constexpr float OCT_TOLERANCE = 0.02f;
+      HS_EXPECT_NEAR(std::min(turns[0], turns[1]), -p.branch_angle_rad,
+                     OCT_TOLERANCE);
+      HS_EXPECT_NEAR(std::max(turns[0], turns[1]), p.branch_angle_rad,
+                     OCT_TOLERANCE);
+    } else {
+      HS_EXPECT_LT(std::fabs(turns[0]), std::fabs(turns[1]));
+    }
+  };
+  check(3, 0.0f);
+  check(2, 0.0f);
+  check(2, 1.0f);
+}
+
 /** @brief A split continues forward after a terminal Scan run seal. */
 inline void test_planned_scan_terminal_continuation_heading() {
   OwnedSim<TestSim> owned;
@@ -2892,6 +2981,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_relay_stagger);
   HS_RUN(test_adaptive_subdivisions);
   HS_RUN(test_planned_scan_split_keeps_visible_endpoint);
+  HS_RUN(test_endpoint_split_fan_and_pruning);
   HS_RUN(test_planned_scan_terminal_continuation_heading);
   HS_RUN(test_fork_count_released_when_root_retires);
   return fixture.result();

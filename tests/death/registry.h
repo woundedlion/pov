@@ -3504,6 +3504,10 @@ inline const Case *all_cases(int &n) {
  * @brief Dedicated always-trapping case proves the trap is observable.
  */
 inline constexpr const char *SHAPE_PROBE_CASE = "__shape_probe__";
+/// Selector for the sleeping child.
+inline constexpr const char *TIMEOUT_PROBE_CASE = "__timeout_check__";
+/// Selector for a normal exit with the Windows trap status.
+inline constexpr const char *LITERAL_TRAP_EXIT_CASE = "__literal_trap_exit__";
 /// Selector for the cold/warm cross-process determinism probe.
 inline constexpr const char *DETERMINISM_PROBE_CASE =
     "__cross_process_determinism__";
@@ -3521,10 +3525,10 @@ inline constexpr const char *DETERMINISM_PROBE_CASE =
  */
 inline void run_child_case(const char *name) {
 #if defined(_WIN32)
-  if (std::strcmp(name, "__literal_trap_exit__") == 0)
+  if (std::strcmp(name, LITERAL_TRAP_EXIT_CASE) == 0)
     std::exit(static_cast<int>(EXCEPTION_ILLEGAL_INSTRUCTION));
 #endif
-  if (std::strcmp(name, "__timeout_check__") == 0) {
+  if (std::strcmp(name, TIMEOUT_PROBE_CASE) == 0) {
     for (;;)
       std::this_thread::sleep_for(std::chrono::seconds(1));
   }

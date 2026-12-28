@@ -60,6 +60,7 @@ inline int run_shapeshifter_oracle_tests() {
   HS_RUN(test_high_count_spherical_star_contours_reach_display_north);
   HS_RUN(test_phase_waveforms);
   HS_RUN(test_amplitude_preserves_sweep_velocity);
+  HS_RUN(test_twist_joins_previous_phase);
   HS_RUN(test_phase_step_stops_at_the_nyquist_limit);
   HS_RUN(test_alpha_falloff_fades_to_equator);
   HS_RUN(test_opposite_halves_direction);

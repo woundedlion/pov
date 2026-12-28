@@ -83,32 +83,9 @@ inline void test_mobius_known_rotation() {
 /**
  * @brief `mobius_transform` matches the double-precision oracle and returns
  *        unit vectors to within 1e-5.
- * @details Pole-cap points, where the oracle is ill-conditioned, skip the
- *          value comparison but must still map to finite unit vectors.
  */
 inline void test_mobius_matches_double_precision_oracle() {
   const hs_test::ScopedRng saved_rng(20260720);
-  auto oracle = [](const math::Vector &v, const math::MobiusParams &p) {
-    double s = 1.0 - static_cast<double>(v.y);
-    double zr = static_cast<double>(v.x) / s;
-    double zi = static_cast<double>(v.z) / s;
-    double nr = static_cast<double>(p.a.re) * zr -
-                static_cast<double>(p.a.im) * zi + static_cast<double>(p.b.re);
-    double ni = static_cast<double>(p.a.re) * zi +
-                static_cast<double>(p.a.im) * zr + static_cast<double>(p.b.im);
-    double dr = static_cast<double>(p.c.re) * zr -
-                static_cast<double>(p.c.im) * zi + static_cast<double>(p.d.re);
-    double di = static_cast<double>(p.c.re) * zi +
-                static_cast<double>(p.c.im) * zr + static_cast<double>(p.d.im);
-    double q = dr * dr + di * di;
-    double wr = (nr * dr + ni * di) / q;
-    double wi = (ni * dr - nr * di) / q;
-    double r2 = wr * wr + wi * wi;
-    return math::Vector(static_cast<float>(2.0 * wr / (r2 + 1.0)),
-                        static_cast<float>((r2 - 1.0) / (r2 + 1.0)),
-                        static_cast<float>(2.0 * wi / (r2 + 1.0)));
-  };
-
   int compared = 0;
   int nonfinite = 0;
   float worst_unit_err = 0.0f;
@@ -136,9 +113,7 @@ inline void test_mobius_matches_double_precision_oracle() {
     math::Vector got = math::mobius_transform(v, p);
     nonfinite += !math::finite(got);
     worst_unit_err = std::max(worst_unit_err, std::fabs(got.length() - 1.0f));
-    if (1.0f - v.y < projections::STEREO_POLE_EPS)
-      continue;
-    math::Vector want = oracle(v, p);
+    const math::Vector want = reference_mobius(v, p);
     ++compared;
     worst_oracle_err = std::max(worst_oracle_err, std::fabs(got.x - want.x));
     worst_oracle_err = std::max(worst_oracle_err, std::fabs(got.y - want.y));

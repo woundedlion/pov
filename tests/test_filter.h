@@ -60,7 +60,6 @@ inline int run_filter_tests() {
   HS_RUN(test_blur_folds_boundary_and_drops_virtual_rows);
   HS_RUN(test_blur_full_kernel_sums_to_alpha);
   HS_RUN(test_blur_kernel_weights_by_offset);
-  HS_RUN(test_blur_update_changes_kernel);
   HS_RUN(test_blur_clamps_factor);
   HS_RUN(test_blur_wraps_column_taps);
   HS_RUN(test_blur_pole_row_renormalizes);

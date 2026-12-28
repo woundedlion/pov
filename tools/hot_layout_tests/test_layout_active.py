@@ -79,10 +79,14 @@ class ActiveSelection(unittest.TestCase):
         for args in ("--active 3", "--population 2", "--adaptive-scout", "--parent trial",
                      "--audit-hex a --min-pairs 0", "--repeat-pairs file", "--limit 2 --active -1",
                      "--limit 2 --budget 0"):
-            with self.subTest(args=args), patch.object(sys, "argv", base + args.split()), redirect_stderr(StringIO()):
+            with (
+                self.subTest(args=args), patch.object(sys, "argv", base + args.split()),
+                patch.object(campaign, "run") as run, redirect_stderr(StringIO()),
+            ):
                 with self.assertRaises(SystemExit) as stop:
                     campaign.main()
                 self.assertEqual(stop.exception.code, 2)
+                run.assert_not_called()
 
     def test_options_the_run_would_ignore_are_rejected(self):
         base = ["campaign", "--input", "input", "--db", "db", "--output-dir", "out"]

@@ -655,21 +655,21 @@ inline void test_parameter_display_mirror() {
   fx.register_param("Mode", &requested.mode, modes, export_modes, 3);
   fx.register_param("Global", &fx.speed, 0.0f, 10.0f);
   fx.mirror_display(requested, displayed);
-  for (const char *name : {"Speed", "Mode", "Global"}) {
-    HS_REQUIRED_PARAM(parameter, fx, name);
-  }
+  HS_REQUIRED_PARAM(speed, fx, "Speed");
+  HS_REQUIRED_PARAM(mode, fx, "Mode");
+  HS_REQUIRED_PARAM(global, fx, "Global");
 
-  HS_EXPECT_EQ(fx.getParameters().find("Speed")->get(), 4.0f);
-  HS_EXPECT_EQ(fx.getParameters().find("Speed")->get_requested(), 1.0f);
-  HS_EXPECT_EQ(fx.getParameters().find("Mode")->get(), 2.0f);
-  HS_EXPECT_EQ(fx.getParameters().find("Mode")->get_requested(), 0.0f);
-  HS_EXPECT_EQ(fx.getParameters().find("Global")->get(), 1.5f);
-  HS_EXPECT_EQ(fx.getParameters().find("Global")->get_requested(), 1.5f);
+  HS_EXPECT_EQ(speed->get(), 4.0f);
+  HS_EXPECT_EQ(speed->get_requested(), 1.0f);
+  HS_EXPECT_EQ(mode->get(), 2.0f);
+  HS_EXPECT_EQ(mode->get_requested(), 0.0f);
+  HS_EXPECT_EQ(global->get(), 1.5f);
+  HS_EXPECT_EQ(global->get_requested(), 1.5f);
   HS_EXPECT_EQ(fx.updateParameter("Speed", 7.0f), ParamSetResult::APPLIED);
   HS_EXPECT_EQ(requested.speed, 7.0f);
   HS_EXPECT_EQ(displayed.speed, 4.0f);
-  HS_EXPECT_EQ(fx.getParameters().find("Speed")->get(), 4.0f);
-  HS_EXPECT_EQ(fx.getParameters().find("Speed")->get_requested(), 7.0f);
+  HS_EXPECT_EQ(speed->get(), 4.0f);
+  HS_EXPECT_EQ(speed->get_requested(), 7.0f);
 }
 
 /**

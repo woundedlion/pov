@@ -58,7 +58,7 @@ inline int run_death_tests() {
     return fixture.result();
   }
 
-  HS_EXPECT_EQ(spawn_child("__timeout_check__", 100), -1);
+  HS_EXPECT_EQ(spawn_child(TIMEOUT_PROBE_CASE, 100), -1);
 
   int fields[2]{};
   HS_EXPECT_TRUE(parse_record_row("0\t12\r\n", fields, 2));
@@ -121,7 +121,7 @@ inline int run_death_tests() {
   }
 
 #if defined(_WIN32)
-  const int literal_exit = spawn_child("__literal_trap_exit__");
+  const int literal_exit = spawn_child(LITERAL_TRAP_EXIT_CASE);
   HS_EXPECT_EQ(literal_exit, TRAP_STATUS);
   HS_EXPECT_FALSE(child_trapped(literal_exit));
 #endif

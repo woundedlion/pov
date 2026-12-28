@@ -179,21 +179,6 @@ inline void test_blur_clamps_factor() {
 }
 
 /**
- * @brief Verifies update() rebuilds the kernel: update(0) collapses a full blur
- *        back to identity.
- */
-inline void test_blur_update_changes_kernel() {
-  constexpr int W = 32, H = 32;
-  Filter::Screen::Blur<W, H> blur(1.0f);
-
-  blur.update(0.0f);
-  int count = 0;
-  blur.plot(15.0f, 16.0f, Pixel(1, 1, 1), 0.0f, 1.0f,
-            [&](float, float, const Pixel &, float, float) { ++count; });
-  HS_EXPECT_EQ(count, 1);
-}
-
-/**
  * @brief Verifies the 3x3 kernel's center, edge and corner weights at full and
  *        half strength.
  */

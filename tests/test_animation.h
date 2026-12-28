@@ -131,7 +131,7 @@ inline int run_animation_tests() {
   HS_RUN(test_timeline_discard_unpinned_compacts_survivors);
   HS_RUN(test_timeline_discard_unpinned_refuses_to_move_pinned);
   HS_RUN(test_timeline_remove_clear_hook_unregisters_by_ctx);
-  HS_RUN(test_orientation_upsample_then_collapse);
+  HS_RUN(test_orientation_upsample_unequal_arcs);
   HS_RUN(test_orientation_sample_follows_history);
   HS_RUN(test_motion_repeating_does_not_drift);
   HS_RUN(test_motion_duration_scrub_tracks_path);

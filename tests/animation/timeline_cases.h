@@ -781,8 +781,7 @@ inline void test_repeating_timer_fires_then_each_cycle() {
  * consuming another random delay draw.
  */
 inline void test_repeating_timer_canceled_in_callback_fires_then_once() {
-  const hs_test::ScopedRng saved_rng;
-  hs::random().seed(1337);
+  const hs_test::ScopedRng saved_rng(1337);
   Timeline tl;
   int thens = 0;
   struct {
@@ -1164,8 +1163,7 @@ inline void test_timeline_remove_clear_hook_unregisters_by_ctx() {
  * within the requested inclusive [min, max] delay window.
  */
 inline void test_random_timer_fires_within_range() {
-  const hs_test::ScopedRng saved_rng;
-  hs::random().seed(1337);
+  const hs_test::ScopedRng saved_rng(1337);
   Timeline tl;
   struct {
     int fires = 0;

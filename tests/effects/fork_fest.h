@@ -7,6 +7,7 @@
  * @brief ForkFest effect tests.
  */
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <memory>
@@ -82,6 +83,48 @@ inline void test_fork_fest_param_edits_and_color_modes() {
       HS_CONTEXT("modes", i, j);
       HS_EXPECT_TRUE(frames[i] != frames[j]);
     }
+  hs::clear_mock_time();
+}
+
+/** @brief Generation-zero Scan strokes share a depth color but vary by lineage. */
+inline void test_fork_fest_scan_depth_color() {
+  using Mode = Animation::BranchColorMode;
+  for (const auto mode : {Mode::DEPTH, Mode::LINEAGE}) {
+    HS_CONTEXT("color mode", static_cast<int>(mode));
+    reset_globals();
+    const ScopedTemporalSampling sampling(true);
+    pin_frame_clock(0);
+    ForkFest<SMALL_W, SMALL_H> fx;
+    fx.init();
+    Animation::BranchingParams record;
+    record.seeds = 8;
+    record.max_depth = 1;
+    record.fork_depth = 0;
+    record.color_mode = mode;
+    record.palette = Animation::BranchPalette::EMBER;
+    record.stroke = Animation::BranchStroke::SCAN;
+    HS_EXPECT_TRUE(fx.apply_workbench_params(record, true));
+    fx.setAnimationsPaused(true);
+    for (int f = 0; f < 8; ++f)
+      draw_pinned_frame(fx, f);
+    std::vector<Pixel> pixels;
+    capture_frame<SMALL_W, SMALL_H>(fx, pixels);
+    const auto peak = std::ranges::max(pixels, {}, pixel_energy);
+    const auto energy = pixel_energy(peak);
+    HS_EXPECT_GT(energy, 0u);
+    if (!energy)
+      continue;
+    uint16_t worst = 0;
+    for (const Pixel p : pixels) {
+      const float scale = static_cast<float>(pixel_energy(p)) / energy;
+      if (scale >= 0.25f)
+        worst = std::max(worst, max_channel_gap(p, peak * scale));
+    }
+    if (mode == Mode::DEPTH)
+      HS_EXPECT_LE(worst, 4);
+    else
+      HS_EXPECT_GT(worst, 4);
+  }
   hs::clear_mock_time();
 }
 

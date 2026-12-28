@@ -863,6 +863,42 @@ inline void test_palette_cycler_generated_display_cadence() {
   }
 }
 
+/** @brief A copied generated cycle stays in sync across a fade boundary. */
+inline void test_palette_cycler_copy_generated() {
+  alignas(std::max_align_t)
+      std::array<uint8_t, 2 * PaletteCycler::generated_arena_bytes()>
+          buffer{};
+  Arena arena(buffer.data(), buffer.size());
+  PaletteCycler source, copy;
+  int source_calls = 0, copy_calls = 0;
+  source.init_generated(arena, {.next = scripted_next_palette,
+                                .context = &source_calls,
+                                .dwell_frames = 1,
+                                .fade_frames = 4});
+  copy.init_generated(arena, {.next = scripted_next_palette,
+                              .context = &copy_calls,
+                              .dwell_frames = 1,
+                              .fade_frames = 4});
+  source.step(7.5f);
+  copy.copy_generated(source);
+  const auto compare = [&] {
+    const auto expected = source.generated_clock();
+    const auto actual = copy.generated_clock();
+    HS_EXPECT_EQ(actual.frame, expected.frame);
+    HS_EXPECT_EQ(actual.sub_frame, expected.sub_frame);
+    HS_EXPECT_EQ(actual.next_sequence, expected.next_sequence);
+    HS_EXPECT_EQ(actual.fade_active, expected.fade_active);
+    HS_EXPECT_EQ(actual.display_dirty, expected.display_dirty);
+    expect_baked_equal(copy.palette(), source.palette());
+  };
+  compare();
+  for (int step = 0; step < 8; ++step) {
+    source.step(0.5f);
+    copy.step(0.5f);
+    compare();
+  }
+}
+
 /** @brief Restore, chroma changes and paused catch-up retain the sampled phase. */
 inline void test_palette_cycler_sampled_restore_and_catchup() {
   alignas(std::max_align_t)
@@ -1040,11 +1076,14 @@ inline void test_palette_cycler_fractional_speed() {
 
   PaletteCycler roster;
   const PaletteCycler::Entry entries[] = {from, to};
-  roster.init(arena, {.entries = entries, .dwell_frames = 0, .fade_frames = 4});
+  roster.init(arena, {.entries = entries,
+                      .dwell_frames = 0,
+                      .fade_frames = 4,
+                      .easing = math::ease_in_out_sin});
   roster.step(0.5f);
   roster.step(0.5f);
   roster.step(0.5f);
-  expected_morph.morph_palettes(from, to, 0.5f / 4.0f);
+  expected_morph.morph_palettes(from, to, math::ease_in_out_sin(0.5f / 4.0f));
   expected.rebake(expected_morph);
   expect_baked_equal(roster.palette(), expected);
 }
@@ -1241,7 +1280,15 @@ inline void test_generated_palette_bank_scaled_speed_and_snapshot() {
       cycle.sub_frame = bad;
     HS_EXPECT_FALSE(GeneratedPaletteBank::valid_snapshot(invalid));
   }
+  for (float bad : {-0.1f, 1.1f, std::numeric_limits<float>::quiet_NaN()}) {
+    auto invalid = advanced;
+    invalid.chroma = bad;
+    HS_EXPECT_FALSE(GeneratedPaletteBank::valid_snapshot(invalid));
+  }
   auto mismatched = advanced;
+  mismatched.cycles[1].fade_active = !advanced.cycles[1].fade_active;
+  HS_EXPECT_FALSE(GeneratedPaletteBank::valid_snapshot(mismatched));
+  mismatched = advanced;
   mismatched.cycles[0].sub_frame = 0.25f;
   HS_EXPECT_FALSE(GeneratedPaletteBank::valid_snapshot(mismatched));
 }
@@ -1281,9 +1328,7 @@ inline void test_generated_palette_snapshot_sequence() {
     for (float t : {0.0f, 0.3f, 0.75f, 1.0f}) {
       const auto a = live.palette(mode).get_color(t);
       const auto b = restored.palette(mode).get_color(t);
-      HS_EXPECT_EQ(a.r, b.r);
-      HS_EXPECT_EQ(a.g, b.g);
-      HS_EXPECT_EQ(a.b, b.b);
+      HS_EXPECT_EQ(a, b);
     }
   }
   ++snapshot.hues.front();

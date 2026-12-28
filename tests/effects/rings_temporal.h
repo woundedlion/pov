@@ -163,8 +163,8 @@ struct RingTemporalOracle {
                                float budget) {
       for (Direction direction : {Direction::AZIMUTH, Direction::MERIDIAN})
         for (float sign : {-1.0f, 1.0f}) {
-          const auto displaced =
-              render(false, t, Offset(sign * 0.2f, direction), -1);
+          const auto displaced = render(
+              false, t, Offset(sign * hs_test::DISPLACEMENT, direction), -1);
           float axis_budget = 0.0f;
           for (int y = 0; y < DEFAULT_H; ++y) {
             const size_t i = y * DEFAULT_W + x;

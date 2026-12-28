@@ -30,9 +30,7 @@ inline void test_gradient_endpoints() {
   Gradient grad{{0.0f, CPixel(0u, 0u, 0u)}, {1.0f, CPixel(255u, 255u, 255u)}};
 
   Color4 c0 = grad.get(0.0f);
-  HS_EXPECT_EQ(c0.color.r, 0);
-  HS_EXPECT_EQ(c0.color.g, 0);
-  HS_EXPECT_EQ(c0.color.b, 0);
+  HS_EXPECT_EQ(c0.color, Pixel(0, 0, 0));
 
   Color4 c1 = grad.get(1.0f);
   HS_EXPECT_GT(c1.color.r, 60000);
@@ -67,9 +65,7 @@ inline void test_gradient_solid_color() {
   HS_EXPECT_NEAR(want.b, srgb_to_linear(30u), OKLAB_ROUND_TRIP_TOL);
   for (float t : {0.0f, 0.25f, 0.5f, 1.0f}) {
     const Color4 got = grad.get(t);
-    HS_EXPECT_EQ(got.color.r, want.r);
-    HS_EXPECT_EQ(got.color.g, want.g);
-    HS_EXPECT_EQ(got.color.b, want.b);
+    HS_EXPECT_EQ(got.color, want);
   }
 }
 
@@ -101,16 +97,12 @@ inline void test_gradient_get_clamps_out_of_range() {
   // t < 0 saturates to the first entry (black).
   Color4 lo_end = grad.get(0.0f);
   Color4 below = grad.get(-0.5f);
-  HS_EXPECT_EQ(below.color.r, lo_end.color.r);
-  HS_EXPECT_EQ(below.color.g, lo_end.color.g);
-  HS_EXPECT_EQ(below.color.b, lo_end.color.b);
+  HS_EXPECT_EQ(below.color, lo_end.color);
 
   // t > 1 saturates to the last entry (white), same as the t==1 endpoint.
   Color4 hi_end = grad.get(1.0f);
   Color4 above = grad.get(1.5f);
-  HS_EXPECT_EQ(above.color.r, hi_end.color.r);
-  HS_EXPECT_EQ(above.color.g, hi_end.color.g);
-  HS_EXPECT_EQ(above.color.b, hi_end.color.b);
+  HS_EXPECT_EQ(above.color, hi_end.color);
 
   // NaN folds to the hi bound via hs::clamp -> last entry.
   Color4 nan_res = grad.get(NAN);
@@ -341,9 +333,7 @@ inline void test_baked_palette_matches_source_endpoints() {
 
   Color4 c0 = baked.get(0.0f);
   Color4 c1 = baked.get(1.0f);
-  HS_EXPECT_EQ(c0.color.r, target.color.r);
-  HS_EXPECT_EQ(c0.color.g, target.color.g);
-  HS_EXPECT_EQ(c0.color.b, target.color.b);
+  HS_EXPECT_EQ(c0.color, target.color);
   HS_EXPECT_EQ(c1.color.r, target.color.r);
   HS_EXPECT_NEAR(c0.alpha, 1.0f, 1e-6f);
 }
@@ -521,9 +511,7 @@ inline void test_baked_palette_clone_from_matches_source() {
     float t = i / 64.0f;
     Color4 a = src.get(t);
     Color4 b = dst.get(t);
-    HS_EXPECT_EQ(a.color.r, b.color.r);
-    HS_EXPECT_EQ(a.color.g, b.color.g);
-    HS_EXPECT_EQ(a.color.b, b.color.b);
+    HS_EXPECT_EQ(a.color, b.color);
     HS_EXPECT_NEAR(a.alpha, b.alpha, 1e-6f);
   }
 
@@ -657,9 +645,7 @@ inline void test_bake_palette_blend_nan_weight_stays_finite() {
     Color4 c = dst.get(i / 64.0f);
     HS_EXPECT_TRUE(std::isfinite(c.alpha));
     HS_EXPECT_NEAR(c.alpha, 1.0f, 1e-6f);
-    HS_EXPECT_EQ(c.color.r, to.get(i / 64.0f).color.r);
-    HS_EXPECT_EQ(c.color.g, to.get(i / 64.0f).color.g);
-    HS_EXPECT_EQ(c.color.b, to.get(i / 64.0f).color.b);
+    HS_EXPECT_EQ(c.color, to.get(i / 64.0f).color);
   }
 }
 

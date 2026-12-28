@@ -336,8 +336,7 @@ inline void test_random_vector_deterministic() {
  *          sign, and pooled absolute components occupy [0,1] uniformly.
  */
 inline void test_random_vector_distribution() {
-  const hs_test::ScopedRng saved;
-  hs::random().seed(0xC0FFEEu);
+  const hs_test::ScopedRng saved(0xC0FFEEu);
   constexpr int N = 4000;
   constexpr int BIN_COUNT = 10;
   constexpr int MIN_BIN_SIZE = 3 * N * 3 / (4 * BIN_COUNT);

@@ -130,7 +130,9 @@ inline void test_reference_row_displacement_is_analytic() {
   }
 }
 
+/// Reference displacement in the render callable's own units.
 inline constexpr float DISPLACEMENT = 0.2f;
+/// Absolute allowance on summed mean-channel error.
 inline constexpr float ERROR_FLOOR = 1e-5f;
 
 /** @brief Computes the whole-frame temporal error limit.

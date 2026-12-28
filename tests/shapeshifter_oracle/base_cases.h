@@ -352,6 +352,33 @@ inline void test_amplitude_preserves_sweep_velocity() {
                  0.01f, 1e-6f);
 }
 
+/** @brief Each twist starts at the previous frame's phase, even across a wrap. */
+inline void test_twist_joins_previous_phase() {
+  using Box = ShapeShifterWhiteBox;
+  reset_globals();
+  OracleEffect effect;
+  effect.init();
+  HS_EXPECT_EQ(effect.updateParameter("Speed", 0.13f), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.updateParameter("Amplitude", 1.f),
+               ParamSetResult::APPLIED);
+  Canvas canvas(effect);
+  bool wrapped = false;
+  for (int frame = 0; frame < 12; ++frame) {
+    HS_CONTEXT("frame", frame);
+    const auto preset = Box::preset_index(effect);
+    const float previous = Box::phase(effect);
+    Box::replay_step(effect, canvas);
+    if (frame == 0 || preset != Box::preset_index(effect))
+      continue;
+    const float phase = Box::phase(effect);
+    const float step = Box::twist_step(effect);
+    HS_EXPECT_GT(step, 0.f);
+    HS_EXPECT_NEAR(std::remainder(phase - step - previous, 1.f), 0.f, 1e-6f);
+    wrapped |= phase < previous;
+  }
+  HS_EXPECT_TRUE(wrapped);
+}
+
 /** @brief Phase step stops at the nyquist limit. */
 inline void test_phase_step_stops_at_the_nyquist_limit() {
   OracleEffect effect;

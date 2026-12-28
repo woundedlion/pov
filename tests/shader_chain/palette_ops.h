@@ -7,6 +7,7 @@
  */
 #pragma once
 
+#include "tests/color_test_util.h"
 #include "tests/shader_chain_fixture.h"
 
 namespace hs_test::shader_chain_tests {
@@ -115,43 +116,32 @@ inline void test_shader_chain_palette_selection() {
     HS_EXPECT_EQ(actual.alpha, SAMPLE.coverage);
   }
   params.palette_type = static_cast<uint8_t>(Type::PROCEDURAL);
-#define HS_TEST_NAMED_PALETTE(name, A, B, C, D) &Palettes::name,
-  const Palette *sources[] = {
-      HS_PROCEDURAL_PALETTE_LIST(HS_TEST_NAMED_PALETTE)};
-#undef HS_TEST_NAMED_PALETTE
-  HS_EXPECT_EQ(std::size(sources), std::size(In::Op::PALETTE_NAME_IDS));
-  for (uint8_t index = 0; index < std::size(sources); ++index) {
+  HS_EXPECT_EQ(std::size(NAMED_PALETTES), std::size(In::Op::PALETTE_NAME_IDS));
+  for (uint8_t index = 0; index < std::size(NAMED_PALETTES); ++index) {
     params.palette_name = index;
     const auto named_ctx = WB::frame_context(effect);
     WB::program(effect).prepare(named_ctx);
     HS_EXPECT_EQ(run_entry<Color4>(WB::program(effect), named_ctx,
                                    WB::colorize_index(effect), SAMPLE)
                      .color,
-                 sources[index]->get(COORDINATE).color);
+                 NAMED_PALETTES[index]->get(COORDINATE).color);
   }
   params.palette_name = 0;
   auto ctx = WB::frame_context(effect);
   HS_EXPECT_EQ(ctx.palettes[0]->get(COORDINATE).color,
-               sources[0]->get(COORDINATE).color);
+               NAMED_PALETTES[0]->get(COORDINATE).color);
   params.palette_type = static_cast<uint8_t>(Type::MUTATING);
-  params.palette_name_b = static_cast<uint8_t>(std::size(sources) - 1);
+  params.palette_name_b = static_cast<uint8_t>(std::size(NAMED_PALETTES) - 1);
   params.palette_mutation = .5f;
   ctx = WB::frame_context(effect);
   using Coefficients = std::array<std::array<float, 3>, 4>;
-#define HS_TEST_COEFFICIENTS(name, A, B, C, D)                                 \
-  Coefficients{{{HS_PALETTE_VEC3 A},                                           \
-                {HS_PALETTE_VEC3 B},                                           \
-                {HS_PALETTE_VEC3 C},                                           \
-                {HS_PALETTE_VEC3 D}}},
-  const Coefficients coefficients[] = {
-      HS_PROCEDURAL_PALETTE_LIST(HS_TEST_COEFFICIENTS)};
-#undef HS_TEST_COEFFICIENTS
   Coefficients mixed{};
   for (size_t term = 0; term < 4; ++term)
     for (size_t channel = 0; channel < 3; ++channel)
       mixed[term][channel] =
-          .5f * (coefficients[params.palette_name][term][channel] +
-                 coefficients[params.palette_name_b][term][channel]);
+          .5f *
+          (NAMED_PALETTE_COEFFICIENTS[params.palette_name][term][channel] +
+           NAMED_PALETTE_COEFFICIENTS[params.palette_name_b][term][channel]);
   const ProceduralPalette mixed_value(mixed[0], mixed[1], mixed[2], mixed[3]);
   HS_EXPECT_LE(max_channel_gap(ctx.palettes[0]->get(COORDINATE).color,
                                mixed_value.get(COORDINATE).color),
@@ -159,7 +149,7 @@ inline void test_shader_chain_palette_selection() {
   params.palette_mutation = 1;
   ctx = WB::frame_context(effect);
   HS_EXPECT_EQ(ctx.palettes[0]->get(COORDINATE).color,
-               sources[params.palette_name_b]->get(COORDINATE).color);
+               NAMED_PALETTES[params.palette_name_b]->get(COORDINATE).color);
   params.palette_type = static_cast<uint8_t>(Type::GRADIENT);
   params.gradient_start_r = .2f;
   params.gradient_start_g = .4f;

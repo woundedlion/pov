@@ -408,8 +408,16 @@ inline void test_shader_chain_runtime_codec_refusals() {
   HS_EXPECT_TRUE(In::RuntimeStateCodec<In::Op::PlanarSourceState>::restore(
       planar_state, planar));
 
+  In::Op::SpatialWalkState walk;
+  In::Op::init_walk(walk, 1337);
+  auto invalid_walk =
+      In::RuntimeStateCodec<In::Op::SpatialWalkState>::capture(walk);
+  std::get<In::SpatialWalkSnapshot>(invalid_walk).position = {};
+  refused(walk, invalid_walk);
+
   In::Op::RipplePhaseState ripple_state;
   refused(ripple_state, In::RippleClockSnapshot{-1.0f});
+  refused(ripple_state, In::RippleClockSnapshot{1.0});
   refused(ripple_state,
           In::RippleClockSnapshot{std::numeric_limits<double>::quiet_NaN()});
   In::RippleClockSnapshot valid_ripple{1.0 - 0x1p-25, 23, 5, 17};

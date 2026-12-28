@@ -215,8 +215,7 @@ inline void test_mobiuswarp_circular_bind_phase_reproduces_b() {
  * never reports done().
  */
 inline void test_mobiuswarp_evolving_bounded_and_perpetual() {
-  const hs_test::ScopedRng saved_rng;
-  hs::random().seed(1337);
+  const hs_test::ScopedRng saved_rng(1337);
   math::MobiusParams params(2.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 3.0f, 0.0f);
   const float SCALE = 0.5f;
   Animation::MobiusWarpEvolving warp(params, SCALE, /*speed=*/0.05f);
@@ -266,8 +265,7 @@ inline void test_mobiuswarp_evolving_set_scale_matches_construction() {
 inline void test_mobiuswarp_evolving_wrapped_live_channels() {
   HS_EXPECT_EQ(Animation::advance_wrapped(0.0, -1e-20, 0.0, 1.0), 0.0);
   HS_EXPECT_EQ(Animation::advance_wrapped(0.0, 1e-20, 0.0, 1.0), 1e-20);
-  const hs_test::ScopedRng saved_rng;
-  hs::random().seed(1337);
+  const hs_test::ScopedRng saved_rng(1337);
   math::MobiusParams params;
   const math::MobiusParams base = params;
   const size_t allocated_before = persistent_arena.get_offset();
@@ -305,8 +303,7 @@ inline void test_mobiuswarp_evolving_wrapped_live_channels() {
 
 /** @brief Copies and assignments advance independently across rewind. */
 inline void test_mobiuswarp_evolving_copy_and_rewind() {
-  const hs_test::ScopedRng saved_rng;
-  hs::random().seed(1337);
+  const hs_test::ScopedRng saved_rng(1337);
   math::MobiusParams params;
   Animation::MobiusWarpEvolving original(params, 0.5f, 0.05f);
   original.step(fake_canvas());
@@ -345,8 +342,7 @@ inline void test_mobiuswarp_evolving_copy_and_rewind() {
 
 /** @brief Moves transfer phases and moved-from sources yield zero phases on copy. */
 inline void test_mobiuswarp_evolving_move() {
-  const hs_test::ScopedRng saved_rng;
-  hs::random().seed(1337);
+  const hs_test::ScopedRng saved_rng(1337);
   math::MobiusParams params;
   const math::MobiusParams base = params;
   Animation::MobiusWarpEvolving source(params, 0.5f, 0.05f);
@@ -403,8 +399,7 @@ inline void test_mobiuswarp_evolving_move() {
 
 /** @brief Completion callbacks copy with a warp and transfer on move. */
 inline void test_mobiuswarp_evolving_completion_callbacks() {
-  const hs_test::ScopedRng saved_rng;
-  hs::random().seed(1337);
+  const hs_test::ScopedRng saved_rng(1337);
   math::MobiusParams params;
   int completions = 0;
   Animation::MobiusWarpEvolving original(params);
@@ -426,8 +421,7 @@ inline void test_mobiuswarp_evolving_completion_callbacks() {
 
 /** @brief A default-speed step after 2^18 unit-speed frames follows the closed form. */
 inline void test_mobiuswarp_evolving_long_uptime() {
-  const hs_test::ScopedRng saved_rng;
-  hs::random().seed(1337);
+  const hs_test::ScopedRng saved_rng(1337);
   math::MobiusParams params;
   const math::MobiusParams base = params;
   Animation::MobiusWarpEvolving warp(params);

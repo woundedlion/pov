@@ -277,9 +277,7 @@ inline void test_palette_rgb_cache_bake_reuse() {
         const auto actual =
             reused.nodes[time * HueRotationLutView::SIZE +
                          value * HueRotationLutView::HUE_STEPS + hue];
-        HS_EXPECT_EQ(actual.r, expected.r);
-        HS_EXPECT_EQ(actual.g, expected.g);
-        HS_EXPECT_EQ(actual.b, expected.b);
+        HS_EXPECT_EQ(actual, expected);
       }
   constexpr size_t RETAINED_ROW = 2 * HueRotationLutView::SIZE;
   const Pixel saved_pixel = old_rgb.nodes[RETAINED_ROW];
@@ -287,9 +285,7 @@ inline void test_palette_rgb_cache_bake_reuse() {
   old_rgb.nodes[RETAINED_ROW] = Pixel(123, 456, 789);
   old_rgb.masks[2].mark_cell(0, 0);
   reused.bake(current, &previous, &old_rgb);
-  HS_EXPECT_EQ(reused.nodes[0].r, old_rgb.nodes[RETAINED_ROW].r);
-  HS_EXPECT_EQ(reused.nodes[0].g, old_rgb.nodes[RETAINED_ROW].g);
-  HS_EXPECT_EQ(reused.nodes[0].b, old_rgb.nodes[RETAINED_ROW].b);
+  HS_EXPECT_EQ(reused.nodes[0], old_rgb.nodes[RETAINED_ROW]);
   HS_EXPECT_EQ(reused.masks[0].bits, old_rgb.masks[2].bits);
   old_rgb.nodes[RETAINED_ROW] = saved_pixel;
   old_rgb.masks[2] = saved_mask;
@@ -404,9 +400,7 @@ inline void test_palette_rgb_cache_midpoint_reuse() {
                                     (PaletteLabLut::VALUES / 2 - 1) *
                                         HueRotationLutView::HUE_STEPS +
                                     5];
-    HS_EXPECT_EQ(actual.r, expected.r);
-    HS_EXPECT_EQ(actual.g, expected.g);
-    HS_EXPECT_EQ(actual.b, expected.b);
+    HS_EXPECT_EQ(actual, expected);
   }
 }
 

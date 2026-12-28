@@ -76,6 +76,15 @@ inline void test_palette_modifiers() {
   // The top band reaches the endpoint exactly (bounded_output).
   HS_EXPECT_NEAR(QuantizeModifier(4.0f).modify(1.0f), 1.0f, 1e-5f);
   HS_EXPECT_NEAR(QuantizeModifier(4.0f).modify(0.9f), 1.0f, 1e-5f);
+  HS_EXPECT_EQ(QuantizeModifier(1.6f).modify(1.0f), 1.0f);
+  for (float count : {1.5f, 1.6f, 2.75f}) {
+    const QuantizeModifier fractional(count);
+    for (int i = 0; i <= 32; ++i) {
+      const float value = fractional.modify(i / 32.0f);
+      HS_EXPECT_GE(value, 0.0f);
+      HS_EXPECT_LE(value, 1.0f);
+    }
+  }
   float steps = 2.0f;
   QuantizeModifier quantize(4.0f, &steps);
   HS_EXPECT_EQ(quantize.modify(0.3f), 0.5f);
@@ -319,9 +328,7 @@ inline void test_hue_wobble_shade() {
     Color4 got = wobble.shade(vivid, t);
     Color4 ref = hue_rotate(
         vivid, 0.2f * math::fast_sinf(t * math::PI_F * 2.0f + phase));
-    HS_EXPECT_EQ(got.color.r, ref.color.r);
-    HS_EXPECT_EQ(got.color.g, ref.color.g);
-    HS_EXPECT_EQ(got.color.b, ref.color.b);
+    HS_EXPECT_EQ(got.color, ref.color);
     HS_EXPECT_NEAR(got.alpha, 0.6f, 1e-6f);
   }
 
@@ -365,16 +372,12 @@ inline void test_sparkle_shade() {
     HS_EXPECT_NEAR(got.alpha, 0.9f, 1e-6f);
     if (n <= 0.5f) {
       dark++;
-      HS_EXPECT_EQ(got.color.r, base.color.r);
-      HS_EXPECT_EQ(got.color.g, base.color.g);
-      HS_EXPECT_EQ(got.color.b, base.color.b);
+      HS_EXPECT_EQ(got.color, base.color);
     } else {
       lit++;
       float w = (n - 0.5f) / 0.5f;
       Pixel ref = base.color.lerp16(Pixel(65535, 65535, 65535), frac_to_q16(w));
-      HS_EXPECT_EQ(got.color.r, ref.r);
-      HS_EXPECT_EQ(got.color.g, ref.g);
-      HS_EXPECT_EQ(got.color.b, ref.b);
+      HS_EXPECT_EQ(got.color, ref);
       HS_EXPECT_GE(got.color.r, base.color.r);
       HS_EXPECT_GE(got.color.g, base.color.g);
       HS_EXPECT_GE(got.color.b, base.color.b);
@@ -452,9 +455,7 @@ inline void test_lightness_grain_shade() {
     float gain = 1.0f + 0.25f * (2.0f * n - 1.0f);
     Color4 got = grain.shade(base, t);
     Pixel ref = base.color * gain;
-    HS_EXPECT_EQ(got.color.r, ref.r);
-    HS_EXPECT_EQ(got.color.g, ref.g);
-    HS_EXPECT_EQ(got.color.b, ref.b);
+    HS_EXPECT_EQ(got.color, ref);
     HS_EXPECT_NEAR(got.alpha, 0.5f, 1e-6f);
     // Uniform gain preserves the channel ratio (hue) up to rounding.
     HS_EXPECT_NEAR(static_cast<float>(got.color.r) / got.color.g,
@@ -463,9 +464,7 @@ inline void test_lightness_grain_shade() {
 
   LightnessGrainShade still(&time, 8.0f, 0.0f);
   Color4 same = still.shade(base, 0.3f);
-  HS_EXPECT_EQ(same.color.r, base.color.r);
-  HS_EXPECT_EQ(same.color.g, base.color.g);
-  HS_EXPECT_EQ(same.color.b, base.color.b);
+  HS_EXPECT_EQ(same.color, base.color);
 }
 
 /**
@@ -489,26 +488,20 @@ inline void test_iridescent_shade() {
                   0.5f + 0.5f * math::fast_cosf(arg + 2.0f * THIRD))) *
         0.4f;
     Color4 got = sheen.shade(black, t);
-    HS_EXPECT_EQ(got.color.r, ref.r);
-    HS_EXPECT_EQ(got.color.g, ref.g);
-    HS_EXPECT_EQ(got.color.b, ref.b);
+    HS_EXPECT_EQ(got.color, ref);
     HS_EXPECT_NEAR(got.alpha, 0.3f, 1e-6f);
   }
 
   // The overlay saturates instead of wrapping on a near-white input.
   Color4 bright(Pixel(65000, 65000, 65000), 1.0f);
   Color4 sat = sheen.shade(bright, 0.1f);
-  HS_EXPECT_EQ(sat.color.r, 65535);
-  HS_EXPECT_EQ(sat.color.g, 65535);
-  HS_EXPECT_EQ(sat.color.b, 65535);
+  HS_EXPECT_EQ(sat.color, Pixel(65535, 65535, 65535));
 
   // Zero weight adds nothing.
   IridescentShade off(&phase, 2.0f, 0.0f);
   Color4 mid(Pixel(12345, 23456, 34567), 1.0f);
   Color4 same = off.shade(mid, 0.5f);
-  HS_EXPECT_EQ(same.color.r, mid.color.r);
-  HS_EXPECT_EQ(same.color.g, mid.color.g);
-  HS_EXPECT_EQ(same.color.b, mid.color.b);
+  HS_EXPECT_EQ(same.color, mid.color);
 }
 
 /**

@@ -358,8 +358,7 @@ inline void test_particle_system_signed_axis_one_step_equivalence() {
     specialized.attractors[i].softening_sq = SOFTENING_SQ[i];
   }
 
-  const hs_test::ScopedRng saved;
-  hs::random().seed(0x61786973);
+  const hs_test::ScopedRng saved(0x61786973);
   for (int i = 0; i < COUNT; ++i) {
     const math::Vector pos = rand_unit();
     const float vel_x = hs::rand_f(-0.1f, 0.1f);

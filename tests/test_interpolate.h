@@ -183,13 +183,13 @@ template <typename T> inline void expect_periodic_bits(T actual, T expected) {
 /** @brief Wrapping matches fmod bits at boundaries and across finite inputs. */
 inline void test_periodic_wrap_fmod_parity() {
   const auto check = []<typename T>() {
-    const T infinity_value = std::numeric_limits<T>::infinity();
-    const T nan_value = std::numeric_limits<T>::quiet_NaN();
+    const T INFINITY_VALUE = std::numeric_limits<T>::infinity();
+    const T NAN_VALUE = std::numeric_limits<T>::quiet_NaN();
     const T MINIMUM = std::numeric_limits<T>::min();
-    const T subnormal = std::numeric_limits<T>::denorm_min();
+    const T SUBNORMAL = std::numeric_limits<T>::denorm_min();
     const T MAXIMUM = std::numeric_limits<T>::max();
-    for (T period : {T{0}, -T{0}, T{-1}, T{1}, T{2}, T{0.5}, MINIMUM, subnormal,
-                     MAXIMUM, infinity_value, -infinity_value, nan_value}) {
+    for (T period : {T{0}, -T{0}, T{-1}, T{1}, T{2}, T{0.5}, MINIMUM, SUBNORMAL,
+                     MAXIMUM, INFINITY_VALUE, -INFINITY_VALUE, NAN_VALUE}) {
       for (T value : {T{0},
                       -T{0},
                       T{0.25},
@@ -198,19 +198,19 @@ inline void test_periodic_wrap_fmod_parity() {
                       T{-1},
                       MINIMUM,
                       -MINIMUM,
-                      subnormal,
-                      -subnormal,
+                      SUBNORMAL,
+                      -SUBNORMAL,
                       MAXIMUM,
                       -MAXIMUM,
-                      infinity_value,
-                      -infinity_value,
-                      nan_value,
+                      INFINITY_VALUE,
+                      -INFINITY_VALUE,
+                      NAN_VALUE,
                       period,
                       -period,
                       std::nextafter(period, T{0}),
-                      std::nextafter(period, infinity_value),
+                      std::nextafter(period, INFINITY_VALUE),
                       std::nextafter(-period, T{0}),
-                      std::nextafter(-period, -infinity_value)}) {
+                      std::nextafter(-period, -INFINITY_VALUE)}) {
         expect_periodic_bits(math::wrap_positive(value, period),
                              fmod_wrap_reference(value, period));
       }

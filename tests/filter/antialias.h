@@ -92,8 +92,7 @@ inline void expect_aa_seam_taps(float x) {
   float sum = 0.0f;
   bool all_in_range = true, saw_w_minus_1 = false, saw_zero = false;
   aa.plot(x, 32.0f, Pixel(1, 1, 1), 0.0f, IN_ALPHA,
-          [&](float tx, float y, const Pixel &, float, float a) {
-            (void)y;
+          [&](float tx, float, const Pixel &, float, float a) {
             sum += a;
             if (tx < 0.0f || tx >= static_cast<float>(W))
               all_in_range = false;

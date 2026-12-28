@@ -875,8 +875,7 @@ inline void test_terminator_sweep_fade_sliders_apply_without_reschedule() {
 
 /** @brief Bounded face fades vary across faces and transitions. */
 inline void test_terminator_sweep_per_face_fade_random_in_range() {
-  const hs_test::ScopedRng saved_rng;
-  hs::random().seed(1337);
+  const hs_test::ScopedRng saved_rng(1337);
   Timeline tl;
   const int DUR = 400, WINDOW = 64;
   MeshCarousel<Segue::TerminatorSweep> carousel;
@@ -1168,8 +1167,7 @@ inline void test_segue_policies_forward_pause_gate() {
 
 /** @brief Breakdown varies the class order across transitions. */
 inline void test_breakdown_reshuffles_class_ranks() {
-  const hs_test::ScopedRng saved_rng;
-  hs::random().seed(7u);
+  const hs_test::ScopedRng saved_rng(7u);
   Segue::Breakdown bd;
   constexpr std::array<uint8_t, 5> CLASSES{0, 1, 2, 3, 4};
   bd.reorder(CLASSES);
@@ -1189,8 +1187,7 @@ inline void test_breakdown_reshuffles_class_ranks() {
  * fade window is an abutting 1/n slice of [BLACK_DWELL, 1].
  */
 inline void test_breakdown_fades_classes_sequentially() {
-  const hs_test::ScopedRng saved_rng;
-  hs::random().seed(7u);
+  const hs_test::ScopedRng saved_rng(7u);
   Segue::Breakdown bd;
   constexpr int N = 5;
   // Per-face classes (dense [0, n), out of order with repeats); reorder derives

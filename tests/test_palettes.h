@@ -15,6 +15,7 @@
 #include "core/color/color.h"
 #include "core/color/palettes.h"
 #include "core/platform/rng.h"
+#include "tests/color_test_util.h"
 #include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
@@ -26,9 +27,7 @@ namespace palettes_tests {
 inline void test_named_procedural_palette_loop_endpoints() {
   const Color4 a = Palettes::DARK_RAINBOW.get(0.0f);
   const Color4 b = Palettes::DARK_RAINBOW.get(1.0f);
-  HS_EXPECT_EQ(a.color.r, b.color.r);
-  HS_EXPECT_EQ(a.color.g, b.color.g);
-  HS_EXPECT_EQ(a.color.b, b.color.b);
+  HS_EXPECT_EQ(a.color, b.color);
 }
 
 /**
@@ -66,8 +65,7 @@ inline void test_mesh_palette_bank_lookup() {
  * @details The global generator is saved and restored around the shuffle.
  */
 inline void test_mesh_palette_bank_shuffle_is_permutation() {
-  const hs_test::ScopedRng saved;
-  hs::random().seed(1337);
+  const hs_test::ScopedRng saved(1337);
   std::array<int, MeshPaletteBank::N> idx{};
   MeshPaletteBank::shuffle_indices(idx);
   std::array<int, MeshPaletteBank::N> seen{};
@@ -162,22 +160,17 @@ inline void test_procedural_palette_matches_cosine_oracle() {
 
 /** @brief Every shipping procedural palette is opaque, lit, and bakes faithfully. */
 inline void test_named_procedural_palettes_bake() {
-  const Palette *palettes[] = {
-#define HS_PALETTE_ENTRY(name, A, B, C, D) &Palettes::name,
-      HS_PROCEDURAL_PALETTE_LIST(HS_PALETTE_ENTRY)
-#undef HS_PALETTE_ENTRY
-  };
-  for (size_t index = 0; index < std::size(palettes); ++index) {
+  for (size_t index = 0; index < std::size(NAMED_PALETTES); ++index) {
     HS_CONTEXT("palette index", index);
     uint16_t brightest = 0;
     for (int sample = 0; sample <= 16; ++sample) {
-      const Color4 color = palettes[index]->get(sample / 16.0f);
+      const Color4 color = NAMED_PALETTES[index]->get(sample / 16.0f);
       HS_EXPECT_EQ(color.alpha, 1.0f);
       brightest =
           std::max({brightest, color.color.r, color.color.g, color.color.b});
     }
     HS_EXPECT_GT(brightest, 0);
-    expect_bake_matches_source(*palettes[index]);
+    expect_bake_matches_source(*NAMED_PALETTES[index]);
   }
 }
 

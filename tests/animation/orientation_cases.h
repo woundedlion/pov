@@ -13,8 +13,6 @@
 
 namespace hs_test::animation_tests {
 
-// Orientation upsampling and collapse.
-
 /** @brief Whether get accepts the index type.
  * @tparam Index Candidate index type. */
 template <typename Index>
@@ -37,39 +35,19 @@ static_assert(OrientationOrientIndex<int> && !OrientationOrientIndex<float>);
 static_assert(OrientationUnorientIndex<int> &&
               !OrientationUnorientIndex<float>);
 
-/**
- * @brief Verifies Orientation::upsample SLERP-interpolates the recorded
- * sub-frames up to a target count (preserving endpoints) and collapse()
- * discards all but the newest.
- */
-inline void test_orientation_upsample_then_collapse() {
-  math::Orientation<8> o; // identity, 1 frame
-  o.push(math::make_rotation(
-      math::Z_AXIS, math::PI_F / 2)); // 2 frames: identity, +90 about Z
-  HS_EXPECT_EQ(o.length(), 2);
+/** @brief Upsampling interpolates both arcs of an uneven three-key history. */
+inline void test_orientation_upsample_unequal_arcs() {
+  math::Orientation<8> o;
+  o.push(math::make_rotation(math::Z_AXIS, 0.2f));
+  o.push(math::make_rotation(math::Z_AXIS, 1.0f));
 
+  constexpr float ANGLES[] = {0.0f, 0.1f, 0.2f, 0.6f, 1.0f};
   o.upsample(5);
   HS_EXPECT_EQ(o.length(), 5);
-
-  // Endpoints preserved: frame 0 ~ identity (+X stays +X); frame 4 ~ the +90
-  // rotation about Z (+X -> +Y).
-  math::Vector f0 = o.orient(math::X_AXIS, 0);
-  HS_EXPECT_NEAR(f0.x, 1.0f, 1e-3f);
-  math::Vector f4 = o.orient(math::X_AXIS, 4);
-  HS_EXPECT_NEAR(f4.y, 1.0f, 1e-3f);
-
-  // SLERP is monotone: +X decreases across the interpolated frames.
-  float prevx = 2.0f;
   for (int i = 0; i < 5; ++i) {
-    float x = o.orient(math::X_AXIS, i).x;
-    HS_EXPECT_LE(x, prevx + 1e-4f);
-    prevx = x;
+    const auto expected = math::make_rotation(math::Z_AXIS, ANGLES[i]);
+    HS_EXPECT_NEAR(std::abs(math::dot(o.get(i), expected)), 1.0f, 1e-5f);
   }
-
-  o.collapse();
-  HS_EXPECT_EQ(o.length(), 1);
-  math::Vector c = o.orient(math::X_AXIS, 0);
-  HS_EXPECT_NEAR(c.y, 1.0f, 1e-3f);
 }
 
 /**

@@ -479,9 +479,7 @@ inline void test_generative_palette_input_window() {
     const float t = i / 16.0f;
     const Pixel actual = windowed.get(t).color;
     const Pixel expected = full.get(0.2f + 0.4f * t).color;
-    HS_EXPECT_EQ(actual.r, expected.r);
-    HS_EXPECT_EQ(actual.g, expected.g);
-    HS_EXPECT_EQ(actual.b, expected.b);
+    HS_EXPECT_EQ(actual, expected);
   }
 
   recipe.lightness.curve = AxisCurve::ASCENDING;
@@ -507,52 +505,34 @@ inline void test_generative_palette_input_window() {
   for (int i = 0; i <= 16; ++i) {
     const Pixel left = cropped_mirror.get(i / 32.0f).color;
     const Pixel right = cropped_mirror.get(1.0f - i / 32.0f).color;
-    HS_EXPECT_EQ(left.r, right.r);
-    HS_EXPECT_EQ(left.g, right.g);
-    HS_EXPECT_EQ(left.b, right.b);
+    HS_EXPECT_EQ(left, right);
   }
   const Pixel window_end = windowed_envelope.get(1.0f).color;
   const Pixel mirror_middle = cropped_mirror.get(0.5f).color;
-  HS_EXPECT_EQ(mirror_middle.r, window_end.r);
-  HS_EXPECT_EQ(mirror_middle.g, window_end.g);
-  HS_EXPECT_EQ(mirror_middle.b, window_end.b);
+  HS_EXPECT_EQ(mirror_middle, window_end);
 
   recipe.domain = PaletteDomain::VIGNETTE;
   const GenerativePalette cropped_vignette(recipe);
-  HS_EXPECT_EQ(cropped_vignette.get(0.0f).color.r, 0);
-  HS_EXPECT_EQ(cropped_vignette.get(0.0f).color.g, 0);
-  HS_EXPECT_EQ(cropped_vignette.get(0.0f).color.b, 0);
-  HS_EXPECT_EQ(cropped_vignette.get(1.0f).color.r, 0);
-  HS_EXPECT_EQ(cropped_vignette.get(1.0f).color.g, 0);
-  HS_EXPECT_EQ(cropped_vignette.get(1.0f).color.b, 0);
+  HS_EXPECT_EQ(cropped_vignette.get(0.0f).color, Pixel(0, 0, 0));
+  HS_EXPECT_EQ(cropped_vignette.get(1.0f).color, Pixel(0, 0, 0));
   const Pixel window_middle = windowed_envelope.get(0.5f).color;
   const Pixel vignette_middle = cropped_vignette.get(0.5f).color;
-  HS_EXPECT_EQ(vignette_middle.r, window_middle.r);
-  HS_EXPECT_EQ(vignette_middle.g, window_middle.g);
-  HS_EXPECT_EQ(vignette_middle.b, window_middle.b);
+  HS_EXPECT_EQ(vignette_middle, window_middle);
 
   recipe.domain = PaletteDomain::FALLOFF;
   const GenerativePalette cropped_falloff(recipe);
-  HS_EXPECT_EQ(cropped_falloff.get(1.0f).color.r, 0);
-  HS_EXPECT_EQ(cropped_falloff.get(1.0f).color.g, 0);
-  HS_EXPECT_EQ(cropped_falloff.get(1.0f).color.b, 0);
+  HS_EXPECT_EQ(cropped_falloff.get(1.0f).color, Pixel(0, 0, 0));
   const Pixel falloff_color_end = cropped_falloff.get(2.0f / 3.0f).color;
-  HS_EXPECT_EQ(falloff_color_end.r, window_end.r);
-  HS_EXPECT_EQ(falloff_color_end.g, window_end.g);
-  HS_EXPECT_EQ(falloff_color_end.b, window_end.b);
+  HS_EXPECT_EQ(falloff_color_end, window_end);
 
   recipe.domain = PaletteDomain::LOOP;
   const GenerativePalette cropped_loop(recipe);
   HS_EXPECT_TRUE(cropped_loop.loops_domain());
   const Pixel loop_first = cropped_loop.get(0.0f).color;
   const Pixel loop_last = cropped_loop.get(1.0f).color;
-  HS_EXPECT_EQ(loop_first.r, loop_last.r);
-  HS_EXPECT_EQ(loop_first.g, loop_last.g);
-  HS_EXPECT_EQ(loop_first.b, loop_last.b);
+  HS_EXPECT_EQ(loop_first, loop_last);
   const Pixel loop_color_end = cropped_loop.get(2.0f / 3.0f).color;
-  HS_EXPECT_EQ(loop_color_end.r, window_end.r);
-  HS_EXPECT_EQ(loop_color_end.g, window_end.g);
-  HS_EXPECT_EQ(loop_color_end.b, window_end.b);
+  HS_EXPECT_EQ(loop_color_end, window_end);
 
   recipe.color_path = ColorPath::OKLAB_CARTESIAN;
   recipe.easing = SegmentEase::LINEAR;
@@ -750,9 +730,7 @@ inline void test_generative_palette_domain_invariants() {
   for (int i = 0; i < 128; ++i) {
     const Pixel left = baked.get(i / 255.0f).color;
     const Pixel right = baked.get((255 - i) / 255.0f).color;
-    HS_EXPECT_EQ(left.r, right.r);
-    HS_EXPECT_EQ(left.g, right.g);
-    HS_EXPECT_EQ(left.b, right.b);
+    HS_EXPECT_EQ(left, right);
   }
 
   const GenerativePalette loop(PaletteRecipes::isolight_spectral_loop(0.13f));
@@ -760,9 +738,7 @@ inline void test_generative_palette_domain_invariants() {
   baked.bake(arena, loop);
   const Color4 first = baked.get(0.0f);
   const Color4 last = baked.get(1.0f);
-  HS_EXPECT_EQ(first.color.r, last.color.r);
-  HS_EXPECT_EQ(first.color.g, last.color.g);
-  HS_EXPECT_EQ(first.color.b, last.color.b);
+  HS_EXPECT_EQ(first.color, last.color);
   HS_EXPECT_EQ(first.alpha, last.alpha);
 }
 
@@ -943,9 +919,7 @@ inline void test_generative_palette_lerp_target_aliases_this() {
   for (int i = 0; i <= 16; ++i) {
     const Pixel landed = aliased.get(i / 16.0f).color;
     const Pixel reference = expected.get(i / 16.0f).color;
-    HS_EXPECT_EQ(landed.r, reference.r);
-    HS_EXPECT_EQ(landed.g, reference.g);
-    HS_EXPECT_EQ(landed.b, reference.b);
+    HS_EXPECT_EQ(landed, reference);
   }
 }
 
@@ -957,9 +931,7 @@ inline void test_generative_palette_snapshot_lerp_closes_loop() {
   for (int i = 0; i <= 16; ++i) {
     const Pixel landed = morph.get(i / 16.0f).color;
     const Pixel expected = target.get(i / 16.0f).color;
-    HS_EXPECT_EQ(landed.r, expected.r);
-    HS_EXPECT_EQ(landed.g, expected.g);
-    HS_EXPECT_EQ(landed.b, expected.b);
+    HS_EXPECT_EQ(landed, expected);
   }
 }
 
@@ -1021,12 +993,8 @@ inline void test_generative_palette_get_clamps_out_of_range() {
   const Pixel first = palette.get(0.0f).color;
   const Pixel high = palette.get(2.0f).color;
   const Pixel last = palette.get(1.0f).color;
-  HS_EXPECT_EQ(low.r, first.r);
-  HS_EXPECT_EQ(low.g, first.g);
-  HS_EXPECT_EQ(low.b, first.b);
-  HS_EXPECT_EQ(high.r, last.r);
-  HS_EXPECT_EQ(high.g, last.g);
-  HS_EXPECT_EQ(high.b, last.b);
+  HS_EXPECT_EQ(low, first);
+  HS_EXPECT_EQ(high, last);
 }
 
 /** @brief Generative palette get nan saturates to endpoint. */
@@ -1036,9 +1004,7 @@ inline void test_generative_palette_get_nan_saturates_to_endpoint() {
                               AxisCurve::CONSTANT, 0.0f, 0.86f));
   const Color4 endpoint = palette.get(1.0f);
   const Color4 singular = palette.get(std::numeric_limits<float>::quiet_NaN());
-  HS_EXPECT_EQ(singular.color.r, endpoint.color.r);
-  HS_EXPECT_EQ(singular.color.g, endpoint.color.g);
-  HS_EXPECT_EQ(singular.color.b, endpoint.color.b);
+  HS_EXPECT_EQ(singular.color, endpoint.color);
 }
 
 /** @brief Compatible palette recipes admit their declared morph path. */
@@ -1253,9 +1219,7 @@ inline void test_generative_palette_lerp_interpolates_loop_seam() {
     morph.morph_palettes(a, b, amount);
     const Pixel seam = morph.get(1.0f).color;
     const Pixel start = morph.get(0.0f).color;
-    HS_EXPECT_EQ(seam.r, start.r);
-    HS_EXPECT_EQ(seam.g, start.g);
-    HS_EXPECT_EQ(seam.b, start.b);
+    HS_EXPECT_EQ(seam, start);
   }
 }
 

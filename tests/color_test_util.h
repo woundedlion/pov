@@ -3,16 +3,33 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 /** @file
- * @brief OKLab identity round-trip channel budget and OKLCH hue-difference
- *        wrap independent of wrap_angle_pi.
+ * @brief Color comparison helpers and named palette references.
  */
 #pragma once
 
+#include <array>
 #include <cmath>
 
+#include "core/color/palettes.h"
 #include "core/math/3dmath.h"
 
 namespace hs_test {
+
+#define HS_TEST_NAMED_PALETTE(name, A, B, C, D) &Palettes::name,
+/// Procedural palette references in roster order.
+inline constexpr const Palette *NAMED_PALETTES[] = {
+    HS_PROCEDURAL_PALETTE_LIST(HS_TEST_NAMED_PALETTE)};
+#undef HS_TEST_NAMED_PALETTE
+
+#define HS_TEST_COEFFICIENTS(name, A, B, C, D)                                 \
+  std::array<std::array<float, 3>, 4>{{{HS_PALETTE_VEC3 A},                    \
+                                       {HS_PALETTE_VEC3 B},                    \
+                                       {HS_PALETTE_VEC3 C},                    \
+                                       {HS_PALETTE_VEC3 D}}},
+/// Procedural cosine coefficients in roster order.
+inline constexpr auto NAMED_PALETTE_COEFFICIENTS =
+    std::array{HS_PROCEDURAL_PALETTE_LIST(HS_TEST_COEFFICIENTS)};
+#undef HS_TEST_COEFFICIENTS
 
 /**
  * @brief Per-channel budget of an identity pass through OKLab.

@@ -8,6 +8,7 @@
  * @brief Authored palette source and cycling harmony contracts. */
 
 #include "effects/RiverStones.h"
+#include "tests/color_test_util.h"
 #include "tests/composed_effect/context.h"
 
 namespace hs_test::composed_effect_tests {
@@ -79,9 +80,7 @@ inline void test_composed_authored_palette_sources() {
     for (float t : {0.0f, .13f, .37f, .71f, 1.0f}) {
       const auto actual = frame.palette->get(t);
       const auto reference = expected.view().get(t);
-      HS_EXPECT_EQ(actual.color.r, reference.color.r);
-      HS_EXPECT_EQ(actual.color.g, reference.color.g);
-      HS_EXPECT_EQ(actual.color.b, reference.color.b);
+      HS_EXPECT_EQ(actual.color, reference.color);
       HS_EXPECT_EQ(actual.alpha, reference.alpha);
     }
   };
@@ -122,14 +121,10 @@ inline void test_composed_authored_palette_sources() {
     color.palette_chroma = 0.5f * PALETTE_DEFAULT_CHROMA;
     check(HalfChromaSource{source});
   };
-#define HS_AUTHORED_PALETTE_REFERENCE(name, A, B, C, D) &Palettes::name,
-  const Palette *const named[] = {
-      HS_PROCEDURAL_PALETTE_LIST(HS_AUTHORED_PALETTE_REFERENCE)};
-#undef HS_AUTHORED_PALETTE_REFERENCE
   color.palette_type = static_cast<uint8_t>(AuthoredPaletteType::PROCEDURAL);
-  for (size_t index = 0; index < std::size(named); ++index) {
+  for (size_t index = 0; index < std::size(NAMED_PALETTES); ++index) {
     color.palette_name = static_cast<uint8_t>(index);
-    check_chroma(*named[index]);
+    check_chroma(*NAMED_PALETTES[index]);
   }
   color.palette_type = static_cast<uint8_t>(AuthoredPaletteType::GRADIENT);
   color.gradient_start_r = 1.0f;
@@ -147,16 +142,8 @@ inline void test_composed_authored_palette_sources() {
   color.palette_type = static_cast<uint8_t>(AuthoredPaletteType::MUTATING);
   color.palette_name = 0;
   color.palette_name_b = 19;
-#define HS_AUTHORED_PALETTE_COEFFICIENTS(name, A, B, C, D)                     \
-  std::array<std::array<float, 3>, 4>{{{HS_PALETTE_VEC3 A},                    \
-                                       {HS_PALETTE_VEC3 B},                    \
-                                       {HS_PALETTE_VEC3 C},                    \
-                                       {HS_PALETTE_VEC3 D}}},
-  const auto coefficients =
-      std::array{HS_PROCEDURAL_PALETTE_LIST(HS_AUTHORED_PALETTE_COEFFICIENTS)};
-#undef HS_AUTHORED_PALETTE_COEFFICIENTS
-  const auto &palette_a = coefficients[color.palette_name];
-  const auto &palette_b = coefficients[color.palette_name_b];
+  const auto &palette_a = NAMED_PALETTE_COEFFICIENTS[color.palette_name];
+  const auto &palette_b = NAMED_PALETTE_COEFFICIENTS[color.palette_name_b];
   MutatingPalette mutation(palette_a[0], palette_a[1], palette_a[2],
                            palette_a[3], palette_b[0], palette_b[1],
                            palette_b[2], palette_b[3]);
@@ -232,9 +219,7 @@ inline void expect_palette_samples(const BakedPalette &actual,
   for (float t : {.07f, .31f, .83f}) {
     const auto a = actual.get(t).color;
     const auto e = expected.get(t).color;
-    HS_EXPECT_EQ(a.r, e.r);
-    HS_EXPECT_EQ(a.g, e.g);
-    HS_EXPECT_EQ(a.b, e.b);
+    HS_EXPECT_EQ(a, e);
   }
 }
 

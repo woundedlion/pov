@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -110,7 +111,7 @@ class RemoteBuildTests(unittest.TestCase):
 
     def make_interrupted_build(self, stage, exit_code, **fields):
         slot = "gram-0123456789abcdef0123"
-        run_id = "a" * 32
+        run_id = uuid.uuid4().hex
         directory = self.root / "slots" / slot / run_id
         directory.mkdir(parents=True)
         (directory.parent / "latest").write_text(run_id, encoding="utf-8")
@@ -126,6 +127,18 @@ class RemoteBuildTests(unittest.TestCase):
             "engine": "b" * 40, "frontend": "c" * 40, **fields,
         }), encoding="utf-8")
         return request
+
+    def test_status_requires_matching_worker_result(self):
+        for overrides in (
+            {}, {"run": "d" * 32}, {"slot": "gram-fedcba9876543210fedc"}, {"job": "test"},
+            {"engine": "d" * 40}, {"frontend": "e" * 40},
+        ):
+            with self.subTest(overrides=overrides):
+                request = self.make_interrupted_build("passed", 0, **overrides)
+                result = self.run_harness(self.root, "-Status")
+                self.assertEqual(result.returncode, 1 if overrides else 0, result.stderr)
+                record = json.loads(request.read_text(encoding="utf-8"))
+                self.assertEqual(record["state"], "remote-unknown" if overrides else "passed")
 
     def test_abandon_intermediate_result_requires_explicit_request_and_worker_status(self):
         request = self.make_interrupted_build("running", None)

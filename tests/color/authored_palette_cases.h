@@ -62,9 +62,7 @@ inline void test_authored_palette_inactive_fields_preserve_bake() {
       HS_EXPECT_EQ(resources.bake_generation(), 1u);
       for (size_t index = 0; index < before.size(); ++index) {
         const Color4 actual = unchanged.get(float(index) / 255.0f);
-        HS_EXPECT_EQ(actual.color.r, before[index].color.r);
-        HS_EXPECT_EQ(actual.color.g, before[index].color.g);
-        HS_EXPECT_EQ(actual.color.b, before[index].color.b);
+        HS_EXPECT_EQ(actual.color, before[index].color);
         HS_EXPECT_EQ(actual.alpha, before[index].alpha);
       }
     }

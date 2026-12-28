@@ -125,7 +125,8 @@ inline void test_elemental_circle_columns() {
   using FX = Elemental<SMALL_W, SMALL_H>;
   using Lut = math::TrigLUT<SMALL_W, SMALL_H>;
   using Pipe = FX::RenderPipeline;
-  const auto check = [](const FX::Params &params, bool admitted) {
+  const auto check = [](const FX::Params &params,
+                        std::optional<bool> admitted) {
     reset_globals();
     const ScopedTemporalSampling sampling(true);
     FX effect;
@@ -146,9 +147,9 @@ inline void test_elemental_circle_columns() {
       const auto basis = FX::rotation_basis(reference, x);
       const auto stack = Pipe::bind_modulation_stack<FX>(reference);
       const auto &frame = FX::prepare_interval_column(cache, interval, t);
-      if (t > 0.f && t < 1.f) {
+      if (admitted && t > 0.f && t < 1.f) {
         HS_CONTEXT("column", x);
-        HS_EXPECT_EQ(ComposedFrameWhiteBox::admitted<FX>(frame), admitted);
+        HS_EXPECT_EQ(ComposedFrameWhiteBox::admitted<FX>(frame), *admitted);
       }
       const auto shader = FX::prepare_column_shader(frame, x);
       for (int y = 0; y < SMALL_H; ++y) {
@@ -201,6 +202,29 @@ inline void test_elemental_circle_columns() {
   });
   refuse(0, "integrator",
          [](FX::Params &p) { p.get<"displace2">().integrator = 1; });
+
+  const auto layer = [](float scale, ColorModulation::Params mechanic) {
+    ColorModulation::Config config{};
+    config.source = Pattern::SourceKind::NOISE;
+    config.noise.scale = scale;
+    config.mechanic = mechanic;
+    return config;
+  };
+  using Mechanic = ColorModulation::Mechanic;
+  const auto check_layers = [&](const char *label, ColorModulation::Params a,
+                                ColorModulation::Params b) {
+    HS_CONTEXT(label);
+    auto params = FX::preset(0).params;
+    params.get<"modulate">().modulation = layer(3.f, a);
+    params.get<"modulate1">().modulation = layer(5.f, b);
+    check(params, std::nullopt);
+  };
+  check_layers("opacity only", {Mechanic::POSITIVE_LIGHTNESS_LIFT, 0.f},
+               {Mechanic::OPACITY, 1.f});
+  check_layers("lift only", {Mechanic::POSITIVE_LIGHTNESS_LIFT, 0.6f},
+               {Mechanic::OPACITY, 0.f});
+  check_layers("two hue rotations", {Mechanic::HUE_ROTATION, 0.25f},
+               {Mechanic::HUE_ROTATION, 0.3f});
 }
 
 /// Moving hue noise yields the same column before and after a full cube bake.

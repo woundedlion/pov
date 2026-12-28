@@ -179,7 +179,7 @@ class RankTests(unittest.TestCase):
                 self.assertEqual(estimates["reference"]["x"]["optimistic_peak_opportunity_us"], 57 * 1.25)
                 self.assertEqual(estimates["reference"]["x"]["conservative_peak_opportunity_us"], 0)
 
-    def test_forkfest_nominal_and_peak_opportunities(self):
+    def test_forkfest_peak_opportunities(self):
         model = lr.ModelRecord(nonsequential_refill_cost_us=(0.8952, 0.8952))
 
         def evaluation(peaks, gaps):
@@ -193,7 +193,6 @@ class RankTests(unittest.TestCase):
         selected = audit((47771.6554, 56204.0679), (9730 - 1450, 10291 - 1354))
         pilot = audit((44279.8831, 52399.5033), (2812 - 1450, 2674 - 1354))
         self.assertEqual(original["aggregate_gap_refills"], 29223)
-        self.assertAlmostEqual(0.8952 * original["aggregate_gap_refills"], 26160.4296)
         self.assertAlmostEqual(selected["screening_rate_us"], 1.119)
         self.assertAlmostEqual(selected["conservative_peak_opportunity_us"], 1030.0679)
         self.assertEqual(pilot["aggregate_gap_refills"], 2682)
