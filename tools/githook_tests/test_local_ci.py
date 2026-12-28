@@ -540,6 +540,32 @@ class CommitJobs(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("FAIL python-tests", done.stdout)
 
+    def test_interrupted_commit_stops_the_lane_before_unlocking(self):
+        script = self.repo / "tools/ci/python_tests.sh"
+        script.write_text(
+            'on_term() {\n'
+            '  python tools/device_lock_guard.py try-hold "$CI_TEST_LOCK" </dev/null\n'
+            '  echo "$?" > build/lock-status\n'
+            '  exit 0\n'
+            '}\n'
+            'trap on_term TERM\n'
+            'echo "$$" > build/lane-pid\n'
+            'kill -TERM "$CI_TEST_PID"\n'
+            'sleep 5\n', encoding="utf-8", newline="\n")
+        self.commit("interrupt local CI", "tools/ci/python_tests.sh")
+        lock = self.repo / ".git/hs-local-ci.lock"
+        done = subprocess.run(
+            [self.bash, "-c", 'export CI_TEST_PID=$$; exec bash tools/local_ci.sh --commit HEAD -- python-tests'],
+            cwd=self.repo, env=dict(self.env, CI_TEST_LOCK=lock.as_posix()),
+            capture_output=True, text=True, timeout=120, check=False)
+        self.assertEqual(done.returncode, 143, done.stdout + done.stderr)
+        self.assertEqual((self.tree / "build/lock-status").read_text().strip(), "1")
+        pid = (self.tree / "build/lane-pid").read_text().strip()
+        probe = subprocess.run([self.bash, "-c", 'kill -0 "$1"', "probe", pid],
+                               env=self.env, capture_output=True, check=False)
+        self.assertNotEqual(probe.returncode, 0)
+        self.assertFalse(self.passed.exists())
+
     def test_named_suites_run_with_no_changed_inputs(self):
         (self.repo / "tools/ci/python_tests.sh").write_text("echo ran\n", encoding="utf-8")
         (self.repo / "tools/ci/kicad_config.py").write_text("pass\n", encoding="utf-8")

@@ -307,6 +307,31 @@ validate_jobs() {
   done
 }
 
+cancel_groups() {
+  local pid
+  trap '' INT TERM
+  for pid in "${pids[@]}"; do
+    kill -TERM -- "-$pid" 2>/dev/null || true
+  done
+  wait "${pids[@]}" 2>/dev/null || true
+  exit "$1"
+}
+
+# Register the process group before acting on an interrupt.
+start_group() {
+  local interrupted=0
+  trap 'interrupted=130' INT
+  trap 'interrupted=143' TERM
+  set -m
+  # A trapped TERM waits for the foreground command's cleanup.
+  { trap 'exit 143' TERM; "$@"; } </dev/null &
+  pids+=("$!")
+  set +m
+  trap 'cancel_groups 130' INT
+  trap 'cancel_groups 143' TERM
+  [ "$interrupted" = 0 ] || cancel_groups "$interrupted"
+}
+
 run_jobs() {
   local logs="build/local-ci/logs" job
   [ "$#" -gt 0 ] || { echo "local_ci: no jobs selected" >&2; return 2; }
@@ -340,17 +365,19 @@ run_jobs() {
       case " $* " in *" $job "*) jobs+=("$job"); laned+="$job " ;; esac
     done
     if [ "${#jobs[@]}" -gt 0 ]; then
-      run_lane "$logs" "${jobs[@]}" &
-      pids+=("$!")
+      start_group run_lane "$logs" "${jobs[@]}"
     fi
   done
   for job in "$@"; do
     case "$laned" in *" $job "*) ;; *) rest+=("$job") ;; esac
   done
-  run_lane "$logs" "${rest[@]}" || status=1
+  if [ "${#rest[@]}" -gt 0 ]; then
+    start_group run_lane "$logs" "${rest[@]}"
+  fi
   for pid in "${pids[@]}"; do
     wait "$pid" || status=1
   done
+  trap - INT TERM
   [ "$status" = 0 ] || return 1
   echo "local CI passed at $(git rev-parse --short HEAD)."
 }
@@ -375,11 +402,17 @@ run_lane() {
   done
 }
 
+run_commit_jobs() {
+  cd "$1"
+  shift
+  exec bash tools/local_ci.sh "$@"
+}
+
 # Prepares the dedicated worktree for each commit and runs the commit's own copy
 # of this script there. Only full runs use the passed-commit record.
 run_commits() {
   local common main dir lock passed sha entry npm_stamp lock_blob env_dir
-  local commits=() jobs=()
+  local commits=() jobs=() pids=()
   while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
     commits+=("$1")
     shift
@@ -445,7 +478,10 @@ run_commits() {
       echo "$lock_blob" > "$npm_stamp"
     fi
     echo "local_ci: running local CI on $sha in $dir"
-    (cd "$dir" && bash tools/local_ci.sh "${jobs[@]}")
+    start_group run_commit_jobs "$dir" "${jobs[@]}"
+    wait "${pids[0]}"
+    trap - INT TERM
+    pids=()
     if [ "${#jobs[@]}" -eq 0 ]; then
       echo "$sha" >> "$passed"
     fi
@@ -471,6 +507,7 @@ self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 . "$(dirname "$self")/owned_worktree.sh"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
+trap 'exit 143' TERM
 cd "$(git rev-parse --show-toplevel)"
 
 case "${1:-}" in
