@@ -44,12 +44,10 @@ public:
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
 
   /**
-   * @brief Constructs the effect, seeding the initial palette and filter
-   *        pipeline.
+   * @brief Constructs the effect and its filter pipeline.
    */
   HS_FLASH_MEMBER Dynamo()
       : Effect(W, H, pipeline_config<decltype(filters)>({.strobe = true})),
-        initial_palette(make_palette()),
         filters(Filter::World::Trails<TRAIL_CAPACITY>(1),
                 Filter::World::Replicate<W>(STRAND_COPIES),
                 Filter::World::Orient(orientation),
@@ -71,9 +69,11 @@ public:
                                      (NUM_NODES - 1));
     }
 
-    // Allocate the LUT pool once; rebake() refills in place.
-    for (auto &bp : baked_palettes)
-      bp.bake(persistent_arena, initial_palette);
+    {
+      const GenerativePalette palette = make_palette();
+      for (auto &bp : baked_palettes)
+        bp.bake(persistent_arena, palette);
+    }
 
     timeline
         .add(0, Animation::RandomTimer({.min = 4, .max = 64, .repeat = true},
@@ -612,7 +612,6 @@ private:
    * @details trail_length_ceiling() keeps the live trail inside it.
    */
   static constexpr int TRAIL_CAPACITY = 29000;
-  GenerativePalette initial_palette; /**< Palette shown before any wipe. */
   StaticCircularBuffer<float, MAX_PALETTES - 1>
       palette_boundaries; /**< Wipe boundary angles. */
   std::array<float, MAX_PALETTES - 1>
