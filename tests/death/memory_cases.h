@@ -118,6 +118,15 @@ inline void case_resplit_scratch_not_empty() {
                  opaque(DEFAULT_SCRATCH_B_SIZE)); // scratch live
 }
 
+/** @brief Resplitting with live scratch B content traps. */
+inline void case_resplit_scratch_b_not_empty() {
+  configure_arenas_default();
+  scratch_arena_b.allocate(opaque<size_t>(16));
+  resplit_arenas(opaque(DEFAULT_PERSISTENT_SIZE),
+                 opaque(DEFAULT_SCRATCH_A_SIZE),
+                 opaque(DEFAULT_SCRATCH_B_SIZE));
+}
+
 /**
  * @brief Death case: a resplit below the persistent arena's live offset must
  *        trap.
@@ -244,6 +253,13 @@ inline void case_generate_target_is_scratch() {
     return 0;
   }); // target aliases scratch_arena_a
   (void)r;
+}
+
+/** @brief Generating into scratch B traps. */
+inline void case_generate_target_is_scratch_b() {
+  configure_arenas_default();
+  (void)hs::generate(scratch_arena_b,
+                     [](Arena &, Arena &, Arena &) { return 0; });
 }
 
 /**
@@ -403,6 +419,12 @@ inline void case_triangular_bitset_unordered_pair() {
   TriangularBitset<128> bits;
   bool hit = bits.test(opaque(5), opaque(3)); // small > large
   (void)hit;
+}
+
+/** @brief The larger vertex index must be below the bitset capacity. */
+inline void case_triangular_bitset_large_out_of_range() {
+  TriangularBitset<128> bits;
+  (void)bits.test(opaque(127), opaque(128));
 }
 
 /** @brief Reading a vector after its arena was reset traps. */

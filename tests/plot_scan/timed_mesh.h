@@ -1091,13 +1091,13 @@ inline void test_column_single_lattice_sample() {
   }
 }
 
-/** @brief Frame-constant admission covers both endpoint counts and samples
- *         each endpoint arc at the same fractions. */
+/** @brief Only frame-constant admission allows unequal endpoint counts. */
 inline void test_column_steady_lattice() {
   constexpr int W = 288, H = 144;
   using Frame = Plot::EdgeWorldsheet;
   hs::random().seed(20261023u);
   int steady = 0, unsteady = 0, beyond = 0, transported_trials = 0;
+  int changed_in_range = 0;
   for (int trial = 0; trial < 3000; ++trial) {
     const float column = hs::rand_f(0.0f, float(W));
     const float row = hs::rand_f(8.0f, 136.0f);
@@ -1137,9 +1137,15 @@ inline void test_column_steady_lattice() {
         Frame::pieces_of<W, H>(Frame::arc(starts[0], starts[1])));
     const int end_count =
         Frame::lattice(Frame::pieces_of<W, H>(Frame::arc(ends[0], ends[1])));
+    Plot::GeodesicEdgeSampler default_arcs[2];
+    const int default_count =
+        Frame::steady_lattice_resident<W, H>(starts, ends, 4, default_arcs);
+    HS_EXPECT_EQ(default_count,
+                 start_count == end_count && end_count <= 4 ? end_count : 0);
     if (start_count > 4 || end_count > 4) {
       HS_EXPECT_EQ(got, 0);
     } else {
+      changed_in_range += start_count != end_count;
       HS_EXPECT_GE(got, start_count);
       HS_EXPECT_GE(got, end_count);
       HS_EXPECT_TRUE(got == start_count || got == end_count);
@@ -1167,6 +1173,7 @@ inline void test_column_steady_lattice() {
   HS_EXPECT_GT(transported_trials, 1500);
   HS_EXPECT_GT(steady, 100);
   HS_EXPECT_GT(unsteady, 10);
+  HS_EXPECT_GT(changed_in_range, 0);
   HS_EXPECT_GT(beyond, 100);
 }
 

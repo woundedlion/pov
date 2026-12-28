@@ -46,7 +46,7 @@ inline void test_transformer_spawn_applies_and_composes() {
   for (size_t i = 0; i < N; ++i) {
     const math::Vector &v = samples[i];
     single[i] = nt.transform(v);
-    HS_EXPECT_TRUE(finite_vec(single[i]));
+    HS_EXPECT_TRUE(math::finite(single[i]));
     HS_EXPECT_NEAR(single[i].length(), 1.0f, 1e-3f);
     total_moved += manhattan_delta(single[i], v);
   }
@@ -57,7 +57,7 @@ inline void test_transformer_spawn_applies_and_composes() {
   for (size_t i = 0; i < N; ++i) {
     const math::Vector &v = samples[i];
     math::Vector r = nt.transform(v);
-    HS_EXPECT_TRUE(finite_vec(r));
+    HS_EXPECT_TRUE(math::finite(r));
     HS_EXPECT_NEAR(r.length(), 1.0f, 1e-3f);
     total_divergence += manhattan_delta(r, single[i]);
   }

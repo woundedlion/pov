@@ -211,6 +211,12 @@ inline void case_orientation_frame_index_oob() {
   (void)q;
 }
 
+/** @brief `Orientation::get` rejects a negative frame index. */
+inline void case_orientation_frame_negative_index() {
+  math::Orientation<> orientation;
+  (void)orientation.get(opaque(-1));
+}
+
 /** @brief `Orientation::upsample` rejects a count below one. */
 inline void case_orientation_upsample_count_below_one() {
   math::Orientation<> orientation;
@@ -223,10 +229,22 @@ inline void case_orientation_orient_index_oob() {
   (void)orientation.orient(math::X_AXIS, opaque(3));
 }
 
+/** @brief `Orientation::orient` rejects a negative frame index. */
+inline void case_orientation_orient_negative_index() {
+  math::Orientation<> orientation;
+  (void)orientation.orient(math::X_AXIS, opaque(-1));
+}
+
 /** @brief `Orientation::unorient` rejects a frame index past the history. */
 inline void case_orientation_unorient_index_oob() {
   math::Orientation<> orientation;
   (void)orientation.unorient(math::X_AXIS, opaque(3));
+}
+
+/** @brief `Orientation::unorient` rejects a negative frame index. */
+inline void case_orientation_unorient_negative_index() {
+  math::Orientation<> orientation;
+  (void)orientation.unorient(math::X_AXIS, opaque(-1));
 }
 
 /** @brief `Orientation::set` rejects a non-unit quaternion. */
@@ -254,6 +272,12 @@ inline void case_orientation_set_at_index_oob() {
   orientation.set_at(opaque(3), math::Quaternion());
 }
 
+/** @brief `Orientation::set_at` rejects a negative frame index. */
+inline void case_orientation_set_at_negative_index() {
+  math::Orientation<> orientation;
+  orientation.set_at(opaque(-1), math::Quaternion());
+}
+
 /** @brief `Orientation::set_at` rejects a non-unit quaternion. */
 inline void case_orientation_set_at_nonunit() {
   math::Orientation<> orientation;
@@ -264,6 +288,12 @@ inline void case_orientation_set_at_nonunit() {
 inline void case_orientation_set_at_normalized_index_oob() {
   math::Orientation<> orientation;
   orientation.set_at_normalized(opaque(3), math::Quaternion());
+}
+
+/** @brief `Orientation::set_at_normalized` rejects a negative frame index. */
+inline void case_orientation_set_at_normalized_negative_index() {
+  math::Orientation<> orientation;
+  orientation.set_at_normalized(opaque(-1), math::Quaternion());
 }
 
 /** @brief Reclaiming a live phase block traps before its next write. */

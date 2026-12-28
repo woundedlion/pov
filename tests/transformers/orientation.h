@@ -61,7 +61,7 @@ inline void test_mobius_identity_roundtrip() {
   math::MobiusParams id;
   math::Vector v = math::Vector(0.5f, 0.1f, 0.3f).normalized();
   math::Vector r = math::mobius_transform(v, id);
-  HS_EXPECT_TRUE(finite_vec(r));
+  HS_EXPECT_TRUE(math::finite(r));
   HS_EXPECT_VEC(r, v, 1e-5f);
   HS_EXPECT_NEAR(r.length(), 1.0f, 1e-3f);
 }
@@ -75,7 +75,7 @@ inline void test_mobius_known_rotation() {
   math::MobiusParams inv(0, 0, 1, 0, 1, 0, 0, 0); // f(z) = 1/z
   math::Vector v = math::Vector(0.5f, 0.1f, 0.3f).normalized();
   math::Vector r = math::mobius_transform(v, inv);
-  HS_EXPECT_TRUE(finite_vec(r));
+  HS_EXPECT_TRUE(math::finite(r));
   HS_EXPECT_VEC(r, math::Vector(v.x, -v.y, -v.z), 1e-3f);
   HS_EXPECT_NEAR(r.length(), 1.0f, 1e-3f);
 }
@@ -134,7 +134,7 @@ inline void test_mobius_matches_double_precision_oracle() {
       continue;
 
     math::Vector got = math::mobius_transform(v, p);
-    nonfinite += !finite_vec(got);
+    nonfinite += !math::finite(got);
     worst_unit_err = std::max(worst_unit_err, std::fabs(got.length() - 1.0f));
     if (1.0f - v.y < projections::STEREO_POLE_EPS)
       continue;
@@ -158,12 +158,12 @@ inline void test_mobius_matches_double_precision_oracle() {
 inline void test_mobius_poles_map_to_coefficient_ratios() {
   math::MobiusParams p(0.7f, 0.2f, -0.4f, 0.9f, 0.3f, -0.6f, 1.1f, 0.5f);
   math::Vector north = math::mobius_transform(math::Vector(0, 1, 0), p);
-  HS_EXPECT_TRUE(finite_vec(north));
+  HS_EXPECT_TRUE(math::finite(north));
   math::Vector north_want = projections::inv_stereo(p.a / p.c);
   HS_EXPECT_VEC(north, north_want, 1e-4f);
 
   math::Vector south = math::mobius_transform(math::Vector(0, -1, 0), p);
-  HS_EXPECT_TRUE(finite_vec(south));
+  HS_EXPECT_TRUE(math::finite(south));
   math::Vector south_want = projections::inv_stereo(p.b / p.d);
   HS_EXPECT_VEC(south, south_want, 1e-4f);
 }
@@ -177,7 +177,7 @@ inline void test_gnomonic_mobius_identity_roundtrip() {
   math::MobiusParams id;
   math::Vector v = math::Vector(0.3f, 0.7f, 0.2f).normalized();
   math::Vector r = math::gnomonic_mobius_transform(v, id);
-  HS_EXPECT_TRUE(finite_vec(r));
+  HS_EXPECT_TRUE(math::finite(r));
   HS_EXPECT_VEC(r, v, 1e-5f);
 
   for (float y : {1e-3f, 2.1e-4f, 1.9e-4f, 1e-5f, 1e-9f, 0.0f, -1e-9f, -1e-5f,
@@ -187,7 +187,7 @@ inline void test_gnomonic_mobius_identity_roundtrip() {
           math::Vector(cosf(theta), y, sinf(theta)).normalized();
       const math::Vector back =
           math::gnomonic_mobius_transform(near_equator, id);
-      HS_EXPECT_TRUE(finite_vec(back));
+      HS_EXPECT_TRUE(math::finite(back));
       const float snap_y =
           1.0f / sqrtf(1.0f + projections::STEREO_INF_RECOGNIZE *
                                   projections::STEREO_INF_RECOGNIZE);
@@ -211,7 +211,7 @@ inline void test_gnomonic_mobius_known_rotation() {
   for (float y : {0.7f, -0.7f}) {
     const math::Vector v = math::Vector(0.3f, y, 0.2f).normalized();
     const math::Vector r = math::gnomonic_mobius_transform(v, neg);
-    HS_EXPECT_TRUE(finite_vec(r));
+    HS_EXPECT_TRUE(math::finite(r));
     HS_EXPECT_VEC(r, math::Vector(-v.x, v.y, -v.z), 1e-3f);
   }
 }

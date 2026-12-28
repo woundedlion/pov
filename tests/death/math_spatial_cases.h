@@ -92,6 +92,12 @@ inline void case_rotate_plane_degenerate() {
   (void)m.m[0][0];
 }
 
+/** @brief A rotation axis beyond the matrix dimensions traps. */
+inline void case_rotate_plane_axis_out_of_range() {
+  math::Mat4 m = math::Mat4::identity();
+  math::rotate_plane(m, opaque(4), opaque(1), 0.5f);
+}
+
 /** @brief Death case: measuring an angle from a degenerate vector must trap. */
 inline void case_angle_between_zero() {
   math::Vector zero{opaque(0.0f), opaque(0.0f), opaque(0.0f)};

@@ -252,7 +252,6 @@ inline ChainPeaks replay_build_chain(const char *name,
 
   hs_test::StubEffect fx(288, 144);
   uint8_t prev_pal_buf[MAX_FACES];
-  math::Vector prev_centroid[MAX_FACES];
   uint8_t carried_to[MAX_FACES] = {};
   std::vector<int> full_topo;
   const OpLeg::Landing *prev_landing = nullptr;
@@ -267,7 +266,6 @@ inline ChainPeaks replay_build_chain(const char *name,
     // skipped: abandon the chain instead of writing past the handoff arrays.
     if (prev_faces > MAX_FACES)
       return peaks;
-    MeshOps::face_centroids_into(cur, prev_centroid);
     if (k == 0) {
       MeshPaletteBank::assign_by_class(seed_slot.topology.data(), prev_faces,
                                        slots, prev_pal_buf);
@@ -290,12 +288,6 @@ inline ChainPeaks replay_build_chain(const char *name,
       HS_EXPECT_LE(bookend_faces, MAX_FACES);
       bookend = {.topology = next.topology.data(), .faces = bookend_faces};
     }
-
-    OpLeg::PaletteHandoff handoff{.bank = &bank.bank,
-                                  .prev_face_palette = prev_pal_buf,
-                                  .prev_faces = prev_faces,
-                                  .prev_face_centroid = prev_centroid,
-                                  .preserve_without_births = true};
 
     size_t drawn = 0;
     size_t leg_faces = 0;
@@ -349,8 +341,19 @@ inline ChainPeaks replay_build_chain(const char *name,
       ++drawn;
     };
 
-    OpLeg leg = make_replay_leg(steps[k], cur, leg_frames[k], persistent_arena,
-                                cb, handoff, bookend);
+    OpLeg leg = [&] {
+      ScratchScope handoff_guard(scratch_arena_a);
+      auto *prev_centroid =
+          scratch_arena_a.allocate_n<math::Vector>(prev_faces);
+      MeshOps::face_centroids_into(cur, prev_centroid);
+      const OpLeg::PaletteHandoff handoff{.bank = &bank.bank,
+                                          .prev_face_palette = prev_pal_buf,
+                                          .prev_faces = prev_faces,
+                                          .prev_face_centroid = prev_centroid,
+                                          .preserve_without_births = true};
+      return make_replay_leg(steps[k], cur, leg_frames[k], persistent_arena, cb,
+                             handoff, bookend);
+    }();
     const OpLeg::Landing &landing = leg.landing();
     lp = &landing;
 

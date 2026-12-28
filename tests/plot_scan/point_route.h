@@ -105,6 +105,24 @@ struct PointRoutePath {
         math::rotate(from, math::make_rotation(axis, angle * t));
     return math::rotate(p, math::slerp(previous, current, t));
   }
+
+  /** @brief Measures midpoint curvature.
+   * @return World-space departure from the chord midpoint. */
+  math::Vector midpoint_offset() const {
+    return at(0.5f) - (at(0.0f) + at(1.0f)) * 0.5f;
+  }
+
+  /** @brief Captures the chord with optional midpoint correction.
+   * @param curved Whether to match the true midpoint.
+   * @return Unit world position as a function of frame fraction. */
+  auto captured(bool curved) const {
+    const auto start = at(0.0f), end = at(1.0f);
+    const auto offset = curved ? midpoint_offset() : math::Vector{};
+    return [start, end, offset](float t) {
+      return (start + (end - start) * t + offset * (4.0f * t * (1.0f - t)))
+          .normalized();
+    };
+  }
 };
 
 /** @brief Builds a path ending at a pixel.
@@ -193,7 +211,7 @@ inline std::vector<Pixel> point_route_render(Canvas &canvas,
   if (curved)
     route.plot(
         sink, canvas, end, [&] { return start; }, shade,
-        path.at(0.5f) - (start + end) * 0.5f);
+        path.midpoint_offset());
   else
     route.plot(sink, canvas, end, [&] { return start; }, shade);
   return canvas_pixels<W, H>(canvas);
@@ -374,13 +392,8 @@ inline void test_point_route_matches_column_oracle() {
   auto check = [&](const PointRoutePath &path, PointRouteError &worst,
                    bool measure_mass = false) {
     const math::Vector start = path.at(0.0f), end = path.at(1.0f);
-    const math::Vector offset = path.at(0.5f) - (start + end) * 0.5f;
     for (bool curved : {false, true}) {
-      const auto position = [&](float t) {
-        return (start + (end - start) * t +
-                (curved ? offset * (4.0f * t * (1.0f - t)) : math::Vector{}))
-            .normalized();
-      };
+      const auto position = path.captured(curved);
       const auto want = point_route_oracle(position);
       const auto got =
           point_route_render(canvas, path, (end - start).magnitude(), curved);
@@ -491,12 +504,7 @@ inline void test_point_route_curved_poles_preserve_support() {
     const auto path =
         point_route_path(entry.x, entry.y, entry.heading, 0.04f, 0.01f, tilted);
     const auto start = path.at(0.0f), end = path.at(1.0f);
-    const auto offset = path.at(0.5f) - (start + end) * 0.5f;
-    const auto position = [&](float t) {
-      return (start + (end - start) * t + offset * (4.0f * t * (1.0f - t)))
-          .normalized();
-    };
-    const auto want = point_route_oracle(position);
+    const auto want = point_route_oracle(path.captured(true));
     const auto got =
         point_route_render(canvas, path, (end - start).magnitude(), true);
     float expected_mass = 0.0f, actual_mass = 0.0f;

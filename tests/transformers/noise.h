@@ -28,7 +28,7 @@ inline void test_noise_active_stays_on_sphere() {
   float total_moved = 0.0f;
   for (const math::Vector &v : samples) {
     math::Vector r = noise_transform(v, p);
-    HS_EXPECT_TRUE(finite_vec(r));
+    HS_EXPECT_TRUE(math::finite(r));
     HS_EXPECT_NEAR(r.length(), 1.0f, 1e-3f);
     total_moved += manhattan_delta(r, v);
   }
@@ -54,14 +54,14 @@ inline void test_feedback_warp_inputs_preserve_fold_contract() {
                 sample < 6 ? axes[sample]
                            : math::fib_spiral(24, 0.5f, sample - 6);
             const math::Vector warped = style.space_fn(point, style);
-            const bool finite = finite_vec(warped);
+            const bool finite = math::finite(warped);
             HS_EXPECT_TRUE(finite);
             HS_EXPECT_NEAR(math::dot(warped, warped), 1.0f, 2e-4f);
             if (!finite)
               continue;
             const auto check_fold = [](const math::Vector &folded,
                                        const auto &mirrors) {
-              HS_EXPECT_TRUE(finite_vec(folded));
+              HS_EXPECT_TRUE(math::finite(folded));
               HS_EXPECT_NEAR(math::dot(folded, folded), 1.0f, 2e-4f);
               for (const math::Vector &normal : mirrors)
                 HS_EXPECT_GE(math::dot(folded, normal), -2e-6f);
@@ -100,7 +100,8 @@ inline void test_noise_cross_hemisphere_cap() {
     for (int i = 0; i < 4000; ++i) {
       const math::Vector v = rand_unit();
       const math::Vector out = noise_transform(v, p);
-      off_sphere += !finite_vec(out) || std::fabs(out.length() - 1.0f) > 1e-3f;
+      off_sphere +=
+          !math::finite(out) || std::fabs(out.length() - 1.0f) > 1e-3f;
       worst_angle = std::max(worst_angle, math::angle_between(v, out));
     }
     HS_EXPECT_EQ(off_sphere, 0);

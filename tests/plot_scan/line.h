@@ -137,7 +137,7 @@ inline void test_line_sample_antipodal_stable_axis() {
 
   for (size_t i = 0; i < points.size(); ++i) {
     const math::Vector &p = points[i].pos;
-    HS_EXPECT_TRUE(finite_vec(p));
+    HS_EXPECT_TRUE(math::finite(p));
     HS_EXPECT_NEAR(p.length(), 1.0f, 1e-3f);
   }
 
@@ -172,7 +172,7 @@ inline void test_line_sample_near_antipodal_ulp_stable_axis() {
   HS_EXPECT_SIZE_OR_RETURN(points, (size_t)(DENSITY + 1));
   for (size_t i = 0; i < points.size(); ++i) {
     const math::Vector &p = points[i].pos;
-    HS_EXPECT_TRUE(finite_vec(p));
+    HS_EXPECT_TRUE(math::finite(p));
     HS_EXPECT_NEAR(p.length(), 1.0f, 1e-3f);
   }
   const math::Vector &mid = points[DENSITY / 2].pos;
@@ -195,7 +195,7 @@ inline void test_line_sample_near_antipodal_ulp_stable_axis() {
   fx.advance_display();
   HS_EXPECT_GT(pipe.plotted.size(), (size_t)0);
   for (const math::Vector &p : pipe.plotted) {
-    HS_EXPECT_TRUE(finite_vec(p));
+    HS_EXPECT_TRUE(math::finite(p));
     HS_EXPECT_NEAR(p.length(), 1.0f, 1e-3f);
   }
 }

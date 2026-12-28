@@ -62,13 +62,7 @@ constexpr size_t MAX_STAR_HIGH_ERROR_PIXELS =
     static_cast<size_t>(MEASURED_STAR_HIGH_ERROR_PIXELS * WHOLE_FRAME_HEADROOM);
 using OracleEffect = ShapeShifter<ORACLE_W, ORACLE_H>;
 
-/** @brief Display bounds used by one oracle render. */
-struct OracleClip {
-  int y0 = 0;
-  int y1 = ORACLE_H;
-  int x0 = 0;
-  int x1 = ORACLE_W;
-};
+inline constexpr ClipWindow FULL_CLIP{0, ORACLE_H, 0, ORACLE_W};
 
 /** @brief Fully deterministic input state for a production-resolution render. */
 struct OracleState {
@@ -86,7 +80,7 @@ struct OracleState {
   float alpha = 0.625f;
   bool opposite = false;
   math::Quaternion orientation;
-  OracleClip clip;
+  ClipWindow clip = FULL_CLIP;
 };
 
 /** @brief Row-major production-resolution framebuffer capture. */

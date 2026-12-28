@@ -312,7 +312,7 @@ inline void test_update_hankin_degenerate_edge_collapses_to_corner() {
   HS_EXPECT_VEC(got, corner, 1e-4f);
 
   // Stays finite and unit-length — never NaN from normalising a zero.
-  HS_EXPECT_TRUE(finite_vec(got));
+  HS_EXPECT_TRUE(math::finite(got));
   HS_EXPECT_NEAR(got.length(), 1.0f, 1e-4f);
 }
 

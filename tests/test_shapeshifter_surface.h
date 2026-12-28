@@ -89,7 +89,7 @@ inline SurfaceMotionCase surface_reset_pose() {
 inline std::vector<float> surface_kernel_motion(const SurfaceMotionCase &pose,
                                                 bool timed, float fraction,
                                                 float displacement,
-                                                OracleClip clip = {}) {
+                                                ClipWindow clip = FULL_CLIP) {
   reset_globals();
   std::vector<float> out;
   {
@@ -162,7 +162,7 @@ inline void test_surface_clips() {
     std::vector<float> stitched(full.size());
     for (int y = 0; y < ORACLE_H; y += ORACLE_H / 2)
       for (int x = 0; x < ORACLE_W; x += ORACLE_W / 2) {
-        const OracleClip clip{y, y + ORACLE_H / 2, x, x + ORACLE_W / 2};
+        const ClipWindow clip{y, y + ORACLE_H / 2, x, x + ORACLE_W / 2};
         const auto tile = surface_kernel_motion(pose, timed, 1, 0, clip);
         for (int row = y; row < y + ORACLE_H / 2; ++row)
           for (int column = x; column < x + ORACLE_W / 2; ++column)

@@ -164,7 +164,7 @@ inline void test_hopf_projection_math() {
     int checked = 0;
     for (size_t i = 0; i < WB::fiber_count(); ++i) {
       const math::Vector p = WB::project(fx, i);
-      HS_EXPECT_TRUE(finite_vec(p));
+      HS_EXPECT_TRUE(math::finite(p));
       HS_EXPECT_NEAR(p.magnitude(), 1.0f, 1e-3f);
 
       const math::Spherical &sph = WB::fiber(fx, i);

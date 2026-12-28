@@ -795,7 +795,7 @@ inline void test_temporal_custom_shade_is_authoritative() {
     TemporalShadeProbe<Spec> custom;
     custom.init();
     for (bool enabled : {true, false, true}) {
-      Spacetime::set_flat_surface(!enabled);
+      const ScopedTemporalSampling mode(enabled);
       run_frames(custom, 1);
       HS_EXPECT_TRUE(custom.get_pixel(0, 0) == Pixel(500, 1000, 1500));
       HS_EXPECT_TRUE(custom.get_pixel(0, 1) == Pixel{});
@@ -1313,7 +1313,7 @@ inline void check_temporal_roster_pixels(const char *name) {
 
   effect.set_clip(3, 17, 39, 83);
   for (bool enabled : {true, false, false, true}) {
-    Spacetime::set_flat_surface(!enabled);
+    const ScopedTemporalSampling mode(enabled);
     run_frames(effect, 1);
     auto current = ComposedFrameWhiteBox::current_frame(effect);
     using Cache = PaletteLabLutStorage<FX::Spec::PALETTE_LAB_VALUES>;
@@ -1351,7 +1351,6 @@ inline void check_temporal_roster_pixels(const char *name) {
     HS_EXPECT_TRUE(changed > 0);
     history.capture(current, persistent_arena);
   }
-  Spacetime::set_flat_surface(false);
 }
 
 /** @brief The compatible composed roster uses column-time rendering. */
@@ -1366,7 +1365,6 @@ inline void test_composed_temporal_roster() {
 inline void test_millefiori_palette_lab_lifetime() {
   using FX = Millefiori<SMALL_W, SMALL_H>;
   reset_globals();
-  Spacetime::set_flat_surface(false);
   pin_frame_clock(0);
   FX effect;
   effect.init();

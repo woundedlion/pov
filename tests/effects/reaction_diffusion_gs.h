@@ -1264,12 +1264,12 @@ inline void test_gs_slabs_shade_the_field_after_their_substep() {
     reset_globals();
     WhiteBox::GS gs;
     gs.init();
-    Spacetime::set_flat_surface(!check);
+    const ScopedTemporalSampling warmup(check);
     run_frames(gs, GROW);
     for (int f = 0; f < static_cast<int>(std::size(TOGGLED)); ++f) {
       const bool enabled = check && TOGGLED[f];
       HS_CONTEXT("frame, temporal sampling", f, enabled);
-      Spacetime::set_flat_surface(!enabled);
+      const ScopedTemporalSampling sampling(enabled);
       if (f == 0)
         WhiteBox::dissolve_within(gs, WhiteBox::DISSOLVE_FRAMES / 2);
       if (f == DISSOLVE_AT)
@@ -1342,7 +1342,6 @@ inline void test_gs_slabs_shade_the_field_after_their_substep() {
         }
       }
     }
-    Spacetime::set_flat_surface(false);
     return WhiteBox::snapshot(gs);
   };
   const WhiteBox::Snapshot toggled = run(true);

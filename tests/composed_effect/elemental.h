@@ -178,6 +178,13 @@ inline void test_elemental_circle_columns() {
   refuse(0, "phase speed", [](FX::Params &p) {
     p.get<"color">().phase_oscillation_speed = 0.01f;
   });
+  refuse(0, "phase depth", [](FX::Params &p) {
+    auto &color = p.get<"color">();
+    color.phase_motion =
+        static_cast<uint8_t>(Pullback::Color::PalettePhaseMotion::SINE);
+    color.phase_oscillation_depth = 0.25f;
+    color.phase_oscillation_speed = 0.01f;
+  });
   refuse(0, "mapping", [](FX::Params &p) {
     p.get<"color">().palette_mapping = Pullback::Color::PaletteMapping::LINEAR;
   });

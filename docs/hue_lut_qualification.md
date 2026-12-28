@@ -46,8 +46,8 @@ establish a universal worst-case bound.
 ## Accuracy checks and their scope
 
 The normal `unit_pullback` module registers two independent procedural-color
-comparisons. Their corpus sizes must not be confused with the broader
-diagnostic sweeps:
+comparisons. The table records the measured corpora for the accuracy controls
+and the broader ordinary diagnostic.
 
 | Check | Corpus | RGB samples | Compared channels | Accurate-control maximum |
 | --- | --- | ---: | ---: | ---: |
@@ -55,17 +55,17 @@ diagnostic sweeps:
 | Broader ordinary diagnostic | 3 sequence offsets, 8 chromas, 3 harmonies, 17 targets, 512 values, 128 hues | 80216064 | 240648192 | 5975 |
 | `test_pullback_cached_hue_qualification` | 3 offsets, 4 chromas, 3 harmonies, 11 targets, 3 interior times, 256 values, 128 hues | 38928384 | 116785152 | 5449 |
 
-The cached check runs the table's corpus in the FULL tier
-(`HS_EFFECTS_FULL=1`, used by the optimized CI flavors). The default QUICK
-tier covers every pair of offset, chroma, and harmony choices in 12 of the
-36 cases, sampling every fourth value and hue.
+The measured harmonies are TRIADIC, COMPLEMENTARY and ANALOGOUS.
+The cached test also covers JOURNEY. The FULL tier (`HS_EFFECTS_FULL=1`,
+used by the optimized CI flavors) runs all 48 offset, chroma and palette
+mode combinations. The default QUICK tier covers every pair of choices in
+16 cases, sampling every fourth value and hue.
 
-Offsets are 0, 17 and 83. The cached chromas are 0.314, 0.718, 0.788 and 1;
-the ordinary diagnostic also includes 0, 0.05, 0.15 and 0.5. Harmonies are
-TRIADIC, COMPLEMENTARY and ANALOGOUS. Restored generated-palette snapshots
-are validated before sampling. This establishes valid, restorable states,
-not that every sampled coordinate occurs in a stock preset or follows the
-same accumulated floating-point trajectory as a forward run.
+Offsets are 0, 17 and 83. The cached chromas are 0.314, 0.718, 0.788 and 1.
+The ordinary diagnostic also includes 0, 0.05, 0.15 and 0.5. Restored
+generated-palette snapshots are validated before sampling. The resulting
+states are restorable. They may include coordinates outside stock presets or
+differ from a forward run in accumulated floating-point error.
 
 Clang 23 strict, fast-math and NDEBUG accuracy-control builds satisfy the
 unchanged budgets. The cached maximum case mean is below 84.872 channel codes;

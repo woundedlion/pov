@@ -22,22 +22,11 @@ import flash_layout as fl_cli  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
+import stub_order  # noqa: E402
 
 
 def _encode_bl(pc: int, target: int) -> bytes:
-    offset = target - (pc + 4)
-    s = 1 if offset < 0 else 0
-    if s:
-        offset += 1 << 25
-    i1 = (offset >> 23) & 1
-    i2 = (offset >> 22) & 1
-    j1 = (~i1 ^ s) & 1
-    j2 = (~i2 ^ s) & 1
-    imm10 = (offset >> 12) & 0x3FF
-    imm11 = (offset >> 1) & 0x7FF
-    hw1 = 0xF000 | (s << 10) | imm10
-    hw2 = 0xD000 | (j1 << 13) | (j2 << 11) | imm11
-    return struct.pack("<HH", hw1, hw2)
+    return struct.pack("<HH", *stub_order.encode_branch(pc, target, 0xD000))
 
 
 def _encode_mov16_r5(opcode: int, imm16: int) -> bytes:

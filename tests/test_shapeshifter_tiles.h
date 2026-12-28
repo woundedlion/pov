@@ -28,14 +28,14 @@ namespace shapeshifter_tiles_tests {
 using namespace hs_test::shapeshifter_oracle_tests;
 
 inline void copy_clip(OracleFrame &destination, const OracleFrame &source,
-                      const OracleClip &clip) {
+                      const ClipWindow &clip) {
   for (int y = clip.y0; y < clip.y1; ++y)
     for (int x = clip.x0; x < clip.x1; ++x)
       destination.pixels[static_cast<size_t>(y) * ORACLE_W + x] =
           source.at(x, y);
 }
 
-inline constexpr OracleClip QUADRANTS[] = {
+inline constexpr ClipWindow QUADRANTS[] = {
     {0, ORACLE_H / 2, 0, ORACLE_W / 2},
     {0, ORACLE_H / 2, ORACLE_W / 2, ORACLE_W},
     {ORACLE_H / 2, ORACLE_H, 0, ORACLE_W / 2},
@@ -74,12 +74,12 @@ inline void test_timed_tiles_match_full_frame() {
  */
 template <typename Render>
 inline void expect_mosaic_matches(OracleState state, Render render,
-                                  std::span<const OracleClip> clips,
+                                  std::span<const ClipWindow> clips,
                                   bool approximate = false) {
   const OracleFrame full = render_oracle_frame(state, render);
   OracleFrame tiled;
   tiled.pixels.resize(static_cast<size_t>(ORACLE_W) * ORACLE_H);
-  for (const OracleClip &clip : clips) {
+  for (const ClipWindow &clip : clips) {
     state.clip = clip;
     copy_clip(tiled, render_oracle_frame(state, render), clip);
   }
@@ -153,7 +153,7 @@ inline void test_segment_tiles_reconstruct_full_frame() {
  */
 inline void test_star_azimuthal_cull_spans_narrow_columns() {
   ScopedPoleRunSplit scope(false);
-  const OracleClip COLUMNS[] = {{0, ORACLE_H, 0, ORACLE_W / 4},
+  const ClipWindow COLUMNS[] = {{0, ORACLE_H, 0, ORACLE_W / 4},
                                 {0, ORACLE_H, ORACLE_W / 4, ORACLE_W / 2},
                                 {0, ORACLE_H, ORACLE_W / 2, 3 * ORACLE_W / 4},
                                 {0, ORACLE_H, 3 * ORACLE_W / 4, ORACLE_W}};

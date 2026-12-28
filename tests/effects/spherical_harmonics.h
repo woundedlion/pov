@@ -767,7 +767,7 @@ inline void test_sh_fidelity_toggle_keeps_history() {
   int draw = 0;
   for (const bool enabled : {true, false, false, true, true}) {
     HS_CONTEXT("draw", draw);
-    Spacetime::set_flat_surface(!enabled);
+    const ScopedTemporalSampling sampling(enabled);
     draw_pinned_frame(fx, draw);
     for (int x = 0; x < SMALL_W; ++x) {
       const double time =
@@ -780,7 +780,6 @@ inline void test_sh_fidelity_toggle_keeps_history() {
     }
     ++draw;
   }
-  Spacetime::set_flat_surface(false);
   hs::clear_mock_time();
   HS_EXPECT_LE(worst, SH_TIME_TOLERANCE);
 }

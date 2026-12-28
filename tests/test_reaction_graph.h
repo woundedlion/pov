@@ -65,12 +65,12 @@ inline void test_nodes_on_unit_sphere() {
  */
 inline void test_node_ordered_and_distinct() {
   math::Vector prev = node(0);
-  HS_EXPECT_TRUE(finite_vec(prev));
+  HS_EXPECT_TRUE(math::finite(prev));
   int out_of_order = 0;
   int coincident = 0;
   for (int i = 0; i < RD_N - 1; ++i) {
     math::Vector next = node(i + 1);
-    HS_EXPECT_TRUE(finite_vec(next));
+    HS_EXPECT_TRUE(math::finite(next));
     // y = 1 - 2i/(RD_N-1): index order is the north-to-south sweep order.
     out_of_order += next.y >= prev.y;
     coincident += math::distance_squared(prev, next) <= 0.0f;

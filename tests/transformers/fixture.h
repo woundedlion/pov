@@ -44,7 +44,7 @@ static_assert(!std::is_constructible_v<OrientTransformer<4>,
  * @return Angle in radians; NaN when either direction is nonfinite.
  */
 inline double transformed_angle(const math::Vector &a, const math::Vector &b) {
-  if (!finite_vec(a) || !finite_vec(b))
+  if (!math::finite(a) || !math::finite(b))
     return std::numeric_limits<double>::quiet_NaN();
   return chord_angle_between(a, b);
 }

@@ -212,7 +212,7 @@ inline void test_mobius_exp_domain_corners_are_finite() {
     for (int index = 0; index < 33; ++index) {
       const auto transformed =
           math::mobius_transform(direction(index, 33), matrix);
-      HS_EXPECT_TRUE(finite_vec(transformed));
+      HS_EXPECT_TRUE(math::finite(transformed));
       HS_EXPECT_NEAR(transformed.length(), 1.0f, 2e-6f);
     }
   }

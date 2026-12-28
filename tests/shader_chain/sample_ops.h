@@ -1112,15 +1112,15 @@ template <typename Source> void check_tessellation_endpoint_fields() {
   static int samples = 0;
   auto operators = In::OPERATOR_TABLE;
   for (auto &entry : operators)
-    if (std::string_view(entry.operator_id) == Source::ID)
+    if (std::string_view(entry.operator_id) == Source::ID) {
+      static const auto sample = entry.runtime.sample_source;
       entry.runtime.sample_source = [](const PB::PlaneSample &input,
                                        const void *params,
                                        const uint8_t *prepared) {
         ++samples;
-        return Source::sample(
-            input, *static_cast<const typename Source::Params *>(params),
-            *reinterpret_cast<const typename Source::Prepared *>(prepared));
+        return sample(input, params, prepared);
       };
+    }
   const auto temporal = std::make_unique<TemporalBlocks>();
   const auto fixture =
       std::make_unique<ProgramFixture>(In::CHAIN_ARENA_BYTES, operators);
@@ -1266,17 +1266,17 @@ inline void test_shader_chain_affine_morph_phase_wrap() {
   static size_t count;
   auto operators = In::OPERATOR_TABLE;
   for (auto &entry : operators)
-    if (std::string_view(entry.operator_id) == Source::ID)
+    if (std::string_view(entry.operator_id) == Source::ID) {
+      static const auto sample = entry.runtime.sample_source;
       entry.runtime.sample_source = [](const PB::PlaneSample &input,
                                        const void *params,
                                        const uint8_t *prepared) {
         if (count < sampled.size())
           sampled[count] = input;
         ++count;
-        return Source::sample(
-            input, *static_cast<const Source::Params *>(params),
-            *reinterpret_cast<const Source::Prepared *>(prepared));
+        return sample(input, params, prepared);
       };
+    }
   const auto blocks = std::make_unique<TemporalBlocks>();
   const auto fixture =
       std::make_unique<ProgramFixture>(In::CHAIN_ARENA_BYTES, operators);
@@ -1373,24 +1373,24 @@ void check_planar_morph_across_lattices() {
   auto operators = In::OPERATOR_TABLE;
   for (auto &entry : operators)
     if (std::string_view(entry.operator_id) == Source::ID) {
+      static const auto sample = entry.runtime.sample_source;
+      static const auto finish = entry.runtime.finish_source;
+      static const auto run = entry.runtime.run;
       entry.runtime.finish_source = [](const PB::PlaneSample &input, float raw,
                                        const void *params,
                                        const In::FrameContext &ctx) {
         const auto &block = *static_cast<const Source::Params *>(params);
         crossed = {input, raw, block.weight_mode};
-        return Source::finish_source(input, raw, block, ctx);
+        return finish(input, raw, params, ctx);
       };
       entry.runtime.run = [](const void *in, void *out,
                              const In::FrameContext &ctx, const void *params,
                              const uint8_t *prepared) {
         const auto &input = *static_cast<const PB::PlaneSample *>(in);
         const auto &block = *static_cast<const Source::Params *>(params);
-        const float raw = Source::sample(
-            input, block,
-            *reinterpret_cast<const Source::Prepared *>(prepared));
+        const float raw = sample(input, params, prepared);
         crossed = {input, raw, block.weight_mode};
-        ::new (out) PB::LayeredFieldSample{
-            Source::finish_source(input, raw, block, ctx)};
+        run(in, out, ctx, params, prepared);
       };
     }
   const auto blocks = std::make_unique<TemporalBlocks>();

@@ -624,7 +624,7 @@ inline void test_bz_slabs_shade_the_field_after_their_substep() {
     for (int f = 0; f < static_cast<int>(std::size(TOGGLED)); ++f) {
       const bool enabled = check ? TOGGLED[f] : false;
       HS_CONTEXT("frame, temporal sampling", f, enabled);
-      Spacetime::set_flat_surface(!enabled);
+      const ScopedTemporalSampling sampling(enabled);
       const WhiteBox::Species before = WhiteBox::species(bz);
       const hs::Pcg32 rng = hs::random();
       bz.draw_frame();
@@ -657,7 +657,6 @@ inline void test_bz_slabs_shade_the_field_after_their_substep() {
         }
       }
     }
-    Spacetime::set_flat_surface(false);
     return WhiteBox::species(bz);
   };
   const WhiteBox::Species toggled = run(true);

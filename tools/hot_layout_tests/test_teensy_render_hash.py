@@ -203,7 +203,8 @@ hs_device_release() { rm claimed; echo release >> flash.log; }
 hs_teensy_flash() {
     [ -f claimed ] || return 2
     printf '%s\n' "${1##*/}" >> flash.log
-    [ ! -f fail-probe ] || [ "${1##*/}" != 'image $probe' ]
+    [ ! -f fail-probe ] || [ "${1##*/}" != 'image $probe' ] || return 1
+    [ ! -f fail-restore ] || [ "${1##*/}" != 'image restore' ]
 }
 """,
             encoding="utf-8",
@@ -231,4 +232,16 @@ hs_teensy_flash() {
             with self.assertRaisesRegex(RuntimeError, "Could not flash render-hash probe"):
                 self.capture()
         open_serial.assert_not_called()
+        self.assert_claimed_flash_and_restore()
+
+    @unittest.skipUnless(shutil.which("bash"), "requires Bash")
+    def test_failed_restore_after_successful_capture_releases_claim_and_raises(self):
+        self.write_flash_stubs()
+        (self.root / "fail-restore").touch()
+        serial = FakeSerial()
+        with patch.object(trh, "_open_serial", return_value=serial):
+            with self.assertRaisesRegex(RuntimeError, "Could not restore"):
+                self.capture()
+        self.assertEqual(serial.commands, [b"H 0 2\n"])
+        self.assertTrue(serial.closed)
         self.assert_claimed_flash_and_restore()

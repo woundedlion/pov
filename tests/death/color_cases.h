@@ -556,6 +556,12 @@ inline void case_gradient_stop_out_of_range() {
   (void)grad;
 }
 
+/** @brief A negative first gradient stop traps. */
+inline void case_gradient_stop_negative() {
+  Gradient grad{{-0.5f, CPixel(0u, 0u, 0u)}, {1.0f, CPixel(255u, 255u, 255u)}};
+  (void)grad;
+}
+
 /**
  * @brief Death case: descending (unsorted) Gradient stops must trap.
  * @details Segments are only filled when end > start, so a

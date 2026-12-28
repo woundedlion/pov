@@ -502,7 +502,7 @@ inline void test_noise_field_curl_tangent() {
           noise, basis, q, v, math::TangentLimit::CLAMP);
       magnitude_sum += u.length();
       ++samples;
-      HS_EXPECT_TRUE(finite_vec(u));
+      HS_EXPECT_TRUE(math::finite(u));
       HS_EXPECT_NEAR(math::dot(u, v), 0.0f, 2e-5f);
       HS_EXPECT_LE(u.length(), 1.00001f);
     });

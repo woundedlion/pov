@@ -55,6 +55,11 @@ struct ReturnsInt {
  */
 inline int plus_two(int x) { return x + 2; }
 
+/** @brief Adds three in place.
+ * @param n Value to update.
+ * @return Updated value. */
+inline int add_three(int &n) { return n += 3; }
+
 /**
  * @brief Borrows a FunctionRef by value and invokes it immediately.
  * @param x Argument forwarded to the borrowed callable.
@@ -116,8 +121,10 @@ inline void test_functionref_function_pointer() {
   HS_EXPECT_FALSE(static_cast<bool>(discarded));
   FunctionRef<long(int)> temporary_pointer = &plus_two;
   HS_EXPECT_EQ(temporary_pointer(2), 4L);
-  StoredFunctionRef<void(int)> free_function = plus_two;
-  free_function(1);
+  StoredFunctionRef<void(int &)> free_function = add_three;
+  int value = 1;
+  free_function(value);
+  HS_EXPECT_EQ(value, 4);
 }
 
 /**

@@ -1129,7 +1129,7 @@ inline int expect_pole_vertex_face_matches_full_scan(float pole_y) {
       const math::Vector p = math::pixel_to_vector<W, H>(x, y);
       const float d = SDF::distance_of(face, p).dist;
       const Pixel px = fx.get_pixel(x, y);
-      const bool lit = px.r != 0 || px.g != 0 || px.b != 0;
+      const bool lit = !is_black(px);
       if (d >= PIXEL_WIDTH) {
         HS_EXPECT_TRUE(!lit);
         continue;

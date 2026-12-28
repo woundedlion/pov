@@ -9,6 +9,7 @@
 
 #include <optional>
 
+#include "tests/pixel_test_util.h"
 #include "tests/shader_chain_fixture.h"
 
 namespace hs_test::shader_chain_tests {
@@ -81,7 +82,7 @@ inline void test_shader_chain_snapshot_roundtrip() {
         for (int x = 0; x < 96; ++x) {
           const auto pixel = effect.get_pixel(x, y);
           frames[frame][y * 96 + x] = pixel;
-          lit += pixel.r != 0 || pixel.g != 0 || pixel.b != 0;
+          lit += !is_black(pixel);
         }
       HS_EXPECT_GT(lit, 200);
     }

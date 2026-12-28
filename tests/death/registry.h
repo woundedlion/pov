@@ -211,6 +211,9 @@ inline const Case *all_cases(int &n) {
               {"orientation_frame_index_oob", case_orientation_frame_index_oob,
                "core/animation/orientation.h",
                "(i >= 0 && i < num_frames) Orientation::get: frame index out of range"},
+              {"orientation_frame_negative_index", case_orientation_frame_negative_index,
+               "core/animation/orientation.h",
+               "(i >= 0 && i < num_frames) Orientation::get: frame index out of range"},
               {"next_edge_toward_unknown_node",
                case_next_edge_toward_unknown_node, "core/mesh/conway_graph.h",
                "(node >= 0 && node < NUM_NODES && dest >= 0 && dest < NUM_NODES && node != dest) next_edge_toward: node/dest out of range or equal"},
@@ -342,8 +345,16 @@ inline const Case *all_cases(int &n) {
                case_orientation_orient_index_oob,
                "core/animation/orientation.h",
                "(i >= 0 && i < num_frames) Orientation::orient: frame index out of range"},
+              {"orientation_orient_negative_index",
+               case_orientation_orient_negative_index,
+               "core/animation/orientation.h",
+               "(i >= 0 && i < num_frames) Orientation::orient: frame index out of range"},
               {"orientation_unorient_index_oob",
                case_orientation_unorient_index_oob,
+               "core/animation/orientation.h",
+               "(i >= 0 && i < num_frames) Orientation::unorient: frame index out of range"},
+              {"orientation_unorient_negative_index",
+               case_orientation_unorient_negative_index,
                "core/animation/orientation.h",
                "(i >= 0 && i < num_frames) Orientation::unorient: frame index out of range"},
               {"orientation_set_nonunit", case_orientation_set_nonunit,
@@ -359,11 +370,19 @@ inline const Case *all_cases(int &n) {
                case_orientation_set_at_index_oob,
                "core/animation/orientation.h",
                "(i >= 0 && i < num_frames) Orientation::set_at: frame index out of range"},
+              {"orientation_set_at_negative_index",
+               case_orientation_set_at_negative_index,
+               "core/animation/orientation.h",
+               "(i >= 0 && i < num_frames) Orientation::set_at: frame index out of range"},
               {"orientation_set_at_nonunit", case_orientation_set_at_nonunit,
                "core/animation/orientation.h",
                "(std::abs(q.squared_magnitude() - 1.0f) < math::EPS_UNIT_QUAT_SQ) Orientation::set_at: non-unit quaternion"},
               {"orientation_set_at_normalized_index_oob",
                case_orientation_set_at_normalized_index_oob,
+               "core/animation/orientation.h",
+               "(i >= 0 && i < num_frames) Orientation::set_at_normalized: frame index out of range"},
+              {"orientation_set_at_normalized_negative_index",
+               case_orientation_set_at_normalized_negative_index,
                "core/animation/orientation.h",
                "(i >= 0 && i < num_frames) Orientation::set_at_normalized: frame index out of range"},
               // authored
@@ -746,6 +765,10 @@ inline const Case *all_cases(int &n) {
                "core/color/palette_sources.h",
                "(stop.first >= 0.0f && stop.first <= 1.0f) Gradient stop position "
                "out of [0,1]"},
+              {"gradient_stop_negative", case_gradient_stop_negative,
+               "core/color/palette_sources.h",
+               "(stop.first >= 0.0f && stop.first <= 1.0f) Gradient stop position "
+               "out of [0,1]"},
               {"gradient_stops_unsorted", case_gradient_stops_unsorted,
                "core/color/palette_sources.h",
                "(stop.first >= prev_check) Gradient stops must be sorted ascending"},
@@ -1088,6 +1111,10 @@ inline const Case *all_cases(int &n) {
                "core/math/4dmath.h",
                "(a >= 0 && a < VEC4_DIMENSIONS && b >= 0 && b < VEC4_DIMENSIONS && a "
                "!= b) rotate_plane: "},
+              {"rotate_plane_axis_out_of_range", case_rotate_plane_axis_out_of_range,
+               "core/math/4dmath.h",
+               "(a >= 0 && a < VEC4_DIMENSIONS && b >= 0 && b < VEC4_DIMENSIONS && a "
+               "!= b) rotate_plane: "},
               {"angle_between_zero", case_angle_between_zero,
                "core/math/rotation_math.h",
                "(m1 >= EPS_LEN_SQ && m2 >= EPS_LEN_SQ) "
@@ -1276,6 +1303,10 @@ inline const Case *all_cases(int &n) {
                "core/memory.cpp",
                "(scratch_arena_a.get_offset() == 0 && scratch_arena_b.get_offset() "
                "== 0) resplit_arenas: both scratch arenas must be empty"},
+              {"resplit_scratch_b_not_empty", case_resplit_scratch_b_not_empty,
+               "core/memory.cpp",
+               "(scratch_arena_a.get_offset() == 0 && scratch_arena_b.get_offset() "
+               "== 0) resplit_arenas: both scratch arenas must be empty"},
               {"resplit_persistent_strands", case_resplit_persistent_strands,
                "core/memory/arena.h",
                "(offset <= new_capacity) Arena::rebind_capacity below the live offset "
@@ -1349,6 +1380,10 @@ inline const Case *all_cases(int &n) {
                "core/memory/generate.h",
                "(&target != &scratch_arena_a && &target != &scratch_arena_b) "
                "generate: target must not alias an engine scratch arena"},
+              {"generate_target_is_scratch_b", case_generate_target_is_scratch_b,
+               "core/memory/generate.h",
+               "(&target != &scratch_arena_a && &target != &scratch_arena_b) "
+               "generate: target must not alias an engine scratch arena"},
               {"generate_recursion_too_deep", case_generate_recursion_too_deep,
                "core/memory/generate.h",
                "(depth <= MAX_GENERATE_DEPTH) generate: recursion too deep"},
@@ -1404,6 +1439,11 @@ inline const Case *all_cases(int &n) {
                "backup lives in a different arena than the one it restores into"},
               {"triangular_bitset_unordered_pair",
                case_triangular_bitset_unordered_pair,
+               "core/containers/triangular_bitset.h",
+               "(small >= 0 && small < large && large < MAX_V) "
+               "TriangularBitset::index: pair "},
+              {"triangular_bitset_large_out_of_range",
+               case_triangular_bitset_large_out_of_range,
                "core/containers/triangular_bitset.h",
                "(small >= 0 && small < large && large < MAX_V) "
                "TriangularBitset::index: pair "},

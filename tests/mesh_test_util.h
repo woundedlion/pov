@@ -224,7 +224,7 @@ inline constexpr float MAX_SLIVER_EDGE_RATIO = 6.0f;
 inline void check_no_sliver_edges(const PolyMesh &m) {
   size_t nonfinite = 0;
   for (const auto &vertex : m.vertices)
-    nonfinite += !finite_vec(vertex);
+    nonfinite += !math::finite(vertex);
   HS_EXPECT_EQ(nonfinite, size_t{0});
   if (nonfinite != 0)
     return;

@@ -46,7 +46,7 @@ inline void test_fork_fest_renders_lit_frames() {
   }
 }
 
-/** @brief Color modes reach the frame and a structural edit keeps growth visible. */
+/** @brief Color modes render distinctly and switching to Burst starts a full wave. */
 inline void test_fork_fest_param_edits_and_color_modes() {
   using Mode = Animation::BranchColorMode;
   const ScopedTemporalSampling sampling(true);
@@ -66,16 +66,15 @@ inline void test_fork_fest_param_edits_and_color_modes() {
     HS_EXPECT_GT(frame_energy(pixels), uint64_t{0});
 
     if (mode == Mode::LINEAGE) {
+      const auto before = fx.branching_stats().live_blocks;
       HS_EXPECT_EQ(fx.updateParameter(
                        "Growth Mode",
                        static_cast<float>(Animation::BranchGrowthMode::BURST)),
                    ParamSetResult::APPLIED);
-      uint64_t burst_energy = 0;
-      for (int f = 10; f < 18; ++f) {
-        draw_pinned_frame(fx, f);
-        burst_energy += frame_energy<SMALL_W, SMALL_H>(fx);
-      }
-      HS_EXPECT_GT(burst_energy, uint64_t{0});
+      draw_pinned_frame(fx, 10);
+      HS_EXPECT_GE(fx.branching_stats().live_blocks,
+                   before + fx.workbench_params().seeds);
+      HS_EXPECT_GT((frame_energy<SMALL_W, SMALL_H>(fx)), uint64_t{0});
     }
   }
   for (size_t i = 0; i < frames.size(); ++i)

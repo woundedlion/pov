@@ -15,7 +15,7 @@ namespace hs_test::pullback_tests {
 /**
  * @brief Cached hue modulation meets channel bounds across reachable palette intervals.
  * @details The QUICK tier runs a pairwise-covering subset of the offset,
- * chroma and harmony cases and samples every fourth value row and hue column;
+ * chroma and palette mode cases and samples every fourth value row and hue column;
  * HS_EFFECTS_FULL=1 runs every case over the whole grid.
  */
 inline void test_pullback_cached_hue_qualification() {
@@ -24,17 +24,17 @@ inline void test_pullback_cached_hue_qualification() {
   using Layer = Color::Modulate<DisplacementLayerProvider>;
   constexpr uint32_t OFFSETS[] = {0u, 17u, 83u};
   constexpr float CHROMAS[] = {.314f, .718f, .788f, 1.f};
-  constexpr Color::PaletteMode MODES[] = {Color::PaletteMode::TRIADIC,
-                                          Color::PaletteMode::COMPLEMENTARY,
-                                          Color::PaletteMode::ANALOGOUS};
-  static_assert(std::size(MODES) == std::size(OFFSETS) &&
+  constexpr Color::PaletteMode MODES[] = {
+      Color::PaletteMode::TRIADIC, Color::PaletteMode::COMPLEMENTARY,
+      Color::PaletteMode::ANALOGOUS, Color::PaletteMode::JOURNEY};
+  static_assert(std::size(MODES) >= std::size(OFFSETS) &&
                 std::size(CHROMAS) >= std::size(OFFSETS));
   const bool full = effects_full_suite();
   const int GRID_STRIDE = full ? 1 : 4;
   for (size_t o = 0; o < std::size(OFFSETS); ++o)
     for (size_t c = 0; c < std::size(CHROMAS); ++c)
       for (size_t m = 0; m < std::size(MODES); ++m) {
-        // Every offset/chroma, offset/harmony and chroma/harmony pair.
+        // Every offset/chroma, offset/mode and chroma/mode pair.
         if (!full && (c + m) % std::size(OFFSETS) != o)
           continue;
         const uint32_t offset = OFFSETS[o];
@@ -42,7 +42,7 @@ inline void test_pullback_cached_hue_qualification() {
         const auto mode = MODES[m];
         HS_CONTEXT("cycle-offset", offset);
         HS_CONTEXT("chroma-milli", int(chroma * 1000));
-        HS_CONTEXT("harmony", int(mode));
+        HS_CONTEXT("palette mode", int(mode));
         std::array<uint8_t, GeneratedPaletteBank::required_arena_bytes() +
                                 2 * BakedPalette::required_arena_bytes()>
             bytes{};

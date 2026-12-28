@@ -112,8 +112,8 @@ inline void test_mobius_generator_interpolation() {
           math::Vector::from_spherical(direction * 0.618f, direction * 0.078f);
       const auto u = math::mobius_transform(p, first);
       const auto v = math::mobius_transform(p, second);
-      HS_EXPECT_TRUE(finite_vec(u));
-      HS_EXPECT_TRUE(finite_vec(v));
+      HS_EXPECT_TRUE(math::finite(u));
+      HS_EXPECT_TRUE(math::finite(v));
       HS_EXPECT_LT((u - v).magnitude(), 0.003f);
     }
   }

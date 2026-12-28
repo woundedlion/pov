@@ -760,11 +760,9 @@ inline void test_feedback_sourced_column_time_oracle() {
  * lit time, and steps no further across the arm cuts than beside them.
  * @details Azimuthal rotations carry content across both cuts in both
  * directions, through the reads past the forward cut and behind the backward
- * one; a rotation about a horizontal axis carries it through
- * the cap-plane rows; a tilted one through every row. Polar rows composite
- * column pairs, and the pairs beside a cut must not step. A one-frame warp holds
- * content at its previous frame's time, a sweep's worth of error that steps
- * at the cuts.
+ * one. Horizontal rotations cover the cap-plane rows on one axis and rows
+ * 4 through H-5 on another. Polar rows composite column pairs, and the pairs
+ * beside a cut must not step.
  */
 inline void test_feedback_column_time_oracle() {
   constexpr int W = 288, H = 144;
@@ -784,7 +782,8 @@ inline void test_feedback_column_time_oracle() {
       {"north infill rows", math::Y_AXIS, 0.1f, 1, 6, 1.5f},
       {"south infill rows", math::Y_AXIS, -0.1f, H - 6, H - 1, 1.5f},
       {"half-resolution polar rows", math::Y_AXIS, 0.1f, 6, 24, 1.2f},
-      {"tilted", math::Vector(0.6f, 0.0f, 0.8f), 0.08f, 4, H - 4, 0.0f},
+      {"horizontal, rows 4 to H-5", math::Vector(0.6f, 0.0f, 0.8f), 0.08f, 4,
+       H - 4, 0.0f},
   };
   for (const Case &c : CASES) {
     const RotatingFeedbackScene<W, H> scene{c.axis, c.omega, 0.85f};
