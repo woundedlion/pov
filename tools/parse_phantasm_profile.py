@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 
 from cpp_roster import playlist_shows
-from layout_records import SHIPPING_RPM, is_commit, is_sha256
+from layout_records import FIRST_LIVE_FRAME, SHIPPING_RPM, is_commit, is_sha256
 from parse_profile import DISPLAY_WINDOW_US
 
 SELECTION = re.compile(r"^profile selected index=(\d+) segment=(\d+) role=(\w+) rows=(\d+) rpm=(\d+)$")
@@ -66,7 +66,7 @@ class Slot:
 
     @property
     def missing_frames(self):
-        return max(0, self.frames[-1][1] - 1 - len(self.frames))
+        return max(0, self.frames[-1][1] - FIRST_LIVE_FRAME + 1 - len(self.frames))
 
     @property
     def peak(self):

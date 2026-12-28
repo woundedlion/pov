@@ -26,7 +26,7 @@ import time
 import serial
 from serial.tools import list_ports
 
-from layout_records import SHIPPING_RPM
+from layout_records import FIRST_LIVE_FRAME, SHIPPING_RPM
 from parse_phantasm_profile import SELECTION
 
 TEENSY_VID = 0x16C0
@@ -46,7 +46,7 @@ class PlaylistSelection:
         self.roster = None
         self.builds = 0
         self.screen_through = screen_through
-        self.next_frame = 2
+        self.next_frame = FIRST_LIVE_FRAME
 
     def request(self):
         segment = str(self.segment) if self.segment is not None else "m"
@@ -184,8 +184,8 @@ def main():
         ap.error("invalid Phantasm profile selection")
     if args.screen_through is not None and (
             args.profile_start is None or args.profile_segment != 0
-            or args.profile_slots != 1 or args.screen_through < 2):
-        ap.error("screening requires one standalone segment 0 slot and a live frame >= 2")
+            or args.profile_slots != 1 or args.screen_through < FIRST_LIVE_FRAME):
+        ap.error(f"screening requires one standalone segment 0 slot and a live frame >= {FIRST_LIVE_FRAME}")
     selection = (PlaylistSelection(args.profile_start, args.profile_segment, args.profile_slots, args.screen_through)
                  if args.profile_start is not None else None)
     out = Path(args.out)
@@ -226,7 +226,7 @@ def main():
                     raise SystemExit("Phantasm profile selection was not accepted")
                 if selection and not complete:
                     if selection.screen_through is not None:
-                        progress = ("no live frame" if selection.next_frame == 2
+                        progress = ("no live frame" if selection.next_frame == FIRST_LIVE_FRAME
                                     else f"last frame {selection.next_frame - 1}")
                         raise SystemExit(f"Phantasm did not reach live frame {selection.screen_through} ({progress})")
                     raise SystemExit(f"Phantasm did not complete {selection.slots} selected slots")
