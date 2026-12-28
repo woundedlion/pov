@@ -365,9 +365,7 @@ def _extract_trace_edges(
     for wl in workloads:
         if wl.trace is not None:
             for win in wl.trace.windows:
-                compact.count_section_edges(
-                    (None if run.selector.startswith(compact.NON_SECTION_PREFIXES) else run.selector
-                     for run in win.runs), edges)
+                compact.count_run_edges(win.runs, edges)
         elif compact_meta_by_id and wl.workload_id in compact_meta_by_id:
             for sel_a, sel_b, w in compact_meta_by_id[wl.workload_id].edges:
                 edges[sel_a, sel_b] += w

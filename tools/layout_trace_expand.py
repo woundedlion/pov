@@ -277,9 +277,7 @@ def _merge(path, meta, binary, additions):
                 new = additions[frame].windows[0]
                 anchor = new.anchor_us
                 raw = compact.pack_runs(new.runs, ids).tobytes()
-                compact.count_section_edges(
-                    (None if run.selector.startswith(compact.NON_SECTION_PREFIXES) else run.selector
-                     for run in new.runs), edges)
+                compact.count_run_edges(new.runs, edges)
             if windows:
                 trace.write(b",")
             windows.append(dict(frame=frame, anchor_us=anchor, n_runs=len(raw) // lm.RUN.size, byte_offset=packed.tell()))

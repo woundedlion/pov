@@ -106,6 +106,14 @@ def count_section_edges(sections: Iterable[Any], edges: Counter[tuple[Any, Any]]
         previous = section
 
 
+def count_run_edges(runs: Iterable[lr.ByteRun], edges: Counter[tuple[str, str]]) -> None:
+    """Count section changes across veneer and ITCM runs."""
+    count_section_edges(
+        (run.selector for run in runs if not run.selector.startswith(NON_SECTION_PREFIXES)),
+        edges,
+    )
+
+
 def ensure_compact_trace(trace_path: Path, cache_dir: Path | None = None) -> CompactTraceMeta:
     """Convert a `.json`/`.json.gz` trace once into a compact binary `runs.bin` + tiny `meta.json`.
 
