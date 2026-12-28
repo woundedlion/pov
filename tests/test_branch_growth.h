@@ -344,6 +344,32 @@ inline void test_steered_side_shoots_reach_frame_end() {
   HS_EXPECT_TRUE(nested);
 }
 
+/** @brief A steered shoot starting past the frame end counts only as growing. */
+inline void test_steered_side_shoots_are_not_scheduled() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  BranchingParams params{};
+  params.seed = 16;
+  params.subdivisions = 0;
+  params.fork_depth = 2;
+  params.midpoint_fork = 1.0f;
+  params.growth_speed = 4.0f;
+  params.noise_type = BranchNoiseType::NONE;
+  sim.regrow(params);
+  bool late_start = false;
+  for (int frame = 0; frame < 64; ++frame) {
+    sim.advance(1.0f);
+    for (const auto *block = sim.first_block(); block;
+         block = sim.next_block(block))
+      late_start |= block->is_live() && block->is_growing() &&
+                    block->dropped_count == 0u &&
+                    sim.run_start_q8(*block, sim.run_header(*block, 0u)) >
+                        sim.frame_end_q8();
+    HS_EXPECT_EQ(sim.stats().scheduled_chains, 0u);
+  }
+  HS_EXPECT_TRUE(late_start);
+}
+
 /** @brief Octahedral unit sphere encoding round-trips tightly across directions. */
 inline void test_octahedral_round_trip() {
   uint32_t rng = 0x12345678u;
@@ -2803,6 +2829,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_apical_tip_limit_drops);
   HS_RUN(test_side_shoots_honor_tip_limit);
   HS_RUN(test_steered_side_shoots_reach_frame_end);
+  HS_RUN(test_steered_side_shoots_are_not_scheduled);
   HS_RUN(test_octahedral_round_trip);
   HS_RUN(test_event_total_order);
   HS_RUN(test_fast_hops_accumulate_at_unit_precision);

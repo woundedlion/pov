@@ -568,14 +568,17 @@ static_assert(sizeof(BranchEvent) == 12);
 
 /** @brief Live simulation counters and occupancy metrics. */
 struct BranchGrowthStats {
-  uint32_t active_tips = 0;    ///< Live tip records.
-  uint32_t growing_chains = 0; ///< Chains currently growing (start <= t < end).
-  uint32_t scheduled_chains = 0; ///< Chains scheduled ahead (t < start).
-  uint32_t live_blocks = 0;      ///< Live blocks in pool.
-  uint32_t live_runs = 0;        ///< Live non-retired runs.
-  uint32_t live_nodes = 0;       ///< Nodes in live runs.
-  uint32_t pool_bytes = 0;       ///< Bytes currently used at pool tail.
-  uint32_t peak_pool_bytes = 0;  ///< High-water mark of pool bytes.
+  uint32_t active_tips = 0; ///< Live tip records.
+  /// Chains currently growing (start <= t < end), including a steered shoot
+  /// from the moment its tip is allocated.
+  uint32_t growing_chains = 0;
+  /// Planned chains scheduled ahead (t < start).
+  uint32_t scheduled_chains = 0;
+  uint32_t live_blocks = 0;     ///< Live blocks in pool.
+  uint32_t live_runs = 0;       ///< Live non-retired runs.
+  uint32_t live_nodes = 0;      ///< Nodes in live runs.
+  uint32_t pool_bytes = 0;      ///< Bytes currently used at pool tail.
+  uint32_t peak_pool_bytes = 0; ///< High-water mark of pool bytes.
   /// Spawns lost to the active-tip limit, a full table, event heap or pool,
   /// or a block with no initial edge.
   uint32_t dropped_spawns = 0;
