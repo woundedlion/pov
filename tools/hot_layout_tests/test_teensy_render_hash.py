@@ -123,16 +123,51 @@ class RenderHashCaptureTests(TempDirCase):
             self.capture()
         self.build.assert_not_called()
 
-    def test_cli_port_precedence(self):
-        args = [
+    def cli_args(self, request="0:Test:2"):
+        return [
             "--restore-image", str(self.restore), "--probe-build-dir", str(self.probe),
-            "--output", str(self.root / "out.json"), "--request", "0:Test:2",
+            "--output", str(self.root / "out.json"), "--request", request,
         ]
+
+    def test_cli_port_precedence(self):
         for env, extra, expected in (("COM4", [], "COM4"), ("COM4", ["--port", "COM5"], "COM5"), ("", [], "COM3")):
             with self.subTest(env=env, extra=extra), patch.dict("os.environ", HS_TEENSY_PORT=env):
                 with patch.object(trh, "capture_device_render_hashes", return_value={}) as capture:
-                    self.assertEqual(trh.main(args + extra), 0)
+                    self.assertEqual(trh.main(self.cli_args() + extra), 0)
                 self.assertEqual(capture.call_args.kwargs["port"], expected)
+
+    def test_cli_names_malformed_requests_before_capture(self):
+        for item in ("3:Comets", "x:Test:2", "0::2", "0:Test:", "0:Test:2,,4", "0:Test:2,x"):
+            with (
+                self.subTest(item=item),
+                patch.object(trh, "capture_device_render_hashes") as capture,
+                patch("sys.stderr", new_callable=io.StringIO) as stderr,
+            ):
+                with self.assertRaises(SystemExit) as stop:
+                    trh.main(self.cli_args() + ["--request", item])
+                self.assertEqual(stop.exception.code, 2)
+                self.assertIn(f"--request {item!r}: expected <slot>:<effect>:<f1,f2,...>", stderr.getvalue())
+                capture.assert_not_called()
+
+    def test_cli_reports_capture_failures(self):
+        for error in (RuntimeError("serial failed"), ValueError("invalid frames"),
+                      FileNotFoundError("firmware.hex"), trh.subprocess.CalledProcessError(1, "pio")):
+            with (
+                self.subTest(error=error),
+                patch.object(trh, "capture_device_render_hashes", side_effect=error),
+                patch("sys.stderr", new_callable=io.StringIO) as stderr,
+            ):
+                self.assertEqual(trh.main(self.cli_args()), 1)
+                self.assertEqual(stderr.getvalue(), f"render hash: {error}\n")
+
+    def test_cli_reports_output_failures(self):
+        with (
+            patch.object(trh, "capture_device_render_hashes", return_value={}),
+            patch.object(Path, "write_text", side_effect=OSError("disk full")),
+            patch("sys.stderr", new_callable=io.StringIO) as stderr,
+        ):
+            self.assertEqual(trh.main(self.cli_args()), 1)
+            self.assertEqual(stderr.getvalue(), "render hash: disk full\n")
 
     def test_invalid_frames_prevent_probe_build(self):
         self.build.side_effect = AssertionError("unexpected probe build")

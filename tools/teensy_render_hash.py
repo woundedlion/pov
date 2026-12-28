@@ -271,28 +271,38 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--probe-build-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[1])
+    request_format = "<slot>:<effect>:<f1,f2,...>"
     parser.add_argument(
         "--request",
         action="append",
         required=True,
-        help="Format: <slot>:<effect>:<f1,f2,...> with one or more live frames >= 2",
+        help=f"Format: {request_format} with one or more live frames >= 2",
     )
     args = parser.parse_args(argv)
 
     reqs: list[tuple[int, str, list[int]]] = []
     for item in args.request:
-        slot_s, eff, frames_s = item.split(":", 2)
-        reqs.append((int(slot_s), eff, [int(x) for x in frames_s.split(",") if x.strip()]))
+        try:
+            slot_s, eff, frames_s = item.split(":", 2)
+            if not eff.strip():
+                raise ValueError
+            reqs.append((int(slot_s), eff, [int(x) for x in frames_s.split(",")]))
+        except ValueError:
+            parser.error(f"--request {item!r}: expected {request_format}")
 
-    obs: Mapping[str, Any] = capture_device_render_hashes(
-        args.repo_root.resolve(),
-        port=args.port,
-        restore_image_dir=args.restore_image.resolve(),
-        probe_build_dir=args.probe_build_dir.resolve(),
-        requests=reqs,
-    )
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(obs, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    try:
+        obs = capture_device_render_hashes(
+            args.repo_root.resolve(),
+            port=args.port,
+            restore_image_dir=args.restore_image.resolve(),
+            probe_build_dir=args.probe_build_dir.resolve(),
+            requests=reqs,
+        )
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(obs, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"render hash: {error}", file=sys.stderr)
+        return 1
     return 0
 
 
