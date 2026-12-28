@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include "core/math/scalar_kernels.h"
 #include "core/render/plot/cull/region.h"
 #include "core/render/plot/cull/samplers.h"
 
@@ -206,7 +207,8 @@ static HS_HOT_INLINE inline float shift_column_near(float column,
  * @details Longitude is monotone along the rendered circle: its atan2 rate
  * numerator pos.x·tan.z - pos.z·tan.x folds to -axis.y. The arc sweeps from
  * a's column toward the end column in direction sign(-axis.y), so the directed
- * modular difference is the exact sweep.
+ * modular difference is the geometric sweep. Near a pole, sampler error can
+ * move a tap beyond the padded sweep.
  */
 template <int W>
 static inline bool
@@ -439,6 +441,27 @@ static inline int geodesic_clip_splits(const math::Vector &a,
   return n;
 }
 
+/** @brief Whether the arc reaches a pole cap where sampler error can exceed
+ *         the longitude pad.
+ * @tparam H Rasterization height.
+ * @param row_lo,row_hi Screen row extrema of the arc.
+ * @return True when only the row cull is reliable. */
+template <int H>
+static HS_HOT_INLINE inline bool geodesic_near_pole(float row_lo,
+                                                    float row_hi) {
+  using Geometry = math::DisplayGeometry<H>;
+  constexpr float CAP = 0.051f;
+  static_assert(math::constexpr_sin(CAP - math::FAST_ACOS_MAX_ERROR) >=
+                MIN_SIN_PHI);
+  if constexpr (HS_RUNTIME_DISPLAY_GEOMETRY || Geometry::NORTH_PHI < CAP ||
+                Geometry::SOUTH_PHI > math::PI_F - CAP ||
+                Geometry::NORTH_POLE_ROW > -1.0f ||
+                Geometry::SOUTH_POLE_ROW < H)
+    return row_lo < Geometry::phi_to_row(CAP) ||
+           row_hi > Geometry::phi_to_row(math::PI_F - CAP);
+  return false;
+}
+
 /**
  * @brief Exact clip visibility of one geodesic edge.
  * @tparam W,H Rasterization resolution (pixel grid).
@@ -465,7 +488,7 @@ exact_geodesic_edge_visible(const ClipRegion &cr, const ClipRegion::XClip &xc,
   geodesic_row_span_rows<H>(ra, rb, a, b, es, row_lo, row_hi);
   if (!cr.could_intersect_y(row_lo, row_hi + GEODESIC_ROW_AA_PAD))
     return false;
-  if (!xc.active)
+  if (!xc.active || geodesic_near_pole<H>(row_lo, row_hi))
     return true;
   int col_s, col_len;
   if (!col_span(col_s, col_len))
@@ -583,7 +606,7 @@ raw_geodesic_edge_gate(const ClipRegion &cr, const ClipRegion::XClip &xc,
     return RawGeodesicGateResult::EXACT_FALLBACK;
   if (!cr.could_intersect_y(row_lo, padded_row_hi))
     return RawGeodesicGateResult::CULLED;
-  if (!xc.active)
+  if (!xc.active || geodesic_near_pole<H>(row_lo, row_hi))
     return RawGeodesicGateResult::VISIBLE;
 
   float col_start;

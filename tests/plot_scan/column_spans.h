@@ -614,6 +614,57 @@ inline void test_gate_trail_column_cull_honors_unbounded_edge() {
   HS_EXPECT_GT(excluding_bands, size_t{0});
 }
 
+/** @brief Neither geodesic gate culls raster taps across the seam near a pole. */
+inline void test_geodesic_gates_keep_polar_taps() {
+  constexpr int W = 288, H = 144;
+  hs_test::StubEffect fx(W, H);
+  Canvas canvas(fx);
+  DirectCapturePipeline pipeline;
+  constexpr ClipRegion CLIPS[] = {{0, H, W - 16, W - 2, 0, W, H},
+                                  {H / 3, 2 * H / 3, 0, 2, 0, W, H}};
+  for (float pole : {-1.0f, 1.0f}) {
+    int hits = 0, rejects = 0;
+    for (float radius : {0.005f, 0.012f, 0.02f, 0.06f}) {
+      const math::Vector b(radius, pole * sqrtf(1.0f - radius * radius), 0.0f);
+      const math::Vector tangent =
+          (math::Z_AXIS + math::cross(math::Z_AXIS, b) * 0.2f).normalized();
+      for (int i = 8; i <= 32; ++i) {
+        const auto a = sample_reference_arc(b, tangent, i * 0.01f);
+        ScratchScope scope(plot_arena());
+        Fragments points;
+        const math::Vector ends[] = {a, b};
+        bind_trail(points, ends);
+        pipeline.plotted.clear();
+        Plot::rasterize<W, H, Plot::RasterConfig{.single_pass = true}>(
+            pipeline, canvas, points, noop_shader);
+        const auto span = Plot::make_geodesic_edge_span(a, b);
+        for (const auto &clip : CLIPS) {
+          HS_CONTEXT(pole > 0.0f ? "north" : "south", i, clip.x_start);
+          const auto xc = clip.x_clip();
+          const bool exact =
+              Plot::exact_geodesic_edge_visible<W, H>(clip, xc, a, b, span);
+          const auto raw = Plot::raw_geodesic_edge_gate<W, H>(
+              clip, xc, Plot::y_to_screen_row<H>(a.y),
+              Plot::y_to_screen_row<H>(b.y), math::vector_to_column<W>(a),
+              math::vector_to_column<W>(b), a, b);
+          const bool reached = std::any_of(
+              pipeline.plotted.begin(), pipeline.plotted.end(),
+              [&](const auto &p) { return taps_in_clip<W, H>(clip, p); });
+          hits += reached;
+          rejects += !exact;
+          HS_EXPECT_TRUE(!reached || exact);
+          HS_EXPECT_TRUE(!reached ||
+                         raw != Plot::RawGeodesicGateResult::CULLED);
+        }
+      }
+    }
+    if (math::DisplayGeometry<H>::HAS_NORTH_POLE &&
+        math::DisplayGeometry<H>::HAS_SOUTH_POLE)
+      HS_EXPECT_GT(hits, 0);
+    HS_EXPECT_GT(rejects, 0);
+  }
+}
+
 /**
  * @brief Compares the raw-cross long-edge gate with the normalized span gate.
  */

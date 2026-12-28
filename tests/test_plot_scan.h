@@ -191,6 +191,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_rasterize_short_edge_windows);
   HS_RUN(test_mesh_dissolve_masks_partition_edges);
   HS_RUN(test_gate_trail_column_cull_honors_unbounded_edge);
+  HS_RUN(test_geodesic_gates_keep_polar_taps);
   HS_RUN(test_raw_geodesic_edge_gate_parity);
   HS_RUN(test_finish_col_span_one_period);
   HS_RUN(test_wrap_one_period_matches_modulo);
