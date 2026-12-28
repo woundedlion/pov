@@ -2183,9 +2183,9 @@ def _auto_trace_workloads(
     baseline_runs_s3: list[lq.HardwareRun] = []
     if config.device_observations_path is not None:
         supplied_obs = load_json(config.device_observations_path)
-    elif hooks.trace_effect_fn is None and qp.artifact_path(build_audit.image_dir, "hex").is_file():
+    if hooks.trace_effect_fn is None and qp.artifact_path(build_audit.image_dir, "hex").is_file():
         if config.dry_run:
-            stage["baseline_deferred"] = True
+            stage["baseline_deferred" if config.device_observations_path is None else "baseline_unread"] = True
         else:
             baseline_runs_s3 = shipping_baseline_runs()
             stage["baseline"] = _control_identity({"reference": baseline_runs_s3})
@@ -2193,10 +2193,11 @@ def _auto_trace_workloads(
             s3_ledger = lq.CaptureLedger.load(ledger_path)
             s3_ledger.register_runs(baseline_runs_s3)
             s3_ledger.save(ledger_path)
-        hw_obs, hw_peaks = _observations_and_peaks_from_runs(baseline_runs_s3)
-        device_obs_map = _merge_device_observations(device_obs_map, hw_obs)
-        for eff_name, pframes in hw_peaks.items():
-            peak_frames_by_effect.setdefault(eff_name, pframes)
+        if config.device_observations_path is None:
+            hw_obs, hw_peaks = _observations_and_peaks_from_runs(baseline_runs_s3)
+            device_obs_map = _merge_device_observations(device_obs_map, hw_obs)
+            for eff_name, pframes in hw_peaks.items():
+                peak_frames_by_effect.setdefault(eff_name, pframes)
 
     slot_by_effect: dict[str, lq.SlotCapture] = {}
     for run in baseline_runs_s3:
@@ -2470,11 +2471,10 @@ def _auto_trace_workloads(
         pred_name = lq.slot_predecessor(roster, slot_idx)
         context = _coverage_slot(sl_cap) if sl_cap else _external_slot(obs, slot_idx, pred_name)
         timings = context["timings"]
-        if reuse_validation:
-            if sl_cap is not None:
-                _refresh_trace_anchors(meta, {str(f): sl_cap.frames_by_number.get(f) for f in traced_set})
-            elif timings:
-                _refresh_trace_anchors(meta, timings)
+        if sl_cap is not None:
+            _refresh_trace_anchors(meta, {str(f): sl_cap.frames_by_number.get(f) for f in traced_set})
+        elif reuse_validation and timings:
+            _refresh_trace_anchors(meta, timings)
 
         floors_out[wl_id] = dict(meta.get("floor", {}))
 
@@ -2541,7 +2541,8 @@ def _trace_stage(
 ) -> list[ls.SearchWorkload] | PipelineOutcome:
     """Restore or collect trace workloads and checkpoint their floors, blocking if none validate."""
     config, build_audit, state_dir = ctx.config, ctx.build_audit, ctx.state_dir
-    if not config.dry_run and checkpoint["stages"]["traces_and_floors"].get("baseline_deferred"):
+    recorded = checkpoint["stages"]["traces_and_floors"]
+    if not config.dry_run and (recorded.get("baseline_deferred") or recorded.get("baseline_unread")):
         checkpoint["stages"]["traces_and_floors"] = {"status": "pending"}
     supplied_workloads = ctx.hooks.workloads_override
     if supplied_workloads is None and config.traces_path is not None:

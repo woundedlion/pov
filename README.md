@@ -1524,7 +1524,9 @@ When `--traces` is omitted and `unicorn` is installed
 effect in the Phantasm playlist (checkpointing after each effect) using
 `UnicornPhantasmTracer` on the shipping `firmware.elf`, targeting each effect's
 measured peak frames from `--profile` or, on a live run, the baseline sweep.
-`--trace-frames` applies only to effects without measured peaks.
+`--trace-frames` applies only to effects without measured peaks. With
+`--device-observations`, a live run takes timings and predecessors from the
+baseline sweep, but not the frames to trace.
 `--effects` traces and optimizes only the named effects. The default policy also
 protects the effects without a trace, which it compares with the full control
 sweeps before a recommendation.

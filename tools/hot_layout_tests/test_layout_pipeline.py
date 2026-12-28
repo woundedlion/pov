@@ -1609,6 +1609,42 @@ class LayoutPipelineTests(PipelineCase):
             self.assertGreater(workload["untraced_anchor_peak_us"], 0)
             self.assertEqual(workload["control_peaks_us"]["reference"], workload["anchor_peak_us"])
 
+    def test_live_run_with_supplied_hashes_reads_predecessors_from_the_sweep(self) -> None:
+        path = self.tmp / "observations.json"
+        cfg = self._full_config(
+            self.tmp / "opt" / "supplied", workers=1, trace_frames=(2,), policy_path=None,
+            device_observations_path=path, seeds=(1,), max_candidates=4,
+        )
+        hooks, control = self._baseline_fixture(cfg)
+        hooks.control_runs_fn = None
+        trace, probe = self._unvalidated_trace_hooks({})
+        path.write_text(json.dumps(probe(
+            cfg.repo_root, "COM3", self.tmp, self.tmp,
+            [(i, wl.effect, (2,)) for i, wl in enumerate(self.workloads)],
+        )), encoding="utf-8")
+        ash = make_slot("AshCloud", 1, "boot", end_frame=3, overrides={2: 51_900, 3: 53_000})
+        sweep = replace(control, slots=(control.slots[0], ash))
+        slots = {wl.effect: i for i, wl in enumerate(self.workloads)}
+        for name, runs in (("live", (cfg,)), ("dry_then_live", (replace(cfg, dry_run=True), cfg))):
+            with (
+                self.subTest(name),
+                mock.patch.object(at, "unicorn_available", return_value=True),
+                mock.patch.object(at, "UnicornPhantasmTracer") as tracer,
+                mock.patch.object(lp, "_default_baseline_runs", return_value=[sweep]) as capture,
+            ):
+                tracer.return_value.trace_effect.side_effect = lambda eff, frames: trace(eff, slots[eff], None, frames)
+                state_dir = self.tmp / "opt" / name / "run"
+                for run in runs:
+                    outcome = lp.run_pipeline(replace(run, state_dir=state_dir), hooks=hooks, stream=io.StringIO())
+                    self.assertEqual(outcome.status, "dry_run_ready" if run.dry_run else "done")
+                capture.assert_called_once()
+                index = json.loads((state_dir / "traces_index.json").read_bytes())["workloads"]
+                row = next(row for row in index if row["effect"] == "AshCloud")
+                self.assertEqual(row["predecessor"], "boot")
+                self.assertEqual(row["certified_frames"], [2])
+                self.assertEqual(row["untraced_anchor_peak_us"], 53_000)
+                self.assertEqual(at.read_trace_json(Path(row["trace_path"]))["windows"][0]["anchor_us"], 51_900)
+
     def test_nonadaptive_observations_include_untraced_peak(self) -> None:
         cfg, hooks, _ = self._adaptive_fixture()
         cfg = replace(cfg, adaptive_coverage=False)
