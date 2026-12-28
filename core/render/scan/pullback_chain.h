@@ -94,12 +94,6 @@ struct WorldHead<PreparedTerminalFrame<Pipeline<W, H, Head, Tail...>>> {
   using Next = PreparedTerminalFrame<Pipeline<W, H, Tail...>>;
 };
 
-/// Whether P is a replacing pipeline's prepared frame.
-template <typename P> inline constexpr bool IS_PREPARED_FRAME = false;
-/// Matches every prepared frame.
-template <typename Owner>
-inline constexpr bool IS_PREPARED_FRAME<PreparedTerminalFrame<Owner>> = true;
-
 /** @brief Stage @p I of a typed pipeline.
  * @tparam P Pipeline type.
  * @tparam I Stage index. */
@@ -226,57 +220,12 @@ inline constexpr bool pulls_back_inputs =
         std::make_integer_sequence<int, pullback_stage_count<P>>{});
 
 /**
- * @brief The stage a pipeline applies first.
- * @param pipeline Typed pipeline, or a replacing pipeline's prepared frame.
- * @return Its leading stage.
- */
-template <typename P> auto &head_of(P &pipeline) { return pipeline.head(); }
-
-/**
- * @brief The stages after a pipeline's first.
- * @param pipeline Typed pipeline, or a replacing pipeline's prepared frame.
- * @return The rest of the pipeline, or of the prepared frame.
- */
-template <typename P> auto &next_of(P &pipeline) {
-  if constexpr (detail::IS_PREPARED_FRAME<P>)
-    return pipeline.next_frame();
-  else
-    return pipeline.next;
-}
-
-/**
- * @brief Stage @p I of a pipeline.
- * @tparam I Stage index.
- * @param pipeline Typed pipeline.
- * @return The stage.
- */
-template <int I, typename P> auto &stage_at(P &pipeline) {
-  if constexpr (I == 0)
-    return head_of(pipeline);
-  else
-    return stage_at<I - 1>(next_of(pipeline));
-}
-
-/**
- * @brief The stages from index @p I on.
- * @tparam I Stage index.
- * @param pipeline Typed pipeline.
- * @return The pipeline suffix.
- */
-template <int I, typename P> auto &suffix_at(P &pipeline) {
-  if constexpr (I == 0)
-    return pipeline;
-  else
-    return suffix_at<I - 1>(next_of(pipeline));
-}
-
-/**
  * @brief The stages after the world stages a scan pulls back through.
  * @param pipeline Typed pipeline satisfying Scan::pulls_back_world.
  * @return The suffix, whose stages leave world points unmoved.
  */
 template <typename P> auto &unmoved_tail(P &pipeline) {
-  return suffix_at<pullback_stage_count<P>>(pipeline);
+  return Filter::suffix_at<pullback_stage_count<P>>(pipeline);
 }
 
 /**
@@ -560,7 +509,7 @@ private:
   template <int S> int copies_from() {
     int count = 1;
     if constexpr (KIND<S> == detail::STAGE_RIGID)
-      count = stage_copy_count(stage_at<S>(pipeline));
+      count = stage_copy_count(Filter::stage_at<S>(pipeline));
     if constexpr (S + 1 < L)
       return Filter::copy_count_product(count, copies_from<S + 1>());
     else
@@ -583,7 +532,7 @@ private:
    * @param canvas Canvas identifying the frame.
    * @param copy Flattened copy index of stage @p S onward. */
   template <int S> void fill(const Canvas &canvas, int copy) {
-    auto &stage = stage_at<S>(pipeline);
+    auto &stage = Filter::stage_at<S>(pipeline);
     int rest = copy;
     if constexpr (KIND<S> == detail::STAGE_RIGID) {
       const int count = stage_copy_count(stage);
@@ -681,7 +630,8 @@ private:
     if constexpr (requires(Stage<S> &stage, const math::Vector &v) {
                     stage.pose_admits(0, v);
                   })
-      admitted = stage_at<S>(pipeline).pose_admits(selected[S], in.at[S]);
+      admitted =
+          Filter::stage_at<S>(pipeline).pose_admits(selected[S], in.at[S]);
     if constexpr (S + 1 < L)
       return admitted && admits_from<S + 1>(in);
     else
@@ -707,7 +657,7 @@ private:
         alpha = o;
         passed = true;
       };
-      auto &stage = stage_at<S>(pipeline);
+      auto &stage = Filter::stage_at<S>(pipeline);
       if constexpr (requires {
                       stage.plot_at(canvas, in.at[S], color, age, alpha, t,
                                     capture);

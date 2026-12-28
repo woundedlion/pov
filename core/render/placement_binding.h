@@ -7,7 +7,6 @@
 #include <utility>
 #include "core/render/filter/pipeline.h"
 #include "core/render/placement.h"
-#include "core/render/scan/pullback_chain.h"
 
 /**
  * @file placement_binding.h
@@ -63,7 +62,7 @@ auto placement_over(P &pipeline, std::integer_sequence<int, I...>) {
   if constexpr (sizeof...(I) == 0)
     return Placement<>();
   else
-    return Placement(Scan::stage_at<I>(pipeline).placement()...);
+    return Placement(Filter::stage_at<I>(pipeline).placement()...);
 }
 } // namespace detail
 
@@ -89,7 +88,7 @@ template <typename P> auto leading_placement(P &pipeline) {
  * @return The suffix a placed draw plots into.
  */
 template <typename P> auto &placement_suffix(P &pipeline) {
-  return Scan::suffix_at<leading_placement_count<P>>(pipeline);
+  return Filter::suffix_at<leading_placement_count<P>>(pipeline);
 }
 
 /**

@@ -1958,3 +1958,58 @@ private:
     next.flush_stages(cv, trailFn, alpha);
   }
 };
+
+namespace Filter {
+namespace detail {
+/// Whether P is a replacing pipeline's prepared frame.
+template <typename P> inline constexpr bool IS_PREPARED_FRAME = false;
+/// Matches every prepared frame.
+template <typename Owner>
+inline constexpr bool IS_PREPARED_FRAME<PreparedTerminalFrame<Owner>> = true;
+} // namespace detail
+
+/**
+ * @brief The stage a pipeline applies first.
+ * @param pipeline Typed pipeline, or a replacing pipeline's prepared frame.
+ * @return Its leading stage.
+ */
+template <typename P> auto &head_of(P &pipeline) { return pipeline.head(); }
+
+/**
+ * @brief The stages after a pipeline's first.
+ * @param pipeline Typed pipeline, or a replacing pipeline's prepared frame.
+ * @return The rest of the pipeline, or of the prepared frame.
+ */
+template <typename P> auto &next_of(P &pipeline) {
+  if constexpr (detail::IS_PREPARED_FRAME<P>)
+    return pipeline.next_frame();
+  else
+    return pipeline.next;
+}
+
+/**
+ * @brief Stage @p I of a pipeline.
+ * @tparam I Stage index.
+ * @param pipeline Typed pipeline.
+ * @return The stage.
+ */
+template <int I, typename P> auto &stage_at(P &pipeline) {
+  if constexpr (I == 0)
+    return head_of(pipeline);
+  else
+    return stage_at<I - 1>(next_of(pipeline));
+}
+
+/**
+ * @brief The stages from index @p I on.
+ * @tparam I Stage index.
+ * @param pipeline Typed pipeline.
+ * @return The pipeline suffix.
+ */
+template <int I, typename P> auto &suffix_at(P &pipeline) {
+  if constexpr (I == 0)
+    return pipeline;
+  else
+    return suffix_at<I - 1>(next_of(pipeline));
+}
+} // namespace Filter
