@@ -96,6 +96,14 @@ class MoveTests(unittest.TestCase):
         with self.assertRaisesRegex(hl.RecipeDrift, "gated set limit exceeded for B"):
             self.replay([record])
 
+    def test_rejected_swap_keeps_legal_rotation_with_same_target_address(self):
+        self.users = {"a": {"A"}, "p": {"B"}}
+        gap = hl.CACHE_WAY_BYTES - 32
+        self.configure({"hot": ["x", gap, "y", gap, "a", "p", "q"]}, {"B": ["x", "y", "p"]})
+        placed = self.base.placement
+        rotation = {"a": placed["p"], "p": placed["q"], "q": placed["a"]}
+        self.assertIn(rotation, [r["moved"] for r in self.generate()])
+
     def test_suffix_verification_rejects_incorrect_delta_or_parent(self):
         row = self.generate()[0]
         original = self.base.placement

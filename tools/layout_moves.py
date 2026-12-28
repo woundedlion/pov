@@ -217,6 +217,10 @@ def propose(ref, recipe, placement, users, effect, limit, seed, *, resolved=None
             operator = "shared"
         else:
             operator = "joint"
+        keys = {ref.key_by_selector[s] for s in moved}
+        gates = {n: g for n, g in ref.gated_by_effect.items() if not g.isdisjoint(keys)}
+        if not lref.gates_hold(ref, gates, placement, moved):
+            continue
         seen.add(signature)
         buckets[operator].append((edits, moved, effects, saving))
     for bucket in buckets.values():
@@ -228,12 +232,8 @@ def propose(ref, recipe, placement, users, effect, limit, seed, *, resolved=None
     phase = recipe["departure"]
     while any(buckets.values()):
         for operator in ("prefetch", "private", "cross-zone", "padding", "shared", "joint"):
-            while buckets[operator]:
+            if buckets[operator]:
                 edits, moved, effects, saving = buckets[operator].pop()
-                keys = {ref.key_by_selector[s] for s in moved}
-                gates = {n: g for n, g in ref.gated_by_effect.items() if not g.isdisjoint(keys)}
-                if not lref.gates_hold(ref, gates, placement, moved):
-                    continue
                 moves = [*phase.get("relocations", ()), _record(ref, edits)]
                 candidate = dict(unpinned(recipe), departure=dict(phase, relocations=moves))
                 trial = dict(recipe=candidate, moved=moved, effects=effects, operator=operator)
@@ -243,7 +243,6 @@ def propose(ref, recipe, placement, users, effect, limit, seed, *, resolved=None
                 limit -= 1
                 if not limit:
                     return
-                break
 
 
 def compose(ref, recipe, proposals, resolved=None):
