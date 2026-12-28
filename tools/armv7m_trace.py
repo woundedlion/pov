@@ -1453,7 +1453,7 @@ def _parse_frame_obs(frame_num: int, raw: Mapping[str, Any]) -> DeviceFrameObser
         anchor_us=raw.get("anchor_us"),
         branch_counts=raw.get("branch_counts"),
         block_counts=raw.get("block_counts"),
-        step_count=raw.get("step_count"),
+        step_count=None if raw.get("step_count") is None else lr.require_int(raw["step_count"], "step_count"),
         render_hash=raw.get("render_hash"),
     )
 
@@ -1467,7 +1467,9 @@ def read_device_observation(raw: Mapping[str, Any]) -> DeviceWorkloadObservation
         frames={int(k): _parse_frame_obs(int(k), v) for k, v in raw.get("frames", {}).items()},
         branch_counts=raw.get("branch_counts"),
         block_counts=raw.get("block_counts"),
-        frame_step_counts=None if steps is None else {int(k): int(v) for k, v in steps.items()},
+        frame_step_counts=None if steps is None else {
+            int(k): lr.require_int(v, "frame_step_counts") for k, v in steps.items()
+        },
         render_hash=raw.get("render_hash"),
     )
 
@@ -1530,7 +1532,7 @@ def _compare_window(
 
     if obs.frame_step_counts is not None and f_num in obs.frame_step_counts:
         has_frame_check = True
-        if recorded.frame_step_counts.get(f_num) != int(obs.frame_step_counts[f_num]):
+        if recorded.frame_step_counts.get(f_num) != obs.frame_step_counts[f_num]:
             cf_ok = False
             reasons.append(f"frame {f_num}: step count diverged from device")
 
@@ -1634,7 +1636,7 @@ def validate_ordered_trace_against_device(
         frames=frame_by_num,
         branch_counts=None if branches is None else dict(branches),
         block_counts=dict(cap_blocks if recorded_block_counts is None else recorded_block_counts),
-        frame_step_counts={int(k): int(v) for k, v in steps.items()},
+        frame_step_counts={int(k): lr.require_int(v, "recorded_frame_step_counts") for k, v in steps.items()},
         render_hashes=(
             {int(k): str(v) for k, v in recorded_render_hashes.items()}
             if isinstance(recorded_render_hashes, Mapping)

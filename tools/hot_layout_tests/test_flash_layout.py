@@ -838,6 +838,8 @@ class FlashLayoutCliTests(TempDirCase):
                      "policy_sha256": ""}
         unicorn = {"mode": "unicorn", "elf": "a.elf", "manifest": {}}
         emulator = {"segments": {}, "manifest": {"schema": 1, "inputs": {}, "regions": {}, "veneers": {}}}
+        trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=55_000.0)
+        validate = {"mode": "validate", "trace": trace.to_dict()}
         for value in (2.9, True, "2"):
             for command, name, spec in (
                 ("compare", "seed", policy | {"candidate_logs": [{"path": "a", "seed": value}]}),
@@ -846,6 +848,13 @@ class FlashLayoutCliTests(TempDirCase):
                     "challenge": challenge | {"required_segments": [value]}}),
                 ("falsify", "shortlist_size", {"shortlist_size": value}),
                 ("trace", "frame_numbers", emulator | {"frame_numbers": [value]}),
+                ("trace", "frame_step_counts", validate | {
+                    "device_observation": {"frame_step_counts": {"2": value}}, "recorded_frame_step_counts": {"2": 2}}),
+                ("trace", "step_count", validate | {
+                    "device_observation": {"frames": {"2": {"step_count": value}}},
+                    "recorded_frame_step_counts": {"2": 2}}),
+                ("trace", "recorded_frame_step_counts", validate | {
+                    "device_observation": {"frame_step_counts": {"2": 2}}, "recorded_frame_step_counts": {"2": value}}),
                 *(("trace", name, unicorn | {name: value}) for name in ("segment", "rpm")),
                 ("trace", "render_buffer size", emulator | {"render_buffer": [0x20001000, value]}),
                 *(("search", name, self._search_spec() | {name: value}) for name in ("shortlist_size", "cold_offset")),
