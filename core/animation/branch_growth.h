@@ -1263,7 +1263,6 @@ private:
     math::Vector cur_pos{};
     uint16_t cur_run_idx = 0u;
     uint8_t max_run_nodes = BRANCH_PLOT_RUN_NODES;
-    uint8_t effective_max = 0u;
 
     uint32_t dropped_forks = 0u;
     bool aborted = false;
@@ -1988,11 +1987,12 @@ private:
     ctx.max_run_nodes = run_node_cap();
 
     const float main_arc = detail::unit_arc(start_p, end_p);
+    uint8_t effective_max = 0u;
     uint32_t m_base = 2u;
     detail::adaptive_subdivision_info(params.midpoint_mode, params.subdivisions,
-                                      main_arc, ctx.effective_max, m_base);
+                                      main_arc, effective_max, m_base);
     uint32_t main_bound = 1u;
-    for (uint8_t k = 0; k < ctx.effective_max; ++k)
+    for (uint8_t k = 0; k < effective_max; ++k)
       main_bound *= m_base;
     ctx.fork_remaining =
         main_bound < launch.budget_edges
