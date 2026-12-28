@@ -1139,11 +1139,11 @@ struct RibbonShape {
         (skip == 0 && (bands == 1 || twisted) ? fmaxf(chord, 0.45f) : chord) *
         factor;
 
+    const float mid_x = 0.5f * (a.x + z.x);
+    const float mid_y = 0.5f * (a.y + z.y);
+    const float out_sign = (mid_x * -dy + mid_y * dx) < 0.0f ? -1.0f : 1.0f;
     float bow = 0.0f;
     if (twisted && chord > 1.0e-4f) {
-      const float mid_x = 0.5f * (a.x + z.x);
-      const float mid_y = 0.5f * (a.y + z.y);
-      const float out_sign = (mid_x * -dy + mid_y * dx) < 0.0f ? -1.0f : 1.0f;
       if (helix) {
         const float alt_sign = (b & 1) == 0 ? 1.0f : -1.0f;
         const float amp = 0.22f + 0.06f * static_cast<float>(b >> 1);
@@ -1154,6 +1154,12 @@ struct RibbonShape {
         bow = (0.16f + 0.14f * band_spread) * out_sign;
       }
     }
+
+    const auto bowed_mid = [&]() HS_HOT_INLINE {
+      return FacePoint2D{
+          0.5f * (a.x + n_a.x * pull + z.x + n_z.x * pull) - dy * bow,
+          0.5f * (a.y + n_a.y * pull + z.y + n_z.y * pull) + dx * bow};
+    };
 
     RibbonPolyline line{};
     line.segments = MAX_STRAND_SEGMENTS;
@@ -1192,16 +1198,11 @@ struct RibbonShape {
       }
       line.points[MAX_STRAND_SEGMENTS] = z;
     } else if (curve == KnotworkCurve::GOTHIC) {
-      FacePoint2D cusp{
-          0.5f * (a.x + n_a.x * pull + z.x + n_z.x * pull) - dy * bow,
-          0.5f * (a.y + n_a.y * pull + z.y + n_z.y * pull) + dx * bow};
+      FacePoint2D cusp = bowed_mid();
       if (skip != 0) {
         cusp.x *= 0.68f;
         cusp.y *= 0.68f;
       }
-      const float mid_x = 0.5f * (a.x + z.x);
-      const float mid_y = 0.5f * (a.y + z.y);
-      const float out_sign = (mid_x * -dy + mid_y * dx) < 0.0f ? -1.0f : 1.0f;
       const float bulge = 0.16f * out_sign;
       const FacePoint2D m0{0.5f * (a.x + cusp.x) - dy * bulge,
                            0.5f * (a.y + cusp.y) + dx * bulge};
@@ -1219,9 +1220,7 @@ struct RibbonShape {
       }
       line.points[MAX_STRAND_SEGMENTS] = z;
     } else {
-      FacePoint2D pc{
-          0.5f * (a.x + n_a.x * pull + z.x + n_z.x * pull) - dy * bow,
-          0.5f * (a.y + n_a.y * pull + z.y + n_z.y * pull) + dx * bow};
+      FacePoint2D pc = bowed_mid();
       if (curve == KnotworkCurve::CLOVER) {
         if (skip == 0) {
           const float clover_span =
