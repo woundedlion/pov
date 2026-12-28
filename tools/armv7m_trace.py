@@ -378,6 +378,12 @@ class EmulatedWorkloadCapture:
     render_hashes: dict[int, str]
 
 
+def _unsupported_thumb32(pc: int, hw1: int, hw2: int) -> TraceCaptureError:
+    return TraceCaptureError(
+        f"unsupported 32-bit Thumb-2 instruction 0x{hw1:04x} 0x{hw2:04x} at 0x{pc:08x}"
+    )
+
+
 class Armv7mEmulator:
     """Deterministic instruction-byte executor for an integer Thumb/Thumb-2 subset.
 
@@ -1127,6 +1133,8 @@ class Armv7mEmulator:
 
             if is_load and rt == 15 and size_code != 2:
                 return next_pc, False  # PLD, PLI and reserved hints
+            if (sign_ext and (not is_load or size_code == 2)) or (rn == 15 and not is_load):
+                raise _unsupported_thumb32(pc, hw1, hw2)
 
             if rn == 15 and is_load:  # PC-relative literal load [PC, #+/-imm12]
                 add_off = has_imm12
@@ -1157,6 +1165,8 @@ class Armv7mEmulator:
                 p_bit = bool((hw2 >> 10) & 1)
                 u_bit = bool((hw2 >> 9) & 1)
                 w_bit = bool((hw2 >> 8) & 1)
+                if not (p_bit or w_bit):
+                    raise _unsupported_thumb32(pc, hw1, hw2)
                 imm8 = hw2 & 0xFF
                 delta = imm8 if u_bit else -imm8
                 offset_addr = (self.regs[rn] + delta) & MASK32
@@ -1186,9 +1196,7 @@ class Armv7mEmulator:
                     next_pc=next_pc,
                 )
 
-        raise TraceCaptureError(
-            f"unsupported 32-bit Thumb-2 instruction 0x{hw1:04x} 0x{hw2:04x} at 0x{pc:08x}"
-        )
+        raise _unsupported_thumb32(pc, hw1, hw2)
 
     def _exec_dp32(
         self,

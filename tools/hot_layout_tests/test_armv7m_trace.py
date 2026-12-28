@@ -277,13 +277,21 @@ class Armv7mTraceHarnessTests(TempDirCase):
                 self.assertEqual(result.return_value, operand)
                 self.assertEqual(result.step_count, 2)
 
-    def test_reserved_load_store_size_is_unsupported(self) -> None:
+    def test_reserved_load_store_encodings_are_unsupported(self) -> None:
         base = 0x60010000
-        code = pack_thumb16(0xF8F0, 0x1000, 0x4770)
-        address_map = at.SelectorAddressMap((at.MappedRange(base, base + len(code), "reserved"),))
-        emu = at.Armv7mEmulator(at.MemoryHarness({base: code}), address_map)
-        with self.assertRaisesRegex(at.TraceCaptureError, "unsupported 32-bit Thumb-2 instruction"):
-            emu.run_function(base, args=(0x20000100,))
+        for hw1, hw2 in (
+            (0xF8F0, 0x1000),  # size 3
+            (0xF9D0, 0x1000),  # signed word load
+            (0xF980, 0x1000),  # signed store
+            (0xF8CF, 0x1000),  # PC-relative store
+            (0xF850, 0x1800),  # imm8 without indexing or writeback
+        ):
+            with self.subTest(hw1=hw1, hw2=hw2):
+                code = pack_thumb16(hw1, hw2, 0x4770)
+                address_map = at.SelectorAddressMap((at.MappedRange(base, base + len(code), "reserved"),))
+                emu = at.Armv7mEmulator(at.MemoryHarness({base: code}), address_map)
+                with self.assertRaisesRegex(at.TraceCaptureError, "unsupported 32-bit Thumb-2 instruction"):
+                    emu.run_function(base, args=(0x20000100,))
 
     def test_wide_push_and_pop_preserve_the_callers_stack(self) -> None:
         base = 0x60010000
