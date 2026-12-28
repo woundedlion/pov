@@ -36,7 +36,6 @@ struct SurfaceAreaStats {
   uint64_t fragments = 0;         ///< Edge AA center and extra parts.
   uint64_t clips = 0;             ///< Blended pixels with paired candidates.
   int max_intervals = 0;          ///< Most interval visits for one pixel.
-  int max_parts = 0;              ///< Largest blend size, zero without blends.
   uint64_t hidden_pixels = 0;     ///< Point pixels certified behind one star.
   uint64_t edge_pixels = 0;       ///< Pixels given edge coverage.
   uint64_t point_intervals = 0;   ///< Interval visits by center queries.

@@ -380,6 +380,25 @@ inline void test_radial_surface_area() {
   }
 }
 
+/** @brief The fragment census includes shading at a terminal boundary. */
+inline void test_radial_surface_terminal_fragments() {
+  ScratchScope scope(scratch_arena_a);
+  AreaTestSurface surface;
+  surface.prepare(scratch_arena_a, 5, .382f, NEAR_AREA_KNOTS);
+  Scan::RadialSurfaceEdgeAA<AreaTestSurface> aa;
+  Scan::SurfaceAreaStats stats;
+  uint64_t calls = 0;
+  auto shade = [&](const AreaTestSurface::Hit &) {
+    ++calls;
+    return Scan::SurfaceColor{};
+  };
+  constexpr AreaTestSurface::Point P{-.33f, -.09f};
+  aa.sample(surface, P, {.04f, 0}, {0, .04f}, atan2f(P.y, P.x), 0, shade,
+            &stats);
+  HS_EXPECT_EQ(calls, 3u);
+  HS_EXPECT_EQ(stats.fragments, calls);
+}
+
 /** @brief Radius-based first intervals preserve all boundaries touching a wide footprint. */
 inline void test_radial_surface_area_footprint_first_interval() {
   using Surface = AreaTestSurface;
@@ -439,6 +458,7 @@ inline void run_radial_surface_mask_cases() {
   HS_RUN(test_radial_surface_candidate_parity);
   HS_RUN(test_radial_surface_mask_degenerate_motion);
   HS_RUN(test_radial_surface_area);
+  HS_RUN(test_radial_surface_terminal_fragments);
   HS_RUN(test_radial_surface_area_footprint_first_interval);
 }
 

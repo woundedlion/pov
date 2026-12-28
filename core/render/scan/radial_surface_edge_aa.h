@@ -217,6 +217,9 @@ public:
                   std::max(0, first - 1), terminal_work);
         if (terminal_hit.found()) {
           back = shade_edge(shade, terminal_hit);
+          if constexpr (COUNT)
+            if (stats)
+              ++stats->fragments;
           back_weight *=
               coverage(detector.second_a, detector.second_b, detector.second_c);
         }
@@ -232,7 +235,6 @@ public:
             stats->max_intervals, int(work.intervals + tail + extra_intervals));
         stats->outside_intervals += extra_intervals;
         stats->intervals += extra_intervals;
-        stats->max_parts = 2;
         stats->clips += detector.paired;
       }
     const SurfaceColor result{front.r * front_weight + back.r * back_weight,
