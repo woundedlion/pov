@@ -169,7 +169,7 @@ public:
     plateau_hold.step(anims_paused);
     if (plateau_hold.held() && ripple_gen.active_count() == 0) {
       latch_ripple_timing(std::max(1.0f, params.trans_speed));
-      ripple(canvas);
+      ripple();
     }
     {
       HS_PROFILE(is_ripple_prepare);
@@ -336,7 +336,7 @@ private:
   }
 
   /** @brief Spawns the latched burst from a random origin. */
-  void ripple(Canvas &) {
+  HS_FLASH_MEMBER void ripple() {
     math::Vector origin = math::random_vector();
     for (int i = 0; i < burst_size_eff; i++) {
       if (!ripple_gen.spawn(i * ripple_stagger_eff, origin,
@@ -832,8 +832,7 @@ private:
     }
 
     timeline.add(fade + build_span + still,
-                 Animation::PeriodicTimer(
-                     0, [this](Canvas &canvas) { ripple(canvas); }));
+                 Animation::PeriodicTimer(0, [this](Canvas &) { ripple(); }));
 
     plateau_hold.arm_plateau_end(timeline, duration - fade);
 

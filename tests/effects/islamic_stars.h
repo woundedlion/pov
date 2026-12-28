@@ -291,7 +291,7 @@ struct IslamicBuildProbe {
     int count = 0;
     {
       Canvas canvas(e);
-      e.ripple(canvas);
+      e.ripple();
       count = e.ripple_gen.active_count();
     }
     e.advance_display();
