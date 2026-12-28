@@ -87,9 +87,11 @@ class RankTests(unittest.TestCase):
 
     def test_margin_frontier_and_missing_assumptions(self):
         def candidate(cid, peak, adverse):
-            return lm.CandidateLayout(cid, {"x": _evaluation(peak, (0,), adverse=adverse)})
+            return lm.CandidateLayout(cid, {
+                "x": _evaluation(peak, (0,)), "y": _evaluation(59940, (0,), adverse=adverse),
+            })
 
-        ref = candidate("reference", 59958, 59958)
+        ref = candidate("reference", 59958, 59950)
         pilot = candidate("pilot", 59948.05, 59969.21)
         dominated = candidate("dominated", 59955, 59971)
         inferior = candidate("tied", 59948.05, 59975)
@@ -101,7 +103,8 @@ class RankTests(unittest.TestCase):
         self.assertEqual(report["sweep"][1]["winner"], "pilot")
         self.assertTrue(report["empty_tested_pool"])
         self.assertIsNone(report["winner"])
-        self.assertEqual(report["limiting_workload"], "x")
+        self.assertEqual(report["points"][0]["limiting_workload"], "y")
+        self.assertEqual(report["safest_limiting_workload"], "x")
         sweep = report["sweep"]
         for left, right in itertools.pairwise(sweep):
             self.assertTrue(set(right["feasible"]).issubset(left["feasible"]))

@@ -106,6 +106,6 @@ def frontier_report(
         "sweep": sweep,
         "winner": chosen["winner"],
         "empty_tested_pool": chosen["empty_tested_pool"],
-        "limiting_workload": safest["limiting_workload"] if safest else None,
+        "safest_limiting_workload": safest["limiting_workload"] if safest else None,
         "held_candidates": list(ranking.held_candidates),
     }
