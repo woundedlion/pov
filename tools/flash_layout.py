@@ -59,8 +59,6 @@ _RECOMMEND_KEYS = _GATE_KEYS | {
     "job_interrupted", "job_reconciled",
 }
 _FALSIFY_KEYS = {"cases", "shortlist_size", "device_budget_minutes", "held_out_families", "strategies"}
-# Search variants with a loop that budgets.max_steps_per_seed bounds.
-_STEP_BUDGET_VARIANTS = {"legacy", "population-exact", "population-global-exact"}
 PROBE_SEARCH_KEYS = _SEARCH_KEYS | {"elf", "map", "root", "compiler", "effects"}
 
 
@@ -803,7 +801,9 @@ def _cmd_search(args: argparse.Namespace) -> int:
     if not private:
         require_recipe_stub_group(spec)
         check_variant_seeds(args.search_variant, args.seeds or spec.get("seeds", ()))
-        if "max_steps_per_seed" in raw_budgets and args.search_variant not in _STEP_BUDGET_VARIANTS:
+        # The step budget bounds only the local walk and the exact search.
+        if ("max_steps_per_seed" in raw_budgets and args.search_variant != "legacy"
+                and not ls.SEARCH_VARIANTS[args.search_variant].exact):
             raise ValueError(f"--search-variant {args.search_variant} has no max_steps_per_seed budget")
     if spec.get("manifest"):
         spec["manifest"] = load_manifest(spec["manifest"])
