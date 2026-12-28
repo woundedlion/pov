@@ -82,10 +82,11 @@ def starts(ref, seed, sources, random_seed):
     rng = random.Random(random_seed)
     result = []
     solved = [item for item in sources if item[0] == "cpsat"]
-    pending = solved[:2] + [item for item in sources if item[0] == "elite"][:4]
+    elites = [item for item in sources if item[0] == "elite"]
+    pending = solved[:2] + elites[:4]
     pending.append(("seed", seed))
     pending.extend(item for item in sources if item[0] not in ("elite", "cpsat"))
-    pending.extend(solved[2:])
+    pending.extend(solved[2:] + elites[4:])
     for _ in range(32):
         if pending:
             origin, colors = pending.pop(0)

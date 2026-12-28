@@ -591,7 +591,7 @@ def add_solver_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--candidate-log", type=Path,
                         help="Append proposal and replay evidence to this JSONL file")
     parser.add_argument("--elite-recipe", action="append", type=Path, default=[],
-                        help="Seed a population with a compatible recipe (repeatable)")
+                        help="Seed a population with a compatible recipe (repeatable, the first four take priority)")
     parser.add_argument("--minimum-margin-us", type=float,
                         help="Require this worst predicted margin across protected assumptions")
     parser.add_argument("--indexed-replay", action="store_true",

@@ -170,6 +170,11 @@ class PopulationTests(unittest.TestCase):
         starts = population.starts(_fixture()["ref_state"], {"s0": 0}, sources, random_seed=1)
         self.assertIn(("cpsat", {"s0": 6}), [(t["origin"], t["colors"]) for t in starts])
 
+    def test_a_later_elite_takes_the_place_of_a_duplicate(self):
+        sources = [("elite", {"s0": i}) for i in (1, 1, 2, 3, 4)]
+        starts = population.starts(_fixture()["ref_state"], {"s0": 0}, sources, random_seed=1)
+        self.assertEqual([t["colors"]["s0"] for t in starts], [1, 2, 3, 0, 4])
+
     def test_joint_start_gets_replayed(self):
         """The global pass must reach ordered replay even with competing starting layouts."""
         import layout_cpsat
