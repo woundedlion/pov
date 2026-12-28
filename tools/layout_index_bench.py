@@ -331,13 +331,16 @@ def _branch_main(argv):
                         help="Effect to compare (repeatable, defaults to all effects)")
     parser.add_argument("--report", required=True, type=Path, help="JSON report to write")
     args = parser.parse_args(argv)
-    configs = ([layout_native.Predictor(**c) for c in lc.read_json(args.predictors)]
-               if args.predictors else [layout_native.Predictor()])
-    report = benchmark_branches(
-        args.elf, args.manifest, args.candidate, hl.Toolchain.beside(args.compiler),
-        args.trace_index, args.cache, configs, effects=args.effect, targets_only=args.targets_only,
-    )
-    lc.write_json_atomic(args.report, report)
+    try:
+        configs = ([layout_native.Predictor(**c) for c in lc.read_json(args.predictors)]
+                   if args.predictors else [layout_native.Predictor()])
+        report = benchmark_branches(
+            args.elf, args.manifest, args.candidate, hl.Toolchain.beside(args.compiler),
+            args.trace_index, args.cache, configs, effects=args.effect, targets_only=args.targets_only,
+        )
+        lc.write_json_atomic(args.report, report)
+    except (OSError, KeyError, TypeError, ValueError, hl.LayoutError) as exc:
+        parser.error(str(exc))
 
 
 def main():
@@ -355,13 +358,16 @@ def main():
                         help="Dirty cache sets from which a move is replayed in full, "
                              "not incrementally (default %(default)s)")
     args = parser.parse_args()
-    moves = args.moves.read_bytes()
-    report = benchmark(
-        args.live_run, json.loads(moves), crossover=args.crossover, audit_stride=args.audit_stride,
-    )
-    report["moves_sha256"] = hashlib.sha256(moves).hexdigest()
-    lc.write_json_atomic(args.report, report, allow_nan=False)
-    print(json.dumps(report["summary"]))
+    try:
+        moves = args.moves.read_bytes()
+        report = benchmark(
+            args.live_run, json.loads(moves), crossover=args.crossover, audit_stride=args.audit_stride,
+        )
+        report["moves_sha256"] = hashlib.sha256(moves).hexdigest()
+        lc.write_json_atomic(args.report, report, allow_nan=False)
+        print(json.dumps(report["summary"]))
+    except (OSError, KeyError, TypeError, ValueError, hl.LayoutError) as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":
