@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 import hashlib
 import inspect
@@ -2938,6 +2939,32 @@ class LayoutPipelineTests(PipelineCase):
             return obs
 
         return fake_unvalidated, fake_rhash
+
+    def test_parallel_trace_checkpoints_successes_after_a_failure(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "parallel", workers=2, trace_frames=(2,), dry_run=True)
+        hooks, _ = self._baseline_fixture(cfg)
+
+        def trace(_elf, _manifest, effect, slot, frames, path, policy, cost):
+            if effect == "ForkFest":
+                raise at.TraceCaptureError("ForkFest failed")
+            return lp.payloads.write_trace_payload(
+                self.workloads[slot].trace, (), 0.0, slot, frames, Path(path),
+                self.ref_state.reference_placement, policy, cost,
+            )
+
+        with (
+            mock.patch.object(at, "unicorn_available", return_value=True),
+            mock.patch.object(lp, "ProcessPoolExecutor", ThreadPoolExecutor),
+            mock.patch.object(lp, "as_completed", iter),
+            mock.patch.object(lp, "_trace_effect_worker", trace),
+            self.assertRaisesRegex(at.TraceCaptureError, "ForkFest failed"),
+        ):
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        checkpoint = json.loads((cfg.state_dir / lp.CHECKPOINT_FILE).read_bytes())
+        traced = checkpoint["stages"]["traces_and_floors"]["traced_effects"]
+        self.assertEqual(set(traced), {"AshCloud"})
+        self.assertTrue(traced["AshCloud"]["completed"])
+        self.assertEqual(len(list((cfg.state_dir.parent / "cache" / "traces").glob("*/entry.json"))), 1)
 
     def test_trace_worker_preserves_validation_anchors_and_hashes(self) -> None:
         manifest = self.tmp / "manifest.json"

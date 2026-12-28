@@ -2330,9 +2330,18 @@ def _auto_trace_workloads(
                 ): (pos, eff, tkey)
                 for pos, slot_idx, eff, frames, tkey in pending_traces
             }
+            first_error: Exception | None = None
             for fut in as_completed(fut_map):
                 pos, eff, tkey = fut_map[fut]
-                finish_trace(pos, eff, tkey, fut.result())
+                try:
+                    meta = fut.result()
+                except Exception as exc:
+                    if first_error is None:
+                        first_error = exc
+                    continue
+                finish_trace(pos, eff, tkey, meta)
+            if first_error is not None:
+                raise first_error
     else:
         unicorn_tracer: at.UnicornPhantasmTracer | None = None
         for pos, slot_idx, eff, frames, tkey in pending_traces:
