@@ -224,6 +224,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_spherical_truchet_edges);
   HS_RUN(test_shader_chain_spherical_truchet_profile);
   HS_RUN(test_shader_chain_spherical_truchet_crossing);
+  HS_RUN(test_shader_chain_ribbon_trim_continuity);
   HS_RUN(test_shader_chain_spherical_truchet_border);
   HS_RUN(test_shader_chain_spherical_truchet_solids);
   HS_RUN(test_shader_chain_spherical_truchet_symmetry);

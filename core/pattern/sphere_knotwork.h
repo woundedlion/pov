@@ -2479,7 +2479,7 @@ private:
         }
         if (prepared.border > 0.0f)
           out_val = ribbon::border_value(
-              out_val, prepared.border,
+              prepared.profile, out_val, prepared.border,
               hs::clamp(near[i].dist / outer_i, 0.0f, 1.0f));
         return out_val;
       };

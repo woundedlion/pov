@@ -193,7 +193,8 @@ struct SphereTruchet {
       const float d = hs::clamp(distance / radius, 0.0f, 1.0f);
       float value = ribbon::value(prepared.profile, stroke, d);
       if ((alpha > 0.0f || caster) && prepared.border > 0.0f)
-        value = ribbon::border_value(value, prepared.border, d);
+        value =
+            ribbon::border_value(prepared.profile, value, prepared.border, d);
       if constexpr (SHADE) {
         if (alpha > 0.0f || caster) {
           const float number = tile + static_cast<float>(strand);

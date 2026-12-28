@@ -8,6 +8,7 @@
  * @brief Spherical source carriers, composed policies and instance clocks. */
 
 #include "core/pattern/polyhedron_quad_grid.h"
+#include "core/pattern/ribbon.h"
 #include "core/render/pullback/composed_compact_tiling.h"
 #include "tests/shader_chain_fixture.h"
 #include <algorithm>
@@ -1669,6 +1670,33 @@ inline void test_shader_chain_spherical_truchet_crossing() {
       Model::run({math::Vector(1.0f, 0.02f, 0.02f).normalized(), 0.0f}, {},
                  params, soft_prepared);
   HS_EXPECT_EQ(soft_corner.coverage, 0.0f);
+}
+
+/** @brief Ribbon trim varies continuously across each stroke profile. */
+inline void test_shader_chain_ribbon_trim_continuity() {
+  using namespace Pattern;
+  for (auto style : {KnotworkProfile::SOLID, KnotworkProfile::CARVED,
+                     KnotworkProfile::CALLIGRAPHIC, KnotworkProfile::BEADED}) {
+    HS_CONTEXT("profile", static_cast<int>(style));
+    const auto stroke = ribbon::profile(style, 0.25f);
+    for (int percent : {10, 30, 50, 75, 100}) {
+      HS_CONTEXT("border_percent", percent);
+      const float border = percent / 100.0f;
+      const auto sample = [&](float d) {
+        const float value = ribbon::value(style, stroke, d);
+        return ribbon::border_value(style, value, border, d);
+      };
+      constexpr int STEPS = 2000;
+      float previous = sample(0.0f);
+      for (int i = 1; i <= STEPS; ++i) {
+        const float current = sample(static_cast<float>(i) / STEPS);
+        HS_EXPECT_LT(fabsf(current - previous), 0.006f);
+        previous = current;
+      }
+      HS_EXPECT_NEAR(previous, style == KnotworkProfile::CARVED ? 0.96f : 0.04f,
+                     1.0e-6f);
+    }
+  }
 }
 
 /** @brief Truchet crossings preserve the underlay and trim the ribbon border. */
