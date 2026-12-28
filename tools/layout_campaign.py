@@ -325,7 +325,7 @@ def main():
     parser.add_argument("--trace-elf", type=Path, help="Original trace ELF for optional branch predictions")
     parser.add_argument("--trace-manifest", type=Path, help="Manifest JSON paired with --trace-elf")
     for option, description in (
-        ("scan", "Import archived captures from this directory"),
+        ("scan", experiments.SCAN_HELP),
         ("records", "Import trusted image records from this JSON file"),
         ("control-dir", "Select full control sweeps from this directory (default archived sweeps)"),
     ):

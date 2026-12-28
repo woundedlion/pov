@@ -33,6 +33,9 @@ CAPTURE_CODE = (
     "layout_qualify.py", "layout_records.py", "parse_phantasm_profile.py", "parse_profile.py", "qualify_phantasm.py",
 )
 
+#: Input paths accepted by the experiment importer.
+SCAN_HELP = "Scan a directory for profiles and full sweeps, or pass a named focused log as a file"
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS image (
     hex TEXT PRIMARY KEY, compatibility TEXT NOT NULL, placement TEXT NOT NULL, code TEXT
@@ -302,7 +305,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--compiler", default=hl.DEFAULT_COMPILER)
-    parser.add_argument("--scan", type=Path, nargs="+", required=True)
+    parser.add_argument("--scan", type=Path, nargs="+", required=True, help=SCAN_HELP)
     parser.add_argument("--records", type=Path, nargs="+", default=(),
                         help="Trusted image record JSON files (one record or a list per file)")
     args = parser.parse_args()
