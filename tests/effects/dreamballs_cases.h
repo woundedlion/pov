@@ -140,7 +140,7 @@ struct DreamBallsWhiteBox {
           f.color = color;
         };
         auto at = [&](size_t i, float) { return mesh.vertices[i]; };
-        auto geometry = Plot::GeometryCallback::exact(at);
+        const Plot::GeometryCallback geometry{at};
         auto timed_shader = [&](const math::Vector &point, Fragment &f, float) {
           shader(point, f);
         };

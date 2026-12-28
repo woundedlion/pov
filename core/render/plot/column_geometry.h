@@ -49,13 +49,6 @@ struct GeometryCallback {
       false; ///< Shader writes only color, constant over each edge and frame.
   float capture_error =
       0.025f; ///< Maximum projected vertex capture error, pixels.
-
-  /** @brief Constructs an exact evaluator.
-   * @param fn Borrowed control-point callback.
-   * @return The exact geometry descriptor. */
-  static GeometryCallback exact(FunctionRef<math::Vector(size_t, float)> fn) {
-    return {fn};
-  }
 };
 
 #if HS_ENABLE_TEST_HOOKS

@@ -569,10 +569,10 @@ private:
                         });
         f.color.alpha = alpha;
       };
-      auto geometry = Plot::GeometryCallback::exact(evaluate);
-      geometry.path = curve_bound;
-      geometry.chained = true;
-      geometry.rigid_lattice = true;
+      const Plot::GeometryCallback geometry{.evaluate = evaluate,
+                                            .path = curve_bound,
+                                            .chained = true,
+                                            .rigid_lattice = true};
       Plot::Mesh::draw_column_edges<W, H>(
           sink, canvas, Plot::Mesh::VertexSpan{{vertices, CURVE_SIDES}}, edges,
           shader, geometry, curve_displacement);
