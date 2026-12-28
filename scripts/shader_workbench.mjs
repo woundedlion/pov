@@ -146,6 +146,7 @@ export function declarationFromCatalogField(label, field, operator) {
     storage: 'binary32',
     unit: periodic !== null ? periodic.unit
       : (operator === 'sphere.lens.twist.v2' && fieldId === 'twist-angle')
+        || (operator === 'sphere.lens.mobius.v3' && ['spin-x', 'spin-y', 'spin-z'].includes(fieldId))
         || ['orientation-polar', 'center-polar', 'axis-phi'].includes(fieldId) ? 'radian'
       : fieldId === 'drift' && [
         'sphere.displace.potential.v1', 'sphere.displace.rossby-haurwitz.v1', 'sphere.lens.twist.v2',
