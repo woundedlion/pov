@@ -145,12 +145,11 @@ struct PaletteLabLutBase {
   direct_hue_rgb(const PaletteLabTimeView &time, float value, float hue) {
     float cosine, sine;
     hue_cos_sin(hue, cosine, sine);
-    OKLab lab =
-        rotate_chroma(PaletteLabLutBase::sample(time, value), cosine, sine);
+    OKLab lab = rotate_chroma(sample(time, value), cosine, sine);
     const LinRGB raw = oklab_to_linear_rgb(lab);
-    if (PaletteLabLutBase::near_gamut_gate(raw) && time.canonical_base &&
+    if (near_gamut_gate(raw) && time.canonical_base &&
         time.canonical_base->palette_from && time.canonical_base->palette_to) {
-      return PaletteLabLutBase::canonical_hue_rgb(time, value, cosine, sine);
+      return canonical_hue_rgb(time, value, cosine, sine);
     }
     return gamut_map_lut(raw, lab);
   }

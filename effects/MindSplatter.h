@@ -315,9 +315,9 @@ private:
   static constexpr int MAX_EMITTERS = Solids::Dodecahedron::NUM_VERTS;
   static constexpr int MAX_ATTRACTORS = Solids::Dodecahedron::NUM_VERTS;
 
-  typedef Animation::ParticleSystem<W, NUM_PARTICLES, TRAIL_LEN, MAX_EMITTERS,
-                                    MAX_ATTRACTORS, true, TRAIL_SAMPLE_STRIDE>
-      ParticleSystem;
+  using ParticleSystem =
+      Animation::ParticleSystem<W, NUM_PARTICLES, TRAIL_LEN, MAX_EMITTERS,
+                                MAX_ATTRACTORS, true, TRAIL_SAMPLE_STRIDE>;
 
   static constexpr float FRICTION_MIN = 0.5f, FRICTION_MAX = 1.0f;
   static constexpr float WELL_STRENGTH_MIN = 0.0f, WELL_STRENGTH_MAX = 20.0f;

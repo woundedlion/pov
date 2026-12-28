@@ -26,10 +26,10 @@ public:
     HS_CHECK(hs::finite(fraction) && hs::finite(evaporation) && fraction >= 0 &&
                  fraction <= 1 && evaporation >= 0 && evaporation <= 1,
              "Diffusion fractions outside [0,1]");
-    const auto RETAINED =
+    const auto retained =
         static_cast<uint32_t>((1 - evaporation) * 65536 + 0.5f);
-    surrounding = static_cast<uint32_t>(fraction * RETAINED + 0.5f);
-    local = RETAINED - surrounding;
+    surrounding = static_cast<uint32_t>(fraction * retained + 0.5f);
+    local = retained - surrounding;
   }
 
   /**
@@ -38,9 +38,9 @@ public:
    * @return Updated value rounded down after mixing the rounded mean.
    */
   uint16_t next(uint16_t center, uint32_t sum) const {
-    const uint32_t MEAN = (sum + RD_K / 2) / RD_K;
+    const uint32_t mean = (sum + RD_K / 2) / RD_K;
     // The Q16 weights sum to at most 65536, so the sum fits in uint32_t.
-    return static_cast<uint16_t>((center * local + MEAN * surrounding) >> 16);
+    return static_cast<uint16_t>((center * local + mean * surrounding) >> 16);
   }
 
 private:
@@ -170,15 +170,15 @@ public:
           sum += current->density[i + delta];
           peak = std::max(peak, current->excitation[i + delta]);
         }
-        const auto LEVEL = current->density[i];
-        const auto STATE = current->excitation[i];
-        const bool STIMULUS =
-            !STATE && LEVEL > threshold && (wave.firing(peak) || spark(i));
+        const auto level = current->density[i];
+        const auto state = current->excitation[i];
+        const bool stimulus =
+            !state && level > threshold && (wave.firing(peak) || spark(i));
         // After this node's reads, no future edge can reach i - DELAY.
         if (i >= DELAY)
           commit(i - DELAY);
-        levels[i % DELAY] = diffusion.next(LEVEL, sum);
-        states[i % DELAY] = wave.next(STATE, STIMULUS);
+        levels[i % DELAY] = diffusion.next(level, sum);
+        states[i % DELAY] = wave.next(state, stimulus);
       }
     }
     for (int node = RD_N - DELAY; node < RD_N; ++node)

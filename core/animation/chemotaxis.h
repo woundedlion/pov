@@ -43,9 +43,9 @@ public:
              "Chemotaxis: invalid steering parameters");
     radial = cosf(params.distance);
     forward = sinf(params.distance);
-    const float OFFSET = forward * tanf(params.angle);
-    flank_scale = 1.0f / sqrtf(1.0f + OFFSET * OFFSET);
-    lateral = OFFSET * flank_scale;
+    const float offset = forward * tanf(params.angle);
+    flank_scale = 1.0f / sqrtf(1.0f + offset * offset);
+    lateral = offset * flank_scale;
   }
 
   /** @brief Turns toward a concentration peak or explores out of a trough.
@@ -62,27 +62,27 @@ public:
   HS_HOT_INLINE math::Vector
   heading(const math::Vector &position, const math::Vector &velocity,
           Sample &&sample, Random &&random_signed) const {
-    const auto SIDE = math::cross(position, velocity).normalized();
-    const auto AHEAD = math::cross(SIDE, position);
-    const auto CENTER = position * radial + AHEAD * forward;
-    const auto BASE = CENTER * flank_scale;
-    const auto OFFSET = SIDE * lateral;
-    const float MIDDLE = sample(CENTER);
-    const float LEFT = sample(BASE + OFFSET);
-    const float RIGHT = sample(BASE - OFFSET);
+    const auto side = math::cross(position, velocity).normalized();
+    const auto ahead = math::cross(side, position);
+    const auto center = position * radial + ahead * forward;
+    const auto base = center * flank_scale;
+    const auto offset = side * lateral;
+    const float middle = sample(center);
+    const float left = sample(base + offset);
+    const float right = sample(base - offset);
     float yaw = 0;
-    if (MIDDLE < std::min(LEFT, RIGHT))
+    if (middle < std::min(left, right))
       yaw = random_signed() * params.escape;
-    else if (MIDDLE < std::max(LEFT, RIGHT))
-      yaw = LEFT > RIGHT ? params.turn : -params.turn;
+    else if (middle < std::max(left, right))
+      yaw = left > right ? params.turn : -params.turn;
     yaw += random_signed() *
-           (MIDDLE > params.crowding ? params.crowded_jitter : params.jitter);
+           (middle > params.crowding ? params.crowded_jitter : params.jitter);
 
     if (yaw == 0)
-      return AHEAD;
+      return ahead;
     float sine, cosine;
     math::poly_sincosf_0_pi(fabsf(yaw), sine, cosine);
-    return AHEAD * cosine + SIDE * copysignf(sine, yaw);
+    return ahead * cosine + side * copysignf(sine, yaw);
   }
 
 private:

@@ -2114,7 +2114,7 @@ inline void test_shader_chain_knotwork_vertex_crossings() {
         const VertexFrame neighbor(
             solid, solid.corner[solid.face_he_offset[twin.face] + twin.edge]);
         const auto target = frame.project(neighbor.axis);
-        for (int c = 0; c < prepared.vertex_count(); ++c) {
+        for (int c = 0; c < prepared.vertex_curves(); ++c) {
           float h = 0;
           ornament.curves[c].intersect({}, target,
                                        [&](float fraction) { h = fraction; });
@@ -2126,7 +2126,8 @@ inline void test_shader_chain_knotwork_vertex_crossings() {
             const auto dir = SphereDirection::admit(
                 (hit + solid.faces[face].selector * 1e-6f).normalized());
             float progress = -1;
-            const int id = data.vertices + vertex * prepared.vertex_count() + c;
+            const int id =
+                data.vertices + vertex * prepared.vertex_curves() + c;
             SphereKnotwork::sample(
                 dir, prepared, data,
                 [&](float value, float t, float s, float piece,

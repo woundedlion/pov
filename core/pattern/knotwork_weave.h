@@ -1661,8 +1661,8 @@ private:
       const float x = b.x - a.x, y = b.y - a.y;
       return FacePoint2D{x * n.x + y * n.y, x * n.y - y * n.x};
     };
-    const auto to_world = [](FacePoint2D p0, FacePoint2D loc,
-                             FacePoint2D n) HS_FLASH_INLINE {
+    const auto to_face = [](FacePoint2D p0, FacePoint2D loc,
+                            FacePoint2D n) HS_FLASH_INLINE {
       return FacePoint2D{p0.x + loc.x * n.x + loc.y * n.y,
                          p0.y + loc.x * n.y - loc.y * n.x};
     };
@@ -1744,9 +1744,9 @@ private:
                                         static_cast<float>(2 * shape.bands + 1);
         const float shift =
             loc.x * r * offset / (r * r + shape.depth * shape.depth);
-        canonical[b].points[1] = to_world(a[0], {loc.x, loc.y + shift}, n);
+        canonical[b].points[1] = to_face(a[0], {loc.x, loc.y + shift}, n);
         canonical[incoming].points[nseg - 1] =
-            to_world(z[0], {loc.x, loc.y - shift}, m);
+            to_face(z[0], {loc.x, loc.y - shift}, m);
       }
       for (int b = 0; b < shape.bands; ++b) {
         int reach = shape.port_reach();

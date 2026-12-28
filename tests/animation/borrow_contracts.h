@@ -8,8 +8,6 @@
  * @brief Compile-time guards for borrowed animation state. */
 
 #include "core/animation/animation.h"
-#include "tests/test_fixture.h"
-#include "tests/test_harness.h"
 #include "tests/animation/lerp_fixture.h"
 #include <type_traits>
 

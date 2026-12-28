@@ -299,23 +299,23 @@ private:
    * @return Size of the prefix to steer before integration. */
   HS_FLASH_MEMBER int populate() {
     HS_PROFILE(ns_population);
-    const int TARGET = static_cast<int>(params.population + .5f);
-    for (int i = TARGET; i < particles.active(); ++i)
+    const int target = static_cast<int>(params.population + .5f);
+    for (int i = target; i < particles.active(); ++i)
       particles.pool[i].life = 0;
-    while (particles.active() < TARGET) {
-      const auto POSITION = math::random_vector();
-      const auto AXIS = math::perpendicular_axis(POSITION);
-      const float ANGLE = hs::rand_f(0, 2 * math::PI_F);
-      const auto TINT_SEED = static_cast<uint16_t>(
+    while (particles.active() < target) {
+      const auto position = math::random_vector();
+      const auto axis = math::perpendicular_axis(position);
+      const float angle = hs::rand_f(0, 2 * math::PI_F);
+      const auto tint_seed = static_cast<uint16_t>(
           hs::rand_int(0, neural_storm::TINT_SEED_COUNT) << 8);
-      particles.spawn(POSITION,
-                      AXIS * cosf(ANGLE) +
-                          math::cross(POSITION, AXIS) * sinf(ANGLE),
-                      TINT_SEED);
+      particles.spawn(position,
+                      axis * cosf(angle) +
+                          math::cross(position, axis) * sinf(angle),
+                      tint_seed);
       auto &p = particles.pool[particles.active() - 1];
       p.life = hs::rand_int(MIN_WALKER_LIFE, MAX_WALKER_LIFE);
     }
-    return TARGET;
+    return target;
   }
 
   /** @brief Samples one common field before depositing the next trails.
@@ -324,13 +324,13 @@ private:
     HS_PROFILE(ns_advance);
     {
       HS_PROFILE(ns_field);
-      const float PROBABILITY = params.spark_rate * .001f;
+      const float probability = params.spark_rate * .001f;
       field.step({params.diffusion, params.evaporation},
                  {FIRING_STEPS, static_cast<uint8_t>(params.refractory + .5f)},
                  static_cast<uint16_t>(params.threshold * DEPOSIT),
-                 [PROBABILITY](int) { return hs::rand_f() < PROBABILITY; });
+                 [probability](int) { return hs::rand_f() < probability; });
     }
-    const Animation::Chemotaxis STEERING(
+    const Animation::Chemotaxis steering(
         {.distance = params.sensor_distance,
          .angle = params.sensor_angle,
          .turn = params.turn,
@@ -338,21 +338,21 @@ private:
          .jitter = params.exploration,
          .crowding = CROWDING_DENSITY,
          .crowded_jitter = CROWDED_JITTER});
-    const int COUNT = populate();
+    const int count = populate();
     auto sample = [this](const math::Vector &position) {
       return field.density(nodes.lookup(position));
     };
     {
       HS_PROFILE(ns_steer);
-      for (int i = 0; i < COUNT; ++i) {
+      for (int i = 0; i < count; ++i) {
         auto &p = particles.pool[i];
         p.record_start();
-        const auto HEADING = STEERING.heading(p.position, p.velocity, sample,
+        const auto heading = steering.heading(p.position, p.velocity, sample,
                                               [] { return hs::rand_f(-1, 1); });
-        const auto STATE = field.excitation(nodes.lookup(p.position));
-        const float PULSE = ReactionGraph::Excitation::pulse(STATE);
-        p.color_seed = (p.color_seed & 0xff00u) | STATE;
-        p.velocity = HEADING * (params.speed + params.surge * PULSE);
+        const auto state = field.excitation(nodes.lookup(p.position));
+        const float pulse = ReactionGraph::Excitation::pulse(state);
+        p.color_seed = (p.color_seed & 0xff00u) | state;
+        p.velocity = heading * (params.speed + params.surge * pulse);
       }
     }
     {
@@ -386,10 +386,10 @@ private:
     constexpr int HUE_STEPS = neural_storm::HUE_STEPS;
     constexpr int TINT_SEED_COUNT = neural_storm::TINT_SEED_COUNT;
     HS_PROFILE(ns_render);
-    const math::RotationMatrix ROTATION(orient.placement().endpoint());
-    const math::RotationMatrix PREVIOUS_ROTATION(orient.placement().at(0).pose);
-    const auto FLASH = hue_rotate(flash, params.hue).color;
-    const float GAIN = params.brightness * std::min(1.f, H / FULL_GAIN_ROWS);
+    const math::RotationMatrix rotation(orient.placement().endpoint());
+    const math::RotationMatrix previous_rotation(orient.placement().at(0).pose);
+    const auto flash_color = hue_rotate(flash, params.hue).color;
+    const float gain = params.brightness * std::min(1.f, H / FULL_GAIN_ROWS);
     ScratchScope tint_storage(scratch_arena_a);
     BakedPaletteStorage palette;
     palette.bake(scratch_arena_a, StrandPalette{strand, params.hue});
@@ -399,8 +399,8 @@ private:
                                    .5f * params.noise_strength);
     for (int i = 0; i < TINT_SEED_COUNT; ++i) {
       seed_coordinate = i * (1.f / TINT_SEED_COUNT);
-      const float OFFSET = tint_noise.modify(0.f) * HUE_STEPS;
-      tints[i] = static_cast<int>(HUE_STEPS / 2 + .5f + OFFSET) - HUE_STEPS / 2;
+      const float offset = tint_noise.modify(0.f) * HUE_STEPS;
+      tints[i] = static_cast<int>(HUE_STEPS / 2 + .5f + offset) - HUE_STEPS / 2;
     }
     sink.prepare(canvas);
     points.prepare(canvas, particles.motion_cap + orient.sweep_arc() + .0001f);
@@ -408,29 +408,29 @@ private:
     points.plot_batch(sink, canvas, [&](auto emit) HS_SIZE_FLASH_MEMBER {
       for (int i = 0; i < particles.active(); ++i) {
         const auto &p = particles.pool[i];
-        const auto PULSE = ReactionGraph::Excitation::pulse(
+        const auto pulse = ReactionGraph::Excitation::pulse(
             static_cast<uint8_t>(p.color_seed));
-        const int LATITUDE = static_cast<int>(.5f * LATITUDE_HUE_SPAN *
+        const int latitude = static_cast<int>(.5f * LATITUDE_HUE_SPAN *
                                               HUE_STEPS * p.position.y);
-        const unsigned HUE =
-            (LATITUDE + tints[p.color_seed >> 8]) & (HUE_STEPS - 1);
-        const auto LIGHT = palette.get_color_unit(HUE * (1.f / HUE_STEPS))
-                               .lerp16(FLASH, frac_to_q16(PULSE));
-        const float INTENSITY =
-            GAIN * (RESTING_INTENSITY + PULSE_INTENSITY * PULSE);
+        const unsigned hue =
+            (latitude + tints[p.color_seed >> 8]) & (HUE_STEPS - 1);
+        const auto light = palette.get_color_unit(hue * (1.f / HUE_STEPS))
+                               .lerp16(flash_color, frac_to_q16(pulse));
+        const float intensity =
+            gain * (RESTING_INTENSITY + PULSE_INTENSITY * pulse);
         math::Vector end = p.position;
         for (int age = 0; age < HISTORY - 1; ++age) {
           const auto &anchor = p.trail[age];
           if (Walker::missing(anchor))
             break;
-          const auto PREVIOUS = anchor.decode();
-          auto start = [&]() { return PREVIOUS_ROTATION.apply(PREVIOUS); };
+          const auto previous = anchor.decode();
+          auto start = [&]() { return previous_rotation.apply(previous); };
           auto shade = [&]() {
-            const float FADE = 1.f - static_cast<float>(age) / (HISTORY - 1);
-            return Color4(LIGHT, INTENSITY * FADE * FADE);
+            const float fade = 1.f - static_cast<float>(age) / (HISTORY - 1);
+            return Color4(light, intensity * fade * fade);
           };
-          emit(ROTATION.apply(end), start, shade);
-          end = PREVIOUS;
+          emit(rotation.apply(end), start, shade);
+          end = previous;
         }
       }
     });

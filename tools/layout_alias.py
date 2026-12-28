@@ -13,6 +13,7 @@ from dataclasses import dataclass
 import hot_layout as hl
 import layout_compact as compact
 import layout_model as lm
+import layout_native
 import layout_records as lr
 import layout_reference as lref
 import layout_replay as replay
@@ -123,8 +124,6 @@ def _destinations(ref, plan, name, protected, spans, layout, runs, names, policy
         return moves
     # Prefer fewer demand refills and use traffic to break ties. Bound scalar replay costs
     # on hosts without the optional batch accelerator.
-    import layout_native
-
     moves = moves[:64 if layout_native.enabled() else 4]
     placements = [layout | {name: (move.address, layout[name][1])} for move in moves]
     counts = replay.fetch_footprint_counts(runs, names, placements, policy=policy, extra_bytes=0)
@@ -197,8 +196,6 @@ def _pivot_orders(ref, plan, pivot, effect, shared):
 
 def _gated_moves(ref, plan, pivot, wl, shared, runs, names, layout, spans, policy, expired):
     """Screen private orders by overlap, then stress demand and two trailing fetch lengths."""
-    import layout_native
-
     local = {}
     costs = {}
     options = []

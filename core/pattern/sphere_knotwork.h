@@ -806,7 +806,7 @@ struct SphereKnotwork {
     }
 
     /** @return Curves per vertex. */
-    HS_HOT_INLINE int vertex_count() const {
+    HS_HOT_INLINE int vertex_curves() const {
       return vertex == KnotworkVertex::MEDALLION
                  ? 2
                  : vertex != KnotworkVertex::NONE;
@@ -1143,7 +1143,7 @@ struct SphereKnotwork {
       ids.center = static_cast<KnotworkCenter>(params.center);
       ids.identity = static_cast<KnotworkIdentity>(params.identity);
       if (ids.identity == KnotworkIdentity::STRAND)
-        ids.vertex_curves = static_cast<uint8_t>(vertex_count());
+        ids.vertex_curves = static_cast<uint8_t>(vertex_curves());
 
       const auto keep_weaves =
           keep ? std::span<const FaceWeave *const>{keep->weaves}
@@ -1211,7 +1211,7 @@ struct SphereKnotwork {
         prepare_join_spans(next);
 
       vertex_weave = nullptr;
-      if (vertex_count() > 0) {
+      if (vertex_curves() > 0) {
         auto &dst =
             crossings
                 .vertices[Endpoints > 1 && keep &&
@@ -1452,13 +1452,13 @@ struct SphereKnotwork {
           identity[count++] = encode((c ? second : first) * scale);
       }
       vertices = count;
-      for (int c = 0; c < p.vertex_count(); ++c)
+      for (int c = 0; c < p.vertex_curves(); ++c)
         vertex_lengths[c].set(p.vertex_weave->curves[c].measure(vertex_arc));
       for (int v = 0; v < table.vertex_count; ++v) {
         const float height = 0.5f + 0.5f * VertexFrame(table, v).axis.y;
         const int first =
             numbered.count - (table.vertex_count - v) * ids.vertex_curves;
-        for (int c = 0; c < p.vertex_count(); ++c)
+        for (int c = 0; c < p.vertex_curves(); ++c)
           identity[count++] =
               encode(per_loop ? static_cast<float>(first + c) * scale : height);
       }
@@ -2333,7 +2333,7 @@ private:
             const int other = corner == sector ? (sector + 1) % sides : sector;
             const auto v = table.corner[table.face_he_offset[face_idx] + other];
             const auto local = VertexFrame(table, v).project(dir);
-            for (int c = 0; c < prepared.vertex_count(); ++c) {
+            for (int c = 0; c < prepared.vertex_curves(); ++c) {
               const auto &curve = prepared.vertex_weave->curves[c];
               min_strand_dist =
                   fminf(min_strand_dist, curve.nearest(local).dist);
@@ -2348,7 +2348,7 @@ private:
                 table.corner[table.face_he_offset[face_idx] + corner];
             const VertexFrame basis(table, v);
             const auto local = basis.project(dir);
-            for (int c = 0; c < prepared.vertex_count(); ++c) {
+            for (int c = 0; c < prepared.vertex_curves(); ++c) {
               const auto &curve = prepared.vertex_weave->curves[c];
               const auto result = curve.nearest(
                   local, metrics ? &metrics->vertex_arc : nullptr);
@@ -2391,7 +2391,7 @@ private:
               const int slot = push_near(near, near_count, entry);
               if (metrics && slot >= 0)
                 attributes[slot] = metrics->closed(
-                    metrics->vertices + v * prepared.vertex_count() + c,
+                    metrics->vertices + v * prepared.vertex_curves() + c,
                     metrics->vertex_lengths[c], result.arc);
             }
           }

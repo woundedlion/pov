@@ -10,7 +10,6 @@
  *        in Animation::BranchGrowth.
  */
 
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>

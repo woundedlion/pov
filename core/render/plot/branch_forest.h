@@ -10,12 +10,10 @@
  *        Animation::BranchGrowth.
  */
 
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <span>
 
 #include "core/animation/branch_growth.h"
 #include "core/animation/branch_growth/layout.h"
