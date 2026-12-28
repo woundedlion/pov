@@ -20,6 +20,7 @@
 #include "core/math/scalar_noise.h"
 #include "core/math/spherical.h"
 #include "core/memory.h"
+#include "core/platform/build_features.h"
 #include "core/pattern/field.h"
 #include "core/pattern/ribbon.h"
 #include "core/pattern/knotwork_grid.h"
@@ -1516,7 +1517,9 @@ struct SphereKnotwork {
     static_assert(Slots == 1 || Slots == 2);
     mutable std::array<Metrics, Slots> entries{}; ///< Endpoint tables.
     mutable unsigned recent = 0;                  ///< Last accessed slot.
-    mutable unsigned builds = 0;                  ///< Cache misses.
+#if HS_ENABLE_TEST_HOOKS
+    mutable unsigned builds = 0; ///< Cache misses.
+#endif
 
     /** @param p Prepared recipe.
      * @param keep Another live endpoint.
@@ -1533,7 +1536,9 @@ struct SphereKnotwork {
           recent = 1 - recent;
       }
       entries[recent].build(p);
+#if HS_ENABLE_TEST_HOOKS
       ++builds;
+#endif
       return entries[recent];
     }
   };
