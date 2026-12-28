@@ -98,7 +98,7 @@ struct Ring {
     AxisProjection ap = project_axis(normal);
     ny = ap.ny;
 
-    target_angle = radius * (math::PI_F / 2.0f);
+    target_angle = ring.polar();
     center_phi = acosf(std::max(-1.0f, std::min(1.0f, ny)));
 
     band_edge_cosines(target_angle - thickness, target_angle + thickness,
@@ -364,7 +364,7 @@ protected:
     w = ring.basis.w;
     AxisProjection ap = project_axis(normal);
     ny = ap.ny;
-    target_angle = radius * (math::PI_F / 2.0f);
+    target_angle = ring.polar();
     center_phi = acosf(std::max(-1.0f, std::min(1.0f, ny)));
     max_thickness = thickness + max_distortion;
 

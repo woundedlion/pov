@@ -115,7 +115,7 @@ struct PlanarPolygon : CapBoundedLeaf<PlanarPolygon> {
     HS_CHECK(sides >= 3, "SDF PlanarPolygon: sides must be at least 3");
     const float radius = polygon.corner_radius();
     HS_CHECK(radius > 0.0f, "SDF PlanarPolygon: radius must be positive");
-    circumradius = radius * (math::PI_F / 2.0f);
+    circumradius = polygon.corner_polar();
     sectors = SectorFold::make(sides, polygon.phase_origin);
     apothem = circumradius * cosf(math::PI_F / sides);
 
@@ -188,7 +188,7 @@ struct SphericalPolygon : CapBoundedLeaf<SphericalPolygon> {
     const float radius = polygon.corner_radius();
     HS_CHECK(radius > 0.0f, "SDF SphericalPolygon: radius must be positive");
     sectors = SectorFold::make(sides, polygon.phase_origin);
-    circumradius = radius * (math::PI_F / 2.0f);
+    circumradius = polygon.corner_polar();
 
     // The edge plane spans w and v*cos_r + u*c in the folded frame.
     const float cos_r = cosf(circumradius);
@@ -395,7 +395,7 @@ struct Flower : CapBoundedLeaf<Flower> {
     const float radius = flower.corner_radius();
     HS_CHECK(radius > 0.0f, "SDF Flower: radius must be positive");
     sectors = SectorFold::make(sides, flower.phase_origin);
-    float outer = radius * (math::PI_F / 2.0f);
+    float outer = flower.corner_polar();
     apothem = math::PI_F - outer;
     circumradius = outer;
     antipode = -basis.v;
