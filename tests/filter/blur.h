@@ -8,6 +8,8 @@
  * @brief Screen::Blur kernel tests.
  */
 
+#include <array>
+#include <vector>
 #include "tests/filter/context.h"
 
 namespace hs_test::filter_tests {
@@ -45,30 +47,28 @@ inline void test_blur_factor_zero_is_identity() {
   HS_EXPECT_NEAR(kept_y, 16.0f, 1e-5f);
 }
 
-/** @brief Blur folds boundary taps at both poles and drops virtual rows at all
- *  strengths. */
+/** @brief Folded samples match the pole kernel and virtual rows emit no taps. */
 inline void test_blur_folds_boundary_and_drops_virtual_rows() {
   constexpr int W = 32, H = 32;
   Filter::Screen::Blur<W, H> blur(0.0f);
-  for (float factor : {0.0f, 1e-6f, 1.0f}) {
+  int outside_taps = 0;
+  for (float factor : {0.0f, 1e-6f, 0.01f, 1.0f}) {
     blur.update(factor);
-    const auto expect_fold = [&](float sample, float pole) {
+    const auto taps = [&](float sample) {
+      std::vector<std::array<float, 3>> result;
       float total = 0.0f;
       blur.plot(8.0f, sample, Pixel(4, 5, 6), 2.0f, 0.75f,
-                [&](float, float y, const Pixel &, float, float alpha) {
-                  HS_EXPECT_EQ(y, pole);
+                [&](float x, float y, const Pixel &, float, float alpha) {
+                  result.push_back({x, y, alpha});
                   total += alpha;
                 });
       HS_EXPECT_NEAR(total, 0.75f, 1e-5f);
+      return result;
     };
     if (math::DisplayGeometry<H>::HAS_SOUTH_POLE)
-      expect_fold(H - 0.25f, static_cast<float>(H - 1));
+      HS_EXPECT_TRUE(taps(H - 0.25f) == taps(H - 1.0f));
     if (math::DisplayGeometry<H>::HAS_NORTH_POLE)
-      expect_fold(-0.75f, 0.0f);
-  }
-  int outside_taps = 0;
-  for (float factor : {0.0f, 1e-6f, 1.0f}) {
-    blur.update(factor);
+      HS_EXPECT_TRUE(taps(-0.75f) == taps(0.0f));
     const float north_outside =
         math::DisplayGeometry<H>::HAS_NORTH_POLE ? -1.2f : -2.0f;
     const float south_outside =

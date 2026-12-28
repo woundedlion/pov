@@ -68,6 +68,10 @@ public:
       return;
     int cx = round_wrap_column<W>(x);
     int cy = round_row<H>(y);
+    if (cy < 0 && folds_north_row<H>())
+      cy = 0;
+    if (cy >= H && folds_south_row<H>())
+      cy = H - 1;
 
     float inv = 1.0f;
     if ((cy - 1 < 0 && folds_north_row<H>()) ||
@@ -79,11 +83,6 @@ public:
           int r = (dy + 1) * 3;
           wsum += kernel[r] + kernel[r + 1] + kernel[r + 2];
         }
-      }
-      if (wsum <= TAP_CUTOFF) {
-        pass(static_cast<float>(cx),
-             static_cast<float>(hs::clamp(cy, 0, H - 1)), color, age, alpha);
-        return;
       }
       inv = 1.0f / wsum;
     }
@@ -107,10 +106,7 @@ public:
   }
 
 private:
-  /**
-   * @brief Kernel weight below which a tap contributes nothing worth emitting,
-   * and the reciprocal guard on the edge-renormalization sum.
-   */
+  /** @brief Minimum normalized weight a tap must exceed to emit. */
   static constexpr float TAP_CUTOFF = 1e-5f;
   static_assert(TAP_CUTOFF > SPLAT_TAP_CUTOFF,
                 "Blur's normalized-kernel cutoff must stay looser than the raw "
