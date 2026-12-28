@@ -570,7 +570,7 @@ class TraceRecord:
             sampling_method=data["sampling_method"],
             rate_hz=data.get("rate_hz"),
             lost_events=LostEvents.from_dict(data["lost_events"]),
-            symbols=tuple(data["symbols"]),
+            symbols=data["symbols"],
             spans=(),
             device_validated=data.get("device_validated", False),
             has_device_observation=data.get("has_device_observation", False),

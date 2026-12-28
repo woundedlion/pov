@@ -375,7 +375,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             frame_numbers=frames,
             frame_args=frame_args,
             anchor_us_by_frame=anchors,
-            symbols=tuple(spec.get("symbols", ())),
+            symbols=spec.get("symbols", ()),
             max_steps_per_frame=lr.require_int(
                 spec.get("max_steps_per_frame", at.DEFAULT_MAX_STEPS), "max_steps_per_frame"),
             render_buffer=render_buf,
@@ -410,7 +410,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             load_manifest(spec["manifest"]),
             diagnostic_image_sha256=str(spec["diagnostic_image_sha256"]),
             workload_id=str(spec["workload_id"]),
-            symbols=tuple(spec.get("symbols", ())),
+            symbols=spec.get("symbols", ()),
             trace_source=str(spec.get("trace_source", "debug_monitor")),
             lost_events=lr.LostEvents.from_dict(spec.get("lost_events", {})),
             itcm_ranges=_parse_itcm_ranges(spec),

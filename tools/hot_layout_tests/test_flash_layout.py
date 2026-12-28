@@ -340,6 +340,22 @@ class FlashLayoutCliTests(TempDirCase):
                 self.assertIn("render_buffer must be [address, size]",
                               self.run_failing("trace", image | {"render_buffer": buffer}))
 
+    def test_trace_rejects_a_string_instead_of_a_symbol_list(self) -> None:
+        base = 0x60010000
+        code = pack_thumb16(0x4770)
+        image = {
+            "segments": {hex(base): code.hex()}, "manifest": one_input_manifest(base, code),
+            "diagnostic_image_sha256": "1" * 64, "workload_id": "w", "symbols": "draw",
+        }
+        trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 2, 1, base),), anchor_us=55_000.0)
+        for spec in (
+            image | {"mode": "emulator", "entry_pc": base},
+            image | {"mode": "debug_monitor", "frames": [{"frame": 2, "pcs": [base]}]},
+            {"mode": "validate", "trace": trace.to_dict() | {"symbols": "draw"}},
+        ):
+            with self.subTest(mode=spec["mode"]):
+                self.assertIn("symbols must be a sequence of strings", self.run_failing("trace", spec))
+
     def test_trace_addresses_may_be_integers_or_hex_strings(self) -> None:
         base = 0x60010000
         code = pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
