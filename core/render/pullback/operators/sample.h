@@ -8,6 +8,8 @@
 
 #if HS_ENABLE_CHAIN_INTERPRETER
 
+#include <array>
+
 #include "core/math/projection_patterns.h"
 
 #include "core/render/pullback/operators/common.h"
@@ -366,32 +368,32 @@ inline constexpr const char *TESSELLATION_FILL_IDS[] = {"cells", "edges"};
 static_assert(std::size(TESSELLATION_FILL_IDS) ==
               static_cast<size_t>(Pattern::TessellationFill::EDGES) + 1);
 
-/** @brief Parameter family of sample.tessellation.v3. */
-struct TessellationSampleParams : Source::TessellationSourceParams {
-  /** Edge-fade band width; read only under edge-fade coverage. */
-  float edge_width = 0.1f;
-  /** WeightMode topology value. */
-  uint8_t weight_mode = static_cast<uint8_t>(WeightMode::PROJECTION);
-  /** ProjectionCoverageMode topology value. */
-  uint8_t coverage_mode = static_cast<uint8_t>(ProjectionCoverageMode::WEIGHT);
+/** @brief Tessellation controls with runtime cell and fill selectors. */
+struct AuthoredTessellationSourceParams : Source::TessellationSourceParams {
+  constexpr bool
+  operator==(const AuthoredTessellationSourceParams &) const = default;
+
   /** Pattern::TessellationKind topology value. */
   uint8_t kind = static_cast<uint8_t>(Pattern::TessellationKind::SQUARE);
   /** Pattern::TessellationFill topology value. */
   uint8_t fill = static_cast<uint8_t>(Pattern::TessellationFill::CELLS);
 
-  static constexpr auto FIELDS = concat_fields<TessellationSampleParams>(
-      Source::TessellationSourceParams::FIELDS,
-      sample_crossing_fields<TessellationSampleParams>());
-  static constexpr auto TOPOLOGY =
-      sample_crossing_topology<TessellationSampleParams>(
-          TopologyField<TessellationSampleParams>{
-              "kind", &TessellationSampleParams::kind, TESSELLATION_KIND_IDS,
-              static_cast<uint8_t>(Pattern::TessellationKind::SQUARE)},
-          TopologyField<TessellationSampleParams>{
-              "fill", &TessellationSampleParams::fill, TESSELLATION_FILL_IDS,
-              static_cast<uint8_t>(Pattern::TessellationFill::CELLS)});
+  /// Cell geometry and fill choices.
+  static constexpr std::array<TopologyField<AuthoredTessellationSourceParams>,
+                              2>
+      TOPOLOGY{{
+          {"kind", &AuthoredTessellationSourceParams::kind,
+           TESSELLATION_KIND_IDS,
+           static_cast<uint8_t>(Pattern::TessellationKind::SQUARE)},
+          {"fill", &AuthoredTessellationSourceParams::fill,
+           TESSELLATION_FILL_IDS,
+           static_cast<uint8_t>(Pattern::TessellationFill::CELLS)},
+      }};
 };
-static_assert(sample_crossing_defaults_match<TessellationSampleParams>());
+
+/** @brief Parameter family of sample.tessellation.v3. */
+using TessellationSampleParams =
+    Source::AuthoredSampleParams<AuthoredTessellationSourceParams>;
 
 /** @brief Raw cell or edge field of a tessellation source block.
  * @param input Projected sample.
