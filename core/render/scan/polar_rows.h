@@ -14,6 +14,7 @@
 #include <functional>
 #include <type_traits>
 #include "core/math/pixel_mapping.h"
+#include "core/math/scalar_kernels.h"
 #include "core/math/scalar_noise.h"
 #include "core/pattern/polar_noise.h"
 #include "core/render/filter/splat.h"
@@ -135,7 +136,7 @@ template <int W, int H> struct MeltRows {
     const float mix = 0.30f - 0.22f * viscosity;
     const float h = body + mix * (detail - body);
     const float heat = wave<12>(u, seed ^ 0x68e31da4u);
-    const float phase = 0.72f * travel * travel * (3.0f - 2.0f * travel);
+    const float phase = math::unit_smoothstep(travel, 0.72f);
     const auto round_tip = [](float v) HS_SIZE_FLASH_MEMBER {
       v = std::clamp(1.65f * v, -1.0f, 1.0f);
       return v * (1.5f - 0.5f * v * v);
@@ -290,7 +291,7 @@ template <int W, int H> struct CrumbleRows {
     const float u = CLUMPS * static_cast<float>(x) / W;
     const int i = static_cast<int>(u);
     const float f = u - i;
-    const float blend = f * f * (3.0f - 2.0f * f);
+    const float blend = math::unit_smoothstep(f);
     const uint32_t key = seed ^ 0x37e8a741u;
     const float a = math::hash01(i % CLUMPS, key);
     const float b = math::hash01((i + 1) % CLUMPS, key);

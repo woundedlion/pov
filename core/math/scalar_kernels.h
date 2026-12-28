@@ -45,13 +45,23 @@ __attribute__((always_inline)) inline float quintic_kernel(float t) {
 }
 
 /**
+ * @brief Cubic smoothstep on the unit interval.
+ * @param t Interpolation factor in [0, 1].
+ * @param scale Output at t = 1.
+ * @return scale times t^2 * (3 - 2t).
+ */
+__attribute__((always_inline)) inline float
+unit_smoothstep(float t, float scale = 1.0f) {
+  return scale * t * t * (3.0f - 2.0f * t);
+}
+
+/**
  * @brief Cubic interpolation kernel (smoothstep).
  * @param t Interpolation factor (clamped to 0.0 - 1.0).
  * @return The interpolated value: t^2 * (3 - 2t).
  */
 __attribute__((always_inline)) inline float cubic_kernel(float t) {
-  t = hs::clamp(t, 0.0f, 1.0f);
-  return t * t * (3.0f - 2.0f * t);
+  return unit_smoothstep(hs::clamp(t, 0.0f, 1.0f));
 }
 
 /**

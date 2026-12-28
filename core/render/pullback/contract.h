@@ -23,6 +23,7 @@
 #include "core/math/geometry.h"
 #include "core/math/interpolate.h"
 #include "core/math/projections.h"
+#include "core/math/scalar_kernels.h"
 #include "core/pattern/sphere_lut.h"
 #include "core/render/shading.h"
 
@@ -1008,7 +1009,7 @@ HS_HOT_INLINE inline float smooth_ramp_or_step(float low, float high,
   if (low == high)
     return static_cast<float>(value > low);
   const float t = clamp_unit((value - low) / (high - low));
-  return t * t * (3.0f - 2.0f * t);
+  return math::unit_smoothstep(t);
 }
 
 /** @brief Shared edge-fade kernel; width 0 makes the edge a hard cut.

@@ -18,6 +18,7 @@
 
 #include "core/animation/animation.h"
 #include "core/math/3dmath.h"
+#include "core/math/scalar_kernels.h"
 #include "core/animation/branch_growth/layout.h"
 #include "core/animation/branch_growth/event_queue.h"
 
@@ -228,10 +229,8 @@ public:
     if (age_norm < 0.0f || age_norm >= 1.0f)
       return 0.0f;
     switch (curve) {
-    case BranchFadeCurve::SMOOTH: {
-      const float s = age_norm * age_norm * (3.0f - 2.0f * age_norm);
-      return 1.0f - s;
-    }
+    case BranchFadeCurve::SMOOTH:
+      return 1.0f - math::unit_smoothstep(age_norm);
     case BranchFadeCurve::LINEAR:
       return 1.0f - age_norm;
     case BranchFadeCurve::AFTERGLOW:
@@ -240,7 +239,7 @@ public:
       if (age_norm <= 0.66f)
         return 1.0f;
       const float u = (age_norm - 0.66f) * (1.0f / 0.34f);
-      return 1.0f - u * u * (3.0f - 2.0f * u);
+      return 1.0f - math::unit_smoothstep(u);
     }
     case BranchFadeCurve::COUNT:
       break;
