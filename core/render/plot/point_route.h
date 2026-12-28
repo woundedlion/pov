@@ -102,7 +102,7 @@ public:
     y_max = first_row > 0 ? north_limit + reach : INF;
     y_min = last_row < H ? south_limit - reach : -INF;
 
-    const ClipRegion::XClip columns = clip.x_clip();
+    const ClipRegion::XClip &columns = canvas.render_x_clip();
     column_test = MeridianTest::NONE;
     if (!columns.active)
       return;

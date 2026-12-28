@@ -80,7 +80,7 @@ struct Polyline {
       const CartesianQuadrantClip &cartesian_clip, const Fragments &trail,
       std::span<const uint8_t> &vis, PointProjections &projections) {
     const auto &cr = canvas.clip();
-    const auto xc = cr.x_clip();
+    const ClipRegion::XClip &xc = canvas.render_x_clip();
 
     HS_PROFILE(plot_ps_gate);
     const size_t edges = trail.size() - 1;

@@ -252,7 +252,8 @@ struct Mesh {
     auto &visited = *scratch_arena_b.make<TriangularBitset<DEDUP_CAPACITY>>();
 
     const ClipRegion &cr = canvas.clip();
-    const ClipCutBounds cb = make_clip_cut_bounds<W, H>(cr, cr.x_clip());
+    const ClipCutBounds cb =
+        make_clip_cut_bounds<W, H>(cr, canvas.render_x_clip());
 
     for_each_unique_edge(mesh, visited, [&](int u, int v) {
       // u and v are nonnegative.
@@ -454,7 +455,8 @@ struct Mesh {
        const ArenaVector<Edge> &edges, FragmentShaderRef fragment_shader,
        VertexShaderRef vertex_shader = {}, const DissolveMask *mask = nullptr) {
     const ClipRegion &cr = canvas.clip();
-    const ClipCutBounds cb = make_clip_cut_bounds<W, H>(cr, cr.x_clip());
+    const ClipCutBounds cb =
+        make_clip_cut_bounds<W, H>(cr, canvas.render_x_clip());
 
     for (size_t ei = 0; ei < edges.size(); ++ei) {
       if (mask && !mask->owns(edges[ei].u, edges[ei].v))

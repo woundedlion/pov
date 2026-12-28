@@ -804,7 +804,7 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
 
   const auto &cr = canvas.clip();
   const bool clip_active = !cr.is_full();
-  const auto xc = cr.x_clip();
+  const ClipRegion::XClip &xc = canvas.render_x_clip();
 
   // Emits one shader-run dot for points[k]; the precomputed projection is
   // consumed only when no world stage would lift it back to a world vector.
