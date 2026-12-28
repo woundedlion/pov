@@ -1134,7 +1134,7 @@ class _SearchOptions:
             raise ValueError("workers must be positive")
         if self.solver not in ("local", "cpsat", "local-trg"):
             raise ValueError(f"unsupported solver {self.solver!r}")
-        if self.variant not in SEARCH_VARIANTS or (self.solver == "local" and self.variant != "legacy"):
+        if self.variant not in SEARCH_VARIANTS or (self.solver == "local" and not self.phases.local):
             raise ValueError("unsupported solver and search variant combination")
         if self.elite_recipes and not self.phases.population:
             raise ValueError("elite recipes require population search")
@@ -2388,7 +2388,7 @@ def _replay_finalists(ring: _RingReplay, starts: Sequence[dict[str, int]]) -> No
         item = session.pending.pop(0)
         observation = ring.replay(item, 1, len(session.pending), int(item["refined"]))
         session.save()
-        if (not observation or options.variant != "legacy" or item["refined"]
+        if (not observation or not options.phases.local or item["refined"]
                 or not session.pending or session.expired()):
             continue
         observed = observation["observed"]
@@ -2666,19 +2666,19 @@ def _explore(
     warm_starts: Sequence[ScoredPlan],
     graph_inputs: Mapping[str, Any],
 ) -> None:
-    """Run the selected solver, trying local moves when legacy CP-SAT replays no ring plan."""
+    """Run the selected solver with the variant's local fallback."""
     options = session.options
     use_local = options.solver == "local"
-    legacy_cpsat = options.solver == "cpsat" and options.variant == "legacy"
+    local_fallback = options.solver == "cpsat" and options.phases.local
     if not use_local and eligible and not session.expired():
         with tempfile.TemporaryDirectory() as temp:
             _search_ring_colorings(session, eligible, edges, graph_inputs, Path(temp))
-    if (legacy_cpsat and eligible and not session.expired() and not any(
+    if (local_fallback and eligible and not session.expired() and not any(
             c.resolved.recipe.get("schema") == 2 and c.candidate_id != "incumbent"
             for c in session.evaluated.values())):
         session.log("[search] no global candidate reached replay, trying local interval moves")
         use_local = True
-    if legacy_cpsat and not session.expired():
+    if local_fallback and not session.expired():
         _repair_aliases(session)
     if use_local:
         _LocalSearch(session, eligible, edges).run(warm_starts)

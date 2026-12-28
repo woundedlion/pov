@@ -3862,7 +3862,8 @@ def _check_coverage_options(parser: argparse.ArgumentParser, args: argparse.Name
 
 
 def _pipeline_config(args: argparse.Namespace) -> PipelineConfig:
-    seeds = args.seeds or (PipelineConfig.seeds if args.search_variant == "legacy" else PipelineConfig.seeds[:1])
+    phases = ls.SEARCH_VARIANTS[args.search_variant]
+    seeds = args.seeds or (PipelineConfig.seeds if phases.local else PipelineConfig.seeds[:1])
     fl.check_variant_seeds(args.search_variant, seeds)
     return PipelineConfig(
         repo_root=TOOLS_DIR.parent,

@@ -26,6 +26,8 @@ class Variant:
     polish: bool = False
     population: bool = False
     exact: bool = False
+    #: Refine on replay feedback, repair aliases and allow local moves.
+    local: bool = False
 
     @property
     def joint_starts(self) -> bool:
@@ -39,7 +41,7 @@ VARIANTS = {
     "global": Variant(cpsat=True),
     "global-lahc": Variant(cpsat=True, polish=True),
     "lns-lahc": Variant(cpsat=True, lns=True, polish=True),
-    "legacy": Variant(cpsat=True, lns=True, polish=True),
+    "legacy": Variant(cpsat=True, lns=True, polish=True, local=True),
     "population": Variant(population=True),
     "population-global": Variant(cpsat=True, lns=True, population=True),
     "population-exact": Variant(population=True, exact=True),

@@ -497,7 +497,7 @@ class FlashLayoutCliTests(TempDirCase):
             ({"budgets": {"max_steps_per_seed": 9}}, [], "no max_steps_per_seed budget"),
         ):
             path.write_text(json.dumps(self._search_spec() | {"workloads": []} | keys), encoding="utf-8")
-            for variant, status in (("legacy", 0), ("global-lahc", 2)):
+            for variant, status in (("legacy", 0), ("global-lahc", 2), ("lns-lahc", 2)):
                 with self.subTest(keys=keys, variant=variant), redirect_stderr(io.StringIO()) as stderr:
                     self.assertEqual(fl_cli.main([
                         "search", "--input", str(path), "--output-dir", str(self.root / variant),
