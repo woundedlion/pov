@@ -1905,6 +1905,10 @@ def _advance_coverage(
 
 def _validate_budgets(config: PipelineConfig) -> None:
     """Reject invalid limits before opening the pipeline state."""
+    if any(frame < lr.FIRST_LIVE_FRAME for frame in config.trace_frames):
+        raise ValueError(f"--trace-frames must be {lr.FIRST_LIVE_FRAME} or later")
+    if len(set(config.effects)) != len(config.effects):
+        raise ValueError("--effects must not contain duplicates")
     for value, name in (
         (config.workers, "workers"), (config.shortlist_size, "--shortlist-size"),
         (config.max_episodes_per_window, "--max-episodes-per-window"), (config.coverage_frames, "--coverage-frames"),
@@ -3781,7 +3785,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         nargs="+",
         default=list(at.DEFAULT_TRACE_FRAMES),
-        help="Fallback 1-based frames to trace for effects without peaks from --profile or the live baseline sweep",
+        help=(f"Fallback live frames ({lr.FIRST_LIVE_FRAME} or later) to trace for effects without peaks "
+              "from --profile or the live baseline sweep"),
     )
     parser.add_argument("--model", type=Path, default=layout_calibration.DEFAULT_MODEL,
                         help=f"Instruction cache model JSON (default tools/{layout_calibration.DEFAULT_MODEL.name})")

@@ -2349,18 +2349,18 @@ class LayoutPipelineTests(PipelineCase):
                 run.assert_not_called()
 
     def test_cli_rejects_invalid_budgets_before_starting_a_pass(self) -> None:
-        for flag, value in (
+        for flag, *values in (
             ("--min-gain-us", "-1"), ("--shortlist-size", "0"), ("--minimum-margin-us", "-1"),
             ("--max-added-padding-bytes", "-1"), ("--max-episodes-per-window", "0"),
             ("--cpsat-time-limit-s", "nan"), ("--max-candidates", "-1"), ("--time-limit", "-1"),
             ("--coverage-rounds", "-1"), ("--coverage-frames", "0"), ("--coverage-error-us", "-1"),
-            ("--device-budget-minutes", "-1"),
+            ("--device-budget-minutes", "-1"), ("--trace-frames", "2", "1"), ("--effects", "ForkFest", "ForkFest"),
         ):
             with (
                 self.subTest(flag), mock.patch.object(sys, "stderr", new_callable=io.StringIO) as errors,
                 mock.patch.object(lp, "_run_pipeline_pass", return_value=mock.Mock(status="done", exit_code=0)) as run,
             ):
-                self.assertEqual(lp.main(["--adaptive-coverage", flag, value]), lp.EXIT_USAGE)
+                self.assertEqual(lp.main(["--adaptive-coverage", flag, *values]), lp.EXIT_USAGE)
                 run.assert_not_called()
                 self.assertIn(flag, errors.getvalue())
 
