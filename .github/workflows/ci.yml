@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 120
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: '2'
+      CCACHE_KEY: sanitizers
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: &ccache_maxsize 1G
     steps:
@@ -60,12 +61,13 @@ jobs:
           LLVM_APT_VERSION="$(python tools/build_pins.py clang-package)"
           sudo apt-get install -y clang-22="$LLVM_APT_VERSION" ninja-build ccache
 
-      - name: Restore ccache
+      - &ccache_restore
+        name: Restore ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-sanitizers-${{ github.run_id }}
-          restore-keys: ccache-sanitizers-
+          key: ccache-${{ env.CCACHE_KEY }}-${{ github.run_id }}
+          restore-keys: ccache-${{ env.CCACHE_KEY }}-
 
       - &ccache_zero
         name: Zero ccache statistics
@@ -87,12 +89,13 @@ jobs:
       - name: Build
         run: cmake --build --preset tests
 
-      - name: Save ccache on master
+      - &ccache_save
+        name: Save ccache on master
         if: github.ref == 'refs/heads/master'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-sanitizers-${{ github.run_id }}
+          key: ccache-${{ env.CCACHE_KEY }}-${{ github.run_id }}
 
       - &ccache_stats
         name: ccache stats
@@ -142,6 +145,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
+      CCACHE_KEY: fastmath-smoke
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: *ccache_maxsize
     steps:
@@ -153,27 +157,23 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-fastmath-smoke-${{ github.run_id }}
+          key: ccache-${{ env.CCACHE_KEY }}-${{ github.run_id }}
           restore-keys: |
-            ccache-fastmath-smoke-
+            ccache-${{ env.CCACHE_KEY }}-
             ccache-optimized-fastmath-
       - *ccache_zero
       - *install_pinned_cmake
       - name: Configure, build and test
         run: bash tools/ci/optimized.sh fastmath-smoke -DCMAKE_CXX_COMPILER=clang++-22
       - *ccache_stats
-      - name: Save ccache on master
-        if: github.ref == 'refs/heads/master'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-fastmath-smoke-${{ github.run_id }}
+      - *ccache_save
 
   thread-sanitizer:
     name: Native unit tests (Clang, TSan) / concurrency modules + physical display
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
+      CCACHE_KEY: tsan
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: *ccache_maxsize
     steps:
@@ -185,12 +185,7 @@ jobs:
 
       - *install_clang_tools
 
-      - name: Restore ccache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-tsan-${{ github.run_id }}
-          restore-keys: ccache-tsan-
+      - *ccache_restore
 
       - *ccache_zero
 
@@ -222,12 +217,7 @@ jobs:
 
       - *ccache_stats
 
-      - name: Save ccache on master
-        if: github.ref == 'refs/heads/master'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-tsan-${{ github.run_id }}
+      - *ccache_save
 
   optimized-tests:
     name: Native unit tests (Clang, optimized) / ${{ matrix.flavor }}
@@ -239,6 +229,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
+      CCACHE_KEY: optimized-${{ matrix.flavor }}
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: *ccache_maxsize
     steps:
@@ -250,12 +241,7 @@ jobs:
 
       - *install_clang_tools
 
-      - name: Restore ccache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-optimized-${{ matrix.flavor }}-${{ github.run_id }}
-          restore-keys: ccache-optimized-${{ matrix.flavor }}-
+      - *ccache_restore
 
       - *ccache_zero
 
@@ -266,12 +252,7 @@ jobs:
 
       - *ccache_stats
 
-      - name: Save ccache on master
-        if: github.ref == 'refs/heads/master'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-optimized-${{ matrix.flavor }}-${{ github.run_id }}
+      - *ccache_save
 
   code-coverage:
     name: Native unit tests (Clang) / coverage
@@ -279,6 +260,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
+      CCACHE_KEY: coverage
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: *ccache_maxsize
     steps:
@@ -293,12 +275,7 @@ jobs:
           LLVM_APT_VERSION="$(python tools/build_pins.py clang-package)"
           sudo apt-get install -y clang-22="$LLVM_APT_VERSION" llvm-22="$LLVM_APT_VERSION" ninja-build ccache
 
-      - name: Restore ccache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-coverage-${{ github.run_id }}
-          restore-keys: ccache-coverage-
+      - *ccache_restore
 
       - *ccache_zero
 
@@ -392,12 +369,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Save ccache on master
-        if: github.ref == 'refs/heads/master'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-coverage-${{ github.run_id }}
+      - *ccache_save
 
   wasm:
     name: WASM build (Emscripten) / ${{ matrix.flavor }}
