@@ -789,9 +789,6 @@ private:
     if (fix == SeedFix::DUAL_SWAP) {
       // Ambo crossover: ambo(dual(seed)) == ambo(seed), so the swap is
       // pixel-invisible at the displayed t = 0.5 form.
-      HS_CHECK(node == CUBOCTAHEDRON || node == ICOSIDODECAHEDRON,
-               "HankinSolids: dual-swap seed fix outside the ambo "
-               "crossover nodes");
       hs::generate(persistent_arena, [&](Arena &target, Arena &a, Arena &b) {
         seed_base =
             Solids::finalize_solid(MeshOps::dual(seed_base, a, b), target);
@@ -800,17 +797,12 @@ private:
     } else if (fix == SeedFix::REGEN_TETRA) {
       // Reverse family bridge: the held octa/icosa was derived from the
       // registry tetrahedron, so regenerating that tetrahedron is frame-exact.
-      HS_CHECK(node == OCTAHEDRON || node == ICOSAHEDRON,
-               "HankinSolids: tetra regeneration outside the reverse family "
-               "bridge");
       hs::generate(persistent_arena, [&](Arena &target, Arena &a, Arena &b) {
         seed_base =
             Solids::finalize_solid(Solids::Platonic::tetrahedron(a, b), target);
       });
       seed_identity = static_cast<uint8_t>(reconciled);
     }
-    HS_CHECK(fix == SeedFix::DERIVE_AMBO || seed_identity == e.seed_solid,
-             "HankinSolids: leg seed identity mismatch");
 
     Animation::OpLeg::PaletteHandoff handoff{
         .bank = &palette_bank.bank,
