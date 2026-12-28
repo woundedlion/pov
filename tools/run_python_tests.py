@@ -63,7 +63,7 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__,
         epilog="HS_PYTHON_TEST_TIMEOUT overrides the per-file timeout "
-               "(default: 900 seconds). "
+               f"(default: {FILE_TIMEOUT} seconds). "
                "HS_PYTHON_TEST_WORKERS sets the worker count "
                "(default: up to 8 available CPUs).")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
