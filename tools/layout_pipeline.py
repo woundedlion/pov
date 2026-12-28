@@ -1602,8 +1602,6 @@ def _start_coverage(
     trace_cache_dir: Path | None = None,
 ) -> tuple[dict[str, Any], list[ls.SearchWorkload]]:
     """Freeze live timing context and reopen the last committed expansion."""
-    if config.coverage_rounds < 0 or config.coverage_frames < 1:
-        raise ValueError("coverage requires nonnegative rounds and a positive frame budget")
     key = lc.digest({
         "stage": st3["key"], "policy": policy.policy_digest(), "image": _image_digest(build),
         "dry_run": config.dry_run,
