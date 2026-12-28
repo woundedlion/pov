@@ -40,7 +40,7 @@ def trace_queue(captures, metas, within_us=0):
         if row["segment"] == 0 and row["effect"] in metas:
             effect = row["effect"]
             traced = {w.frame for w in metas[effect].windows}
-            missing[effect].update(peaks.targets(row["frames"], within_us) - traced)
+            missing[effect].update(lr.peak_frames(row["frames"], within_us) - traced)
     return {e: sorted(frames) for e, frames in sorted(missing.items()) if frames}
 
 
@@ -133,7 +133,7 @@ def measurements(captures, controls, metas, users, cache):
             continue
         layouts = [incumbent] + [group[0]["placement"] for group in by_layout.values()]
         results = cache.compare(meta, layouts)
-        peak, goal = max(frames.values()), peaks.targets(frames)
+        peak, goal = max(frames.values()), lr.peak_frames(frames)
         for index, (signature, group) in enumerate(by_layout.items()):
             for slot in group:
                 observed = slot["frames"]

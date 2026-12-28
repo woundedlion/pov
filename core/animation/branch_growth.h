@@ -132,7 +132,7 @@ public:
       if (hdr->is_live()) {
         trim_trailing_empty_runs(*hdr);
         if (!hdr->is_steered())
-          truncate_planned_runs(off, *hdr);
+          truncate_planned_runs(*hdr);
       }
       off += blk_bytes;
     }
@@ -796,11 +796,11 @@ private:
     return units;
   }
 
-  HS_FLASH_MEMBER void truncate_planned_runs(size_t off,
-                                             BranchBlockHeader &hdr) {
+  HS_FLASH_MEMBER void truncate_planned_runs(BranchBlockHeader &hdr) {
+    auto *bytes = reinterpret_cast<uint8_t *>(&hdr);
     const uint8_t base_drop = hdr.dropped_count;
-    auto *runs = reinterpret_cast<BranchRunHeader *>(pool_buf + off +
-                                                     sizeof(BranchBlockHeader));
+    auto *runs =
+        reinterpret_cast<BranchRunHeader *>(bytes + sizeof(BranchBlockHeader));
     ScratchScope sc(scratch_arena_a);
     const uint8_t live_cnt = hdr.run_count - base_drop;
     bool any_truncated = false;
@@ -815,8 +815,8 @@ private:
       run_starts[r - base_drop] = cur_pay;
       size_t r_sz = 0u;
       if (hdr.is_scan()) {
-        const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(
-            pool_buf + off + cur_pay);
+        const auto *grp =
+            reinterpret_cast<const BranchScanGroupRecord *>(bytes + cur_pay);
         r_sz += detail::scan_group_bytes(grp->joined_cap);
       }
       r_sz += static_cast<size_t>(rh.node_count) * node_bytes;
@@ -867,20 +867,19 @@ private:
             static_cast<size_t>(old_count - keep_counts[lr]) * node_bytes;
         const size_t new_r_sz = run_bytes[lr] - trimmed_nodes;
         if (dst_pay != run_starts[lr]) {
-          std::memmove(pool_buf + off + dst_pay,
-                       pool_buf + off + run_starts[lr], new_r_sz);
+          std::memmove(bytes + dst_pay, bytes + run_starts[lr], new_r_sz);
         }
         rh.node_count = keep_counts[lr];
         if (hdr.is_scan() && rh.node_count > 0u &&
             keep_counts[lr] < old_count) {
-          const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(
-              pool_buf + off + dst_pay);
+          const auto *grp =
+              reinterpret_cast<const BranchScanGroupRecord *>(bytes + dst_pay);
           const size_t n_base =
               dst_pay + detail::scan_group_bytes(grp->joined_cap);
           const uint8_t last_idx = static_cast<uint8_t>(rh.node_count - 1u);
           BranchScanNode last_sn{};
           std::memcpy(&last_sn,
-                      pool_buf + off + n_base +
+                      bytes + n_base +
                           static_cast<size_t>(last_idx) *
                               sizeof(BranchScanNode),
                       sizeof(BranchScanNode));
@@ -891,7 +890,7 @@ private:
             do {
               --start_idx;
               std::memcpy(&start_sn,
-                          pool_buf + off + n_base +
+                          bytes + n_base +
                               static_cast<size_t>(start_idx) *
                                   sizeof(BranchScanNode),
                           sizeof(BranchScanNode));
@@ -906,7 +905,7 @@ private:
                 detail::scan_member_fields(start_p, end_p, dummy_lo, dummy_hi),
                 arc, arc_unit);
             last_sn.base.set_member_end(true);
-            std::memcpy(pool_buf + off + n_base +
+            std::memcpy(bytes + n_base +
                             static_cast<size_t>(last_idx) *
                                 sizeof(BranchScanNode),
                         &last_sn, sizeof(BranchScanNode));

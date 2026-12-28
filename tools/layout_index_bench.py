@@ -56,8 +56,6 @@ def _certified_windows(work, cache):
     if (meta.workload_id != wid or meta.trace_source != lr.EMULATOR_TRACE_SOURCE
             or meta.evidence_level != "ordered" or not lr.trace_device_validated(meta) or meta.unknowns):
         raise ValueError(f"{wid}: expected certified ordered emulator trace")
-    if len({w.frame for w in meta.windows}) != len(meta.windows):
-        raise ValueError(f"{wid}: duplicate window")
     if not meta.windows or any(w.anchor_us is None for w in meta.windows):
         raise ValueError(f"{wid}: missing frame anchors")
     if max(w.anchor_us for w in meta.windows) != work.anchor_peak_us:

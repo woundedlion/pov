@@ -200,11 +200,8 @@ def zip_member(name):
 
 def sha256_file(path):
     """SHA-256 of a file, over the bytes the upload zip stores."""
-    digest = hashlib.sha256()
     with open(path, "rb") as fh:
-        for block in iter(lambda: fh.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+        return hashlib.file_digest(fh, "sha256").hexdigest()
 
 
 def package_manifest(directory, members, archive):

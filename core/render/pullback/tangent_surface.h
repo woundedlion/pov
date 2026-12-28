@@ -361,10 +361,12 @@ struct RossbyHaurwitzParams {
                      -math::PI_F, math::PI_F, FieldCurve::SNAP},
                  Pullback::Field<RossbyHaurwitzParams>{
                      "omega", &RossbyHaurwitzParams::omega, "Zonal Amplitude",
-                     -4, 4, FieldCurve::SNAP},
+                     -POTENTIAL_AMPLITUDE_LIMIT, POTENTIAL_AMPLITUDE_LIMIT,
+                     FieldCurve::SNAP},
                  Pullback::Field<RossbyHaurwitzParams>{
-                     "wave", &RossbyHaurwitzParams::wave, "Wave Amplitude", -4,
-                     4, FieldCurve::SNAP},
+                     "wave", &RossbyHaurwitzParams::wave, "Wave Amplitude",
+                     -POTENTIAL_AMPLITUDE_LIMIT, POTENTIAL_AMPLITUDE_LIMIT,
+                     FieldCurve::SNAP},
                  Pullback::Field<RossbyHaurwitzParams>{
                      "drift", &RossbyHaurwitzParams::drift, "Drift", -0.1f,
                      0.1f, FieldCurve::LERP}};

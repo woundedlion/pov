@@ -74,14 +74,10 @@ def xy(b, tag):
         return None
 
 
-def dist(a, b):
-    return math.hypot(a[0] - b[0], a[1] - b[1])
-
-
 def arc_length(start, mid, end):
     arc = circle_arc(start, mid, end)
     if arc is None:
-        return dist(start, mid) + dist(mid, end)
+        return math.dist(start, mid) + math.dist(mid, end)
     _, radius, (first, _, last), direction = arc
     return radius * (((last - first) * direction) % math.tau)
 
@@ -181,7 +177,7 @@ def _analyze_routing(path, root, revision):
         points = [xy(b, tag) for tag in tags]
         if any(point is None or not all(map(math.isfinite, point)) for point in points):
             raise ValueError(f"{path}: invalid track coordinates")
-        dl = arc_length(*points) if is_arc else dist(*points)
+        dl = arc_length(*points) if is_arc else math.dist(*points)
         if not math.isfinite(total_len + dl):
             raise ValueError(f"{path}: nonfinite copper length")
         n = resolve_net(b)
@@ -224,7 +220,7 @@ def _analyze_routing(path, root, revision):
 
     # fast-net vias with a GND stitching via within 1 mm (clean return-path hop)
     near = sum(1 for p in crit_via_pts
-               if min((dist(p, g) for g in gnd_pts), default=99) < 1.0)
+               if min((math.dist(p, g) for g in gnd_pts), default=99) < 1.0)
 
     # footprint positions for ergonomics
     pos = {}
@@ -238,7 +234,7 @@ def _analyze_routing(path, root, revision):
             pos[ref] = at
 
     def d(a, b):
-        return dist(pos[a], pos[b]) if a in pos and b in pos else float("nan")
+        return math.dist(pos[a], pos[b]) if a in pos and b in pos else float("nan")
 
     ergo = dict(
         decap_u1=d("C_DEC2", "U1"),

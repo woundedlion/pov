@@ -493,8 +493,7 @@ HS_HOT_INLINE inline bool
 try_dodecahedral_table(const math::Vector &input, math::Vector &result,
                        const DodecahedralTable::Matrix *matrices,
                        const uint8_t *faces) {
-  const auto projection = math::project_cube_face(input);
-  const auto [face, u, v, major] = projection;
+  const auto [face, u, v, major] = math::project_cube_face(input);
   if (!(major > 0.0f) || !std::isfinite(major) || !std::isfinite(u) ||
       !std::isfinite(v))
     return false;

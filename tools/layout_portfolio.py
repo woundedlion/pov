@@ -18,6 +18,7 @@ import layout_model as lm
 import layout_moves as moves
 import layout_peaks as peaks
 import layout_rank as rank
+import layout_records as lr
 import layout_replay as replay
 import layout_reference as lref
 
@@ -25,7 +26,7 @@ import layout_reference as lref
 def score_window(frames, rows, model, trust, margin):
     """Credit the measured target in full. All traced frames still have to clear the deadline by `margin`."""
     peak = max(frames.values())
-    goal = peaks.targets(frames)
+    goal = lr.peak_frames(frames)
     if not goal <= rows.keys():
         raise ValueError("missing measured peak")
     limit = min(lm.QUALIFICATION_LIMIT_US - margin, lm.regression_ceiling_us(peak))
@@ -117,7 +118,7 @@ def screen(proposals, incumbent, controls, metas, cache, predictor, trust, margi
             groups[e].append(trial)
     for effect, trials in groups.items():
         meta, frames = metas[effect], controls[effect]["frames"]
-        goal = peaks.targets(frames)
+        goal = lr.peak_frames(frames)
         if not peaks.covered(meta, goal):
             for trial in trials:
                 trial["missing"].append(effect)
@@ -391,7 +392,7 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
     coverage, comparisons, candidates = {}, {}, []
     for effect in effects:
         meta, frames = metas[effect], controls[effect]["frames"]
-        goal = peaks.targets(frames)
+        goal = lr.peak_frames(frames)
         pool = list(moves.propose(ref, recipe, incumbent, users, effect, args.scout or args.limit, args.seed,
                                   resolved=resolved, max_effects=args.max_effects))
         if args.prefetch_moves and peaks.covered(meta, goal):

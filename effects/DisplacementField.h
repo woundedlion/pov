@@ -1284,7 +1284,7 @@ private:
 #endif
         const bool near = knot_near[x] != 0;
         const bool g1 = near && x % D1 == 0;
-        const bool g2 = D2 == 1 ? vis : near && x % D2 == 0;
+        const bool g2 = near && x % D2 == 0;
         if (vis || g1 || g2) {
           math::Vector p = knots.position();
           if constexpr (Bake::SWEPT) {

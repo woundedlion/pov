@@ -225,7 +225,8 @@ public:
    * @param x,y Segment start coordinates.
    * @param dx,dy Segment coordinate deltas.
    * @param x_pad,y_pad Motion padding in pixels.
-   * @return Inclusive sample-index bounds, inverted when empty. */
+   * @return Inclusive sample-index bounds, inverted when empty; the lower bound
+   *         is non-negative. */
   static HS_HOT_INLINE std::pair<float, float>
   sample_band_range(const ClipBand<W, H> &band, float count, float x, float y,
                     float dx, float dy, float x_pad, float y_pad) {
@@ -241,7 +242,8 @@ public:
    * @param from0,to0 Frame-start chord endpoints.
    * @param from1,to1 Frame-end chord endpoints.
    * @param padding Quadratic motion bounds in pixels.
-   * @return Inclusive sample-index bounds, inverted when empty. */
+   * @return Inclusive sample-index bounds, inverted when empty; the lower bound
+   *         is non-negative. */
   static HS_HOT_INLINE std::pair<float, float> sample_swept_band_range(
       const ClipBand<W, H> &band, float count, const math::PixelCoords &from0,
       const math::PixelCoords &to0, const math::PixelCoords &from1,
@@ -717,7 +719,7 @@ private:
         length,
         samples,
         inv_samples,
-        static_cast<int>(ceilf(fmaxf(first, 0.0f))),
+        static_cast<int>(ceilf(first)),
         static_cast<int>(fminf(floorf(last) + 1.0f, sample_count))};
   }
 
@@ -999,7 +1001,6 @@ private:
   walk_static_segment(PipelineT &pipeline, Canvas &canvas, const Color4 &color,
                       const math::PixelCoords &from,
                       const math::PixelCoords &to) {
-
     const float x_start = from.x;
     const float y_start = from.y;
     const float segment_dx = to.x - x_start;
@@ -1017,7 +1018,7 @@ private:
                           segment_dy, 0.0f, 0.0f);
     if (last < first)
       return;
-    const int sample_begin = static_cast<int>(ceilf(fmaxf(first, 0.0f)));
+    const int sample_begin = static_cast<int>(ceilf(first));
     const int sample_end =
         static_cast<int>(fminf(floorf(last) + 1.0f, sample_count));
     const float step_ratio =

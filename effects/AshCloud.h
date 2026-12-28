@@ -263,7 +263,7 @@ public:
    * @return Straight-alpha pixel color. */
   HS_HOT_FLASH_MEMBER static Color4
   shade_shared(const math::Vector &view, const typename Base::Frame &frame,
-               bool cached_noise_path = false) {
+               bool cached_noise_path) {
     using Pipeline = typename Base::RenderPipeline;
     const auto rotated = Pipeline::template NodeAt<ROTATE>::run(
         Pullback::SphereSample{view, 0.0f}, frame.ctx,

@@ -13,7 +13,6 @@ import layout_coactivity as coactivity
 import layout_compact as compact
 import layout_learning as learning
 import layout_model as lm
-import layout_peaks as peaks
 import layout_rank as rank
 import layout_records as lr
 import layout_replay as replay
@@ -301,7 +300,7 @@ class TargetGeometry:
     """Use the same reference, including tied peak frames, before and after capture."""
 
     def __init__(self, effect, control, meta):
-        self.goals = peaks.targets(control["frames"])
+        self.goals = lr.peak_frames(control["frames"])
         windows = [w for w in meta.windows if w.frame in self.goals]
         if len(windows) != len(self.goals) or {w.frame for w in windows} != self.goals:
             raise ValueError(f"missing or duplicate target trace for {effect}")

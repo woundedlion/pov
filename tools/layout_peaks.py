@@ -9,7 +9,7 @@ from statistics import mean, median
 import layout_features as features
 import layout_model as lm
 from layout_qualify import ran_clean
-from layout_records import peak_frames as targets
+from layout_records import peak_frames
 
 
 SLOT_KEYS = ("slot_index", "segment", "rpm", "mode")
@@ -114,7 +114,7 @@ def compare_slot(base, slot):
     delta is None without it.
     """
     before, after = max(base["frames"].values()), max(slot["frames"].values())
-    goal = targets(base["frames"])
+    goal = peak_frames(base["frames"])
     allowance = lm.default_allowance_us(before)
     matched = goal <= slot["frames"].keys() and all(base[k] == slot[k] for k in SLOT_KEYS)
     return dict(matched=matched, peak_delta_us=after - before, observed_peak_us=after,
@@ -159,7 +159,7 @@ def _context_report(control, trials, matched, forecast, min_pairs):
     sample = trials[0]
     peak = max(control["frames"].values())
     allowance = lm.default_allowance_us(peak)
-    goal = targets(control["frames"])
+    goal = peak_frames(control["frames"])
     pairs = [_pair(matched[s["log_sha256"]], s, allowance, goal)
              for s in trials if s["log_sha256"] in matched]
     deltas = [p["delta_us"] for p in pairs]
