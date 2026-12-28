@@ -928,6 +928,12 @@ struct DistanceResult {
       : dist(d), t(t_val), raw_dist(rd), aux(ax), size(sz) {}
 };
 
+/** @param size Shape size for antialiasing.
+ * @return Far distances and zero phase and auxiliary values. */
+HS_HOT_INLINE inline DistanceResult far_miss(float size) {
+  return {FAR_SENTINEL, 0.0f, FAR_SENTINEL, 0.0f, size};
+}
+
 /**
  * @brief Evaluates a shape's two-argument distance() into a fresh result.
  * @tparam S Shape type exposing distance<ComputeUVs>(const Vector&,

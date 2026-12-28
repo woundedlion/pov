@@ -854,7 +854,7 @@ PreparedFace::distance_projected(float cos_angle, float u, float w,
     HS_SCAN_METRIC(hs::g_scan_metrics.pixels_culled++);
     HS_PROBE_SPAN(point, hs_t);
     HS_PROBE_COUNT(n_cull_r);
-    res = DistanceResult(FAR_SENTINEL, 0.0f, FAR_SENTINEL, 0.0f, size);
+    res = far_miss(size);
     return;
   }
   HS_PROBE_SPAN(point, hs_t);
@@ -869,7 +869,7 @@ PreparedFace::distance_projected(float cos_angle, float u, float w,
     if (outside >= reject_plane) {
       HS_SCAN_METRIC(hs::g_scan_metrics.pixels_culled++);
       HS_PROBE_SPAN(project, hs_t);
-      res = DistanceResult(FAR_SENTINEL, 0.0f, FAR_SENTINEL, 0.0f, size);
+      res = far_miss(size);
       return;
     }
   }
@@ -934,7 +934,7 @@ PreparedFace::distance_projected(float cos_angle, float u, float w,
       // Outside probes past the (margin-carrying) reject bound skip the
       // sqrt; the caller rejects them on dist alone.
       if ((probe_flags & PROBE_LINEAR) && !inside && dsq >= reject_dsq) {
-        res = DistanceResult(FAR_SENTINEL, 0.0f, FAR_SENTINEL, 0.0f, size);
+        res = far_miss(size);
         HS_PROBE_SPAN(pack, hs_t);
         return;
       }

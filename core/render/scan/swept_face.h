@@ -423,8 +423,7 @@ public:
                            SDF::DistanceResult &res) const {
     const float depth = math::dot(p, axis);
     if (depth < math::TOLERANCE) {
-      res = SDF::DistanceResult(SDF::FAR_SENTINEL, 0.0f, SDF::FAR_SENTINEL,
-                                0.0f, face_size);
+      res = SDF::far_miss(face_size);
       return;
     }
     const float inv = 1.0f / depth;

@@ -20,6 +20,17 @@
 
 namespace SDF {
 
+/** @param p Unit pixel direction.
+ * @param u,w In-plane ring basis.
+ * @param phase_origin Starting azimuth from u toward w in radians.
+ * @return Ring progress in [0, 1). */
+HS_HOT_INLINE inline float ring_progress(const math::Vector &p,
+                                         const math::Vector &u,
+                                         const math::Vector &w,
+                                         float phase_origin) {
+  return math::wrap_t(basis_azimuth(p, u, w, -phase_origin) / math::TWO_PI_F);
+}
+
 /**
  * @brief Converts polar band edges about the ring axis to cosine bounds.
  * @param ang_lo Inner polar angle in radians.
@@ -252,7 +263,7 @@ struct Ring {
   void distance(const math::Vector &p, DistanceResult &res) const {
     float d = math::dot(p, normal);
     if (d < cos_min || d > cos_max) {
-      res = DistanceResult(FAR_SENTINEL, 0.0f, FAR_SENTINEL, 0.0f, thickness);
+      res = far_miss(thickness);
       return;
     }
 
@@ -260,7 +271,7 @@ struct Ring {
 
     float t = 0.0f;
     if constexpr (ComputeUVs) {
-      t = math::wrap_t(basis_azimuth(p, u, w, -phase_origin) / math::TWO_PI_F);
+      t = ring_progress(p, u, w, phase_origin);
     }
 
     res = DistanceResult(dist - thickness, t, dist, 0.0f, thickness);
@@ -528,13 +539,12 @@ public:
     float d = math::dot(p, normal);
     // Early reject: outside bounding annulus
     if (d < cos_min_limit || d > cos_max_limit) {
-      res = DistanceResult(FAR_SENTINEL, 0.0f, FAR_SENTINEL, 0.0f, thickness);
+      res = far_miss(thickness);
       return;
     }
     float polar = math::fast_acos(hs::clamp(d, -1.0f, 1.0f));
 
-    float t_norm =
-        math::wrap_t(basis_azimuth(p, u, w, -phase_origin) / math::TWO_PI_F);
+    float t_norm = ring_progress(p, u, w, phase_origin);
 
     float dist;
     if (knots)
@@ -565,7 +575,7 @@ public:
   distance_from_frame(float d, float polar, float sin_polar, float t_norm,
                       DistanceResult &res) const {
     if (d < cos_min_limit || d > cos_max_limit) {
-      res = DistanceResult(FAR_SENTINEL, 0.0f, FAR_SENTINEL, 0.0f, thickness);
+      res = far_miss(thickness);
       return;
     }
     const float dist = max_distortion > 0.0f
@@ -883,15 +893,14 @@ struct FlatDistortedRing : private DistortedRing {
   void distance(const math::Vector &p, DistanceResult &res) const {
     float d = math::dot(p, normal);
     if (d < cos_min_limit || d > cos_max_limit) {
-      res = DistanceResult(FAR_SENTINEL, 0.0f, FAR_SENTINEL, 0.0f, thickness);
+      res = far_miss(thickness);
       return;
     }
 
     float polar = math::fast_acos(hs::clamp(d, -1.0f, 1.0f));
     float t_norm = 0.0f;
     if constexpr (ComputeUVs) {
-      t_norm =
-          math::wrap_t(basis_azimuth(p, u, w, -phase_origin) / math::TWO_PI_F);
+      t_norm = ring_progress(p, u, w, phase_origin);
     }
 
     float dist = std::abs(polar - target_angle);
