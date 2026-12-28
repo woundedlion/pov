@@ -35,14 +35,15 @@ fi
 while IFS= read -r -d '' action; do
   awk -v directory="$scratch" -v action="$action" '
     function finish() {
-      if (!has_run) return
+      if (!run_line) return
       if (shell !~ /^(bash|sh|dash|ksh)$/ || body !~ /[^[:space:]]/) {
-        print "unsupported shell or empty run body" > "/dev/stderr"; failed=1; exit 1
+        print action ":" run_line ": unsupported shell or empty run body" > "/dev/stderr"
+        failed=1; exit 1
       }
       count++
       path=directory "/step-" count
       print body > path; close(path)
-      print shell " " path
+      print run_line, shell, path
     }
     active {
       if ($0 ~ /^[[:space:]]*$/) { body=body "\n"; next }
@@ -54,7 +55,7 @@ while IFS= read -r -d '' action; do
       active=0
     }
     /^[[:space:]]*-[[:space:]]/ {
-      finish(); shell=""; body=""; has_run=0; active=0
+      finish(); shell=""; body=""; run_line=0; active=0
     }
     /^[[:space:]]+(-[[:space:]]+)?shell:/ {
       shell=$0; sub(/^[[:space:]]+(-[[:space:]]+)?shell:[[:space:]]*/, "", shell)
@@ -62,10 +63,10 @@ while IFS= read -r -d '' action; do
     }
     /^[[:space:]]+(-[[:space:]]+)?run:/ {
       if ($0 !~ /run: \|[-+]?[[:space:]]*$/) {
-        print "unsupported run scalar; use a literal | block" > "/dev/stderr"
+        print action ":" FNR ": unsupported run scalar; use a literal | block" > "/dev/stderr"
         failed=1; exit 1
       }
-      match($0, /run:/); indent=RSTART - 1; body_indent=0; active=1; has_run=1
+      match($0, /run:/); indent=RSTART - 1; body_indent=0; active=1; run_line=FNR
     }
     END {
       if (!failed) {
@@ -77,7 +78,10 @@ while IFS= read -r -d '' action; do
       }
     }
   ' "$action" > "$tmp"
-  while read -r shell body; do
-    shellcheck -s "$shell" - < "$body"
+  while read -r line shell body; do
+    if ! shellcheck -s "$shell" - < "$body"; then
+      echo "$action:$line: run step failed shellcheck" >&2
+      exit 1
+    fi
   done < "$tmp"
 done < "$scratch/actions"

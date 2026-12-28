@@ -188,7 +188,8 @@ class ShellGateTests(unittest.TestCase):
         action.parent.mkdir(parents=True)
         self.git("add", "--", "selected.sh")
         for run, diagnostic in (('|\n        echo ok', None),
-                                ('|\n        echo "$value"', "SC2154"),
+                                ('|\n        echo "$value"', "run step failed shellcheck"),
+                                ('|\n    - uses: actions/checkout@v7', "unsupported shell or empty run body"),
                                 ('echo ok', "unsupported run scalar"),
                                 ('>\n        echo ok', "unsupported run scalar")):
             action.write_text('runs:\n  using: composite\n  steps:\n'
@@ -202,7 +203,9 @@ class ShellGateTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             else:
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn(diagnostic, result.stdout + result.stderr)
+                self.assertIn(f".github/actions/café/action.yml:8: {diagnostic}", result.stderr)
+                if diagnostic == "run step failed shellcheck":
+                    self.assertIn("SC2154", result.stdout + result.stderr)
 
     def test_cold_build_removes_only_fixture_caches_and_preserves_pio_failure(self):
         script = self.cold_build_script()
