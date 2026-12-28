@@ -225,6 +225,10 @@ def main():
                 if selection and selection.roster is None:
                     raise SystemExit("Phantasm profile selection was not accepted")
                 if selection and not complete:
+                    if selection.screen_through is not None:
+                        progress = ("no live frame" if selection.next_frame == 2
+                                    else f"last frame {selection.next_frame - 1}")
+                        raise SystemExit(f"Phantasm did not reach live frame {selection.screen_through} ({progress})")
                     raise SystemExit(f"Phantasm did not complete {selection.slots} selected slots")
                 if not selection:
                     for line in reader.rest():

@@ -358,6 +358,17 @@ class TestMain(unittest.TestCase):
         self.assertEqual(list(path.parent.iterdir()), [path])
         self.assertTrue(opened.closed)
 
+    def test_stalled_screen_reports_target_and_last_live_frame(self):
+        start = (b"profile selected index=0 segment=0 role=standalone rows=46 rpm=480\n"
+                 b"build idx=0 build=100\n")
+        for frames, progress in ((b"", "no live frame"), (b"ft 8000 2\nft 9000 3\n", "last frame 3")):
+            opened = FakeSerial("COM3", [start + frames], self.clock)
+            with mock.patch.object(opened, "write", create=True), self.assertRaises(SystemExit) as error:
+                self._run(opened, "--profile-start", "0", "--profile-segment", "0",
+                          "--screen-through", "5")
+            self.assertEqual(str(error.exception), f"Phantasm did not reach live frame 5 ({progress})")
+            self.assertFalse(Path(self.out).exists())
+
     def test_acknowledged_selection_can_outlast_the_selection_timeout(self):
         chunks = [b"profile selected index=0 segment=0 role=synchronized rows=46 rpm=480\n"
                   b"build idx=0 build=100\n", *([b""] * 20), b"build idx=1 build=100\n"]
