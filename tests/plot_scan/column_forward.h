@@ -964,48 +964,6 @@ inline void test_forward_polyline_vertex_taps_cover_both_arms() {
     }
     HS_EXPECT_GT(frame_energy(pixels), uint64_t{0});
 
-    {
-      StubEffect effect(W, H);
-      Canvas canvas(effect);
-      const math::Vector chain[] = {
-          math::pixel_to_vector<W, H>(x - 7.0f, 12.4f), start, end};
-      ScratchScope scope(scratch_arena_a);
-      ArenaVector<Plot::Mesh::Edge> edges(scratch_arena_a, 2);
-      edges.push_back({0, 1});
-      edges.push_back({1, 2});
-      const Plot::Mesh::VertexSpan mesh{chain};
-      Plot::GeometryCallback geometry{};
-      geometry.source_positions = false;
-      geometry.chained = true;
-      const auto paint = [&](size_t head, size_t tail, float s, float) {
-        return Color4(head == tail
-                          ? color
-                          : Pixel(12000, head == 0 ? 30000 : 50000, 7000),
-                      0.3f + 0.6f * s);
-      };
-      auto indexed = [&](const math::Vector &, Fragment &f, float t) {
-        const auto i = static_cast<size_t>(f.v2);
-        f.color = paint(i, i + 1, f.v0, t);
-      };
-      auto last = [&](const math::Vector &, Fragment &f, float t) {
-        f.color = paint(2, 2, 0.0f, t);
-      };
-      for (bool omit_end : {false, true}) {
-        const auto expected = forward_frame<W, H>(canvas, [&] {
-          Plot::Mesh::draw_forward_columns<W, H>(timed, canvas, mesh, edges,
-                                                 indexed, geometry);
-          if (!omit_end)
-            Plot::draw_forward_vertex<W, H>(timed, canvas, end, last);
-        });
-        const auto result = forward_frame<W, H>(canvas, [&] {
-          Plot::Polyline::draw_forward_polyline_piece<W, H>(
-              timed, canvas, chain, paint, omit_end);
-        });
-        HS_EXPECT_GT(count_lit(expected), size_t{4});
-        HS_EXPECT_TRUE(expected == result);
-      }
-    }
-
     for (size_t size : {size_t{1}, size_t{2}}) {
       StubEffect effect(W, H);
       Canvas canvas(effect);
@@ -1015,6 +973,66 @@ inline void test_forward_polyline_vertex_taps_cover_both_arms() {
         for (int col = 0; col < W; ++col)
           HS_EXPECT_TRUE(canvas(col, row) == pixels[size_t(row) * W + col]);
       }
+    }
+  }
+}
+
+/** @brief A forward polyline piece matches its indexed edges plus the end vertex. */
+inline void test_forward_polyline_piece_matches_indexed_mesh() {
+  constexpr int W = 144;
+  constexpr int H = 30;
+  const math::MobiusGenerator flow{{0.3f, 0.2f}, {0.1f, -0.1f}, {-0.1f, 0.2f}};
+  const math::MobiusParams map = math::mobius_exp(flow, 0.1f);
+  Render::MobiusPlacement placement(map);
+  placement.reset();
+
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  using MobiusPipe = Pipeline<W, H, Filter::World::Mobius, AA>;
+  MobiusPipe timed{Filter::World::Mobius(placement), AA()};
+  const Pixel color(62000, 32000, 16000);
+
+  for (int arm = 0; arm < 2; ++arm) {
+    HS_CONTEXT("arm", arm);
+    const float x = 18.4f + static_cast<float>(arm * W / 2);
+    const math::Vector end = math::pixel_to_vector<W, H>(x, 14.6f);
+    const math::Vector start = math::pixel_to_vector<W, H>(x - 3.0f, 14.6f);
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    const math::Vector chain[] = {math::pixel_to_vector<W, H>(x - 7.0f, 12.4f),
+                                  start, end};
+    ScratchScope scope(scratch_arena_a);
+    ArenaVector<Plot::Mesh::Edge> edges(scratch_arena_a, 2);
+    edges.push_back({0, 1});
+    edges.push_back({1, 2});
+    const Plot::Mesh::VertexSpan mesh{chain};
+    Plot::GeometryCallback geometry{};
+    geometry.source_positions = false;
+    geometry.chained = true;
+    const auto paint = [&](size_t head, size_t tail, float s, float) {
+      return Color4(
+          head == tail ? color : Pixel(12000, head == 0 ? 30000 : 50000, 7000),
+          0.3f + 0.6f * s);
+    };
+    auto indexed = [&](const math::Vector &, Fragment &f, float t) {
+      const auto i = static_cast<size_t>(f.v2);
+      f.color = paint(i, i + 1, f.v0, t);
+    };
+    auto last = [&](const math::Vector &, Fragment &f, float t) {
+      f.color = paint(2, 2, 0.0f, t);
+    };
+    for (bool omit_end : {false, true}) {
+      const auto expected = forward_frame<W, H>(canvas, [&] {
+        Plot::Mesh::draw_forward_columns<W, H>(timed, canvas, mesh, edges,
+                                               indexed, geometry);
+        if (!omit_end)
+          Plot::draw_forward_vertex<W, H>(timed, canvas, end, last);
+      });
+      const auto result = forward_frame<W, H>(canvas, [&] {
+        Plot::Polyline::draw_forward_polyline_piece<W, H>(timed, canvas, chain,
+                                                          paint, omit_end);
+      });
+      HS_EXPECT_GT(count_lit(expected), size_t{4});
+      HS_EXPECT_TRUE(expected == result);
     }
   }
 }

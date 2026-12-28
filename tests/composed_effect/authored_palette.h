@@ -194,6 +194,36 @@ inline void test_composed_palette_style_bakes() {
   HS_EXPECT_EQ(ComposedFrameWhiteBox::palette_generation(effect), initial + 2);
 }
 
+/** @brief Each frame steps the palette phase clock at its motion mode's rate. */
+inline void test_composed_palette_phase_clock() {
+  using Motion = Pullback::Color::PalettePhaseMotion;
+  struct Case {
+    Motion motion;
+    float speed, step;
+  };
+  for (const auto &[motion, speed, step] :
+       {Case{Motion::SINE, 0.01f, 0.01f},
+        Case{Motion::CONTINUOUS, 0.01f, 0.25f},
+        Case{Motion::CONTINUOUS, -0.01f, -0.25f}}) {
+    HS_CONTEXT("motion / reverse", static_cast<int>(motion), speed < 0.0f);
+    reset_globals();
+    AuthoredPaletteProbe effect;
+    effect.init();
+    AuthoredPaletteProbe::Params params{};
+    auto &color = params.template get<"color">();
+    color.phase_motion = static_cast<uint8_t>(motion);
+    color.phase_oscillation_speed = speed;
+    ComposedFrameWhiteBox::set_params(effect, params);
+    float before = effect.frame_for_test().palette_oscillation_phase;
+    for (int frame = 0; frame < 3; ++frame) {
+      ComposedFrameWhiteBox::advance(effect);
+      const float after = effect.frame_for_test().palette_oscillation_phase;
+      HS_EXPECT_NEAR(remainderf(after - before, 1.0f), step, 1e-6f);
+      before = after;
+    }
+  }
+}
+
 /** @brief Requires two palettes to agree exactly at interior samples.
  * @param actual Palette under test.
  * @param expected Reference palette. */

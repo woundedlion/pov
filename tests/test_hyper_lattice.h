@@ -1628,6 +1628,7 @@ inline void test_traced_preset_camera_setup() {
   effect.init();
   effect.setAnimationsPaused(true);
   for (size_t i : {Effect::OCTET_PRESET_INDEX, Effect::OCTET_4D_PRESET_INDEX}) {
+    HS_CONTEXT("preset", static_cast<long long>(i));
     const bool slice = i == Effect::OCTET_4D_PRESET_INDEX;
     HL::FrameState frame{};
     frame.params = Effect::preset(i).params;
@@ -1671,6 +1672,7 @@ inline void test_traced_preset_control_state() {
   effect.setAnimationsPaused(true);
   const auto initial = effect.serialize_parameters();
   for (size_t i : {Effect::OCTET_PRESET_INDEX, Effect::OCTET_4D_PRESET_INDEX}) {
+    HS_CONTEXT("preset", static_cast<long long>(i));
     const bool slice = i == Effect::OCTET_4D_PRESET_INDEX;
     auto selected = initial;
     selected.params = Effect::preset(i).params;
@@ -1708,6 +1710,7 @@ inline void test_traced_preset_render() {
   effect.setAnimationsPaused(true);
   const auto initial = effect.serialize_parameters();
   for (size_t i : {Effect::OCTET_PRESET_INDEX, Effect::OCTET_4D_PRESET_INDEX}) {
+    HS_CONTEXT("preset", static_cast<long long>(i));
     auto selected = initial;
     selected.params = Effect::preset(i).params;
     HS_EXPECT_TRUE(effect.restore_parameters(selected));
@@ -1899,17 +1902,18 @@ inline void expect_lattice_symmetries(
       HS_CONTEXT("pixel", x, y);
       const Pixel expected = traced_pixel<96, 20>(base, x, y);
       lit += !is_black(expected);
-      for (const auto &image : images)
-        HS_EXPECT_LE(
-            max_channel_gap(traced_pixel<96, 20>(image, x, y), expected),
-            MAX_SHADE_CHANNEL_DELTA);
+      for (size_t image = 0; image < images.size(); ++image) {
+        HS_CONTEXT("image", static_cast<long long>(image));
+        HS_EXPECT_LE(max_channel_gap(traced_pixel<96, 20>(images[image], x, y),
+                                     expected),
+                     MAX_SHADE_CHANNEL_DELTA);
+      }
     }
   HS_EXPECT_GT(lit, size_t{0});
 }
 
-/** @brief Checks restore, retired IDs, control flags, blending, cubic
- * differences and lattice symmetry. */
-inline void test_regular_patterns() {
+/** @brief Pattern snapshots restore with matching controls and invalid ones are rejected. */
+inline void test_pattern_snapshot_admission() {
   using Effect = HyperLatticeWhiteBox::Effect;
   static_assert(static_cast<uint8_t>(Effect::Pattern::CUBIC_WIRE) == 0);
   static_assert(static_cast<uint8_t>(Effect::Pattern::OCTET) == 1);
@@ -1925,6 +1929,7 @@ inline void test_regular_patterns() {
   for (size_t i = 0; i < std::size(VALUES); ++i)
     HS_EXPECT_EQ(pattern->option_values[i], VALUES[i]);
   for (const auto &configuration : Effect::CONFIGURATIONS) {
+    HS_CONTEXT("configuration", static_cast<int>(configuration.id));
     auto snapshot = effect.serialize_parameters();
     snapshot.params =
         Effect::pattern_defaults(configuration.pattern, configuration.domain);
@@ -1937,11 +1942,6 @@ inline void test_regular_patterns() {
     HS_EXPECT_EQ(shell_radius->readonly, !shells);
     HS_REQUIRED_PARAM(wire_radius, effect, "Wire Radius");
     HS_EXPECT_EQ(wire_radius->readonly, shells);
-    effect.draw_frame();
-    effect.advance_display();
-    const size_t lit = count_lit_region<96, 20>(effect);
-    HS_EXPECT_GT(lit, size_t{0});
-    HS_EXPECT_TRUE(effect.restore_parameters(snapshot));
     const auto current = effect.serialize_parameters();
     for (int retired : {2, 3, 4, 5}) {
       auto invalid = current;
@@ -1960,17 +1960,52 @@ inline void test_regular_patterns() {
     old_schema.schema_version = Effect::PARAMETER_SCHEMA_VERSION - 1;
     HS_EXPECT_FALSE(effect.restore_parameters(old_schema));
     HS_EXPECT_TRUE(effect.restore_parameters(current));
+  }
+  HS_EXPECT_EQ(effect.updateParameter("Pattern", 6), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.serialize_parameters().params.pattern,
+               Effect::Pattern::SHELLS);
+  HS_EXPECT_EQ(pattern->get(), 6);
+  HS_EXPECT_STREQ(pattern->export_options[2], "Pattern::SHELLS");
+}
+
+/** @brief Pattern blends switch pattern at the midpoint and interpolate shell radius. */
+inline void test_pattern_blend() {
+  using Effect = HyperLatticeWhiteBox::Effect;
+  const auto start = Effect::preset(Effect::CUBIC_PRESET_INDEX).params;
+  for (const auto &configuration : Effect::CONFIGURATIONS) {
+    HS_CONTEXT("configuration", static_cast<int>(configuration.id));
+    const auto target =
+        Effect::pattern_defaults(configuration.pattern, configuration.domain);
     HL::Params blend;
-    const auto start = Effect::preset(Effect::CUBIC_PRESET_INDEX).params;
-    blend.lerp(start, snapshot.params, .49f);
+    blend.lerp(start, target, .49f);
     HS_EXPECT_EQ(blend.pattern, start.pattern);
-    blend.lerp(start, snapshot.params, .5f);
-    HS_EXPECT_EQ(blend.pattern, snapshot.params.pattern);
-    HS_EXPECT_EQ(
-        blend.shell_radius,
-        hs::lerp(start.shell_radius, snapshot.params.shell_radius, .5f));
-    auto common = current;
-    common.params = start;
+    blend.lerp(start, target, .5f);
+    HS_EXPECT_EQ(blend.pattern, target.pattern);
+    HS_EXPECT_EQ(blend.shell_radius,
+                 hs::lerp(start.shell_radius, target.shell_radius, .5f));
+  }
+}
+
+/** @brief Every pattern renders lit, and each non-cubic pattern renders its own symmetric lattice. */
+inline void test_pattern_render_symmetry() {
+  using Effect = HyperLatticeWhiteBox::Effect;
+  reset_globals();
+  Effect effect;
+  effect.init();
+  effect.setAnimationsPaused(true);
+  for (const auto &configuration : Effect::CONFIGURATIONS) {
+    HS_CONTEXT("configuration", static_cast<int>(configuration.id));
+    auto snapshot = effect.serialize_parameters();
+    snapshot.params =
+        Effect::pattern_defaults(configuration.pattern, configuration.domain);
+    HS_EXPECT_TRUE(effect.restore_parameters(snapshot));
+    effect.draw_frame();
+    effect.advance_display();
+    const size_t lit = count_lit_region<96, 20>(effect);
+    HS_EXPECT_GT(lit, size_t{0});
+    HS_EXPECT_TRUE(effect.restore_parameters(snapshot));
+    auto common = effect.serialize_parameters();
+    common.params = Effect::preset(Effect::CUBIC_PRESET_INDEX).params;
     common.params.pattern = configuration.pattern;
     common.params.mode = configuration.domain;
     common.params.speed = common.params.spin_3d = common.params.spin_4d = 0;
@@ -2007,11 +2042,6 @@ inline void test_regular_patterns() {
                                 configuration);
     }
   }
-  HS_EXPECT_EQ(effect.updateParameter("Pattern", 6), ParamSetResult::APPLIED);
-  HS_EXPECT_EQ(effect.serialize_parameters().params.pattern,
-               Effect::Pattern::SHELLS);
-  HS_EXPECT_EQ(pattern->get(), 6);
-  HS_EXPECT_STREQ(pattern->export_options[2], "Pattern::SHELLS");
 }
 
 /**
@@ -2039,6 +2069,7 @@ inline void test_octet_continuous_flight() {
   using Effect = HyperLatticeWhiteBox::Effect;
   for (size_t preset :
        {Effect::OCTET_PRESET_INDEX, Effect::OCTET_WIDE_PRESET_INDEX}) {
+    HS_CONTEXT("preset", static_cast<long long>(preset));
     reset_globals();
     Effect effect;
     effect.init();
@@ -2145,7 +2176,9 @@ inline int run_hyper_lattice_tests() {
   HS_RUN(test_dimension_dropdown);
   HS_RUN(test_single_shell);
   HS_RUN(test_family_segues);
-  HS_RUN(test_regular_patterns);
+  HS_RUN(test_pattern_snapshot_admission);
+  HS_RUN(test_pattern_blend);
+  HS_RUN(test_pattern_render_symmetry);
   HS_RUN(test_octet_continuous_flight);
   HS_RUN(test_trace_geometry_mapping);
   HS_RUN(test_shared_trace_path_dispatch);

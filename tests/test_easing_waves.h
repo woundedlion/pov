@@ -131,7 +131,6 @@ inline void test_easing_interior_reference() {
 
   HS_EXPECT_NEAR(math::ease_out_elastic(0.25f), 0.9116117f, 1e-4f);
   HS_EXPECT_NEAR(math::ease_out_elastic(0.5f), 1.015625f, 1e-4f);
-  HS_EXPECT_GT(math::ease_out_elastic(0.5f), 1.0f);
 }
 
 /**

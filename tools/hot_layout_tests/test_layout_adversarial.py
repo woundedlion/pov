@@ -15,7 +15,9 @@ from unittest.mock import patch
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
-from fixtures import make_run, make_slot, make_trace, search_session  # noqa: E402
+from fixtures import (  # noqa: E402
+    conflict_trace, conflict_zones, make_run, make_slot, make_trace, search_session,
+)
 import hot_layout as hl  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_qualify as lq  # noqa: E402
@@ -332,36 +334,17 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         self.assertEqual(sel.trials[0].evaluation_order[0], "w_islamic")
 
     def test_quarantined_workload_is_excluded_from_search(self) -> None:
-        ref = lref.build_reference_zones(
-            zones={
-                "hot": ["ash_a", "ash_b", hl.CACHE_WAY_BYTES - 64, "g1", hl.CACHE_WAY_BYTES - 32, "g2"],
-                "warm": [],
-                "cold": [],
-            },
-            sizes={"ash_a": 32, "ash_b": 32, "g1": 32, "g2": 32},
-            alignments={k: 32 for k in ("ash_a", "ash_b", "g1", "g2")},
-            owners={"ash_a": ("AshCloud",), "ash_b": ("AshCloud",), "g1": ("AshCloud",), "g2": ("AshCloud",)},
-            gated=("g1", "g2"),
-        )
-        ash_runs = tuple(
-            r
-            for _ in range(30)
-            for r in (
-                lr.ByteRun("ash_a", 0, 32, 1, 0x60010000),
-                lr.ByteRun("g1", 0, 32, 1, 0x60014000),
-                lr.ByteRun("g2", 0, 32, 1, 0x60018000),
-            )
-        )
+        ref = lref.build_reference_zones(**conflict_zones())
         res = ls.run_layout_search(
             ref,
-            [ls.SearchWorkload("w_ash", "AshCloud", trace=make_trace("w_ash", ash_runs, anchor_us=57_500.0))],
+            [ls.SearchWorkload("w_fork", "ForkFest", trace=conflict_trace())],
             model=lr.ModelRecord("lru", True, (10.0, 10.0), (10.0, 10.0), True),
-            quarantined_workloads=("w_ash",),
+            quarantined_workloads=("w_fork",),
             objective="max_min",
         )
         self.assertEqual(res.status, "insufficient_evidence")
-        self.assertIn("w_ash", res.ranking.quarantined_workloads)
-        self.assertIn("w_ash", res.ranking.unknown_workloads)
+        self.assertIn("w_fork", res.ranking.quarantined_workloads)
+        self.assertIn("w_fork", res.ranking.unknown_workloads)
         self.assertEqual(res.ranking.modeled_workloads, ())
 
 

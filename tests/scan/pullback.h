@@ -8,7 +8,6 @@
  * @brief Scan pull-back fixtures and cases. */
 
 #include <algorithm>
-#include <complex>
 #include "core/render/placement_binding.h"
 #include "core/render/shading.h"
 #include "tests/scan/column_basis.h"
@@ -1367,24 +1366,9 @@ inline void rasterize_ring_preimages(Pipeline<W, H> &pipeline, Canvas &canvas,
  * @param map Nondegenerate coefficients.
  * @return Callable sending a point to the point @p map sends there. */
 inline auto mobius_pull(const math::MobiusParams &map) {
-  using C = std::complex<double>;
-  const C a(map.a.re, map.a.im), b(map.b.re, map.b.im), c(map.c.re, map.c.im),
-      d(map.d.re, map.d.im);
-  return [a, b, c, d](const math::Vector &q) {
-    // (n : m) = inverse * (p : s), p = x + iz over s = |q| - y, which keeps
-    // its relative precision near the projection pole.
-    const double x = q.x, y = q.y, z = q.z;
-    const double r = sqrt(x * x + y * y + z * z);
-    const bool pole = x == 0.0 && z == 0.0 && y > 0.0;
-    const C p = pole ? C(1.0) : C(x, z);
-    const double s = pole ? 0.0 : y > 0.0 ? (x * x + z * z) / (r + y) : r - y;
-    const C n = d * p - b * s, m = a * s - c * p;
-    const double n2 = std::norm(n), m2 = std::norm(m), den = n2 + m2;
-    const C cross = n * std::conj(m);
-    return math::Vector(static_cast<float>(2.0 * cross.real() / den),
-                        static_cast<float>((n2 - m2) / den),
-                        static_cast<float>(2.0 * cross.imag() / den));
-  };
+  const math::MobiusParams inverse(map.d, -map.b, -map.c, map.a);
+  return
+      [inverse](const math::Vector &q) { return reference_mobius(q, inverse); };
 }
 
 /**

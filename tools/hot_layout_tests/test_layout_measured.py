@@ -11,6 +11,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fixtures import make_run
+from layout_audit import placement_digest
 import layout_compact as compact
 import layout_measured as measured
 import layout_neighborhood as neighborhood
@@ -157,3 +159,36 @@ class MeasuredTests(unittest.TestCase):
             self.assertEqual(result["departure"]["intervals"], row["intervals"])
             self.assertEqual(result["stub_group_bytes"], 123)
             self.assertEqual(self.ctrl["departure"]["intervals"], [])
+
+    def test_focused_trials_need_a_clean_board_and_the_measured_image(self):
+        def image(placement):
+            return dict(schema=1, playlist=["A"], veneers={},
+                        inputs={s: dict(address=a, size=n) for s, (a, n) in placement.items()})
+
+        spec = dict(manifest=image(self.expected), incumbent_recipe=self.ctrl, effects=["A"], stub_group_bytes=123)
+        recipe = dict(self.recipe, stub_group_bytes=123)
+        run = make_run([self.trial])
+
+        def verify(run=run, **changes):
+            with patch.object(measured.lq, "read_focused", return_value=(run, {"serial": "BOARD-1"})), \
+                    patch.object(measured, "linked_manifest", return_value=image(self.actual)), \
+                    patch.object(measured.lc, "read_json", return_value=recipe | changes), \
+                    patch.object(lref, "check_incumbent_recipe") as check:
+                check.return_value.resolved.placement = self.actual
+                rows, group = measured.verified_trials(
+                    self.ref, spec, None, {"a": {"A"}}, [Path("trial")], {"A": self.base}, margin=0)
+            self.assertEqual(group, 123)
+            return rows[0]
+
+        row = verify()
+        self.assertTrue(row["eligible"])
+        self.assertEqual(row["hex"], run.hex_sha256)
+        self.assertEqual(set(row["moved"]), {"a", "b"})
+        self.assertEqual(verify(placement_sha256=placement_digest(image(self.actual))), row)
+        overrun = verify(replace(run, dma_overruns=1))
+        self.assertFalse(overrun["eligible"])
+        self.assertEqual(overrun["reasons"], ["DMA overrun"])
+        with self.assertRaisesRegex(ValueError, "stub setting"):
+            verify(stub_group_bytes=124)
+        with self.assertRaisesRegex(ValueError, "placement digest mismatch"):
+            verify(placement_sha256="0" * 64)

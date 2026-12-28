@@ -807,8 +807,6 @@ inline void test_shortest_distance() {
   HS_EXPECT_NEAR(math::shortest_distance(1.0f, 0.0f, 10.0f), 1.0f, 1e-5f);
   HS_EXPECT_NEAR(math::shortest_distance(1.0f, 9.0f, 10.0f), 2.0f, 1e-5f);
   HS_EXPECT_NEAR(math::shortest_distance(0.0f, 5.0f, 10.0f), 5.0f, 1e-5f);
-  // Across the seam the wrap arc (2) must beat the direct arc (8).
-  HS_EXPECT_TRUE(math::shortest_distance(1.0f, 9.0f, 10.0f) < 9.0f - 1.0f);
   for (int i = 0; i < 20; ++i) {
     float d = math::shortest_distance(i * 0.5f, 3.3f, 10.0f);
     HS_EXPECT_TRUE(d >= 0.0f && d <= 5.0f + 1e-5f);

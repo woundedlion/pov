@@ -44,6 +44,8 @@ inline uint8_t cc_aux_buf[256 * 1024];  /**< Second-mesh arena. */
 inline uint8_t cc_scan_buf[256 * 1024]; /**< Rasterizer face-scratch arena. */
 inline uint8_t cc_leg_buf[256 * 1024];  /**< OpLeg arena. */
 inline uint8_t cc_bank_buf[64 * 1024];  /**< Baked palette LUT arena. */
+/** Capacity of per-face tables, above every node's face count. */
+inline constexpr size_t MAX_FACES = 128;
 
 /** Applies HankinSolids' shipping arena split for the enclosing scope. The
  * split is canvas-independent; the instantiation only names it. */
@@ -763,7 +765,6 @@ inline void test_collapsing_faces_land_on_host_palette() {
   bank.bake_all(bank_arena);
 
   constexpr int PALETTES = Animation::OpLeg::PALETTES;
-  constexpr size_t MAX_FACES = 128; /**< Above every node's face count. */
   int checked = 0;
   for (int ei = 0; ei < ConwayGraph::NUM_EDGES; ++ei) {
     const ConwayGraph::EdgeSpec &e = ConwayGraph::EDGES[ei];
@@ -998,9 +999,9 @@ inline void test_palette_mapping_total_all_edges() {
     PolyMesh seed =
         Solids::simple_registry[e.seed_solid].generate(seed_a, seed_b);
 
-    uint8_t pal[128];
-    HS_EXPECT_LE(seed.face_counts.size(), (size_t)128);
-    if (seed.face_counts.size() > 128)
+    uint8_t pal[MAX_FACES];
+    HS_EXPECT_LE(seed.face_counts.size(), MAX_FACES);
+    if (seed.face_counts.size() > MAX_FACES)
       continue;
     // Per-face palette handoffs can exceed scratch_arena_b's blended-LUT budget.
     for (size_t f = 0; f < seed.face_counts.size(); ++f)
@@ -1255,12 +1256,12 @@ inline void test_leg_start_seed_frame_continuity() {
 
     // Departed-node handoff: alternating palettes, real centroids.
     const size_t prev_faces = node_mesh.face_counts.size();
-    uint8_t pal[128];
-    math::Vector cents[128];
-    HS_EXPECT_LE(prev_faces, (size_t)128);
+    uint8_t pal[MAX_FACES];
+    math::Vector cents[MAX_FACES];
+    HS_EXPECT_LE(prev_faces, MAX_FACES);
     // The script threads state leg to leg, so an over-cap node cannot be
     // skipped: stop the walk instead of writing past pal/cents.
-    if (prev_faces > 128)
+    if (prev_faces > MAX_FACES)
       return;
     for (size_t f = 0; f < prev_faces; ++f)
       pal[f] = (f % 2) ? SEEDFRAME_PAL_B : SEEDFRAME_PAL_A;
@@ -1298,11 +1299,11 @@ inline void test_leg_start_seed_frame_continuity() {
       const size_t total = drawn_centroids.size();
       // Geometric pin: every start face overlies a departed face (full legs:
       // a bijection) — the seed-frame continuity contract.
-      int match_of[128];
-      bool used[128] = {};
+      int match_of[MAX_FACES];
+      bool used[MAX_FACES] = {};
       HS_EXPECT_GT(total, size_t{0});
-      HS_EXPECT_LE(total, (size_t)128);
-      if (total > 128)
+      HS_EXPECT_LE(total, MAX_FACES);
+      if (total > MAX_FACES)
         return;
       for (size_t f = 0; f < total; ++f) {
         const math::Vector c = drawn_centroids[f];

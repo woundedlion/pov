@@ -7,11 +7,13 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fixtures import TempDirCase, write_capture
+from fixtures import TempDirCase, write_capture, write_sweep_dir
 import layout_calibration as lc
 from layout_records import ModelRecord
+import qualify_phantasm as qp
 
 
 class CalibrationTests(TempDirCase):
@@ -241,6 +243,105 @@ class CalibrationTests(TempDirCase):
         self.assertEqual(lc.main(["fit", str(manifest_file), str(evidence_file),
                                   "--out", str(model_file)]), 0)
         self.assertTrue(ModelRecord.from_dict(json.loads(model_file.read_text(encoding="utf-8"))).calibrated)
+
+
+class PredictionAuditTests(TempDirCase):
+    """Compare per-frame forecasts with paired sweeps of a control and a trial."""
+
+    def setUp(self):
+        super().setUp()
+        self.roster = ["ForkFest", "AshCloud"]
+        self.build_meta = dict(commit="2"*40)
+
+    def sweep(self, name, *, draws=(53_000, 52_000), hex_content=b"trial", later_draws_a=()):
+        """Write a paired sweep and return its directory and HEX digest."""
+        directory = self.root / name
+        write_sweep_dir(directory, self.build_meta, draws, {"hex": hex_content, "elf": b"elf", "map": b"map"},
+                        later_draws_a=later_draws_a)
+        return directory, self.build_meta["hex_sha256"]
+
+    def test_prediction_audit_separates_trace_error_from_coverage(self):
+        before, baseline_hex = self.sweep("saved", hex_content=b"control", later_draws_a=(51_000,))
+        after, trial_hex = self.sweep("trial", draws=(51_000, 63_000), later_draws_a=(60_000,))
+        predictions = self.root / "frames.csv"
+        predictions.write_text(
+            "effect,frame,incumbent_us,new_us\nForkFest,2,53000,50000\nAshCloud,2,52000,51900\n",
+            encoding="utf-8",
+        )
+        output = self.root / "audit.json"
+        with patch.object(lc, "phantasm_playlist", return_value=self.roster):
+            status = lc.main(["audit", "--baseline", str(before), "--baseline-hex", baseline_hex,
+                              "--candidate", str(after), "--candidate-hex", trial_hex,
+                              "--predictions", str(predictions), "--out", str(output)])
+        self.assertEqual(status, 1)
+        report = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(report.pop("report_sha256"), lc.record_digest(report))
+        self.assertEqual(report["predictions_sha256"], qp.digest(predictions))
+        self.assertFalse(report["passed"])
+        self.assertFalse(report["candidate_passed"])
+        self.assertEqual(report["false_safe_effects"], self.roster)
+        self.assertEqual(report["retrace_frames"]["ForkFest"], [2, 3])
+        self.assertEqual(report["correct_target_direction"], 1)
+        self.assertEqual(report["candidate"]["spills"], 1)
+        effect = report["effects"]["ForkFest"]
+        self.assertEqual(effect["target_gain_us"], 2_000)
+        self.assertEqual(effect["peak_gain_us"], -7_000)
+        self.assertEqual(effect["timing_error_us"], 1_000)
+        self.assertEqual(effect["coverage_gap_us"], 9_000)
+        self.assertFalse(effect["unsafe_on_trace"])
+        self.assertTrue(report["effects"]["AshCloud"]["unsafe_on_trace"])
+
+    def test_prediction_audit_rejects_shorter_slot_without_credit(self):
+        before, baseline_hex = self.sweep("saved", hex_content=b"control", later_draws_a=(57_000,))
+        after, trial_hex = self.sweep("trial")
+        forecasts = self.root / "frames.csv"
+        forecasts.write_text("effect,frame,incumbent_us,new_us\nForkFest,3,57000,55500\n"
+                             "AshCloud,2,52000,52000\n", encoding="utf-8")
+        report = lc.audit_predictions(before, after, baseline_hex, trial_hex,
+                                      forecasts, roster=self.roster)
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["missing_frames"], 1)
+        self.assertEqual(report["matched_targets"], 1)
+        effect = report["effects"]["ForkFest"]
+        self.assertEqual(effect["missing_predictions_on_device"], [3])
+        self.assertIsNone(effect["target_gain_us"])
+        self.assertIsNone(effect["peak_gain_us"])
+        self.assertEqual(effect["matched_peak_gain_us"], 0)
+        self.assertIsNone(effect["timing_error_us"])
+
+    def test_prediction_audit_validates_identity_and_anchors(self):
+        before, baseline_hex = self.sweep("saved", hex_content=b"control")
+        after, trial_hex = self.sweep("trial", draws=(51_000, 51_100))
+        forecasts = self.root / "frames.csv"
+        header = "effect,frame,incumbent_us,new_us\n"
+        fork = "ForkFest,2,53000,51500\n"
+        ash = "AshCloud,2,52000,51200\n"
+
+        def run():
+            return lc.audit_predictions(before, after, baseline_hex, trial_hex, forecasts, roster=self.roster)
+
+        for rows in (fork, fork + fork + ash, fork.replace("53000", "52999") + ash,
+                     fork.replace("51500", "nan") + ash, fork.replace(",2,", ",3,") + ash):
+            forecasts.write_text(header + rows, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                run()
+        for column, message in (("baseline_hex", "wrong prediction HEX"), ("baseline-hex", "baseline-hex")):
+            forecasts.write_text("".join(f"{line},{field}\n" for line, field in zip(
+                (header + fork + ash).splitlines(), (column, trial_hex, trial_hex))), encoding="utf-8")
+            with self.subTest(column), self.assertRaisesRegex(ValueError, message):
+                run()
+        forecasts.write_text(header + fork + ash, encoding="utf-8")
+        self.assertTrue(run()["passed"])
+        with self.assertRaisesRegex(ValueError, "different HEX"):
+            lc.audit_predictions(before, after, baseline_hex, "1"*64, forecasts, roster=self.roster)
+        receipt = after / "full-sweep-COM3.run.log"
+        text = receipt.read_text(encoding="utf-8")
+        receipt.write_text(text.replace("SER-1", "SER-3"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "schedule mismatch"):
+            run()
+        receipt.write_text(text.replace("ft 51000", "ft 51001"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "serial transcript"):
+            run()
 
 
 if __name__ == "__main__":

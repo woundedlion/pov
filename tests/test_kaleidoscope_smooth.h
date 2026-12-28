@@ -3,7 +3,7 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 /** @file
- * @brief KaleidoscopeSmooth composed rendering regressions.
+ * @brief KaleidoscopeSmooth preset-transition contract.
  */
 #pragma once
 

@@ -937,11 +937,10 @@ inline void test_mindsplatter_emit_phase_wrapped() {
   HS_EXPECT_EQ(ms.updateParameter("Ang Spd", 1.0f), ParamSetResult::APPLIED);
 
   const float TWO_PI = 2.0f * math::PI_F;
-  const int frames = smoke_frames() < 64 ? 64 : smoke_frames();
   std::vector<float> previous(WB::num_emitters(ms), 0.0f);
   int laps = 0;
-  for (int f = 0; f < frames; ++f) {
-    ms.draw_frame();
+  for (int f = 0; f < 64; ++f) {
+    WB::step_state_without_render(ms);
     ms.advance_display();
     for (size_t i = 0; i < previous.size(); ++i) {
       const float ph = WB::emit_phase(ms, i);
@@ -1033,13 +1032,7 @@ inline int run_mindsplatter_tests() {
   HS_RUN(test_mindsplatter_full_timeline_retries_transition);
   HS_RUN(test_mindsplatter_show_window_covers_final_dwell);
   HS_RUN(test_mindsplatter_temporal_trail_oracle);
-
-  // FULL tier only (HS_EFFECTS_FULL=1).
-  if (effects_full_suite())
-    HS_RUN(test_mindsplatter_emit_phase_wrapped);
-  else
-    std::printf(
-        "  [TIER] wrapped emission sweep omitted; set HS_EFFECTS_FULL=1\n");
+  HS_RUN(test_mindsplatter_emit_phase_wrapped);
 
   return fixture.result();
 }

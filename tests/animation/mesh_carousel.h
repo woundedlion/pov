@@ -431,13 +431,15 @@ struct DriftedEndpointSegue : CountedEndpointSegue {
   static constexpr int UNIFORM_FACE_ENDPOINTS = 1; ///< Mistyped trait.
 };
 
-/** @brief Compiles an octahedron into @p mesh with every face in class 0.
- * @param mesh Output mesh, backed by persistent_arena. */
-inline void build_classified_octahedron(MeshState &mesh) {
+/** @brief Compiles an octahedron into @p mesh with every face in one class.
+ * @param mesh Output mesh, backed by persistent_arena.
+ * @param face_class Topology class of every face. */
+inline void build_classified_octahedron(MeshState &mesh,
+                                        uint16_t face_class = 0) {
   compile_solid<Solids::Octahedron>(mesh, persistent_arena, scratch_arena_a);
   mesh.topology.bind(persistent_arena, mesh.num_faces());
   for (size_t face = 0; face < mesh.num_faces(); ++face)
-    mesh.topology.push_back(0);
+    mesh.topology.push_back(face_class);
 }
 
 /** @brief Uniform endpoint phases omit geometry and preserve the interior ramp. */
@@ -483,21 +485,11 @@ inline void test_meshcarousel_uniform_face_endpoints() {
 inline void test_meshcarousel_face_phases_use_sweep_frame_and_slots() {
   hs_test::reset_globals();
   MeshState base, transformed;
-  compile_solid<Solids::Octahedron>(base, persistent_arena, scratch_arena_a);
-  compile_solid<Solids::Octahedron>(transformed, persistent_arena,
-                                    scratch_arena_a);
+  build_classified_octahedron(base);
+  build_classified_octahedron(transformed, MeshPaletteBank::N + 1);
   for (auto &vertex : transformed.vertices) {
     vertex.y = -vertex.y;
     vertex.z = -vertex.z;
-  }
-  base.topology.bind(persistent_arena, base.num_faces());
-  transformed.topology.bind(persistent_arena, transformed.num_faces());
-  base.topology.clear();
-  transformed.topology.clear();
-  for (size_t face = 0; face < base.num_faces(); ++face) {
-    base.topology.push_back(0);
-    transformed.topology.push_back(
-        static_cast<uint16_t>(MeshPaletteBank::N + 1));
   }
   ArenaVector<float> phases;
   phases.bind(persistent_arena, base.num_faces());

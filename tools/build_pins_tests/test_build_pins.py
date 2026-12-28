@@ -25,17 +25,24 @@ from git_test_env import git_run, isolated_env  # noqa: E402
 import build_pins as bp  # noqa: E402
 
 
+@contextlib.contextmanager
+def mutated_read(relative, original, replacement):
+    """Make `bp.read_scanned` replace `original` in the file at `relative`."""
+    path = bp.ROOT / relative
+    read = bp.read_scanned
+
+    def changed(candidate, errors):
+        text = read(candidate, errors)
+        return text.replace(original, replacement) if candidate == path else text
+
+    with unittest.mock.patch.object(bp, "read_scanned", side_effect=changed):
+        yield
+
+
 class AuthorityPresence(unittest.TestCase):
     def test_justfile_requires_exact_check_command(self):
-        path = bp.ROOT / "justfile"
         recipe = "{{ python_command }} tools/build_pins.py --check\n"
-        read = bp.read_scanned
-
-        def changed(candidate, errors):
-            text = read(candidate, errors)
-            return text.replace(f"    {recipe}", "") if candidate == path else text
-
-        with (unittest.mock.patch.object(bp, "read_scanned", side_effect=changed),
+        with (mutated_read("justfile", f"    {recipe}", ""),
               contextlib.redirect_stdout(io.StringIO()) as output):
             self.assertEqual(bp.check_consumers(), 1)
         self.assertIn(f"justfile: missing {recipe!r}", output.getvalue().splitlines())
@@ -63,13 +70,7 @@ class AuthorityPresence(unittest.TestCase):
                  'core/color/color_luts.h', 'core/color/other_lut.h'),
                 (bp.check_inline_pins, 'requirements/ruff.in',
                  'ruff==', 'ruff >= ')):
-            path = bp.ROOT / relative
-            read = bp.read_scanned
-            def changed(candidate, errors):
-                text = read(candidate, errors)
-                return text.replace(original, replacement) if candidate == path else text
-            with self.subTest(path=relative), unittest.mock.patch.object(
-                    bp, 'read_scanned', side_effect=changed):
+            with self.subTest(path=relative), mutated_read(relative, original, replacement):
                 self.assertTrue(any('missing' in error and relative in error
                                     for error in check()))
 
@@ -89,7 +90,6 @@ class AuthorityPresence(unittest.TestCase):
                               bp.check_wasm_float_flags(change))
 
     def test_changed_shared_literal_is_rejected(self):
-        read = bp.read_scanned
         for relative, original, replacement in (
                 ("tools/commit_checks.sh", "blank-at-eol,blank-at-eof", "blank-at-eol"),
                 ("tools/local_ci.sh", "HS_SMOKE_FRAMES=120", "HS_SMOKE_FRAMES=121"),
@@ -103,14 +103,7 @@ class AuthorityPresence(unittest.TestCase):
                  "-ffast-math -ffinite-math-only"),
                 ("platformio.ini", "-ffast-math -fno-finite-math-only",
                  "-ffast-math -fno-finite-math-only -fno-math-errno")):
-            path = bp.ROOT / relative
-
-            def changed(candidate, errors):
-                text = read(candidate, errors)
-                return text.replace(original, replacement) if candidate == path else text
-
-            with self.subTest(path=relative), unittest.mock.patch.object(
-                    bp, "read_scanned", side_effect=changed):
+            with self.subTest(path=relative), mutated_read(relative, original, replacement):
                 errors = bp.check_shared_literals()
                 self.assertTrue(any(error.startswith(f"{relative}:")
                                     and "differs from build_pins.py" in error
@@ -267,19 +260,12 @@ class FastMathFlags(unittest.TestCase):
 
 class InlinePins(unittest.TestCase):
     def test_stale_tool_major_in_prose_is_rejected(self):
-        read = bp.read_scanned
         for relative, tool in (("CONTRIBUTING.md", "Clang"),
                                ("hardware/phantasm/1.2/README.md", "KiCad")):
-            path = bp.ROOT / relative
             name = tool.lower()
             major = bp.INLINE_PINS[name]
-
-            def changed(candidate, errors):
-                text = read(candidate, errors)
-                return text.replace(f"{tool} {major}", f"{tool} 0") if candidate == path else text
-
-            with self.subTest(path=relative), unittest.mock.patch.object(
-                    bp, "read_scanned", side_effect=changed):
+            with self.subTest(path=relative), \
+                    mutated_read(relative, f"{tool} {major}", f"{tool} 0"):
                 errors = bp.check_inline_pins()
                 self.assertTrue(any(error.startswith(f"{relative}:")
                                     and f"{name} pinned to {major!r} but written '0'" in error

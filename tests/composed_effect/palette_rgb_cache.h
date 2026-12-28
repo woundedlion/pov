@@ -464,10 +464,7 @@ inline void test_palette_rgb_cache_blends_hue_tables() {
           value, hue);
       const auto expected = a.lerp16(b, frac_to_q16(view.weight));
       const auto actual = PaletteRgbHueLut::sample(view, value, hue);
-      maximum =
-          std::max({maximum, unsigned(abs(int(actual.r) - int(expected.r))),
-                    unsigned(abs(int(actual.g) - int(expected.g))),
-                    unsigned(abs(int(actual.b) - int(expected.b)))});
+      maximum = std::max<unsigned>(maximum, max_channel_gap(actual, expected));
     }
   }
   HS_EXPECT_LE(maximum, 1u);

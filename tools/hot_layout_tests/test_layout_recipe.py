@@ -151,7 +151,7 @@ class Recipe(unittest.TestCase):
         a = self.keys["a"]
         other = hl.EffectHotSet("Other", [(0, a)], [a])
         phase = self.phase()
-        with self.assertRaises(hl.RecipeDrift):
+        with self.assertRaisesRegex(hl.RecipeDrift, "a: changed phase input"):
             hl.phase_order(self.program, {"Other": other}, {}, [], self.align, 0, phase)
         phase["tail"] = ["a"]
         with self.assertRaises(hl.LayoutError):
@@ -171,7 +171,7 @@ class Recipe(unittest.TestCase):
         self.assertEqual(self.program.by_key[a].size, 8)
         self.assertEqual(group.gated, [a, b, c])
         other = hl.EffectHotSet("Other", [(0, a)], [a])
-        with self.assertRaises(hl.RecipeDrift):
+        with self.assertRaisesRegex(hl.RecipeDrift, "a: changed phase input"):
             hl.phase_order(self.program, {"Alpha": group, "Other": other}, {}, [], self.align, 0, phase)
 
     def test_steady_blocks_reject_changed_gate_alignment_and_extent(self):

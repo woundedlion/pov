@@ -596,6 +596,20 @@ struct KnotworkCrossingCase {
   float weave;                  ///< Star weave order in [0, 1].
   float thickness;              ///< `Params::line_thickness` value.
   float softness;               ///< `Params::line_softness` value.
+
+  /** @brief Converts the case to source controls.
+   * @return Default controls with the case's fields applied. */
+  Pattern::SphereKnotwork::Params params() const {
+    Pattern::SphereKnotwork::Params result{};
+    result.solid = static_cast<uint8_t>(solid);
+    result.ports = static_cast<uint8_t>(ports);
+    result.curve = static_cast<uint8_t>(curve);
+    result.motif = static_cast<uint8_t>(motif);
+    result.weave = weave;
+    result.line_thickness = thickness;
+    result.line_softness = softness;
+    return result;
+  }
 };
 
 /** @brief Crossing diamonds keep a consistent top strand across their core. */
@@ -618,16 +632,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
   auto metrics = std::make_unique<SphereKnotwork::MetricSlots<1>>();
   for (size_t index = 0; index < std::size(CASES); ++index) {
     HS_CONTEXT("case", index);
-    const KnotworkCrossingCase &c = CASES[index];
-    SphereKnotwork::Params params{};
-    params.solid = static_cast<uint8_t>(c.solid);
-    params.ports = static_cast<uint8_t>(c.ports);
-    params.curve = static_cast<uint8_t>(c.curve);
-    params.motif = static_cast<uint8_t>(c.motif);
-    params.weave = c.weave;
-    params.line_thickness = c.thickness;
-    params.line_softness = c.softness;
-    const auto prepared = SphereKnotwork::prepare(params);
+    const auto prepared = SphereKnotwork::prepare(CASES[index].params());
     const auto &distances = metrics->prepare(prepared);
 
     for (uint8_t f : first_faces_by_size(*prepared.table)) {
@@ -797,15 +802,7 @@ inline void test_shader_chain_knotwork_polyline_vertex_crossings_alternate() {
     HS_CONTEXT("case", index);
     const KnotworkCrossingCase &c = CASES[index];
     int visited = 0;
-    SphereKnotwork::Params vp{};
-    vp.solid = static_cast<uint8_t>(c.solid);
-    vp.ports = static_cast<uint8_t>(c.ports);
-    vp.curve = static_cast<uint8_t>(c.curve);
-    vp.motif = static_cast<uint8_t>(c.motif);
-    vp.weave = c.weave;
-    vp.line_thickness = c.thickness;
-    vp.line_softness = c.softness;
-    const auto vprep = SphereKnotwork::prepare(vp);
+    const auto vprep = SphereKnotwork::prepare(c.params());
     const auto &vdistances = metrics->prepare(vprep);
     for (uint8_t f : first_faces_by_size(*vprep.table)) {
       HS_CONTEXT("face", f);
@@ -2201,6 +2198,46 @@ inline void test_shader_chain_knotwork_catalog_motif_sweep() {
   }
 }
 
+/** @brief Requires two prepared knotwork states to sample identically.
+ * @param params Controls shared by both states.
+ * @param actual Prepared state under test.
+ * @param expected Reference prepared state. */
+inline void expect_knotwork_samples_match(
+    const In::Op::SampleSphericalKnotwork::Params &params,
+    const In::Op::SampleSphericalKnotwork::Prepared &actual,
+    const In::Op::SampleSphericalKnotwork::Prepared &expected) {
+  using Model = In::Op::SampleSphericalKnotwork;
+  for (int i = 0; i < 1024; ++i) {
+    const PB::SphereSample input{math::fib_spiral(1024, 0.37f, i), 0.25f};
+    HS_EXPECT_TRUE(
+        layered_field_identical(Model::run(input, {}, params, actual),
+                                Model::run(input, {}, params, expected)));
+  }
+}
+
+/** @brief The clipped join search samples the same as a full shadow-limit search. */
+inline void test_shader_chain_knotwork_join_limit_matches_full_reach() {
+  using Model = In::Op::SampleSphericalKnotwork;
+  using namespace Pattern;
+  auto fresh = std::make_unique<Model::State>();
+  for (const auto solid : {KnotworkSolid::TRUNCATED_CUBOCTAHEDRON,
+                           KnotworkSolid::SNUB_DODECAHEDRON}) {
+    Model::Params mixed;
+    mixed.solid = static_cast<uint8_t>(solid);
+    mixed.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
+    mixed.curve = static_cast<uint8_t>(KnotworkCurve::LOBED);
+    mixed.motif = static_cast<uint8_t>(KnotworkMotif::COUNTER_WEAVE);
+    mixed.center = static_cast<uint8_t>(KnotworkCenter::NONE);
+    mixed.line_thickness = 0.104f;
+    mixed.line_softness = 0.25f;
+    const auto clipped = Model::prepare({}, mixed, *fresh);
+    HS_EXPECT_TRUE(clipped.join_limit < clipped.shadow_limit);
+    auto reference = clipped;
+    reference.join_limit = reference.shadow_limit;
+    expect_knotwork_samples_match(mixed, clipped, reference);
+  }
+}
+
 /** @brief Retained knotwork recipes keep their backing tables across misses. */
 inline void test_shader_chain_knotwork_store_retains_live_tables() {
   using Model = In::Op::SampleSphericalKnotwork;
@@ -2222,51 +2259,22 @@ inline void test_shader_chain_knotwork_store_retains_live_tables() {
   const auto &a = store->prepare(outgoing);
   const auto &b = store->prepare(incoming);
 
-  const auto expect_recipe = [](const Model::Params &params,
-                                const Model::Prepared &cached,
-                                const Model::Prepared &expected) {
-    for (int i = 0; i < 1024; ++i) {
-      const PB::SphereSample input{math::fib_spiral(1024, 0.37f, i), 0.25f};
-      HS_EXPECT_TRUE(
-          layered_field_identical(Model::run(input, {}, params, cached),
-                                  Model::run(input, {}, params, expected)));
-    }
-  };
-
-  // The reference searches neighboring faces out to the shadow limit.
-  for (const auto solid : {KnotworkSolid::TRUNCATED_CUBOCTAHEDRON,
-                           KnotworkSolid::SNUB_DODECAHEDRON}) {
-    Model::Params mixed;
-    mixed.solid = static_cast<uint8_t>(solid);
-    mixed.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
-    mixed.curve = static_cast<uint8_t>(KnotworkCurve::LOBED);
-    mixed.motif = static_cast<uint8_t>(KnotworkMotif::COUNTER_WEAVE);
-    mixed.center = static_cast<uint8_t>(KnotworkCenter::NONE);
-    mixed.line_thickness = 0.104f;
-    mixed.line_softness = 0.25f;
-    const auto clipped = Model::prepare({}, mixed, *fresh);
-    HS_EXPECT_TRUE(clipped.join_limit < clipped.shadow_limit);
-    auto reference = clipped;
-    reference.join_limit = reference.shadow_limit;
-    expect_recipe(mixed, clipped, reference);
-  }
-
   auto expected_b = Model::prepare({}, incoming, *fresh);
   for (const auto *recipe : {&a, &b}) {
     for (int w = 0; w < 3; ++w)
       HS_EXPECT_TRUE(recipe->grids[w] && recipe->grids[w]->grid_valid);
   }
-  expect_recipe(incoming, b, expected_b);
+  expect_knotwork_samples_match(incoming, b, expected_b);
   const auto expected_a = Model::prepare({}, outgoing, *fresh);
-  expect_recipe(outgoing, a, expected_a);
+  expect_knotwork_samples_match(outgoing, a, expected_a);
   HS_EXPECT_EQ(&store->prepare(outgoing), &a);
-  expect_recipe(outgoing, a, expected_a);
+  expect_knotwork_samples_match(outgoing, a, expected_a);
 
   for (auto solid : {KnotworkSolid::CUBE, KnotworkSolid::DODECAHEDRON,
                      KnotworkSolid::ICOSAHEDRON, KnotworkSolid::TETRAHEDRON}) {
     incoming.solid = static_cast<uint8_t>(solid);
     store->prepare(incoming);
-    expect_recipe(outgoing, a, expected_a);
+    expect_knotwork_samples_match(outgoing, a, expected_a);
     HS_EXPECT_EQ(&store->prepare(outgoing), &a);
   }
 }

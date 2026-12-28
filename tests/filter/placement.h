@@ -7,7 +7,6 @@
 /** @file
  * @brief Placement component and interval cases. */
 
-#include <complex>
 #include "core/render/placement_binding.h"
 #include "core/render/plot/shapes.h"
 #include "core/render/pullback/sphere_tiling_edges.h"
@@ -16,25 +15,6 @@
 namespace hs_test::filter_tests {
 
 namespace tiling_edges = Pullback::Source::tiling_edges_detail;
-
-/** @brief Double-precision reference of a Mobius map on the sphere.
- * @param v Unit input point.
- * @param map Coefficients.
- * @return The image of @p v under the stereographic map. */
-inline math::Vector reference_mobius(const math::Vector &v,
-                                     const math::MobiusParams &map) {
-  using C = std::complex<double>;
-  const C a(map.a.re, map.a.im), b(map.b.re, map.b.im);
-  const C c(map.c.re, map.c.im), d(map.d.re, map.d.im);
-  const C p(v.x, v.z);
-  const double s = 1.0 - double(v.y);
-  const C n = a * p + b * s, m = c * p + d * s;
-  const double den = std::norm(n) + std::norm(m);
-  const C cross = n * std::conj(m);
-  return math::Vector(static_cast<float>(2.0 * cross.real() / den),
-                      static_cast<float>((std::norm(n) - std::norm(m)) / den),
-                      static_cast<float>(2.0 * cross.imag() / den));
-}
 
 /** @brief A stretching Mobius map used by the placement cases. */
 inline constexpr math::MobiusParams PLACEMENT_STRETCH{1.3f,  0.2f, 0.25f, -0.1f,

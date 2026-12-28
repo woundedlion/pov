@@ -134,7 +134,7 @@ inline void test_pullback_terminal_palette() {
 }
 
 /** @brief Layered crossings preserve both ribbons through one or two modulations. */
-inline void check_layered_modulation() {
+inline void test_pullback_layered_modulation() {
   using namespace Pullback;
   using Policy = Color::GeneratedPalette<LabPaletteProvider>;
   using Layer = Stage::Modulate<Color::Modulate<DisplacementLayerProvider>>;
@@ -182,7 +182,6 @@ inline void check_layered_modulation() {
 
 /** @brief Fused cached bases retain canonical hue, opacity and inactive fallbacks. */
 inline void test_pullback_fused_cached_modulation() {
-  check_layered_modulation();
   using namespace Pullback;
   using Policy = Color::GeneratedPalette<LabPaletteProvider>;
   TemporalPalettes<BakedPalette::required_arena_bytes()> palettes;

@@ -325,21 +325,20 @@ struct MixedCsgFixture {
 inline const math::Vector MIXED_CSG_CENTERS[] = {
     math::Vector(1, 0.2f, 0.3f).normalized(), math::Y_AXIS};
 
-/** @brief Verifies a filled shape and a stroke combine under CSG. */
-inline void test_csg_mixed_solidity_compiles() {
-  using Mixed = SDF::Union<SDF::PlanarPolygon, SDF::Line>;
-  static_assert(Mixed::MIXED_SOLIDITY && !Mixed::is_solid);
-  static_assert(SDF::mixed_solidity<SDF::Union<Mixed, SDF::Line>>);
-  static_assert(SDF::mixed_solidity<SDF::Intersection<SDF::Line, Mixed>>);
-  static_assert(SDF::mixed_solidity<SDF::Subtract<Mixed, SDF::PlanarPolygon>>);
-  static_assert(SDF::mixed_solidity<SDF::AngularRepeat<Mixed>>);
-  static_assert(
-      !SDF::mixed_solidity<SDF::Subtract<SDF::PlanarPolygon, SDF::Line>>);
-  static_assert(
-      !SDF::mixed_solidity<SDF::Union<SDF::PlanarPolygon, SDF::PlanarPolygon>>);
-  static_assert(SDF::Union<SDF::PlanarPolygon, SDF::PlanarPolygon>::is_solid);
-  static_assert(!SDF::Union<SDF::Line, SDF::Line>::is_solid);
-}
+/** @brief Union of a filled shape and a stroke. */
+using MixedCsgUnion = SDF::Union<SDF::PlanarPolygon, SDF::Line>;
+static_assert(MixedCsgUnion::MIXED_SOLIDITY && !MixedCsgUnion::is_solid);
+static_assert(SDF::mixed_solidity<SDF::Union<MixedCsgUnion, SDF::Line>>);
+static_assert(SDF::mixed_solidity<SDF::Intersection<SDF::Line, MixedCsgUnion>>);
+static_assert(
+    SDF::mixed_solidity<SDF::Subtract<MixedCsgUnion, SDF::PlanarPolygon>>);
+static_assert(SDF::mixed_solidity<SDF::AngularRepeat<MixedCsgUnion>>);
+static_assert(
+    !SDF::mixed_solidity<SDF::Subtract<SDF::PlanarPolygon, SDF::Line>>);
+static_assert(
+    !SDF::mixed_solidity<SDF::Union<SDF::PlanarPolygon, SDF::PlanarPolygon>>);
+static_assert(SDF::Union<SDF::PlanarPolygon, SDF::PlanarPolygon>::is_solid);
+static_assert(!SDF::Union<SDF::Line, SDF::Line>::is_solid);
 
 /**
  * @brief Verifies a mixed-solidity union draws each pixel at the larger of its

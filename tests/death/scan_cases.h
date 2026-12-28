@@ -13,7 +13,8 @@
 namespace hs_test::death_tests {
 
 /**
- * @brief Builds an invalid scan mesh with either missing offsets or a bad index.
+ * @brief Draws a triangle mesh with either missing face offsets or an
+ *        out-of-range face index.
  * @param omit_offsets Selects the missing-offset guard before index validation.
  */
 inline void scan_mesh_invalid_fixture(bool omit_offsets) {

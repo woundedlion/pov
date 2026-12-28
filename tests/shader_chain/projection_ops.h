@@ -374,6 +374,11 @@ inline void test_shader_chain_cubed_sphere_projection() {
     const auto *table =
         Pattern::quad_solid_table(static_cast<Pattern::QuadGridSolid>(solid));
     HS_EXPECT_EQ(table == nullptr, solid == 0);
+    constexpr float MERIDIAN = 0.53f;
+    auto turned_params = params;
+    turned_params.central_meridian = MERIDIAN;
+    const auto turned_prepared = Model::prepare(ctx, turned_params, {});
+    const float c = cosf(MERIDIAN), s = sinf(MERIDIAN);
     std::set<uint32_t> regions;
     constexpr int SAMPLES = 1024;
     for (int i = 0; i < SAMPLES; ++i) {
@@ -385,7 +390,23 @@ inline void test_shader_chain_cubed_sphere_projection() {
       HS_EXPECT_NEAR(actual.coords.im, expected.v * params.coordinate_scale,
                      1e-6f);
       HS_EXPECT_EQ(actual.provenance.region_id, expected.face);
+      const float edge_margin = std::min(
+          {expected.u, 1.0f - expected.u, expected.v, 1.0f - expected.v});
+      HS_EXPECT_NEAR(actual.provenance.fade_edge_distance,
+                     edge_margin * params.coordinate_scale, 1e-6f);
       regions.insert(actual.provenance.region_id);
+      // Rounding can move a sample this close to an edge onto the next face.
+      if (edge_margin < 1e-5f)
+        continue;
+      const math::Vector turned(direction.x * c - direction.z * s, direction.y,
+                                direction.z * c + direction.x * s);
+      const auto rotated =
+          Model::project(turned, turned_params, turned_prepared);
+      HS_EXPECT_NEAR(rotated.coords.re, expected.u * params.coordinate_scale,
+                     2e-5f);
+      HS_EXPECT_NEAR(rotated.coords.im, expected.v * params.coordinate_scale,
+                     2e-5f);
+      HS_EXPECT_EQ(rotated.provenance.region_id, expected.face);
     }
     HS_EXPECT_EQ(regions.size(), table ? size_t{table->quad_count} : size_t{6});
   }

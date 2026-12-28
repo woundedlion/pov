@@ -353,12 +353,10 @@ inline void test_layer_composite_reveals_background() {
 
 /** @brief Quarter-scale accumulation rounds each sample before addition. */
 inline void test_pixel_quarter_accumulation_rounds_per_sample() {
-  uint32_t sum = 0;
-  Pixel accumulated(0, 0, 0);
   for (uint32_t channel = 0; channel <= 65535u; ++channel) {
     Pixel sample(static_cast<uint16_t>(channel), 0, 0);
-    accumulated = Pixel(0, 0, 0);
-    sum = 0;
+    Pixel accumulated(0, 0, 0);
+    uint32_t sum = 0;
     for (int i = 0; i < 4; ++i) {
       accumulated += sample * 0.25f;
       sum += (channel + 2u) >> 2;

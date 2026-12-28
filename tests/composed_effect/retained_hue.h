@@ -52,16 +52,19 @@ struct RetainedHueFixture : FreshGlobals {
   /** @brief Effect instance owning the prepared resources. */
   FX effect;
   /** @brief Current prepared frame endpoint. */
-  FX::FrameState current{},
-      /** @brief Retained previous frame endpoint. */ previous{};
+  FX::FrameState current{};
+  /** @brief Retained previous frame endpoint. */
+  FX::FrameState previous{};
   /** @brief Owned palette and hue history for the previous frame. */
   ComposedHistory<FX> history;
   /** @brief Previous modulation controls. */
-  Pullback::Modulation::Config before{},
-      /** @brief Current modulation controls. */ after{};
+  Pullback::Modulation::Config before{};
+  /** @brief Current modulation controls. */
+  Pullback::Modulation::Config after{};
   /** @brief Previous modulation resources. */
-  Pullback::Modulation::Resources<false> old_source,
-      /** @brief Current modulation resources. */ new_source;
+  Pullback::Modulation::Resources<false> old_source;
+  /** @brief Current modulation resources. */
+  Pullback::Modulation::Resources<false> new_source;
 
   /** @brief Builds the retained hue fixture endpoints. */
   RetainedHueFixture() {

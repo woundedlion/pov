@@ -19,8 +19,6 @@
 
 namespace hs_test::color_tests {
 
-// Generic mechanics, identities and palette composition tests.
-
 /** @brief Mechanics preserve exact identities and straight-alpha masks. */
 inline void test_color_modulation_mechanics() {
   const Color4 INPUT(Pixel(4000, 8000, 12000), .37f);
@@ -159,8 +157,8 @@ inline void test_pattern_modulated_palette() {
       return c.scalar;
     }
   };
+  /// Stateless alpha multiplier.
   struct Mechanic {
-    /// Stateless alpha multiplier.
     struct Prepared {};
     static Color4 apply(Color4 c, float scalar, const Prepared &) {
       c.alpha *= scalar;

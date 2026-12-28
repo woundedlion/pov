@@ -632,12 +632,27 @@ class TerminalEdgePlacementChecks:
                                          f"{ref} access / {other}")
 
 
+def silk_text_box(node):
+    """Estimated extent of a centred `gr_text`, as (min x, min y, max x, max y)."""
+    x, y, angle = (float(v) for v in sexp.val(node, "at"))
+    effects = F(node, "effects")[0]
+    font = F(effects, "font")[0]
+    assert set(sexp.val(effects, "justify", [])) <= {"mirror"}
+    height, width = (float(v) for v in sexp.val(font, "size"))
+    stroke = float(sexp.val(font, "thickness")[0])
+    half_x = len(str(node[1])) * width * 0.6 + stroke / 2
+    half_y = (height + stroke) / 2
+    if angle % 180 == 90:
+        half_x, half_y = half_y, half_x
+    return x - half_x, y - half_y, x + half_x, y + half_y
+
+
 class CommittedTerminalEdgeTests(TerminalEdgePlacementChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.root = read(committed_board("1.2"))
 
-    def test_silk_text_anchors_clear_mounting_reservations(self):
+    def test_silk_text_clears_mounting_reservations(self):
         for revision in pcb.GENERATION_REVISIONS:
             board_path = committed_board(revision)
             root = read(board_path)
@@ -646,10 +661,10 @@ class CommittedTerminalEdgeTests(TerminalEdgePlacementChecks, unittest.TestCase)
                 if str(sexp.val(node, 'layer')[0]) not in {'F.SilkS', 'B.SilkS'}:
                     continue
                 checked += 1
-                x, y = (float(v) for v in sexp.val(node, 'at')[:2])
-                for ref, (x0, y0, x1, y1) in pcb_pack.mounting_reserve_rects(pcb.QUILTER_LENGTH).items():
+                box = silk_text_box(node)
+                for ref, reservation in pcb_pack.mounting_reserve_rects(pcb.QUILTER_LENGTH).items():
                     with self.subTest(revision=revision, label=str(node[1]), hole=ref):
-                        self.assertFalse(x0 <= x <= x1 and y0 <= y <= y1)
+                        self.assertFalse(pcb_pack.boxes_overlap(box, reservation))
             self.assertGreater(checked, 0, f"rev {revision} has no silk labels")
 
     def test_terminal_pin_legends_are_visible_and_readable(self):
@@ -671,9 +686,6 @@ class CommittedTerminalEdgeTests(TerminalEdgePlacementChecks, unittest.TestCase)
                         self.assertEqual(sexp.val(node, "layer"), ["B.SilkS"])
                         self.assertEqual(float(sexp.val(node, "at")[2]), 0)
                         self.assertEqual(sexp.val(F(node, "effects")[0], "justify"), ["mirror"])
-                        for hole, (x0, y0, x1, y1) in pcb_pack.mounting_reserve_rects(pcb.QUILTER_LENGTH).items():
-                            self.assertFalse(x0 <= x + dx <= x1 and y0 <= y + dy <= y1,
-                                             f"{ref} {label} inside {hole} reservation")
 
 
 @unittest.skipUnless(GENERATES, GENERATES_REASON)

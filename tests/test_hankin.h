@@ -790,7 +790,9 @@ inline void test_solve_hankin_vertex_convex_sector() {
   constexpr float D2R = Solids::IslamicStarPatterns::D2R;
   constexpr float TOL = 1e-6f;
   bool crossed_prev = false, crossed_next = false;
-  for (const auto &shape : CORNER_SHAPES) {
+  for (size_t i = 0; i < std::size(CORNER_SHAPES); ++i) {
+    HS_CONTEXT("shape", static_cast<long long>(i));
+    const auto &shape = CORNER_SHAPES[i];
     const CraftedHankinCorner corner(shape.d_prev, shape.d_next,
                                      shape.alpha_degrees * D2R);
     const auto &vertices = corner.compiled.base_vertices;
@@ -832,8 +834,9 @@ inline void test_solve_hankin_vertex_ramps_are_continuous() {
     }
     return largest;
   };
-  for (const auto &shape : CORNER_SHAPES) {
-    HS_CONTEXT("alpha_degrees", static_cast<long long>(shape.alpha_degrees));
+  for (size_t i = 0; i < std::size(CORNER_SHAPES); ++i) {
+    HS_CONTEXT("shape", static_cast<long long>(i));
+    const auto &shape = CORNER_SHAPES[i];
     CraftedHankinCorner corner(shape.d_prev, shape.d_next,
                                shape.alpha_degrees * D2R);
     const float coarse = largest_step(corner, COARSE);

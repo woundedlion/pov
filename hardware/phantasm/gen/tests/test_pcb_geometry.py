@@ -168,6 +168,10 @@ class RotationPolicyTests(unittest.TestCase):
         for ref in ("C_IN", "JP_ID0", "JP_SHLD", "D_BUS", "F1", "FB", "U1"):
             self.assertFalse(pcb_pack._rotatable(ref), ref)
 
+
+class ConnectorPinningTests(unittest.TestCase):
+    """Every schematic connector belongs to a board end."""
+
     def test_every_connector_is_pinned_to_a_board_end(self):
         pinned = set(pcb_model.HUB_CONNS) | set(pcb_model.FAR_CONNS)
         components = pcb_model.schematic_components(UNPLACED.with_suffix(".kicad_sch"))

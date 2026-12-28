@@ -1488,9 +1488,7 @@ inline void test_column_basis_follows_history_path() {
         math::slerp(orientation.get(0), orientation.get(), u).conjugate();
     endpoint =
         fmaxf(endpoint, (math::rotate(math::Y_AXIS, slerped) - up).magnitude());
-    farthest =
-        fmaxf(farthest,
-              2.0f * asinf(fminf(sqrtf(math::dot(delta.v, delta.v)), 1.0f)));
+    farthest = fmaxf(farthest, Spacetime::rotation_angle(delta));
   }
   HS_EXPECT_LT(worst, 2e-6f);
   HS_EXPECT_GT(endpoint, 100.0f * 2e-6f);

@@ -109,8 +109,8 @@ inline void test_shader_chain_palette_selection() {
     const GenerativePalette expected(recipe);
     const auto ctx = WB::frame_context(effect);
     WB::program(effect).prepare(ctx);
-    const Color4 actual =
-        run_entry<Color4>(WB::program(effect), ctx, 3, SAMPLE);
+    const Color4 actual = run_entry<Color4>(WB::program(effect), ctx,
+                                            WB::colorize_index(effect), SAMPLE);
     HS_EXPECT_EQ(actual.color, expected.get(COORDINATE).color);
     HS_EXPECT_EQ(actual.alpha, SAMPLE.coverage);
   }
@@ -124,9 +124,10 @@ inline void test_shader_chain_palette_selection() {
     params.palette_name = index;
     const auto named_ctx = WB::frame_context(effect);
     WB::program(effect).prepare(named_ctx);
-    HS_EXPECT_EQ(
-        run_entry<Color4>(WB::program(effect), named_ctx, 3, SAMPLE).color,
-        sources[index]->get(COORDINATE).color);
+    HS_EXPECT_EQ(run_entry<Color4>(WB::program(effect), named_ctx,
+                                   WB::colorize_index(effect), SAMPLE)
+                     .color,
+                 sources[index]->get(COORDINATE).color);
   }
   params.palette_name = 0;
   auto ctx = WB::frame_context(effect);
@@ -137,14 +138,14 @@ inline void test_shader_chain_palette_selection() {
   params.palette_mutation = .5f;
   ctx = WB::frame_context(effect);
   using Coefficients = std::array<std::array<float, 3>, 4>;
-#define HS_TEST_TRIPLE(x, y, z) std::array<float, 3>{x, y, z}
 #define HS_TEST_COEFFICIENTS(name, A, B, C, D)                                 \
-  Coefficients{HS_TEST_TRIPLE A, HS_TEST_TRIPLE B, HS_TEST_TRIPLE C,           \
-               HS_TEST_TRIPLE D},
+  Coefficients{{{HS_PALETTE_VEC3 A},                                           \
+                {HS_PALETTE_VEC3 B},                                           \
+                {HS_PALETTE_VEC3 C},                                           \
+                {HS_PALETTE_VEC3 D}}},
   const Coefficients coefficients[] = {
       HS_PROCEDURAL_PALETTE_LIST(HS_TEST_COEFFICIENTS)};
 #undef HS_TEST_COEFFICIENTS
-#undef HS_TEST_TRIPLE
   Coefficients mixed{};
   for (size_t term = 0; term < 4; ++term)
     for (size_t channel = 0; channel < 3; ++channel)
@@ -211,8 +212,8 @@ inline void test_shader_chain_authored_palette_history() {
   HS_EXPECT_EQ(WB::previous_context(effect).palettes[0]->get(.37f).color,
                before);
   WB::program(effect).prepare_column(ctx, WB::previous_context(effect), .5f);
-  const auto &prepared =
-      prepared_as<PB::Color::GeneratedPaletteState>(WB::program(effect), 3);
+  const auto &prepared = prepared_as<PB::Color::GeneratedPaletteState>(
+      WB::program(effect), WB::colorize_index(effect));
   HS_EXPECT_EQ(prepared.palette, ctx.palettes[0]);
   hs::clear_mock_time();
 }
@@ -238,7 +239,9 @@ inline void test_shader_chain_palette_preset_morph() {
   const auto sample = [&] {
     const auto ctx = WB::frame_context(effect);
     WB::program(effect).prepare(ctx);
-    return run_entry<Color4>(WB::program(effect), ctx, 3, SAMPLE).color;
+    return run_entry<Color4>(WB::program(effect), ctx,
+                             WB::colorize_index(effect), SAMPLE)
+        .color;
   };
   for (std::span<const ShaderChainParameterWrite> target :
        {std::span<const ShaderChainParameterWrite>(ORIGINAL),
@@ -298,7 +301,9 @@ inline void test_shader_chain_cycling_palette_morph() {
     const auto ctx = WB::frame_context(effect);
     WB::program(effect).prepare(ctx);
     const PB::FieldSample field{73.0f / 255.0f, 1.0f, math::X_AXIS, 0};
-    return run_entry<Color4>(WB::program(effect), ctx, 3, field).color;
+    return run_entry<Color4>(WB::program(effect), ctx,
+                             WB::colorize_index(effect), field)
+        .color;
   };
   const Pixel a = sample(FROM, false);
   const Pixel b = sample(TO, false);

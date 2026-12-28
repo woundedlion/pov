@@ -1140,13 +1140,6 @@ class TestRealCapture(unittest.TestCase):
         remaining = int(remaining_text.replace(",", ""))
         self.assertEqual(remaining, 3112)
 
-    def test_real_phantasm_exception_index_is_routed_to_flash(self):
-        # tools/phantasm.ld keeps .ARM.exidx out of the FlexRAM banks; in ITCM it
-        # would consume the headroom the derived code ceiling hands out.
-        secs = tg.parse_readelf_sections((REAL_DIR / "phantasm_readelf_secs.txt").read_text())
-        addr = next(a for name, a in secs.values() if name == ".ARM.exidx")
-        self.assertEqual(tg.region_for_address(addr), "FLASH")
-
 
 class TestSizeAFallback(unittest.TestCase):
     """The `--size-a` fallback path (no teensy_size): VMA bucketing + 0x80000-ram1

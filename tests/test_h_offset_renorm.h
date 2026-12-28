@@ -62,7 +62,7 @@ template <int W, int H> inline void test_face_bounds_use_virtual_height() {
   HS_EXPECT_GE(y, 0);
   HS_EXPECT_LT(y, H);
   const Pixel &pixel = effect.get_pixel(x, y);
-  HS_EXPECT_GT(static_cast<uint32_t>(pixel.r) + pixel.g + pixel.b, 0U);
+  HS_EXPECT_FALSE(is_black(pixel));
 }
 
 /** @brief The face clips virtual south rows while retaining physical rows. */

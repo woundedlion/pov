@@ -505,18 +505,13 @@ inline float geodesic_first_step(const math::Vector &a, const math::Vector &b) {
 
 /** @brief Reference balanced step for an edge outside the pole guard.
  * @param default_step Default screen step in radians.
- * @param expect_uncapped Require a stretched step within one column.
  * @return Stretched step capped at one column. */
-template <int W>
-inline float balanced_candidate_step(float default_step,
-                                     bool expect_uncapped = false) {
+template <int W> inline float balanced_candidate_step(float default_step) {
   HS_EXPECT_GT(default_step, math::RADIANS_PER_COLUMN<W> *
                                  Plot::MIN_POLE_SCALE *
                                  Plot::BALANCED_POLE_GUARD_SCALE);
   const float stretched =
       default_step * (Plot::BALANCED_SCREEN_STEP_PX / Plot::SCREEN_STEP_PX);
-  if (expect_uncapped)
-    HS_EXPECT_LE(stretched, math::RADIANS_PER_COLUMN<W>);
   return std::min(math::RADIANS_PER_COLUMN<W>, stretched);
 }
 
@@ -696,7 +691,8 @@ inline void test_rasterize_balanced_high_alpha_saturates() {
       capture.template operator()<Plot::RasterSamplingPolicy::SELECTABLE>();
 
   const float default_step = geodesic_first_step<W, H>(ends[0], ends[1]);
-  (void)balanced_candidate_step<W>(default_step, /*expect_uncapped=*/true);
+  HS_EXPECT_LT(balanced_candidate_step<W>(default_step),
+               math::RADIANS_PER_COLUMN<W>);
   HS_EXPECT_GT(standard.plotted.size(), balanced.plotted.size());
   HS_EXPECT_GT(balanced.alphas.size(), size_t{4});
   for (float alpha : standard.alphas)

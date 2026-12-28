@@ -172,6 +172,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_composed_analytic_modulation_sliders);
   HS_RUN(test_composed_authored_palette_sources);
   HS_RUN(test_composed_palette_style_bakes);
+  HS_RUN(test_composed_palette_phase_clock);
   HS_RUN(test_composed_authored_palette_harmony_clock);
   HS_RUN(test_composed_cycling_harmony_crossfade);
   HS_RUN(test_riverstones_manual_palette_crossfade);

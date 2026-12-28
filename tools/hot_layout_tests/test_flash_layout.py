@@ -883,15 +883,18 @@ class FlashLayoutCliTests(TempDirCase):
                     self.assertIn("minimum_margin_us must be a number", self.run_failing(command, spec | margin))
 
     def test_cli_refuses_overwriting_shipping_phantasm_layout_json(self) -> None:
-        shipping = hl.SHIPPING_RECIPE
-        before = shipping.read_bytes()
+        shipping = self.root.resolve() / "phantasm_layout.json"
+        before = b"shipping recipe"
+        shipping.write_bytes(before)
         dummy_in = self.root / "in.json"
         dummy_in.write_text("{}", encoding="utf-8")
         for command, options in (
             ("replay", ["--output", str(shipping)]),
+            ("trace", ["--output", str(shipping)]),
             ("search", ["--output-dir", str(self.root / "out"), "--recipe-out", str(shipping)]),
         ):
-            with self.subTest(command=command), redirect_stderr(io.StringIO()) as stderr:
+            with self.subTest(command=command), patch.object(hl, "SHIPPING_RECIPE", shipping), \
+                    redirect_stderr(io.StringIO()) as stderr:
                 self.assertEqual(fl_cli.main([command, "--input", str(dummy_in), *options]), 2)
                 self.assertIn("refusing to overwrite shipping baseline recipe", stderr.getvalue())
                 self.assertEqual(shipping.read_bytes(), before)

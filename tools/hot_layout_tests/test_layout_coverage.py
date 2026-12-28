@@ -1,10 +1,11 @@
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
-"""Tests for preset timings, schedules and failure reports."""
+"""Tests for layout trace coverage."""
 
 from __future__ import annotations
 
 from contextlib import redirect_stderr
+from dataclasses import replace
 import io
 import json
 from pathlib import Path
@@ -16,7 +17,7 @@ from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
-from fixtures import TempDirCase, build_minimal_elf32  # noqa: E402
+from fixtures import TempDirCase, build_minimal_elf32, cost_model, make_trace  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_audit  # noqa: E402
 import layout_coverage as cov  # noqa: E402
@@ -197,6 +198,50 @@ class PlanTests(unittest.TestCase):
                 self.assertEqual(requested["w_fork"][4], "neighbor")
             context["certified"].extend(ties)
         self.assertIsNone(cov.untraced_peak(times, context["certified"]))
+
+    def test_untraced_peak_within_the_control_allowance_is_requested(self):
+        for untraced, expected in ((58900, {"w_fork": {3: "within_band"}}), (58800, {})):
+            with self.subTest(untraced=untraced):
+                context = {"timings": {"2": 59000, "3": untraced}, "certified": [2]}
+                self.assertEqual(cov.plan({"w_fork": context}, [self.workload], {}, 0, "headroom_value"),
+                                 (expected, []))
+
+    def test_terminal_frame_of_a_warm_predecessor_is_requested(self):
+        contexts = {
+            "w_fork": {"timings": {"2": 50000, "3": 40000, "9": 30000}, "certified": [2, 3]},
+            "w_ash": {"timings": {"2": 50000}, "certified": [2], "warm_predecessor_id": "w_fork"},
+        }
+        workloads = [self.workload, ls.SearchWorkload("w_ash", "AshCloud")]
+        self.assertEqual(cov.plan(contexts, workloads, {}, 0, "headroom_value"),
+                         ({"w_fork": {9: "warm_predecessor"}}, []))
+
+
+class ReplayPeakTests(unittest.TestCase):
+    def test_each_placement_starts_from_its_own_predecessor_lines(self):
+        line, base = hl.CACHE_LINE_BYTES, 0x60010000
+        reference = {name: (base + i * line, line) for i, name in enumerate("abc")}
+        a, b, c = (lr.ByteRun(name, 0, line, 1, reference[name][0]) for name in "abc")
+        first = make_trace("w_fork", (b, c), anchor_us=50_000)
+        terminal = replace(first.windows[0], frame=3, runs=(a, b, c))
+        workloads = [
+            ls.SearchWorkload("w_fork", "ForkFest", trace=replace(first, windows=(*first.windows, terminal))),
+            ls.SearchWorkload("w_ash", "AshCloud", trace=make_trace("w_ash", (a,), anchor_us=52_000)),
+        ]
+        contexts = {
+            "w_fork": {"timings": {"2": 50_000, "3": 50_000}},
+            "w_ash": {"timings": {"2": 52_000}, "warm_predecessor_id": "w_fork"},
+        }
+        way = hl.CACHE_WAY_BYTES
+        placements = {
+            "reference": reference,
+            "moved": reference | {"a": (base + 8 * line, line)},
+            "evicted": reference | {"b": (base + way, line), "c": (base + 2 * way, line)},
+        }
+        model = cost_model(sequential_refill_cost_us=(1, 1), nonsequential_refill_cost_us=(1, 1))
+        peaks = cov.replay_peaks(workloads, contexts, placements, model)
+        self.assertEqual({name: peak["w_ash"] for name, peak in peaks.items()}, {
+            "reference": 52_000, "moved": 52_000, "evicted": 52_000 + model.upper_refill_cost_us(),
+        })
 
 
 class PhaseScheduleTests(TempDirCase):

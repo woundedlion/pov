@@ -209,32 +209,19 @@ inline void test_column_polar_arc_coverage() {
   for (float hemisphere : {-1.0f, 1.0f})
     for (bool reversed : {false, true})
       for (bool timed : {false, true}) {
-        hs_test::StubEffect effect(W, H);
-        Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipeline;
-        TimedMeshFixture mesh{{
+        std::array<math::Vector, 2> ends{
             math::Vector(-0.359562576f, hemisphere * 0.882092655f,
                          -0.304347575f),
-            math::Vector(0.157168522f, hemisphere * 0.987457812f, 0.015009786f),
-            math::Vector{},
-        }};
+            math::Vector(0.157168522f, hemisphere * 0.987457812f,
+                         0.015009786f)};
         if (reversed)
-          std::swap(mesh.vertices[0], mesh.vertices[1]);
+          std::swap(ends[0], ends[1]);
         const ScopedTemporalSampling sampling(timed);
-        {
-          Canvas canvas(effect);
-          ScratchScope a(scratch_arena_a), b(scratch_arena_b);
-          auto edges = single_edge(scratch_arena_b);
-          auto shader = [](const math::Vector &, Fragment &f, float) {
-            f.color = Color4(Pixel(65535, 65535, 65535), 0.2f);
-          };
-          auto at = [&](size_t vertex, float) { return mesh.vertices[vertex]; };
-          const Plot::GeometryCallback geometry{at, {}, false};
-          Plot::Mesh::draw_timed<W, H>(pipeline, canvas, mesh, edges, shader,
-                                       geometry);
-        }
-        effect.advance_display();
-        const Vec a{mesh.vertices[0].x, mesh.vertices[0].y, mesh.vertices[0].z};
-        const Vec b{mesh.vertices[1].x, mesh.vertices[1].y, mesh.vertices[1].z};
+        const auto at = [&](size_t vertex, float) { return ends[vertex]; };
+        const Plot::GeometryCallback geometry{at, {}, false};
+        const RenderRun run = render_timed_edge<W, H>(geometry, 0.0f);
+        const Vec a{ends[0].x, ends[0].y, ends[0].z};
+        const Vec b{ends[1].x, ends[1].y, ends[1].z};
         const auto normal = cross(a, b);
         const double length = angle(a, b);
         const double pi = std::acos(-1.0);
@@ -259,7 +246,7 @@ inline void test_column_polar_arc_coverage() {
           uint64_t coverage = 0;
           for (int y = std::max(0, int(std::floor(row)) - 1);
                y <= std::min(H - 1, int(std::ceil(row)) + 1); ++y)
-            coverage += effect.get_pixel(column, y).r;
+            coverage += run.frames[y * W + column].r;
           missing += coverage == 0;
         }
         HS_CONTEXT("polar arc hemisphere", static_cast<int>(hemisphere));
@@ -1004,28 +991,16 @@ inline void test_column_crossing_endpoints_stay_in_swept_arc() {
           return math::pixel_to_vector<W, H>(72.0f + offset + slope[0] * along,
                                              70.0f + slope[1] * along);
         };
-        hs_test::StubEffect effect(W, H);
-        Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipeline;
-        {
-          Canvas canvas(effect);
-          ScratchScope storage(scratch_arena_a), cache(scratch_arena_b);
-          TimedMeshFixture mesh{{at(0, 1.0f), at(1, 1.0f), at(1, 1.0f)}};
-          auto edges = single_edge(scratch_arena_b);
-          const auto shader = [](const math::Vector &, Fragment &f, float) {
-            f.color = Color4(Pixel(65535, 65535, 65535), 0.5f);
-          };
-          Plot::Mesh::draw_timed<W, H>(
-              pipeline, canvas, mesh, edges, shader, {at, {}},
-              2.0f * fabsf(float(half)) * math::RADIANS_PER_COLUMN<W>);
-        }
-        effect.advance_display();
+        const Plot::GeometryCallback geometry{at, {}};
+        const RenderRun run = render_timed_edge<W, H>(
+            geometry, 2.0f * fabsf(float(half)) * math::RADIANS_PER_COLUMN<W>);
         uint32_t scene_lit = 0;
         float worst = 0.0f;
         for (int x = 0; x < W; ++x) {
           const float t = Spacetime::SamplingSurface<W>::time(float(x));
           const float reach = fabsf(half * (1.0f - 2.0f * t));
           for (int y = 0; y < H; ++y) {
-            if (effect.get_pixel(x, y).r == 0)
+            if (run.frames[y * W + x].r == 0)
               continue;
             ++scene_lit;
             const float dx = float(x) - 72.0f - offset, dy = float(y) - 70.0f;

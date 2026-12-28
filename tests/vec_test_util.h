@@ -10,10 +10,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <complex>
 #include <cstring>
 
 #include "core/math/3dmath.h"
 #include "core/math/lenses.h"
+#include "core/math/mobius.h"
 #include "core/math/reflection_group.h"
 #include "core/math/spherical.h"
 #include "tests/test_harness.h"
@@ -46,6 +48,30 @@ inline math::Vector sphere_exp_reference(math::Vector p, math::Vector tangent) {
   const float length = tangent.length();
   return length > 1e-8f ? p * cosf(length) + tangent * (sinf(length) / length)
                         : p;
+}
+
+/** @brief Double-precision reference of a Mobius map on the sphere.
+ * @param v Input direction.
+ * @param map Nondegenerate coefficients.
+ * @return The image of @p v under the stereographic map. */
+inline math::Vector reference_mobius(const math::Vector &v,
+                                     const math::MobiusParams &map) {
+  using C = std::complex<double>;
+  const C a(map.a.re, map.a.im), b(map.b.re, map.b.im);
+  const C c(map.c.re, map.c.im), d(map.d.re, map.d.im);
+  // (n : m) = map * (p : s), p = x + iz over s = |v| - y, which keeps its
+  // relative precision near the projection pole.
+  const double x = v.x, y = v.y, z = v.z;
+  const double r = std::sqrt(x * x + y * y + z * z);
+  const bool pole = x == 0.0 && z == 0.0 && y > 0.0;
+  const C p = pole ? C(1.0) : C(x, z);
+  const double s = pole ? 0.0 : y > 0.0 ? (x * x + z * z) / (r + y) : r - y;
+  const C n = a * p + b * s, m = c * p + d * s;
+  const double n2 = std::norm(n), m2 = std::norm(m), den = n2 + m2;
+  const C cross = n * std::conj(m);
+  return math::Vector(static_cast<float>(2.0 * cross.real() / den),
+                      static_cast<float>((n2 - m2) / den),
+                      static_cast<float>(2.0 * cross.imag() / den));
 }
 
 /** @brief Closed-form twist angle at a signed height.

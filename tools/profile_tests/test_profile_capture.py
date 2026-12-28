@@ -344,6 +344,20 @@ class TestMain(unittest.TestCase):
         self.assertFalse(Path(self.out).exists())
         self.assertTrue(opened.closed)
 
+    def test_a_stalled_slot_fails_and_preserves_the_prior_log(self):
+        path = Path(self.out)
+        path.parent.mkdir()
+        path.write_text("previous run\n", encoding="utf-8")
+        opened = FakeSerial("COM3", [
+            b"profile selected index=0 segment=0 role=synchronized rows=46 rpm=480\n"
+            b"build idx=0 build=100\nft 14000 2\n"], self.clock)
+        with mock.patch.object(opened, "write", create=True), \
+                self.assertRaisesRegex(SystemExit, "did not complete 1 selected slots"):
+            self._run(opened, "--profile-start", "0")
+        self.assertEqual(path.read_text(encoding="utf-8"), "previous run\n")
+        self.assertEqual(list(path.parent.iterdir()), [path])
+        self.assertTrue(opened.closed)
+
     def test_acknowledged_selection_can_outlast_the_selection_timeout(self):
         chunks = [b"profile selected index=0 segment=0 role=synchronized rows=46 rpm=480\n"
                   b"build idx=0 build=100\n", *([b""] * 20), b"build idx=1 build=100\n"]

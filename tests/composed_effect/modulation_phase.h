@@ -285,8 +285,9 @@ inline void test_axial_sources_column_phase() {
     std::conditional_t<BAKED, Modulation::BakedResources<>,
                        Modulation::Resources<false>>
         previous, current;
+    constexpr float PHASE_FROM = 0.99f, PHASE_TO = 0.01f;
     bind_modulation_endpoints<"field">(from, to, config, previous, current,
-                                       0.99f, 0.01f);
+                                       PHASE_FROM, PHASE_TO);
     auto direct = config;
     direct.evaluation = Pattern::Evaluation::DIRECT;
     for (float fraction : {0.25f, 0.5f, 0.75f}) {
@@ -296,11 +297,9 @@ inline void test_axial_sources_column_phase() {
       HS_EXPECT_TRUE(prepared.ready);
       if (!prepared.ready)
         continue;
-      auto clock = Modulation::init(direct);
-      clock.phase.phase_turns =
-          Spacetime::ClockInterval(0.99f, 0.01f, 1.0f).sample(fraction);
       Modulation::Resources<false> reference;
-      const auto &exact = reference.prepare(direct, clock);
+      const auto &exact = prepare_column_reference(
+          reference, direct, PHASE_FROM, PHASE_TO, fraction);
       for (const auto &direction :
            {math::X_AXIS, math::Y_AXIS, math::Z_AXIS,
             math::Vector(0.3f, 0.4f, 0.5f).normalized(),
@@ -621,6 +620,23 @@ inline void test_iridescence_color_tail() {
                                    "modulate2">();
 }
 
+/** @brief A bound modulation stack shades one row like unbound evaluation.
+ * @tparam Pipeline Render pipeline under test.
+ * @tparam Frame Prepared pipeline frame type.
+ * @tparam Stack Bound modulation stack type.
+ * @param frame Prepared pipeline frame.
+ * @param stack Modulation stack bound to the frame. */
+template <typename Pipeline, typename Frame, typename Stack>
+inline void compare_bound_stack(const Frame &frame, const Stack &stack) {
+  for (int x = 0; x < SMALL_W; x += 3) {
+    const auto view = math::pixel_to_vector<SMALL_W, SMALL_H>(x, SMALL_H / 3);
+    const auto expected = Pipeline::evaluate(view, frame.ctx, frame.prepared);
+    const auto actual = Pipeline::shade(view, frame, stack);
+    HS_EXPECT_EQ(actual.color, expected.color);
+    HS_EXPECT_EQ(actual.alpha, expected.alpha);
+  }
+}
+
 /** @brief Equal cube endpoints share a phase only at the same interpolation weight. */
 inline void test_iridescence_repeated_cube_phase() {
   using namespace Pullback;
@@ -653,13 +669,7 @@ inline void test_iridescence_repeated_cube_phase() {
     HS_EXPECT_EQ((Color::same_modulation_phase<false, false>(first, second)),
                  fraction == first.cube_fraction);
     const auto stack = Pipeline::bind_modulation_stack(frame);
-    for (int x = 0; x < SMALL_W; x += 3) {
-      const auto view = math::pixel_to_vector<SMALL_W, SMALL_H>(x, SMALL_H / 3);
-      const auto expected = Pipeline::evaluate(view, frame.ctx, frame.prepared);
-      const auto actual = Pipeline::shade(view, frame, stack);
-      HS_EXPECT_EQ(actual.color, expected.color);
-      HS_EXPECT_EQ(actual.alpha, expected.alpha);
-    }
+    compare_bound_stack<Pipeline>(frame, stack);
   }
 }
 
@@ -679,13 +689,7 @@ inline void test_static_modulation_columns() {
   effect.init();
   const auto frame = Pipeline::prepare(effect.frame_for_test());
   const auto stack = Pipeline::bind_modulation_stack(frame);
-  for (int x = 0; x < SMALL_W; x += 3) {
-    const auto view = math::pixel_to_vector<SMALL_W, SMALL_H>(x, SMALL_H / 3);
-    const auto expected = Pipeline::evaluate(view, frame.ctx, frame.prepared);
-    const auto actual = Pipeline::shade(view, frame, stack);
-    HS_EXPECT_EQ(actual.color, expected.color);
-    HS_EXPECT_EQ(actual.alpha, expected.alpha);
-  }
+  compare_bound_stack<Pipeline>(frame, stack);
 }
 
 /** @brief A single-layer bound stack matches the unbound shader across an
@@ -847,8 +851,9 @@ inline void test_octave_noise_column_phase() {
                   Pattern::NoiseVariant::OCTAVE_CONTOUR};
   HS_EXPECT_TRUE(Modulation::valid(config));
   Modulation::Resources<false> previous, current;
+  constexpr float PHASE_FROM = 0.9999f, PHASE_TO = 0.0001f;
   bind_modulation_endpoints<"modulation">(from, to, config, previous, current,
-                                          0.9999f, 0.0001f);
+                                          PHASE_FROM, PHASE_TO);
   for (const float fraction : {0.25f, 0.5f, 0.75f}) {
     const auto column = FrameInterval(from, to).at(fraction);
     HS_EXPECT_TRUE(column.temporal.phase_compatible);
@@ -856,11 +861,9 @@ inline void test_octave_noise_column_phase() {
     HS_EXPECT_TRUE(prepared.ready);
     if (!prepared.ready)
       continue;
-    auto clock = Modulation::init(config);
-    clock.phase.phase_turns =
-        Spacetime::ClockInterval(0.9999f, 0.0001f, 1.0f).sample(fraction);
     Modulation::Resources<false> reference;
-    const auto &exact = reference.prepare(config, clock);
+    const auto &exact = prepare_column_reference(reference, config, PHASE_FROM,
+                                                 PHASE_TO, fraction);
     for (const auto &direction :
          {math::X_AXIS, math::Y_AXIS, math::Z_AXIS,
           math::Vector(0.3f, 0.4f, 0.5f).normalized()}) {
@@ -925,10 +928,11 @@ inline void test_noise_pair_column_phase() {
   HS_EXPECT_FALSE(Modulation::phase_compatible(old_config, new_config));
   HS_EXPECT_TRUE(Modulation::noise_pair_compatible(old_config, new_config));
   Modulation::Resources<false> previous, current;
+  constexpr float PHASE_FROM = 0.9999f, PHASE_TO = 0.0001f;
   auto clock = Modulation::init(old_config);
-  clock.phase.phase_turns = 0.9999f;
+  clock.phase.phase_turns = PHASE_FROM;
   previous.prepare(old_config, clock);
-  clock.phase.phase_turns = 0.0001f;
+  clock.phase.phase_turns = PHASE_TO;
   current.prepare(new_config, clock);
   Color::PhaseModulationState state;
   static_cast<Color::ModulationState &>(state) = {
@@ -939,12 +943,11 @@ inline void test_noise_pair_column_phase() {
   for (const float fraction : {0.25f, 0.5f, 0.75f}) {
     Color::prepare_column_phase<true, false>(state, fraction);
     HS_EXPECT_FALSE(state.ready);
-    auto at = Modulation::init(new_config);
-    at.phase.phase_turns =
-        Spacetime::ClockInterval(0.9999f, 0.0001f, 1.0f).sample(fraction);
     Modulation::Resources<false> old_reference, new_reference;
-    const auto &old_exact = old_reference.prepare(old_config, at);
-    const auto &new_exact = new_reference.prepare(new_config, at);
+    const auto &old_exact = prepare_column_reference(
+        old_reference, old_config, PHASE_FROM, PHASE_TO, fraction);
+    const auto &new_exact = prepare_column_reference(
+        new_reference, new_config, PHASE_FROM, PHASE_TO, fraction);
     for (const auto &direction :
          {math::X_AXIS, math::Y_AXIS, math::Z_AXIS,
           math::Vector(0.3f, 0.4f, 0.5f).normalized()}) {
@@ -1019,10 +1022,11 @@ inline void test_dynamic_axial_column_phase() {
       const auto config = axial_recipe(source, evaluation);
       HS_EXPECT_TRUE(Modulation::valid(config));
       Modulation::AnalyticAxialResources<> previous, current;
+      constexpr float PHASE_FROM = 0.99f, PHASE_TO = 0.01f;
       auto clock = Modulation::init(config);
-      clock.phase.phase_turns = 0.99f;
+      clock.phase.phase_turns = PHASE_FROM;
       previous.prepare(config, clock);
-      clock.phase.phase_turns = 0.01f;
+      clock.phase.phase_turns = PHASE_TO;
       current.prepare(config, clock);
       HS_EXPECT_FALSE(current.prepared.cube.active);
       Color::PhaseModulationState state;
@@ -1037,11 +1041,9 @@ inline void test_dynamic_axial_column_phase() {
       for (const float fraction : {0.25f, 0.5f, 0.75f}) {
         Color::prepare_column_phase<false, true>(state, fraction);
         HS_EXPECT_FALSE(state.ready);
-        auto at = Modulation::init(direct);
-        at.phase.phase_turns =
-            Spacetime::ClockInterval(0.99f, 0.01f, 1.0f).sample(fraction);
         Modulation::Resources<false> reference;
-        const auto &exact = reference.prepare(direct, at);
+        const auto &exact = prepare_column_reference(
+            reference, direct, PHASE_FROM, PHASE_TO, fraction);
         for (const auto &v : {math::X_AXIS, math::Y_AXIS, math::Z_AXIS,
                               math::Vector(0.3f, 0.4f, 0.5f).normalized(),
                               math::Vector(-0.7f, 0.2f, -0.4f).normalized()}) {

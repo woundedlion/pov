@@ -98,6 +98,27 @@ inline void bind_modulation_endpoints(
   to.resources.template get<Key>().modulation = &current.prepared;
 }
 
+/**
+ * @brief Prepares the modulation reference at a column-time clock.
+ * @tparam Owner Modulation resource owner.
+ * @param owner Storage borrowed by the returned reference.
+ * @param config Modulation configuration of the reference.
+ * @param phase_from Previous phase in turns.
+ * @param phase_to Current phase in turns.
+ * @param fraction Column position between the endpoints, in [0, 1].
+ * @return Resources prepared at the interpolated clock.
+ */
+template <typename Owner>
+inline const auto &
+prepare_column_reference(Owner &owner,
+                         const Pullback::Modulation::Config &config,
+                         float phase_from, float phase_to, float fraction) {
+  auto clock = Pullback::Modulation::init(config);
+  clock.phase.phase_turns =
+      Spacetime::ClockInterval(phase_from, phase_to, 1.0f).sample(fraction);
+  return owner.prepare(config, clock);
+}
+
 /** @brief Samples the direct noise reference at a sphere direction.
  * @param noise Seeded noise generator.
  * @param direction Direction before unit-sphere admission.

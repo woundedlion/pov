@@ -260,6 +260,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_spherical_knotwork_crossings_alternate);
   HS_RUN(test_shader_chain_spherical_knotwork_strand_and_topology_ids);
   HS_RUN(test_shader_chain_knotwork_id_cache_solid_key);
+  HS_RUN(test_shader_chain_knotwork_join_limit_matches_full_reach);
   HS_RUN(test_shader_chain_knotwork_store_retains_live_tables);
   HS_RUN(test_shader_chain_knotwork_grid_capacity);
   HS_RUN(test_shader_chain_knotwork_equal_height_ring_layers);

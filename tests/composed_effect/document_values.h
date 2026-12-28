@@ -1021,12 +1021,12 @@ inline void check_preset_bank(const JsonValue &document,
   const JsonValue *dwell =
       choreography != nullptr ? choreography->find("dwell") : nullptr;
   HS_EXPECT_TRUE(order != nullptr && dwell != nullptr);
-  if (order != nullptr && order->items.size() == FX::PRESET_IDS.size())
-    for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index)
-      HS_EXPECT_TRUE(order->items[index].text == FX::PRESET_IDS[index]);
-  else
-    HS_EXPECT_TRUE(order != nullptr &&
-                   order->items.size() == FX::PRESET_IDS.size());
+  if (order != nullptr) {
+    HS_EXPECT_EQ(order->items.size(), FX::PRESET_IDS.size());
+    if (order->items.size() == FX::PRESET_IDS.size())
+      for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index)
+        HS_EXPECT_TRUE(order->items[index].text == FX::PRESET_IDS[index]);
+  }
   if (dwell != nullptr) {
     HS_EXPECT_EQ(dwell->member_keys.size(), FX::PRESET_IDS.size());
     for (size_t member = 0; member < dwell->member_keys.size(); ++member) {

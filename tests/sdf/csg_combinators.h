@@ -71,7 +71,7 @@ inline void test_subtract_inside_both_becomes_outside() {
   HS_EXPECT_NEAR(r.dist, 0.1f, 1e-3f);
 }
 
-/** @brief Verifies the AA size metric stays the minuend's when the subtrahend wins. */
+/** @brief Verifies a winning subtrahend supplies the registers while the AA size stays the minuend's. */
 inline void test_subtract_keeps_minuend_size_when_b_wins() {
   math::Vector p(1, 0, 0), q(0, 0, 1);
   SDF::Line la(p, q, 0.1f);
@@ -80,6 +80,18 @@ inline void test_subtract_keeps_minuend_size_when_b_wins() {
   auto r = SDF::distance_of(s, ((p + q) * 0.5f).normalized());
   HS_EXPECT_NEAR(r.dist, 0.4f, 1e-3f);
   HS_EXPECT_NEAR(r.size, 0.1f, 1e-6f);
+
+  SDF::Line minuend(p, q, 0.3f);
+  SDF::Line subtrahend(p, math::Vector(0, 1, 0), 0.6f);
+  SDF::Subtract<SDF::Line, SDF::Line> carved(minuend, subtrahend);
+  const auto sample = math::Vector(1, 0.1f, 0.2f).normalized();
+  const auto a = SDF::distance_of(minuend, sample);
+  const auto b = SDF::distance_of(subtrahend, sample);
+  HS_EXPECT_GT(fabsf(a.raw_dist - b.raw_dist), 1e-2f);
+  r = SDF::distance_of(carved, sample);
+  HS_EXPECT_EQ(r.dist, -b.dist);
+  HS_EXPECT_EQ(r.raw_dist, b.raw_dist);
+  HS_EXPECT_EQ(r.size, a.size);
 }
 
 namespace sdf_interval_detail {

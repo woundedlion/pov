@@ -488,6 +488,51 @@ inline void test_bump_path_endpoints_match_profile() {
   }
 }
 
+/** @brief Mid-frame swept bumps match a bump placed at the interpolated centre. */
+inline void test_bump_path_interior_matches_interpolated_bump() {
+  const math::Vector AXIS = math::Vector(0.3f, 0.8f, -0.5f).normalized();
+  const math::Vector START = math::Vector(0.8f, 0.5f, 0.2f).normalized();
+  const math::Vector TURN_AXIS = math::Vector(-0.2f, 0.4f, 0.9f).normalized();
+  constexpr float TURN = 0.4f;
+  Animation::BumpParams params;
+  params.axis = AXIS;
+  params.radius = 0.6f;
+  params.amplitude = 0.9f;
+  params.previous_center =
+      math::rotate(START, math::make_rotation(TURN_AXIS, -TURN));
+  params.center = math::Vector(-0.3f, 0.2f, 0.9f).normalized();
+  params.previous_envelope = 0.5f;
+  params.envelope = 0.9f;
+  Animation::BumpPath path{};
+  Animation::BumpCover cover{};
+  HS_EXPECT_TRUE(
+      Animation::make_bump_path(params, TURN_AXIS * TURN, AXIS, path, cover));
+  int displaced = 0;
+  for (float t : {0.25f, 0.5f, 0.75f}) {
+    HS_CONTEXT("fraction, hundredths", static_cast<int>(100.0f * t));
+    Animation::BumpParams placed = params;
+    placed.center = (START + (params.center - START) * t).normalized();
+    placed.envelope = hs::lerp(params.previous_envelope, params.envelope, t);
+    placed.sync();
+    const math::Basis cap = math::make_basis(math::Quaternion(), placed.center);
+    for (int direction = 0; direction < 8; ++direction)
+      for (int sample = 1; sample < 10; ++sample) {
+        HS_CONTEXT("sample", direction, sample);
+        const float bearing = direction * math::PI_F / 4.0f;
+        const float d = placed.field_bound() * sample / 10.0f;
+        const math::Vector p =
+            cap.v * cosf(d) +
+            (cap.u * cosf(bearing) + cap.w * sinf(bearing)) * sinf(d);
+        const float expected = bump_field(p, placed);
+        const float theta = math::fast_acos(math::dot(AXIS, p));
+        HS_EXPECT_NEAR(Animation::bump_field_at(p, params, path, theta, t),
+                       expected, 1e-4f);
+        displaced += fabsf(expected) > 1e-2f;
+      }
+  }
+  HS_EXPECT_GT(displaced, 0);
+}
+
 /** @brief Swept bump covers contain intermediate centres and footprint boundaries. */
 inline void test_bump_cover_contains_swept_footprint() {
   for (float y : {0.001135f, 0.0101f}) {

@@ -436,6 +436,15 @@ class PipelineCase(TempDirCase):
         settings.update(overrides)
         return lp.PipelineConfig(**settings)
 
+    def _edited(self, *names: str, digest: str = "f" * 64) -> Any:
+        """Patch source digests as if the files called `names` were edited."""
+        original = lp.lc.file_digest
+        return mock.patch.object(
+            lp.lc, "file_digest", side_effect=lambda path: digest if path.name in names else original(path))
+
+    def _stage3(self, outcome: lp.PipelineOutcome) -> dict[str, Any]:
+        return json.loads(outcome.checkpoint_path.read_bytes())["stages"]["traces_and_floors"]
+
     def _adaptive_fixture(self) -> tuple[lp.PipelineConfig, lp.PipelineHooks, list]:
         state_dir = self.tmp / "opt" / "adaptive"
         hooks, _ = self._build_hooks(supply_workloads=False)
@@ -1446,11 +1455,8 @@ class LayoutPipelineTests(PipelineCase):
     def test_edited_audit_code_invalidates_build_checkpoint(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "audit_edit", dry_run=True)
         hooks, counts = self._build_hooks()
-        digest = lp.lc.file_digest
-        for edited, builds in ((None, 1), (None, 1), ("layout_audit.py", 2), ("layout_audit.py", 2)):
-            with (self.subTest(edited=edited, builds=builds),
-                  mock.patch.object(lp.lc, "file_digest", side_effect=lambda path: (
-                      "f" * 64 if path.name == edited else digest(path)))):
+        for edited, builds in (((), 1), ((), 1), (("layout_audit.py",), 2), (("layout_audit.py",), 2)):
+            with self.subTest(edited=edited, builds=builds), self._edited(*edited):
                 lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
                 self.assertEqual(counts["build"], builds)
 
@@ -1697,7 +1703,7 @@ class LayoutPipelineTests(PipelineCase):
             with self.subTest(reset=run.reset):
                 outcome = lp.run_pipeline(run, hooks=hooks, stream=io.StringIO())
                 self.assertEqual(outcome.status, "dry_run_ready")
-                stage = json.loads(outcome.checkpoint_path.read_bytes())["stages"]["traces_and_floors"]
+                stage = self._stage3(outcome)
                 self.assertEqual(stage["traced_effects"]["ForkFest"]["traced_frames"], [2])
                 floor = json.loads((cfg.state_dir / "floors.json").read_bytes())["floors"]["w_fork"]
                 self.assertEqual(floor["accesses"], len(self.workloads[0].trace.windows[0].runs))
@@ -1714,7 +1720,7 @@ class LayoutPipelineTests(PipelineCase):
         partial = replace(cfg, dry_run=True, device_observations_path=path)
         for run, frames in ((partial, [2]), (replace(cfg, reset=True), [2, 3])):
             outcome = lp.run_pipeline(run, hooks=hooks, stream=io.StringIO())
-            stage = json.loads(outcome.checkpoint_path.read_bytes())["stages"]["traces_and_floors"]
+            stage = self._stage3(outcome)
             for effect, meta in stage["traced_effects"].items():
                 with self.subTest(effect=effect, frames=frames):
                     self.assertTrue(meta["validated"])
@@ -1750,16 +1756,13 @@ class LayoutPipelineTests(PipelineCase):
         resumed = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(resumed.status, "dry_run_ready")
         self.assertEqual(calls["trace"], 2)
-        stage = json.loads(resumed.checkpoint_path.read_bytes())["stages"]["traces_and_floors"]
+        stage = self._stage3(resumed)
         meta = stage["traced_effects"]["ForkFest"]
         trace = at.read_trace_json(Path(meta["trace_path"]))
         self.assertTrue(trace["device_validated"])
         self.assertEqual([w["anchor_us"] for w in trace["windows"]], [57_000, 56_000])
         self.assertEqual(meta["frame_anchors_us"], {"2": 57_000, "3": 56_000})
         self.assertEqual(meta["anchor_peak_us"], 57_000)
-
-    def _stage3(self, outcome: lp.PipelineOutcome) -> dict[str, Any]:
-        return json.loads(outcome.checkpoint_path.read_bytes())["stages"]["traces_and_floors"]
 
     def test_supplied_checks_that_contradict_a_cached_trace_withdraw_its_validation(self) -> None:
         wrong_hash = {"frames": {str(f): {"render_hash": "0" * 64} for f in (2, 3)}}
@@ -1887,7 +1890,7 @@ class LayoutPipelineTests(PipelineCase):
             outcome = lp.run_pipeline(replace(cfg, reset=True), hooks=hooks, stream=io.StringIO())
             self.assertEqual(tracer.return_value.trace_effect.call_count, 2)
             self.assertEqual(calls["rhash"], 1)
-        stage = json.loads(outcome.checkpoint_path.read_bytes())["stages"]["traces_and_floors"]
+        stage = self._stage3(outcome)
         meta = stage["traced_effects"]["ForkFest"]
         window = at.read_trace_json(Path(meta["trace_path"]))["windows"][0]
         self.assertEqual(window["anchor_us"], 55_000)
@@ -2030,12 +2033,7 @@ class LayoutPipelineTests(PipelineCase):
         hooks, counts = self._build_hooks()
         lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         relinks = dict(counts["relink"])
-        digest = lp.lc.file_digest
         edited = set()
-
-        def changed(path):
-            return "f" * 64 if path.name in edited else digest(path)
-
         builds = 1
         for module, relinked in (("layout_relink.py", False), ("layout_qualify.py", False),
                                  ("layout_audit.py", True), ("teensy_gate.py", True),
@@ -2044,7 +2042,7 @@ class LayoutPipelineTests(PipelineCase):
             builds += relinked
             with (
                 self.subTest(module=module),
-                mock.patch.object(lp.lc, "file_digest", side_effect=changed),
+                self._edited(*edited),
                 mock.patch.object(lp.layout_relink, "verify_relinked_finalist",
                                   wraps=lp.layout_relink.verify_relinked_finalist) as verify,
             ):
@@ -2194,11 +2192,7 @@ class LayoutPipelineTests(PipelineCase):
         lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         measured = counts["measure_total"]
         self.assertGreater(measured, 0)
-        digest = lp.lc.file_digest
-        with mock.patch.object(
-            lp.lc, "file_digest",
-            side_effect=lambda path: "f" * 64 if path.name == "profile_one.sh" else digest(path),
-        ):
+        with self._edited("profile_one.sh"):
             lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(counts["measure_total"], 2 * measured)
 
@@ -3078,7 +3072,6 @@ class LayoutPipelineTests(PipelineCase):
         calls: dict[str, int] = {}
         hooks.trace_effect_fn, probe = self._unvalidated_trace_hooks(calls)
         hooks.render_hash_fn = probe
-        digest = lp.lc.file_digest
 
         def mismatched(*args: Any) -> dict[str, dict[str, Any]]:
             observed = probe(*args)
@@ -3092,8 +3085,7 @@ class LayoutPipelineTests(PipelineCase):
             ("c", mismatched, "blocked", 3),
         ):
             hooks.render_hash_fn = probe_fn
-            with mock.patch.object(lp.lc, "file_digest", side_effect=lambda path: (
-                    revision * 64 if path.name == "teensy_render_hash.py" else digest(path))):
+            with self._edited("teensy_render_hash.py", digest=revision * 64):
                 for run in (cfg, replace(cfg, reset=True)) if status == "done" else (cfg,):
                     with self.subTest(revision=revision, reset=run.reset):
                         self.assertEqual(lp.run_pipeline(run, hooks=hooks, stream=io.StringIO()).status, status)
@@ -3118,7 +3110,7 @@ class LayoutPipelineTests(PipelineCase):
                     cfg, state_dir=self.tmp / "opt" / key, dry_run=True, device_observations_path=path,
                 )
                 outcome = lp.run_pipeline(observed, hooks=hooks, stream=io.StringIO())
-                slots = json.loads(outcome.checkpoint_path.read_bytes())["stages"]["traces_and_floors"]["slots"]
+                slots = self._stage3(outcome)["slots"]
                 for slot, wl in enumerate(self.workloads):
                     self.assertEqual(slots[wl.workload_id], {
                         "slot": slot, "predecessor": f"before-{wl.effect}",

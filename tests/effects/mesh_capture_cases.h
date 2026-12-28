@@ -197,7 +197,7 @@ inline size_t replay_islamicstars_profile(size_t preset, float trans_speed,
     if (frame == 1)
       effect.set_clip(0, H / 2, 0, W);
     else
-      effect.set_clip(0, H / 2, frame % 2 ? W / 2 : 0, frame % 2 ? W : W / 2);
+      effect.set_clip(0, H / 2, frame % 2 ? 0 : W / 2, frame % 2 ? W / 2 : W);
     pin_frame_clock(frame);
     Scan::mesh_capture_counters = {};
     std::fill_n(Scan::visibility_counts, 4, size_t(0));

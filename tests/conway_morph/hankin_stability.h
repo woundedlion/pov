@@ -140,8 +140,8 @@ hankin_summarize(const std::vector<HankinStepStats> &table) {
 }
 
 /**
- * @brief Measures the drawn sweep's stability over the sampled dodecahedron,
- *        dodecahedron_hk62_ambo, octahedron and octahedron_hk17_ambo prefixes.
+ * @brief Measures the drawn sweep's stability at every `HANKIN_SWEEP_SITES`
+ *        entry.
  * @details The gates bound displacement and face-normal reversals of the
  * frames the leg draws, which land on the snorm16 arrival vertices.
  */

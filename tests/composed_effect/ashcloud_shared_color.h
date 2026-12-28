@@ -19,7 +19,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <tuple>
 
 namespace hs_test::composed_effect_tests {
@@ -124,22 +123,14 @@ inline void test_ash_cloud_shared_column_qualification() {
             expected_value.color * expected_value.alpha;
         const Pixel actual_premultiplied_value =
             actual_value.color * actual_value.alpha;
-        const auto check = [&](int expected, int actual,
-                               int expected_premultiplied,
-                               int actual_premultiplied) {
-          const int error = std::abs(expected - actual);
-          maximum_rgb = std::max(maximum_rgb, error);
-          maximum_premultiplied =
-              std::max(maximum_premultiplied,
-                       std::abs(expected_premultiplied - actual_premultiplied));
-          sum += error;
-        };
-        check(expected_value.color.r, actual_value.color.r,
-              expected_premultiplied_value.r, actual_premultiplied_value.r);
-        check(expected_value.color.g, actual_value.color.g,
-              expected_premultiplied_value.g, actual_premultiplied_value.g);
-        check(expected_value.color.b, actual_value.color.b,
-              expected_premultiplied_value.b, actual_premultiplied_value.b);
+        maximum_rgb = std::max(
+            maximum_rgb,
+            int(max_channel_gap(actual_value.color, expected_value.color)));
+        maximum_premultiplied =
+            std::max(maximum_premultiplied,
+                     int(max_channel_gap(actual_premultiplied_value,
+                                         expected_premultiplied_value)));
+        sum += channel_gap_sum(actual_value.color, expected_value.color);
         maximum_alpha = fold_worst(
             maximum_alpha, fabsf(expected_value.alpha - actual_value.alpha));
         ++samples;

@@ -665,6 +665,8 @@ inline void test_shader_crumble_motion() {
   for (float amplitude : {0.0f, 1.0f}) {
     HS_CONTEXT(amplitude == 0.0f ? "clean" : "noisy");
     std::array<float, W * H> previous{};
+    std::array<float, W * H> entered;
+    entered.fill(-1.0f);
     for (int step = 0; step <= STEPS; ++step) {
       HS_CONTEXT("step", step);
       const float t = static_cast<float>(step) / STEPS;
@@ -684,6 +686,13 @@ inline void test_shader_crumble_motion() {
           last = std::max(last, departure);
           const float arrival = incoming.landing(x, y);
           HS_EXPECT_TRUE(arrival == H || (arrival >= 0.0f && arrival <= y));
+          float &entry = entered[y * W + x];
+          if (arrival == H) {
+            HS_EXPECT_EQ(entry, -1.0f);
+          } else {
+            HS_EXPECT_GE(arrival + ROW_EPSILON, entry);
+            entry = arrival;
+          }
           if (step == STEPS)
             HS_EXPECT_EQ(arrival, y);
         }

@@ -313,7 +313,7 @@ inline void test_peirce_sector_longitude_snapping() {
 
 inline void check_peirce_fast_square_matches_exact(const math::Vector &v) {
   const ProjectionKernelResult exact =
-      peirce_projection(v, 0.0f, projections::PeirceLayout::SQUARE, 0.0f);
+      peirce_projection(v, 0.0f, PeirceLayout::SQUARE, 0.0f);
   const ProjectionKernelResult fast = peirce_projection_fast_square(v);
   HS_EXPECT_EQ(fast.region_id, exact.region_id);
   HS_EXPECT_EQ(fast.edge_class, exact.edge_class);
@@ -358,7 +358,7 @@ inline void test_peirce_fast_square_rounded_pole_cap() {
                              sign * sqrtf(1.0f - radius * radius),
                              radius * sinf(angle));
         const auto exact =
-            peirce_projection(v, 0.0f, projections::PeirceLayout::SQUARE, 0.0f);
+            peirce_projection(v, 0.0f, PeirceLayout::SQUARE, 0.0f);
         const auto fast = peirce_projection_fast_square(v);
         HS_EXPECT_EQ(fast.edge_class, exact.edge_class);
       }
@@ -433,7 +433,7 @@ inline void test_peirce_edge_distance_locates_the_singularities() {
     const float longitude = quadrant * (0.5f * math::PI_F);
     for (float latitude : {-1e-4f, 1e-4f})
       HS_EXPECT_NEAR(peirce_projection(direction(latitude, longitude), 0.0f,
-                                       projections::PeirceLayout::SQUARE, 0.0f)
+                                       PeirceLayout::SQUARE, 0.0f)
                          .fade_edge_distance,
                      0.25f * math::PI_F, 1e-4f);
   }
@@ -441,10 +441,9 @@ inline void test_peirce_edge_distance_locates_the_singularities() {
   float previous = -1.0f;
   for (int step = 0; step <= 16; ++step) {
     const float longitude = 0.25f * math::PI_F * (1.0f - step / 16.0f);
-    const float distance =
-        peirce_projection(direction(0.0f, longitude), 0.0f,
-                          projections::PeirceLayout::SQUARE, 0.0f)
-            .fade_edge_distance;
+    const float distance = peirce_projection(direction(0.0f, longitude), 0.0f,
+                                             PeirceLayout::SQUARE, 0.0f)
+                               .fade_edge_distance;
     HS_EXPECT_GT(distance, previous);
     previous = distance;
   }
@@ -479,7 +478,7 @@ inline void test_peirce_square_is_the_rotated_diamond() {
       const ProjectionKernelResult diamond =
           peirce_projection(v, 0.0f, PeirceLayout::DIAMOND, 0.0f);
       const ProjectionKernelResult square =
-          peirce_projection(v, 0.0f, projections::PeirceLayout::SQUARE, 0.0f);
+          peirce_projection(v, 0.0f, PeirceLayout::SQUARE, 0.0f);
       HS_EXPECT_NEAR(square.coords.re,
                      math::INV_SQRT_2 * (diamond.coords.re - diamond.coords.im),
                      1e-6f);
@@ -894,9 +893,9 @@ inline void test_projection_trait_packing() {
   HS_EXPECT_EQ(bonne.traits, projection_traits(ProjectionTrait::CUT));
   const math::Vector EQUATOR(1.0f, 0.0f, 0.0f);
   const auto square =
-      peirce_projection(EQUATOR, 0.0f, projections::PeirceLayout::SQUARE, 0.0f);
-  const auto strip = peirce_projection(
-      EQUATOR, 0.0f, projections::PeirceLayout::HORIZONTAL, 0.0f);
+      peirce_projection(EQUATOR, 0.0f, PeirceLayout::SQUARE, 0.0f);
+  const auto strip =
+      peirce_projection(EQUATOR, 0.0f, PeirceLayout::HORIZONTAL, 0.0f);
   const auto TRAITS =
       projection_traits(ProjectionTrait::GLUED, ProjectionTrait::FOLDED,
                         ProjectionTrait::PERIODIC, ProjectionTrait::SINGULAR);

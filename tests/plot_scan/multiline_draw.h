@@ -20,11 +20,11 @@ namespace plot_scan_tests {
 // ============================================================================
 
 /** @brief Four non-coplanar control directions used by the Multiline cases. */
-inline void multiline_control_points(std::vector<math::Vector> &out) {
-  out = {math::Vector(0.95f, -0.1f, 0.3f).normalized(),
-         math::Vector(0.3f, 0.9f, 0.2f).normalized(),
-         math::Vector(-0.5f, 0.2f, 0.84f).normalized(),
-         math::Vector(-0.2f, -0.85f, 0.49f).normalized()};
+inline std::vector<math::Vector> multiline_control_points() {
+  return {math::Vector(0.95f, -0.1f, 0.3f).normalized(),
+          math::Vector(0.3f, 0.9f, 0.2f).normalized(),
+          math::Vector(-0.5f, 0.2f, 0.84f).normalized(),
+          math::Vector(-0.2f, -0.85f, 0.49f).normalized()};
 }
 
 /** @brief Rejects a great-circle foot on the complementary arc. */
@@ -48,8 +48,7 @@ inline void test_multiline_draw_covers_only_its_geodesic_edges() {
   constexpr int W = 128, H = 64;
   const float ROW = math::RADIANS_PER_ROW<H>;
 
-  std::vector<math::Vector> control;
-  multiline_control_points(control);
+  const auto control = multiline_control_points();
 
   ScratchScope sc(plot_arena());
   Fragments verts;
@@ -93,8 +92,7 @@ inline void test_multiline_draw_closed_adds_the_seam_edge() {
   constexpr int W = 128, H = 64;
   const float ROW = math::RADIANS_PER_ROW<H>;
 
-  std::vector<math::Vector> control;
-  multiline_control_points(control);
+  const auto control = multiline_control_points();
   const math::Vector seam_midpoint =
       (control.back() + control.front()).normalized();
 

@@ -225,7 +225,7 @@ inline int run_sdf_tests() {
   HS_RUN(test_face_hemisphere_clip_covers_fringe);
   HS_RUN(test_face_azimuth_cull_matches_boundary_column);
   HS_RUN(test_face_vertical_margin_tracks_pixel_width);
-  HS_RUN(test_face_latitude_pad_reduces_fringe_drops);
+  HS_RUN(test_face_latitude_pad_covers_fringe);
   HS_RUN(test_star_polygon_cull_covers_aa_fringe);
   HS_RUN(test_face_pole_vertex_matches_full_scan);
   HS_RUN(test_face_sector_backtrack_sign);

@@ -1039,7 +1039,7 @@ inline std::pair<int, int> face_fringe_misses(const SDF::PreparedFace &face) {
  * @brief The per-row azimuth pad covers every paintable fringe sample that a
  *        fixed equatorial pad misses across these poses.
  */
-inline void test_face_latitude_pad_reduces_fringe_drops() {
+inline void test_face_latitude_pad_covers_fringe() {
   constexpr int W = 288, H = 144;
   const math::LatitudeGeometry GEOMETRY(H);
   struct Cfg {

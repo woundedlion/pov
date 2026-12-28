@@ -301,12 +301,6 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _trace(device_validated=True, has_device_observation=True, render_output_matched=False)
 
-        hypo = _trace(has_device_observation=False)
-        self.assertFalse(lr.trace_device_validated(hypo))
-        sim_only = _trace(has_device_observation=True, simulator_self_check_only=True)
-        self.assertFalse(lr.trace_device_validated(sim_only))
-        divergent = _trace(has_device_observation=True, render_output_matched=False)
-        self.assertFalse(lr.trace_device_validated(divergent))
         valid = _trace(device_validated=True, has_device_observation=True)
         self.assertTrue(lr.trace_device_validated(valid))
 

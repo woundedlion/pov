@@ -275,8 +275,7 @@ inline void check_history_lit_caps(const char *label,
       const math::Quaternion step =
           orientation.sample(Spacetime::surface_time(c, W)) *
           orientation.sample(Spacetime::surface_time(m, W)).conjugate();
-      const float turn =
-          2.0f * asinf(fminf(sqrtf(math::dot(step.v, step.v)), 1.0f));
+      const float turn = Spacetime::rotation_angle(step);
       travel =
           fmaxf(travel, turn - time.sweep_rate *
                                    static_cast<float>(std::abs(c - m)) / HALF);

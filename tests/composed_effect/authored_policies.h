@@ -383,11 +383,11 @@ inline void verify_authored_projection() {
   HS_CONTEXT(Operator::ID);
   HS_CONTEXT("kind", static_cast<int>(Kind));
   using namespace Pullback;
-  using Params = ComposedDetail::ParameterSet<
-      ComposedDetail::ResourceList<ParameterResource<
-          "projection", AtlasProjectionParams, ResourceKind::PROJECTION>>>;
-  using Frame = FrameState<Params>;
-  using Provider = ProjectionProvider<Binding<Frame>, AtlasProjectionParams>;
+  using Fixture =
+      StageFrame<AtlasProjectionParams, ResourceKind::PROJECTION, "projection">;
+  using Frame = typename Fixture::Frame;
+  using Provider =
+      ProjectionProvider<typename Fixture::Binding, AtlasProjectionParams>;
   using Policy = AuthoredProjection<Kind, Provider>;
   Frame frame{};
   auto &params = frame.params.template get<"projection">();

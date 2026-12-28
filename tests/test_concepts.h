@@ -9,7 +9,7 @@
 #include <type_traits>
 #include <utility>
 
-#include "core/platform/platform.h" // Fn = hs::inplace_function (defined before concepts.h)
+#include "core/platform/platform.h" // Fn
 #include "core/engine/concepts.h"
 #include "core/render/pipeline_ref.h"
 #include "tests/test_fixture.h"

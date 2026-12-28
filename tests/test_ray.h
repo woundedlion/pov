@@ -94,7 +94,7 @@ inline void test_camera() {
   HS_EXPECT_TRUE(!camera.valid());
 }
 
-/** @brief Sphere searches resolve entry, exit and on-surface starts while rejecting unsupported interior starts. */
+/** @brief Sphere searches resolve entry, exit and on-surface starts while rejecting unsupported starts. */
 inline void test_surface_boundaries() {
   const Sphere sphere;
   const Raycast::VolumeQuery query{
@@ -115,6 +115,15 @@ inline void test_surface_boundaries() {
                                            Raycast::QueryCapabilities{}};
   result = Raycast::surface_search(exterior_only, exit, {});
   HS_EXPECT_EQ(result.status, Raycast::TraceStatus::UNSUPPORTED_START);
+  for (const auto guarantees :
+       {Raycast::QueryCapabilities{true, true, false},
+        Raycast::QueryCapabilities{false, true, true}}) {
+    HS_CONTEXT("exterior clearance", guarantees.exterior_clearance);
+    const Raycast::VolumeQuery unsupported{sphere, guarantees};
+    result = Raycast::surface_search(unsupported, ENTRY, {});
+    HS_EXPECT_EQ(result.status, Raycast::TraceStatus::UNSUPPORTED_START);
+    HS_EXPECT_FALSE(result.has_surface);
+  }
   exit.origin = math::Vector(1, 0, 0);
   result = Raycast::surface_search(query, exit, {});
   HS_EXPECT_EQ(result.status, Raycast::TraceStatus::SURFACE);
@@ -161,13 +170,11 @@ inline void test_slice_no_phantom() {
   Raycast::PreparedCamera camera;
   const SliceBall ball;
   const Raycast::DomainQuery4<SliceBall> invalid_query{ball, camera};
-  const Raycast::Ray SPATIAL_RAY{
-      math::Vector(-2, 0, 0), math::Vector(1, 0, 0), {0, 4}};
-  HS_EXPECT_EQ(Raycast::surface_search(invalid_query, SPATIAL_RAY, {}).status,
+  const Raycast::Ray RAY{math::Vector(-2, 0, 0), math::Vector(1, 0, 0), {0, 4}};
+  HS_EXPECT_EQ(Raycast::surface_search(invalid_query, RAY, {}).status,
                Raycast::TraceStatus::INVALID_QUERY);
   camera.domain = Raycast::SamplingDomain::SLICE_4D;
   const Raycast::DomainQuery4<SliceBall> query{ball, camera};
-  const Raycast::Ray RAY{math::Vector(-2, 0, 0), math::Vector(1, 0, 0), {0, 4}};
   Raycast::TraceLimits limits;
   limits.max_steps = 512;
   limits.max_queries = 1024;
@@ -272,6 +279,16 @@ inline void test_first_boundary_and_tolerances() {
   limits = {};
   result = Raycast::surface_search(sphere_query, ray, {}, limits);
   HS_EXPECT_EQ(result.status, Raycast::TraceStatus::BUDGET_EXHAUSTED);
+  sphere_query.guarantees.error = 6e-5f;
+  Raycast::PlacedQuery placed{sphere_query, math::Vector(5, 0, 0),
+                              math::Quaternion(), 2.0f};
+  ray = {math::Vector(), math::Vector(1, 0, 0), {0, 10}};
+  HS_EXPECT_NEAR(placed.capabilities().error, 1.2e-4f, 1e-9f);
+  result = Raycast::surface_search(placed, ray, {}, limits);
+  HS_EXPECT_EQ(result.status, Raycast::TraceStatus::INVALID_QUERY);
+  placed.scale = 1.0f;
+  result = Raycast::surface_search(placed, ray, {}, limits);
+  HS_EXPECT_NE(result.status, Raycast::TraceStatus::INVALID_QUERY);
 }
 
 /** @brief Zero layer and refinement budgets stop work and invalid footprints are rejected. */

@@ -25,12 +25,13 @@ struct StubParticle {
   uint16_t life = 0; /**< Remaining life (drives v3). */
 };
 
-/** @brief Minimal pool/active_count/max_life triple the draw concept reads. */
+/** @brief Minimal pool/active()/max_life system the draw concept reads. */
 struct StubSystem {
   std::vector<StubParticle>
       pool;              /**< Pool; pool[i] read for i < active_count. */
   int active_count = 0;  /**< Live prefix length. */
   uint16_t max_life = 0; /**< Life normaliser for v3. */
+  /** @return Live prefix length of the pool. */
   int active() const { return active_count; }
 };
 

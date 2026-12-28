@@ -649,15 +649,22 @@ inline void test_steered_continuation_stops_at_time_limit() {
   }
 }
 
-/** @brief Noise offsets stay on the loop radius, NONE skips evaluation, and each other type evaluates its own field in range. */
-inline void test_noise_field_contracts() {
+/** @brief A seeded unit draw stays below one at the largest hash. */
+inline void test_seeded_unit_stays_below_one() {
   constexpr uint32_t MAX_HASH_SEED = 0x331da083u;
   HS_EXPECT_EQ(Animation::branch_mix_seed(MAX_HASH_SEED, 0u), UINT32_MAX);
   HS_EXPECT_LT(Animation::branch_seeded_unit(MAX_HASH_SEED, 0u), 1.0f);
+}
+
+/** @brief Noise loop offsets lie on the loop radius. */
+inline void test_noise_loop_offset_radius() {
   HS_EXPECT_GT(math::NOISE_LOOP_RADIUS, 0.0f);
   HS_EXPECT_NEAR(math::noise_sphere_loop_offset(0.25f).length(),
                  math::NOISE_LOOP_RADIUS, 1e-4f);
+}
 
+/** @brief NONE skips noise evaluation, and each other type evaluates its own field in range. */
+inline void test_noise_field_contracts() {
   BranchingParams p = ForkFestFixture::STORM_PARAMS;
   p.noise_type = BranchNoiseType::NONE;
   BranchNoiseField nf;
@@ -1860,8 +1867,8 @@ inline void test_scan_metadata_invariants() {
   HS_EXPECT_TRUE(checked_turn);
 }
 
-/** @brief Scan simplification seals member_end and merges flat spans; idle frames preserve the block bytes. */
-inline void test_scan_simplification_and_idle_frame() {
+/** @brief Scan simplification merges flat spans and keeps member ends sealed. */
+inline void test_scan_simplification_seals_member_ends() {
   OwnedSim<TestSim> o;
   BranchingParams p = ForkFestFixture::STORM_PARAMS;
   p.stroke = BranchStroke::SCAN;
@@ -1894,8 +1901,17 @@ inline void test_scan_simplification_and_idle_frame() {
     }
   }
   HS_EXPECT_TRUE(saw_simplified_interior);
+}
 
-  // Idle frame leaves Scan pool bytes unchanged.
+/** @brief An idle frame preserves the scan block bytes. */
+inline void test_scan_idle_frame_preserves_block_bytes() {
+  OwnedSim<TestSim> o;
+  BranchingParams p = ForkFestFixture::STORM_PARAMS;
+  p.stroke = BranchStroke::SCAN;
+  p.noise_type = BranchNoiseType::NONE;
+  p.noise_strength = 0.0f;
+  p.seeds = 1u;
+  p.span_arc = 0.55f;
   p.growth_mode = BranchGrowthMode::BURST;
   p.subdivisions = 3u;
   p.max_depth = 1u;
@@ -2837,6 +2853,8 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_steered_continuation_birth_after_slowdown);
   HS_RUN(test_steered_speed_edit);
   HS_RUN(test_steered_continuation_stops_at_time_limit);
+  HS_RUN(test_seeded_unit_stays_below_one);
+  HS_RUN(test_noise_loop_offset_radius);
   HS_RUN(test_noise_field_contracts);
   HS_RUN(test_tangent_flow_matches_gradient);
   HS_RUN(test_regrow_resets_noise_phase_mapping);
@@ -2862,7 +2880,8 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_structural_commit_and_steered_reclaim);
   HS_RUN(test_overflow_drop_and_recovery);
   HS_RUN(test_scan_metadata_invariants);
-  HS_RUN(test_scan_simplification_and_idle_frame);
+  HS_RUN(test_scan_simplification_seals_member_ends);
+  HS_RUN(test_scan_idle_frame_preserves_block_bytes);
   HS_RUN(test_steered_scan_early_stop_joins_apical_children);
   HS_RUN(test_steered_scan_limit_change_keeps_layout);
   HS_RUN(test_steered_scan_side_shoots_all_joined);

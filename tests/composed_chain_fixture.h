@@ -14,80 +14,19 @@
 
 namespace hs_test::composed_chain_tests {
 
-template <typename FX, typename BeforeCompare, typename AfterStatic>
-void verify_export(size_t preset, int channel_tolerance, float alpha_tolerance,
-                   BeforeCompare before_compare, AfterStatic after_static) {
+/** @brief Copies a composed frame's runtime clocks into the interpreter state.
+ * @tparam FX Composed-effect specialization.
+ * @tparam Slots Document slot sequence type.
+ * @param program Compiled chain receiving the clocks.
+ * @param own Composed frame supplying the clocks.
+ * @param slots Document slots of the chain.
+ * @return False when a warp operator has no document slot. */
+template <typename FX, typename Slots>
+bool mirror_runtime_state(shader_chain_tests::In::ChainProgram &program,
+                          const typename FX::FrameState &own,
+                          const Slots &slots) {
   using namespace composed_effect_tests;
   using namespace shader_chain_tests;
-  HS_CONTEXT(FX::EFFECT_ID.data());
-  HS_CONTEXT("preset", preset);
-  const auto loaded = load_promoted_document<FX>();
-  if (!loaded)
-    return;
-  const JsonValue &document = *loaded;
-  const JsonValue *chain = document_chain(document);
-  const JsonValue *presets = document_presets(document);
-  HS_EXPECT_TRUE(chain != nullptr);
-  HS_EXPECT_TRUE(presets != nullptr);
-  if (!chain || !presets)
-    return;
-  const JsonValue *values = preset_values(*presets, FX::PRESET_IDS[preset]);
-  HS_EXPECT_TRUE(values != nullptr);
-  if (!values)
-    return;
-  std::vector<In::ChainEntryRequest> requests;
-  for (const auto &entry : chain->items) {
-    const auto *label = entry.find("label");
-    const auto *op = entry.find("operator");
-    HS_EXPECT_TRUE(label != nullptr);
-    HS_EXPECT_TRUE(op != nullptr);
-    if (!label || !op)
-      return;
-    requests.push_back({label->text.c_str(), op->text.c_str()});
-  }
-  const auto slots = document_slots<FX>(*chain);
-  auto fixture = std::make_unique<ProgramFixture>();
-  const auto compiled = fixture->program.compile(requests).code;
-  HS_EXPECT_EQ(compiled, In::ChainStatus::OK);
-  if (compiled != In::ChainStatus::OK)
-    return;
-  auto &program = fixture->program;
-  for (const auto &op : program.ops())
-    for (uint16_t index = 0; index < op.op->schema_count; ++index) {
-      const auto &field = op.op->schema[index];
-      const auto key = std::string(op.instance) + "." + field.id;
-      const auto *value = values->find(key);
-      if (!value)
-        continue;
-      void *address = op.op->runtime.param_address(
-          program.param_block(&op - program.ops().data()), index);
-      float scalar = static_cast<float>(value->number);
-      if (field.enum_count) {
-        uint8_t selected = 0;
-        while (selected < field.enum_count &&
-               value->text != field.enum_ids[selected])
-          ++selected;
-        HS_EXPECT_LT(selected, field.enum_count);
-        if (selected == field.enum_count)
-          return;
-        scalar = static_cast<float>(selected);
-      }
-      Pullback::store_field_value(field, address, scalar);
-    }
-
-  reset_globals();
-  FX effect;
-  effect.init();
-  using Selector = typename FX::Params::template Family<"source">;
-  if constexpr (requires { typename Selector::PlanarWeights; })
-    HS_EXPECT_TRUE(effect.selectPreset(preset));
-  else
-    ComposedFrameWhiteBox::set_params(effect,
-                                      effects_tests::preset_params<FX>(preset));
-  for (int frame = 0; frame < 3; ++frame)
-    ComposedFrameWhiteBox::advance(effect);
-  auto own = effect.frame_for_test();
-  before_compare(own);
   for (size_t index = 0; index < program.ops().size(); ++index) {
     const auto &op = program.ops()[index];
     const std::string_view id = op.op->operator_id;
@@ -156,7 +95,7 @@ void verify_export(size_t preset, int channel_tolerance, float alpha_tolerance,
           });
       HS_EXPECT_TRUE(slot != slots.end());
       if (slot == slots.end())
-        return;
+        return false;
       const auto key = document_resource_key(*slot);
       own.params.visit([&]<typename Resource>(const auto &) {
         if constexpr (Resource::KIND == Pullback::ResourceKind::WARP) {
@@ -236,6 +175,85 @@ void verify_export(size_t preset, int channel_tolerance, float alpha_tolerance,
           .oscillation_phase = own.palette_oscillation_phase;
     }
   }
+  return true;
+}
+
+template <typename FX, typename BeforeCompare, typename AfterStatic>
+void verify_export(size_t preset, int channel_tolerance, float alpha_tolerance,
+                   BeforeCompare before_compare, AfterStatic after_static) {
+  using namespace composed_effect_tests;
+  using namespace shader_chain_tests;
+  HS_CONTEXT(FX::EFFECT_ID.data());
+  HS_CONTEXT("preset", preset);
+  const auto loaded = load_promoted_document<FX>();
+  if (!loaded)
+    return;
+  const JsonValue &document = *loaded;
+  const JsonValue *chain = document_chain(document);
+  const JsonValue *presets = document_presets(document);
+  HS_EXPECT_TRUE(chain != nullptr);
+  HS_EXPECT_TRUE(presets != nullptr);
+  if (!chain || !presets)
+    return;
+  const JsonValue *values = preset_values(*presets, FX::PRESET_IDS[preset]);
+  HS_EXPECT_TRUE(values != nullptr);
+  if (!values)
+    return;
+  std::vector<In::ChainEntryRequest> requests;
+  for (const auto &entry : chain->items) {
+    const auto *label = entry.find("label");
+    const auto *op = entry.find("operator");
+    HS_EXPECT_TRUE(label != nullptr);
+    HS_EXPECT_TRUE(op != nullptr);
+    if (!label || !op)
+      return;
+    requests.push_back({label->text.c_str(), op->text.c_str()});
+  }
+  const auto slots = document_slots<FX>(*chain);
+  auto fixture = std::make_unique<ProgramFixture>();
+  const auto compiled = fixture->program.compile(requests).code;
+  HS_EXPECT_EQ(compiled, In::ChainStatus::OK);
+  if (compiled != In::ChainStatus::OK)
+    return;
+  auto &program = fixture->program;
+  for (const auto &op : program.ops())
+    for (uint16_t index = 0; index < op.op->schema_count; ++index) {
+      const auto &field = op.op->schema[index];
+      const auto key = std::string(op.instance) + "." + field.id;
+      const auto *value = values->find(key);
+      if (!value)
+        continue;
+      void *address = op.op->runtime.param_address(
+          program.param_block(&op - program.ops().data()), index);
+      float scalar = static_cast<float>(value->number);
+      if (field.enum_count) {
+        uint8_t selected = 0;
+        while (selected < field.enum_count &&
+               value->text != field.enum_ids[selected])
+          ++selected;
+        HS_EXPECT_LT(selected, field.enum_count);
+        if (selected == field.enum_count)
+          return;
+        scalar = static_cast<float>(selected);
+      }
+      Pullback::store_field_value(field, address, scalar);
+    }
+
+  reset_globals();
+  FX effect;
+  effect.init();
+  using Selector = typename FX::Params::template Family<"source">;
+  if constexpr (requires { typename Selector::PlanarWeights; })
+    HS_EXPECT_TRUE(effect.selectPreset(preset));
+  else
+    ComposedFrameWhiteBox::set_params(effect,
+                                      effects_tests::preset_params<FX>(preset));
+  for (int frame = 0; frame < 3; ++frame)
+    ComposedFrameWhiteBox::advance(effect);
+  auto own = effect.frame_for_test();
+  before_compare(own);
+  if (!mirror_runtime_state<FX>(program, own, slots))
+    return;
   In::FrameContext context;
   context.palettes.fill(own.palette);
   context.hue_rotation_lut = own.hue_rotation_lut;

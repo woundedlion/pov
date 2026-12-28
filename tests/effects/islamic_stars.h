@@ -148,6 +148,9 @@ struct IslamicBuildProbe {
     return frames;
   }
   static constexpr int sprite_fade_frames() { return IS::SPRITE_FADE_FRAMES; }
+  static constexpr int ripple_stagger_frames() {
+    return IS::RIPPLE_STAGGER_FRAMES;
+  }
   /**
    * @return The first playback preset whose lowered recipe has a standalone
    *         DUAL step after a non-DUAL, non-HANKIN step: a dual bridge.
@@ -709,7 +712,8 @@ inline void test_islamicstars_pause_holds_shape() {
   }
   HS_EXPECT_EQ(effect.getPresetIndex(), held);
   HS_EXPECT_EQ(IslamicBuildProbe::active_ripples(effect), 4);
-  HS_EXPECT_EQ(IslamicBuildProbe::cached_burst_window(effect), 35 + 3 * 4);
+  HS_EXPECT_EQ(IslamicBuildProbe::cached_burst_window(effect),
+               140 / 4 + 3 * (IslamicBuildProbe::ripple_stagger_frames() / 4));
 
   effect.setAnimationsPaused(false);
   int frames = 0;
