@@ -3,9 +3,13 @@
 """Parity checks for the optional offline replay backend."""
 
 from array import array
+import contextlib
+import io
 import os
 from pathlib import Path
 import random
+import runpy
+import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -39,6 +43,22 @@ class BackendSelection(unittest.TestCase):
 
 class Build(unittest.TestCase):
     """A GNU-style CXX compiles for the host platform."""
+
+    def test_compiler_failures_use_the_cli_diagnostic(self):
+        with tempfile.TemporaryDirectory() as directory:
+            argv = [native.__file__, "--build", str(Path(directory) / "native")]
+            for failure in (FileNotFoundError("missing compiler"), subprocess.CalledProcessError(1, "c++")):
+                with (
+                    self.subTest(failure=failure),
+                    patch.object(sys, "argv", argv),
+                    patch.object(subprocess, "run", side_effect=failure),
+                    contextlib.redirect_stderr(io.StringIO()) as err,
+                    self.assertRaises(SystemExit) as raised,
+                ):
+                    runpy.run_path(native.__file__, run_name="__main__")
+                self.assertEqual(raised.exception.code, 2)
+                self.assertIn(f"layout_native failed: {failure}", err.getvalue())
+                self.assertEqual("CXX" in err.getvalue(), isinstance(failure, FileNotFoundError))
 
     def test_position_independence_is_requested_off_windows_only(self):
         with tempfile.TemporaryDirectory() as directory:

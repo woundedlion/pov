@@ -366,4 +366,8 @@ def build(output: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, required=True, metavar="LIBRARY")
-    build(parser.parse_args().build)
+    try:
+        build(parser.parse_args().build)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        hint = " Use a C++ developer shell or set CXX." if isinstance(exc, FileNotFoundError) else ""
+        parser.exit(2, f"layout_native failed: {exc}{hint}\n")
