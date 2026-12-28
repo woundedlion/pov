@@ -1316,6 +1316,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return int(args.handler(args))
     except (
         OSError,
+        AttributeError,
         LookupError,
         ValueError,
         TypeError,

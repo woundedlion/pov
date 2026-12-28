@@ -784,21 +784,19 @@ class FlashLayoutCliTests(TempDirCase):
                 fl_cli.write_json(ledger, {"log_sha256s": ["a", "b"]})
         self.assertEqual(ledger.read_bytes(), original)
 
-    def test_strict_compare_reports_short_policy_rows_as_input_errors(self) -> None:
-        spec = self.root / "cmp.json"
+    def test_strict_compare_reports_malformed_inputs_as_errors(self) -> None:
+        policy = {"policy_id": "p"}
         workload = {"workload_id": "w", "effect": "ForkFest", "slot_index": 0, "frame_range": [2]}
-        for field, rows in (
-            ("allowances_us", [["w", "reference"]]), ("allowances_us", [["w", "reference", 100, 5]]),
-            ("workloads", [workload]),
+        for spec in (
+            {"policy": policy | {"allowances_us": [["w", "reference"]]}},
+            {"policy": policy | {"allowances_us": [["w", "reference", 100, 5]]}},
+            {"policy": policy | {"workloads": [workload]}},
+            {"policy": []},
+            {"policy": policy, "control_logs": ["reference"]},
         ):
-            with self.subTest(field=field), redirect_stderr(io.StringIO()) as stderr:
-                spec.write_text(json.dumps({
-                    "policy": {"policy_id": "p", field: rows}, "roster": ["ForkFest"],
-                }), encoding="utf-8")
-                self.assertEqual(fl_cli.main([
-                    "compare", "--input", str(spec), "--output", str(self.root / "out.json"), "--strict",
-                ]), 2)
-                self.assertIn("flash_layout compare failed", stderr.getvalue())
+            with self.subTest(spec=spec):
+                error = self.run_failing("compare", spec | {"roster": ["ForkFest"]}, "--strict")
+                self.assertIn("flash_layout compare failed", error)
 
     def test_workloads_reject_inputs_that_exclude_each_other(self) -> None:
         run = lr.ByteRun("predecessor", 0, 2).to_dict()
