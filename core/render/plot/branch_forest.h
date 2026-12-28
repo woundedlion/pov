@@ -850,10 +850,6 @@ private:
   static HS_HOT_INLINE void
   load_node(const ForestT &forest, const Animation::BranchBlockHeader &b,
             const ChainSlice &slice, uint16_t global_idx, DecodedNode &out) {
-    if (slice.has_cut_tip && global_idx == slice.vis_end) {
-      out = slice.cut_tip;
-      return;
-    }
     if (slice.has_prepended_parent && global_idx == 0u) {
       out = slice.prepended_parent;
       return;
