@@ -1699,6 +1699,39 @@ inline void test_shader_chain_knotwork_cell_glow_corner() {
   params.line_thickness = 0.02f;
   check_knotwork_edge_seams(params);
 
+  auto ornament = params;
+  for (uint8_t solid = std::size(Solids::simple_registry);
+       solid < Solids::BASE_MESH_COUNT; ++solid) {
+    HS_CONTEXT("solid", static_cast<int>(solid));
+    ornament.solid = solid;
+    for (auto vertex : {KnotworkVertex::LOOP, KnotworkVertex::TREFOIL,
+                        KnotworkVertex::MEDALLION}) {
+      HS_CONTEXT("vertex", static_cast<int>(vertex));
+      ornament.vertex = static_cast<uint8_t>(vertex);
+      const auto prepared = SphereKnotwork::prepare(ornament);
+      HS_EXPECT_TRUE(prepared.vertex_weave != nullptr);
+      const auto &table = *prepared.table;
+      for (int edge = 0; edge < table.faces[0].sides; ++edge) {
+        const knotwork_detail::FaceSector sector(table, 0, edge);
+        const auto midpoint = (sector.a + sector.b) * 0.5f;
+        const auto offset = (sector.b - sector.a) * 1e-4f;
+        for (int step = 1; step < 20; ++step) {
+          const auto point =
+              sector.center + (midpoint - sector.center) * (step * 0.05f);
+          const auto glow = [&](float side) {
+            const auto dir =
+                SphereDirection::admit((point + offset * side).normalized());
+            return SphereKnotwork::sample(dir, prepared).value;
+          };
+          const float left = glow(-1), right = glow(1);
+          const float adjacent =
+              fmaxf(fabsf(left - glow(-3)), fabsf(right - glow(3)));
+          HS_EXPECT_NEAR(left, right, 2 * adjacent + 1e-5f);
+        }
+      }
+    }
+  }
+
   params.solid = static_cast<uint8_t>(KnotworkSolid::CUBE);
   params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::DUAL_FACE);
   params.weave = 1.0f / 3.0f;

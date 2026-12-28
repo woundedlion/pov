@@ -2329,6 +2329,16 @@ private:
         const float shadow_limit = prepared.shadow_limit;
         if (prepared.vertex_weave) {
           const int corner = nearest_corner();
+          if (cell_glow && table.catalan()) {
+            const int other = corner == sector ? (sector + 1) % sides : sector;
+            const auto v = table.corner[table.face_he_offset[face_idx] + other];
+            const auto local = VertexFrame(table, v).project(dir);
+            for (int c = 0; c < prepared.vertex_count(); ++c) {
+              const auto &curve = prepared.vertex_weave->curves[c];
+              min_strand_dist =
+                  fminf(min_strand_dist, curve.nearest(local).dist);
+            }
+          }
           const auto u =
               math::gnomonic_lift(polygon.vertices[corner].x,
                                   polygon.vertices[corner].y, h_over_edge);
