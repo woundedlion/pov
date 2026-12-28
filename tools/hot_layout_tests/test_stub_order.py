@@ -1,5 +1,8 @@
 """Recipe ordering of the linker's flash call stubs."""
 
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import json
 from pathlib import Path
 import struct
 import sys
@@ -8,6 +11,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import armv7m_trace as at
 import elf32
+from fixtures import TempDirCase
 import stub_order as so
 
 BASE = 0x60001400
@@ -117,6 +121,37 @@ class SymbolTable(unittest.TestCase):
             for reader in (so.read_stubs, at.read_elf_symbols):
                 with self.subTest(reader=reader, message=message), self.assertRaisesRegex(elf32.ElfFormatError, message):
                     reader(image)
+
+
+class Command(TempDirCase):
+    def test_bad_images_report_one_error_without_printing_an_order(self):
+        path = self.root / "firmware.elf"
+        image, _ = _image()
+        for data, message in (
+            (None, path.name),
+            (b"bad", "ELF32 header"),
+            (image.replace(b".text.code", b".text.data"), "no .text.code section"),
+        ):
+            if data is not None:
+                path.write_bytes(data)
+            with (
+                self.subTest(message=message),
+                redirect_stderr(io.StringIO()) as err,
+                redirect_stdout(io.StringIO()) as out,
+            ):
+                self.assertEqual(so.main([str(path)]), 2)
+                self.assertEqual(out.getvalue(), "")
+                self.assertEqual(len(err.getvalue().splitlines()), 1)
+                self.assertTrue(err.getvalue().startswith("stub_order: "))
+                self.assertIn(message, err.getvalue())
+
+    def test_image_prints_the_recorded_order(self):
+        path = self.root / "firmware.elf"
+        image, _ = _image()
+        path.write_bytes(image)
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(so.main([str(path)]), 0)
+        self.assertEqual(json.loads(out.getvalue()), so.recorded_order(image))
 
 
 class Reorder(unittest.TestCase):

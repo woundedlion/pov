@@ -177,7 +177,12 @@ def main(argv: list[str]) -> int:
     if len(argv) != 1:
         print(__doc__, file=sys.stderr)
         return 2
-    print(json.dumps(recorded_order(Path(argv[0]).read_bytes())))
+    try:
+        order = recorded_order(Path(argv[0]).read_bytes())
+    except (OSError, StubOrderError, ElfFormatError) as exc:
+        print(f"stub_order: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(order))
     return 0
 
 
