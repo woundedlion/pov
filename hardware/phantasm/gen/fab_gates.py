@@ -35,9 +35,12 @@ MIN_BOARD_VIAS = 99
 
 MIN_COPPER_POURS = len(GROUND_PLANE_LAYERS)
 
-ERC_PIN_CHECKS = (
-    "pin_not_connected", "pin_not_driven", "power_pin_not_driven", "pin_to_pin",
-)
+ERC_PIN_CHECKS = {
+    "pin_not_connected": ("error",),
+    "pin_not_driven": ("error",),
+    "power_pin_not_driven": ("error",),
+    "pin_to_pin": ("warning", "error"),
+}
 
 
 class DesignRuleError(ValueError):
@@ -102,11 +105,11 @@ def validate_project_rules(project_path):
     severities = erc.get("rule_severities", {})
     if not isinstance(severities, dict):
         raise ProjectRulesError(f"{project_path}: expected an ERC rule_severities object")
-    downgraded = [f"{name} is {severities[name]!r}" for name in ERC_PIN_CHECKS
-                  if name in severities and severities[name] != "error"]
+    downgraded = [f"{name} is {severities[name]!r}" for name, allowed in ERC_PIN_CHECKS.items()
+                  if name in severities and severities[name] not in allowed]
     if downgraded:
         raise ProjectRulesError(
-            f"{project_path}: {', '.join(downgraded)}. Restore these ERC errors in KiCad.")
+            f"{project_path}: {', '.join(downgraded)}. Restore these ERC checks in KiCad.")
     for section, key in ((settings, "drc_exclusions"), (erc, "erc_exclusions")):
         exclusions = section.get(key, [])
         if not isinstance(exclusions, list):

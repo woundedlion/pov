@@ -72,7 +72,7 @@ class ProjectRulesTests(unittest.TestCase):
             with self.assertRaisesRegex(fab.ProjectRulesError, "1 saved erc_exclusions.*KiCad"):
                 fab.validate_project_rules(project)
 
-    def test_requires_erc_pin_checks_to_remain_errors(self):
+    def test_requires_erc_pin_checks_at_stock_severity_or_higher(self):
         checks = ("pin_not_connected", "pin_not_driven", "power_pin_not_driven", "pin_to_pin")
         with tempfile.TemporaryDirectory() as directory:
             project = self.write_project(directory)
@@ -81,8 +81,12 @@ class ProjectRulesTests(unittest.TestCase):
             document["erc"] = {"rule_severities": severities}
             project.write_text(json.dumps(document), encoding="utf-8")
             fab.validate_project_rules(project)
+            severities["pin_to_pin"] = "warning"
+            project.write_text(json.dumps(document), encoding="utf-8")
+            fab.validate_project_rules(project)
             for name in checks:
-                for severity in ("ignore", "warning"):
+                rejected = ("ignore",) if name == "pin_to_pin" else ("ignore", "warning")
+                for severity in rejected:
                     with self.subTest(name=name, severity=severity):
                         severities[name] = severity
                         project.write_text(json.dumps(document), encoding="utf-8")
