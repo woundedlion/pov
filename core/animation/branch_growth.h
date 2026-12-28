@@ -271,7 +271,7 @@ public:
   /** @brief Age and opacity of a branch sample. */
   struct SampleWeight {
     float age_norm; ///< Age as a fraction of the run lifetime.
-    float alpha;    ///< Fade and glow weight, zero outside the run lifetime.
+    float alpha;    ///< Opacity weight, zero outside the run lifetime.
   };
 
   /** @brief Evaluates fade inside a sample's lifetime window.
@@ -410,10 +410,11 @@ public:
   }
 
   /**
-   * @brief Resolves a block's parent block/run/node reference if still unretired.
+   * @brief Resolves a block's parent block.
    * @param child Child block header.
    * @param out_parent Receives resolved parent block pointer.
-   * @return True when parent block exists, generation matches, and parent_run is live.
+   * @return True when the parent block exists, its generation matches and
+   * parent_run is not retired. The run may be dead.
    */
   HS_FLASH_MEMBER bool
   resolve_block_parent(const BranchBlockHeader &child,

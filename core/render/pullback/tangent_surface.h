@@ -593,6 +593,7 @@ tangent_field(const SymmetricParams &params, float phase) {
 }
 
 /** @brief Dispatches an authored fixed-step integration scheme.
+ * @tparam F Prepared tangent field.
  * @param input Unit direction.
  * @param field Prepared velocity field.
  * @param strength Signed displacement scale.

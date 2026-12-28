@@ -141,7 +141,7 @@ inline constexpr int MAX_STRANDS = MAX_POLYGON_SIDES * MAX_BANDS; ///< Per face.
 /// Port reach preserving the midpoint cusp and both adjacent chords.
 inline constexpr int CUSP_REACH = MAX_STRAND_SEGMENTS / 2 - 2;
 inline constexpr int RING_OTHER =
-    MAX_STRANDS; ///< Crossing slot for center ring.
+    MAX_STRANDS; ///< First of two center-loop crossing slots.
 inline constexpr size_t MAX_GLOBAL_STRANDS =
     PolygonSolidTable::MAX_HALF_EDGES * MAX_BANDS; ///< Polyhedron edge strands.
 
@@ -1094,7 +1094,7 @@ struct FaceWeave {
   std::array<std::array<int8_t, RING_Z_SAMPLES>, 2>
       ring_z_lut{}; ///< Quantized center ring height per sector in [-127, 127].
   std::array<uint32_t, MAX_BANDS>
-      crosses{}; ///< Bitmask of relative crossing strands and RING_OTHER.
+      crosses{}; ///< Relative crossing strands, plus one bit per center loop.
 
   /** @return Number of independent center loops. */
   HS_HOT_INLINE int center_count() const {

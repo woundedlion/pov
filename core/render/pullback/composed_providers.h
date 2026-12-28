@@ -581,8 +581,8 @@ struct WarpProvider {
  * @brief Supplies the displacement field to the Pullback::Surface policies.
  * @tparam BindingT The effect's Binding.
  * @tparam Family Displacement parameter family.
- * @tparam Key Surface resource key.
  * @tparam TrackPath Whether the stage accumulates path length.
+ * @tparam Key Surface resource key.
  * @pre The resource family is a displacement family.
  */
 template <typename BindingT, typename Family, bool TrackPath = false,

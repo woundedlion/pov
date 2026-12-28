@@ -446,7 +446,7 @@ Curl noise bends a fine grid across a folded gnomonic projection. Two independen
 
 Waves warp a field of spherical noise. Three color modulation layers can shift hue, lift lightness or vary opacity across the surface. Each of the four presets gives way to the next in a Circle reveal that spreads from +Z on the equator.
 
-**Parameters** include Ripple Strength, Palette Chroma, Mapping Frequency, Mapping Phase, and Modulation Amount, Pattern Scale and Pattern Speed for each noise layer.
+**Parameters**: rotate.Wander, rotate.Spin Speed, source.Source Noise Scale, source.Source Noise Contrast, source.Source Noise Speed, source.basis, displace.Ripple Duration, displace.Ripple Strength, displace.Ripple Decay, displace.Ripple Thickness, displace.Ripple Center Azimuth, displace.Ripple Center Polar, displace.Burst Rate, displace1.Surface Noise Scale, displace1.Surface Noise Strength, displace1.Surface Noise Speed, displace1.Surface Noise Direction, displace1.basis, displace2.Strength, displace2.Zonal Amplitude, displace2.Wave Amplitude, displace2.Drift, displace2.integrator, displace2.order, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Phase Motion, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B, Palette Diversity, Palette Contrast, HS_CHECK failed: timeline.h:144: (!global_timeline_live) a second live Timeline would stomp the shared global events, and for each of modulate, modulate1 and modulate2: modulation-amount, modulation-enabled, modulation-source, modulation-evaluation, modulation-mechanic, and the pattern-, sine-, interference- and grid- source fields. A modulator's source fields are read-only unless its selected source and evaluation use them.
 
 </td></tr></table>
 
@@ -1121,10 +1121,13 @@ edits also pass their engine-admission callback. A refused edit reports
 diagnostics and retains the previous committed document and preview. It does not
 keep an incompatible chain
 pending. Ordinary effect parameter APIs separately report requested and accepted
-values and warnings. Composed-effect preset choreography interpolates parameters
-within each effect's fixed pipeline. For these composed effects, **Pause
-Presets** stops automatic preset selection and freezes an in-flight parameter
-transition, which resumes where it stopped after unpausing. The chain host's
+values and warnings. Within a composed effect's fixed pipeline, each preset's
+[departure](subsystems.md#the-preset-system-controlchoreographyh) either
+interpolates parameters (Lerp) or replaces them during a visual transition
+(Fade, Collapse, Crumble, Melt or Circle). For these composed effects, **Pause
+Presets** stops automatic preset selection and holds an in-flight transition's
+progress, which resumes where it stopped after unpausing. A paused Fade or
+Collapse shows the current preset at full opacity or height. The chain host's
 operator and palette clocks keep advancing while its authored-preset pause is
 set.
 

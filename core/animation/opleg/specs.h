@@ -140,8 +140,8 @@ struct ConwayLegFlags {
   /** Whether the leg is the jitterbug bridge (vertex-orbit faces survive
    * into the node mesh). */
   bool jitterbug = false;
-  /** Dual-bridge provenance: start centroids come from the leg's own start
-   * mesh when closing, or arrival mesh when opening. */
+  /** Geometric provenance reads the leg's own start-mesh centroids when
+   * `t_start > t_end`, otherwise the arrival mesh's, for newborn faces only. */
   bool bridge_provenance = false;
 };
 

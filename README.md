@@ -789,8 +789,8 @@ A normal page load creates one WASM instance on the main thread. The dot mesh ha
 ### 7.2 The WASM Bridge
 
 `wasm.cpp` compiles to `holosphere_wasm.js` + `.wasm` and exposes the `HolosphereEngine` render class alongside `ShaderChainBindings`, `MeshOps`, `PaletteOps` and `BranchGrowthSession`. At most one engine instance may be live per module — its effect and arenas are shared module-global storage — so `delete()` the current engine before constructing another; the constructor traps otherwise. Decoder re-entry and deletion during payload decoding also trap. The payloads
-for `setShaderChain`, `setShaderChainParameters`, the ShaderChain preview
-setters listed below, `restoreSnapshot`, `setBranchingParams`,
+for `setShaderChain`, `setShaderChainParameters`,
+`setShaderChainDepartureParameters`, `restoreSnapshot`, `setBranchingParams`,
 `BranchGrowthSession.regrow`, `BranchGrowthSession.setParams`, and PaletteOps
 recipe compilation and inspection are cloned before decoding. Cloning can invoke
 getters. `structuredClone` rejects proxies. Pass plain data to these methods.
@@ -804,8 +804,9 @@ invalid after replacement, resize, geometry rebuild or engine deletion. Release
 it with `delete()` after use. It owns program admission, parameter batches,
 program readback and complete snapshots. Its static `getShaderChainCatalog()`
 exports the catalog. Chain snapshots define state restoration and archive
-conversion. Its preview setters keep animation running and apply admitted
-writes atomically. A refusal returns a `ParamSetResult` and commits no writes.
+conversion. `setShaderChainDepartureParameters` keeps animation running and
+applies admitted writes atomically. A refusal returns a `ParamSetResult` and
+commits no writes.
 
 | Method | Description |
 |---|---|
@@ -2128,7 +2129,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── animation/  Self-contained fixtures and cases for test_animation.h
 │   ├── canvas/  Self-contained fixtures and cases for test_canvas.h
 │   ├── color/  Self-contained fixtures and cases for test_color.h
-│   ├── data/              Pullback manifests and schema, frozen chain-capture corpus, and workbench fixture
+│   ├── data/              Pullback manifests and schema, frozen chain-capture corpus, and workbench fixtures
 │   ├── composed_effect/  Self-contained fixtures and cases for test_composed_effect.h
 │   │   └── modulation_phase.h  Modulation-stack and column-phase equivalence cases
 │   ├── conway_morph/  Self-contained fixtures and cases for test_conway_morph.h

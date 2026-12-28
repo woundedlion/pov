@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Require lint coverage of every tracked JavaScript source.
 #
-# A linter handed nothing exits 0, so a broken eslint.config.mjs ignores list
-# would leave the lint gate green over no files at all. eslint reports one JSON
-# object per file, so a report naming no filePath is an empty selection.
+# Every existing tracked .js, .mjs and .cjs file must appear in eslint's JSON report.
 #
 # usage: eslint_selection_guard.sh
 set -eu

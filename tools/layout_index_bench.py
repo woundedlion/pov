@@ -317,16 +317,19 @@ def _branch_main(argv):
     test short conditional branches. No cycle conversion or acceptance gate.
     """
     parser = argparse.ArgumentParser(prog="layout_index_bench.py branches", description=_branch_main.__doc__)
-    parser.add_argument("--elf", required=True, type=Path)
-    parser.add_argument("--manifest", required=True, type=Path)
-    parser.add_argument("--candidate", required=True, action="append", type=Path)
-    parser.add_argument("--compiler", required=True)
-    parser.add_argument("--trace-index", required=True, type=Path)
-    parser.add_argument("--cache", required=True, type=Path)
+    parser.add_argument("--elf", required=True, type=Path, help="Shipping ELF that the traces were captured from")
+    parser.add_argument("--manifest", required=True, type=Path, help="Manifest JSON of --elf")
+    parser.add_argument("--candidate", required=True, action="append", type=Path,
+                        help="Manifest JSON of a placement to compare (repeatable)")
+    parser.add_argument("--compiler", required=True, help="ARM compiler whose sibling binutils read --elf")
+    parser.add_argument("--trace-index", required=True, type=Path, help="Index JSON of certified traces of --elf")
+    parser.add_argument("--cache", required=True, type=Path, help="Directory for compact traces")
     parser.add_argument("--predictors", type=Path, help="JSON array of Predictor options")
-    parser.add_argument("--targets-only", action="store_true")
-    parser.add_argument("--effect", action="append")
-    parser.add_argument("--report", required=True, type=Path)
+    parser.add_argument("--targets-only", action="store_true",
+                        help="Compare only the frames at each workload's measured peak")
+    parser.add_argument("--effect", action="append",
+                        help="Effect to compare (repeatable, defaults to all effects)")
+    parser.add_argument("--report", required=True, type=Path, help="JSON report to write")
     args = parser.parse_args(argv)
     configs = ([layout_native.Predictor(**c) for c in lc.read_json(args.predictors)]
                if args.predictors else [layout_native.Predictor()])
@@ -342,11 +345,15 @@ def main():
     if sys.argv[1:2] == ["branches"]:
         return _branch_main(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__, epilog="See branches --help for branch replay.")
-    parser.add_argument("--live-run", type=Path, required=True)
-    parser.add_argument("--moves", type=Path, required=True)
-    parser.add_argument("--report", type=Path, required=True)
-    parser.add_argument("--audit-stride", type=int, default=1)
-    parser.add_argument("--crossover", type=int, default=lm.CACHE_SETS)
+    parser.add_argument("--live-run", type=Path, required=True,
+                        help="Pipeline state directory with the manifest, model and certified traces")
+    parser.add_argument("--moves", type=Path, required=True, help="JSON array of certified packed moves")
+    parser.add_argument("--report", type=Path, required=True, help="JSON report to write")
+    parser.add_argument("--audit-stride", type=int, default=1, metavar="N",
+                        help="Check every Nth move against a full replay of each window (default %(default)s)")
+    parser.add_argument("--crossover", type=int, default=lm.CACHE_SETS, metavar="SETS",
+                        help="Dirty cache sets from which a move is replayed in full, "
+                             "not incrementally (default %(default)s)")
     args = parser.parse_args()
     moves = args.moves.read_bytes()
     report = benchmark(

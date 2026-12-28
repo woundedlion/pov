@@ -85,7 +85,7 @@ class NeuralStorm
   static constexpr int MIN_WALKER_LIFE = 600;
   /** @brief Exclusive upper bound on walker lifetime in steps. */
   static constexpr int MAX_WALKER_LIFE = 1200;
-  /** @brief Pulse duration before recovery. */
+  /** @brief Steps at the start of a pulse that stimulate neighbors. */
   static constexpr uint8_t FIRING_STEPS = 6;
   /** @brief Trail density that triggers crowding jitter. */
   static constexpr uint16_t CROWDING_DENSITY = 6 * DEPOSIT;

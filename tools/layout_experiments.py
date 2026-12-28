@@ -303,8 +303,9 @@ def captures(db_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--db", type=Path, required=True)
-    parser.add_argument("--compiler", default=hl.DEFAULT_COMPILER)
+    parser.add_argument("--db", type=Path, required=True, help="SQLite database that receives the verified captures")
+    parser.add_argument("--compiler", default=hl.DEFAULT_COMPILER,
+                        help="ARM compiler whose sibling binutils read the images (default %(default)s)")
     parser.add_argument("--scan", type=Path, nargs="+", required=True, help=SCAN_HELP)
     parser.add_argument("--records", type=Path, nargs="+", default=(),
                         help="Trusted image record JSON files (one record or a list per file)")

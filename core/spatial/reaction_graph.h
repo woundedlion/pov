@@ -133,7 +133,7 @@ validate_neighbor_runs(const NeighborRun *runs = neighbor_runs,
 
 /**
  * @brief 6-face cubemap LUT mapping unit vectors to nearby lattice node seeds.
- * @details Memory: 6 × RES² × 2B = 48 KB at RES=64.
+ * @details Retains BYTES of arena storage.
  */
 struct CubemapLUT {
   static constexpr int RES = 64; ///< Texels per face edge.

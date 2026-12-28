@@ -43,7 +43,7 @@ teensy-warnings|job_teensy_warnings
 pcb-tests|job_pcb_tests
 docs-doxygen|job_docs_doxygen
 sanitizers|skip: ASan and UBSan runtimes are Linux-only here
-test-header-contracts|skip: sanitized header contracts run on GitHub
+test-header-contracts|skip: windows-tests builds this target; GitHub runs it as its own job
 thread-sanitizer|skip: TSan runs on GitHub
 code-coverage|skip: instrumented coverage runs on GitHub
 physical-display|job_physical_display

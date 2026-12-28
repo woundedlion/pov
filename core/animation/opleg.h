@@ -94,17 +94,17 @@ public:
     float t_start = 0.0f; /**< Sweep parameter at frame 0; T_EPS floor except
                                 truncate's min(T_EPS, larger endpoint *
                                 TRUNCATE_BIRTH_FRAC) birth floor. */
-    float t_end = 0.0f;   /**< Arrival parameter; truncate is capped below
-                                ambo for near-side legs, or at
-                                T_TRUNCATE_FAR_MAX for far-side legs. */
+    float t_end = 0.0f;   /**< Arrival parameter, floored like t_start;
+                                truncate is capped below ambo for near-side
+                                legs, or at T_TRUNCATE_FAR_MAX for far-side
+                                legs. */
     float twist_start = 0.0f; /**< Snub twist at frame 0. */
     float twist_end = 0.0f;   /**< Arrival snub twist. */
     int sweep_frames = 0;     /**< Operator-sweep frames (N). */
     bool bridge_provenance =
-        false; /**< Dual-bridge leg: geometric provenance takes its start
-                  centroids from the leg's own start (closing) or arrival
-                  (opening) mesh, since the departed face blocks are
-                  transposed against the handoff. */
+        false; /**< Geometric provenance reads the leg's own start-mesh
+                  centroids when `t_start > t_end`, otherwise the arrival
+                  mesh's, for newborn faces only. */
     const BridgePreparation *prepared =
         nullptr; /**< Opening bridge cache; hosts use the seed centroids. */
   };

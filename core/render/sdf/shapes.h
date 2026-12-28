@@ -1041,7 +1041,8 @@ template <size_t MAX_LINES> struct Polyline {
 
   /**
    * @brief Evaluates the member with largest contribution, or a safe miss clearance.
-   * @tparam ComputeUVs Forwarded on single-member fast path; otherwise 0.
+   * @tparam ComputeUVs Selects the direct evaluator for a lone positive-weight,
+   *         unclipped member; t is 0 either way.
    * @param p Unit query direction on the sphere.
    * @param res Output distance result; `aux` holds winning member index or -1.
    */

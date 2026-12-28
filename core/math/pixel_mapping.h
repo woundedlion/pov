@@ -170,7 +170,7 @@ template <int W, int H> struct TrigLUT {
   static const float *cos_theta_data() { return sin_theta.data() + W / 4; }
   /**
    * @brief cos(theta) for column x, recovered from the extended sin table.
-   * @param x Column in [0, W). Returns sin_theta[x + W/4] == cos(x*2*pi/W).
+   * @param x Column in [0, W).
    * @return cos(2 pi x / W).
    */
   static float cos_theta(int x) {

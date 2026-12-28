@@ -42,8 +42,9 @@
  * - `static consteval auto choreography_hooks()` returning a `Control::HookSet`
  *   owned by `HookOwner`. An empty binding list selects the base defaults.
  * - Its presets as `PresetEntry` rows in a `PRESETS` array, or through the
- *   `PRESET_ROW` hook binding with `PRESET_IDS` naming its rows. `PRESETS` may
- *   also supply `PRESET_IDS`. With none of these the effect has a single preset.
+ *   `PRESET_ROW` hook binding with `PRESET_IDS` naming its rows. An effect
+ *   with `PRESETS` may also declare `PRESET_IDS`, one per row. With none of
+ *   these the effect has a single preset.
  * - Polar departures require `PRESET_IDS`, a `PRESET_OPACITY` binding, and
  *   `step_choreography()` every frame after the transition's step; that call
  *   adopts the target.

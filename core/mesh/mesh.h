@@ -313,7 +313,7 @@ build_half_edge_mesh(HalfEdgeMesh &out, Arena &arena, size_t num_verts,
   HS_CHECK(num_verts <= MeshLimits::MAX_VERTICES &&
                total_indices <= MeshLimits::MAX_HALF_EDGES,
            "half-edge mesh exceeds 16-bit index range");
-  // The pairing-record allocation below rejects a zero-size request.
+  // Arena allocation rejects a zero-size request.
   HS_CHECK(total_indices > 0,
            "half-edge mesh requires at least one face index");
 
@@ -634,7 +634,7 @@ HS_COLD static inline void require_closed_manifold(const HalfEdgeMesh &he_mesh,
                                                    Arena &scratch,
                                                    const char *op) {
   const size_t num_half_edges = he_mesh.half_edges.size();
-  // The fan-size allocation below rejects a zero-size request.
+  // Arena allocation rejects a zero-size request.
   HS_CHECK(num_half_edges > 0, "MeshOps::%s requires a non-empty mesh", op);
   for (size_t i = 0; i < num_half_edges; ++i) {
     HS_CHECK(he_mesh.half_edges[i].pair != HE_NONE,
@@ -1128,8 +1128,7 @@ classify_faces_impl(const uint8_t *face_counts, size_t face_count,
 
   // Bound before the scratch guard: persistent may alias scratch_a.
   topology.bind(persistent, face_count);
-  // A face-less mesh has nothing to classify, and the half-edge and node
-  // allocations below reject zero-size requests.
+  // Arena allocation rejects a zero-size request.
   if (face_count == 0) {
     key = 0;
     return;
@@ -1141,8 +1140,7 @@ classify_faces_impl(const uint8_t *face_counts, size_t face_count,
 
   ScratchScope scratch_a_guard(scratch_a);
 
-  // All faces zero-sided: no edges to hash, and the half-edge allocations below
-  // reject zero-size requests. Every face keeps the class 0 pushed above.
+  // All faces zero-sided: no corners or edges to hash; every face keeps class 0.
   if (index_count == 0)
     return;
 

@@ -2,9 +2,6 @@
 # Fail when a glob-discovered test suite is empty.
 # JavaScript globs must reach every conventionally named test.
 #
-# Discovery should absorb additions without a maintenance edit, while an empty
-# match must never be reported as a passing suite.
-#
 # usage: require_test_files.sh <glob>
 set -eu
 

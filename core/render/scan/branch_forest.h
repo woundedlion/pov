@@ -134,8 +134,9 @@ HS_HOT_INLINE inline void maybe_attach_clip_plane(SDF::PolylineMember &member,
  * @param blk Block holding both runs.
  * @param rh Run whose first node its parent owns.
  * @param out_birth_q8 Receives the run's start time.
- * @param out_noise_u7 Receives the join noise, or zero without a live parent.
- * @return Join position, or the X axis without a live parent. */
+ * @param out_noise_u7 Receives the join noise, or zero once compaction drops
+ * the parent run.
+ * @return Join position, or the X axis once the parent run is dropped. */
 template <typename ForestT>
 HS_HOT_INLINE inline math::Vector
 decode_parent_join(const ForestT &forest,

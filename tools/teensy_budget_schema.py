@@ -50,8 +50,7 @@ def declares_components(budget: dict) -> bool:
 
 
 class BudgetSchemaError(ValueError):
-    """A budgets entry carries a key the gate would never read, or omits a
-    required region / layout symbol."""
+    """The budgets file violates the gate's schema."""
 
 
 # Every key the gate reads, per nesting level. Region names, component names and

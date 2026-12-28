@@ -863,8 +863,8 @@ inline constexpr float AIROCEAN_TRANSFORMS[][2][4] = {
     {{0.2863114437f, 0.2070063213f, 0.9355074239f, 0.3035309991f},
      {0.6079419899f, 0.7154153424f, -0.3443652491f, 3.680117785f}}};
 
-/** @brief Extent of the unfolded net along its second axis, the axis the
- *         quarter-turn layout reflects about. */
+/** @brief Extent of the unfolded net along its second axis; the quarter-turn
+ *         layout's horizontal offset. */
 inline constexpr float AIROCEAN_NET_HEIGHT = 5.78304223331047f;
 
 /**

@@ -78,7 +78,7 @@ protected:
       bridge_preparation;    /**< Next opening bridge classes and hosts. */
   int preparation_delay = 0; /**< Frames until immutable bridge preparation. */
   /** Device persistent budget of the current shape's split; the host arena is
-   * over-provisioned, so gates check the resident persistent high-water against
+   * over-provisioned, so gates check the persistent arena's live offset against
    * this. */
   size_t device_persistent_budget = 0;
   const Animation::OpLeg::Landing *build_landing =

@@ -1112,8 +1112,8 @@ struct CubedSphere : FrameConjugateFromState<State>,
 };
 
 /** @brief Airocean icosahedral net; `Horizontal` turns the finished net a
-    quarter turn and `EdgeDistanceRequired` makes the kernel compute the
-     per-edge cut distances unconditionally.
+ * quarter turn and `EdgeDistanceRequired` makes the kernel compute the
+ * per-edge cut distances unconditionally.
  * @tparam State Frame-state provider.
  * @tparam Horizontal Whether to turn the net a quarter turn.
  * @tparam EdgeDistanceRequired Whether to measure cut distances. */
