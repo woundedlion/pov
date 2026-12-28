@@ -42,6 +42,24 @@ static_assert(std::size(QUAD_GRID_SOLID_IDS) ==
               static_cast<size_t>(QuadGridSolid::DELTOIDAL_HEXECONTAHEDRON) +
                   1);
 
+/** @brief Base meshes in QuadGridSolid order. */
+inline constexpr Solids::BaseMesh QUAD_GRID_MESHES[] = {
+    Solids::BaseMesh::CUBE,
+    Solids::BaseMesh::TETRAHEDRON,
+    Solids::BaseMesh::RHOMBIC_DODECAHEDRON,
+    Solids::BaseMesh::DELTOIDAL_ICOSITETRAHEDRON,
+    Solids::BaseMesh::RHOMBIC_TRIACONTAHEDRON,
+    Solids::BaseMesh::DELTOIDAL_HEXECONTAHEDRON};
+static_assert(
+    []() consteval {
+      for (size_t i = 0; i < std::size(QUAD_GRID_SOLID_IDS); ++i)
+        if (!Solids::id_matches_label(QUAD_GRID_SOLID_IDS[i],
+                                      QUAD_GRID_MESHES[i]))
+          return false;
+      return std::size(QUAD_GRID_MESHES) == std::size(QUAD_GRID_SOLID_IDS);
+    }(),
+    "QUAD_GRID_SOLID_IDS must name QUAD_GRID_MESHES in order");
+
 /** @brief Face-local unit-square coordinates and weave parity. */
 struct QuadFaceSample {
   uint8_t face; ///< Quad or kite face index.
@@ -155,26 +173,8 @@ inline QuadFaceHomography make_quad_homography(const math::Vector &v0,
  * @param solid Selected quad-grid solid (must not be CUBE).
  * @return Registry entry building the base PolyMesh. */
 inline const Solids::Entry &registry_entry(QuadGridSolid solid) {
-  switch (solid) {
-  case QuadGridSolid::TETRAHEDRON:
-    return Solids::get_entry(
-        static_cast<size_t>(Solids::BaseMesh::TETRAHEDRON));
-  case QuadGridSolid::RHOMBIC_DODECAHEDRON:
-    return Solids::get_entry(
-        static_cast<size_t>(Solids::BaseMesh::RHOMBIC_DODECAHEDRON));
-  case QuadGridSolid::DELTOIDAL_ICOSITETRAHEDRON:
-    return Solids::get_entry(
-        static_cast<size_t>(Solids::BaseMesh::DELTOIDAL_ICOSITETRAHEDRON));
-  case QuadGridSolid::RHOMBIC_TRIACONTAHEDRON:
-    return Solids::get_entry(
-        static_cast<size_t>(Solids::BaseMesh::RHOMBIC_TRIACONTAHEDRON));
-  case QuadGridSolid::DELTOIDAL_HEXECONTAHEDRON:
-    return Solids::get_entry(
-        static_cast<size_t>(Solids::BaseMesh::DELTOIDAL_HEXECONTAHEDRON));
-  case QuadGridSolid::CUBE:
-    break;
-  }
-  return Solids::get_entry(static_cast<size_t>(Solids::BaseMesh::CUBE));
+  return Solids::get_entry(
+      static_cast<size_t>(QUAD_GRID_MESHES[static_cast<size_t>(solid)]));
 }
 
 /** @brief Populates a QuadSolidTable from a registry solid's PolyMesh.

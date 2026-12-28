@@ -81,6 +81,25 @@ inline constexpr const char *BASE_MESH_OPTIONS[] = {
 #undef HS_BASE_MESH_LABEL
 };
 
+/**
+ * @brief Whether a catalog id is a mesh's display label in lowercase, with
+ *        hyphens for spaces.
+ * @param id Catalog id.
+ * @param mesh Base mesh the id names.
+ * @return True on an exact match.
+ */
+consteval bool id_matches_label(const char *id, BaseMesh mesh) {
+  for (const char *label = BASE_MESH_OPTIONS[static_cast<size_t>(mesh)]; *label;
+       ++label) {
+    char c = *label;
+    if (c >= 'A' && c <= 'Z')
+      c = static_cast<char>(c - 'A' + 'a');
+    if (*id++ != (c == ' ' ? '-' : c))
+      return false;
+  }
+  return *id == '\0';
+}
+
 /// C++ spellings (`BaseMesh::NAME`), indexed by BaseMesh ordinal.
 inline constexpr const char *BASE_MESH_EXPORT_OPTIONS[] = {
 #define HS_BASE_MESH_EXPORT(name, label) "BaseMesh::" #name,
