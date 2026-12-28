@@ -41,7 +41,7 @@
               "type": "object",
               "minProperties": 1,
               "additionalProperties": {
-                "enum": ["COLUMN_ZERO", "WRAP_COLUMNS", "NORTH_ROW", "SOUTH_ROW", "POLE_BANDS", "HORIZON_COLUMNS", "OCTANT_COLUMNS", "MIRROR_GRID", "CARDINAL_POINTS", "FRAME_PERIMETER", "EQUATOR_ROW", "FRONT_AXIS_POINT"]
+                "enum": ["COLUMN_ZERO", "WRAP_COLUMNS", "NORTH_ROW", "SOUTH_ROW", "POLE_BANDS", "HORIZON_COLUMNS", "OCTANT_COLUMNS", "MIRROR_GRID", "CARDINAL_POINTS", "FRAME_PERIMETER", "EQUATOR_ROW"]
               }
             }
           }
@@ -123,7 +123,7 @@
                       "hue_noise_phase": { "type": "number" },
                       "operations": {
                         "type": "array", "minItems": 1, "uniqueItems": true,
-                        "items": { "enum": ["FULL_FRAME", "COLUMN_ZERO", "WRAP_COLUMNS", "NORTH_ROW", "SOUTH_ROW", "POLE_BANDS", "HORIZON_COLUMNS", "OCTANT_COLUMNS", "MIRROR_GRID", "CARDINAL_POINTS", "FRAME_PERIMETER", "EQUATOR_ROW", "FRONT_AXIS_POINT"] }
+                        "items": { "enum": ["FULL_FRAME", "COLUMN_ZERO", "WRAP_COLUMNS", "NORTH_ROW", "SOUTH_ROW", "POLE_BANDS", "HORIZON_COLUMNS", "OCTANT_COLUMNS", "MIRROR_GRID", "CARDINAL_POINTS", "FRAME_PERIMETER", "EQUATOR_ROW"] }
                       }
                     }
                   }

@@ -65,8 +65,6 @@ template <int W, int H> bool selected_pixel(Operation operation, int x, int y) {
     return x == 0 || x == W - 1 || y == 0 || y == H - 1;
   case Operation::EQUATOR_ROW:
     return y == H / 2;
-  case Operation::FRONT_AXIS_POINT:
-    return x == 0 && y == H / 2;
   default:
     return true;
   }

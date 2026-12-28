@@ -75,8 +75,6 @@ def _selected_pixel(mapping: str, x: int, y: int, width: int, height: int) -> bo
         return x in (0, width - 1) or y in (0, height - 1)
     if mapping == "EQUATOR_ROW":
         return y == height // 2
-    if mapping == "FRONT_AXIS_POINT":
-        return x == 0 and y == height // 2
     raise CaptureError(f"unknown spatial probe mapping {mapping}")
 
 
