@@ -372,6 +372,21 @@ shade_layered_palette(const LayeredFieldSample &sample,
       return {acc, top_map.coordinate};
   }
 
+  const auto add_underlay = [&](float value, float coordinate, float opacity,
+                                bool second) HS_HOT_INLINE {
+    const float gain =
+        brightness_envelope_gain(value, state.brightness_envelope,
+                                 state.brightness_bottom, state.brightness_top);
+    Color4 under = state.palette->get(coordinate);
+    under.alpha *= opacity;
+    if (gain != 1.0f)
+      under.color = under.color * gain;
+    const bool equal_height = equal_top && (second ? sample.coverage <= 0.0f
+                                                   : sample.coverage > 0.0f);
+    acc = equal_height
+              ? composite_equal_height(acc, under, sample.top_z_blend())
+              : composite_over(acc, under);
+  };
   float under_palette_alpha = 0.0f;
   if (sample.under_coverage_q16 != 0u || sample.under2_trans1_q16 < 65535u) {
     const float uv = sample.under_value();
@@ -384,16 +399,7 @@ shade_layered_palette(const LayeredFieldSample &sample,
       const float under_o =
           sample.under_coverage() * eff_trans * under_palette_alpha;
       if (under_o > 0.0f) {
-        const float under_g = brightness_envelope_gain(
-            uv, state.brightness_envelope, state.brightness_bottom,
-            state.brightness_top);
-        Color4 under = state.palette->get(under_map.coordinate);
-        under.alpha *= under_o;
-        if (under_g != 1.0f)
-          under.color = under.color * under_g;
-        acc = (equal_top && sample.coverage > 0.0f)
-                  ? composite_equal_height(acc, under, sample.top_z_blend())
-                  : composite_over(acc, under);
+        add_underlay(uv, under_map.coordinate, under_o, false);
         if (acc.alpha >= 1.0f && (!equal_top || sample.coverage > 0.0f))
           return {acc, top_map.coordinate};
       }
@@ -410,18 +416,8 @@ shade_layered_palette(const LayeredFieldSample &sample,
     const float u2_o = sample.under2_coverage() * eff_trans0 * eff_trans1 *
                        hs::lerp(state.opacity_low, state.opacity_high, u2v) *
                        u2_map.alpha;
-    if (u2_o > 0.0f) {
-      const float u2_g = brightness_envelope_gain(
-          u2v, state.brightness_envelope, state.brightness_bottom,
-          state.brightness_top);
-      Color4 under2 = state.palette->get(u2_map.coordinate);
-      under2.alpha *= u2_o;
-      if (u2_g != 1.0f)
-        under2.color = under2.color * u2_g;
-      acc = (equal_top && sample.coverage <= 0.0f)
-                ? composite_equal_height(acc, under2, sample.top_z_blend())
-                : composite_over(acc, under2);
-    }
+    if (u2_o > 0.0f)
+      add_underlay(u2v, u2_map.coordinate, u2_o, true);
   }
 
   return {acc, top_map.coordinate};
