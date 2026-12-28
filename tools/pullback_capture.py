@@ -33,10 +33,9 @@ def corpus_operations(programs: dict):
     mappings = programs["corpus"]["probe_operations"]
     for program in programs["programs"]:
         for preset in program["presets"]:
-            for case in program["parameter_cases"]:
-                case_id = case["id"]
+            for case_id, mapping in CASE_OPERATIONS.items():
                 yield {"preset": preset, "name": f"case:{case_id}",
-                       "mapping": CASE_OPERATIONS[case_id]}
+                       "mapping": mapping}
             for category, probes in program["probes"].items():
                 for probe in probes:
                     name = f"{category}:{probe}"

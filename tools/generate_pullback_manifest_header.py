@@ -11,15 +11,13 @@ from functools import cache
 from pathlib import Path
 
 
-CASE_IDS = {"default", "endpoint_min", "endpoint_max", "interior"}
 CONFIGURATIONS = ("native-debug", "wasm-release", "wasm-strict-fp")
 RESOLUTIONS = ((96, 20), (288, 144))
 RESOLUTION_KEYS = {f"{width}x{height}" for width, height in RESOLUTIONS}
 PROTOCOL_DEFINITION = Path(__file__).with_name("pullback_operations.def")
 SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema"
 SCHEMA_ROOT_REFS = {"#/$defs/programManifest", "#/$defs/oracleManifest"}
-SCHEMA_CLOSED_DEFS = ("parameterCase", "probes",
-                      "program", "programManifest", "metric",
+SCHEMA_CLOSED_DEFS = ("probes", "program", "programManifest", "metric",
                       "resolutionBaselines", "oracleManifest")
 SCHEMA_KEYWORDS = {
     "$defs", "$id", "$ref", "$schema", "additionalProperties", "const",
@@ -209,8 +207,6 @@ def _validate_programs(document: dict, path: Path) -> None:
         _require(all(index < preset_count for index in presets),
                  f"{path}: {program_id}.presets contains an invalid index")
         covered_presets.extend(presets)
-        _require({case["id"] for case in program["parameter_cases"]} == CASE_IDS,
-                 f"{path}: {program_id} must define default, endpoints, and interior cases")
         for category, probes in program["probes"].items():
             referenced_probes.update(f"{category}:{probe}" for probe in probes)
     _require(sorted(covered_presets) == list(range(preset_count)),

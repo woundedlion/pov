@@ -7,14 +7,6 @@
     { "$ref": "#/$defs/oracleManifest" }
   ],
   "$defs": {
-    "parameterCase": {
-      "type": "object", "additionalProperties": false,
-      "required": ["id", "values"],
-      "properties": {
-        "id": { "enum": ["default", "endpoint_min", "endpoint_max", "interior"] },
-        "values": { "type": "string", "minLength": 1 }
-      }
-    },
     "probes": {
       "type": "object", "additionalProperties": false,
       "required": ["seam", "singularity", "boundary"],
@@ -26,11 +18,10 @@
     },
     "program": {
       "type": "object", "additionalProperties": false,
-      "required": ["id", "presets", "parameter_cases", "probes"],
+      "required": ["id", "presets", "probes"],
       "properties": {
         "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]+$" },
         "presets": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "integer", "minimum": 0 } },
-        "parameter_cases": { "type": "array", "minItems": 4, "maxItems": 4, "uniqueItems": true, "items": { "$ref": "#/$defs/parameterCase" } },
         "probes": { "$ref": "#/$defs/probes" }
       }
     },
