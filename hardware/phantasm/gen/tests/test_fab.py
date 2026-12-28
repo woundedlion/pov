@@ -1162,8 +1162,11 @@ class CommandLineTests(unittest.TestCase):
             with self.subTest(revision=revision):
                 code, text = self.parse(["--revision", revision])
                 self.assertEqual(code, 2)
-                self.assertIn("revision-specific BOM are not validated", text)
-                self.assertIn("rev 1.1 only", text)
+                self.assertIn("fab.py exports rev 1.1 only", text)
+                if revision == "1.2":
+                    self.assertIn("use release.py for rev 1.2", text)
+                else:
+                    self.assertNotIn("release.py", text)
 
     def test_verify_selects_the_digest_check(self):
         self.assertTrue(fab.parse_args(["--verify"]).verify)

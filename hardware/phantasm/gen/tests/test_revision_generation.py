@@ -443,7 +443,7 @@ class PrototypeContractTests(unittest.TestCase):
         result = subprocess.run([sys.executable, str(GEN / "fab.py"), "--revision", "1.3"],
                                 capture_output=True, text=True, check=False)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("revision-specific BOM are not validated", result.stderr)
+        self.assertIn("fab.py exports rev 1.1 only", result.stderr)
 
     def test_prototype_cannot_receive_single_ended_si_score(self):
         with self.assertRaisesRegex(ValueError, "no validated differential-bus scoring model"):

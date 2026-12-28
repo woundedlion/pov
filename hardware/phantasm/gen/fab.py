@@ -1075,9 +1075,9 @@ def validate_assembly_metadata(posrows, assembled, *, revision=ROUTED_REVISION):
 
 def fabrication_revision(value):
     if value != ROUTED_REVISION:
+        hint = "; use release.py for rev 1.2" if value == "1.2" else ""
         raise argparse.ArgumentTypeError(
-            f"rev {value}: routing, protection and revision-specific BOM are not validated; "
-            "the exporter supports rev 1.1 only")
+            f"rev {value}: fab.py exports rev {ROUTED_REVISION} only{hint}")
     return value
 
 
