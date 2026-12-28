@@ -2923,7 +2923,8 @@ def _relink_finalists(
     )
     stage["qualification"] = qualification
     ctx.save_cp()
-    if set(base_rec.playlist) <= {wl.effect for wl in workloads} and qualification["status"] != "pass":
+    if (shortlist_entries and set(base_rec.playlist) <= {wl.effect for wl in workloads}
+            and qualification["status"] != "pass"):
         print(f"Relink qualification incomplete: {qualification['reasons']}", file=ctx.out)
         qualified_ids = set(qualification["verified_finalist_ids"]) if not qualification["roster_reasons"] else set()
         verified_finalists = [f for f in verified_finalists if f.candidate_id in qualified_ids]

@@ -1078,13 +1078,25 @@ class LayoutPipelineTests(PipelineCase):
         )
         self.assertEqual(protected.target_min_gains_us, explicit.target_min_gains_us)
 
+    def test_empty_shortlist_omits_relink_warning(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "empty_shortlist")
+        hooks, counts = self._build_hooks()
+        stream = io.StringIO()
+        with mock.patch.object(lp, "_search_stage", return_value={"candidates": [], "extra_placement": {}}):
+            outcome = lp.run_pipeline(cfg, hooks=hooks, stream=stream)
+        self.assertFalse(counts["relink"])
+        self.assertIn("empty shortlist", json.loads(outcome.recommendation_path.read_bytes())["reason"])
+        self.assertNotIn("Relink qualification incomplete", stream.getvalue())
+
     def test_failed_relinks_report_gate_reasons_and_run_again(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "failed_relinks")
         hooks, counts = self._build_hooks()
         relink = hooks.relink_fn
         failure = "PlatformIO exited with code 2. See relink.log"
         hooks.relink_fn = lambda *args: replace(relink(*args), failure_note=failure)
-        outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        stream = io.StringIO()
+        outcome = lp.run_pipeline(cfg, hooks=hooks, stream=stream)
+        self.assertIn("Relink qualification incomplete", stream.getvalue())
         self.assertEqual(counts["measure_total"], 0)
         recommendation = json.loads(outcome.recommendation_path.read_bytes())
         self.assertIn("relink verification", recommendation["reason"])
