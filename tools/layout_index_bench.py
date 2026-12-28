@@ -91,16 +91,16 @@ def _validate_move(move, placement):
     lr.require_nonnegative(move["packing_ms"], "packing time")
     if not changes or (kind == "single") != (len(changes) == 1):
         raise ValueError("move kind does not match its changed selectors")
-    if kind == "swap" and (
-        len(changes) != 2 or {a for a, _ in changes.values()} != {placement[k][0] for k in changes}
-    ):
-        raise ValueError("a swap must exchange two addresses")
     for key, (address, size) in changes.items():
         if (type(address) is not int or type(size) is not int
                 or key not in placement or placement[key][1] != size or placement[key][0] == address
                 or region_for_address(placement[key][0]) != "FLASH"
                 or not is_flash_code_span(address, size)):
             raise ValueError(f"invalid packed move for {key}")
+    if kind == "swap" and (
+        len(changes) != 2 or {a for a, _ in changes.values()} != {placement[k][0] for k in changes}
+    ):
+        raise ValueError("a swap must exchange two addresses")
     ranges = sorted((a, a + size, k) for k, (a, size) in (placement | changes).items())
     for (_, end, left), (start, _, right) in zip(ranges, ranges[1:]):
         if end > start and (left in changes or right in changes):

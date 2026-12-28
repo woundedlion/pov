@@ -149,6 +149,9 @@ class IndexBenchmarkTests(unittest.TestCase):
     def test_invalid_moves(self):
         """Reject mislabeled swaps, unchanged layouts and unmeasured packing costs."""
         placement = {"a": (FLASH, 8), "b": (FLASH + 32, 8)}
+        swap = {"a": placement["b"], "unknown": placement["a"]}
+        with self.assertRaisesRegex(ValueError, "invalid packed move for unknown"):
+            bench._validate_move(dict(changes=swap, kind="swap", packing_ms=0, certified=True), placement)
         for changes, kind, cost in (
             (placement, "swap", 0),
             ({"a": (FLASH + 2, 8), "b": (FLASH + 64, 8)}, "swap", 0),
