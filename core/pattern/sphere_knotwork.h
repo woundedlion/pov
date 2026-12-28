@@ -827,7 +827,8 @@ struct SphereKnotwork {
       };
       dst.curves[0] =
           vertex == KnotworkVertex::TREFOIL
-              ? Ornament{radius(0.18f), depth, 3, radius(0.061f), 8}
+              ? Ornament{radius(0.18f), depth, 3, radius(0.061f),
+                         Ornament::MAX_STEPS}
               : Ornament{
                     radius(vertex == KnotworkVertex::MEDALLION ? 0.24f : 0.20f),
                     depth};

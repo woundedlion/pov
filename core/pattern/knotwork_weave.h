@@ -899,8 +899,9 @@ struct Ornament {
     return {r * cosf(angle), r * sinf(angle)};
   }
 
-  using HalfLobe = std::array<
-      float, 5>; ///< Spherical prefix lengths up to the lobe's reflection axis.
+  static constexpr int MAX_STEPS = 8; ///< Maximum segments per lobe.
+  /// Spherical prefix lengths up to the lobe's reflection axis.
+  using HalfLobe = std::array<float, MAX_STEPS / 2 + 1>;
 
   /** @param prefix Segment starts on half of one lobe.
    * @return Length in source radians. */
@@ -1112,7 +1113,8 @@ struct FaceWeave {
     case KnotworkCenter::STAR:
       return {0.585f * r, shape.depth, shape.sides, 0.215f * r, 2};
     case KnotworkCenter::FLOWER:
-      return {0.55f * r, shape.depth, shape.sides, 0.165f * r, 8};
+      return {0.55f * r, shape.depth, shape.sides, 0.165f * r,
+              Ornament::MAX_STEPS};
     case KnotworkCenter::CONCENTRIC:
       return {(index == 0 ? 0.32f : 0.73f) * r, shape.depth};
     default:
