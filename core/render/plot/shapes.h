@@ -727,7 +727,8 @@ struct Ring {
                               float time) {
       shader(point, f, time == 1.0f ? opacity : fade(age_at(time)));
     };
-    const float polar[2] = {growth(age_at(0.0f)) * (math::PI_F * 0.5f),
+    const float start_radius = growth(start_age);
+    const float polar[2] = {start_radius * (math::PI_F * 0.5f),
                             growth(age_at(1.0f)) * (math::PI_F * 0.5f)};
     const float cos_polar[2] = {cosf(polar[0]), cosf(polar[1])};
     const float sin_polar[2] = {sinf(polar[0]), sinf(polar[1])};
@@ -740,7 +741,6 @@ struct Ring {
       const size_t endpoint = time == 1.0f;
       return ring_vertex<W>(basis, cos_polar[endpoint], sin_polar[endpoint], i);
     };
-    const float start_radius = growth(start_age);
     GeometryCallback geometry{vertex,
                               bound(float(age) - start_age, start_radius)};
     draw_timed<W, H>(pipeline, canvas, ring, fragment, geometry, start_radius);
