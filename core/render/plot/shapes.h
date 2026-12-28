@@ -1170,6 +1170,21 @@ private:
                                 star.phase_origin, num_sides);
   }
 
+  template <int W, int H, typename PipelineT>
+  static void
+  draw_sampled(PipelineT &pipeline, Canvas &canvas, const Render::Star &star,
+               VertexShaderRef vertex_shader, FragmentShaderRef fragment_shader,
+               void (&sample_fn)(Fragments &, const Render::Star &)) {
+    math::Basis projection_basis;
+    const math::Basis *edge_basis =
+        Projection::edge_basis(star, projection_basis);
+    draw_fragments<W, H>(pipeline, canvas, vertex_shader, fragment_shader,
+                         {.capacity = static_cast<size_t>(star.sides * 2 + 2),
+                          .omit_end = true,
+                          .planar_basis = edge_basis},
+                         [&](Fragments &points) { sample_fn(points, star); });
+  }
+
 public:
   /** @brief Computes reusable radius trigonometry for position-only sampling.
    *  @param radius Outer radius (0-2).
@@ -1317,15 +1332,8 @@ public:
                    VertexShaderRef vertex_shader = {}) {
     const int num_sides = star.sides;
     HS_CHECK(num_sides >= 1, "Star::draw: num_sides %d < 1", num_sides);
-    math::Basis projection_basis;
-    const math::Basis *edge_basis =
-        Projection::edge_basis(star, projection_basis);
-
-    draw_fragments<W, H>(pipeline, canvas, vertex_shader, fragment_shader,
-                         {.capacity = static_cast<size_t>(num_sides * 2 + 2),
-                          .omit_end = true,
-                          .planar_basis = edge_basis},
-                         [&](Fragments &points) { sample(points, star); });
+    draw_sampled<W, H>(pipeline, canvas, star, vertex_shader, fragment_shader,
+                       sample);
   }
 
   /**
@@ -1346,16 +1354,8 @@ public:
     const int num_sides = star.sides;
     HS_CHECK(num_sides >= 1, "Star::draw_continuous: num_sides %d < 1",
              num_sides);
-    math::Basis projection_basis;
-    const math::Basis *edge_basis =
-        Projection::edge_basis(star, projection_basis);
-
-    draw_fragments<W, H>(
-        pipeline, canvas, {}, fragment_shader,
-        {.capacity = static_cast<size_t>(num_sides * 2 + 2),
-         .omit_end = true,
-         .planar_basis = edge_basis},
-        [&](Fragments &points) { sample_continuous(points, star); });
+    draw_sampled<W, H>(pipeline, canvas, star, {}, fragment_shader,
+                       sample_continuous);
   }
 };
 
