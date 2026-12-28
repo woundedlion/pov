@@ -644,7 +644,7 @@ def run(args, ref, spec, controls, metas, users, cache, margin, rows, validation
         for right in singles[i + 1:]:
             if len(joint) >= args.finalists:
                 break
-            if pair := joined([left, right]):
+            if pair := joined([left, right], operator="finalist-pair"):
                 joint.append(pair)
     if args.bundle:
         for group in _bundles(singles, args.bundle):

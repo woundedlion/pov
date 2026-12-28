@@ -416,8 +416,7 @@ class CampaignTests(unittest.TestCase):
         evidence["measurements"].append(dict(win, safe=False))
         self.assertFalse(select())
 
-    def test_shortlist_omits_a_measured_parent_rebuilt_by_evolution(self):
-        """One parent that improved two effects splits into choices whose union is the parent."""
+    def _two_effect_portfolio(self, *, population):
         incumbent = self.before["placement"]
         moves = {key: {key: (0x60010000 + i * 4096, 32)} for i, key in enumerate("AB")}
         parent = dict(moved=moves["A"] | moves["B"], effects=["E", "F"])
@@ -425,30 +424,42 @@ class CampaignTests(unittest.TestCase):
                    for effect, moved in zip("EF", moves.values(), strict=True)]
 
         def compose(ref, recipe, group, resolved=None):
-            return dict(recipe={}, moved={k: v for p in group for k, v in p["moved"].items()},
+            return dict(recipe={}, operator="joint", moved={k: v for p in group for k, v in p["moved"].items()},
                         effects=sorted({e for p in group for e in p["effects"]}))
 
         def screen(batch, *params, full):
             for p in batch:
                 p.update(eligible=True, missing=[], score=1.0, utility=1.0)
 
+        candidates = [] if population else [
+            dict(p, operator="private", target=dict(gain_us=1, score=1)) for p in choices
+        ]
         zero = {k: dict(passes_30pct=False) for k in ("image", "effect")}
         with (
             TemporaryDirectory() as folder,
             patch.object(portfolio.lm, "incumbent_placement", return_value=incumbent),
             patch.object(portfolio.lref, "check_incumbent_recipe", return_value=SimpleNamespace(resolved=True)),
-            patch.object(portfolio, "_round", return_value=({}, {}, [])),
+            patch.object(portfolio, "_round", return_value=({}, {}, candidates)),
             patch.object(portfolio, "_component", return_value=(parent, {})),
             patch.object(portfolio, "_measured_choices", return_value=choices),
             patch.object(portfolio.moves, "compose", side_effect=compose),
             patch.object(portfolio, "screen", side_effect=screen),
             patch.object(portfolio, "_checked_recipe", return_value={}),
         ):
-            args = SimpleNamespace(finalists=4, seed=7, bundle=0, active=0, population=1, parent=[Path("parent")],
-                                   output_dir=Path(folder), allocation="benchmark")
+            args = SimpleNamespace(finalists=4, seed=7, bundle=0, active=0, population=population,
+                                   parent=[Path("parent")], output_dir=Path(folder), allocation="benchmark")
             result = portfolio.run(args, None, dict(incumbent_recipe={}, manifest={}, hex_sha256="base"),
                                    dict(E=self.before, F=self.before), dict(E=self.meta, F=self.meta), {}, None, 0, [],
                                    dict(zero, selection=dict(beats_both=False)))
+        return result, parent
+
+    def test_shortlisted_pair_has_a_distinct_operator(self):
+        result, parent = self._two_effect_portfolio(population=0)
+        pair, = [p for p in result["shortlist"] if p["moved"] == parent["moved"]]
+        self.assertEqual(pair["operator"], "finalist-pair")
+
+    def test_shortlist_omits_a_measured_parent_rebuilt_by_evolution(self):
+        result, parent = self._two_effect_portfolio(population=1)
         self.assertEqual([p["moved"] for p in result["joint"]], [parent["moved"]])
         self.assertEqual(result["shortlist"], [])
 
