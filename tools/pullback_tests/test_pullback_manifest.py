@@ -100,11 +100,11 @@ class DuplicateJsonKeys(unittest.TestCase):
 
 class ManifestValidation(unittest.TestCase):
     def test_invalid_protocol_definition_uses_the_cli_diagnostic(self):
-        for content in (None, 'invalid protocol'):
+        for content in (None, b'invalid protocol', b'\xff'):
             with self.subTest(content=content), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / 'operations.def'
                 if content is not None:
-                    path.write_text(content, encoding='utf-8')
+                    path.write_bytes(content)
                 generator.protocol_definition.cache_clear()
                 stderr = io.StringIO()
                 try:
@@ -117,6 +117,17 @@ class ManifestValidation(unittest.TestCase):
                     self.assertNotIn('Traceback', stderr.getvalue())
                 finally:
                     generator.protocol_definition.cache_clear()
+
+    def test_output_below_a_file_uses_the_cli_diagnostic(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory) / "blocked"
+            parent.touch()
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
+                generator.main(["--output", str(parent / "header.h")])
+            self.assertEqual(raised.exception.code, 2)
+            self.assertIn(parent.name, stderr.getvalue())
+            self.assertNotIn("Traceback", stderr.getvalue())
 
     def test_generator_main_returns_success_for_validation(self):
         self.assertEqual(generator.main([

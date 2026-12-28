@@ -30,7 +30,7 @@ SCHEMA_KEYWORDS = {
 def _load_protocol_definition(path: Path):
     try:
         source = path.read_text(encoding="utf-8")
-    except OSError as error:
+    except (OSError, UnicodeError) as error:
         raise ManifestError(f"{path}: {error}") from error
     preset_matches = re.findall(r"^HS_PULLBACK_PRESET_COUNT\((\d+)\)$",
                                 source, re.MULTILINE)
@@ -387,8 +387,11 @@ def main(argv=None) -> int:
         parser.error(f"header generation failed: {error}")
     if args.validate_only:
         return 0
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(header, encoding="utf-8", newline="\n")
+    try:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(header, encoding="utf-8", newline="\n")
+    except OSError as error:
+        parser.error(str(error))
     return 0
 
 
