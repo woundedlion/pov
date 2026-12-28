@@ -3118,17 +3118,11 @@ private:
             tip.reserved_nodes == 0u) {
           seal_steered_tip_last_node(tip);
           tip.reserved_nodes = 0u;
-          uint32_t serial = next_serial++;
-          if (tip.block_slot < static_cast<uint16_t>(BLOCK_CAP) &&
-              handles[tip.block_slot].state != 0u) {
-            auto *fblk = block_at(tip.block_slot);
-            fblk->flags =
-                static_cast<uint8_t>(fblk->flags & ~BRANCH_BLOCK_GROWING);
-            serial = fblk->serial;
-          }
-          if (!push_event({tip.path_time_q8, serial, static_cast<uint16_t>(i),
-                           static_cast<uint8_t>(BranchEventKind::CHAIN_END),
-                           0u}))
+          auto *blk = block_at(tip.block_slot);
+          blk->flags = static_cast<uint8_t>(blk->flags & ~BRANCH_BLOCK_GROWING);
+          if (!push_event(
+                  {tip.path_time_q8, blk->serial, static_cast<uint16_t>(i),
+                   static_cast<uint8_t>(BranchEventKind::CHAIN_END), 0u}))
             free_tip(static_cast<uint16_t>(i));
           break;
         }
