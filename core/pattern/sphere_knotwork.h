@@ -685,6 +685,7 @@ struct SphereKnotwork {
     const PolygonSolidTable *table = nullptr; ///< Cached solid face frames.
     knotwork_detail::StrandIdKey ids{}; ///< Routing and identity numbering.
     float cell_denom = 1.0f;            ///< Solid-wide cell glow scale.
+    float cell_span = 0.0f;             ///< Cell glow distance span in radians.
     float inner = 0.06f;                ///< Inward alpha fade start.
     float outer = 0.11f;                ///< Ribbon half-width.
     float inv_outer = 9.09f;            ///< Reciprocal ribbon half-width.
@@ -1106,6 +1107,9 @@ struct SphereKnotwork {
       border = params.border;
       profile = static_cast<KnotworkProfile>(params.profile);
       output = static_cast<KnotworkOutput>(params.output);
+      cell_span = output == KnotworkOutput::CELL_GLOW
+                      ? asinf(fminf(outer + cell_denom, 1.0f)) - asinf(outer)
+                      : 0.0f;
       const float max_outer = (profile == KnotworkProfile::CALLIGRAPHIC ||
                                profile == KnotworkProfile::BEADED)
                                   ? outer * ribbon::MAX_PROFILE_SCALE
@@ -2410,12 +2414,11 @@ private:
                              0.0f, 1.0f);
       if constexpr (SHADE)
         if (fragments) {
-          const float span =
-              asinf(fminf(outer + prepared.cell_denom, 1.0f)) - asinf(outer);
           const float face = static_cast<float>(face_idx);
           const float last = static_cast<float>(
               table.face_count > 1 ? table.face_count - 1 : 1);
-          cell = material(cell, cell, cell * span, face, face / last);
+          cell = material(cell, cell, cell * prepared.cell_span, face,
+                          face / last);
         }
       return {cell, coverage};
     };
