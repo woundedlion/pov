@@ -693,9 +693,12 @@ inline void test_chamber_noise_cache_every_group() {
 }
 
 /** @brief Octahedral kaleidoscope with phase-sampled noise hue.
- * @tparam Noise Direct-noise evaluation of the phase-sampled layer. */
-template <Pullback::PhaseNoise Noise>
+ * @tparam Noise Direct-noise evaluation of the phase-sampled layer.
+ * @tparam Circle Whether to reserve an outgoing endpoint. */
+template <Pullback::PhaseNoise Noise, bool Circle = false>
 struct OctahedralNoiseSpec : Pullback::Spec {
+  /// Reserves the outgoing Circle state.
+  static constexpr bool CIRCLE_DEPARTURES = Circle;
   /// Samples column times with the selected noise evaluation.
   static constexpr auto TEMPORAL =
       Pullback::TemporalPolicy::phase(Pullback::PaletteCache::LAB_RGB, Noise);
@@ -725,17 +728,21 @@ struct OctahedralNoiseSpec : Pullback::Spec {
 
 /** @brief Composed octahedral noise-hue probe.
  * @tparam Noise Direct-noise evaluation of the phase-sampled layer.
- * @tparam Stationary Whether the noise recipe is stationary. */
-template <Pullback::PhaseNoise Noise, bool Stationary = false>
+ * @tparam Stationary Whether the noise recipe is stationary.
+ * @tparam Circle Whether to reserve an outgoing endpoint. */
+template <Pullback::PhaseNoise Noise, bool Stationary = false,
+          bool Circle = false>
 struct OctahedralNoiseProbe
     : Pullback::ComposedEffect<SMALL_W, SMALL_H,
-                               OctahedralNoiseProbe<Noise, Stationary>,
-                               OctahedralNoiseSpec<Noise>> {
+                               OctahedralNoiseProbe<Noise, Stationary, Circle>,
+                               OctahedralNoiseSpec<Noise, Circle>> {
   /** @brief Composed-effect base. */
-  using Base = Pullback::ComposedEffect<SMALL_W, SMALL_H,
-                                        OctahedralNoiseProbe<Noise, Stationary>,
-                                        OctahedralNoiseSpec<Noise>>;
+  using Base =
+      Pullback::ComposedEffect<SMALL_W, SMALL_H,
+                               OctahedralNoiseProbe<Noise, Stationary, Circle>,
+                               OctahedralNoiseSpec<Noise, Circle>>;
   using Params = typename Base::Params; ///< Probe parameter block.
+  using Base::device_footprint_bytes;
   /** @brief Stable identifiers exported for the probe presets. */
   static constexpr std::array<std::string_view, 1> PRESET_IDS{"octahedral"};
   /** @brief Version of the serialized parameter schema. */
@@ -864,6 +871,10 @@ inline void test_chamber_noise_cache_composes_stationary_table() {
   using Cached =
       OctahedralNoiseProbe<Pullback::PhaseNoise::CHAMBER_CACHE, true>;
   using Direct = OctahedralNoiseProbe<Pullback::PhaseNoise::DIRECT, true>;
+  using Circle = OctahedralNoiseProbe<Pullback::PhaseNoise::DIRECT, true, true>;
+  static_assert(Direct::stationary_noise_resident());
+  static_assert(!Circle::stationary_noise_resident());
+  static_assert(Circle::device_footprint_bytes() <= DEVICE_PERSISTENT_BUDGET);
   static_assert(Cached::stationary_noise_resident());
   bool cached = true, table = false, direct_cached = false,
        direct_table = false;

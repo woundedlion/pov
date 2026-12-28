@@ -798,7 +798,7 @@ public:
 protected:
   /** @return Device persistent bytes reserved for the composed runtime. */
   static consteval size_t device_footprint_bytes() {
-    return Traits::template footprint_bytes<State, true>() + circle_bytes();
+    return footprint_bytes<State, true>();
   }
 
   /// Descriptors the arena-backed parameter array holds.
@@ -1328,8 +1328,7 @@ private:
     if constexpr (authored_stationary_noise<Resource>()) {
       using Candidate =
           StateLayout<typename Clocks::template Through<Resource>::Storage>;
-      return Traits::template footprint_bytes<Candidate, true>() <=
-             DEVICE_PERSISTENT_BUDGET;
+      return footprint_bytes<Candidate, true>() <= DEVICE_PERSISTENT_BUDGET;
     }
     return false;
   }
@@ -1350,22 +1349,27 @@ public:
 private:
   using State = StateLayout<typename Clocks::Storage>;
 
-  struct CircleSource {
-    explicit CircleSource(const Params &params)
+  template <typename Layout> struct CircleSourceLayout {
+    explicit CircleSourceLayout(const Params &params)
         : clocks(params), palette(params.template get<"color">()) {}
 
-    State state;
+    Layout state;
     Clocks clocks;
     ComposedPalette<Traits> palette;
   };
 
-  static consteval size_t circle_bytes() {
+  using CircleSource = CircleSourceLayout<State>;
+
+  template <typename Layout, bool Device = false>
+  static consteval size_t footprint_bytes() {
+    constexpr size_t LIVE = Traits::template footprint_bytes<Layout, Device>();
     if constexpr (SpecT::CIRCLE_DEPARTURES)
-      return sizeof(CircleSource) + alignof(CircleSource) +
+      return LIVE + sizeof(CircleSourceLayout<Layout>) +
+             alignof(CircleSourceLayout<Layout>) +
              PaletteCycler::generated_arena_bytes() +
              (AUTHORED_PALETTE ? BakedPalette::required_arena_bytes() : 0) +
              (TEMPORAL_SAMPLING ? BakedPalette::required_arena_bytes() : 0);
-    return 0;
+    return LIVE;
   }
 
   HS_FLASH_MEMBER void prepare_circle_source(CircleSource &out) {
@@ -1508,8 +1512,7 @@ private:
   }
 
   /// Persistent-arena bytes one instance claims.
-  static constexpr size_t FOOTPRINT_BYTES =
-      Traits::template footprint_bytes<State>() + circle_bytes();
+  static constexpr size_t FOOTPRINT_BYTES = footprint_bytes<State>();
 
   /** @brief Registered flexible-modulation names.
    * @return Arena-owned names, or null before init(). */
