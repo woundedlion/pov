@@ -141,17 +141,6 @@ struct DisplaceSymmetric
     : FieldDisplaceModel<DisplaceSymmetric, SymmetricDisplaceParams> {
   static constexpr const char *ID = "sphere.displace.symmetric.v2";
   static constexpr const char *NAME = "Symmetric Lens";
-  /** @brief Prepares the rotated invariant field.
-   * @param params Authored invariant controls.
-   * @param phase Accumulated frame rotation, radians.
-   * @return Prepared polynomial tangent field. */
-  static Prepared field(const Params &params, float phase) {
-    HS_CHECK(params.symmetry < std::size(Surface::AUTHORED_SYMMETRY_IDS),
-             "sphere.displace.symmetric: invalid symmetry");
-    HS_CHECK(params.kind < std::size(Surface::AUTHORED_FIELD_KIND_IDS),
-             "sphere.displace.symmetric: invalid field kind");
-    return Surface::tangent_field(params, phase);
-  }
 };
 
 } // namespace Pullback::Interp::Op

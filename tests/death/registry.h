@@ -2999,14 +2999,12 @@ inline const Case *all_cases(int &n) {
                "tangent displacement: invalid integrator"},
               {"pullback_operator_invalid_field_symmetry",
                case_pullback_operator_invalid_field_symmetry,
-               "core/render/pullback/operators/tangent.h",
-               "(params.symmetry < std::size(Surface::AUTHORED_SYMMETRY_IDS)) "
-               "sphere.displace.symmetric: invalid symmetry"},
+               "core/render/pullback/tangent_surface.h",
+               "(symmetry < SYMMETRIC_ORDERS.size() && kind < std::size(AUTHORED_FIELD_KIND_IDS)) invalid symmetric field topology"},
               {"pullback_operator_invalid_field_kind",
                case_pullback_operator_invalid_field_kind,
-               "core/render/pullback/operators/tangent.h",
-               "(params.kind < std::size(Surface::AUTHORED_FIELD_KIND_IDS)) "
-               "sphere.displace.symmetric: invalid field kind"},
+               "core/render/pullback/tangent_surface.h",
+               "(symmetry < SYMMETRIC_ORDERS.size() && kind < std::size(AUTHORED_FIELD_KIND_IDS)) invalid symmetric field topology"},
               {"pullback_operator_invalid_bonne_hemisphere",
                case_pullback_operator_invalid_bonne_hemisphere,
                "core/render/pullback/operators/project.h",
