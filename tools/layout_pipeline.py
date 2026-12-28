@@ -3713,7 +3713,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--from-stage", choices=PIPELINE_STAGES, default=None,
                         help="Restart at this stage (default resume from checkpoint)")
     parser.add_argument("--reset", action="store_true",
-                        help=f"Reset per-run checkpoint (preserves {CAPTURE_LEDGER_FILE})")
+                        help=f"Reset per-run checkpoint (preserves {CAPTURE_LEDGER_FILE} and {BASELINE_LEDGER_FILE})")
     parser.add_argument("--state-dir", type=Path, default=None,
                         help="Checkpoint and report directory (default build/layout_opt/<12-character tree prefix>)")
     parser.add_argument("--image", type=Path, default=None,

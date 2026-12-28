@@ -107,7 +107,7 @@ inline constexpr float GEODESIC_ROW_AA_PAD = 1.0f;
 inline constexpr int CLIP_CUT_COL_PAD = COL_FOOTPRINT + 1;
 
 /**
- * @brief Rows outside the render band a clip cut is placed at.
+ * @brief Base row padding for clip cuts, before AA padding and clamping.
  * @details could_intersect_y takes the band edge itself as an intersection, and
  * the row map's fast-trig round trip moves a cut by a fraction of a row.
  */

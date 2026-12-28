@@ -1281,10 +1281,8 @@ inline void test_islamicstars_seam_copies_are_one_polygon() {
 /**
  * @brief The playback's moving mesh shows no excess colour step at the arm
  *        boundaries or mid-arm.
- * @details Its faces are small beside a half turn, so a seam step stays
- * within a few percent of its neighbours'. Faces reaching a pole draw once
- * per half-arm window; the measured mean across arms and the arm-seam
- * maximum bound these steps.
+ * @details The arm bounds apply to the run's mean arm ratio and the mean
+ * of each frame's larger arm ratio.
  */
 inline void test_islamicstars_playback_motion_is_seam_free() {
   const auto steps = mesh_seam_steps<IslamicStars, 288, 144>(240);

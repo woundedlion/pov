@@ -60,7 +60,7 @@ inline void case_modulation_invalid_preparation() {
   config.version = opaque(uint16_t{0});
   (void)resources.prepare(config, state);
 }
-/** @brief Preparing axial modulation requires a cube table. */
+/** @brief Baked-cube modulation requires an owner with cube capacity. */
 inline void case_modulation_missing_cube_capacity() {
   ColorModulation::Config config;
   config.mechanic.amount = 0.5f;

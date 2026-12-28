@@ -339,8 +339,9 @@ static inline ClipCutBounds make_clip_cut_bounds(const ClipRegion &cr,
  * @return Number of fractions written.
  * @details Every resulting piece lies wholly inside or wholly outside the row
  * band, and the column band when `es.azimuth_bounded`; azimuth-unbounded edges
- * get no column cuts. Cuts sit CLIP_CUT_COL_PAD / CLIP_CUT_ROW_PAD outside the
- * band.
+ * get no column cuts. Column cuts sit `CLIP_CUT_COL_PAD` outside the band.
+ * Row cuts sit `CLIP_CUT_ROW_PAD` outside it, with an extra
+ * `GEODESIC_ROW_AA_PAD` at the top. Both row cuts clamp to the canvas.
  * Both solves run against pos(ang) = a·cos(ang) + cross(axis, a)·sin(ang) over
  * the TrigLUT boundary directions: a meridian half-plane is met at most once
  * (one atan2), a latitude row at most twice (one acos). A cut misplaced by fast

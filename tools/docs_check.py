@@ -144,7 +144,7 @@ CARDINALITY_CLAIMS = (
      "HS_SHADER_PRODUCT_GROUP", "the promoted-descriptor count"),
 )
 
-# Names are matched against the source file kinds Doxyfile documents.
+# Names are matched against the C++ source kinds Doxyfile documents.
 _DOXYFILE = PurePosixPath("Doxyfile")
 _DOXYGEN_SOURCE_SUFFIXES = frozenset({".h", ".cpp", ".ino"})
 _PREDEFINED_NAME_RE = re.compile(r"^[A-Za-z_]\w*")

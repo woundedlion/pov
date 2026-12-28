@@ -114,7 +114,7 @@ inline void measure_mesh_capture_work() {
   hs::clear_mock_time();
 }
 
-/// Frames of the device profile image's IslamicStars run.
+/// Default frame count for an IslamicStars profile replay.
 inline constexpr int PROFILE_REPLAY_FRAMES = 280;
 
 /**
@@ -300,8 +300,8 @@ inline void test_islamicstars_peak_fits_scratch() {
 }
 
 /**
- * @brief Every preset's whole profile run, its builds and its ripples,
- *        deforms within the effect's scratch arenas.
+ * @brief Each preset's first `PROFILE_REPLAY_FRAMES` profile frames deform
+ *        within the effect's scratch arenas.
  */
 inline void test_islamicstars_motion_fits_scratch() {
   for (size_t preset = 0; preset < std::size(IslamicBuildProbe::presets());

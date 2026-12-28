@@ -301,7 +301,7 @@ inline void case_palette_cycler_null_provider() {
                          .fade_frames = 4});
 }
 
-/** @brief Runs a generated cycle whose palette policy changes at one sequence.
+/** @brief Initializes a generated cycle with a policy mismatch at one sequence.
  * @param cycler Cycler under test.
  * @param arena Backing allocator.
  * @param mismatch Sequence number of the incompatible palette. */

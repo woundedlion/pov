@@ -159,6 +159,7 @@ inline void test_pattern_modulated_palette() {
   };
   /// Stateless alpha multiplier.
   struct Mechanic {
+    /// Empty prepared state for the alpha multiplier.
     struct Prepared {};
     static Color4 apply(Color4 c, float scalar, const Prepared &) {
       c.alpha *= scalar;

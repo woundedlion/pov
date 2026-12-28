@@ -30,7 +30,7 @@ namespace Animation {
 enum class BranchGrowthMode : uint8_t {
   CONTINUOUS, ///< Spawn roots continuously up to max_active_tips.
   RELAY,      ///< Graft continuation spans onto finished leader tips.
-  BURST,      ///< Wait for fadeout, then spawn a synchronized root wave.
+  BURST,      ///< Spawn a synchronized root wave as the last one fades out.
 };
 
 /** @brief Spatial arrangement of root seeds on the unit sphere. */

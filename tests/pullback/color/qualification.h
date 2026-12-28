@@ -11,7 +11,7 @@
 
 namespace hs_test::pullback_tests {
 
-/** @brief Prepared hue modulation meets channel limits across cycling palettes. */
+/** @brief Prepared hue modulation meets channel limits over a triadic palette cycle. */
 inline void test_pullback_modulation_lut_qualification() {
   using namespace Pullback;
   using Layer = Color::Modulate<DisplacementLayerProvider>;

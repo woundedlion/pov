@@ -81,7 +81,7 @@ math::Quaternion displaced_reference_rotation(float fraction, float rows,
 /** @brief Displaces a reference vertex along its meridian without projection.
  * @tparam H Display height.
  * @param point Unit world-space vertex.
- * @param rows Signed latitude displacement in display rows.
+ * @param rows Signed colatitude shift in display rows. Positive moves toward -Y.
  * @return Displaced unit vertex; zero displacement preserves every component. */
 template <int H>
 math::Vector displace_reference_rows(const math::Vector &point, float rows) {
@@ -99,7 +99,7 @@ math::Vector displace_reference_rows(const math::Vector &point, float rows) {
           float(double(point.z) * scale)};
 }
 
-/** @brief Reference row shifts match analytic latitude and preserve identity. */
+/** @brief Reference row shifts match analytic colatitude and preserve identity. */
 inline void test_reference_row_displacement_is_analytic() {
   constexpr int H = 144;
   for (float theta : {0.137f, 0.7f, 2.2f, 4.7f})
@@ -111,13 +111,13 @@ inline void test_reference_row_displacement_is_analytic() {
       HS_EXPECT_EQ(identity.z, point.z);
       for (float rows : {-0.2f, -0.001f, 0.001f, 0.2f}) {
         const auto shifted = displace_reference_rows<H>(point, rows);
-        const double latitude =
+        const double colatitude =
             double(phi) + double(rows) * math::RADIANS_PER_ROW<H>;
-        HS_EXPECT_NEAR(shifted.x, std::sin(latitude) * std::cos(double(theta)),
-                       2e-6);
-        HS_EXPECT_NEAR(shifted.y, std::cos(latitude), 2e-6);
-        HS_EXPECT_NEAR(shifted.z, std::sin(latitude) * std::sin(double(theta)),
-                       2e-6);
+        HS_EXPECT_NEAR(shifted.x,
+                       std::sin(colatitude) * std::cos(double(theta)), 2e-6);
+        HS_EXPECT_NEAR(shifted.y, std::cos(colatitude), 2e-6);
+        HS_EXPECT_NEAR(shifted.z,
+                       std::sin(colatitude) * std::sin(double(theta)), 2e-6);
         HS_EXPECT_NEAR(math::dot(shifted, shifted), 1.0f, 1e-6f);
       }
     }

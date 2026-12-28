@@ -661,7 +661,7 @@ The rendering pipeline splits shape definitions from rasterization. `sdf.h` defi
 
 `core/render/scan/mesh_capture.h` owns mesh visibility, vertex motion and column-time deformation capture; `core/render/scan/mesh_capture.cpp` implements its non-template helpers.
 
-`sdf.h` is an umbrella over six of the headers in `core/render/sdf/`: the substrate every shape shares (azimuth intervals, row bounds, `DistanceResult`, the cap/annular span-emission helpers) in `core/render/sdf/common.h`, the polygon, star, flower and line leaves in `core/render/sdf/shapes.h`, the ring leaves in `rings.h`, the CSG operators in `csg.h`, `SDF::Face` with its congruence-class LUT in `face.h`, and the volumetric family in `core/render/sdf/volume.h`. Including `sdf.h` pulls in all six; the lattice, trace, framework, periodic-surface and face-class headers are included directly by their consumers.
+`sdf.h` is an umbrella over six of the headers in `core/render/sdf/`: the substrate every shape shares (azimuth intervals, row bounds, `DistanceResult`, the cap/annular span-emission helpers) in `core/render/sdf/common.h`, the polygon, star, flower, line and polyline leaves in `core/render/sdf/shapes.h`, the ring leaves in `rings.h`, the CSG operators in `csg.h`, `SDF::Face` with its congruence-class LUT in `face.h`, and the volumetric family in `core/render/sdf/volume.h`. Including `sdf.h` pulls in all six; the lattice, trace, framework, periodic-surface and face-class headers are included directly by their consumers.
 
 The `process_pixel` function applies anti-aliasing based on shape type:
 - **Solid shapes**: quintic smoothstep over a 2-pixel AA band centered on the edge (`-pixel_width <= d <= pixel_width`). Full interior pixels (`d < -pixel_width`) skip AA math entirely. `pixel_width` is the compile-time constant `2π/W` — the angular width of one *equatorial* pixel — so the band is a fixed angular thickness at every latitude, and near the poles (where columns converge) it spans more than two columns. At 288×144 the row and equatorial column arcs nearly match. At 96×20 a row spans about 2.4 column arcs (2.5 on the ideal profile the host build uses), so a horizontal edge has a narrower AA band in row units than a vertical edge has in column units.
@@ -680,7 +680,7 @@ The `process_pixel` function applies anti-aliasing based on shape type:
 | `SDF::Line` | Geodesic line segment between two sphere-surface points |
 | `SDF::Face` | Planar polygon face (used for mesh rendering) |
 
-The table covers the effect-facing shapes. `sdf.h` also holds internal specializations that only the matching `scan.h` wrapper constructs — `SDF::FlatDistortedRing`, an undisplaced `DistortedRing` with an exact polar centerline distance, is instantiated by `Scan::DistortedRing::draw_flat` and never named by an effect.
+The table covers the effect-facing shapes. The scan wrappers also use internal specializations. `Scan::DistortedRing::draw_flat` constructs `SDF::FlatDistortedRing`, an undisplaced `DistortedRing` with an exact polar centerline distance. `Scan::BranchForest` uses `SDF::Polyline` as the leaf for a group of arcs.
 
 ### Volumetric Shapes (`sdf/volume.h`)
 

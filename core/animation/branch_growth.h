@@ -110,8 +110,8 @@ public:
   /**
    * @brief Stops old growing chains at their current hop and starts new roots.
    * @details Used when structural fields change without clearing already-grown
-   * branches. Runs that have yet to start are marked dead. Started planned
-   * runs drop the nodes after their in-progress hop.
+   * branches. Planned runs that have yet to start are marked dead. Started
+   * planned runs drop the nodes after their in-progress hop.
    * @param new_params Committed new structural parameters.
    */
   HS_FLASH_MEMBER void commit_structural(const BranchingParams &new_params) {

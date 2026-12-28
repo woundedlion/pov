@@ -203,8 +203,8 @@ inline void test_mobius_grid_instantaneous_clips_match_full_render() {
   print_render_hash("MobiusGrid-96x20", "clipped", clipped.fold.hash);
 }
 
-/** @brief MobiusGrid's lens follows its eased animation phase at every
- *  column, across the frame seam and the phase cycle wrap. */
+/** @brief MobiusGrid's lens interpolates between eased frame endpoints
+ *  across the phase cycle wrap. */
 inline void test_mobius_grid_lens_follows_phase() {
   using FX = MobiusGrid<SMALL_W, SMALL_H>;
   reset_globals();
