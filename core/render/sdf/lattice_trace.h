@@ -7,6 +7,8 @@
 /** @file lattice_trace.h
  * @brief Lattice event tracing adapters. */
 
+#include <cmath>
+#include <cstdint>
 #include "core/render/sdf/octet_trace.h"
 #include "core/render/sdf/periodic_shells.h"
 

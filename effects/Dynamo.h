@@ -537,7 +537,7 @@ private:
    *          takes the shortest wrapped path toward the leader until within
    *          `gap`; otherwise it just steps once.
    */
-  void drag(Node &leader, Node &follower) {
+  void drag(const Node &leader, Node &follower) {
     int dest = math::wrap(follower.x + follower.v, W);
     if (math::shortest_distance(dest, leader.x, W) > params.gap) {
       const int d = math::wrap(leader.x - follower.x, W);

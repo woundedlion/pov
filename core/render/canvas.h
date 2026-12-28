@@ -801,14 +801,7 @@ private:
     if (effect.reads_outside_band)
       clear_buffer();
     else
-      clear_display_clip_buffer();
-  }
-
-  /**
-   * @brief Clears the current display clip, excluding its render margin.
-   */
-  HS_FLASH_MEMBER void clear_display_clip_buffer() {
-    fill_display_clip(Pixel(0, 0, 0));
+      fill_display_clip(Pixel(0, 0, 0));
   }
 
   /** Watchdog bound for the ctor buffer_free() spin (µs). */

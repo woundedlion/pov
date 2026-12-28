@@ -4,9 +4,12 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cfloat>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 #include "core/math/geometry.h"
 #include "core/render/sdf/common.h"
 

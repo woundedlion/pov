@@ -132,7 +132,7 @@ struct DreamBallsWhiteBox {
                          (frozen_geometry ? FADED_OPACITY
                                           : ((newborn ? 0.0f : DRAWN_OPACITY) +
                                              fraction / FX::FADE_WINDOW)) *
-                         Render::underpass_alpha(f.v0, p.weave_gap);
+                         math::underpass_alpha(f.v0, p.weave_gap);
           if (woven && f.v0 == 0.0f &&
               !Plot::Mesh::owns_woven_start_sample(edges, owners,
                                                    static_cast<size_t>(f.v2)))

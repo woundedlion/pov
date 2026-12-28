@@ -81,6 +81,16 @@ class NeuralStorm
   static constexpr int HISTORY = 7;
   static constexpr float LATITUDE_HUE_SPAN = .12f;
   static constexpr uint16_t DEPOSIT = 1024;
+  /** @brief Minimum walker lifetime in steps. */
+  static constexpr int MIN_WALKER_LIFE = 600;
+  /** @brief Exclusive upper bound on walker lifetime in steps. */
+  static constexpr int MAX_WALKER_LIFE = 1200;
+  /** @brief Pulse duration before recovery. */
+  static constexpr uint8_t FIRING_STEPS = 6;
+  /** @brief Trail density that triggers crowding jitter. */
+  static constexpr uint16_t CROWDING_DENSITY = 6 * DEPOSIT;
+  /** @brief Maximum accumulated trail density per node. */
+  static constexpr uint16_t DENSITY_CAP = 35 * DEPOSIT;
   static constexpr float MAX_SPEED = .03f;
   static constexpr float MAX_SURGE = .035f;
   /** @brief Six prior anchors in newest-first order, plus a live tip. */
@@ -165,7 +175,7 @@ public:
 #endif
     field.init(persistent_arena);
     nodes.build(persistent_arena, ReactionGraph::node_positions);
-    particles.init(persistent_arena, 1, 0, 1200);
+    particles.init(persistent_arena, 1, 0, MAX_WALKER_LIFE);
     particles.motion_cap = MAX_SPEED + MAX_SURGE;
     this->timeline.add(0, Animation::RandomWalk<W>(
                               orientation, math::Y_AXIS, walk_noise,
@@ -293,7 +303,7 @@ private:
                           math::cross(POSITION, AXIS) * sinf(ANGLE),
                       TINT_SEED);
       auto &p = particles.pool[particles.active() - 1];
-      p.life = hs::rand_int(600, 1200);
+      p.life = hs::rand_int(MIN_WALKER_LIFE, MAX_WALKER_LIFE);
     }
     return TARGET;
   }
@@ -306,7 +316,7 @@ private:
       HS_PROFILE(ns_field);
       const float PROBABILITY = params.spark_rate * .001f;
       field.step({params.diffusion, params.evaporation},
-                 {6, static_cast<uint8_t>(params.refractory + .5f)},
+                 {FIRING_STEPS, static_cast<uint8_t>(params.refractory + .5f)},
                  static_cast<uint16_t>(params.threshold * DEPOSIT),
                  [PROBABILITY](int) { return hs::rand_f() < PROBABILITY; });
     }
@@ -315,7 +325,7 @@ private:
                                           .turn = params.turn,
                                           .escape = 2.16f * params.turn,
                                           .jitter = params.exploration,
-                                          .crowding = 6 * DEPOSIT,
+                                          .crowding = CROWDING_DENSITY,
                                           .crowded_jitter = .93f});
     const int COUNT = populate();
     auto sample = [this](const math::Vector &position) {
@@ -342,7 +352,7 @@ private:
       HS_PROFILE(ns_deposit);
       for (int i = 0; i < particles.active(); ++i)
         field.deposit(nodes.lookup(particles.pool[i].position), DEPOSIT,
-                      35 * DEPOSIT);
+                      DENSITY_CAP);
     }
   }
 

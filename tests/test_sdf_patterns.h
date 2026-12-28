@@ -124,7 +124,7 @@ inline void test_framework_geometry_and_plane_streams() {
   HS_EXPECT_NEAR(math::dot(families[1].normal, families[2].normal), -0.5f,
                  1e-6f);
   Raycast::Ray ray{{0.2f, 0.1f, 0.3f}, {0.0f, 0.0f, -1.0f}, {0.0f, 4.0f}};
-  SDF::FrameworkEvents events(framework, ray);
+  SDF::TriangularEvents events(framework, ray);
   HS_EXPECT_FALSE(events.active(0));
   HS_EXPECT_FALSE(events.active(1));
   HS_EXPECT_FALSE(events.active(2));

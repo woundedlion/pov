@@ -2808,7 +2808,9 @@ inline void test_shader_chain_knotwork_center_half_width() {
     const float inner_rad =
         (params.line_thickness * (1.0f - params.line_softness)) * tbl.edge_arc;
     const float prof_scale =
-        fminf(0.8f, 0.14f * tbl.side_sin_inradius[side_k] / sinf(outer_rad));
+        fminf(SphereKnotwork::MAX_CENTER_SCALE,
+              SphereKnotwork::CENTER_INRADIUS_SHARE *
+                  tbl.side_sin_inradius[side_k] / sinf(outer_rad));
     const float expected_rad =
         asinf(0.5f * prof_scale * (sinf(inner_rad) + sinf(outer_rad)));
 
@@ -2870,8 +2872,8 @@ inline void test_shader_chain_knotwork_vertex_loop_width_and_seam() {
   const float outer_rad = params.line_thickness * tbl.edge_arc;
   const float inner_rad =
       (params.line_thickness * (1.0f - params.line_softness)) * tbl.edge_arc;
-  const float vert_scale =
-      fminf(0.72f, sinf(0.061f * tbl.edge_arc) / sinf(outer_rad));
+  const float vert_scale = fminf(SphereKnotwork::MAX_VERTEX_SCALE,
+                                 prep.vertex_max_outer / sinf(outer_rad));
   const float expected_rad =
       asinf(0.5f * vert_scale * (sinf(inner_rad) + sinf(outer_rad)));
   const auto &loop = prep.vertex_weave->curves[0];

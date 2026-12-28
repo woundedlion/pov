@@ -672,6 +672,13 @@ struct SphereKnotwork {
 
   using Sample = ribbon::Sample; ///< Visible ribbon layers.
 
+  /** @brief Maximum vertex ornament width relative to ribbon width. */
+  static constexpr float MAX_VERTEX_SCALE = 0.72f;
+  /** @brief Maximum non-ring center ornament width relative to ribbon width. */
+  static constexpr float MAX_CENTER_SCALE = 0.8f;
+  /** @brief Center ornament half-width cap as a share of the face inradius sine. */
+  static constexpr float CENTER_INRADIUS_SHARE = 0.14f;
+
   /** @brief Immutable prepared knotwork controls. */
   struct Prepared {
     const PolygonSolidTable *table = nullptr; ///< Cached solid face frames.
@@ -2416,12 +2423,14 @@ private:
     const auto ornamental_or_variable_profile =
         [&](int i) HS_SIZE_FLASH_MEMBER -> StrandProfile {
       if (near[i].strand == VERTEX_STRAND)
-        return {fminf(0.72f, prepared.vertex_max_outer * prepared.inv_outer),
+        return {fminf(MAX_VERTEX_SCALE,
+                      prepared.vertex_max_outer * prepared.inv_outer),
                 0.0f};
       if (near[i].strand == RING_STRAND &&
           shape.ornament() != KnotworkCenter::RING)
-        return {fminf(0.8f, 0.14f * table.side_sin_inradius[side_k] *
-                                prepared.inv_outer),
+        return {fminf(MAX_CENTER_SCALE, CENTER_INRADIUS_SHARE *
+                                            table.side_sin_inradius[side_k] *
+                                            prepared.inv_outer),
                 0.0f};
       return ribbon::profile(prepared.profile, near[i].t);
     };

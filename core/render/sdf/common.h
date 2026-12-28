@@ -9,6 +9,7 @@
 #include <cmath>
 #include <concepts>
 #include <cstddef>
+#include <type_traits>
 #include <utility>
 #include "core/math/geometry.h"
 #include "core/math/scalar_kernels.h"

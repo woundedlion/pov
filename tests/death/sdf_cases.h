@@ -339,13 +339,13 @@ inline void case_sdf_angular_repeat_zero_copies() {
 inline void case_framework_invalid_geometry() {
   SDF::TriangularFramework geometry;
   geometry.cell_size = opaque(0.0f);
-  SDF::FrameworkEvents events(geometry, {{0, 0, 0}, {1, 0, 0}, {0, 1}});
+  SDF::TriangularEvents events(geometry, {{0, 0, 0}, {1, 0, 0}, {0, 1}});
   (void)events.active(0);
 }
 
 /** @brief Triangular framework events reject a zero-length ray direction. */
 inline void case_framework_invalid_ray() {
-  SDF::FrameworkEvents events({}, {{0, 0, 0}, {opaque(0.0f), 0, 0}, {0, 1}});
+  SDF::TriangularEvents events({}, {{0, 0, 0}, {opaque(0.0f), 0, 0}, {0, 1}});
   (void)events.active(0);
 }
 

@@ -12,7 +12,6 @@
 #include "core/memory.h"
 #include "core/math/geometry.h"
 #include "core/math/3dmath.h"
-#include "core/math/scalar_kernels.h"
 #include "core/color/color.h"
 
 /**
@@ -113,12 +112,6 @@ struct FragmentRegisters {
       : v0(f.v0), v1(f.v1), v2(f.v2), v3(f.v3), size(f.size), age(f.age),
         color(f.color) {}
 };
-
-namespace Render {
-
-using math::underpass_alpha;
-
-} // namespace Render
 
 /**
  * @brief Normalized inward depth from the nearest face edge for a rasterized

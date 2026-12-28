@@ -9,6 +9,8 @@
 
 #include "core/math/scalar_kernels.h"
 #include <array>
+#include <cmath>
+#include <cstdint>
 #include "core/math/4dmath.h"
 #include "core/math/periodic.h"
 #include "core/render/ray/camera.h"

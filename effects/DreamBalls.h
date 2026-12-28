@@ -15,6 +15,7 @@
 #include "core/animation/orientation.h"
 #include "core/control/choreography.h"
 #include "core/engine/engine.h"
+#include "core/math/scalar_kernels.h"
 #include "core/render/shading.h"
 
 #include <algorithm>
@@ -677,7 +678,7 @@ private:
                                  float t) const {
     const float fade =
         t == 1.0f ? opacity : opacity_start + (opacity - opacity_start) * t;
-    return p.alpha * fade * Render::underpass_alpha(progress, p.weave_gap);
+    return p.alpha * fade * math::underpass_alpha(progress, p.weave_gap);
   }
 
   /** @brief Orients and plots one scene mesh at its sweep times.

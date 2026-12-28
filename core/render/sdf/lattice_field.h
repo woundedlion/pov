@@ -8,6 +8,7 @@
  * @brief Periodic lattice distance fields. */
 
 #include <cmath>
+#include <cstdint>
 #include <type_traits>
 #include "core/math/4dmath.h"
 #include "core/render/ray/contract.h"

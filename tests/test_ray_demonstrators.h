@@ -171,7 +171,7 @@ inline void test_framework_generic_event_rendering() {
   limits.max_candidates = 64;
   limits.max_layers = 32;
   const Raycast::Ray RAY{{0.0f, 0.0f, 0.3f}, {0.0f, 0.0f, -1.0f}, {0.0f, 2.3f}};
-  SDF::FrameworkEvents events(geometry, RAY);
+  SDF::TriangularEvents events(geometry, RAY);
   std::array<Raycast::Contribution, 8> output;
   size_t count = 0;
   const auto result = Raycast::trace_events(
@@ -194,7 +194,7 @@ inline void test_framework_generic_event_rendering() {
   geometry.layer_height = .6f;
   const Raycast::Ray oblique{{0.0f, 0.0f, 0.0f}, direction, {0.1f, 8.0f}};
   const Raycast::Footprint footprint{.05f, .2f};
-  SDF::FrameworkEvents slanted(geometry, oblique, footprint);
+  SDF::TriangularEvents slanted(geometry, oblique, footprint);
   const auto families = geometry.plane_families();
   PlaneCrossingReference reference(oblique, families, geometry.origin);
   auto streams = slanted;

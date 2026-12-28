@@ -18,6 +18,7 @@
 #include <tuple>
 #include "core/animation/animation.h"
 #include "core/color/palette_selection.h"
+#include "core/math/scalar_kernels.h"
 #include "core/mesh/solids.h"
 #include "core/platform/effect_identity.h"
 #include "core/render/filter/screen_anti_alias.h"
@@ -332,7 +333,7 @@ private:
     if (f.v0 == 0.0f && !Plot::Mesh::owns_woven_start_sample(
                             weave_edges, weave_start_owners.data(), edge))
       return Color4(color.color, 0.0f);
-    color.alpha *= Render::underpass_alpha(f.v0, weave_fade_fractions[edge]);
+    color.alpha *= math::underpass_alpha(f.v0, weave_fade_fractions[edge]);
     return color;
   }
 

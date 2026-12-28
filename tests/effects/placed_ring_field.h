@@ -261,7 +261,7 @@ public:
         const bool owns =
             f.v0 != 0 || effect.weave_start_owners[edges[i].u] == i;
         const float fade =
-            Render::underpass_alpha(f.v0, effect.weave_fade_fractions[i]);
+            math::underpass_alpha(f.v0, effect.weave_fade_fractions[i]);
         HS_EXPECT_EQ(f.color.alpha, owns ? color.alpha * fade : 0.0f);
       };
       const auto pixels = draw_captured<96, 20>(effect, [&](Canvas &canvas) {

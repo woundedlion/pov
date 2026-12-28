@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <utility>
 #include "core/math/3dmath.h"
 #include "core/math/4dmath.h"
 #include "core/render/ray/contract.h"
@@ -515,8 +517,8 @@ template <size_t Count> struct PlaneStreams {
   }
 };
 
-/** @brief Four plane streams producing approximate framework coverage layers. */
-struct FrameworkEvents : PlaneStreams<4> {
+/** @brief Plane streams for approximate triangular framework coverage. */
+struct TriangularEvents : PlaneStreams<4> {
   Raycast::Ray ray;             ///< Traced ray.
   TriangularFramework geometry; ///< Framework being traced.
 
@@ -524,8 +526,8 @@ struct FrameworkEvents : PlaneStreams<4> {
    * @param geometry Framework to trace; must be valid.
    * @param ray Traced ray; must be valid.
    * @param footprint Pixel footprint for coverage. */
-  FrameworkEvents(const TriangularFramework &geometry, const Raycast::Ray &ray,
-                  Raycast::Footprint footprint = {})
+  TriangularEvents(const TriangularFramework &geometry, const Raycast::Ray &ray,
+                   Raycast::Footprint footprint = {})
       : ray(ray), geometry(geometry) {
     this->footprint = footprint;
     HS_CHECK(geometry.valid(), "framework event geometry must be valid");
