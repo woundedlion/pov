@@ -96,16 +96,14 @@ inline void preserve_segment_half(Canvas &canvas) {
 /**
  * @brief Draws the initial full-width band before installing segment hooks.
  * @param effect Newly constructed effect.
- * @param initial_clip Segment bounds for the initial arm-A-left window.
+ * @param initial_clip Segment bounds for the initial window. Only rows are used.
  * @param prepare Hook that selects the upcoming window after buffer acquisition.
  */
 inline void prime_segment_frame(Effect &effect, const SegmentClip &initial_clip,
                                 Effect::BufferReadyHook prepare) {
   const bool CLIPPED = segment_clip_applies(effect);
   if (CLIPPED)
-    effect.set_clip(initial_clip.y0, initial_clip.y1, initial_clip.x0,
-                    initial_clip.x1);
-  effect.set_clip_x(0, effect.width());
+    effect.set_clip(initial_clip.y0, initial_clip.y1, 0, effect.width());
   effect.set_scheduled_frame(1);
   effect.draw_frame();
   effect.set_buffer_ready_hook(prepare);
