@@ -60,6 +60,7 @@ _RECOMMEND_KEYS = _GATE_KEYS | {
 }
 _FALSIFY_KEYS = {"cases", "shortlist_size", "device_budget_minutes", "held_out_families", "strategies"}
 PROBE_SEARCH_KEYS = _SEARCH_KEYS | {"elf", "map", "root", "compiler", "effects"}
+_PRIVATE_MIN_GAIN_US = 0.0
 
 
 def _spec_quarantine(spec: Mapping[str, Any], workloads: Sequence[ls.SearchWorkload]) -> set[str]:
@@ -630,6 +631,11 @@ def _write_recipe_out(path: Path | None, recipe: Mapping[str, Any] | None) -> No
         write_json(path, recipe)
 
 
+def _requested_gain(args: argparse.Namespace, spec: Mapping[str, Any], default: float) -> float:
+    """Return the minimum gain from the command line, search input or mode default."""
+    return args.min_gain_us if args.min_gain_us is not None else float(spec.get("min_gain_us", default))
+
+
 def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None):
     """Emit only candidates whose complete recipe reproduces the isolated move."""
     out = args.output_dir
@@ -637,7 +643,7 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None)
     group_bytes = hl.stub_group_bytes(recipe, spec)
     selected = []
     best = None
-    minimum = args.min_gain_us if args.min_gain_us is not None else spec.get("min_gain_us", 0)
+    minimum = _requested_gain(args, spec, _PRIVATE_MIN_GAIN_US)
     for trial in trials:
         if len(selected) >= spec["shortlist_size"]:
             break
@@ -700,7 +706,7 @@ def _search_private(
         _, users = layout_neighborhood.private_evidence(workloads, cache)
         selected, report = layout_measured.select(
             ref_state, spec, tools, users, args.measured_private, args.baseline_sweep, args.baseline_hex,
-            minimum=args.min_gain_us if args.min_gain_us is not None else spec.get("min_gain_us", 0),
+            minimum=_requested_gain(args, spec, _PRIVATE_MIN_GAIN_US),
             margin=margin,
         )
         write_json(out_dir / lc.SEARCH_REPORT, report)
@@ -849,12 +855,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
     if private:
         return _search_private(args, spec, ref_state, incumbent, workloads, model, budgets, seeds, tools)
 
-    min_gain = (
-        float(args.min_gain_us)
-        if args.min_gain_us is not None
-        else float(spec.get("min_gain_us", lr.SearchDefaults.min_gain_us))
-    )
-
+    min_gain = _requested_gain(args, spec, lr.SearchDefaults.min_gain_us)
     log_path = args.candidate_log or out_dir / lc.CANDIDATE_LOG
     guard_output_path(log_path)
     cache = lc.StageCache(out_dir / "cache")
@@ -1257,8 +1258,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--recipe-out", type=Path, default=None)
     p_search.add_argument("--seeds", type=int, nargs="+", default=None,
                           help=SEEDS_HELP + " (default from the input, or 1)")
-    p_search.add_argument("--max-candidates", type=int, default=None)
-    p_search.add_argument("--min-gain-us", type=float, default=None)
+    p_search.add_argument("--max-candidates", type=int,
+                          help="Candidate limit for global and isolated searches "
+                               f"(default from budgets.max_candidates in the input, or {ls.SearchBudgets.max_candidates})")
+    p_search.add_argument("--min-gain-us", type=float,
+                          help="Minimum gain (default from min_gain_us in the input, "
+                               f"or {lr.SearchDefaults.min_gain_us:g} us for global search "
+                               f"and {_PRIVATE_MIN_GAIN_US:g} us for private search)")
     private = p_search.add_mutually_exclusive_group()
     private.add_argument("--isolate-effect", help="Permute only private sections of one effect")
     private.add_argument("--measured-private", type=Path, nargs="+", metavar="DIRECTORY",

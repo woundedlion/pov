@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from argparse import Namespace
-from contextlib import contextmanager, redirect_stderr
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from dataclasses import replace
 import hashlib
 import io
@@ -523,6 +523,23 @@ class FlashLayoutCliTests(TempDirCase):
         self.assertEqual(fl_cli.main([
             "search", "--input", str(spec), "--output-dir", str(self.root / "out"),
         ]), 0)
+
+    def test_search_help_identifies_the_mode_defaults(self) -> None:
+        with redirect_stdout(io.StringIO()) as output, self.assertRaises(SystemExit) as stop:
+            fl_cli.main(["search", "--help"])
+        self.assertEqual(stop.exception.code, 0)
+        help_text = " ".join(output.getvalue().split())
+        self.assertIn("budgets.max_candidates", help_text)
+        self.assertIn("250 us for global search", help_text)
+        self.assertIn("0 us for private search", help_text)
+
+    def test_search_gain_prefers_explicit_zero_to_the_input_and_default(self) -> None:
+        args = Namespace(min_gain_us=None)
+        spec = {"min_gain_us": 40.5}
+        for default in (0, 250):
+            self.assertEqual(fl_cli._requested_gain(args, {}, default), default)
+            self.assertEqual(fl_cli._requested_gain(args, spec, default), 40.5)
+            self.assertEqual(fl_cli._requested_gain(Namespace(min_gain_us=0), spec, default), 0)
 
     def test_search_rejects_baseline_options_without_private_mode(self) -> None:
         sweep = ["--baseline-sweep", str(self.root)]
