@@ -435,6 +435,15 @@ class FlashLayoutCliTests(TempDirCase):
             ]), 2)
         self.assertIn("unsupported search budgets: max_relinks", stderr.getvalue())
 
+    @staticmethod
+    def _debug_monitor_spec(**frame) -> dict:
+        return {
+            "mode": "debug_monitor", "manifest": {"schema": 1},
+            "segments": {"0x100": "7047"}, "itcm_ranges": {"helper": [0x100, 2]},
+            "diagnostic_image_sha256": "1" * 64, "workload_id": "w",
+            "frames": [{"frame": 2, "pcs": [0x100]} | frame],
+        }
+
     def test_commands_reject_keys_their_mode_does_not_read(self) -> None:
         workload = {"workload_id": "w", "effect": "ForkFest", "slot_index": 0}
         search = self._search_spec()
@@ -445,6 +454,7 @@ class FlashLayoutCliTests(TempDirCase):
             ("trace", {"mode": "unicorn", "recorded_block_counts": {}, "recorded_render_hashes": {}},
              "unicorn trace keys: recorded_block_counts, recorded_render_hashes"),
             ("trace", {"mode": "debug_monitor", "effect": "A"}, "debug monitor trace keys: effect"),
+            ("trace", self._debug_monitor_spec(anchr_us=5), "debug monitor frame keys: anchr_us"),
             *(("trace", {"mode": mode} | image, "exactly one of elf and segments")
               for mode in ("emulator", "debug_monitor") for image in ({}, {"elf": "a.elf", "segments": {}})),
             ("trace", {"mode": "validate", "manifest": {}}, "validate trace keys: manifest"),
@@ -848,6 +858,8 @@ class FlashLayoutCliTests(TempDirCase):
                     "challenge": challenge | {"required_segments": [value]}}),
                 ("falsify", "shortlist_size", {"shortlist_size": value}),
                 ("trace", "frame_numbers", emulator | {"frame_numbers": [value]}),
+                ("trace", "frame", self._debug_monitor_spec(frame=value)),
+                ("trace", "pcs", self._debug_monitor_spec(pcs=[value])),
                 ("trace", "frame_step_counts", validate | {
                     "device_observation": {"frame_step_counts": {"2": value}}, "recorded_frame_step_counts": {"2": 2}}),
                 ("trace", "step_count", validate | {

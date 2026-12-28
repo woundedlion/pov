@@ -1333,13 +1333,14 @@ def ingest_debug_monitor_trace(
     windows: list[lr.FrameTraceWindow] = []
 
     for frame_entry in frames:
-        frame_num = int(frame_entry["frame"])
+        lr.check_keys(frame_entry, {"frame", "pcs", "anchor_us", "phase"}, "debug monitor frame keys")
+        frame_num = lr.require_int(frame_entry["frame"], "frame")
         pcs = frame_entry["pcs"]
         if not isinstance(pcs, Iterable) or isinstance(pcs, (str, bytes)):
             raise ValueError(f"frame {frame_num}: pcs must be a sequence of addresses")
         events: list[tuple[str, int, int, int]] = []
         for raw_pc in pcs:
-            addr = int(raw_pc) & ~1
+            addr = lr.require_int(raw_pc, "pcs") & ~1
             hw1 = memory.read_u16(addr)
             insn_size = lr.thumb_instruction_size(hw1)
             if insn_size == 4:
