@@ -75,6 +75,18 @@ class AuthoredTimingTests(TempDirCase):
         self.assertNotIn("Fixed", errors.getvalue())
         self.assertEqual(cov.read_phases(output, "image")["Dynamic"], [cov.Phase(None, "slot", 2, 9)])
 
+    def test_export_rejects_an_unusable_output_before_reading_the_profile(self):
+        existing = self.root / "phases.csv"
+        existing.write_text("kept", encoding="utf-8")
+        for output in (existing, self.root / "missing" / "phases.csv"):
+            with self.subTest(output=output.name), \
+                    patch.object(sys, "argv", ["export", "--profile", str(self.root), "--output", str(output)]), \
+                    patch.object(cov, "sweep_logs", side_effect=AssertionError("read the profile")), \
+                    redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit):
+                cov.main()
+            self.assertIn("must be a new file in an existing directory", errors.getvalue())
+        self.assertEqual(existing.read_text(encoding="utf-8"), "kept")
+
 
 class ProfilePeakTests(TempDirCase):
     def setUp(self) -> None:

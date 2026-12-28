@@ -480,6 +480,8 @@ def main() -> None:
     parser.add_argument("--profile", type=Path, required=True, help="Paired full-sweep directory")
     parser.add_argument("--output", type=Path, required=True, help="New CSV for --coverage-phases")
     args = parser.parse_args()
+    if args.output.exists() or not args.output.parent.is_dir():
+        parser.error(f"--output {args.output} must be a new file in an existing directory")
     root = Path(__file__).resolve().parents[1]
     roster = hot_layout.phantasm_playlist(str(root))
     logs = sweep_logs(args.profile)
