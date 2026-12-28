@@ -590,7 +590,9 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table,
       const math::Vector v1 =
           on_plane(mesh.vertices[mesh.faces[face_start + 1]]);
       const float edge_len = (v1 - v0).length();
-      const float inv_edge = edge_len > 1.0e-6f ? 1.0f / edge_len : 1.0f;
+      // no death case: the registry solids have no degenerate faces.
+      HS_CHECK(edge_len > 1.0e-6f, "sphere knotwork: degenerate face edge");
+      const float inv_edge = 1.0f / edge_len;
       if (f == 0) {
         const math::Vector u0 =
             mesh.vertices[mesh.faces[face_start]].normalized();

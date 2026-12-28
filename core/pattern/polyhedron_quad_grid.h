@@ -130,7 +130,9 @@ inline QuadFaceHomography make_quad_homography(const math::Vector &v0,
   const float sx = p2.x - p1.x - p3.x;
   const float sy = p2.y - p1.y - p3.y;
   const float det = d1x * d2y - d1y * d2x;
-  const float inv_det = fabsf(det) > 1.0e-7f ? 1.0f / det : 0.0f;
+  // no death case: the registry solids have no degenerate faces.
+  HS_CHECK(fabsf(det) > 1.0e-7f, "quad grid: degenerate quad face");
+  const float inv_det = 1.0f / det;
   const float g = (sx * d2y - sy * d2x) * inv_det;
   const float h = (d1x * sy - d1y * sx) * inv_det;
 
