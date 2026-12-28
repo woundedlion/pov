@@ -6,6 +6,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import armv7m_trace as at
+import elf32
 import stub_order as so
 
 BASE = 0x60001400
@@ -72,6 +74,49 @@ class BranchEncoding(unittest.TestCase):
         for target in (0x60000004 + (1 << 24), 0x60000005):
             with self.assertRaises(so.StubOrderError):
                 so.encode_branch(0x60000000, target, BL)
+
+
+class SymbolTable(unittest.TestCase):
+    def setUp(self):
+        self.image, _ = _image()
+        self.symbols, self.strings = elf32.read_sections(self.image)[2:4]
+
+    def test_trace_keeps_the_largest_definition(self):
+        first = self.symbols.offset + self.symbols.entsize
+        last = self.symbols.offset + self.symbols.size - self.symbols.entsize
+        for entry, expected in ((first, 0x1000), (last, 0x3000)):
+            with self.subTest(entry=entry):
+                image = bytearray(self.image)
+                struct.pack_into("<I", image, entry + 8, 12)
+                self.assertEqual(at.read_elf_symbols(image)["__a_veneer"], (BASE + expected | 1, 12))
+
+    def test_stubs_require_the_named_table_and_keep_entry_offsets(self):
+        last = self.symbols.offset + self.symbols.size - self.symbols.entsize
+        self.assertEqual(so.read_stubs(self.image)[-1], (BASE + 0x3000, "__a_veneer", last))
+        renamed = self.image.replace(b".symtab", b".custom")
+        self.assertEqual(at.read_elf_symbols(renamed), at.read_elf_symbols(self.image))
+        with self.assertRaisesRegex(elf32.ElfFormatError, "no symbol table"):
+            so.read_stubs(renamed)
+
+    def test_readers_reject_malformed_symbol_tables(self):
+        headers, = struct.unpack_from("<I", self.image, 32)
+        symbols = headers + 2 * 40
+        strings = headers + 3 * 40
+        for offset, value, message in (
+            (symbols + 36, 0, "entry size"),
+            (symbols + 20, self.symbols.size - 1, "entry size"),
+            (symbols + 16, len(self.image), "symbol table runs past"),
+            (symbols + 24, 5, "string table index"),
+            (symbols + 24, 1, "not a string table"),
+            (strings + 16, len(self.image), "string table runs past"),
+            (self.symbols.offset + self.symbols.entsize, self.strings.size, "symbol name offset"),
+            (strings + 20, self.strings.size - 1, "unterminated symbol name"),
+        ):
+            image = bytearray(self.image)
+            struct.pack_into("<I", image, offset, value)
+            for reader in (so.read_stubs, at.read_elf_symbols):
+                with self.subTest(reader=reader, message=message), self.assertRaisesRegex(elf32.ElfFormatError, message):
+                    reader(image)
 
 
 class Reorder(unittest.TestCase):

@@ -2298,7 +2298,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── pio_ccache.py           PlatformIO hook that compiles firmware through ccache when it is on PATH
 │   ├── phantasm.ld             Phantasm linker script (memory-region layout)
 │   ├── cpp_roster.py           Shared comment-free X-macro body extraction for roster consumers
-│   ├── elf32.py                Shared little-endian ELF32 section-table reader
+│   ├── elf32.py                Shared little-endian ELF32 section and symbol table reader
 │   ├── hot_layout.py           Instruction-cache layout planner and per-effect set-occupancy gate for hot flash code
 │   ├── layout_alias.py         Private flash exchanges for recurrent address conflicts
 │   ├── layout_audit.py         Final Phantasm layout manifest, image drift and affected effects

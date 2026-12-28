@@ -15,12 +15,11 @@ import re
 import struct
 import sys
 
-from elf32 import ElfFormatError, read_sections
+from elf32 import ElfFormatError, read_sections, read_symbols
 
 FLASH_SECTION = ".text.code"
 STUB_BYTES = 8
 STUB_SUFFIX = "_veneer"
-_SYMBOL = struct.Struct("<IIIBBH")
 _REFERENCE = re.compile(r"^\s*([0-9a-f]+):\t(\S+)\t(?:\w+, )?([0-9a-f]+) <")
 
 
@@ -63,22 +62,14 @@ def _flash_section(data):
 
 def read_stubs(data: bytes) -> list[tuple[int, str, int]]:
     """(address, name, symbol table offset) of each flash stub, by address."""
-    sections = read_sections(data)
     flash = _flash_section(data)
-    table = next((s for s in sections if s.name == ".symtab"), None)
-    if table is None:
-        raise StubOrderError("no symbol table")
-    strings = sections[table.link]
     stubs = []
-    for offset in range(table.offset, table.offset + table.size, _SYMBOL.size):
-        name, value, size, _, _, _ = _SYMBOL.unpack_from(data, offset)
+    for name, value, size, _, offset in read_symbols(data, table_name=".symtab"):
         address = value & ~1
         if size != STUB_BYTES or not flash.address <= address < flash.address + flash.size:
             continue
-        start = strings.offset + name
-        text = data[start:data.index(b"\0", start)].decode("utf-8", "replace")
-        if text.endswith(STUB_SUFFIX):
-            stubs.append((address, text, offset))
+        if name.endswith(STUB_SUFFIX):
+            stubs.append((address, name, offset))
     return sorted(stubs)
 
 

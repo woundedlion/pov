@@ -1,10 +1,13 @@
-"""Read the named section table of a little-endian ELF32 image."""
+"""Read section and symbol tables of a little-endian ELF32 image."""
 
+from collections.abc import Iterator
 import struct
 from typing import NamedTuple
 
 
 SHT_PROGBITS = 1
+SHT_SYMTAB = 2
+SHT_STRTAB = 3
 SHT_NOBITS = 8
 
 _ELF_MAGIC = b"\x7fELF"
@@ -14,6 +17,7 @@ _ELFDATA2LSB = 1
 _EHDR32 = "<HHIIIIIHHHHHH"
 _EHDR32_OFF = 16
 _SHDR32 = "<IIIIIIIIII"
+_SYMBOL = struct.Struct("<IIIBBH")
 
 
 class ElfFormatError(ValueError):
@@ -74,3 +78,32 @@ def read_sections(data: bytes) -> list[Section]:
         name = strtab[name_off:end].decode("utf-8", "replace")
         sections.append(Section(name, kind, addr, offset, size, flags, link, entsize))
     return sections
+
+
+def read_symbols(data: bytes, *, table_name: str | None = None) -> Iterator[tuple[str, int, int, int, int]]:
+    """Yield name, value, size, section index and file offset from all symbol tables or one required table."""
+    sections = read_sections(data)
+    tables = [s for s in sections if s.kind == SHT_SYMTAB and (table_name is None or s.name == table_name)]
+    if table_name is not None and not tables:
+        raise ElfFormatError(f"no symbol table {table_name}")
+    for table in tables:
+        if table.entsize < _SYMBOL.size or table.size % table.entsize:
+            raise ElfFormatError(f"invalid symbol table entry size {table.entsize} for {table.size} bytes")
+        if table.offset + table.size > len(data):
+            raise ElfFormatError("symbol table runs past end of file")
+        if table.link >= len(sections):
+            raise ElfFormatError(f"symbol string table index {table.link} out of range")
+        strings = sections[table.link]
+        if strings.kind != SHT_STRTAB:
+            raise ElfFormatError(f"section {table.link} is not a string table")
+        if strings.offset + strings.size > len(data):
+            raise ElfFormatError("symbol string table runs past end of file")
+        strtab = data[strings.offset:strings.offset + strings.size]
+        for offset in range(table.offset, table.offset + table.size, table.entsize):
+            start, value, size, _info, _other, index = _SYMBOL.unpack_from(data, offset)
+            if start >= len(strtab):
+                raise ElfFormatError(f"symbol name offset {start} outside the string table")
+            end = strtab.find(b"\0", start)
+            if end < 0:
+                raise ElfFormatError("unterminated symbol name")
+            yield strtab[start:end].decode("utf-8", "replace"), value, size, index, offset

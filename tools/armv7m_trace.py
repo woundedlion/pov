@@ -18,7 +18,7 @@ import struct
 import time
 from typing import Any
 
-from elf32 import SHT_PROGBITS, read_sections
+from elf32 import SHT_PROGBITS, read_sections, read_symbols
 from layout_cache import read_json_object, write_bytes_atomic
 import layout_records as lr
 from teensy_memory import CPU_CYCLES_PER_US, CPU_HZ, REGION_BOUNDS
@@ -1860,7 +1860,6 @@ def validate_ordered_trace_against_device(
     )
 
 
-SHT_SYMTAB = 2
 SHF_ALLOC = 0x2
 _UNICORN_STOP_ADDR = 0x0007FFF0
 _ITCM_BASE, _ITCM_END = REGION_BOUNDS["ITCM"]
@@ -1944,25 +1943,12 @@ def _import_unicorn() -> tuple[Any, Any]:
 
 def read_elf_symbols(elf_bytes: bytes) -> dict[str, tuple[int, int]]:
     """Read defined ELF32 symbol table entries as `{name: (address, size)}`."""
-    sections = read_sections(elf_bytes)
     symbols: dict[str, tuple[int, int]] = {}
-    for section in sections:
-        if section.kind != SHT_SYMTAB or section.entsize < 16 or section.link >= len(sections):
+    for name, value, size, index, _ in read_symbols(elf_bytes):
+        if not index or not name:
             continue
-        strings = sections[section.link]
-        strtab = elf_bytes[strings.offset : strings.offset + strings.size]
-        for idx in range(section.size // section.entsize):
-            st_name, st_value, st_size, _st_info, _st_other, st_shndx = struct.unpack_from(
-                "<IIIBBH", elf_bytes, section.offset + idx * section.entsize
-            )
-            if st_shndx == 0 or st_name == 0 or st_name >= len(strtab):
-                continue
-            end = strtab.find(b"\0", st_name)
-            if end <= st_name:
-                continue
-            name = strtab[st_name:end].decode("utf-8", "replace")
-            if name not in symbols or st_size > symbols[name][1]:
-                symbols[name] = (int(st_value), int(st_size))
+        if name not in symbols or size > symbols[name][1]:
+            symbols[name] = (value, size)
     return symbols
 
 
