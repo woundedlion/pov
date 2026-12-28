@@ -247,7 +247,7 @@ private:
     // The newest record's sub-poses are reached over this frame.
     const size_t length = node->trail.length();
     const auto &newest = node->trail.get(length - 1);
-    const float span = static_cast<float>(was_full ? TRAIL_LENGTH : length);
+    const float span = static_cast<float>(length);
     const auto [scale, shift] = Animation::TrailAge{span, was_full}.start();
     const auto &previous_palette =
         palette_moves ? drawn_palette : baked_palette;
