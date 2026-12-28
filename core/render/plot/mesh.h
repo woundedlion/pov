@@ -166,8 +166,6 @@ struct Mesh {
             window_start = fminf(window_start, lo);
             window_end = fmaxf(window_end, hi);
           }
-          if (window_start > window_end)
-            return;
           const Fragment head = points[0];
           const Fragment tail = points.back();
           points.clear();
