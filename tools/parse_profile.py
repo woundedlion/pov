@@ -481,7 +481,7 @@ def initial_preset_key(windows):
     total = first.get("total")
     if not total:
         return (first["key"], str(first["idx"] - 1))
-    base = 1 if any(m["idx"] == total for m in markers) else 0
+    base = 0 if any(m["key"] == first["key"] and m["idx"] == 0 for m in markers) else 1
     return (first["key"], str((first["idx"] - base - 1) % total + base))
 
 

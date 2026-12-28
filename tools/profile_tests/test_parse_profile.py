@@ -137,8 +137,8 @@ class PresetAttribution(unittest.TestCase):
                     self.assertIn(scope, output.getvalue())
 
     def test_initial_indexed_preset_joins_its_cycle(self):
-        for indices, expected in [([2, 1], "1"), ([1, 0], "0")]:
-            windows = [_window([1000]) for _ in range(3)]
+        for indices, expected, holds in [([2, 1], "1", 2), ([1, 0], "0", 2), ([1], "2", 1)]:
+            windows = [_window([1000]) for _ in range(len(indices) + 1)]
             for window, index in zip(windows[1:], indices):
                 window.marker = {"key": "preset", "idx": index,
                                  "name": str(index), "total": 2}
@@ -146,7 +146,7 @@ class PresetAttribution(unittest.TestCase):
             self.assertEqual(pp.initial_preset_key(windows), ("preset", expected))
             rows = pp.clean_hold_rows(windows, "fx_buffer_wait", None)
             self.assertEqual(len(rows), 2)
-            self.assertEqual(next(row[1] for row in rows if row[0] == ("preset", expected)), 2)
+            self.assertEqual(next(row[1] for row in rows if row[0] == ("preset", expected)), holds)
 
     def test_epoch_reset_clears_streamed_frame_owners(self):
         lines = []
