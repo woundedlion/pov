@@ -74,7 +74,13 @@ class PlanningTests(unittest.TestCase):
                 expand._sweep(Path("."), [])
 
 
-class CommandTests(unittest.TestCase):
+class CommandTests(TempDirCase):
+    def test_verify_reports_a_missing_library(self):
+        with contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as exit_code:
+            expand.main(["verify", "--library", str(self.root / "missing")])
+        self.assertEqual(exit_code.exception.code, 2)
+        self.assertIn(expand.AUDIT_STAMP, errors.getvalue())
+
     def test_options_an_action_does_not_use_are_refused(self):
         plan = ["--library", "lib", "--out", "out", "--queue", "queue.json"]
         for argv, message in (

@@ -425,6 +425,13 @@ def main(argv=None):
             parser.error("supply at least one --sweep or --queue")
         if args.band_us and not args.sweep:
             parser.error("--band-us needs --sweep")
+    try:
+        _run(args)
+    except (OSError, ValueError, KeyError) as exc:
+        parser.error(str(exc))
+
+
+def _run(args):
     root = args.library.resolve()
     rows, elf = _library(root, full=args.action in ("publish", "verify"))
     if args.action == "verify":
@@ -451,7 +458,7 @@ def main(argv=None):
                 print(*future.result(), flush=True)
     else:
         if report["windows"] and not args.observations:
-            parser.error("supply --observations with hardware hashes")
+            raise ValueError("supply --observations with hardware hashes")
         observations = lc.read_json(args.observations) if args.observations else {}
         if args.observations:
             report["device_observations_sha256"] = file_digest(args.observations)
