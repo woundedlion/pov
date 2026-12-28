@@ -1,5 +1,8 @@
 # Native engine and compile-contract checks.
 
+# Mirror of FLOAT_FLAGS (tools/build_pins.py).
+set(HS_RELEASE_FP_FLAGS -ffast-math -fno-finite-math-only)
+
 # One executable per engine compile context. Each MODULES entry registers
 # unit_<module>, which passes the module name as the executable's argument;
 # without MODULES, unit_<name minus _check> runs it with no argument.
@@ -45,7 +48,7 @@ _hs_engine_check(dma_led_guards_check "${_dma_led_source}"
 _hs_engine_check(fastmath_clamp_check fastmath_clamp_check.cpp
   LIBS hs_host_abi
   DEFINES HS_ENABLE_TEST_ORACLES=1 HS_TEST_FAST_MATH=1
-  OPTIONS -O3 -ffast-math -fno-finite-math-only)
+  OPTIONS -O3 ${HS_RELEASE_FP_FLAGS})
 
 # Re-derive committed relax bakes with IEEE float semantics.
 _hs_engine_check(relax_bake_verify "${HS_ROOT}/tools/relax_bake_harness.cpp"
@@ -99,7 +102,7 @@ target_compile_definitions(stack_measure PRIVATE
   HS_DEVICE_STACK_FLOOR_BYTES=${HS_DEVICE_STACK_FLOOR_BYTES})
 target_link_libraries(stack_measure PRIVATE hs_host_effect_runtime)
 target_include_directories(stack_measure PRIVATE ${HS_ENGINE_INCLUDES})
-target_compile_options(stack_measure PRIVATE -Os -ffast-math -fno-finite-math-only)
+target_compile_options(stack_measure PRIVATE -Os ${HS_RELEASE_FP_FLAGS})
 _hs_warnings(stack_measure)
 add_test(NAME unit_stack_budget COMMAND stack_measure)
 
@@ -118,7 +121,7 @@ endif()
 target_compile_definitions(arena_measure PRIVATE
   HS_INLINE_PARAM_CAPACITY=${CMAKE_MATCH_1})
 target_include_directories(arena_measure PRIVATE ${HS_ENGINE_INCLUDES})
-target_compile_options(arena_measure PRIVATE -Os -ffast-math -fno-finite-math-only)
+target_compile_options(arena_measure PRIVATE -Os ${HS_RELEASE_FP_FLAGS})
 _hs_warnings(arena_measure)
 add_test(NAME unit_arena_budget COMMAND arena_measure)
 
@@ -135,7 +138,7 @@ foreach(_opt Os O3)
   target_link_libraries(perf_bench_${_opt} PRIVATE hs_host_effect_runtime)
   target_compile_definitions(perf_bench_${_opt} PRIVATE HS_ENABLE_TEMPORAL_SWITCH=1)
   target_include_directories(perf_bench_${_opt} PRIVATE ${HS_ENGINE_INCLUDES})
-  target_compile_options(perf_bench_${_opt} PRIVATE -${_opt} -ffast-math -fno-finite-math-only)
+  target_compile_options(perf_bench_${_opt} PRIVATE -${_opt} ${HS_RELEASE_FP_FLAGS})
   _hs_warnings(perf_bench_${_opt})
 endforeach()
 
@@ -148,7 +151,7 @@ add_executable(feedback_divergence
   ${HS_ROOT}/core/engine/static_storage.cpp)
 target_include_directories(feedback_divergence PRIVATE ${HS_ENGINE_INCLUDES})
 target_link_libraries(feedback_divergence PRIVATE hs_host_abi)
-target_compile_options(feedback_divergence PRIVATE -O2 -ffast-math -fno-finite-math-only)
+target_compile_options(feedback_divergence PRIVATE -O2 ${HS_RELEASE_FP_FLAGS})
 _hs_warnings(feedback_divergence)
 _hs_sanitize(feedback_divergence)
 add_test(NAME unit_feedback_dump_a COMMAND feedback_divergence --dump
@@ -175,7 +178,7 @@ add_executable(feedback_divergence_io
   ${HS_ROOT}/core/engine/static_storage.cpp)
 target_include_directories(feedback_divergence_io PRIVATE ${HS_ENGINE_INCLUDES})
 target_link_libraries(feedback_divergence_io PRIVATE hs_host_abi)
-target_compile_options(feedback_divergence_io PRIVATE -O2 -ffast-math -fno-finite-math-only)
+target_compile_options(feedback_divergence_io PRIVATE -O2 ${HS_RELEASE_FP_FLAGS})
 _hs_warnings(feedback_divergence_io)
 _hs_sanitize(feedback_divergence_io)
 add_test(NAME unit_feedback_io COMMAND feedback_divergence_io
@@ -196,7 +199,7 @@ _hs_warnings(noise_golden_gen)
 # Measures query budgets for Raycast::surface_search on periodic surfaces.
 add_executable(sdf_periodic_benchmark EXCLUDE_FROM_ALL periodic_surface_benchmark.cpp)
 target_include_directories(sdf_periodic_benchmark PRIVATE ${HS_ENGINE_INCLUDES})
-target_compile_options(sdf_periodic_benchmark PRIVATE -O3 -ffast-math -fno-finite-math-only)
+target_compile_options(sdf_periodic_benchmark PRIVATE -O3 ${HS_RELEASE_FP_FLAGS})
 _hs_warnings(sdf_periodic_benchmark)
 
 # Compile coverage for non-UTILITY EXCLUDE_FROM_ALL targets.

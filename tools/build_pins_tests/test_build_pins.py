@@ -99,6 +99,8 @@ class AuthorityPresence(unittest.TestCase):
                 ("tools/local_ci.sh", "WASM_SMOKE_STACK_CEILING=6144", "WASM_SMOKE_STACK_CEILING=6145"),
                 ("CMakeLists.txt", '"-ffast-math" "-fno-finite-math-only"',
                  '"-ffast-math" "-ffinite-math-only"'),
+                ("tests/contract_checks.cmake", "-ffast-math -fno-finite-math-only",
+                 "-ffast-math -ffinite-math-only"),
                 ("platformio.ini", "-ffast-math -fno-finite-math-only",
                  "-ffast-math -fno-finite-math-only -fno-math-errno")):
             path = bp.ROOT / relative

@@ -248,6 +248,7 @@ SHARED_LITERALS = {
     # A flag list (platformio.ini's build_flags) and the CMake quoted-argument
     # form of the same pair.
     "float-flags": " ".join(FLOAT_FLAGS),
+    "float-flags-tests": " ".join(FLOAT_FLAGS),
     "float-test-flags": " ".join(FAST_MATH_TEST_FLAGS),
     "float-flags-cmake": " ".join(f'"{flag}"' for flag in FLOAT_FLAGS),
     # The per-effect smoke window every CI leg drives.
@@ -269,6 +270,7 @@ SHARED_LITERAL_USES = (
     # job script's assignment, so prose is not swept in; captures run to the
     # line or quote end so a partial edit reads as a difference.
     (r"^\s+(-ffast-math\b.*)$", "float-flags"),
+    (r"set\(HS_RELEASE_FP_FLAGS (-ffast-math[^)]*)\)", "float-flags-tests"),
     (r'float_flags="(-ffast-math\b[^"]*)"', "float-test-flags"),
     # Every WASM target's compile and link line.
     (r'("-ffast-math" "[^"]+")', "float-flags-cmake"),
@@ -432,6 +434,9 @@ LITERAL_AUTHORITIES = {
     'float-flags-cmake': (
         'CMakeLists.txt',
     ),
+    'float-flags-tests': (
+        'tests/contract_checks.cmake',
+    ),
     'format-exclude': (
         'tools/commit_checks.sh',
         'tools/clang_format_gate.sh',
@@ -530,7 +535,7 @@ def check_shared_literals() -> list[str]:
     """Validate shared literal values and report patterns with no matches."""
     errors: list[str] = []
     texts = {}
-    for path in (*INLINE_SCAN, ROOT / "tests/CMakeLists.txt"):
+    for path in (*INLINE_SCAN, ROOT / "tests/CMakeLists.txt", ROOT / "tests/contract_checks.cmake"):
         text = read_scanned(path, errors)
         if text is not None:
             texts[path] = text
