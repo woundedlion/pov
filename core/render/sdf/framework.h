@@ -588,7 +588,6 @@ struct OctetEvents : PlaneStreams<4> {
   OctetEvents(const OctetFramework &geometry, const Raycast::Ray &ray,
               Raycast::Footprint footprint = {}) {
     this->footprint = footprint;
-    live.fill(false);
     HS_CHECK(geometry.valid(), "octet event geometry must be valid");
     HS_CHECK(ray.valid(), "octet event ray must be valid");
     const auto families = geometry.plane_families();
@@ -783,7 +782,6 @@ struct OctetEvents4 : PlaneStreams<8> {
                const math::Vec4 &direction, Raycast::Interval interval,
                Raycast::Footprint footprint = {}) {
     this->footprint = footprint;
-    live.fill(false);
     HS_CHECK(geometry.valid(), "octet4 event geometry must be valid");
     HS_CHECK(interval.valid(), "octet4 event interval must be valid");
     float length2 = 0.0f;
