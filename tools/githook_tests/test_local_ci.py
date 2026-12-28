@@ -354,6 +354,11 @@ class CommitJobs(unittest.TestCase):
         self.commit("generator change", "tools/gen_gamut_lut.py")
         self.assertIn("regenerate", self.job_output("job_gamut_lut_provenance", 1))
 
+        git_run(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD", env=self.env)
+        (self.repo / "tools/generated_check.py").write_text("# helper change\n", encoding="utf-8")
+        self.commit("helper change", "tools/generated_check.py")
+        self.assertIn("regenerate", self.job_output("job_gamut_lut_provenance", 1))
+
     def test_default_tangent_field_job_checks_tangent_constants_when_inputs_change(self):
         generator = self.repo / "tools/gen_tangent_field_constants.py"
         generator.write_text(
@@ -373,6 +378,11 @@ class CommitJobs(unittest.TestCase):
         with generator.open("a", encoding="utf-8") as out:
             out.write("# generator change\n")
         self.commit("generator change", "tools/gen_tangent_field_constants.py")
+        self.assertIn("checked --check", self.job_output("job_tangent_field_provenance", 1))
+
+        git_run(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD", env=self.env)
+        (self.repo / "tools/generated_check.py").write_text("# helper change\n", encoding="utf-8")
+        self.commit("helper change", "tools/generated_check.py")
         self.assertIn("checked --check", self.job_output("job_tangent_field_provenance", 1))
 
     def test_named_jobs_ignore_passed_record_and_fill_missing_libdeps(self):

@@ -2,14 +2,17 @@
 """Generate peak-speed corrections and covariant derivative bounds for fields."""
 
 import argparse
-import difflib
 import math
 import shlex
-import sys
 from pathlib import Path
 
 import numpy as np
 from numpy.polynomial import Polynomial
+
+if __package__:
+    from .generated_check import check_generated
+else:
+    from generated_check import check_generated
 
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = ROOT / "core/math/tangent_field_constants.h"
@@ -196,23 +199,15 @@ def main():
     parser.add_argument("output", nargs="?", type=Path, default=HEADER)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    content = render(build_constants())
     if args.check:
-        committed = args.output.read_text(encoding="utf-8")
-        if committed != content:
-            command = "python tools/gen_tangent_field_constants.py"
-            if args.output != HEADER:
-                command += " " + shlex.quote(str(args.output))
-            print(f"{args.output} is out of sync with tools/gen_tangent_field_constants.py",
-                  file=sys.stderr)
-            print(f"Regenerate with: {command}", file=sys.stderr)
-            diff = difflib.unified_diff(committed.splitlines(keepends=True),
-                                        content.splitlines(keepends=True),
-                                        fromfile=str(args.output), tofile="generated")
-            sys.stderr.writelines(diff)
+        command = "python tools/gen_tangent_field_constants.py"
+        if args.output != HEADER:
+            command += " " + shlex.quote(str(args.output))
+        if not check_generated(args.output, lambda: render(build_constants()),
+                               "tools/gen_tangent_field_constants.py", command):
             raise SystemExit(1)
     else:
-        args.output.write_text(content, encoding="utf-8", newline="\n")
+        args.output.write_text(render(build_constants()), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

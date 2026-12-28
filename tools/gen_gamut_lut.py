@@ -13,13 +13,16 @@ Usage: python tools/gen_gamut_lut.py [output_path]
 """
 
 import argparse
-import difflib
-import itertools
 import os
 import re
 import sys
 
 import numpy as np
+
+if __package__:
+    from .generated_check import check_generated
+else:
+    from generated_check import check_generated
 
 # Flash master resolution; init_gamut_lut() downsamples by integer factors.
 ANGLE_STEPS = 256
@@ -553,25 +556,9 @@ def check_mirrors(color_h_path, math_h_path):
 
 def check_provenance(committed_path):
     """Diffs a fresh table against the committed header's whole text."""
-    if not os.path.exists(committed_path):
-        sys.stderr.write("missing %s\n" % committed_path)
-        return False
-    # newline="": universal newlines would read a CRLF-committed header as LF
-    # and compare equal to the LF-pinned render().
-    with open(committed_path, "r", encoding="utf-8", newline="") as f:
-        committed = f.read()
-
-    generated = render(build_table()[0])
-    if generated == committed:
-        return True
-    diff = difflib.unified_diff(committed.splitlines(True),
-                                generated.splitlines(True),
-                                committed_path, "generated")
-    sys.stderr.writelines(itertools.islice(diff, 40))
-    sys.stderr.write(
-        "%s is out of sync with tools/gen_gamut_lut.py\n"
-        "Regenerate with: python tools/gen_gamut_lut.py\n" % committed_path)
-    return False
+    return check_generated(committed_path, lambda: render(build_table()[0]),
+                           "tools/gen_gamut_lut.py", "python tools/gen_gamut_lut.py",
+                           newline="")
 
 
 def main():

@@ -38,6 +38,16 @@ class TestGamutLutMirrors(unittest.TestCase):
                     self.assertIn("out of sync", error.getvalue())
                     self.assertIn("Regenerate with:", error.getvalue())
 
+    def test_missing_header_reports_command_without_building_the_table(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(generator, "build_table") as build, \
+                contextlib.redirect_stderr(io.StringIO()) as error:
+            path = Path(directory) / "missing.h"
+            self.assertFalse(generator.check_provenance(str(path)))
+            build.assert_not_called()
+            self.assertIn(f"missing {path}", error.getvalue())
+            self.assertIn("Regenerate with: python tools/gen_gamut_lut.py", error.getvalue())
+
     def test_cpp_logical_operators_are_evaluated(self):
         parsed = generator._cpp_float_fn(
             "{ if (x > 0.0f && x != 4.0f && "

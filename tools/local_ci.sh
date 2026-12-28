@@ -105,7 +105,7 @@ job_lut_provenance() { bash tools/ci/lut_provenance.sh; }
 job_reaction_graph_provenance() { bash tools/ci/reaction_graph_provenance.sh; }
 job_gamut_lut_provenance() {
   if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ] &&
-    unchanged_since_origin '^(tools/gen_gamut_lut[.]py|core/color/gamut_lut[.]h|requirements/numpy[.]txt)$'; then
+    unchanged_since_origin '^(tools/gen_gamut_lut[.]py|tools/generated_check[.]py|core/color/gamut_lut[.]h|requirements/numpy[.]txt)$'; then
     echo "Gamut LUT generation inputs are unchanged. Checking the runtime mirrors."
     python - <<'PY'
 from tools.gen_gamut_lut import check_angle_roundtrip, check_mirrors
@@ -143,7 +143,7 @@ job_windows_smoke() {
 job_physical_display() { bash tools/ci/p1_plot_scan.sh; }
 job_tangent_field_provenance() {
   if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ] &&
-    unchanged_since_origin '^(tools/gen_tangent_field_constants[.]py|core/math/tangent_field_constants[.]h|requirements/numpy[.]txt)$'; then
+    unchanged_since_origin '^(tools/gen_tangent_field_constants[.]py|tools/generated_check[.]py|core/math/tangent_field_constants[.]h|requirements/numpy[.]txt)$'; then
     skip_job "Tangent-field constant inputs are unchanged since origin/master."
   fi
   python tools/gen_tangent_field_constants.py --check

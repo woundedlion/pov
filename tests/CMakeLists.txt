@@ -488,6 +488,7 @@ set_tests_properties(unit_color_luts PROPERTIES SKIP_RETURN_CODE 77)
 # OKLab matrices and the gamut slack against core/color/color_space.h, and its
 # diamond angle against core/math/fast_math.h.
 set(_gamut_inputs
+    "${HS_ROOT}/tools/generated_check.py"
     "${HS_ROOT}/core/color/color_space.h"
     "${HS_ROOT}/core/math/fast_math.h"
     "${HS_ROOT}/core/color/gamut_lut.h")

@@ -18,10 +18,14 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import difflib
 from pathlib import Path
 import struct
 import sys
+
+if __package__:
+    from .generated_check import check_generated
+else:
+    from generated_check import check_generated
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -233,20 +237,10 @@ def emit(args: argparse.Namespace) -> None:
 def check(args: argparse.Namespace) -> None:
     """Re-emit the header from a dump and diff the full text against the asset."""
     bakes = parse_dump(read_dump(args))
-    generated = emit_header(bakes)
-    # read_text decodes universal newlines, so a CRLF checkout compares equal.
-    committed = ASSET.read_text(encoding="utf-8")
     name = ASSET.relative_to(ROOT).as_posix()
-    if generated != committed:
-        diff = difflib.unified_diff(committed.splitlines(),
-                                    generated.splitlines(),
-                                    fromfile=name, tofile="regenerated",
-                                    lineterm="")
-        for line in list(diff)[:40]:
-            print(line, file=sys.stderr)
-        sys.exit(
-            f"{name} is out of sync with tools/relax_bakes.py; regenerate with: "
-            "relax_bake_gen | python tools/relax_bakes.py emit --stdin")
+    if not check_generated(ASSET, lambda: emit_header(bakes), "tools/relax_bakes.py",
+                           "relax_bake_gen | python tools/relax_bakes.py emit --stdin"):
+        sys.exit(1)
     print(f"{name} matches the regenerated header in full: "
           f"{len(bakes)} bake payload(s).")
 
