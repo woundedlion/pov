@@ -24,6 +24,7 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TOOLS))
 
+import teensy_budget_schema as schema  # noqa: E402
 import teensy_gate as tg          # noqa: E402
 from scons_hook_test_env import FakeEnv, load_hook  # noqa: E402
 
@@ -525,8 +526,8 @@ class TestBudgetSchema(unittest.TestCase):
 
     def test_shipped_budgets_validate_unchanged(self):
         path = TOOLS / "teensy_budgets.json"
-        raw = json.loads(tg._strip_jsonc_comments(path.read_text(encoding="utf-8")))
-        self.assertEqual(tg.validate_budgets(copy.deepcopy(raw)), raw)
+        raw = json.loads(schema._strip_jsonc_comments(path.read_text(encoding="utf-8")))
+        self.assertEqual(schema.validate_budgets(copy.deepcopy(raw)), raw)
         self.assertEqual(tg.load_budgets(path), raw)
 
     def test_phantasm_ram2_reserve_covers_the_effect_heap_cap(self):
@@ -1316,26 +1317,26 @@ class TestStripJsoncComments(unittest.TestCase):
 
     def test_strips_line_comments(self):
         text = '{\n  // line\n  "a": 1, "b": 2\n}'
-        self.assertEqual(tg._strip_jsonc_comments(text),
+        self.assertEqual(schema._strip_jsonc_comments(text),
                          '{\n  \n  "a": 1, "b": 2\n}')
 
     def test_keeps_comment_sequences_inside_strings(self):
         # // and /* inside a JSON string value must survive untouched (a path,
         # URL, or note must not be mangled).
         text = '{"url": "http://x/y", "note": "a /* not a */ comment"}'
-        self.assertEqual(tg._strip_jsonc_comments(text), text)
+        self.assertEqual(schema._strip_jsonc_comments(text), text)
 
     def test_escaped_quote_does_not_end_string(self):
         text = r'{"s": "a\"// still in string", "n": 1}'
-        self.assertEqual(tg._strip_jsonc_comments(text), text)
+        self.assertEqual(schema._strip_jsonc_comments(text), text)
 
     def test_block_comments_remain_invalid_json(self):
         for text in ('{"a":1} /* closed */', '{"a":1} /* never closed'):
             with self.subTest(text=text), self.assertRaises(json.JSONDecodeError):
-                json.loads(tg._strip_jsonc_comments(text))
+                json.loads(schema._strip_jsonc_comments(text))
 
     def test_round_trips_through_json_load(self):
-        cfg = json.loads(tg._strip_jsonc_comments(
+        cfg = json.loads(schema._strip_jsonc_comments(
             '{\n  // c\n  "x": 1, "s": "10 // 2"\n}'))
         self.assertEqual(cfg, {"x": 1, "s": "10 // 2"})
 

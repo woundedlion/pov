@@ -24,10 +24,8 @@ from teensy_memory import (FLASH_PROGRAM_BYTES as FLASH_PROGRAM_BYTES,
                            region_for_address as region_for_address)
 from teensy_budget_schema import (
     BudgetSchemaError as BudgetSchemaError,
-    _strip_jsonc_comments as _strip_jsonc_comments,
     declares_components as declares_components,
     load_budgets as load_budgets,
-    validate_budgets as validate_budgets,
 )
 
 
