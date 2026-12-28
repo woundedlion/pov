@@ -85,8 +85,7 @@ public:
       HS_PROFILE(hf_timeline_step);
       timeline.step(canvas);
       if (!history_ready) {
-        if (!Spacetime::flat_surface())
-          orientation.collapse();
+        orientation.collapse();
         history_ready = true;
       }
     }
