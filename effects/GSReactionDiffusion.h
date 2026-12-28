@@ -1310,47 +1310,6 @@ private:
   }
 
 #if HS_ENABLE_TEST_ORACLES
-  /**
-   * @brief Builds per-node two-ring "renderable" flags for the B field.
-   * @param b Per-node B concentrations, Q16.
-   * @param hot1 Output: per-node flag, set when any of {node, neighbors}
-   *        reaches the threshold; read by the per-center shader cull.
-   * @param hot2 Output: per-node flag, set when any node within two hops
-   *        reaches the threshold.
-   * @param count Node count.
-   * @param threshold Q16 render floor.
-   * @details The stencil reaches two hops from the seed via the refined
-   * center, so culling on !hot2[seed] is exact.
-   */
-  HS_O3_FN static void fill_hot_flags(const uint16_t *b, uint8_t *hot1,
-                                      uint8_t *hot2, int count,
-                                      uint16_t threshold) {
-    int i = 0;
-    for (unsigned r = 0; r < ReactionGraph::NEIGHBOR_RUN_COUNT && i < count;
-         ++r) {
-      const auto &run = ReactionGraph::neighbor_runs[r];
-      const int end = std::min<int>(run.end, count);
-      for (; i < end; ++i) {
-        bool hot = b[i] >= threshold;
-        for (int k = 0; k < RD_K && !hot; ++k)
-          hot = b[i + run.delta[k]] >= threshold;
-        hot1[i] = hot;
-      }
-    }
-    i = 0;
-    for (unsigned r = 0; r < ReactionGraph::NEIGHBOR_RUN_COUNT && i < count;
-         ++r) {
-      const auto &run = ReactionGraph::neighbor_runs[r];
-      const int end = std::min<int>(run.end, count);
-      for (; i < end; ++i) {
-        bool hot = hot1[i];
-        for (int k = 0; k < RD_K && !hot; ++k)
-          hot = hot1[i + run.delta[k]];
-        hot2[i] = hot;
-      }
-    }
-  }
-
   /** @brief Whether a flag array culls a node; a null byte array culls none.
    */
   static HS_HOT_INLINE bool culled(const uint8_t *flags, int node) {

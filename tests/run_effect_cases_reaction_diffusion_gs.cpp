@@ -34,7 +34,7 @@ void run_reaction_diffusion_gs_cases() {
   HS_RUN(run_case, test_gs_dissolve_keeps_compose);
   HS_RUN(run_case, test_gs_substep_matches_scalar_reference);
   HS_RUN(run_case, test_gs_inplace_frame_matches_jacobi);
-  HS_RUN(run_case, test_gs_hot_flags_match_directed_graph);
+  HS_RUN(run_case, test_gs_hot_bits_match_directed_graph);
   HS_RUN(run_case, test_gs_pigment_codec_layout);
   HS_RUN(run_case, test_gs_rest_state_is_fixed_point);
   HS_RUN(run_case, test_gs_substep_signs_and_clamp);

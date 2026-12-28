@@ -270,13 +270,11 @@ inline void test_gs_pigment_codec_layout() {
   HS_EXPECT_EQ(Pigment::quantize_mass(0.0f, 2.0f), 0);
 }
 
-/** @brief Compares both cull rings, as byte flags and as the slab shader's
- *         bit sets, to the original directed adjacency table. */
-inline void test_gs_hot_flags_match_directed_graph() {
+/** @brief Compares both cull-ring bit sets to the directed adjacency table. */
+inline void test_gs_hot_bits_match_directed_graph() {
   constexpr int N = GSWhiteBox::N;
-  constexpr uint8_t GUARD = 0xa5;
   std::vector<uint16_t> b(N);
-  std::vector<uint8_t> hot1(N + 2), hot2(N + 2), ref1(N), ref2(N);
+  std::vector<uint8_t> ref1(N), ref2(N);
   std::vector<uint32_t> bits1(GSWhiteBox::HOT_WORDS),
       bits2(GSWhiteBox::HOT_WORDS);
   const uint16_t thresholds[] = {
@@ -317,29 +315,8 @@ inline void test_gs_hot_flags_match_directed_graph() {
           break;
         }
       }
-      for (int i = 0; i < N; ++i) {
-        ref1[i] = b[i] >= threshold;
-        for (int k = 0; k < ReactionGraph::RD_K; ++k)
-          ref1[i] |= b[ReactionGraph::neighbors[i][k]] >= threshold;
-      }
-      for (int i = 0; i < N; ++i) {
-        ref2[i] = ref1[i];
-        for (int k = 0; k < ReactionGraph::RD_K; ++k)
-          ref2[i] |= ref1[ReactionGraph::neighbors[i][k]];
-      }
-      std::fill(hot1.begin(), hot1.end(), GUARD);
-      std::fill(hot2.begin(), hot2.end(), GUARD);
-      GSWhiteBox::fill_hot_flags(b.data(), hot1.data() + 1, hot2.data() + 1, N,
-                                 threshold);
-      HS_EXPECT(std::equal(ref1.begin(), ref1.end(), hot1.begin() + 1),
-                "GS one-ring flags match directed graph");
-      HS_EXPECT(std::equal(ref2.begin(), ref2.end(), hot2.begin() + 1),
-                "GS two-ring flags match directed graph");
-      HS_EXPECT_EQ(hot1.front(), GUARD);
-      HS_EXPECT_EQ(hot1.back(), GUARD);
-      HS_EXPECT_EQ(hot2.front(), GUARD);
-      HS_EXPECT_EQ(hot2.back(), GUARD);
-
+      GSWhiteBox::fill_reference_flags(b.data(), threshold, ref1.data(),
+                                       ref2.data());
       std::fill(bits1.begin(), bits1.end(), 0xa5a5a5a5u);
       std::fill(bits2.begin(), bits2.end(), 0xa5a5a5a5u);
       GSWhiteBox::fill_hot_bits(b.data(), threshold, bits1.data(),

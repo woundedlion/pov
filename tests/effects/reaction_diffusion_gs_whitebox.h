@@ -265,9 +265,26 @@ struct GSWhiteBox {
     }
     gs.advance_display();
   }
-  static void fill_hot_flags(const uint16_t *b, uint8_t *hot1, uint8_t *hot2,
-                             int count, uint16_t threshold) {
-    GS::fill_hot_flags(b, hot1, hot2, count, threshold);
+  /**
+   * @brief Builds the one- and two-ring byte flags from the directed adjacency
+   *        table.
+   * @param b Per-node B, Q16.
+   * @param threshold Q16 render floor.
+   * @param hot1 Receives N one-ring flags.
+   * @param hot2 Receives N two-ring flags.
+   */
+  static void fill_reference_flags(const uint16_t *b, uint16_t threshold,
+                                   uint8_t *hot1, uint8_t *hot2) {
+    for (int i = 0; i < N; ++i) {
+      hot1[i] = b[i] >= threshold;
+      for (int k = 0; k < ReactionGraph::RD_K; ++k)
+        hot1[i] |= b[ReactionGraph::neighbors[i][k]] >= threshold;
+    }
+    for (int i = 0; i < N; ++i) {
+      hot2[i] = hot1[i];
+      for (int k = 0; k < ReactionGraph::RD_K; ++k)
+        hot2[i] |= hot1[ReactionGraph::neighbors[i][k]];
+    }
   }
   static constexpr int HOT_WORDS = GS::HOT_WORDS;
   static constexpr int HOT_GUARD_WORDS = GS::HOT_GUARD_WORDS;
@@ -857,8 +874,8 @@ private:
     ReferenceFlags flags;
     flags.hot1.resize(N);
     flags.hot2.resize(N);
-    gs.fill_hot_flags(gs.state.B, flags.hot1.data(), flags.hot2.data(), N,
-                      Effect::to_q16(Effect::B_CULL_THRESHOLD));
+    fill_reference_flags(gs.state.B, Effect::to_q16(Effect::B_CULL_THRESHOLD),
+                         flags.hot1.data(), flags.hot2.data());
     flags.bits1 = pack_hot_flags(flags.hot1);
     flags.bits2 = pack_hot_flags(flags.hot2);
     return flags;
