@@ -540,7 +540,7 @@ A high-contrast mirrored stereographic grid folded by the glitch lens. Hue follo
 
 ### MobiusGrid
 
-A stereographic twin-wave field folds through an inner mirror tile and a live Möbius lens. Lens motion warps the field, and hue can track displacement through the fold.
+A stereographic twin-wave field folds through an inner mirror tile and a live Möbius lens. Lens motion warps the field, and hue can track displacement through the fold. The C++ effect drives the lens through a 160-frame orbit with a horizontal scale of about 2.4. The workbench document holds the lens at phase zero and unit scale.
 
 **Parameters**: Pattern Freq, Speed, Drift, Source Angle Speed, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Spin X, Spin Y, Spin Z, Push X, Push Y, Push Z, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Modulation Amount
 

@@ -109,7 +109,7 @@ private:
   /** @brief Minimum normalized weight a tap must exceed to emit. */
   static constexpr float TAP_CUTOFF = 1e-5f;
   static_assert(TAP_CUTOFF > SPLAT_TAP_CUTOFF,
-                "Blur's normalized-kernel cutoff must stay looser than the raw "
+                "Blur's normalized-kernel cutoff must exceed the raw "
                 "splat coverage cutoff");
 
   std::array<float, 9> kernel; /**< Row-major 3x3 blur weights, summing to 1. */

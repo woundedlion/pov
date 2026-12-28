@@ -549,7 +549,6 @@ inline void probe_solid_growth(Arena &input, Arena &target, Arena &temp,
 
 /** @brief Every registered mesh operator has one growth probe. */
 inline void test_mesh_op_probes_match_roster() {
-  // Every roster operator has exactly one probe.
   HS_EXPECT_EQ(std::size(MESH_OP_PROBES), hs_wasm::MESHOP_BOUNDS_COUNT);
   for (const auto &entry : hs_wasm::MESHOP_BOUNDS) {
     size_t matches = 0;

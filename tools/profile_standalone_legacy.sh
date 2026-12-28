@@ -4,6 +4,11 @@
 # Builds and caches both the single-effect profile image and the shipping
 # Phantasm image, then attests that their toolchains match.
 #
+# After --build-only, use the same checkout, environment, port and duration.
+# Use a dedicated board. The upload releases its lock before capture.
+#   HS_TEENSY_PORT=<COMn> PLATFORMIO_BUILD_FLAGS='<flags printed by --dry-run>' bash tools/upload_one.sh <profile|profile_o3>
+#   python tools/profile_capture.py --port <COMn> --seconds <seconds> --out <artifact-stem>.log
+#
 # Options:
 #   --dry-run     print each image's cache status
 #   --build-only  build, attest and cache both images under the checkout lock

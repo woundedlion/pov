@@ -821,7 +821,7 @@ commits no writes.
 | `ShaderChainBindings.setShaderChainParameters(entries)` → `ParamSetResult` | Atomically apply `[{name, value}]` after final-state validation. Returns `APPLIED`, or `MALFORMED_PAYLOAD`, `TOO_LONG`, `NO_EFFECT`, `UNKNOWN_PARAM`, `READONLY`, `NON_FINITE`, or `INADMISSIBLE`; a refusal commits no values |
 | `ShaderChainBindings.setShaderChainDepartureParameters(entries, edge, morph, modulations, palette)` → `ParamSetResult` | Apply one [timed departure](https://github.com/woundedlion/pov/blob/master/docs/specs/polar_preset_departures.md) with its edge IDs, outgoing motion, evaluation and optional morphs. Evaluation zero primes a frozen, polar or Circle source. For CIRCLE, send incoming values from evaluation one. The radius grows from +Z to the opposite pole with the selected easing. |
 | `ShaderChainBindings.getShaderChainCatalog()` → `string` | *(static)* The chain interpreter's operator catalog as one JSON string — budgets, carriers and every operator-table entry. `scripts/wasm_smoke.mjs` checks that the string matches the checked-in wasm32 catalog in `scripts/engine_catalog.json`. The native `shader_chain` tests check that the host catalog matches it outside the operator block layouts. |
-| `ShaderChainBindings.getShaderChainParameterRanges()` | Read admitted numeric slider intervals as `[{name, min, max}]` with inclusive bounds; empty for a stale handle. |
+| `ShaderChainBindings.getShaderChainParameterRanges()` | Read admitted scalar intervals and potential-field topology option indices as `[{name, min, max}]` with inclusive bounds. A stale handle returns an empty list. |
 | `getShaderChainBindings()` | Acquire the loaded chain's authoring capability, or null for a fixed effect. Release it with `delete()` after use. |
 | `ShaderChainBindings.isValid()` → `bool` | Whether the handle still addresses the live chain incarnation. |
 | `ShaderChainBindings.getProgram()` | Read back the ordered chain entries as `[{instance, operator}]`. |
@@ -930,7 +930,7 @@ The `Daydream` class owns the entire render side. Features:
 | **Picture-in-picture** | A clone of the main camera, placed at the antipode of its orbit position each frame with the hemisphere cull re-aimed to match, renders the opposite hemisphere into a small square bottom-left viewport, or bottom-right in the shader and branching workbenches (`pipOnRight`). Suppressed when Show PiP is off, when `compactViewport` (canvas-container width, or window width when `pipOnRight`, ≤ `MOBILE_BREAKPOINT_PX`), under `navigator.webdriver`, and while recording. |
 | **Axes overlay** | Three `THREE.Line`s for X/Y/Z visible on toggle, plus a `CSS2DRenderer`-backed `LabelPool` for the six axis-direction labels ("X / Y / Z" and "-X / -Y / -Z") with zero allocation per frame. |
 | **Resize observer** | `ResizeObserver` on the canvas container recomputes camera aspect, refits the orbit distance while it remains at the previous fit, preserves user zoom, and updates viewport and `compactViewport` (page layout uses `matchMedia`). |
-| **Fixed-rate stepping** | The simulation ticks at `1/FPS` seconds independent of the actual render rate, with a time accumulator to keep effects deterministic. |
+| **Fixed-rate stepping** | Each repaint advances at most one `1/FPS` simulation step. Excess backlog is dropped, so sustained repaint rates below `FPS` slow the simulation. The engine's presentation interval follows elapsed time during live playback and advances one step per frame while recording or single-stepping. |
 
 ### 7.4 Application State (`state.js`)
 

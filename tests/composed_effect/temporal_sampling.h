@@ -186,7 +186,8 @@ inline std::vector<Pixel> prepared_frame_pixels(bool sampling) {
   return std::move(run.frames);
 }
 
-/** @brief Specs inherit phase sampling and palette base caches only where legal. */
+/** @brief The temporal policy selects color phase sampling and palette base
+ * caches. Fused specs keep only the caches. */
 inline void test_composed_spec_default_color_paths() {
   using Temporal = PreparedFrameProbe<false, true>;
   using Static = PreparedFrameProbe<false, false>;

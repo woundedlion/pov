@@ -262,7 +262,7 @@ class TerminalFootprintTests(unittest.TestCase):
 
 @unittest.skipUnless(GENERATES, GENERATES_REASON)
 class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
-    """The placed draft `pcb.py --force` emits."""
+    """The placed draft `pcb.py` emits by default."""
 
     unplaced = False
 

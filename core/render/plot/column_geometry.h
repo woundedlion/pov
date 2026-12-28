@@ -79,7 +79,8 @@ inline constexpr float COLUMN_SINGLE_TAP_ERROR = 0.02f;
  * @tparam F Callable `(int owner, int column, float t)`.
  * @param canvas Canvas whose render clip skips columns.
  * @param first First unwrapped column.
- * @param count Run length; none when not positive.
+ * @param count Run length. Every unwrapped column must lie in [-W, 2W).
+ * Nonpositive lengths visit no columns.
  * @param visit Receives each unwrapped column, its wrapped column and the
  * frame fraction that column is lit at.
  * @param descending Visits the run from its last column back to @p first. */

@@ -2146,7 +2146,10 @@ struct SphereKnotwork {
     return sample_impl(coordinate, prepared, nullptr, nullptr);
   }
 
-  /** @brief Samples the original field when the material has no active binding.
+  /** @brief Shades each hit before compositing. A null material or null
+   * metrics leaves the original field unchanged.
+   * @tparam Material Per-hit field transfer or std::nullptr_t.
+   * @tparam Visible Visibility predicate or std::nullptr_t.
    * @param coordinate Admitted unit direction.
    * @param prepared Immutable knotwork controls.
    * @param metrics Prepared distances, or null to bypass the transfer.

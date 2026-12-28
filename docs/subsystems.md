@@ -594,15 +594,17 @@ selection reads every source one frame back.
 
 #### Verification
 
-Native tests compare a timed draw, column by column, with the same geometry
-frozen at that column's surface time
-([temporal_oracle.h](../tests/temporal_oracle.h)), and a draw passes when both
-of these hold:
+The [native oracle](../tests/temporal_oracle.h) compares each timed column
+with the same geometry frozen at that column's surface time. It sums absolute
+differences between the pixels' mean RGB values. Both limits include a small
+rounding allowance.
 
-- **Per column:** the summed luminance error is no larger than the error the
-  frozen frame shows when its geometry is displaced 0.2 row along its meridian.
-- **Whole frame:** the summed error is at most one twentieth of the endpoint
-  render's error against the same frozen references.
+- **Per column**, the error must fit the budget set by displacing the frozen
+  geometry by 0.2 pixel-scale units, unless the case grants a wider budget.
+  Each renderer shifts rows alone or rows and columns together.
+- **For the whole frame**, motion tests allow at most one twentieth of the
+  endpoint render's error against the same frozen references. A case can
+  use a smaller share of this budget.
 
 Anti-alias taps reuse their sample's position except across arm cuts, or where
 the error bound needs each tap column's own position.
@@ -908,9 +910,9 @@ Its radii follow the screen-balanced spacing out to the equator and its
 rotation is the travelling sine twist. Its colour runs from the palette's end
 at the pole to the palette's midpoint at the equator. Knots are rebuilt for each hemisphere
 at every column time. A hemisphere's mask is rebuilt once the column time has
-moved more than eight column steps, and never across an arm cut. Both
-families, both masks and the per-interval tables fit in two 32 KiB scratch
-arenas.
+moved more than eight column steps. The two columns lit at the same time
+share it. Both families, both masks and the per-interval tables fit in two
+32 KiB scratch arenas.
 
 `tests/test_radial_surface.h` checks the query and coverage against
 independent swept-edge oracles, `tests/test_radial_surface_mask.h` checks that

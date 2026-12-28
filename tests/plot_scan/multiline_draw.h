@@ -74,7 +74,6 @@ inline void test_multiline_draw_covers_only_its_geodesic_edges() {
   }
   HS_EXPECT_LT(worst_off_path, ROW);
 
-  // Every control point is reached, so no edge was skipped.
   for (const math::Vector &c : control) {
     HS_EXPECT_LT(nearest_angle(c, pipe.plotted), ROW);
   }

@@ -11,7 +11,7 @@
 
 namespace hs_test::effects_tests {
 
-/** @brief White-box accessor for Fishbowl's trail node. */
+/** @brief White-box access to Fishbowl's trail, palette and cycle state. */
 struct FishbowlWhiteBox {
   /** @brief Renders warped trail history or independently frozen endpoints.
    * @param timed Selects production temporal rendering.

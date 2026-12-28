@@ -79,7 +79,7 @@ template <int W> struct SweptEdgeCull {
   /** @brief Lower y bound on positions whose splats reach the render rows.
    * @tparam H Display height.
    * @param canvas Frame defining the render rows.
-   * @return The height one row below the clip's render margin. */
+   * @return Unit-sphere height of row `y_end + margin + 1`, capped at row H. */
   template <int H> HS_HOT_INLINE static float bottom_of(const Canvas &canvas) {
     return cosf(std::clamp(
         math::DisplayGeometry<H>::row_to_phi(
