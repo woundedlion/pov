@@ -520,7 +520,7 @@ protected:
 
 #if HS_ENABLE_TEST_ORACLES
   /**
-   * @brief compact biweight kernel walk over `center` and its neighbors.
+   * @brief Compact biweight kernel walk over `center` and its neighbors.
    * @tparam OnWeight Callable accepting (node_index, weight).
    * @param rv Query direction (unit vector on the sphere).
    * @param nodes Node positions in the same frame as `rv`, indexed by node id.

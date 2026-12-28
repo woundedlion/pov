@@ -43,7 +43,7 @@ else()
     endif()
   endforeach()
 
-  # Cold library code and the per-effect factories leave ITCM.
+  # Library code, effect factories, per-frame bookkeeping and one-time setup routed to flash.
   set(_flash_text
     "*libm.a:*(.text .text.*)"
     "*libc_nano.a:*(.text .text.*)"

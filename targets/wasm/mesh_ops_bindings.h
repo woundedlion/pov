@@ -557,9 +557,9 @@ public:
    * @param iterations Number of smoothing passes, truncated toward zero;
    *        floored at 0 and clamped to MAX_RELAX_ITERATIONS.
    * @return Owning pointer to a new wrapper holding the relaxed mesh, or null if
-   *         the input, arena, or allocation is invalid; getLastResult() names why.
-   * @details Non-finite counts are rejected. The clamp is reported by
-   *          getLastAdjusted() and logged.
+   *         the count is non-finite, the wrapper is stale, or the tooling arena
+   *         is unavailable or exhausted. getLastResult() names which.
+   * @details The clamp is reported by getLastAdjusted() and logged.
    */
   std::unique_ptr<MeshOpsWrapper> relax(double iterations) {
     begin_mesh_op();
@@ -615,7 +615,10 @@ public:
    *          (its documented domain) at the JS boundary.
    * @param twist Per-face rotation about the face normal, in radians (0 = none);
    *          finite values saturate to the engine float range before narrowing.
-   * @return Owning pointer to a new wrapper, or null on invalid input, stale wrapper, or allocation failure.
+   * @return Owning pointer to a new wrapper, or null if either argument is
+   *         non-finite, the wrapper is stale, the tooling arena is unavailable
+   *         or exhausted, or a stage would exceed the connectivity or face-degree
+   *         limit. getLastResult() names which.
    * @details A clamped inset is recorded for getLastAdjusted() and logged.
    */
   std::unique_ptr<MeshOpsWrapper> snub(double t, double twist) {

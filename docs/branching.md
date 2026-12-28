@@ -148,10 +148,13 @@ lateral shoots. Fixed edges trace great-circle arcs. Above zero, the
 At four levels, one Lightning span can contain 16 pieces, Flowsnake 81 and
 Koch 256, before adding any forks. The two-piece rules stop at six levels.
 The engine limits detail on short arcs and can omit growth when storage
-fills. A chain cannot open a new run or start a side fork more than about
-16 seconds after the span begins, so very slow, long spans can stop early
-without splitting. If a tree looks crowded or stops adding fine branches, reduce
+fills. If a tree looks crowded or stops adding fine branches, reduce
 **Mid Lvls**, **Branches** or **Fork Depth**.
+
+A span cannot open a new run more than about 16 seconds after it begins,
+so long, slow spans can stop early. A subdivided span drops side forks
+that would start after that limit and can still split where it stops.
+At **Mid Lvls** 0, a steered tip stops at the limit without splitting.
 
 | Control | Field | Range | Effect |
 |---|---|---|---|
@@ -206,8 +209,10 @@ Use **Compare With** to try a second noise basis with the same seed and
 growth settings. Select **Single View** to close the comparison.
 
 - **Pause** and **Step** let you inspect growth one frame at a time.
-  While paused, edits that leave the structure intact, such as changes to
-  color or width, appear on the next frame. Press **Step** to see them.
+  While paused, changing **Palette**, **Color Mapping**, **Width**,
+  **Taper** or **Glow** advances one frame to show the result. Press
+  **Step** to see other edits that leave the structure intact, such as
+  a change to **Speed**.
 - **Regrow** clears the trails and starts again with the current seed.
   **Reseed** chooses a new seed. **Reset** restores the defaults.
 - **Copy Snippet** exports the primary pane's C++ parameter record.

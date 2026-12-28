@@ -436,8 +436,8 @@ inline void test_pattern_plane_source_grid_samples() {
                  std::sin(0.6f) * std::cos(0.25f), 0.0035f);
 }
 
-/** @brief A soft square cell peaks at its centre, crosses zero at the half
- *  cell and is odd about it. */
+/** @brief A soft square cell peaks at its centre, crosses zero at
+ *  `cell_radius` and is odd about that crossing. */
 inline void test_pattern_plane_source_tessellation_samples() {
   using namespace Pattern;
   using Cells =

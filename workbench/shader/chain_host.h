@@ -1145,8 +1145,8 @@ private:
    * @tparam Rows Row-to-latitude mapping.
    * @param canvas Destination canvas.
    * @param ctx Current frame context.
-   * @param rows Latitudes of the canvas rows; a collapse preview compresses
-   *        them.
+   * @param rows Canvas row latitudes remapped by collapse, melt and crumble
+   *        departures.
    */
   template <typename Rows = math::TrigLUT<W, H>>
   void draw_columns(Canvas &canvas, const Pullback::Interp::FrameContext &ctx,

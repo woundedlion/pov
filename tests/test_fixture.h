@@ -137,6 +137,11 @@ inline double polygon_distance_oracle(std::span<const OraclePoint2D> vertices,
   return (inside ? -1.0 : 1.0) * std::sqrt(minimum);
 }
 
+/** @brief Looks up a required parameter and records a failure when absent.
+ * @tparam Effect Effect exposing parameters.
+ * @param effect Effect whose parameter is required.
+ * @param name Registered parameter name.
+ * @return Parameter definition, or null when absent. */
 template <typename Effect>
 inline const ParamDef *required_param(Effect &effect, const char *name) {
   HS_CONTEXT(name);

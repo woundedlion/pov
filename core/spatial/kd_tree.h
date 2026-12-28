@@ -137,7 +137,7 @@ public:
 
   /**
    * @brief Finds the k nearest neighbors of target, sorted closest-first.
-   * @param target Finite query point, in world units; all components must be finite.
+   * @param target Finite query point, in world units.
    * @param k Number of neighbors to return; MUST be <= MAX_K (traps via HS_CHECK
    *        otherwise). Soft-capped at the point count.
    * @pre Squared distances from the query to source points are finite.

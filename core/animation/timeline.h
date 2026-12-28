@@ -15,8 +15,8 @@
  */
 
 /**
- * @brief Structure linking an animation with its starting time.
- * @details Stores the animation inline; no arena allocation.
+ * @brief Timeline slot holding an inline animation, its remaining start delay,
+ *        pause gate and lifetime owner.
  */
 struct TimelineEvent {
   TimelineEvent() = default;

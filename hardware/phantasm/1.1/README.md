@@ -66,10 +66,10 @@ is **0.25 mm**. Both projects require **0.5 mm hole-to-hole clearance**.
 The corrected placement, routing and four widened resistor lands remain in
 `phantasm.kicad_pcb`. The generators do not reconstruct this routing or these
 lands. Start a new routing job with the [rev 1.2 project](../1.2/README.md).
-Check its clearances after placement and routing. The final saved JLCDFM
-report retains pad-spacing dangers and annular-ring, mask-expansion, and
-silkscreen warnings, so reproducing the accepted board is not a claim of
-zero JLCDFM findings. Run KiCad DRC and JLCDFM on every new routed package.
+Check its clearances after placement and routing. JLCDFM reported pad-spacing
+dangers and annular-ring, mask-expansion, and silkscreen warnings on rev 1.1.
+The repository does not include that report. Run KiCad DRC and JLCDFM on
+every new routed package.
 
 ## Validation
 

@@ -39,9 +39,9 @@ public:
 #endif
   /// Palette slots a leg maps between; one per baked palette.
   static constexpr int PALETTES = BakedPaletteBank::N;
-  /** Capacity of the intern table: the full (from, to) pair space. Each
-   * distinct non-identity pair also bakes a LUT into scratch_arena_b each
-   * frame, so scratch capacity is the per-frame ceiling. */
+  /** Capacity of the intern table for (from, to) pairs. At interior crossfade
+   * weights, each distinct non-identity pair needs one LUT per frame in
+   * `scratch_arena_b`, so scratch capacity limits the pair count. */
   static constexpr int MAX_BLEND_PAIRS = PALETTES * PALETTES;
   static_assert(MAX_BLEND_PAIRS <= 256,
                 "interned pair indices are uint8_t; every index below "
@@ -980,11 +980,12 @@ private:
                                            bool seed_side, DrawMotion motion);
 
   /**
-   * @brief Bakes this frame's ramp per interned pair into scratch_arena_b.
-   * @param tr Leg transients holding the ramp tables.
+   * @brief Resolves one ramp per interned pair for this frame.
+   * @param tr Leg transients holding the pair indices and source bank.
    * @param w Crossfade weight in [0, 1].
-   * @param seed_side Bake the seed-side identity ramps instead.
-   * @return One LUT per ramp index, scratch-backed.
+   * @param seed_side Select the seed-side identity ramps.
+   * @return Handle array in `scratch_arena_b`. Only non-identity pairs at
+   *         interior weights bake tables there. Other ramps borrow bank tables.
    */
   inline __attribute__((always_inline)) static BakedPalette *
   blend_ramps(const Transients &tr, float w, bool seed_side);

@@ -221,7 +221,8 @@ struct PolygonSolidTable {
   std::array<float, SIDE_BUCKETS> side_h_over_edge{};  ///< Height / edge ratio.
   std::array<float, SIDE_BUCKETS> side_sin_inradius{}; ///< Sin of inradius.
   std::array<float, SIDE_BUCKETS> side_cos_inradius{}; ///< Cos of inradius.
-  float edge_arc = 1.0f;        ///< Solid edge geodesic arc in radians.
+  float edge_arc = 1.0f;        ///< Arc of the first edge, or the mean edge arc
+                                ///< on a Catalan solid, in radians.
   uint16_t half_edge_count = 0; ///< Total directed half-edges.
   uint8_t face_count = 0;       ///< Active face count.
   uint8_t pair_count = 0; ///< Active antipodal pairs (0 if non-symmetric).
@@ -463,7 +464,7 @@ inline HS_FLASH_MEMBER void build_face_cells(PolygonSolidTable &table) {
 
 /** @brief Populates a PolygonSolidTable from the Solids registry.
  * @param solid Selected base mesh.
- * @param table Destination table populated in place.
+ * @param table Default-constructed or reset() table, populated in place.
  * @param polygons Shared regular-polygon geometry table. */
 inline HS_FLASH_MEMBER void
 build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table,

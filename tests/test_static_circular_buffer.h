@@ -503,9 +503,8 @@ inline void test_clear_empties_buffer() {
 }
 
 /**
- * @brief Verifies interleaving pushes and pops drives the head/tail indices
- *        around the ring while the buffer stays consistent and back() always
- *        holds the most recent push.
+ * @brief Interleaved pushes and pops wrap the indices and leave the two most
+ *        recent pushes in order.
  */
 inline void test_alternating_push_pop_wraps() {
   StaticCircularBuffer<int, 3> buf;

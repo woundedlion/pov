@@ -140,6 +140,7 @@ public:
   }
 
 #if HS_ENABLE_EFFECT_CONTROL_API && defined(HS_PROFILE_SHAPESHIFTER_COUNT)
+  /** @brief Applies the profiling build's contour count after preset selection. */
   void after_profile_preset() {
     static_assert(HS_PROFILE_SHAPESHIFTER_COUNT >= 1 &&
                   HS_PROFILE_SHAPESHIFTER_COUNT <= DRAW_LIMIT);

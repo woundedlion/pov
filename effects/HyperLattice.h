@@ -78,7 +78,8 @@ struct Params {
   /// Nonnegative coverage width in pixel half-widths.
   /// Sets the ramp half-width for CUBIC_WIRE and the full span otherwise.
   float aa_strength = 1.0f;
-  /// Camera drift per frame: lattice cells for CUBIC_WIRE, world units otherwise.
+  /// Camera drift rate per frame before per-axis scaling, in lattice cells for
+  /// CUBIC_WIRE and world units otherwise.
   float speed = 0.018f;
   /// 3D view rotation rate, radians per frame before per-plane scaling.
   float spin_3d = 0.0024f;
@@ -338,9 +339,9 @@ struct ParameterDescriptors {
   /// Anti-aliasing multiplier minimum.
   static constexpr float AA_STRENGTH_MIN = 0.0f,
                          AA_STRENGTH_MAX = 2.0f; ///< Max AA multiplier.
-  /// Camera drift per frame minimum.
+  /// Minimum camera drift rate per frame before per-axis scaling.
   static constexpr float SPEED_MIN = 0.0f,
-                         SPEED_MAX = 0.3f; ///< Max drift per frame.
+                         SPEED_MAX = 0.3f; ///< Max unscaled drift rate.
   /// 3D rate, radians/frame minimum.
   static constexpr float SPIN_3D_MIN = 0.0f,
                          SPIN_3D_MAX = 0.015f; ///< Max radians/frame.

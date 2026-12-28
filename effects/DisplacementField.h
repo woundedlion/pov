@@ -771,7 +771,7 @@ private:
   }
 
   /**
-   * @brief Builds a fresh random palette for the next wipe.
+   * @brief Builds a palette with a random base hue.
    * @details Draws a base hue from the shared RNG; hues may repeat.
    */
   static GenerativePalette make_palette() {

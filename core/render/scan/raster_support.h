@@ -327,6 +327,8 @@ enum class BlockSettle : uint8_t {
  * @brief Settles a pole-LOD block from its first column's probe.
  * @tparam Solid Whether the shape is solid, so its interior can settle too.
  * @tparam ShapeT Shape the probe read distance() from.
+ * @tparam Probe Defaults to `SDF::DirectDistance`. A probe with `block_allowed`
+ *        and `threshold` uses those fields in place of the slack test.
  * @param d Probe's signed distance report.
  * @param threshold Clearance the walk tests the probe against.
  * @param block_slack Prepared clearance for the offered block.
@@ -391,6 +393,7 @@ HS_NOINLINE_NOCLONE inline void check_canvas_dims(const Canvas &canvas) {
 
 /**
  * @brief Validates that a direct-raster pipeline was prepared for this canvas.
+ * @tparam PipelineT Plotting sink type.
  * @param pipeline Plotting pipeline the draw writes through.
  * @param canvas Destination canvas.
  * @details A direct-raster sink writes through a cached framebuffer base; the
@@ -406,6 +409,9 @@ inline void check_pipeline_prepared(PipelineT &pipeline, Canvas &canvas) {
 
 /**
  * @brief Source footprint for a scan whose pipeline may move world positions.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @tparam PipelineT Plotting sink type.
  * @param pipeline Destination pipeline, typed or erased.
  * @param canvas Destination canvas.
  * @return Full source domain for world transforms, otherwise the render clip.

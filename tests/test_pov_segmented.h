@@ -1614,8 +1614,8 @@ inline void test_sync_pulse_deferred_across_wake_boundary() {
 
 /**
  * @brief Back-to-back deferred pulses stay distinct edges.
- * @details The held pulse is dropped at the head of the wake that raises the
- * next one, so consecutive empty-bodied pulses never merge into one long HIGH.
+ * @details When two successive submits are rejected, the second wake drops
+ * the held pulse before raising the next.
  */
 inline void test_sync_pulse_deferred_drop_precedes_next_pulse() {
   SyncPinTrace t;

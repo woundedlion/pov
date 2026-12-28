@@ -30,7 +30,8 @@ enum class ChoreographyHook {
   PRESET_HEIGHT,        ///< Screen latitude scale update.
   PRESET_OPACITY,       ///< Fade, Crumble, or Melt opacity.
   AFTER_PROFILE_PRESET, ///< Profiling preset adjustment.
-  AFTER_COMPOSED_INIT   ///< Composed lifecycle initialization.
+  AFTER_COMPOSED_INIT   ///< Only `Pullback::ComposedEffect` invokes this hook,
+                        ///< at the end of init.
 };
 
 /** @brief Ownership of a composed effect's hook declarations. */

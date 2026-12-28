@@ -185,8 +185,8 @@ inline float distance_between(const Vector &a, const Vector &b) {
  * @param v1 First vector.
  * @param v2 Second vector.
  * @return The approximate angle in radians.
- * @note fast_acos contributes up to about 5e-5 rad of error. Rounding in the
- * normalized dot product can collapse angles of a few tenths of a milliradian.
+ * @note `fast_acos` contributes up to `FAST_ACOS_PEAK_ERROR` radians of error.
+ * Rounding in the normalized dot product can collapse small angles to zero.
  * @note Traps unless both squared lengths are at least EPS_LEN_SQ, a
  * stricter floor than normalized()'s.
  */

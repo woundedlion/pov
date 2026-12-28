@@ -293,8 +293,7 @@ inline void print_context() {
 
 /**
  * @brief RAII label naming what the enclosing block is asserting about.
- * @details Every live scope is printed with each failure, identifying the
- * caller and sample behind a shared helper's assertion.
+ * @details Each failure prints the outermost `CONTEXT_CAP` live scopes.
  */
 class ContextScope {
 public:
@@ -644,10 +643,8 @@ inline int end_module(const ModuleScope &m) {
 
 #define HS_CTX_JOIN_INNER(a, b) a##b
 #define HS_CTX_JOIN(a, b) HS_CTX_JOIN_INNER(a, b)
-// Scoped label printed with every failure raised inside the enclosing block:
-// a name, optionally followed by one or two integer coordinates. Use it in a
-// shared helper (or its callers) where __func__ alone does not identify the
-// sample that failed.
+// Failures in the enclosing block print labels for the outermost `CONTEXT_CAP`
+// scopes. A label takes a name and up to two integer coordinates.
 #define HS_CONTEXT(...)                                                        \
   const hs_test::ContextScope HS_CTX_JOIN(hs_ctx, __LINE__)(__VA_ARGS__)
 

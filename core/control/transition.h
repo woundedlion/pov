@@ -90,7 +90,7 @@ enum class EffectRestoreCapability : uint8_t {
  */
 enum class EffectTransitionStatus : uint8_t {
   OK,   /**< Step accepted. */
-  BUSY, /**< State is other than STEADY_OUT, STEADY_IN, FADING_OUT or CLEAR_FAILSAFE, or the adapter is busy. */
+  BUSY, /**< The current state disallows requests, or the adapter is busy. */
   UNAVAILABLE,       /**< Malformed request, or the adapter is unavailable. */
   INVALID_RESTORE,   /**< Restore token unusable. */
   INVALID_HANDOFF,   /**< Handoff state unusable. */
@@ -258,9 +258,9 @@ public:
    * @brief Arms a destination, starting or re-aiming a transition.
    * @param next Destination effect, preset and fade length.
    * @param next_handoff Continuity state the incoming effect will import.
-   * @return OK once armed; UNAVAILABLE for an empty effect_id or zero
-   *         fade_ticks; BUSY in states other than STEADY_OUT, STEADY_IN, FADING_OUT and CLEAR_FAILSAFE; otherwise
-   *         whatever the adapter's preflight() refused with.
+   * @return OK once armed, UNAVAILABLE for an empty effect_id or zero
+   *         fade_ticks, BUSY when the current state does not accept a request,
+   *         or the adapter's preflight() refusal status.
    * @details Accepted only from STEADY_OUT, STEADY_IN, FADING_OUT and
    *   CLEAR_FAILSAFE. Re-requesting during FADING_OUT re-aims the in-flight
    *   fade: the elapsed fraction is remapped onto the new fade_ticks. A

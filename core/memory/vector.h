@@ -188,8 +188,9 @@ public:
    * @param min_capacity Minimum element count to reserve.
    * @details If already bound with at least that capacity, resets size for reuse
    * and keeps the larger prior capacity. A grow reallocates a fresh block and
-   * abandons the old one until the next reset. Debug builds trap on reset past or rewind below the block;
-   * structural-audit debug builds also trap on binding to a different arena.
+   * abandons the old one until the next reset. Debug builds trap on reset past
+   * or rewind below the block; structural-audit debug builds also trap on
+   * binding to a different arena.
    */
   void bind(Arena &arena, size_t min_capacity) {
     static_assert(

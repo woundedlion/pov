@@ -12,7 +12,8 @@
 #include <cstring>
 
 /** @file palette_lab_lut.h
- * @brief Per-interval RGB-first palette blends cached in OKLab. */
+ * @brief Per-interval RGB-first palette blends cached in OKLab and baked
+ *        RGB hue tables. */
 
 struct PaletteLabLutBase;
 
