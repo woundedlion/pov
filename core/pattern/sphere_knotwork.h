@@ -215,39 +215,61 @@ struct VertexFrame {
   }
 };
 
-/** @brief Ordered, alternating visits around a closed vertex ornament. */
-struct VertexCrossings {
+/** @brief Shared vertex centerlines and per-vertex crossing order. */
+struct VertexWeave {
   /** @brief One visit by an oriented ribbon. */
   struct Visit {
     uint16_t t;      ///< Angular position in Q0.16 turns.
     uint16_t ribbon; ///< Global entry with vertex-over in bit 15.
   };
-  std::array<Visit, 8> visits{}; ///< Cyclic crossings.
-  uint16_t count = 0;            ///< Number of visits.
+  static constexpr size_t CAPACITY = 960; ///< Visit budget per endpoint.
+  std::array<Visit, CAPACITY> pool{};     ///< Visits packed in vertex order.
+  std::array<uint16_t, PolygonSolidTable::MAX_VERTICES>
+      ends{};                       ///< Exclusive end of each vertex's visits.
+  std::array<Ornament, 2> curves{}; ///< Loop and optional inner circle.
+  static_assert(CAPACITY >= 2 * PolygonSolidTable::MAX_HALF_EDGES);
 
-  /** @param t Normalized position.
+  /** @param vertex Mesh vertex index.
+   * @return First visit index. */
+  HS_HOT_INLINE uint16_t first(int vertex) const {
+    return vertex ? ends[vertex - 1] : 0;
+  }
+
+  /** @param vertex Mesh vertex index.
+   * @return Cyclic crossings in angular order. */
+  HS_HOT_INLINE std::span<const Visit> crossings(int vertex) const {
+    return {pool.data() + first(vertex), pool.data() + ends[vertex]};
+  }
+
+  /** @param vertex Vertex currently being built.
+   * @param t Normalized position.
    * @param ribbon Crossing strand.
    * @param over Whether the vertex loop passes over the ribbon.
-   * @return False for unresolved contacts. */
-  HS_FLASH_MEMBER bool insert(float t, int ribbon, bool over) {
-    if (count == static_cast<int>(visits.size()))
+   * @return False when the visit pool is full. */
+  HS_FLASH_MEMBER bool insert(int vertex, float t, int ribbon, bool over) {
+    auto &end = ends[vertex];
+    if (end == pool.size())
       return false;
     const auto phase =
         static_cast<uint16_t>(static_cast<unsigned>(t * 65536.0f));
-    int i = count;
-    while (i > 0 && visits[i - 1].t > phase) {
-      visits[i] = visits[i - 1];
+    const int begin = first(vertex);
+    int i = end;
+    while (i > begin && pool[i - 1].t > phase) {
+      pool[i] = pool[i - 1];
       --i;
     }
-    visits[i] = {phase, static_cast<uint16_t>(ribbon | (over ? 0x8000 : 0))};
-    ++count;
+    pool[i] = {phase, static_cast<uint16_t>(ribbon | (over ? 0x8000 : 0))};
+    ++end;
     return true;
   }
 
-  /** @param t Normalized position.
+  /** @param vertex Mesh vertex index.
+   * @param t Normalized position.
    * @param crossing Nearest crossing ribbon.
    * @return Smooth signed elevation. */
-  HS_HOT_INLINE float sample(float t, int &crossing) const {
+  HS_HOT_INLINE float sample(int vertex, float t, int &crossing) const {
+    const auto visits = crossings(vertex);
+    const int count = static_cast<int>(visits.size());
     if (!count)
       return 0;
     const float u = t * 65536.0f;
@@ -263,13 +285,6 @@ struct VertexCrossings {
     return ((a.ribbon & 0x8000) ? 1.0f : -1.0f) *
            (1.0f - 2.0f * v * v * (3.0f - 2.0f * v));
   }
-};
-
-/** @brief Shared vertex centerlines and per-vertex crossing order. */
-struct VertexWeave {
-  std::array<VertexCrossings, PolygonSolidTable::MAX_VERTICES>
-      crossings{};                  ///< Ordered knots.
-  std::array<Ornament, 2> curves{}; ///< Loop and optional inner circle.
 };
 
 inline constexpr size_t MAX_WEAVES = 20; ///< Sum of distinct face sizes.
@@ -812,8 +827,7 @@ struct SphereKnotwork {
       const float bound = curve.radius + curve.amplitude;
       for (int v = 0; v < table->vertex_count; ++v) {
         const VertexFrame frame(*table, v);
-        auto &crossings = dst.crossings[v];
-        crossings.count = 0;
+        dst.ends[v] = dst.first(v);
         auto corner = table->incident[v];
         do {
           const auto &face = table->faces[corner.face];
@@ -880,7 +894,7 @@ struct SphereKnotwork {
                                   if (t < position)
                                     ribbon_over = !ribbon_over;
                                 });
-                    if (!crossings.insert(hit.t, index, !ribbon_over))
+                    if (!dst.insert(v, hit.t, index, !ribbon_over))
                       valid = false;
                   };
                   if (!curve.intersect(p, q, record) || !valid)
@@ -897,11 +911,12 @@ struct SphereKnotwork {
                     static_cast<uint8_t>((twin.edge + 1) %
                                          table->faces[twin.face].sides)};
         } while (corner.face != table->incident[v].face);
-        if (crossings.count % 2)
+        const auto visits = dst.crossings(v);
+        if (visits.size() % 2)
           return false;
-        for (int i = 0; i < crossings.count; ++i) {
-          const auto &a = crossings.visits[i];
-          const auto &b = crossings.visits[(i + 1) % crossings.count];
+        for (size_t i = 0; i < visits.size(); ++i) {
+          const auto &a = visits[i];
+          const auto &b = visits[(i + 1) % visits.size()];
           if (static_cast<uint16_t>(b.t - a.t) < 8 ||
               ((a.ribbon ^ b.ribbon) & 0x8000) == 0)
             return false;
@@ -2319,8 +2334,7 @@ private:
                 continue;
               float z = 0;
               if (c == 0) {
-                const auto &crossings = prepared.vertex_weave->crossings[v];
-                z = crossings.sample(result.t, vertex_ribbon);
+                z = prepared.vertex_weave->sample(v, result.t, vertex_ribbon);
                 vertex_ribbon =
                     local_crossing(prepared, face_idx, vertex_ribbon,
                                    {near, static_cast<size_t>(near_count)});

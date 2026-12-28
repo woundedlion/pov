@@ -1991,7 +1991,7 @@ inline void test_shader_chain_knotwork_medallion_cull() {
     for (int c = 0; c < face.sides; ++c) {
       const int vertex = table.corner[offset + c];
       const VertexFrame frame(table, vertex);
-      const auto &hits = ornament.crossings[vertex];
+      const auto hits = ornament.crossings(vertex);
       for (int s = 0; s < face.sides * bands; ++s) {
         const auto &line = lines[s];
         const auto project = [&](int i) {
@@ -2002,14 +2002,36 @@ inline void test_shader_chain_knotwork_medallion_cull() {
           ornament.curves[0].intersect(project(i), project(i + 1),
                                        [&](float) { ++found; });
         int recorded = 0;
-        for (int i = 0; i < hits.count; ++i)
-          recorded += (hits.visits[i].ribbon & 0x7fff) == offset * bands + s;
+        for (const auto &hit : hits)
+          recorded += (hit.ribbon & 0x7fff) == offset * bands + s;
         HS_EXPECT_EQ(found, recorded);
         total_found += found;
       }
     }
   }
   HS_EXPECT_GT(total_found, 0);
+}
+
+/** @brief Four-port icosahedron loops alternate at every incident strand. */
+inline void test_shader_chain_knotwork_icosahedron_loop() {
+  using namespace Pattern;
+  SphereKnotwork::Params params;
+  params.solid = static_cast<uint8_t>(KnotworkSolid::ICOSAHEDRON);
+  params.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
+  params.curve = static_cast<uint8_t>(KnotworkCurve::GOTHIC);
+  params.motif = static_cast<uint8_t>(KnotworkMotif::COUNTER_WEAVE);
+  params.vertex = static_cast<uint8_t>(KnotworkVertex::LOOP);
+  params.weave = 0.50584793f;
+  const auto prepared = SphereKnotwork::prepare(params);
+  const auto &ornament = *prepared.vertex_weave;
+  for (int vertex = 0; vertex < prepared.table->vertex_count; ++vertex) {
+    const auto knots = ornament.crossings(vertex);
+    HS_EXPECT_EQ(knots.size(), 10u);
+    for (size_t i = 0; i < knots.size(); ++i) {
+      const auto &next = knots[(i + 1) % knots.size()];
+      HS_EXPECT_TRUE(((knots[i].ribbon ^ next.ribbon) & 0x8000) != 0);
+    }
+  }
 }
 
 /** @brief Vertex ornament crossings alternate over and under, and their
@@ -2031,14 +2053,14 @@ inline void test_shader_chain_knotwork_vertex_crossings() {
     const auto &solid = *prepared.table;
     const auto &ornament = *prepared.vertex_weave;
     for (int vertex = 0; vertex < solid.vertex_count; ++vertex) {
-      const auto &knots = ornament.crossings[vertex];
-      HS_EXPECT_EQ(knots.count % 2, 0);
-      crossing_count += knots.count;
-      for (int i = 0; i < knots.count; ++i) {
+      const auto knots = ornament.crossings(vertex);
+      HS_EXPECT_EQ(knots.size() % 2, 0u);
+      crossing_count += static_cast<int>(knots.size());
+      for (size_t i = 0; i < knots.size(); ++i) {
         int current = -1, next = -1;
-        const float z = knots.sample(knots.visits[i].t / 65536.0f, current);
-        const float after = knots.sample(
-            knots.visits[(i + 1) % knots.count].t / 65536.0f, next);
+        const float z = ornament.sample(vertex, knots[i].t / 65536.0f, current);
+        const float after = ornament.sample(
+            vertex, knots[(i + 1) % knots.size()].t / 65536.0f, next);
         HS_EXPECT_EQ(z * after, -1.0f);
         HS_EXPECT_TRUE(current >= 0 && current < data.ribbons);
       }
