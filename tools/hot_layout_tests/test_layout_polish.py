@@ -150,6 +150,18 @@ class PolisherTests(unittest.TestCase):
         ref = ring_reference(dict.fromkeys(colors, 512 * 32), ["ABC"])
         self.assertFalse(lp.Capacity(ref, colors).repair(colors, random.Random(1)))
 
+    def test_zero_refill_cost_returns_legal_colorings(self):
+        seed = dict(A=0, B=1, C=2)
+        ref = ring_reference(dict.fromkeys(seed, 32))
+        graph = _cycle([("A", 0), (0, 0), (1, 512)])
+        winners = lp.polish(ref, [graph], seed, {("loop", 1): 59000}, {"loop": 59150},
+                            {}, [], cost=0, calibrated=False, objective="headroom_value",
+                            random_seed=4, moves=100)
+        self.assertTrue(winners)
+        for colors in winners:
+            self.assertEqual(colors.keys(), seed.keys())
+            self.assertTrue(all(min(row) >= 0 for row in lp.Capacity(ref, colors).free))
+
     def test_fallback_and_diversity(self):
         """Search without CP-SAT separates a fixed conflict and returns distant legal colors."""
         seed = {str(i): i for i in range(50)}

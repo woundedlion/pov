@@ -440,7 +440,9 @@ def polish(
         for step in range(moves):
             if step % 100 == 0:
                 weights = _conflicts(evaluator, capacity)
-                targets = rng.choices(list(weights), weights=list(weights.values()), k=100) if weights else []
+                targets = (
+                    rng.choices(list(weights), weights=list(weights.values()), k=100) if any(weights.values()) else []
+                )
             if focused and rng.random() < 0.8:
                 name = rng.choice(focused)
             else:
