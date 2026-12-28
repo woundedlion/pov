@@ -17,6 +17,7 @@
 #include <type_traits>
 
 #include "core/animation/branch_growth.h"
+#include "core/animation/branch_growth/layout.h"
 #include "core/animation/orientation.h"
 #include "core/math/geometry.h"
 #include "core/memory.h"
@@ -334,13 +335,10 @@ struct BranchForest {
     require_capacity(forest.scan_run_limit_value(),
                      forest.scan_join_limit_value());
 
-    constexpr float INV_TIME =
-        1.0f / static_cast<float>(Animation::BRANCH_TIME_SCALE);
     const uint32_t frame_start_q8 = forest.frame_start_q8();
     const uint32_t frame_end_q8 = forest.frame_end_q8();
-    const float frame_span = static_cast<float>(static_cast<int32_t>(
-                                 frame_end_q8 - frame_start_q8)) *
-                             INV_TIME;
+    const float frame_span =
+        Animation::branch_frames_between(frame_end_q8, frame_start_q8);
 
     ScratchScope scratch_a(scratch_arena_a);
     Scan::ColumnBasis col_basis{};
@@ -387,12 +385,10 @@ struct BranchForest {
             uint8_t noise_a, uint8_t noise_b, float life_frames, float energy,
             float root_hue, float depth_norm, uint8_t gen,
             Animation::BranchFadeCurve curve) HS_HOT_INLINE {
-          const float age_a = static_cast<float>(static_cast<int32_t>(
-                                  frame_start_q8 - birth_a)) *
-                              INV_TIME;
-          const float age_b = static_cast<float>(static_cast<int32_t>(
-                                  frame_start_q8 - birth_b)) *
-                              INV_TIME;
+          const float age_a =
+              Animation::branch_frames_between(frame_start_q8, birth_a);
+          const float age_b =
+              Animation::branch_frames_between(frame_start_q8, birth_b);
           const float noise_start =
               static_cast<float>(noise_a) * (1.0f / 127.0f);
           const float noise_end = static_cast<float>(noise_b) * (1.0f / 127.0f);
@@ -692,7 +688,7 @@ struct BranchForest {
         const float arc_unit =
             Animation::detail::decode_arc_unit(grp.arc_unit_code);
         const uint32_t life_q8 = forest.run_life_q8(*b, gen);
-        const float life_frames = static_cast<float>(life_q8) * INV_TIME;
+        const float life_frames = Animation::branch_life_frames(life_q8);
         const float energy = rh.energy();
         const float depth_norm =
             fminf(1.0f, static_cast<float>(gen) / depth_scale);
@@ -963,7 +959,7 @@ struct BranchForest {
             metas[settled_count] = member_meta(
                 cline, dm.birth_a, dm.birth_b, dm.noise_a_u7,
                 dm.end_sn.base.noise_u7(),
-                static_cast<float>(clife_q8) * INV_TIME, crh.energy(),
+                Animation::branch_life_frames(clife_q8), crh.energy(),
                 cblk->root_hue(), child_depth, cgen, cblk->fade_curve());
             ++settled_count;
             ++joined_added;

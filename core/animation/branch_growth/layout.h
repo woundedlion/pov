@@ -177,6 +177,9 @@ HS_HOT_INLINE inline bool needs_gradient(const BranchingParams &params) {
 inline constexpr uint32_t BRANCH_TIME_SHIFT = 8u;
 /// Fixed-point ticks per frame.
 inline constexpr uint32_t BRANCH_TIME_SCALE = 1u << BRANCH_TIME_SHIFT;
+/// Frames per fixed-point tick.
+inline constexpr float BRANCH_FRAMES_PER_TICK =
+    1.0f / static_cast<float>(BRANCH_TIME_SCALE);
 /// Rebase threshold at half the 32-bit unsigned clock range.
 inline constexpr uint32_t BRANCH_REBASE_THRESHOLD = 1u << 31;
 /// Amount subtracted from all stored times on rebase.
@@ -213,6 +216,27 @@ inline constexpr float BRANCH_MIN_SUBDIV_ARC = 0.05f;
 inline constexpr float BRANCH_MAX_HOP_SECONDS = 16.0f;
 /// Maximum pool capacity addressable by 16-bit 4-byte word offsets.
 inline constexpr size_t BRANCH_MAX_POOL_BYTES = 262140u;
+
+/**
+ * @brief Signed interval between branch timestamps.
+ * @param later_q8 End time in ticks.
+ * @param earlier_q8 Start time in ticks.
+ * @return Elapsed frames, negative for a future start.
+ */
+HS_HOT_INLINE inline float branch_frames_between(uint32_t later_q8,
+                                                 uint32_t earlier_q8) {
+  return static_cast<float>(static_cast<int32_t>(later_q8 - earlier_q8)) *
+         BRANCH_FRAMES_PER_TICK;
+}
+
+/**
+ * @brief Converts a run lifetime to frames.
+ * @param life_q8 Lifetime in ticks.
+ * @return Lifetime in frames.
+ */
+HS_HOT_INLINE inline float branch_life_frames(uint32_t life_q8) {
+  return static_cast<float>(life_q8) * BRANCH_FRAMES_PER_TICK;
+}
 
 /**
  * @brief Murmur3-finalizer hash mixing a 32-bit seed and salt.

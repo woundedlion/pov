@@ -21,6 +21,7 @@
 #include <tuple>
 
 #include "core/animation/branch_growth.h"
+#include "core/animation/branch_growth/layout.h"
 #include "core/color/color_space.h"
 #include "core/engine/engine.h"
 #include "core/math/geometry.h"
@@ -661,9 +662,8 @@ public:
       forest->advance(1.0f);
     }
 
-    const float frame_span =
-        static_cast<float>(forest->frame_end_q8() - forest->frame_start_q8()) *
-        (1.0f / static_cast<float>(Animation::BRANCH_TIME_SCALE));
+    const float frame_span = Animation::branch_frames_between(
+        forest->frame_end_q8(), forest->frame_start_q8());
 
     {
       HS_PROFILE(ff_render);

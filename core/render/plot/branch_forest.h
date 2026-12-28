@@ -18,6 +18,7 @@
 #include <span>
 
 #include "core/animation/branch_growth.h"
+#include "core/animation/branch_growth/layout.h"
 #include "core/math/geometry.h"
 #include "core/memory.h"
 #include "core/platform/attributes.h"
@@ -194,7 +195,8 @@ struct BranchForest {
     const uint32_t frame_start_q8 = forest.frame_start_q8();
     const uint32_t eval_q8 =
         eval_time_q8.has_value() ? *eval_time_q8 : forest.frame_end_q8();
-    const float frame_span_frames = frames_between(eval_q8, frame_start_q8);
+    const float frame_span_frames =
+        Animation::branch_frames_between(eval_q8, frame_start_q8);
 
     const ClipRegion &cr = canvas.clip();
     const bool clip_active = !cr.is_full();
@@ -223,7 +225,8 @@ struct BranchForest {
         Fragment frag;
         frag.pos = to_world(only.pos);
         frag.v0 = 1.0f;
-        frag.v1 = frames_between(frame_start_q8, only.birth_q8);
+        frag.v1 =
+            Animation::branch_frames_between(frame_start_q8, only.birth_q8);
         frag.v2 = slot_run_id;
         frag.v3 = only.noise_unit;
         frag.age = 0.0f;
@@ -265,7 +268,7 @@ struct BranchForest {
           } else {
             f.v0 = static_cast<float>(g) * inv_prog_denom;
           }
-          f.v1 = frames_between(frame_start_q8, dn.birth_q8);
+          f.v1 = Animation::branch_frames_between(frame_start_q8, dn.birth_q8);
           f.v2 = slot_run_id;
           f.v3 = dn.noise_unit;
           f.age = 0.0f;
@@ -527,19 +530,6 @@ struct BranchForest {
   }
 
 private:
-  static constexpr float INV_TIME_SCALE =
-      1.0f / static_cast<float>(Animation::BRANCH_TIME_SCALE);
-
-  static HS_HOT_INLINE float frames_between(uint32_t later_q8,
-                                            uint32_t earlier_q8) {
-    return static_cast<float>(static_cast<int32_t>(later_q8 - earlier_q8)) *
-           INV_TIME_SCALE;
-  }
-
-  static HS_HOT_INLINE float life_frames(uint32_t life_q8) {
-    return static_cast<float>(life_q8) * INV_TIME_SCALE;
-  }
-
   struct DecodedNode {
     math::Vector pos;
     uint32_t birth_q8 = 0u;
@@ -627,10 +617,10 @@ private:
 
   static HS_HOT_INLINE BranchChainAttr chain_attr(
       const Animation::BranchBlockHeader &block, const ChainSlice &slice) {
-    return BranchChainAttr::make(0.0f, 0.0f, life_frames(slice.life_q8),
-                                 slice.generation, block.fade_curve(),
-                                 block.depth_norm_scale_u8, slice.energy_u8,
-                                 block.root_hue_u8);
+    return BranchChainAttr::make(
+        0.0f, 0.0f, Animation::branch_life_frames(slice.life_q8),
+        slice.generation, block.fade_curve(), block.depth_norm_scale_u8,
+        slice.energy_u8, block.root_hue_u8);
   }
 
   template <typename ShadeSampleFn>
@@ -648,7 +638,8 @@ private:
   static HS_HOT_INLINE BranchChainAttr node_attr(BranchChainAttr attr,
                                                  uint32_t frame_start_q8,
                                                  const DecodedNode &node) {
-    attr.age_start_frames = frames_between(frame_start_q8, node.birth_q8);
+    attr.age_start_frames =
+        Animation::branch_frames_between(frame_start_q8, node.birth_q8);
     attr.noise_unit = node.noise_unit;
     return attr;
   }
