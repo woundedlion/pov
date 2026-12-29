@@ -4,6 +4,7 @@
 import argparse
 import contextlib
 import io
+import struct
 import sys
 import tempfile
 import unittest
@@ -17,6 +18,10 @@ sys.path.insert(0, str(TOOLS))
 import relax_bakes  # noqa: E402
 
 
+def float_bits(value: float) -> int:
+    return struct.unpack("!I", struct.pack("!f", value))[0]
+
+
 def make_dump(name, iterations, verts, topology_hash, source_hash=0x1234ABCD,
               source_margin=2.0e-5):
     """Build a RELAX_BAKE block whose declared output hash matches its bits."""
@@ -28,7 +33,7 @@ def make_dump(name, iterations, verts, topology_hash, source_hash=0x1234ABCD,
         f"RELAX_BAKE_BEGIN {name} {iterations} {len(verts)} 2 6 "
         f"{topology_hash:08x} {source_hash:08x} {out:08x} "
         "2013 3f3c7774 3727c5ac "
-        f"{relax_bakes.float_bits(source_margin):08x}"
+        f"{float_bits(source_margin):08x}"
     ]
     for x, y, z in verts:
         lines.append(f"RELAX_BAKE_DATA {x:08x} {y:08x} {z:08x}")
@@ -48,8 +53,7 @@ class ParseDump(unittest.TestCase):
         self.assertEqual(b["topology_hash"], 0xABCD1234)
         self.assertEqual(b["source_hash"], 0x1234ABCD)
         self.assertEqual(b["output_hash"], out)
-        self.assertEqual(b["source_margin"],
-                         relax_bakes.float_from_bits(relax_bakes.float_bits(2.0e-5)))
+        self.assertEqual(b["source_margin"], relax_bakes.float_from_bits(float_bits(2.0e-5)))
         self.assertEqual((b["faces"], b["indices"]), (2, 6))
         self.assertEqual(b["source_grid"], (2013, 0x3f3c7774, 0x3727c5ac))
         self.assertEqual(b["bits"], [1, 2, 3, 4, 5, 6])

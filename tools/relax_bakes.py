@@ -42,10 +42,6 @@ def c_float_literal(value: float) -> str:
     return f"{digits}e{int(exponent)}f" if exponent else f"{digits}f"
 
 
-def float_bits(value: float) -> int:
-    return struct.unpack("!I", struct.pack("!f", value))[0]
-
-
 def unterminated_block(meta: dict, words: list[int]) -> ValueError:
     """Error for a bake the harness died inside; dropping it emits a short asset."""
     return ValueError(
