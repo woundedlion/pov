@@ -1944,9 +1944,9 @@ private:
       if (ctx.aborted || scratch->runs[f_run].node_count < 2u) {
         ctx.run_count = run_before;
         ctx.node_count = node_before;
+        ctx.dropped_forks += 1u + (ctx.fork_tail - saved_tail);
         ctx.fork_tail = saved_tail;
         ctx.aborted = false;
-        ++ctx.dropped_forks;
         continue;
       }
 
