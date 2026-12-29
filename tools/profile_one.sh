@@ -101,7 +101,10 @@ if [[ -n ${HS_PROFILE_PINNED_IMAGE:-} ]]; then
     exit 0
   fi
 else
-  [[ ${HS_PROFILE_VALIDATE_ONLY:-0} != 1 ]] || exit 2
+  if [[ ${HS_PROFILE_VALIDATE_ONLY:-0} == 1 ]]; then
+    echo 'HS_PROFILE_VALIDATE_ONLY requires HS_PROFILE_PINNED_IMAGE.' >&2
+    exit 2
+  fi
   acquire_tree_lock "$((timeout + 900))"
   source_sha=$(git rev-parse HEAD)
   source_status=$(git status --porcelain --untracked-files=normal)
