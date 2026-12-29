@@ -398,28 +398,20 @@ inline void test_octahedral_round_trip() {
 
 /** @brief Event total order breaks ties identically by time, kind, serial, ordinal. */
 inline void test_event_total_order() {
-  const BranchEvent end_ev{
-      100u, 5u, 1u, static_cast<uint8_t>(BranchEventKind::CHAIN_END), 0u};
-  const BranchEvent fs_ev{
-      100u, 1u, 1u, static_cast<uint8_t>(BranchEventKind::FORK_START), 0u};
-  const BranchEvent fe_ev{100u, 1u, 1u,
-                          static_cast<uint8_t>(BranchEventKind::FORK_END), 0u};
-  const BranchEvent sp_ev{100u, 3u, 1u,
-                          static_cast<uint8_t>(BranchEventKind::SIM_SPAWN), 0u};
-  const BranchEvent br_ev{
-      100u, 4u, 1u, static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN), 0u};
+  const BranchEvent end_ev{100u, 5u, 1u, BranchEventKind::CHAIN_END, 0u};
+  const BranchEvent fs_ev{100u, 1u, 1u, BranchEventKind::FORK_START, 0u};
+  const BranchEvent fe_ev{100u, 1u, 1u, BranchEventKind::FORK_END, 0u};
+  const BranchEvent sp_ev{100u, 3u, 1u, BranchEventKind::SIM_SPAWN, 0u};
+  const BranchEvent br_ev{100u, 4u, 1u, BranchEventKind::BURST_RESPAWN, 0u};
 
   HS_EXPECT_TRUE(end_ev.precedes(fs_ev));
   HS_EXPECT_TRUE(fs_ev.precedes(fe_ev));
   HS_EXPECT_TRUE(fe_ev.precedes(sp_ev));
   HS_EXPECT_TRUE(sp_ev.precedes(br_ev));
 
-  const BranchEvent s1{100u, 1u, 0u,
-                       static_cast<uint8_t>(BranchEventKind::CHAIN_END), 2u};
-  const BranchEvent s2{100u, 2u, 0u,
-                       static_cast<uint8_t>(BranchEventKind::CHAIN_END), 0u};
-  const BranchEvent s1b{100u, 1u, 0u,
-                        static_cast<uint8_t>(BranchEventKind::CHAIN_END), 5u};
+  const BranchEvent s1{100u, 1u, 0u, BranchEventKind::CHAIN_END, 2u};
+  const BranchEvent s2{100u, 2u, 0u, BranchEventKind::CHAIN_END, 0u};
+  const BranchEvent s1b{100u, 1u, 0u, BranchEventKind::CHAIN_END, 5u};
   HS_EXPECT_TRUE(s1.precedes(s2));
   HS_EXPECT_TRUE(s1.precedes(s1b));
   HS_EXPECT_FALSE(s1b.precedes(s1));

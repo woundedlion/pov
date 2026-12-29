@@ -997,11 +997,10 @@ private:
 
   HS_FLASH_MEMBER void spawn_wave_event(uint32_t time_q8, uint32_t serial) {
     if (params.growth_mode == BranchGrowthMode::CONTINUOUS) {
-      push_event({time_q8, serial, 0xFFFFu,
-                  static_cast<uint8_t>(BranchEventKind::SIM_SPAWN), 0u});
+      push_event({time_q8, serial, 0xFFFFu, BranchEventKind::SIM_SPAWN, 0u});
     } else {
-      push_event({time_q8, serial, 0xFFFFu,
-                  static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN), 0u});
+      push_event(
+          {time_q8, serial, 0xFFFFu, BranchEventKind::BURST_RESPAWN, 0u});
     }
   }
 
@@ -1032,11 +1031,11 @@ private:
     if (params.growth_mode == BranchGrowthMode::CONTINUOUS) {
       if (!events.contains(BranchEventKind::SIM_SPAWN)) {
         push_event({frame_start + spawn_period_q8(), next_serial++, 0xFFFFu,
-                    static_cast<uint8_t>(BranchEventKind::SIM_SPAWN), 0u});
+                    BranchEventKind::SIM_SPAWN, 0u});
       }
       if (!has_live_chains()) {
         push_event({frame_start, next_serial++, 0xFFFFu,
-                    static_cast<uint8_t>(BranchEventKind::SIM_SPAWN), 1u});
+                    BranchEventKind::SIM_SPAWN, 1u});
       }
     } else if (active_tip_count == 0u &&
                !events.contains(BranchEventKind::FORK_START,
@@ -1046,7 +1045,7 @@ private:
                                    ? burst_wait_q8(frame_start)
                                    : 0u;
       push_event({frame_start + wait_q8, next_serial++, 0xFFFFu,
-                  static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN), 0u});
+                  BranchEventKind::BURST_RESPAWN, 0u});
     }
   }
 
@@ -2084,22 +2083,23 @@ private:
 
   HS_FLASH_MEMBER void post_next_block_event(BranchBlockHeader &blk,
                                              uint32_t cursor_q8,
-                                             uint8_t cursor_kind,
+                                             BranchEventKind cursor_kind,
                                              uint8_t cursor_ordinal,
                                              bool inclusive) {
     uint32_t best_time = UINT32_MAX;
-    uint8_t best_kind = 255u;
+    BranchEventKind best_kind = BranchEventKind::CHAIN_END;
     uint8_t best_run = 255u;
     bool found = false;
 
-    auto after_cursor = [&](uint32_t t, uint8_t k, uint8_t ord) HS_HOT_INLINE {
+    auto after_cursor = [&](uint32_t t, BranchEventKind k,
+                            uint8_t ord) HS_HOT_INLINE {
       if (t != cursor_q8)
         return t > cursor_q8;
       if (k != cursor_kind)
         return k > cursor_kind;
       return inclusive ? (ord >= cursor_ordinal) : (ord > cursor_ordinal);
     };
-    auto better_than_best = [&](uint32_t t, uint8_t k, uint8_t ord)
+    auto better_than_best = [&](uint32_t t, BranchEventKind k, uint8_t ord)
                                 HS_HOT_INLINE {
                                   if (!found)
                                     return true;
@@ -2116,9 +2116,8 @@ private:
         continue;
 
       const uint32_t r_start = run_start_q8(blk, rh);
-      constexpr uint8_t K_START =
-          static_cast<uint8_t>(BranchEventKind::FORK_START);
-      constexpr uint8_t K_END = static_cast<uint8_t>(BranchEventKind::FORK_END);
+      constexpr auto K_START = BranchEventKind::FORK_START;
+      constexpr auto K_END = BranchEventKind::FORK_END;
       const bool start_pending = after_cursor(r_start, K_START, r);
       if (!start_pending && (rh.gen_and_flags & BRANCH_RUN_COUNTED) == 0u)
         continue;
@@ -2199,8 +2198,7 @@ private:
   }
 
   HS_FLASH_MEMBER void process_event(const BranchEvent &ev) {
-    const auto kind = static_cast<BranchEventKind>(ev.kind);
-    switch (kind) {
+    switch (ev.kind) {
     case BranchEventKind::SIM_SPAWN: {
       if (admit_root()) {
         const uint8_t count = root_count_for(params.seeds);
@@ -2214,7 +2212,7 @@ private:
       if (ev.ordinal == 0u &&
           params.growth_mode == BranchGrowthMode::CONTINUOUS) {
         push_event({ev.time_q8 + spawn_period_q8(), next_serial++, 0xFFFFu,
-                    static_cast<uint8_t>(BranchEventKind::SIM_SPAWN), 0u});
+                    BranchEventKind::SIM_SPAWN, 0u});
       }
       break;
     }
@@ -2257,7 +2255,7 @@ private:
               (static_cast<uint64_t>(stagger_q8) * i) / n);
           if (!push_event({ev.time_q8 + delay_q8, next_serial++,
                            static_cast<uint16_t>(n),
-                           static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN),
+                           BranchEventKind::BURST_RESPAWN,
                            static_cast<uint8_t>(i + 1u)}))
             ++stats_data.dropped_spawns;
         }
@@ -2631,11 +2629,12 @@ private:
                chain.end_q8);
       tip.run_index = chain.main_last_run;
 
-      push_event({chain.end_q8, serial, tip_idx,
-                  static_cast<uint8_t>(BranchEventKind::CHAIN_END), 0u});
+      push_event(
+          {chain.end_q8, serial, tip_idx, BranchEventKind::CHAIN_END, 0u});
       auto *blk = block_at(chain.slot);
       if (blk->run_count > 1u)
-        post_next_block_event(*blk, launch.start_q8, 0u, 0u, true);
+        post_next_block_event(*blk, launch.start_q8, BranchEventKind::CHAIN_END,
+                              0u, true);
       return tip_idx;
     }
 
@@ -2963,9 +2962,9 @@ private:
           tip.reserved_nodes = 0u;
           auto *blk = block_at(tip.block_slot);
           blk->flags = static_cast<uint8_t>(blk->flags & ~BRANCH_BLOCK_GROWING);
-          if (!push_event(
-                  {tip.path_time_q8, blk->serial, static_cast<uint16_t>(i),
-                   static_cast<uint8_t>(BranchEventKind::CHAIN_END), 0u})) {
+          if (!push_event({tip.path_time_q8, blk->serial,
+                           static_cast<uint16_t>(i), BranchEventKind::CHAIN_END,
+                           0u})) {
             stats_data.dropped_spawns += apical_join_need(
                 tip.can_apical_split(), tip.generation, tip.is_relay_leader());
             free_tip(static_cast<uint16_t>(i));

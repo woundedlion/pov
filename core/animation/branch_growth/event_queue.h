@@ -56,7 +56,7 @@ public:
   template <typename... Kinds>
   bool contains(BranchEventKind kind, Kinds... others) const {
     for (uint32_t i = 0; i < count; ++i) {
-      const auto k = static_cast<BranchEventKind>(events[i].kind);
+      const auto k = events[i].kind;
       if (k == kind || ((k == others) || ...))
         return true;
     }

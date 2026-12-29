@@ -585,7 +585,8 @@ struct BranchEvent {
   uint32_t serial = 0u;  ///< Creating chain/block serial for total order.
   /// Block or tip slot, or root count for a staggered BURST_RESPAWN.
   uint16_t block_slot = 0xFFFFu;
-  uint8_t kind = 0u; ///< BranchEventKind.
+  BranchEventKind kind =
+      BranchEventKind::CHAIN_END; ///< Ordering at equal times.
   /// Child/run ordinal, one-based BURST_RESPAWN root index
   /// or nonzero for a one-shot SIM_SPAWN.
   uint8_t ordinal = 0u;
