@@ -14,8 +14,7 @@ def kicad_version_key(path):
     return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
 
 
-# The KiCad major every committed board, schematic and fab output was generated
-# with. Pinned in tools/build_pins.py, which asserts this spelling.
+# KiCad major.minor pinned by tools/build_pins.py.
 KICAD_MAJOR = 10
 KICAD_MINOR = 0
 
@@ -43,7 +42,7 @@ def kicad_data_dir_patterns(kind):
 
 
 def find_kicad_data_dir(kind, env_name):
-    """Locate a stock KICAD_MAJOR data directory or return an absolute missing path.
+    """Locate a stock KiCad data directory or return an absolute missing path.
 
     A set env override takes precedence and is not version-checked.
     Discovery accepts pinned major.minor or unversioned paths and prefers the
@@ -321,7 +320,7 @@ def load_lib(libname):
         if not os.path.isdir(KICAD_SHARE):
             raise RuntimeError(
                 f"KiCad stock symbol libraries not found at {KICAD_SHARE}; set KICAD_SYMBOL_DIR "
-                "to a share/kicad/symbols directory, or install KiCad in one "
+                f"to a share/kicad/symbols directory, or install KiCad {GENERATOR_VERSION} in one "
                 "of: " + ", ".join(kicad_data_dir_patterns("symbols")))
         path = os.path.join(KICAD_SHARE, libname + ".kicad_sym")
         _LIB_CACHE[libname] = load_one(path)
