@@ -1797,7 +1797,7 @@ def validate_ordered_trace_against_device(
     if not has_device_check:
         if strict:
             raise TraceValidationError(
-                "device observation contains neither control-flow counts nor render_hash"
+                "device observation has no control-flow counts or render_hash for a traced frame"
             )
         timing_unknowns = tuple(
             dict.fromkeys((*trace.unknowns, lr.HYPOTHETICAL_STREAM_UNKNOWN, "missing_control_flow_or_render_check"))

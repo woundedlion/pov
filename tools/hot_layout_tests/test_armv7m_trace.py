@@ -335,14 +335,17 @@ class Armv7mTraceHarnessTests(TempDirCase):
         shipping = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
         sampled = replace(shipping, evidence_level="sampled")
         device = {"render_hash": "a" * 64}
+        no_check = "no control-flow counts or render_hash for a traced frame"
         for trace, obs, status, reason, message in (
             (sampled, device, "downgraded_to_sampled", "non_shipping_trace_downgraded_to_sampled", None),
             (shipping, None, "hypothetical", "missing_device_observation", None),
             (shipping, {"source": "simulator", **device}, "hypothetical", "simulator_self_check_rejected", None),
             (shipping, {"frames": {2: {"anchor_us": 1.0}}}, "hypothetical", "missing_control_flow_or_render_check",
-             "neither control-flow counts nor render_hash"),
+             no_check),
+            (shipping, {"frames": {"3": device}}, "hypothetical", "missing_control_flow_or_render_check",
+             no_check),
         ):
-            with self.subTest(reason=reason):
+            with self.subTest(reason=reason, obs=obs):
                 kwargs = {"recorded_render_hashes": "a" * 64}
                 result = at.validate_ordered_trace_against_device(trace, obs, **kwargs)
                 self.assertEqual((result.status, result.reasons), (status, (reason,)))
