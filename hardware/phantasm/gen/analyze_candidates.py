@@ -250,7 +250,7 @@ def _analyze_routing(path, root, revision):
         sync_vias=sum(netvias.get(n, 0) for n in SYNC),
         crit_len=sum(netlen.get(n, 0) for n in CRIT),
         crit_vias=len(crit_via_pts), crit_vias_stitched=near,
-        gnd_vias=len(gnd_pts), small_vias=len(small_vias), pos=pos, ergo=ergo,
+        gnd_vias=len(gnd_pts), small_vias=len(small_vias), ergo=ergo,
         back_footprints=back_footprints, via_error=via_error,
     )
 

@@ -148,7 +148,7 @@ class AnalyzeTests(unittest.TestCase):
             board.write_text(source, encoding="utf-8")
             return analyze_candidates.analyze(str(board))
 
-    def test_reads_segment_via_and_footprint(self):
+    def test_reads_segments_and_vias(self):
         r = self.analyze_source(SYNTHETIC_BOARD)
 
         self.assertEqual(r["nseg"], len(analyze_candidates.CRIT))
@@ -161,7 +161,6 @@ class AnalyzeTests(unittest.TestCase):
         self.assertEqual(r["netvias"]["GND"], 1)
         self.assertEqual(r["gnd_vias"], 1)
         self.assertEqual(r["small_vias"], 0)
-        self.assertEqual(r["pos"]["R1"], (10.0, 20.0))
 
     def test_records_every_non_front_footprint(self):
         for layer in ('(layer "B.Cu")', ''):
