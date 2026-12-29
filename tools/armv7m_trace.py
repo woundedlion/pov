@@ -2047,13 +2047,13 @@ class UnicornPhantasmTracer:
         rpm: int = lr.SHIPPING_RPM,
         verify_manifest_digests: bool = True,
     ) -> None:
+        self.segment = lr.require_int(segment, "segment", minimum=0)
+        self.rpm = lr.require_int(rpm, "rpm", minimum=1)
+        self._frame_us = lr.frame_period_us(self.rpm)
         unicorn, arm_const = _import_unicorn()
         self._unicorn = unicorn
         self._arm = arm_const
         self.elf_path = Path(elf_path)
-        self.segment = int(segment)
-        self.rpm = int(rpm)
-        self._frame_us = lr.frame_period_us(max(1, self.rpm))
 
         elf_bytes = self.elf_path.read_bytes()
         self.elf_sha256 = hashlib.sha256(elf_bytes).hexdigest()

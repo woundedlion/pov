@@ -388,8 +388,8 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         tracer = at.UnicornPhantasmTracer(
             Path(spec["elf"]),
             load_manifest(spec["manifest"]),
-            segment=lr.require_int(spec.get("segment", 0), "segment"),
-            rpm=lr.require_int(spec.get("rpm", lr.SHIPPING_RPM), "rpm"),
+            segment=spec.get("segment", 0),
+            rpm=spec.get("rpm", lr.SHIPPING_RPM),
             verify_manifest_digests=_flag(spec, "verify_digests", True),
         )
         frames = _integers(spec, "frame_numbers", at.DEFAULT_TRACE_FRAMES)

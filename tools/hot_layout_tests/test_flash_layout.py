@@ -874,6 +874,12 @@ class FlashLayoutCliTests(TempDirCase):
                 with self.subTest(change=change), self.assertRaisesRegex(ValueError, "integer"):
                     fl_cli.parse_policy({"policy_id": "p", **change})
 
+    def test_unicorn_rejects_negative_segments_and_nonpositive_rpm(self) -> None:
+        spec = {"mode": "unicorn", "elf": "a.elf", "manifest": {}}
+        for name, value, minimum in (("segment", -1, 0), ("rpm", 0, 1), ("rpm", -480, 1)):
+            with self.subTest(name=name, value=value):
+                self.assertIn(f"{name} must be >= {minimum}", self.run_failing("trace", spec | {name: value}))
+
     def test_command_integers_are_not_converted(self) -> None:
         roster = {"roster": []}
         policy = roster | {"policy": {"policy_id": "p"}}
