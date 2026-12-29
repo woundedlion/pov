@@ -844,7 +844,7 @@ private:
           static_cast<uint8_t>(rh.gen_and_flags & ~BRANCH_RUN_COUNTED);
       if (r < hdr.retired_count || rh.is_dead())
         continue;
-      const uint32_t r_start = hdr.base_time + rh.start_offset;
+      const uint32_t r_start = run_start_q8(hdr, rh);
       if (r_start > now_q8) {
         rh.gen_and_flags |= BRANCH_RUN_DEAD;
         continue;
@@ -2999,11 +2999,9 @@ private:
     if (rh.node_count == 0u)
       return;
     const size_t base_off = run_payload_offset(*blk, tip.run_index);
-    const auto *grp =
-        reinterpret_cast<const BranchScanGroupRecord *>(blk_ptr + base_off);
-    const size_t node_off =
-        base_off + detail::scan_group_bytes(grp->joined_cap) +
-        static_cast<size_t>(rh.node_count - 1u) * sizeof(BranchScanNode);
+    const RunNodes nodes = run_nodes(*blk, base_off);
+    const size_t node_off = static_cast<size_t>(nodes.base - blk_ptr) +
+                            (rh.node_count - 1u) * nodes.stride;
     BranchScanNode sn{};
     std::memcpy(&sn, blk_ptr + node_off, sizeof(BranchScanNode));
     if (!sn.base.member_end()) {
@@ -3046,7 +3044,7 @@ private:
 
     BranchRunHeader &rh = mutable_run_header(*blk, tip.run_index);
     uint32_t unit = rh.time_unit_q8();
-    const uint32_t start_q8 = blk->base_time + rh.start_offset;
+    const uint32_t start_q8 = run_start_q8(*blk, rh);
     // The decoded run start can round past the tip's time.
     const uint32_t cum =
         tip.path_time_q8 > start_q8 ? tip.path_time_q8 - start_q8 : 0u;
