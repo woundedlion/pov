@@ -1228,9 +1228,7 @@ private:
                                                        float progress,
                                                        float control,
                                                        Detail detail) const {
-    const OKLab lab{left.L + (right.L - left.L) * progress,
-                    left.a + (right.a - left.a) * progress,
-                    left.b + (right.b - left.b) * progress};
+    const OKLab lab = lerp_oklab(left, right, progress);
     if (detail == Detail::COLOR_ONLY)
       return {lab, 0.0f, 0.0f, 0.0f, 0.0f};
     const OKLCH lch = oklab_to_oklch(lab);

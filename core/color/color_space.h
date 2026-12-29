@@ -13,6 +13,7 @@
 #include "core/color/gamut_lut.h"
 #include "core/math/fast_math.h"
 #include "core/memory.h"
+#include "core/platform/platform.h"
 
 /**
  * @brief High-precision sRGB float [0,1] -> linear float [0,1].
@@ -1272,6 +1273,17 @@ inline float wrap_angle_pi(float x) {
   while (x < -math::PI_F)
     x += 2.0f * math::PI_F;
   return x;
+}
+
+/**
+ * @brief Interpolates two OKLab colors component by component.
+ * @param a Start color at t == 0.
+ * @param b End color at t == 1.
+ * @param t Unclamped blend weight.
+ * @return The interpolated OKLab color.
+ */
+HS_HOT_INLINE inline OKLab lerp_oklab(const OKLab &a, const OKLab &b, float t) {
+  return {hs::lerp(a.L, b.L, t), hs::lerp(a.a, b.a, t), hs::lerp(a.b, b.b, t)};
 }
 
 /**

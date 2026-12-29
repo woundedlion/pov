@@ -127,14 +127,10 @@ struct PaletteLabLutBase {
         hs::clamp(value, 0.0f, 1.0f) * (time.value_steps - 1);
     const int low_index = std::min(int(position), time.value_steps - 2);
     const float weight = position - low_index;
-    const auto lerp = [](const OKLab &a, const OKLab &b,
-                         float fraction) HS_HOT_INLINE {
-      return OKLab{hs::lerp(a.L, b.L, fraction), hs::lerp(a.a, b.a, fraction),
-                   hs::lerp(a.b, b.b, fraction)};
-    };
-    return lerp(lerp(time.low[low_index], time.low[low_index + 1], weight),
-                lerp(time.high[low_index], time.high[low_index + 1], weight),
-                time.weight);
+    return lerp_oklab(
+        lerp_oklab(time.low[low_index], time.low[low_index + 1], weight),
+        lerp_oklab(time.high[low_index], time.high[low_index + 1], weight),
+        time.weight);
   }
 
   /** @brief Finishes a marked hue cell from its perceptual base.
