@@ -110,6 +110,32 @@ class AuthorityPresence(unittest.TestCase):
                                     for error in errors), errors)
 
 
+class DoxygenTheme(unittest.TestCase):
+    def test_theme_without_origin_fetches_once_and_reuses_the_pin_offline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            theme = root / ".doxygen-awesome"
+            git_run(root, "init", "-q", str(source))
+            git_run(source, "commit", "-q", "--allow-empty", "-m", "theme")
+            pin = git_run(source, "rev-parse", "HEAD").stdout.strip()
+            git_run(root, "init", "-q", str(theme))
+            git_run(theme, "config", f"url.{source.as_uri()}.insteadOf",
+                    "https://github.com/jothepro/doxygen-awesome-css.git")
+            (root / "tools").mkdir()
+            (root / "tools/build_pins.py").write_text(f"print('{pin}')\n", encoding="utf-8")
+            (root / "docs").mkdir()
+            (root / "docs/doxygen-theme.cfg").write_text("theme\n", encoding="utf-8")
+            for protocol in ("file", "none"):
+                result = subprocess.run(
+                    ["bash", TOOLS / "ci/apply_doxygen_theme.sh", protocol],
+                    cwd=root, env=dict(isolated_env(), GIT_ALLOW_PROTOCOL=protocol),
+                    capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(git_run(theme, "rev-parse", "HEAD").stdout.strip(), pin)
+                self.assertEqual((root / protocol).read_text(encoding="utf-8"), "theme\n")
+
+
 class ClangPackagePins(unittest.TestCase):
     def test_native_compilers_and_coverage_tools_install_the_exact_package(self):
         workflow = (bp.ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
