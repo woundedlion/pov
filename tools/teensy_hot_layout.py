@@ -136,7 +136,10 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
                 with open(_MANIFEST, encoding="utf-8") as handle:
                     actual = layout_audit.placement_digest(json.load(handle))
                 if actual != _expected_placement:
-                    raise hot_layout.LayoutError("isolated flash placement drifted on relink")
+                    reason = "isolated flash placement drifted on relink"
+                    with _REPORT.open("a", encoding="utf-8") as handle:
+                        handle.write(f"FAIL placement: {reason}\n")
+                    raise hot_layout.LayoutError(reason)
         except (hot_layout.LayoutError, OSError) as exc:
             print(f"::error::hot-layout: {exc}")
             return 2

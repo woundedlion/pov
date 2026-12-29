@@ -659,7 +659,8 @@ class TestHotLayoutLink(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(hook._gate(["firmware.elf"], ["Phantasm.ino.cpp.o"], env), 2)
             self.assertIn("placement drifted", output.getvalue())
-            self.assertEqual((root / "report.txt").read_text(), "current\n")
+            self.assertEqual((root / "report.txt").read_text(),
+                             "current\nFAIL placement: isolated flash placement drifted on relink\n")
 
     def test_failing_gate_writes_a_report_and_returns_failure(self):
         with tempfile.TemporaryDirectory() as directory:
