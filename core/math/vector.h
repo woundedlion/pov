@@ -266,6 +266,24 @@ HS_HOT_INLINE inline bool finite(const Vector &v) {
 }
 
 /**
+ * @brief Normalizes a direction, computing a fallback only for degenerate input.
+ * @tparam Fallback Callable returning a direction.
+ * @param v Vector with finite squared length.
+ * @param fallback Computes the substitute direction.
+ * @return Unit direction or the fallback result.
+ */
+template <typename Fallback>
+[[nodiscard]] __attribute__((always_inline)) inline Vector
+normalized_or_else(const Vector &v, Fallback fallback) {
+  float m2 = v.x * v.x + v.y * v.y + v.z * v.z;
+  if (m2 < EPS_NORMALIZE_SQ) {
+    return fallback();
+  }
+  float m = sqrtf(m2);
+  return Vector(v.x / m, v.y / m, v.z / m);
+}
+
+/**
  * @brief Normalizes, returning `fallback` when the vector is degenerate (zero
  * length) instead of trapping.
  * @param v The vector to normalize.
@@ -275,12 +293,7 @@ HS_HOT_INLINE inline bool finite(const Vector &v) {
  */
 [[nodiscard]] __attribute__((always_inline)) inline Vector
 normalized_or(const Vector &v, const Vector &fallback) {
-  float m2 = v.x * v.x + v.y * v.y + v.z * v.z;
-  if (m2 < EPS_NORMALIZE_SQ) {
-    return fallback;
-  }
-  float m = sqrtf(m2);
-  return Vector(v.x / m, v.y / m, v.z / m);
+  return normalized_or_else(v, [&] { return fallback; });
 }
 
 /**

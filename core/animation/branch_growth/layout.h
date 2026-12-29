@@ -1051,8 +1051,7 @@ struct ScanMemberFields {
 HS_HOT_INLINE inline ScanMemberFields
 scan_member_fields(const math::Vector &start, const math::Vector &end,
                    float &lat_min, float &lat_max) {
-  const math::Vector sum = start + end;
-  const math::Vector mid = sum.length() > 1e-6f ? sum.normalized() : end;
+  const math::Vector mid = math::normalized_or(start + end, end);
   return {encode_az_i16(atan2f(mid.z, mid.x)),
           expand_scan_turn_bounds(start, end, lat_min, lat_max)};
 }

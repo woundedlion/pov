@@ -1853,9 +1853,8 @@ private:
 
     const uint8_t arc_code = detail::choose_arc_unit_code(max_arc);
     const float arc_unit = detail::decode_arc_unit(arc_code);
-    const math::Vector cap_axis = centroid.length() > 1e-6f
-                                      ? centroid.normalized()
-                                      : pack.p_arr[sr.node_count - 1u];
+    const math::Vector cap_axis =
+        math::normalized_or(centroid, pack.p_arr[sr.node_count - 1u]);
     float max_rad = 0.0f;
     if (!dr.owns_first())
       max_rad = detail::unit_arc(cap_axis, join_p);
@@ -2683,7 +2682,8 @@ private:
     const math::Vector p = leaf.pos.normalized();
     const math::Vector rh = detail::rotate_around_axis(leaf.heading, p, swing);
     math::Vector h = rh - p * math::dot(rh, p);
-    h = math::dot(h, h) > 1e-12f ? h.normalized() : math::perpendicular_axis(p);
+    h = math::normalized_or_else(h,
+                                 [&] { return math::perpendicular_axis(p); });
 
     const float graft_scale =
         0.72f + 0.28f * branch_seeded_unit(graft_seed, 3u);
@@ -3035,15 +3035,13 @@ private:
           tip.heading =
               detail::rotate_around_axis(tip.heading, tip.pos, turn_angle);
 
-        math::Vector w = math::cross(tip.pos, tip.heading);
-        w = math::dot(w, w) > 1e-14f ? w.normalized()
-                                     : math::perpendicular_axis(tip.pos);
+        const auto fallback = [&] { return math::perpendicular_axis(tip.pos); };
+        const math::Vector w = math::normalized_or_else(
+            math::cross(tip.pos, tip.heading), fallback);
         tip.pos = detail::rotate_around_axis(tip.pos, w, arc).normalized();
         const math::Vector nh = detail::rotate_around_axis(tip.heading, w, arc);
-        math::Vector th = nh - tip.pos * math::dot(nh, tip.pos);
-        tip.heading = math::dot(th, th) > 1e-14f
-                          ? th.normalized()
-                          : math::perpendicular_axis(tip.pos);
+        tip.heading = math::normalized_or_else(
+            nh - tip.pos * math::dot(nh, tip.pos), fallback);
 
         tip.arc_since_split += arc;
         ++tip.hop_count;
