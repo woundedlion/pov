@@ -1438,18 +1438,9 @@ class TraceValidationResult:
     reasons: tuple[str, ...]
 
 
-def read_step_counts(data: Mapping[str, Any], prefix: str = "") -> Mapping[Any, Any] | None:
-    """Read `<prefix>frame_step_counts`, accepting the alias `<prefix>frame_draw_counts`."""
-    counts = data.get(f"{prefix}frame_step_counts")
-    alias = data.get(f"{prefix}frame_draw_counts")
-    if counts is not None and alias is not None:
-        raise ValueError(f"give {prefix}frame_step_counts or {prefix}frame_draw_counts, not both")
-    return alias if counts is None else counts
-
-
-# `frame_draw_counts` is an alias of `frame_step_counts`. The other three keys are accepted but never compared.
+# Capture metadata is accepted but never compared.
 _OBSERVATION_KEYS = {field.name for field in fields(DeviceWorkloadObservation)} | {
-    "frame_draw_counts", "predecessor", "setup_us", "complete",
+    "predecessor", "setup_us", "complete",
 }
 _FRAME_OBSERVATION_KEYS = {field.name for field in fields(DeviceFrameObservation)} | {"frame"}
 
@@ -1470,7 +1461,7 @@ def _parse_frame_obs(frame_num: int, raw: Mapping[str, Any]) -> DeviceFrameObser
 def read_device_observation(raw: Mapping[str, Any]) -> DeviceWorkloadObservation:
     """Parse a JSON device observation, rejecting unknown keys."""
     lr.check_keys(raw, _OBSERVATION_KEYS, "device observation keys")
-    steps = read_step_counts(raw)
+    steps = raw.get("frame_step_counts")
     return DeviceWorkloadObservation(
         source=str(raw.get("source", lr.DEVICE_OBSERVATION_SOURCE)),
         frames={int(k): _parse_frame_obs(int(k), v) for k, v in raw.get("frames", {}).items()},

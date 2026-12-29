@@ -31,8 +31,9 @@ from parse_phantasm_profile import sweep_logs
 # Trace indexes also carry live_frames and certified_frames.
 _WORKLOAD_KEYS = {field.name for field in fields(ls.SearchWorkload)} | {"live_frames", "certified_frames"}
 _TRACE_KEYS = {"mode", "device_observation", "strict_validation"}
-_STEP_COUNT_KEYS = {"recorded_frame_step_counts", "recorded_frame_draw_counts"}
-_RECORDED_KEYS = _STEP_COUNT_KEYS | {"recorded_branch_counts", "recorded_block_counts", "recorded_render_hashes"}
+_RECORDED_KEYS = {
+    "recorded_frame_step_counts", "recorded_branch_counts", "recorded_block_counts", "recorded_render_hashes",
+}
 _REPLAY_KEYS = {"model", "reference", "candidates", "workloads", "quarantined_workloads",
                 "relinked_finalist", "objective", "minimum_margin_us"}
 # trace_acquisition_s and hardware_s record experiment cost and do not affect the search.
@@ -381,9 +382,9 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             render_buffer=render_buf,
         )
     elif mode == "unicorn":
-        check_keys(spec, _TRACE_KEYS | _STEP_COUNT_KEYS | {
+        check_keys(spec, _TRACE_KEYS | {
             "elf", "manifest", "segment", "rpm", "verify_digests", "frame_numbers", "effect", "workload_id",
-            "recorded_branch_counts",
+            "recorded_branch_counts", "recorded_frame_step_counts",
         }, "unicorn trace keys")
         tracer = at.UnicornPhantasmTracer(
             Path(spec["elf"]),
@@ -426,7 +427,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         spec.get("device_observation"),
         recorded_branch_counts=spec.get("recorded_branch_counts"),
         recorded_block_counts=spec.get("recorded_block_counts"),
-        recorded_frame_step_counts=at.read_step_counts(spec, "recorded_"),
+        recorded_frame_step_counts=spec.get("recorded_frame_step_counts"),
         recorded_render_hashes=spec.get("recorded_render_hashes"),
         strict=strict,
     )

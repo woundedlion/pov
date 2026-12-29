@@ -120,15 +120,15 @@ class FlashLayoutCliTests(TempDirCase):
         self.assertEqual([window["frame"] for window in result["windows"]], [2])
         self.assertIn("frame 3: render_hash diverged from device", stderr.getvalue())
 
-    def test_validate_accepts_the_draw_count_alias_of_step_counts(self) -> None:
+    def test_validate_compares_frame_step_counts(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=55_000.0)
-        spec, out = self.root / "alias.json", self.root / "alias-out.json"
-        observation = {"frame_draw_counts": {"2": 9}}
+        spec, out = self.root / "steps.json", self.root / "steps-out.json"
+        observation = {"frame_step_counts": {"2": 9}}
         for recorded, validated in ((9, True), (8, False)):
             with self.subTest(recorded=recorded):
                 spec.write_text(json.dumps({
                     "mode": "validate", "trace": trace.to_dict(), "device_observation": observation,
-                    "recorded_frame_draw_counts": {"2": recorded},
+                    "recorded_frame_step_counts": {"2": recorded},
                 }), encoding="utf-8")
                 with redirect_stderr(io.StringIO()) as stderr:
                     self.assertEqual(fl_cli.main(["trace", "--input", str(spec), "--output", str(out)]), 0)
@@ -136,8 +136,6 @@ class FlashLayoutCliTests(TempDirCase):
                 self.assertEqual(
                     stderr.getvalue(),
                     "" if validated else "trace divergent: frame 2: step count diverged from device\n")
-        with self.assertRaisesRegex(ValueError, "not both"):
-            at.read_step_counts({"frame_step_counts": {}, "frame_draw_counts": {}})
 
     def test_manifest_replay_transfers_only_rankable_traces(self) -> None:
         base = 0x60010000
