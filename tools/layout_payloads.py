@@ -89,7 +89,7 @@ def validated_trace_payload(
 
 def search_payload(result: ls.SearchResult, ref_state: lref.ReferenceState) -> dict[str, Any]:
     """Describe a search result and its reference selectors."""
-    cold = {ref_state.selector_by_key.get(key, str(key)) for key in ref_state.zones.get("cold", ())}
+    cold = {ref_state.selector_by_key[key] for key in ref_state.zones["cold"] if not isinstance(key, int)}
     return {
         "decision": result.decision,
         "extra_placement": ref_state.extra_placement,
