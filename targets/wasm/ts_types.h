@@ -9,6 +9,7 @@
  */
 #pragma once
 #include <emscripten/bind.h>
+#include "core/math/easing.h"
 
 #define HS_TS_PAYLOAD(Name)                                                    \
   /** @brief Distinct JavaScript payload identity for TypeScript emission. */  \
@@ -62,21 +63,6 @@ HS_TS_PAYLOAD(NullableBranchGrowthStatsValue)
 HS_TS_PAYLOAD(Float32ViewValue)
 
 #undef HS_TS_PAYLOAD
-
-/** @brief Pairs each preview easing name with its math function.
- * @param X Macro accepting the name and function. */
-#define HS_EASING_LIST(X)                                                      \
-  X(LINEAR, ease_linear)                                                       \
-  X(EASE_IN_SIN, ease_in_sin)                                                  \
-  X(EASE_OUT_SIN, ease_out_sin)                                                \
-  X(EASE_IN_OUT_SIN, ease_in_out_sin)                                          \
-  X(EASE_IN_CUBIC, ease_in_cubic)                                              \
-  X(EASE_OUT_CUBIC, ease_out_cubic)                                            \
-  X(EASE_IN_OUT_CUBIC, ease_in_out_cubic)                                      \
-  X(EASE_IN_CIRC, ease_in_circ)                                                \
-  X(EASE_OUT_CIRC, ease_out_circ)                                              \
-  X(EASE_OUT_EXPO, ease_out_expo)                                              \
-  X(EASE_OUT_ELASTIC, ease_out_elastic)
 
 #define HS_TS_EASING(Name, Fn) " | '" #Name "'"
 

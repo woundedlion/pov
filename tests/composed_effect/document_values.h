@@ -7,6 +7,7 @@
 /** @file
  * @brief Document values test cases and fixtures. */
 
+#include "core/math/easing.h"
 #include "tests/composed_effect/context.h"
 #include "tests/composed_effect/derivation_reach.h"
 
@@ -1128,19 +1129,10 @@ inline void check_preset_bank(const JsonValue &document,
         }
         if (!std::holds_alternative<Segue::Preset::Snap>(departure)) {
           const auto *easing = edge.find("easing");
+#define HS_TEST_EASING(Name, Fn) {#Name, math::Fn},
           static constexpr std::pair<std::string_view, EasingFn> EASINGS[] = {
-              {"LINEAR", math::ease_linear},
-              {"EASE_IN_SIN", math::ease_in_sin},
-              {"EASE_OUT_SIN", math::ease_out_sin},
-              {"EASE_IN_OUT_SIN", math::ease_in_out_sin},
-              {"EASE_IN_CUBIC", math::ease_in_cubic},
-              {"EASE_OUT_CUBIC", math::ease_out_cubic},
-              {"EASE_IN_OUT_CUBIC", math::ease_in_out_cubic},
-              {"EASE_IN_CIRC", math::ease_in_circ},
-              {"EASE_OUT_CIRC", math::ease_out_circ},
-              {"EASE_OUT_EXPO", math::ease_out_expo},
-              {"EASE_OUT_ELASTIC", math::ease_out_elastic},
-          };
+              HS_EASING_LIST(HS_TEST_EASING)};
+#undef HS_TEST_EASING
           EasingFn expected = nullptr;
           for (const auto &[id, fn] : EASINGS)
             if (easing && easing->text == id)
