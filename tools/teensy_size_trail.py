@@ -480,12 +480,13 @@ def cmd_commit(args) -> int:
             _warn(f"measured tree {tree} is missing; discarding {pending}.")
             pending.unlink(missing_ok=True)
             return 1
+        root = _git(["rev-parse", "--show-toplevel"], args.repo)
         if _git(
                 ["diff-tree", "--no-commit-id", "--name-only", "-r", tree,
-                 f"{sha}^{{tree}}", "--", *BUILD_INPUTS], args.repo):
+                 f"{sha}^{{tree}}", "--", *BUILD_INPUTS], root):
             if not _git(
                     ["diff-tree", "--root", "-m", "--no-commit-id", "--name-only", "-r",
-                     sha, "--", *BUILD_INPUTS], args.repo):
+                     sha, "--", *BUILD_INPUTS], root):
                 return 0  # no build input committed: the measured edits are still pending
             _warn(f"{pending} does not match the committed tree; discarding it.")
             pending.unlink(missing_ok=True)

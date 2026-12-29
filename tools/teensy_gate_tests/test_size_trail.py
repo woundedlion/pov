@@ -532,9 +532,9 @@ class PendingCapture(unittest.TestCase):
         self.trail = self.dir / "trail.tsv"
         self.sizes = {**dict.fromkeys(tst.REGIONS, 0), "itcm": 1}
 
-    def commit(self):
+    def commit(self, repo=None):
         return tst.main(["commit", "--pending", str(self.pending),
-                         "--trail", str(self.trail), "--repo", str(self.dir)])
+                         "--trail", str(self.trail), "--repo", str(repo or self.dir)])
 
     def test_incomplete_or_invalid_sizes_do_not_publish_measurements(self):
         for sizes in ({"itcm": 1}, {**self.sizes, "itcm": -1},
@@ -614,6 +614,23 @@ class PendingCapture(unittest.TestCase):
                     self.assertEqual(self.commit(), 0 if matches else 1)
                 self.assertFalse(self.pending.exists())
                 self.assertEqual(self.trail.exists(), matches)
+
+    def test_commit_from_subdirectory_discards_mismatched_capture(self):
+        self.enterContext(git_fixture(self.dir))
+        init_and_commit(self.dir)
+        tools = self.dir / "tools"
+        tools.mkdir()
+        self.pending.write_text(json.dumps({
+            "tree": tst._git(["rev-parse", "HEAD^{tree}"]), "envs": {"phantasm": self.sizes}}),
+            encoding="utf-8")
+        (self.dir / "platformio.ini").write_text("[platformio]\n", encoding="utf-8")
+        tst._git(["add", "--", "platformio.ini"])
+        tst._git(["commit", "-m", "add build input"])
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(self.commit(tools), 1)
+        self.assertIn("does not match the committed tree", errors.getvalue())
+        self.assertFalse(self.pending.exists())
+        self.assertFalse(self.trail.exists())
 
     def test_capture_survives_a_commit_without_build_inputs(self):
         self.enterContext(git_fixture(self.dir))
