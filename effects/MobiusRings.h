@@ -77,10 +77,14 @@ public:
     baked_palette.bake(persistent_arena, palette);
     drawn_palette.bake(persistent_arena, palette);
     curve_directions = persistent_arena.allocate_n<CurveDirection>(CURVE_SIDES);
+    curve_edges.bind(persistent_arena, CURVE_SIDES);
     for (int vertex = 0; vertex < CURVE_SIDES; ++vertex) {
       const float theta =
           (static_cast<float>(vertex) * 2.0f + 1.0f) * math::PI_F / CURVE_SIDES;
       curve_directions[vertex] = {cosf(theta), sinf(theta)};
+      curve_edges.push_back(
+          {static_cast<uint16_t>(vertex),
+           static_cast<uint16_t>((vertex + 1) % CURVE_SIDES)});
     }
 
     register_described_params<&MobiusRings::parameter_fields>(params);
@@ -176,7 +180,8 @@ private:
   static constexpr size_t FOOTPRINT_BYTES =
       Filter::World::Orient::storage_bytes(W) +
       2 * BakedPalette::required_arena_bytes() +
-      CURVE_SIDES * sizeof(CurveDirection) + alignof(CurveDirection);
+      CURVE_SIDES * sizeof(CurveDirection) + alignof(CurveDirection) +
+      CURVE_SIDES * sizeof(Plot::Mesh::Edge) + alignof(Plot::Mesh::Edge);
   static_assert(
       FOOTPRINT_BYTES <=
           ArenaSplit{SCRATCH_A_BYTES, SCRATCH_B_BYTES}.device_persistent(),
@@ -267,9 +272,7 @@ private:
                                          WIPE_FRAMES, math::ease_linear));
   }
 
-  static_assert(CURVE_SIDES *
-                            (sizeof(math::Vector) + sizeof(Plot::Mesh::Edge)) +
-                        alignof(math::Vector) + alignof(Plot::Mesh::Edge) +
+  static_assert(CURVE_SIDES * sizeof(math::Vector) + alignof(math::Vector) +
                         Plot::Mesh::column_scratch_a_bytes() <=
                     SCRATCH_A_BYTES,
                 "MobiusRings temporal edge staging exceeds scratch_a");
@@ -534,13 +537,8 @@ private:
         return maps.at(t).to_display(source.normalized());
       };
       auto *vertices = scratch_arena_a.allocate_n<math::Vector>(CURVE_SIDES);
-      ArenaVector<Plot::Mesh::Edge> edges;
-      edges.bind(scratch_arena_a, CURVE_SIDES);
-      for (int k = 0; k < CURVE_SIDES; ++k) {
+      for (int k = 0; k < CURVE_SIDES; ++k)
         vertices[k] = evaluate(k, 1.0f);
-        edges.push_back({static_cast<uint16_t>(k),
-                         static_cast<uint16_t>((k + 1) % CURVE_SIDES)});
-      }
       const float opacity = hs::clamp(num - static_cast<float>(i), 0.0f, 1.0f);
       const float first_opacity =
           hs::clamp(first_num - static_cast<float>(i), 0.0f, 1.0f);
@@ -585,8 +583,8 @@ private:
                                             .chained = true,
                                             .rigid_lattice = true};
       Plot::Mesh::draw_column_edges<W, H>(
-          sink, canvas, Plot::Mesh::VertexSpan{{vertices, CURVE_SIDES}}, edges,
-          shader, geometry, curve_displacement);
+          sink, canvas, Plot::Mesh::VertexSpan{{vertices, CURVE_SIDES}},
+          curve_edges, shader, geometry, curve_displacement);
     }
   }
 
@@ -648,7 +646,8 @@ private:
   BakedPaletteStorage drawn_palette; /**< The LUT the previous frame drew,
                                         while a wipe rebakes `baked_palette`. */
   CurveDirection *curve_directions =
-      nullptr; ///< Timed-curve vertex directions.
+      nullptr;                               ///< Timed-curve vertex directions.
+  ArenaVector<Plot::Mesh::Edge> curve_edges; ///< Closed timed-curve topology.
   /**
    * @brief User-tunable parameters.
    * @details num_rings/num_lines are animated counts driven by the Mutation
