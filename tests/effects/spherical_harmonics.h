@@ -800,8 +800,10 @@ inline void test_sh_frame_sampler_rollover_and_sign() {
   auto [lc, mc] = SHMath::decode_lm(2);
   const Frame from{{la, ma, lb, mb, 63.0f / 64, start, 0}, {nullptr, 3.2f}};
   const Frame to{{lb, mb, lc, mc, 1.0f / 64, -end, 0}, {nullptr, 3.2f}};
+  const Spacetime::TemporalRotation rotation(from.source.orientation,
+                                             to.source.orientation);
   for (const float fraction : {0.25f, 0.5f, 0.75f}) {
-    const Frame sample = Spacetime::sample_frame(from, to, fraction);
+    const Frame sample = Frame::sample(from, to, fraction, rotation);
     const float chain = 63.0f / 64 + fraction * 2.0f / 64;
     const bool outgoing = chain < 1.0f;
     HS_EXPECT_EQ(sample.source.l1, outgoing ? la : lb);
@@ -817,11 +819,11 @@ inline void test_sh_frame_sampler_rollover_and_sign() {
   Frame unrelated = to;
   unrelated.source.l1 = lc;
   unrelated.source.m1 = mc;
-  HS_EXPECT_EQ(Spacetime::sample_frame(from, unrelated, 0.5f).source.blend,
+  HS_EXPECT_EQ(Frame::sample(from, unrelated, 0.5f, rotation).source.blend,
                unrelated.source.blend);
   Frame snapped = to;
   snapped.source.morph_epoch = 1;
-  HS_EXPECT_EQ(Spacetime::sample_frame(from, snapped, 0.25f).source.l1, lb);
+  HS_EXPECT_EQ(Frame::sample(from, snapped, 0.25f, rotation).source.l1, lb);
 }
 
 } // namespace hs_test::effects_tests

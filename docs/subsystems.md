@@ -524,13 +524,15 @@ Manual shaders reuse the same facility, from
 [field.h](../core/render/spacetime/field.h), over their
 own frame struct.
 `Spacetime::FrameHistory<Frame>` retains the previous endpoint of a frame
-that owns or shares immutable resources, and `Spacetime::sample_frame` calls the
-frame's static `sample(from, to, fraction)` for every sweep time before the
-current endpoint. SphericalHarmonics samples its spin through `Spacetime::TemporalRotation` and its
-amplitude linearly. A morph rollover continues the outgoing harmonic pair at
-full blend into the incoming pair at zero blend; harmonic indices are never
-interpolated. A manual preset changes the morph epoch, so that frame takes the
-current morph in every column while the spin keeps its sweep time.
+that owns or shares immutable resources. For frames with a static
+`sample(from, to, fraction)`, `Spacetime::sample_frame` calls it for sweep
+times before the current endpoint. SphericalHarmonics prepares one
+`Spacetime::TemporalRotation` per frame and passes it to its sampler for each
+column. The sampler interpolates amplitude linearly. A morph rollover continues
+the outgoing harmonic pair at full blend into the incoming pair at zero blend.
+Harmonic indices are never interpolated. A manual preset changes the morph
+epoch, so that frame takes the current morph in every column while the spin
+keeps its sweep time.
 
 #### Stepped simulations
 

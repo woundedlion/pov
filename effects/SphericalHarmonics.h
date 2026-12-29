@@ -272,18 +272,6 @@ private:
       }
       return frame;
     }
-    /** @brief Samples one frame fraction from endpoint orientations.
-     * @param from Previous frame.
-     * @param to Current frame.
-     * @param fraction Frame fraction in [0, 1).
-     * @return Interpolated frame. */
-    HS_FLASH_INLINE static HarmonicFrameState
-    sample(const HarmonicFrameState &from, const HarmonicFrameState &to,
-           float fraction) {
-      return sample(from, to, fraction,
-                    Spacetime::TemporalRotation(from.source.orientation,
-                                                to.source.orientation));
-    }
   };
 
   struct HarmonicBinding {
