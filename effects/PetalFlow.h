@@ -15,6 +15,7 @@
 #include "core/animation/orientation.h"
 #include <cmath>
 #include "core/engine/engine.h"
+#include "core/render/placement.h"
 
 namespace hs_test {
 namespace effects_tests {
@@ -388,9 +389,12 @@ private:
           NUM_SAMPLES,
           [&](size_t i) { return ring_vertex(i, exp_rho, twist_angle); });
     }
+    Render::FractionCache radii([&](float t) HS_HOT_INLINE {
+      return t == 1.0f ? exp_rho : expf(previous_rho + rho_step * t);
+    });
     auto path = [&](size_t index, float t) HS_HOT_FLASH_MEMBER {
       return t == 1.0f ? vertices[index]
-                       : ring_vertex(index, expf(previous_rho + rho_step * t),
+                       : ring_vertex(index, radii.at(t),
                                      previous_twist + twist_step * t);
     };
     auto fragment_shader = [&](const math::Vector &, Fragment &f,
