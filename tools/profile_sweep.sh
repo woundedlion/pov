@@ -62,7 +62,7 @@ swept_roster() {
 
 check_roster() {
   local playlist swept missing extra
-  if ! playlist="$(playlist_roster | cut -d ' ' -f1 | sort)" || ! swept="$(swept_roster | sort)"; then
+  if ! playlist="$(playlist_roster | sort)" || ! swept="$(swept_roster | sort)"; then
     echo "profile_sweep: cannot read and sort the effect rosters" >&2
     return 1
   fi
