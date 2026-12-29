@@ -41,6 +41,15 @@ HS_HOT_FLASH_MEMBER inline void sample_keyed_rotation(
       SphereAnimation::spin_wander_conjugate(clock.spin_phase, clock.wander);
 }
 
+/** @brief Binds the temporal palette view to one frame endpoint.
+ * @tparam Frame Composed frame context.
+ * @param frame Endpoint that supplies and receives the color resources. */
+template <typename Frame>
+HS_HOT_INLINE inline void bind_endpoint_palette(Frame &frame) {
+  frame.temporal = {frame.palette, frame.hue_rotation_lut, 1.0f};
+  frame.temporal.hue_rotation_gamut = frame.hue_rotation_gamut;
+}
+
 /** @brief Tests palette entries, hue rotation pixels and gamut masks across endpoints.
  * @param a Outgoing palette, or null.
  * @param b Incoming palette, or null.
@@ -585,8 +594,7 @@ struct FrameHistory<Frame, true, Hue> : HueRotationGamutStorage<Hue> {
         }
       }
     });
-    previous.temporal = {previous.palette, previous.hue_rotation_lut, 1.0f};
-    previous.temporal.hue_rotation_gamut = previous.hue_rotation_gamut;
+    Pullback::bind_endpoint_palette(previous);
     initialized = true;
   }
 };

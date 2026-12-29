@@ -1380,10 +1380,8 @@ private:
     out.palette.prepare(frame, out.state,
                         hue_rotation_lut_needed(transition.from));
     out.clocks.prepare_views(frame, nullptr);
-    if constexpr (TEMPORAL_SAMPLING) {
-      frame.temporal = {frame.palette, frame.hue_rotation_lut, 1.0f};
-      frame.temporal.hue_rotation_gamut = frame.hue_rotation_gamut;
-    }
+    if constexpr (TEMPORAL_SAMPLING)
+      bind_endpoint_palette(frame);
   }
 
   /** @return Whether the effect updates a prepared frame across column times. */
@@ -1646,10 +1644,8 @@ private:
       source.snapped = source_state().snapped;
       source_state().snapped = false;
     }
-    if constexpr (TEMPORAL_SAMPLING) {
-      frame.temporal = {frame.palette, frame.hue_rotation_lut, 1.0f};
-      frame.temporal.hue_rotation_gamut = frame.hue_rotation_gamut;
-    }
+    if constexpr (TEMPORAL_SAMPLING)
+      bind_endpoint_palette(frame);
   }
 
   State *state = nullptr;
