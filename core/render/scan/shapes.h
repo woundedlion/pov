@@ -456,7 +456,8 @@ struct RingGroup {
     const float center = far_arm ? -band.center : band.center;
     const float inner = band.inner, outer = band.outer;
     a = far_arm ? -a : a;
-    constexpr float ANGLE_PAD = 4e-3f;
+    constexpr float ANGLE_PAD = static_cast<float>(math::FAST_ATAN2_MAX_ERROR +
+                                                   math::FAST_ACOS_MAX_ERROR);
     const auto inside = [&](int y) HS_HOT_INLINE {
       const float d = a * math::TrigLUT<W, H>::sin_phi[y] +
                       b * math::TrigLUT<W, H>::cos_phi[y];
@@ -471,8 +472,8 @@ struct RingGroup {
         const float end = origin + (side < 0 ? -inner : outer) + ANGLE_PAD;
         if (end < 0.0f || start > math::PI_F)
           continue;
-        auto rows = SDF::phi_bounds_to_rows<H>(fmaxf(0.0f, start - 1e-5f),
-                                               fminf(math::PI_F, end + 1e-5f));
+        auto rows = SDF::phi_bounds_to_rows<H>(fmaxf(0.0f, start),
+                                               fminf(math::PI_F, end));
         if (rows.y_max < y_lo || rows.y_min > y_hi)
           continue;
         while (rows.y_min <= rows.y_max && !inside(rows.y_min))
