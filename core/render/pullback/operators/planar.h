@@ -113,18 +113,10 @@ consteval auto family_schema() {
       if (gate.field != nullptr)
         gate = {"source", Source::tessellation_gate_kinds(gate)};
     }
-    out[index] = {.id = FIELD_IDS<Family, Params>[index].data(),
-                  .display_name = field.name,
-                  .min = field.min,
-                  .max = field.max,
-                  .def = DEFAULTS.*(field.member),
-                  .curve = field.curve,
-                  .topology = false,
-                  .enum_count = 0,
-                  .enum_def = 0,
-                  .enum_ids = nullptr,
-                  .gated_by = gate.field,
-                  .gate_values = gate.values};
+    out[index] = numeric_field_info(field, DEFAULTS);
+    out[index].id = FIELD_IDS<Family, Params>[index].data();
+    out[index].gated_by = gate.field;
+    out[index].gate_values = gate.values;
   }
   return out;
 }
@@ -164,20 +156,10 @@ struct PlanarSampleParams : SampleCrossingParams {
                                   Source::TessellationSourceParams>(),
       PlanarDetail::family_schema<Family::PROJECTED_NOISE,
                                   Source::NoiseSourceParams>(),
-      std::array{ParamFieldInfo{
-          .id = PlanarDetail::SPIRAL_COORDINATE_SYSTEM,
-          .display_name = nullptr,
-          .min = 0,
-          .max = 0,
-          .def = 0,
-          .curve = FieldCurve::SNAP,
-          .topology = true,
-          .enum_count =
-              std::size(Source::SpiralSourceParams::COORDINATE_SYSTEM_IDS),
-          .enum_def = Source::SpiralSourceParams{}.coordinate_system,
-          .enum_ids = Source::SpiralSourceParams::COORDINATE_SYSTEM_IDS,
-          .gated_by = nullptr,
-          .gate_values = 0}});
+      std::array{
+          enum_field_info(PlanarDetail::SPIRAL_COORDINATE_SYSTEM, nullptr,
+                          Source::SpiralSourceParams::COORDINATE_SYSTEM_IDS,
+                          Source::SpiralSourceParams{}.coordinate_system)});
   static_assert(EXTRA_SCHEMA.size() ==
                     Source::GridSourceParams::FIELDS.size() +
                         Source::AuthoredTwinWaveSourceParams::FIELDS.size() +

@@ -247,57 +247,36 @@ struct PotentialParams {
     const auto enum_field = []<size_t Count>(const char *id, const char *label,
                                              const char *const(&options)[Count],
                                              uint8_t fallback,
-                                             const char *gate = nullptr) {
+                                             TopologyGate gate = {}) {
       static_assert(Count <= UINT8_MAX);
-      return ParamFieldInfo{
-          .id = id,
-          .display_name = label,
-          .min = 0.0f,
-          .max = 0.0f,
-          .def = 0.0f,
-          .curve = FieldCurve::SNAP,
-          .topology = true,
-          .enum_count = Count,
-          .enum_def = fallback,
-          .enum_ids = options,
-          .gated_by = gate,
-          .gate_values = gate ? live_values(math::tangent_field::TermType::MODE)
-                              : uint16_t{0}};
+      return enum_field_info(id, label, options, fallback, gate);
     };
+    constexpr PotentialTermParams DEFAULTS{};
     for (size_t i = 0; i < std::size(IDS); ++i) {
       const auto &ids = IDS[i];
       const size_t base = POTENTIAL_TERM_FIELDS * i;
-      fields[base] = enum_field(ids[0], "Term Type", POTENTIAL_TERM_IDS, 0);
-      fields[base + 1] = enum_field(ids[1], "Kind", POTENTIAL_KIND_IDS, 0);
-      fields[base + 2] =
-          enum_field(ids[2], "Degree", HARMONIC_ORDER_IDS, 1, ids[0]);
-      fields[base + 3] =
-          enum_field(ids[3], "Order", HARMONIC_ORDER_IDS, 0, ids[0]);
-      fields[base + 4] = {.id = ids[4],
-                          .display_name = "Amplitude",
-                          .min = -POTENTIAL_AMPLITUDE_LIMIT,
-                          .max = POTENTIAL_AMPLITUDE_LIMIT,
-                          .def = 0.0f,
-                          .curve = FieldCurve::SNAP,
-                          .topology = false,
-                          .enum_count = 0,
-                          .enum_def = 0,
-                          .enum_ids = nullptr,
-                          .gated_by = nullptr,
-                          .gate_values = 0};
-      fields[base + 5] = {.id = ids[5],
-                          .display_name = "Phase",
-                          .min = -math::PI_F,
-                          .max = math::PI_F,
-                          .def = 0.0f,
-                          .curve = FieldCurve::SHORTEST_PERIODIC,
-                          .topology = false,
-                          .enum_count = 0,
-                          .enum_def = 0,
-                          .enum_ids = nullptr,
-                          .gated_by = ids[0],
-                          .gate_values =
+      const TopologyGate mode{ids[0],
                               live_values(math::tangent_field::TermType::MODE)};
+      fields[base] =
+          enum_field(ids[0], "Term Type", POTENTIAL_TERM_IDS, DEFAULTS.type);
+      fields[base + 1] =
+          enum_field(ids[1], "Kind", POTENTIAL_KIND_IDS, DEFAULTS.kind);
+      fields[base + 2] =
+          enum_field(ids[2], "Degree", HARMONIC_ORDER_IDS, DEFAULTS.l, mode);
+      fields[base + 3] =
+          enum_field(ids[3], "Order", HARMONIC_ORDER_IDS, DEFAULTS.m, mode);
+      fields[base + 4] = numeric_field_info(
+          Field<PotentialTermParams>{ids[4], &PotentialTermParams::amplitude,
+                                     "Amplitude", -POTENTIAL_AMPLITUDE_LIMIT,
+                                     POTENTIAL_AMPLITUDE_LIMIT,
+                                     FieldCurve::SNAP},
+          DEFAULTS);
+      fields[base + 5] = numeric_field_info(
+          Field<PotentialTermParams>{ids[5], &PotentialTermParams::phase,
+                                     "Phase", -math::PI_F, math::PI_F,
+                                     FieldCurve::SHORTEST_PERIODIC,
+                                     FieldGate::ALWAYS, mode},
+          DEFAULTS);
     }
     return fields;
   }();

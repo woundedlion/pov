@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <span>
 #include <string_view>
 #include <type_traits>
 
@@ -202,6 +203,57 @@ template <typename Owner> struct Field {
             .curve = curve};
   }
 };
+
+/** @brief Exports a scalar descriptor to the registered schema.
+ * @tparam Owner Parameter family.
+ * @param field Scalar field descriptor.
+ * @param defaults Default parameter values.
+ * @return Schema row with the member's default. */
+template <typename Owner>
+constexpr ParamFieldInfo
+numeric_field_info(const Field<Owner> &field,
+                   const std::type_identity_t<Owner> &defaults) {
+  return {.id = field.id,
+          .display_name = field.name,
+          .min = field.min,
+          .max = field.max,
+          .def = defaults.*(field.member),
+          .curve = field.curve,
+          .topology = false,
+          .enum_count = 0,
+          .enum_def = 0,
+          .enum_ids = nullptr,
+          .gated_by = field.topology_gate.field,
+          .gate_values = field.topology_gate.values};
+}
+
+/** @brief Builds a registered topology selector.
+ * @param id Stable field id.
+ * @param label Optional display name.
+ * @param options Persistent value ids with a count that fits in a byte.
+ * @param fallback Default option index.
+ * @param gate Topology values that enable the selector.
+ * @param blend Whether preview transitions blend the selector.
+ * @return Enum schema row. */
+constexpr ParamFieldInfo enum_field_info(const char *id, const char *label,
+                                         std::span<const char *const> options,
+                                         uint8_t fallback,
+                                         TopologyGate gate = {},
+                                         bool blend = false) {
+  return {.id = id,
+          .display_name = label,
+          .min = 0.0f,
+          .max = 0.0f,
+          .def = 0.0f,
+          .curve = FieldCurve::SNAP,
+          .topology = true,
+          .enum_count = static_cast<uint8_t>(options.size()),
+          .enum_def = fallback,
+          .enum_ids = options.data(),
+          .gated_by = gate.field,
+          .gate_values = gate.values,
+          .blend = blend};
+}
 
 /**
  * @brief Rebuilds a base family's field table over a derived family.
