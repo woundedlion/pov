@@ -110,27 +110,26 @@ template <typename P> struct StageAt<P, 0> {
   using type = typename WorldHead<P>::Stage; ///< The stage type.
 };
 
-/// A world stage that leaves points unmoved.
-inline constexpr int STAGE_IDENTITY = 0;
-/// A world stage that moves points by rigid poses (Scan::PoseStage).
-inline constexpr int STAGE_RIGID = 1;
-/// A world stage with a per-pixel inverse (Scan::MapStage).
-inline constexpr int STAGE_MAP = 2;
-/// A moving world stage a scan cannot pull back through.
-inline constexpr int STAGE_UNSUPPORTED = 3;
+/// Inverse operation available for a world stage.
+enum class StageKind {
+  IDENTITY,   ///< Leaves points unmoved.
+  RIGID,      ///< Moves points by rigid poses.
+  MAP,        ///< Provides a per-pixel inverse.
+  UNSUPPORTED ///< Moves points without a supported inverse.
+};
 
 /** @brief How a scan pulls back through a world stage.
  * @tparam Stage World stage type. */
 template <typename Stage>
-inline constexpr int STAGE_KIND = [] {
+inline constexpr StageKind STAGE_KIND = [] {
   if constexpr (Stage::world_transform_is_identity)
-    return STAGE_IDENTITY;
+    return StageKind::IDENTITY;
   else if constexpr (PoseStage<Stage>)
-    return STAGE_RIGID;
+    return StageKind::RIGID;
   else if constexpr (MapStage<Stage>)
-    return STAGE_MAP;
+    return StageKind::MAP;
   else
-    return STAGE_UNSUPPORTED;
+    return StageKind::UNSUPPORTED;
 }();
 
 /** @brief Leading world stages up to and including the last that moves
@@ -156,8 +155,9 @@ template <typename P> consteval int prefix_length() {
  * @return True when no stage is unsupported. */
 template <typename P, int... I>
 consteval bool prefix_supported(std::integer_sequence<int, I...>) {
-  return ((STAGE_KIND<typename StageAt<P, I>::type> != STAGE_UNSUPPORTED) &&
-          ...);
+  return (
+      (STAGE_KIND<typename StageAt<P, I>::type> != StageKind::UNSUPPORTED) &&
+      ...);
 }
 
 /** @brief Whether a prefix holds a stage of a kind.
@@ -165,7 +165,7 @@ consteval bool prefix_supported(std::integer_sequence<int, I...>) {
  * @tparam KIND Stage kind.
  * @tparam I Stage indices.
  * @return True when some stage has kind KIND. */
-template <typename P, int KIND, int... I>
+template <typename P, StageKind KIND, int... I>
 consteval bool prefix_has(std::integer_sequence<int, I...>) {
   return ((STAGE_KIND<typename StageAt<P, I>::type> == KIND) || ...);
 }
@@ -209,14 +209,14 @@ inline constexpr bool pulls_back_world = [] {
 template <typename P>
 inline constexpr bool pulls_back_per_pixel =
     pulls_back_world<P> &&
-    detail::prefix_has<P, detail::STAGE_MAP>(
+    detail::prefix_has<P, detail::StageKind::MAP>(
         std::make_integer_sequence<int, pullback_stage_count<P>>{});
 
 /// Whether a pulled-back pipeline's plots must recover each stage's input
 /// point: some stage selects copies by position or leaves points unmoved.
 template <typename P>
 inline constexpr bool pulls_back_inputs =
-    detail::prefix_has<P, detail::STAGE_IDENTITY>(
+    detail::prefix_has<P, detail::StageKind::IDENTITY>(
         std::make_integer_sequence<int, pullback_stage_count<P>>{}) ||
     detail::prefix_admits<P>(
         std::make_integer_sequence<int, pullback_stage_count<P>>{});
@@ -483,7 +483,8 @@ public:
 
 private:
   template <int S> using Stage = typename detail::StageAt<P, S>::type;
-  template <int S> static constexpr int KIND = detail::STAGE_KIND<Stage<S>>;
+  template <int S>
+  static constexpr detail::StageKind KIND = detail::STAGE_KIND<Stage<S>>;
   template <int S>
   using MapInverse = decltype(std::declval<Stage<S> &>().pullback_at(
       std::declval<const Canvas &>(), 0.0f));
@@ -492,9 +493,9 @@ private:
    * @tparam S Stage index.
    * @param arena Scratch arena. */
   template <int S> void allocate(Arena &arena) {
-    if constexpr (KIND<S> == detail::STAGE_RIGID)
+    if constexpr (KIND<S> == detail::StageKind::RIGID)
       columns[S] = arena.allocate_n<math::Quaternion>(HALF);
-    else if constexpr (KIND<S> == detail::STAGE_MAP)
+    else if constexpr (KIND<S> == detail::StageKind::MAP)
       columns[S] = arena.allocate_n<MapInverse<S>>(HALF);
     else
       columns[S] = nullptr;
@@ -507,7 +508,7 @@ private:
    * @return The product. */
   template <int S> int copies_from() {
     int count = 1;
-    if constexpr (KIND<S> == detail::STAGE_RIGID)
+    if constexpr (KIND<S> == detail::StageKind::RIGID)
       count = stage_copy_count(Filter::stage_at<S>(pipeline));
     if constexpr (S + 1 < L)
       return Filter::copy_count_product(count, copies_from<S + 1>());
@@ -533,7 +534,7 @@ private:
   template <int S> void fill(const Canvas &canvas, int copy) {
     auto &stage = Filter::stage_at<S>(pipeline);
     int rest = copy;
-    if constexpr (KIND<S> == detail::STAGE_RIGID) {
+    if constexpr (KIND<S> == detail::StageKind::RIGID) {
       const int count = stage_copy_count(stage);
       selected[S] = copy % count;
       rest = copy / count;
@@ -557,7 +558,7 @@ private:
         arc += turn.arc + ColumnBasisTable<W, H>::SWEEP_PAD;
         rate += turn.rate + ColumnBasisTable<W, H>::SWEEP_PAD;
       }
-    } else if constexpr (KIND<S> == detail::STAGE_MAP) {
+    } else if constexpr (KIND<S> == detail::StageKind::MAP) {
       auto *inverse = static_cast<MapInverse<S> *>(columns[S]);
       for (int c = 0; c < HALF; ++c)
         ::new (static_cast<void *>(inverse + c))
@@ -575,9 +576,9 @@ private:
    * @param in Receives each stage's input. */
   template <int S>
   HS_HOT_INLINE void pull_from(math::Vector &p, int c, Inputs &in) {
-    if constexpr (KIND<S> == detail::STAGE_RIGID) {
+    if constexpr (KIND<S> == detail::StageKind::RIGID) {
       p = math::rotate(p, static_cast<const math::Quaternion *>(columns[S])[c]);
-    } else if constexpr (KIND<S> == detail::STAGE_MAP) {
+    } else if constexpr (KIND<S> == detail::StageKind::MAP) {
       const auto &inverse = static_cast<const MapInverse<S> *>(columns[S])[c];
       p = inverse.to_local(p);
       in.stretch *= inverse.stretch_at_local(p);
@@ -596,11 +597,11 @@ private:
   template <int S>
   HS_HOT_INLINE bool cap_from(int c, math::SphericalCap &cap,
                               float &stretch) const {
-    if constexpr (KIND<S> == detail::STAGE_RIGID) {
+    if constexpr (KIND<S> == detail::StageKind::RIGID) {
       cap.axis = math::rotate(
           cap.axis,
           static_cast<const math::Quaternion *>(columns[S])[c].conjugate());
-    } else if constexpr (KIND<S> == detail::STAGE_MAP) {
+    } else if constexpr (KIND<S> == detail::StageKind::MAP) {
       const auto &inverse = static_cast<const MapInverse<S> *>(columns[S])[c];
       if constexpr (requires {
                       {
@@ -647,7 +648,7 @@ private:
   template <int S>
   HS_HOT_INLINE bool shade_from(Canvas &canvas, const Inputs &in, Pixel &color,
                                 float &age, float &alpha, float t) {
-    if constexpr (KIND<S> == detail::STAGE_IDENTITY) {
+    if constexpr (KIND<S> == detail::StageKind::IDENTITY) {
       bool passed = false;
       const auto capture = [&](const math::Vector &, const Pixel &c, float a,
                                float o) {
@@ -679,7 +680,7 @@ private:
    * @return The direction at the last stage's output. */
   template <int S> math::Vector endpoint_axis(const math::Vector &v) const {
     math::Vector out = v;
-    if constexpr (KIND<S> == detail::STAGE_RIGID)
+    if constexpr (KIND<S> == detail::StageKind::RIGID)
       out = math::rotate(v, last[S]);
     if constexpr (S + 1 < L)
       return endpoint_axis<S + 1>(out);
@@ -694,7 +695,7 @@ private:
    *         input. */
   template <int S> math::Quaternion inverse_from(int c) const {
     math::Quaternion own;
-    if constexpr (KIND<S> == detail::STAGE_RIGID)
+    if constexpr (KIND<S> == detail::StageKind::RIGID)
       own = static_cast<const math::Quaternion *>(columns[S])[c];
     if constexpr (S + 1 < L)
       return own * inverse_from<S + 1>(c);
