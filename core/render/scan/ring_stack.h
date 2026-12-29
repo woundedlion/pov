@@ -568,10 +568,11 @@ HS_O3_END
 /** @brief Packed second-window knot shifts.
  * @tparam KNOTS Maximum knots per ring. */
 template <int KNOTS> class KnotAlternates {
+  float *values = nullptr;   ///< Packed late-window shifts.
+  uint32_t *masks = nullptr; ///< Per-ring alternate masks.
+
 public:
   static constexpr int WORDS = (KNOTS + 31) / 32; ///< Mask words per ring.
-  float *values = nullptr;     ///< Packed late-window shifts.
-  uint32_t *masks = nullptr;   ///< Per-ring alternate masks.
   uint16_t *starts = nullptr;  ///< First alternate per mask word.
   uint8_t *boundary = nullptr; ///< Current ring's boundary set.
   int ring = 0;                ///< Current authored ring.
@@ -693,6 +694,26 @@ public:
     for (int word = 0; word < WORDS; ++word) {
       starts[i * WORDS + word] = static_cast<uint16_t>(index);
       index += std::popcount(masks[i * WORDS + word]);
+    }
+  }
+  /** @brief Installs late-window shifts and visits each knot in order.
+   * @tparam Visitor Callable accepting a knot index and its shift.
+   * @param ring_index Authored ring index.
+   * @param n Number of knots in the ring.
+   * @param row Early-window shifts, updated in place.
+   * @param visit Receives each late-window shift. */
+  template <typename Visitor>
+  HS_HOT_INLINE void install_late_shifts(int ring_index, int n, float *row,
+                                         Visitor &visit) const {
+    const uint32_t *mask = masks + ring_index * WORDS;
+    int index = starts[ring_index * WORDS];
+    for (int k = 0; k < n; ++k) {
+      if (mask[k / 32] & (uint32_t{1} << (k % 32))) {
+        HS_AUDIT_CHECK(index < count,
+                       "knot alternate outside the frame's retained values");
+        row[k] = values[index++];
+      }
+      visit(k, row[k]);
     }
   }
   /** @brief Widens primary bounds by the retained alternate, if present.
@@ -1105,18 +1126,8 @@ private:
               continue;
             const int n = static_cast<int>(pool.lut_columns(slot));
             float *row = pool.shift_row(slot);
-            const uint32_t *mask = alternates.masks + ring * Alternates::WORDS;
-            int index = alternates.starts[ring * Alternates::WORDS];
             reshade.begin(ring, slot);
-            for (int k = 0; k < n; ++k) {
-              if (mask[k / 32] & (uint32_t{1} << (k % 32))) {
-                HS_AUDIT_CHECK(
-                    index < alternates.count,
-                    "knot alternate outside the frame's retained values");
-                row[k] = alternates.values[index++];
-              }
-              reshade(k, row[k]);
-            }
+            alternates.install_late_shifts(ring, n, row, reshade);
             row[n] = row[0];
             reshade.finish();
           }
