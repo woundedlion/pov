@@ -11,20 +11,21 @@ def mounting_holes(L):
             "H3": (L - d, d), "H4": (L - d, PCB_W - d)}
 
 
+def _mounting_squares(L, half):
+    return {ref: (x - half, y - half, x + half, y + half)
+            for ref, (x, y) in mounting_holes(L).items()}
+
+
 def keepout_rects(L):
     """All-copper keepout square (screw head) around each mounting hole, as
     ref -> (min x, min y, max x, max y)."""
-    half = MOUNTING_KEEPOUT_HALF_SIDE
-    return {ref: (x - half, y - half, x + half, y + half)
-            for ref, (x, y) in mounting_holes(L).items()}
+    return _mounting_squares(L, MOUNTING_KEEPOUT_HALF_SIDE)
 
 
 def mounting_reserve_rects(L):
     """Square each mounting hole holds other footprints out of, as
     ref -> (min x, min y, max x, max y)."""
-    half = MOUNTING_RESERVE_HALF_SIDE
-    return {ref: (x - half, y - half, x + half, y + half)
-            for ref, (x, y) in mounting_holes(L).items()}
+    return _mounting_squares(L, MOUNTING_RESERVE_HALF_SIDE)
 
 
 def boxes_overlap(a, b, tol=1e-6):
