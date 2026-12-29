@@ -943,14 +943,12 @@ inline constexpr float FACE_ANGLE_GAP_DEG = 0.1f;
  * @param vertices Source positions.
  * @param scratch_a Corner class scratch storage.
  * @param scratch_b Angle and sorting scratch storage.
- * @param face_hashes Receives base hashes.
- * @param final_hashes Receives initial hashes. */
+ * @param face_hashes Receives base hashes. */
 HS_HOT_INLINE static inline void
 hash_face_geometry(const uint8_t *face_counts, size_t face_count,
                    const uint16_t *faces, size_t index_count,
                    const ArenaVector<math::Vector> &vertices, Arena &scratch_a,
-                   Arena &scratch_b, ArenaVector<uint32_t> &face_hashes,
-                   ArenaVector<uint32_t> &final_hashes) {
+                   Arena &scratch_b, ArenaVector<uint32_t> &face_hashes) {
   ScratchScope class_scope(scratch_a);
   uint16_t *classes = scratch_a.allocate_n<uint16_t>(index_count);
   int max_count = 0;
@@ -1011,9 +1009,7 @@ hash_face_geometry(const uint8_t *face_counts, size_t face_count,
         sorted[j] = value;
       }
     }
-    const uint32_t hash = face_topology_base_hash(count, sorted);
-    face_hashes.push_back(hash);
-    final_hashes.push_back(hash);
+    face_hashes.push_back(face_topology_base_hash(count, sorted));
     offset += count;
   }
 }
@@ -1089,7 +1085,8 @@ fold_neighbor_hashes(const uint8_t *face_counts, size_t face_count,
             neighbor_topology_contribution(face_hashes[he_to_face[p_idx]]);
       }
     }
-    final_hashes[fi] = fold_face_topology_hash(face_hashes[fi], neighbor_acc);
+    final_hashes.push_back(
+        fold_face_topology_hash(face_hashes[fi], neighbor_acc));
     offset += count;
   }
 }
@@ -1148,7 +1145,7 @@ classify_faces_impl(const uint8_t *face_counts, size_t face_count,
   final_hashes.bind(scratch_a, face_count);
 
   hash_face_geometry(face_counts, face_count, faces, index_count, vertices,
-                     scratch_a, scratch_b, face_hashes, final_hashes);
+                     scratch_a, scratch_b, face_hashes);
 
   fold_neighbor_hashes(face_counts, face_count, faces, index_count, scratch_a,
                        scratch_b, face_hashes, final_hashes);
