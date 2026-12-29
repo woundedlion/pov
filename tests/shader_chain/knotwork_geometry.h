@@ -3317,6 +3317,14 @@ inline void test_shader_chain_knotwork_layer_overflow() {
       const float full = knotwork_opacity(SphereKnotwork::sample(
           ray, prepared, metrics,
           [](float, float, float, float, float) { return 0.5f; }));
+      for (float count : {2.0f, 3.0f}) {
+        const auto merged = SphereKnotwork::sample(
+            ray, prepared, metrics,
+            [count](float, float, float, float piece, float) {
+              return fmodf(floorf(piece), count) / (count - 1.0f);
+            });
+        HS_EXPECT_NEAR(knotwork_opacity(merged), full, 1.0e-5f);
+      }
       const float first = kept.coverage;
       const float second = kept.under_coverage * kept.under_transmission;
       const float third =

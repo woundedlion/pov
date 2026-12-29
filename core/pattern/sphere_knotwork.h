@@ -2788,7 +2788,16 @@ private:
             const float transmitted =
                 a * layer_trans(i, static_cast<uint16_t>(mask[0] | mask[1] |
                                                          mask[2] | dropped));
-            cov[match] += transmitted * (1.0f - cov[match]);
+            // Only the retained coverage still needs the deferred shadows.
+            const float retained = cov[match] * (1.0f - transmitted);
+            cov[match] = retained + transmitted;
+            if (match == 1 && transmitted > 0.0f) {
+              t01 = (retained * t01 + transmitted) / cov[1];
+            } else if (match == 2 && transmitted > 0.0f) {
+              const float under = retained * t02;
+              t02 = (under + transmitted) / cov[2];
+              t12 = (under * t12 + transmitted) / (under + transmitted);
+            }
             mask[match] = static_cast<uint16_t>(mask[match] | (1u << i));
             if (ranked) {
               weight[match] += transmitted * through;
@@ -2797,6 +2806,12 @@ private:
             continue;
           }
           if (n < 3) {
+            if (n == 1) {
+              t01 = layer_trans(i, mask[0]);
+            } else if (n == 2) {
+              t02 = layer_trans(i, mask[0]);
+              t12 = layer_trans(i, mask[1]);
+            }
             rep[n] = i;
             val[n] = v;
             cov[n] = a;
@@ -2807,9 +2822,6 @@ private:
           // The faintest layer gives way when a fourth one arrives.
           if (!ranked) {
             ranked = true;
-            t01 = layer_trans(rep[1], mask[0]);
-            t02 = layer_trans(rep[2], mask[0]);
-            t12 = layer_trans(rep[2], mask[1]);
             weight[0] = cov[0];
             through = 1.0f - cov[0];
             const float a1 = cov[1] * t01, a2 = cov[2] * t02 * t12;
@@ -2870,15 +2882,9 @@ private:
         }
         if (n == 1)
           return {val[0], cov[0]};
-        if (!ranked)
-          t01 = layer_trans(rep[1], mask[0]);
         if (n == 2) {
           const float dz = fabsf(near[rep[0]].z - near[rep[1]].z);
           return ribbon::compose(val[0], cov[0], val[1], cov[1], dz, t01);
-        }
-        if (!ranked) {
-          t02 = layer_trans(rep[2], mask[0]);
-          t12 = layer_trans(rep[2], mask[1]);
         }
         const float z_blend = math::smooth_ramp(
             0.0f, 0.25f, fmaxf(0.0f, near[rep[0]].z - near[rep[1]].z));
