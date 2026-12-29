@@ -633,7 +633,11 @@ def _write_recipe_out(path: Path | None, recipe: Mapping[str, Any] | None) -> No
 
 def _requested_gain(args: argparse.Namespace, spec: Mapping[str, Any], default: float) -> float:
     """Return the minimum gain from the command line, search input or mode default."""
-    return args.min_gain_us if args.min_gain_us is not None else float(spec.get("min_gain_us", default))
+    gain = args.min_gain_us if args.min_gain_us is not None else spec.get("min_gain_us", default)
+    if isinstance(gain, bool) or not isinstance(gain, (int, float)):
+        raise ValueError("min_gain_us must be a number")
+    lr.require_nonnegative(gain, "min_gain_us")
+    return float(gain)
 
 
 def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None):
@@ -643,7 +647,7 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None)
     group_bytes = hl.stub_group_bytes(recipe, spec)
     selected = []
     best = None
-    minimum = _requested_gain(args, spec, _PRIVATE_MIN_GAIN_US)
+    minimum = spec["min_gain_us"]
     for trial in trials:
         if len(selected) >= spec["shortlist_size"]:
             break
@@ -706,7 +710,7 @@ def _search_private(
         _, users = layout_neighborhood.private_evidence(workloads, cache)
         selected, report = layout_measured.select(
             ref_state, spec, tools, users, args.measured_private, args.baseline_sweep, args.baseline_hex,
-            minimum=_requested_gain(args, spec, _PRIVATE_MIN_GAIN_US),
+            minimum=spec["min_gain_us"],
             margin=margin,
         )
         write_json(out_dir / lc.SEARCH_REPORT, report)
@@ -814,6 +818,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         spec["manifest"] = load_manifest(spec["manifest"])
     spec["shortlist_size"] = lr.require_int(
         spec.get("shortlist_size", lr.SearchDefaults.shortlist_size), "shortlist_size")
+    spec["min_gain_us"] = _requested_gain(args, spec, _PRIVATE_MIN_GAIN_US if private else lr.SearchDefaults.min_gain_us)
     manifest = spec.get("manifest")
     incumbent = lm.incumbent_placement(manifest) if manifest else None
     tools = None
@@ -855,7 +860,6 @@ def _cmd_search(args: argparse.Namespace) -> int:
     if private:
         return _search_private(args, spec, ref_state, incumbent, workloads, model, budgets, seeds, tools)
 
-    min_gain = _requested_gain(args, spec, lr.SearchDefaults.min_gain_us)
     log_path = args.candidate_log or out_dir / lc.CANDIDATE_LOG
     guard_output_path(log_path)
     cache = lc.StageCache(out_dir / "cache")
@@ -863,7 +867,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         ref_state,
         workloads,
         model=model,
-        min_gain_us=min_gain,
+        min_gain_us=spec["min_gain_us"],
         seeds=seeds,
         budgets=budgets,
         incumbent_recipe=spec.get("incumbent_recipe"),

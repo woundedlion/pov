@@ -546,6 +546,17 @@ class FlashLayoutCliTests(TempDirCase):
             self.assertEqual(fl_cli._requested_gain(args, spec, default), 40.5)
             self.assertEqual(fl_cli._requested_gain(Namespace(min_gain_us=0), spec, default), 0)
 
+    def test_search_rejects_invalid_gain_before_loading_the_reference(self) -> None:
+        for value, reason in (
+            ("250", "a number"), (True, "a number"), (None, "a number"),
+            (-1, "finite and non-negative"), (float("nan"), "finite and non-negative"),
+        ):
+            for options in ((), ("--isolate-effect", "ForkFest")):
+                with self.subTest(value=value, options=options), patch.object(fl_cli, "load_reference") as load:
+                    errors = self.run_failing("search", self._private_spec() | {"min_gain_us": value}, *options)
+                    self.assertIn(f"min_gain_us must be {reason}", errors)
+                    load.assert_not_called()
+
     def test_search_rejects_baseline_options_without_private_mode(self) -> None:
         sweep = ["--baseline-sweep", str(self.root)]
         digest = ["--baseline-hex", "a" * 64]
@@ -685,10 +696,10 @@ class FlashLayoutCliTests(TempDirCase):
         self.assertFalse(recipe.exists())
 
         recipe.write_text("{}", encoding="utf-8")
-        args = Namespace(output_dir=self.root, recipe_out=recipe, min_gain_us=None,
+        args = Namespace(output_dir=self.root, recipe_out=recipe,
                          isolate_effect="ForkFest", baseline_hex=None)
         self.assertEqual(
-            fl_cli._write_isolated_trials(args, {"incumbent_recipe": {}}, None, None, []), 1)
+            fl_cli._write_isolated_trials(args, {"incumbent_recipe": {}, "min_gain_us": 0}, None, None, []), 1)
         self.assertFalse(recipe.exists())
 
     def test_search_report_says_why_an_incumbent_was_not_scored(self) -> None:
