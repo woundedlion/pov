@@ -336,7 +336,7 @@ hs_fw_cache_store() {
     hs_fw_cache_check_entry "$entry" "$HS_FW_KEY" "$env" || return 2
   fi
   HS_FW_ENTRY=$entry
-  hs_fw_cache_prune
+  hs_fw_cache_prune || echo "fw_cache: could not prune old entries" >&2
 }
 
 # Reuses or builds <env> and sets HS_FW_IMAGE to the directory to flash.

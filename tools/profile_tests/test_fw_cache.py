@@ -349,6 +349,15 @@ class CacheStore(FirmwareCacheFixture):
         self.assertEqual(set(self.entries()), set(stored_entries[-2:]))
         self.assertEqual(self.fw("hs_fw_cache_lookup profile").returncode, 0)
 
+    def test_failed_prune_keeps_the_published_image(self):
+        stored = self.fw('hs_fw_cache_prune() { return 1; }\n'
+                         'hs_fw_cache_build phantasm >/dev/null && echo "$HS_FW_IMAGE"')
+        self.assertEqual(stored.returncode, 0, stored.stderr)
+        self.assertIn("could not prune old entries", stored.stderr)
+        hit = self.fw('hs_fw_cache_lookup phantasm && echo "$HS_FW_ENTRY"')
+        self.assertEqual(hit.returncode, 0, hit.stderr)
+        self.assertEqual(stored.stdout.strip(), hit.stdout.strip())
+
     def test_build_reuses_a_stored_image_without_platformio(self):
         first = self.fw('hs_fw_cache_build phantasm && echo "IMAGE=$HS_FW_IMAGE"')
         self.assertEqual(first.returncode, 0, first.stderr)
