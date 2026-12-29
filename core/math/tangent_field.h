@@ -102,7 +102,7 @@ struct PotentialTerm {
 
 /** @brief Extracts unnormalised half-turn axes from the tetrahedral mirrors.
  * @return The longest column of M + I for each half-turn M (an unnormalised
- *         axis), and the number stored. */
+ *         axis), and the number found. */
 constexpr auto make_tetrahedral_axes() {
   constexpr auto GROUP =
       lenses::ReflectionGroup::make_group(lenses::TETRAHEDRAL_MIRRORS);
@@ -137,7 +137,8 @@ constexpr auto make_tetrahedral_axes() {
       }
     }
     if (count < axes.size())
-      axes[count++] = best;
+      axes[count] = best;
+    ++count;
   }
   return std::pair{axes, count};
 }
