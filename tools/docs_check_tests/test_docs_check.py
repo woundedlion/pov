@@ -47,6 +47,15 @@ class TestDocumentationChecker(unittest.TestCase):
         self.assertEqual(dc.check_text(PurePosixPath("docs/readme.md"),
                                        text, entries), [])
 
+    def test_footnotes_allow_prose_and_check_inline_links(self):
+        source = PurePosixPath("readme.md")
+        prose = "A detail[^1].\n\n[^1]: See the spec."
+        self.assertEqual(dc.check_text(source, prose, set()), [])
+        broken = "[^note]: See [the spec](docs/gone.md)."
+        issues = dc.check_text(source, broken, set())
+        self.assertEqual(len(issues), 1)
+        self.assertIn("missing repo-relative link target 'docs/gone.md'", issues[0].message)
+
     def test_unclosed_fence_is_reported_at_its_opening(self):
         text = (FIXTURES / "unclosed_fence.txt").read_text(encoding="utf-8")
         issues = dc.check_text(PurePosixPath("docs/readme.md"), text, set())

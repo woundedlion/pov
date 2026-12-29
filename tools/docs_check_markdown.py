@@ -12,7 +12,7 @@ from docs_check_types import Fence, Issue, VisibleLine
 _FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 
-REFERENCE_DEFINITION_RE = re.compile(r"^ {0,3}\[([^]]+)\]:[ \t]*(.*)$")
+REFERENCE_DEFINITION_RE = re.compile(r"^ {0,3}\[(?!\^)([^]]+)\]:[ \t]*(.*)$")
 
 
 MARKDOWN_ESCAPE_RE = re.compile(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])")
