@@ -255,65 +255,34 @@ inline unsigned long millis() {
           .count());
 }
 
-/**
- * @brief Host throttle backing EVERY_N_MILLIS, mirroring FastLED's CEveryNMillis.
- * @details The first evaluation waits a full period; the stamp is not reset
- * across effect switches.
- */
-class EveryNMillis {
-public:
-  /**
-   * @brief Starts the period at the current millis().
-   * @param interval_ms Period in milliseconds.
-   */
-  explicit EveryNMillis(unsigned long interval_ms)
-      : last(millis()), period(static_cast<uint32_t>(interval_ms)) {}
+namespace detail {
+/** @brief Host clock in wrapping milliseconds.
+ * @return Low 32 bits of the millisecond count. */
+inline uint32_t now_millis() { return static_cast<uint32_t>(millis()); }
 
-  /**
-   * @brief True at most once per `period` ms; stamps the trigger when it fires.
-   * @return True when the period has elapsed.
-   */
-  bool ready() {
-    unsigned long now = millis();
-    // 32-bit modular elapsed: matches the device's uint32 millis() wrap on LP64 hosts.
-    if (static_cast<uint32_t>(now - last) >= period) {
-      last = now;
-      return true;
-    }
-    return false;
-  }
-
-  /** @brief Contextual-bool form so `if (obj)` reads as the throttle gate. */
-  explicit operator bool() { return ready(); }
-
-private:
-  unsigned long last;
-  uint32_t
-      period; // 32-bit: matches the device wrap; caps the interval at ~49.7 days.
-};
+/** @brief Host clock in whole seconds.
+ * @return Whole seconds since the last millisecond wrap. */
+inline uint32_t now_seconds() { return now_millis() / 1000U; }
 
 /**
- * @brief Host throttle backing EVERY_N_SECONDS, mirroring FastLED's
- *        CEveryNSeconds.
- * @details Compares whole seconds (FastLED's `seconds16()`), so the first fire
- * can come up to a second early, as on the device. `last` is not reset across
- * effect switches. The host keeps 32-bit stamps; the device truncates to 16.
+ * @brief Host throttle measured from construction or the last trigger.
+ * @tparam NOW Clock returning unsigned 32-bit ticks.
  */
-class EveryNSeconds {
+template <uint32_t (*NOW)()> class EveryN {
 public:
   /**
-   * @brief Starts the period at the current second.
-   * @param interval_s Period in whole seconds.
+   * @brief Starts the period at the current tick.
+   * @param interval Period in clock ticks.
    */
-  explicit EveryNSeconds(unsigned long interval_s)
-      : last(now_seconds()), period(static_cast<uint32_t>(interval_s)) {}
+  explicit EveryN(unsigned long interval)
+      : last(NOW()), period(static_cast<uint32_t>(interval)) {}
 
   /**
-   * @brief True at most once per `period` s; stamps the trigger when it fires.
-   * @return True when the period has elapsed.
+   * @brief Stamps the current tick when the period has elapsed.
+   * @return True when the throttle fires.
    */
   bool ready() {
-    const uint32_t now = now_seconds();
+    const uint32_t now = NOW();
     if (now - last >= period) {
       last = now;
       return true;
@@ -321,17 +290,24 @@ public:
     return false;
   }
 
-  /** @brief Contextual-bool form so `if (obj)` reads as the throttle gate. */
+  /** @brief Evaluates the throttle in a boolean context. */
   explicit operator bool() { return ready(); }
 
 private:
-  static uint32_t now_seconds() {
-    return static_cast<uint32_t>(millis()) / 1000U;
-  }
-
   uint32_t last;
   uint32_t period;
 };
+} // namespace detail
+
+/** @brief Millisecond throttle with 32-bit modular elapsed time across wrap. */
+using EveryNMillis = detail::EveryN<detail::now_millis>;
+
+/**
+ * @brief Whole-second throttle whose first trigger can be up to a second early.
+ * @details Host stamps use 32 bits. FastLED's seconds16() uses 16.
+ */
+using EveryNSeconds = detail::EveryN<detail::now_seconds>;
+
 /**
  * @brief Returns microseconds since an arbitrary epoch (host micros()).
  * @return Monotonic microsecond count, or the injected mock time when enabled.
