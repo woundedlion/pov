@@ -24,8 +24,6 @@ struct EdgeWorldsheet {
   static constexpr float HULL_PAD = 1e-4f; ///< Swept hull rounding margin.
   /// Tolerated excess of the blended arc length over the arc, columns.
   static constexpr float BLEND_OVERSHOOT = 0.25f;
-  /** @brief Edge length, screen steps, that takes the local lattice walk. */
-  static constexpr float LOCAL_PIECES = 1e6f;
 
   math::Vector curves[2][3];  /**< Each endpoint's drawn path as
                                 c0 + c1 t + c2 t^2: its source path, or its
@@ -332,13 +330,10 @@ struct EdgeWorldsheet {
                                     (longest + 3.0f * fminf(l0, l1))));
   }
 
-  /** @brief Sends the edge to the local lattice walk when its blended length
-   * can overrun it.
+  /** @brief Records whether the blended length can overrun the edge.
    * @tparam W Display width. */
   template <int W> HS_HOT_FLASH_MEMBER void mark_overshoot() {
     overshoots = blend_overshoots<W>();
-    if (overshoots)
-      pieces[1] = LOCAL_PIECES;
   }
 
   /** @brief Whether blend_overshoots() is certain to be false.

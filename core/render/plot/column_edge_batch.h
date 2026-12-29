@@ -64,8 +64,6 @@ HS_HOT_INLINE void rasterize_column_edges_impl(
   const float full_sine = setup.full_sine;
   const float full_cosine = setup.full_cosine;
 
-  static_assert(EdgeWorldsheet::LOCAL_PIECES > 2 * rasterize_step_budget<W>(),
-                "an overshooting edge must take the local lattice walk");
   math::TrigLUT<W, H>::ensure();
   const float top_y = setup.top_y;
   const float bottom_y = setup.bottom_y;
@@ -93,14 +91,15 @@ HS_HOT_INLINE void rasterize_column_edges_impl(
     const float rate_product =
         frame.bases[0].longitude_rate_numerator() * end_rate;
     const bool local_lattice =
-        batch.rigid_lattice || (pipeline.column_taps_ready() &&
-                                ((radians != 0.0f && rate_product < 0.0f) ||
-                                 EdgeWorldsheet::needs_local_lattice<W, H>(
-                                     frame.bases[0], frame.pieces[0]) ||
-                                 EdgeWorldsheet::needs_local_lattice<W, H>(
-                                     frame.bases[1], frame.pieces[1]) ||
-                                 fmaxf(frame.pieces[0], frame.pieces[1]) >
-                                     2 * rasterize_step_budget<W>()));
+        batch.rigid_lattice ||
+        (pipeline.column_taps_ready() &&
+         (frame.overshoots || (radians != 0.0f && rate_product < 0.0f) ||
+          EdgeWorldsheet::needs_local_lattice<W, H>(frame.bases[0],
+                                                    frame.pieces[0]) ||
+          EdgeWorldsheet::needs_local_lattice<W, H>(frame.bases[1],
+                                                    frame.pieces[1]) ||
+          fmaxf(frame.pieces[0], frame.pieces[1]) >
+              2 * rasterize_step_budget<W>()));
     const int direction = end_rate >= 0.0f ? 1 : -1;
     detail::ColumnSegment segments[2];
     int segment_count = 1;
