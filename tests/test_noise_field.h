@@ -83,6 +83,7 @@ inline void test_noise_field_periodic_coordinates() {
  *        loop in the lattice xy plane, the projected loop with x == y.
  */
 inline void test_noise_field_loop_offset_geometry() {
+  HS_EXPECT_GT(math::NOISE_LOOP_RADIUS, 0.0f);
   const math::Vector sphere0 = math::noise_sphere_loop_offset(0.0f);
   const math::Vector sphere_quarter = math::noise_sphere_loop_offset(0.25f);
   HS_EXPECT_NEAR((sphere_quarter - sphere0).length(),

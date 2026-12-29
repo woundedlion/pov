@@ -7,7 +7,6 @@
 #pragma once
 
 #include "core/animation/recipe_build.h"
-#include "core/color/baked_palette.h"
 #include "core/memory.h"
 #include "core/mesh/conway_graph.h"
 #include "core/mesh/mesh.h"
@@ -58,16 +57,6 @@ inline int distinct_class_count(const uint16_t *topology, size_t first,
                                 size_t last) {
   return static_cast<int>(
       std::set<uint16_t>(topology + first, topology + last).size());
-}
-
-/**
- * @brief Compares both ramps' full color and opacity tables.
- * @param got Ramp under test.
- * @param want Expected ramp.
- * @return True when every entry matches exactly.
- */
-inline bool ramp_matches(const BakedPalette &got, const BakedPalette &want) {
-  return got.same_entries(want);
 }
 
 } // namespace hs_test::conway_morph_tests

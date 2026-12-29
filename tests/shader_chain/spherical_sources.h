@@ -732,6 +732,11 @@ run_fragments(const PB::SphereSample &input, const In::FrameContext &ctx,
 inline void test_shader_chain_spherical_lissajous() {
   using Model = In::Op::SampleSphericalLissajous;
   Model::Params params;
+  params.azimuth_turns = 12;
+  params.polar_turns = 5;
+  params.line_thickness = 0.014f;
+  params.line_softness = 0.5f;
+  params.weave = 1;
   params.phase = 0.71f;
   const auto prepared = Model::prepare({}, params, {});
   for (int i = 0; i < 1024; ++i) {
@@ -970,12 +975,14 @@ inline void test_shader_chain_spherical_fragments() {
   {
     using Model = In::Op::SampleSphericalLissajous;
     Model::Params params;
+    params.azimuth_turns = 12;
+    params.polar_turns = 5;
     check.template operator()<Model>(
         params, Model::prepare({}, params, {}),
         PB::FragmentConvention::CLOSED_CURVE,
-        [](const auto &, const Fragment &hit) {
+        [&params](const auto &, const Fragment &hit) {
           HS_EXPECT_TRUE(hit.v0 >= 0 && hit.v0 < 1);
-          HS_EXPECT_NEAR(hit.v2, 10 * hit.v0, 1e-5f);
+          HS_EXPECT_NEAR(hit.v2, 2 * params.polar_turns * hit.v0, 1e-5f);
           HS_EXPECT_EQ(hit.v3, 0);
         });
   }

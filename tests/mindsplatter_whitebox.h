@@ -521,14 +521,6 @@ struct MindSplatterWhiteBox {
     return MindSplatter<W, H>::PRESETS[index].params;
   }
   template <int W, int H>
-  static size_t preset_index(const MindSplatter<W, H> &ms) {
-    return ms.getPresetIndex();
-  }
-  template <int W, int H>
-  static size_t preset_count(const MindSplatter<W, H> &) {
-    return MindSplatter<W, H>::PRESETS.size();
-  }
-  template <int W, int H>
   static void use_reference_signed_axis_physics(MindSplatter<W, H> &ms,
                                                 bool enabled) {
     ms.particle_system.reference_signed_axis_physics = enabled;

@@ -14,6 +14,7 @@ sys.path.insert(0, str(GEN_DIR))
 
 import board_metadata   # noqa: E402
 import fab   # noqa: E402
+import sexp   # noqa: E402
 from committed_boards import committed_board, committed_project  # noqa: E402
 
 
@@ -192,7 +193,7 @@ class BoardMetadataTests(unittest.TestCase):
             board_metadata.parse_board("(kicad_pcb (general")
 
     def test_curved_outline_bounds_include_arc_extrema(self):
-        root = board_metadata.sexp.parse_one("""
+        root = sexp.parse_one("""
             (kicad_pcb
               (gr_arc (start 4 3) (mid -3 4) (end -4 -3) (layer "Edge.Cuts"))
               (gr_line (start -4 -3) (end 4 -3) (layer "Edge.Cuts"))
@@ -204,7 +205,7 @@ class BoardMetadataTests(unittest.TestCase):
         )
 
     def test_circle_outline_uses_full_radius(self):
-        root = board_metadata.sexp.parse_one("""
+        root = sexp.parse_one("""
             (kicad_pcb
               (gr_circle (center 1 2) (end 4 6) (layer "Edge.Cuts")))
         """)
@@ -214,7 +215,7 @@ class BoardMetadataTests(unittest.TestCase):
         )
 
     def test_rounded_polygon_includes_arc_extrema(self):
-        root = board_metadata.sexp.parse_one("""
+        root = sexp.parse_one("""
             (kicad_pcb
               (gr_poly (pts (xy 0 10) (xy 40 10)
                 (arc (start 40 0) (mid 20 -40) (end 0 0)))
@@ -224,7 +225,7 @@ class BoardMetadataTests(unittest.TestCase):
                          (Decimal("50"), Decimal("50")))
 
     def test_polygon_rejects_unknown_point_primitives(self):
-        root = board_metadata.sexp.parse_one("""
+        root = sexp.parse_one("""
             (kicad_pcb (gr_poly (pts (xy 0 0) (xy 10 10)
               (curve (xy 20 20))) (layer "Edge.Cuts")))
         """)
@@ -234,7 +235,7 @@ class BoardMetadataTests(unittest.TestCase):
 
     def test_rejects_footprint_level_edge_cuts_geometry(self):
         """Board edges drawn as footprint graphics would under-report bounds."""
-        root = board_metadata.sexp.parse_one("""
+        root = sexp.parse_one("""
             (kicad_pcb
               (gr_rect (start 0 0) (end 4 4) (layer "Edge.Cuts"))
               (footprint "Board:Outline"
@@ -247,7 +248,7 @@ class BoardMetadataTests(unittest.TestCase):
 
     def test_rejects_footprint_level_edge_cuts_curve(self):
         """Board edges drawn as footprint graphics would under-report bounds."""
-        root = board_metadata.sexp.parse_one("""
+        root = sexp.parse_one("""
             (kicad_pcb
               (gr_rect (start 0 0) (end 4 4) (layer "Edge.Cuts"))
               (footprint "Board:Outline"
@@ -259,7 +260,7 @@ class BoardMetadataTests(unittest.TestCase):
             board_metadata._outline_bounds(root)
 
     def test_footprint_graphics_off_edge_cuts_do_not_reject(self):
-        root = board_metadata.sexp.parse_one("""
+        root = sexp.parse_one("""
             (kicad_pcb
               (gr_rect (start 0 0) (end 10 10) (layer "Edge.Cuts"))
               (footprint "Lib:R"

@@ -9,6 +9,8 @@
 
 #include "tests/transformers/fixture.h"
 
+#include <cstdint>
+
 namespace hs_test::transformers_tests {
 
 // ============================================================================

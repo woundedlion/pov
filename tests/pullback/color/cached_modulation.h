@@ -471,22 +471,7 @@ inline void test_pullback_cached_gamut_gate_fallback() {
 }
 
 /** @brief Field stage with partial coverage and a displacement scalar. */
-struct PartialCoverageStage
-    : Pullback::Stage::Contract<PartialCoverageStage, Pullback::SphereSample,
-                                Pullback::FieldSample> {
-  using Policies = std::tuple<>;                 ///< No policies.
-  static constexpr float COVERAGE = 0.61689651f; ///< Field coverage.
-  /** @brief Field sample at a direction.
-   * @tparam B Pipeline binding.
-   * @param input Sphere sample.
-   * @return Partially covered field sample. */
-  template <typename B>
-  static Pullback::FieldSample run(const Pullback::SphereSample &input,
-                                   const PaletteFrame &,
-                                   const Pullback::NoPrepared &) {
-    return {0.5f, COVERAGE, input.dir, input.path_length};
-  }
-};
+using PartialCoverageStage = ConstantCoverageStage<0.61689651f>;
 
 /** @brief Cached palette with a test-selected brightness envelope. */
 struct EnvelopeLabPaletteProvider : OpaqueLabPaletteProvider {

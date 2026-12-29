@@ -302,7 +302,7 @@ inline ChainPeaks replay_build_chain(const char *name,
           }
           want = &expected[from][to];
         }
-        if (!ramp_matches(sh.ramps[sh.face_ramp[f]], *want))
+        if (!sh.ramps[sh.face_ramp[f]].same_entries(*want))
           frame_ok = false;
       }
       if (!frame_ok)

@@ -12,13 +12,14 @@
 #include "core/math/lenses.h"
 #include "core/animation/transformer.h"
 #include "core/render/canvas.h"
-#include "core/render/filter/feedback_style.h"
 #include "core/math/easing.h"
 #include "tests/test_fixture.h"
 #include "tests/vec_test_util.h"
 #include "tests/test_harness.h"
 
-#include <cstdint>
+#include <cmath>
+#include <limits>
+#include <type_traits>
 
 namespace hs_test::transformers_tests {
 

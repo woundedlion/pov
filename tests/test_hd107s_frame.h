@@ -26,7 +26,6 @@ constexpr int N = 40; // small strip: END_FRAME_BYTES=4, COMPOSITE=336 bytes
 constexpr int PHANTASM_PPS = 72;
 
 using Frame = HD107SFrame<N>;
-using PhantasmFrame = HD107SFrame<PHANTASM_PPS>;
 
 /**
  * @brief Returns a pointer to pixel i's 4-byte wire record in the image frame.
@@ -38,46 +37,28 @@ inline const uint8_t *pixel(const Frame &f, int i) {
   return f.data() + 4 + i * 4;
 }
 
-/**
- * @brief Verifies the spec-derived buffer-sizing formulas and that size()/
- * size_with_strobe() agree with the compile-time layout constants.
- */
-inline void test_layout_constants() {
-  static_assert(Frame::COMPOSITE_SIZE == 336);
-  static_assert(HD107SFrame<1>::END_FRAME_BYTES == 4);
-  static_assert(HD107SFrame<64>::END_FRAME_BYTES == 4);
-  static_assert(HD107SFrame<65>::END_FRAME_BYTES == 8);
-  HS_EXPECT_EQ(Frame::END_FRAME_BYTES, 4);
-  HS_EXPECT_EQ(Frame::BUFFER_SIZE, 4 + N * 4 + Frame::END_FRAME_BYTES);
-  HS_EXPECT_EQ(Frame::COMPOSITE_SIZE, Frame::BUFFER_SIZE * 2);
+static_assert(HD107SFrame<1>::END_FRAME_BYTES == 4);
+static_assert(HD107SFrame<64>::END_FRAME_BYTES == 4);
+static_assert(HD107SFrame<65>::END_FRAME_BYTES == 8);
 
-  Frame f;
-  HS_EXPECT_EQ(static_cast<int>(f.size()), Frame::BUFFER_SIZE);
-  HS_EXPECT_EQ(static_cast<int>(f.size_with_strobe()), Frame::COMPOSITE_SIZE);
-  HS_EXPECT_EQ(reinterpret_cast<uintptr_t>(f.data() + Frame::BUFFER_SIZE) %
+/** @brief Checks wire layout, reported sizes and trailing frame alignment.
+ * @tparam S Pixels per strip.
+ * @param end_frame_bytes Expected latch size.
+ * @param composite_bytes Expected size including the strobe frame. */
+template <int S>
+inline void check_layout(int end_frame_bytes, int composite_bytes) {
+  using Strip = HD107SFrame<S>;
+  HS_EXPECT_EQ(Strip::END_FRAME_BYTES, end_frame_bytes);
+  HS_EXPECT_EQ(Strip::BUFFER_SIZE, 4 + S * 4 + Strip::END_FRAME_BYTES);
+  HS_EXPECT_EQ(Strip::COMPOSITE_SIZE, Strip::BUFFER_SIZE * 2);
+  HS_EXPECT_EQ(Strip::COMPOSITE_SIZE, composite_bytes);
+
+  Strip f;
+  HS_EXPECT_EQ(static_cast<int>(f.size()), Strip::BUFFER_SIZE);
+  HS_EXPECT_EQ(static_cast<int>(f.size_with_strobe()), Strip::COMPOSITE_SIZE);
+  HS_EXPECT_EQ(reinterpret_cast<uintptr_t>(f.data() + Strip::BUFFER_SIZE) %
                    alignof(uint32_t),
                0u);
-}
-
-/**
- * @brief Verifies the layout constants at the shipping Phantasm segment size.
- * @details 72 pixels is past the N=64 boundary, so the end frame is 8 bytes.
- */
-inline void test_layout_constants_phantasm() {
-  static_assert(PhantasmFrame::COMPOSITE_SIZE == 600);
-  HS_EXPECT_EQ(PhantasmFrame::END_FRAME_BYTES, 8);
-  HS_EXPECT_EQ(PhantasmFrame::BUFFER_SIZE,
-               4 + PHANTASM_PPS * 4 + PhantasmFrame::END_FRAME_BYTES);
-  HS_EXPECT_EQ(PhantasmFrame::COMPOSITE_SIZE, PhantasmFrame::BUFFER_SIZE * 2);
-
-  PhantasmFrame f;
-  HS_EXPECT_EQ(static_cast<int>(f.size()), PhantasmFrame::BUFFER_SIZE);
-  HS_EXPECT_EQ(static_cast<int>(f.size_with_strobe()),
-               PhantasmFrame::COMPOSITE_SIZE);
-  HS_EXPECT_EQ(
-      reinterpret_cast<uintptr_t>(f.data() + PhantasmFrame::BUFFER_SIZE) %
-          alignof(uint32_t),
-      0u);
 }
 
 /**
@@ -331,8 +312,8 @@ inline int run_hd107s_tests() {
   HS_RUN(test_linear_quantization);
   HS_RUN(test_packpixel_adaptive_quantization);
   HS_RUN(test_packpixel_dim_repacking);
-  HS_RUN(test_layout_constants);
-  HS_RUN(test_layout_constants_phantasm);
+  HS_RUN(check_layout<N>, 4, 336);
+  HS_RUN(check_layout<PHANTASM_PPS>, 8, 600);
   HS_RUN(test_fresh_frame_skeleton);
   HS_RUN(test_correct_pipeline);
   HS_RUN(test_correct_channel_gains);

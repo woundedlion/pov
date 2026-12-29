@@ -82,9 +82,7 @@ using AuthoredSurfaceProvider =
  * @param expected Reference step. */
 inline void expect_tangent_step_near(const Pullback::SurfaceResult &actual,
                                      const Pullback::SurfaceResult &expected) {
-  HS_EXPECT_NEAR(actual.sphere.x, expected.sphere.x, 1e-6f);
-  HS_EXPECT_NEAR(actual.sphere.y, expected.sphere.y, 1e-6f);
-  HS_EXPECT_NEAR(actual.sphere.z, expected.sphere.z, 1e-6f);
+  HS_EXPECT_VEC(actual.sphere, expected.sphere, 1e-6f);
   HS_EXPECT_NEAR(actual.path_length, expected.path_length, 1e-6f);
 }
 

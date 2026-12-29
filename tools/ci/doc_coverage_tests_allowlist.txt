@@ -43,11 +43,11 @@ tests/feedback_divergence.cpp
 tests/feedback_divergence_io.cpp
 tests/filter/canvas_routing.h
 tests/filter/context.h
+tests/filter/explicit_time.h
 tests/filter/feedback_column_time.h
 tests/filter/feedback_flush.h
 tests/filter/pipeline_sink.h
 tests/filter/segmented_bounds.h
-tests/filter/temporal_capture.h
 tests/filter/temporal_copies.h
 tests/filter/world_filters.h
 tests/frame_heap_check.cpp

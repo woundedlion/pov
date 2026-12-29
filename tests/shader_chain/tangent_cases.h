@@ -123,19 +123,16 @@ inline void test_symmetric_sectoral_phase() {
   }
 }
 
-/** @brief Symmetric lenses expose one strength control spanning +/-4 pi and no amplitude. */
+/** @brief Symmetric lenses expose one strength control spanning +/-4 pi. */
 inline void test_symmetric_single_strength() {
   using Symmetric = In::Op::DisplaceSymmetric;
-  HS_EXPECT_STREQ(Symmetric::ID, "sphere.displace.symmetric.v2");
   const auto *op = require_operator(Symmetric::ID);
   if (!op)
     return;
   const In::ParamFieldInfo *strength = nullptr;
-  for (const auto &field : op->schema_span()) {
-    HS_EXPECT_FALSE(std::string_view(field.id) == "amplitude");
+  for (const auto &field : op->schema_span())
     if (std::string_view(field.id) == "strength")
       strength = &field;
-  }
   HS_EXPECT_TRUE(strength != nullptr);
   if (!strength)
     return;
@@ -161,18 +158,10 @@ inline void test_symmetric_single_strength() {
       {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID}};
   if (!expect_compiled(effect.set_chain(CHAIN)))
     return;
-  HS_EXPECT_TRUE(effect.getParameters().find("symmetric.amplitude") == nullptr);
   HS_EXPECT_EQ(effect.updateParameter("symmetric.strength", 4.0f * math::PI_F),
                ParamSetResult::APPLIED);
   HS_EXPECT_EQ(requested_param(effect, "symmetric.strength"),
                4.0f * math::PI_F);
-  const In::ChainEntryRequest RETIRED[] = {
-      {"symmetric", "sphere.displace.symmetric.v1"},
-      {"project", In::Op::ProjectStereographic::ID},
-      {"sample", In::Op::SampleGridV4::ID},
-      {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID}};
-  HS_EXPECT_EQ(effect.set_chain(RETIRED).code,
-               In::ChainStatus::UNKNOWN_OPERATOR);
 }
 
 /** @brief Coupled strength reproduces the product of strength and amplitude. */

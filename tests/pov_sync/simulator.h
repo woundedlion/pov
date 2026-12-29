@@ -8,7 +8,12 @@
  * @brief Simulator test cases and fixtures. */
 
 #include <array>
+#include <deque>
+#include <limits>
+#include <utility>
 
+#include "hardware/pov_handoff.h"
+#include "hardware/pov_submit_gate.h"
 #include "tests/pov_sync/context.h"
 
 namespace hs_test::pov_sync_tests {

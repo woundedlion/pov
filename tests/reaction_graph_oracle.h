@@ -8,6 +8,7 @@
 #pragma once
 
 #include "core/spatial/reaction_graph.h"
+#include "tests/vec_test_util.h"
 
 namespace hs_test {
 
@@ -15,18 +16,8 @@ namespace hs_test {
  * @param q Query direction.
  * @return Index of the nearest reaction node. */
 inline int nearest_node(const math::Vector &q) {
-  int best = 0;
-  float best_distance =
-      math::distance_squared(q, ReactionGraph::node_positions[0]);
-  for (int i = 1; i < ReactionGraph::RD_N; ++i) {
-    const float distance =
-        math::distance_squared(q, ReactionGraph::node_positions[i]);
-    if (distance < best_distance) {
-      best_distance = distance;
-      best = i;
-    }
-  }
-  return best;
+  return static_cast<int>(
+      nearest_point(q, ReactionGraph::node_positions).index);
 }
 
 } // namespace hs_test

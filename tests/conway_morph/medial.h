@@ -780,9 +780,8 @@ inline void check_opleg_dual_bridge_seam(bool preserve_palettes) {
     auto cb = [&](Canvas &c, const MeshState &m, const OpLeg::Shading &sh) {
       ++drawn;
       for (size_t f = 0; preserve_palettes && f < sh.faces; ++f)
-        HS_EXPECT_TRUE(
-            ramp_matches(sh.ramps[sh.face_ramp[f]],
-                         bank.bank.entries[expected_palettes[f]].view()));
+        HS_EXPECT_TRUE(sh.ramps[sh.face_ramp[f]].same_entries(
+            bank.bank.entries[expected_palettes[f]].view()));
       if (drawn != rasterize_at)
         return;
       auto shader = [&](const math::Vector &, Fragment &frag) {

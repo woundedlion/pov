@@ -8,8 +8,6 @@
  * @brief Shared pov sync test fixtures. */
 
 #include "core/math/periodic.h"
-#include "hardware/pov_handoff.h"
-#include "hardware/pov_submit_gate.h"
 #include "hardware/pov_sync.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
@@ -18,8 +16,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
-#include <deque>
-#include <limits>
 #include <vector>
 
 namespace hs_test::pov_sync_tests {

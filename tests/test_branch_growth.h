@@ -681,13 +681,6 @@ inline void test_seeded_unit_stays_below_one() {
   HS_EXPECT_LT(Animation::branch_seeded_unit(MAX_HASH_SEED, 0u), 1.0f);
 }
 
-/** @brief Noise loop offsets lie on the loop radius. */
-inline void test_noise_loop_offset_radius() {
-  HS_EXPECT_GT(math::NOISE_LOOP_RADIUS, 0.0f);
-  HS_EXPECT_NEAR(math::noise_sphere_loop_offset(0.25f).length(),
-                 math::NOISE_LOOP_RADIUS, 1e-4f);
-}
-
 /** @brief NONE skips noise evaluation, and each other type evaluates its own field in range. */
 inline void test_noise_field_contracts() {
   BranchingParams p = ForkFestFixture::STORM_PARAMS;
@@ -2985,7 +2978,6 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_steered_speed_edit);
   HS_RUN(test_steered_continuation_stops_at_time_limit);
   HS_RUN(test_seeded_unit_stays_below_one);
-  HS_RUN(test_noise_loop_offset_radius);
   HS_RUN(test_noise_field_contracts);
   HS_RUN(test_tangent_flow_matches_gradient);
   HS_RUN(test_regrow_resets_noise_phase_mapping);

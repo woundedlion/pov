@@ -259,6 +259,8 @@ inline void test_shade_blinn_phong() {
                  1e-6f);
 }
 
+// --- shade_mesh_topology (segue overload) -----------------------------------
+
 /** @brief Palette stub encoding depth in red and palette identity in blue. */
 struct StubPalette {
   int id = 0;
@@ -269,8 +271,6 @@ struct StubPalette {
                   alpha);
   }
 };
-
-// --- shade_mesh_topology (segue overload) -----------------------------------
 
 /** @brief Encodes remapped depth in the palette lookup and phase in green. */
 struct StubSegue {
@@ -410,6 +410,33 @@ inline void test_face_palette_shader_defaults() {
   HS_EXPECT_EQ(fragment.color.color.r, dark.r);
 }
 
+/** @brief Face size and gain scale ramp depth, with zero scale on degenerate faces. */
+inline void test_face_palette_shader_face_size() {
+  FacePaletteTestFixture fixture;
+  FacePaletteShader shader;
+  shader.set_palette(&fixture.own.view());
+  const auto sample = [&](float depth) {
+    Fragment fragment;
+    fragment.v1 = -depth;
+    shader(math::Vector(), fragment);
+    return fragment.color.color;
+  };
+
+  constexpr float SIZE = 0.25f;
+  shader.set_face_size(SIZE);
+  HS_EXPECT_EQ(sample(SIZE), fixture.own.get_color_unit(1.0f));
+  const Pixel mid = sample(SIZE / 2);
+  HS_EXPECT_EQ(mid, fixture.own.get_color_unit(0.5f));
+  shader.set_face_size(SIZE, 2.0f);
+  HS_EXPECT_EQ(sample(SIZE / 4), mid);
+
+  for (float size : {0.0f, math::TOLERANCE}) {
+    shader.set_face_size(size);
+    HS_EXPECT_EQ(shader.scale, 0.0f);
+    HS_EXPECT_EQ(sample(SIZE), fixture.own.get_color_unit(0.0f));
+  }
+}
+
 /**
  * @brief Verifies FacePaletteShader's counterpart blend matches Color4::lerp
  *        from the counterpart ramp onto the face's own ramp at the same depth,
@@ -501,6 +528,7 @@ inline int run_shading_tests() {
   HS_RUN(test_shade_mesh_topology_segue);
   HS_RUN(test_shade_mesh_topology_direct);
   HS_RUN(test_face_palette_shader_defaults);
+  HS_RUN(test_face_palette_shader_face_size);
   HS_RUN(test_face_palette_shader_counterpart);
   HS_RUN(test_face_palette_shader_motion_and_resets);
 

@@ -586,6 +586,54 @@ inline void test_build_vertex_directions() {
   }
 }
 
+/** @brief Checks per-vertex spacing against an angular nearest-neighbor scan.
+ * @param entry Solid with nonuniform vertex spacing. */
+inline void check_nonuniform_spacing(const Solids::Entry &entry) {
+  Arena geom(solids_geom_a, sizeof(solids_geom_a));
+  Arena scratch(solids_scratch_a, sizeof(solids_scratch_a));
+  constexpr int CAPACITY = 32;
+  math::Vector points[CAPACITY];
+  math::Quaternion rotations[CAPACITY];
+  float spacing[CAPACITY];
+  const int count = Solids::build_vertex_directions(
+      geom, scratch, entry, CAPACITY, points, rotations, spacing);
+  HS_EXPECT_EQ(count, 26);
+  float smallest = math::PI_F, largest = 0.0f;
+  for (int i = 0; i < count; ++i) {
+    float nearest = math::PI_F;
+    for (int j = 0; j < count; ++j) {
+      if (j == i)
+        continue;
+      const float angle = std::atan2(math::cross(points[i], points[j]).length(),
+                                     math::dot(points[i], points[j]));
+      nearest = std::min(nearest, angle);
+    }
+    HS_EXPECT_NEAR(spacing[i], nearest, 1e-6f);
+    smallest = std::min(smallest, spacing[i]);
+    largest = std::max(largest, spacing[i]);
+  }
+  HS_EXPECT_GT(largest - smallest, 1e-6f);
+}
+
+/** @brief Local gaps on a disdyakis dodecahedron hold in both vertex orders. */
+inline void test_vertex_directions_nonuniform_spacing() {
+  constexpr size_t INDEX =
+      static_cast<size_t>(Solids::BaseMesh::DISDYAKIS_DODECAHEDRON);
+  const auto &entry = Solids::get_entry(INDEX);
+  check_nonuniform_spacing(entry);
+
+  // Registry order has nonincreasing gaps.
+  auto reversed = entry;
+  reversed.generate = [](Arena &a, Arena &b) {
+    PolyMesh mesh = Solids::get_entry(INDEX).generate(a, b);
+    std::reverse(mesh.vertices.begin(), mesh.vertices.end());
+    for (auto &index : mesh.faces)
+      index = static_cast<uint16_t>(mesh.vertices.size() - 1 - index);
+    return mesh;
+  };
+  check_nonuniform_spacing(reversed);
+}
+
 /**
  * @brief Runs all solids tests.
  * @return The module's failure count.
@@ -594,6 +642,7 @@ inline int run_solids_tests() {
   hs_test::ModuleFixture fixture("solids");
 
   HS_RUN(test_build_vertex_directions);
+  HS_RUN(test_vertex_directions_nonuniform_spacing);
   HS_RUN(test_registry_global_index_layout);
 
   HS_RUN(test_catalan_duality);

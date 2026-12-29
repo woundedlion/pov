@@ -9,6 +9,7 @@
 
 #include <cmath>
 
+#include "core/math/display_geometry.h"
 #include "core/render/plot.h"
 #include "core/render/filter.h"
 #include "core/render/filter/pixel_feedback.h"
@@ -20,6 +21,18 @@
 namespace hs_test::pole_geometry {
 /** Longitude warp per feedback frame, in radians. */
 inline constexpr double LONGITUDE_STEP = 0.6;
+
+/** @brief Latitude mappings match the display geometry on every row.
+ * @tparam H Display height in pixels. */
+template <int H> inline void check_latitude_parity() {
+  using Geometry = math::DisplayGeometry<H>;
+  const math::LatitudeGeometry latitude(H);
+  for (int y = 0; y < H; ++y) {
+    const float phi = Geometry::row_to_phi(y);
+    HS_EXPECT_EQ(latitude.row_to_phi(y), phi);
+    HS_EXPECT_EQ(latitude.phi_to_row(phi), Geometry::phi_to_row(phi));
+  }
+}
 
 /** @brief Checks MeshFeedback's arena peaks against the device partitions.
  * @tparam W,H Canvas dimensions.

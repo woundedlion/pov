@@ -444,9 +444,7 @@ inline void test_relax_reduces_edge_variance() {
 
   const float var_after = edge_length_variance(relaxed);
   HS_EXPECT_LT(var_after, var_before);
-  HS_EXPECT_EQ(relaxed.vertices.size(), uneven.vertices.size());
-  HS_EXPECT_EQ(relaxed.face_counts.size(), uneven.face_counts.size());
-  HS_EXPECT_EQ(relaxed.faces.size(), uneven.faces.size());
+  expect_same_connectivity(relaxed, uneven);
   check_all_unit_vertices(relaxed, 1e-3f);
   check_consistent_winding(relaxed);
 }

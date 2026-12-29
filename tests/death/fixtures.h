@@ -8,6 +8,7 @@
  * @brief Shared basis, mesh and effect fixtures for death cases. */
 
 #include "tests/death/context.h"
+#include "tests/mesh_test_util.h"
 
 namespace hs_test::death_tests {
 
@@ -49,16 +50,9 @@ inline void death_cap_ring(math::Vector *verts, int n) {
  * @param mesh Receives the triangle.
  * @param arena Owns its vertex and face storage. */
 inline void build_death_triangle(MeshState &mesh, Arena &arena) {
-  mesh.vertices.bind(arena, 3);
-  for (const auto &vertex : DEATH_TRIANGLE_VERTICES)
-    mesh.vertices.push_back(vertex);
-  mesh.face_counts.bind(arena, 1);
-  mesh.face_counts.push_back(3);
-  mesh.face_offsets.bind(arena, 1);
-  mesh.face_offsets.push_back(0);
-  mesh.faces.bind(arena, 3);
-  for (uint16_t index : DEATH_TRIANGLE_INDICES)
-    mesh.faces.push_back(index);
+  static constexpr uint8_t COUNTS[] = {3};
+  build_meshstate(mesh, arena, DEATH_TRIANGLE_VERTICES, COUNTS,
+                  DEATH_TRIANGLE_INDICES);
 }
 
 /**

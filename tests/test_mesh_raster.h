@@ -418,7 +418,6 @@ build_islamic_bake(size_t islamic_idx, Arena &seed_a, Arena &seed_b,
     return false;
   PolyMesh poly = islamic[islamic_idx].generate(seed_a, seed_b);
   MeshOps::compile(poly, mesh, geom, scratch_arena_a);
-  MeshOps::classify_faces_by_topology(mesh, seed_a, seed_b, geom);
   MeshOps::build_mesh_class_bake(mesh, seed_a, geom, pixel_width, bake,
                                  budget_bytes);
   return true;
@@ -427,9 +426,7 @@ build_islamic_bake(size_t islamic_idx, Arena &seed_a, Arena &seed_b,
 /**
  * @brief Verifies build_mesh_class_bake clusters a borrowed-mode mesh into the
  *        same classes as its owned-mode source.
- * @details A borrowed-mode mesh's topology is a view with the owned array
- *          dropped. Both bakes run with no LUT budget: only the clustering is
- *          under test.
+ * @details The borrowed mesh's face arrays are views.
  */
 inline void test_class_bake_borrowed_mode() {
   configure_arenas_default();
@@ -443,8 +440,9 @@ inline void test_class_bake_borrowed_mode() {
   MeshState borrowed;
   MeshOps::transform(mesh, borrowed, arenas.seed_b,
                      [](const math::Vector &v) { return v; });
-  HS_EXPECT_TRUE(!borrowed.topology.is_bound());
-  HS_EXPECT_EQ(borrowed.get_topology_size(), mesh.get_topology_size());
+  HS_EXPECT_FALSE(borrowed.face_counts.is_bound());
+  HS_EXPECT_FALSE(borrowed.faces.is_bound());
+  HS_EXPECT_FALSE(borrowed.face_offsets.is_bound());
 
   MeshOps::MeshClassBake bake;
   MeshOps::build_mesh_class_bake(borrowed, arenas.seed_a, arenas.geom,
@@ -500,23 +498,21 @@ inline void check_class_bake_census(size_t islamic_idx) {
 inline void test_class_bake_rejects_unbindable_faces() {
   Arena scratch(mr_seed_a, sizeof(mr_seed_a));
   Arena geometry(mr_geom, sizeof(mr_geom));
-  MeshState mesh;
-  mesh.vertices.bind(geometry, 8);
-  mesh.face_counts.bind(geometry, 2);
-  mesh.face_offsets.bind(geometry, 2);
-  mesh.faces.bind(geometry, 8);
+  std::vector<math::Vector> vertices;
+  const std::vector<uint8_t> counts(2, 4);
+  std::vector<uint16_t> faces;
   for (int face = 0; face < 2; ++face) {
-    mesh.face_counts.push_back(4);
-    mesh.face_offsets.push_back(4 * face);
     for (int i = 0; i < 4; ++i) {
       float y = (i == 0 || i == 3) ? -0.2f : 0.2f;
       const float z = i < 2 ? -0.2f : 0.2f;
       if (face == 1 && i == 0)
         y += 0.02f;
-      mesh.vertices.push_back(math::Vector(1.0f, y, z).normalized());
-      mesh.faces.push_back(static_cast<uint16_t>(4 * face + i));
+      faces.push_back(static_cast<uint16_t>(vertices.size()));
+      vertices.push_back(math::Vector(1.0f, y, z).normalized());
     }
   }
+  MeshState mesh;
+  build_meshstate(mesh, geometry, vertices, counts, faces);
   MeshOps::MeshClassBake bake;
   MeshOps::build_mesh_class_bake(mesh, scratch, geometry, 0.1f, bake, 0);
   HS_EXPECT_EQ(bake.classes.size(), size_t{2});
@@ -528,23 +524,21 @@ inline void test_class_bake_rejects_unbindable_faces() {
 inline void test_class_bake_overflow() {
   constexpr size_t COUNT = MeshOps::MAX_CONGRUENCE_CLASSES + 1;
   MeshRasterArenas arenas;
-  MeshState mesh;
-  mesh.vertices.bind(arenas.geom, 3 * COUNT);
-  mesh.face_counts.bind(arenas.geom, COUNT);
-  mesh.face_offsets.bind(arenas.geom, COUNT);
-  mesh.faces.bind(arenas.geom, 3 * COUNT);
+  std::vector<math::Vector> vertices;
+  const std::vector<uint8_t> counts(COUNT, 3);
+  std::vector<uint16_t> faces;
   for (size_t f = 0; f < COUNT; ++f) {
     const float radius = 0.05f + 0.01f * static_cast<float>(f);
-    mesh.face_counts.push_back(3);
-    mesh.face_offsets.push_back(static_cast<uint16_t>(3 * f));
     for (int i = 0; i < 3; ++i) {
       const float angle = math::TWO_PI_F * static_cast<float>(i) / 3.0f;
-      mesh.faces.push_back(static_cast<uint16_t>(mesh.vertices.size()));
-      mesh.vertices.push_back(
+      faces.push_back(static_cast<uint16_t>(vertices.size()));
+      vertices.push_back(
           math::Vector(1.0f, radius * std::cos(angle), radius * std::sin(angle))
               .normalized());
     }
   }
+  MeshState mesh;
+  build_meshstate(mesh, arenas.geom, vertices, counts, faces);
   MeshOps::MeshClassBake bake;
   MeshOps::build_mesh_class_bake(mesh, arenas.scratch, arenas.geom, 0.001f,
                                  bake, 0);
@@ -815,25 +809,22 @@ inline void test_class_bake_budget_accounting() {
   HS_EXPECT_GT(fine_tight.dropped_cls, (uint16_t)0);
   Arena geometry(mr_geom, sizeof(mr_geom));
   Arena scratch(mr_seed_a, sizeof(mr_seed_a));
-  MeshState star;
   constexpr int POINTS = 40;
-  star.vertices.bind(geometry, POINTS);
-  star.face_counts.bind(geometry, 2);
-  star.face_offsets.bind(geometry, 2);
-  star.faces.bind(geometry, 2 * POINTS);
+  std::vector<math::Vector> vertices;
+  const std::vector<uint8_t> counts(2, POINTS);
+  std::vector<uint16_t> faces;
   for (int i = 0; i < POINTS; ++i) {
     const float angle = math::TWO_PI_F * i / POINTS;
     const float radius = (i % 2 == 0) ? 0.5f : 0.1f;
-    star.vertices.push_back(
+    vertices.push_back(
         math::Vector(1.0f, radius * cosf(angle), radius * sinf(angle))
             .normalized());
   }
-  for (int face = 0; face < 2; ++face) {
-    star.face_counts.push_back(POINTS);
-    star.face_offsets.push_back(face * POINTS);
-    for (int i = 0; i < POINTS; ++i)
-      star.faces.push_back(i);
-  }
+  for (size_t face = 0; face < counts.size(); ++face)
+    for (uint16_t i = 0; i < POINTS; ++i)
+      faces.push_back(i);
+  MeshState star;
+  build_meshstate(star, geometry, vertices, counts, faces);
   MeshOps::MeshClassBake low_quality;
   MeshOps::build_mesh_class_bake(star, scratch, geometry, 0.5f, low_quality);
   HS_EXPECT_GT(low_quality.lowq_classes, uint16_t{0});

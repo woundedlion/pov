@@ -1526,12 +1526,7 @@ inline void test_scan_walkers_pull_back_through_stretching_mobius() {
   });
 }
 
-/**
- * @brief A volume through a stretching World::Mobius moving between two frames
- *        covers each pixel whose preimage under the map at its column's sweep
- *        time lies inside the unmapped volume, and leaves dark each pixel
- *        whose preimage lies clear of it.
- */
+/** @brief A stretching Mobius samples volume coverage and color at the output column time. */
 inline void test_volume_pulls_back_through_stretching_mobius() {
   constexpr int W = 96, H = 48;
   const ScopedPoleLod lod(0.0f);
@@ -1545,8 +1540,11 @@ inline void test_volume_pulls_back_through_stretching_mobius() {
   auto columns = held_volume_columns<W>(anchor, spin);
   const auto draw = [&](auto &pipeline, Canvas &canvas) {
     Scan::TransformedVolume volume(torus, anchor, spin);
+    auto shade = [](const math::Vector &, Fragment &f, float u) {
+      f.color = Color4(Pixel(41000, static_cast<uint16_t>(60000 * u), 0), 1.0f);
+    };
     Scan::Volume::draw<W, H>(pipeline, canvas, anchor, 0.55f, volume,
-                             volume_flat_shader, 32, 0.02f, *columns);
+                             TimedShaderRef(shade), 32, 0.02f, *columns);
   };
   const std::vector<Pixel> actual =
       render_mobius_frames<W, H>(MOBIUS_START, end, draw);
@@ -1577,7 +1575,10 @@ inline void test_volume_pulls_back_through_stretching_mobius() {
       const Pixel &mapped = at(actual, x, y);
       if (full) {
         ++inside;
-        inside_dark += mapped.r < 40000;
+        if (mapped.r < 40000)
+          ++inside_dark;
+        else
+          HS_EXPECT_NEAR(mapped.g, mapped.r * 60000.0f * u / 41000.0f, 3);
       } else if (dark) {
         ++outside;
         outside_lit += !is_black(mapped);

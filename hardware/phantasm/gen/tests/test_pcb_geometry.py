@@ -42,6 +42,28 @@ def _silk_outline(footprint):
 
 
 class FootprintBoundsTests(unittest.TestCase):
+    def test_rotated_square_pad_reaches_the_outline(self):
+        pad = sexp.parse_one('(pad "1" smd rect (at 0 0 45) (size 2 2) (layers "F.Cu"))')
+        bounds = {"R1": pcb.fp_bbox(["footprint", pad], pads_only=True)}
+        self.assertEqual(pcb.outline_overflows({"R1": (2, 2, 0)}, bounds, 10, ["R1"]), [])
+        self.assertEqual(len(pcb.outline_overflows({"R1": (1.1, 2, 0)}, bounds, 10, ["R1"])), 1)
+
+    def test_custom_pad_primitive_bounds_reach_the_outline_gate(self):
+        footprint = sexp.parse_one("""
+            (footprint "SJ"
+                (pad "1" smd custom (at 0 0 90) (size 1 0.5) (layers "F.Cu")
+                    (primitives
+                        (gr_circle (center 0 0.25) (end 0.5 0.25) (width 0) (fill yes))
+                        (gr_circle (center 0 -0.25) (end 0.5 -0.25) (width 0) (fill yes)))))
+        """)
+        bounds = pcb.fp_bbox(footprint, pads_only=True)
+        for actual, expected in zip(bounds, (-0.75, -0.5, 0.75, 0.5)):
+            self.assertAlmostEqual(actual, expected)
+        self.assertEqual(pcb.outline_overflows(
+            {"SJ1": (9.25, 1, 0)}, {"SJ1": bounds}, 10, ["SJ1"]), [])
+        self.assertEqual(len(pcb.outline_overflows(
+            {"SJ1": (9.4, 1, 0)}, {"SJ1": bounds}, 10, ["SJ1"])), 1)
+
     def test_circle_uses_full_radius(self):
         footprint = sexp.parse_one("(footprint (fp_circle (center 2 3) (end 5 7)))")
         self.assertEqual(pcb.fp_bbox(footprint), (-3.0, -2.0, 7.0, 8.0))

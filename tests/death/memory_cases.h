@@ -427,24 +427,28 @@ inline void case_triangular_bitset_large_out_of_range() {
   (void)bits.test(opaque(127), opaque(128));
 }
 
+/** @brief Populated vector backed by a local arena. */
+struct LiveArenaVector {
+  alignas(int) uint8_t storage[64]{};    ///< Arena bytes.
+  Arena arena{storage, sizeof(storage)}; ///< Vector storage owner.
+  ArenaVector<int> vector{arena, 2};     ///< Live allocation.
+
+  /** @brief Seeds the vector with one element. */
+  LiveArenaVector() { vector.push_back(7); }
+};
+
 /** @brief Reading a vector after its arena was reset traps. */
 inline void case_arena_vector_reset() {
-  alignas(int) uint8_t storage[64]{};
-  Arena arena(storage, sizeof(storage));
-  ArenaVector<int> vector(arena, 2);
-  vector.push_back(7);
-  arena.reset();
-  (void)vector.data();
+  LiveArenaVector live;
+  live.arena.reset();
+  (void)live.vector.data();
 }
 
 /** @brief Reading a vector after its arena was rewound traps. */
 inline void case_arena_vector_rewound() {
-  alignas(int) uint8_t storage[64]{};
-  Arena arena(storage, sizeof(storage));
-  ArenaVector<int> vector(arena, 2);
-  vector.push_back(7);
-  arena.set_offset(0);
-  (void)vector.data();
+  LiveArenaVector live;
+  live.arena.set_offset(0);
+  (void)live.vector.data();
 }
 
 /** @brief Rebinding a live vector to another arena traps. */
@@ -460,57 +464,42 @@ inline void case_arena_vector_foreign_bind() {
 
 /** @brief Reading a vector after its storage was reissued traps. */
 inline void case_arena_vector_reissued() {
-  alignas(int) uint8_t storage[64]{};
-  Arena arena(storage, sizeof(storage));
-  ArenaVector<int> vector(arena, 2);
-  vector.push_back(7);
-  arena.set_offset(0);
-  arena.allocate_n<int>(2);
-  (void)vector.data();
+  LiveArenaVector live;
+  live.arena.set_offset(0);
+  live.arena.allocate_n<int>(2);
+  (void)live.vector.data();
 }
 
 /** @brief Reading a span after its arena was reset traps. */
 inline void case_arena_span_reset() {
-  alignas(int) uint8_t storage[64]{};
-  Arena arena(storage, sizeof(storage));
-  ArenaVector<int> vector(arena, 2);
-  vector.push_back(7);
-  ArenaSpan<int> view(vector);
-  arena.reset();
+  LiveArenaVector live;
+  ArenaSpan<int> view(live.vector);
+  live.arena.reset();
   (void)view.size();
 }
 
 /** @brief Reading a span after its source vector was cleared traps. */
 inline void case_arena_span_cleared() {
-  alignas(int) uint8_t storage[64]{};
-  Arena arena(storage, sizeof(storage));
-  ArenaVector<int> vector(arena, 2);
-  vector.push_back(7);
-  ArenaSpan<int> view(vector);
-  vector.clear();
+  LiveArenaVector live;
+  ArenaSpan<int> view(live.vector);
+  live.vector.clear();
   (void)view.size();
 }
 
 /** @brief Reading a span after its arena was rewound traps. */
 inline void case_arena_span_rewound() {
-  alignas(int) uint8_t storage[64]{};
-  Arena arena(storage, sizeof(storage));
-  ArenaVector<int> vector(arena, 2);
-  vector.push_back(7);
-  ArenaSpan<int> view(vector);
-  arena.set_offset(0);
+  LiveArenaVector live;
+  ArenaSpan<int> view(live.vector);
+  live.arena.set_offset(0);
   (void)view.size();
 }
 
 /** @brief Reading a span after its storage was reissued traps. */
 inline void case_arena_span_reissued() {
-  alignas(int) uint8_t storage[64]{};
-  Arena arena(storage, sizeof(storage));
-  ArenaVector<int> vector(arena, 2);
-  vector.push_back(7);
-  ArenaSpan<int> view(vector);
-  arena.set_offset(0);
-  arena.allocate_n<int>(2);
+  LiveArenaVector live;
+  ArenaSpan<int> view(live.vector);
+  live.arena.set_offset(0);
+  live.arena.allocate_n<int>(2);
   (void)view.size();
 }
 

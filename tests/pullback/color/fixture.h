@@ -135,17 +135,26 @@ struct PaletteHueLayerProvider : PaletteLayerProvider {
     return result;
   }
 };
-struct PaletteSampleStage
-    : Pullback::Stage::Contract<PaletteSampleStage, Pullback::SphereSample,
-                                Pullback::FieldSample> {
-  using Policies = std::tuple<>;
+/** @brief Palette field with constant coverage.
+ * @tparam COVERAGE_V Coverage of each sample. */
+template <float COVERAGE_V>
+struct ConstantCoverageStage
+    : Pullback::Stage::Contract<ConstantCoverageStage<COVERAGE_V>,
+                                Pullback::SphereSample, Pullback::FieldSample> {
+  using Policies = std::tuple<>;                ///< No policies.
+  static constexpr float COVERAGE = COVERAGE_V; ///< Field coverage.
+  /** @brief Field sample at a direction.
+   * @tparam B Pipeline binding.
+   * @param input Sphere sample.
+   * @return Partially covered field sample. */
   template <typename B>
   static Pullback::FieldSample run(const Pullback::SphereSample &input,
                                    const PaletteFrame &,
                                    const Pullback::NoPrepared &) {
-    return {0.5f, 0.5f, input.dir, input.path_length};
+    return {0.5f, COVERAGE, input.dir, input.path_length};
   }
 };
+using PaletteSampleStage = ConstantCoverageStage<0.5f>;
 struct ConstantPalette {
   Color4 color;
   Color4 get(float) const { return color; }

@@ -1272,35 +1272,13 @@ inline void test_meshstate_clone_borrowed_becomes_owned() {
   Arena src_arena(mesh_arena_a, sizeof(mesh_arena_a));
   Arena dst_arena(mesh_arena_b, sizeof(mesh_arena_b));
 
-  MeshState src;
-  src.vertices.bind(src_arena, 3);
-  src.vertices.push_back(math::Vector(1, 0, 0));
-  src.vertices.push_back(math::Vector(0, 1, 0));
-  src.vertices.push_back(math::Vector(0, 0, 1));
-
-  src.face_counts.bind(src_arena, 1);
-  src.face_counts.push_back(3);
-
-  src.faces.bind(src_arena, 3);
-  src.faces.push_back(0);
-  src.faces.push_back(1);
-  src.faces.push_back(2);
-
-  src.face_offsets.bind(src_arena, 1);
-  src.face_offsets.push_back(0);
-  src.topology_key = 0x1234u;
-
-  src.topology.bind(src_arena, 1);
-  src.topology.push_back(7);
-
+  const BorrowedTriangle views(src_arena);
   MeshState borrowed;
   borrowed.vertices.bind(src_arena, 3);
-  for (const math::Vector &vertex : src.vertices)
-    borrowed.vertices.push_back(vertex);
-  borrowed.set_borrowed(ArenaSpan<uint8_t>(src.face_counts),
-                        ArenaSpan<uint16_t>(src.faces),
-                        ArenaSpan<uint16_t>(src.face_offsets),
-                        ArenaSpan<uint16_t>(src.topology), src.topology_key);
+  borrowed.vertices.push_back(math::Vector(1, 0, 0));
+  borrowed.vertices.push_back(math::Vector(0, 1, 0));
+  borrowed.vertices.push_back(math::Vector(0, 0, 1));
+  views.install(borrowed);
   MeshState owned;
   MeshState::clone(borrowed, owned, dst_arena);
   HS_EXPECT_TRUE(owned.face_counts.is_bound());
@@ -1314,11 +1292,11 @@ inline void test_meshstate_clone_borrowed_becomes_owned() {
   HS_EXPECT_SIZE_OR_RETURN(owned.topology, 1);
   for (size_t i = 0; i < owned.vertices.size(); ++i)
     HS_EXPECT_VEC(owned.vertices[i], borrowed.vertices[i], 1e-6f);
-  HS_EXPECT_EQ(owned.face_counts[0], src.face_counts[0]);
+  HS_EXPECT_EQ(owned.face_counts[0], views.counts[0]);
   for (size_t i = 0; i < owned.faces.size(); ++i)
-    HS_EXPECT_EQ(owned.faces[i], src.faces[i]);
-  HS_EXPECT_EQ(owned.face_offsets[0], src.face_offsets[0]);
-  HS_EXPECT_EQ(owned.topology[0], src.topology[0]);
+    HS_EXPECT_EQ(owned.faces[i], views.faces[i]);
+  HS_EXPECT_EQ(owned.face_offsets[0], views.offsets[0]);
+  HS_EXPECT_EQ(owned.topology[0], views.topology[0]);
   HS_EXPECT_EQ(owned.topology_key, borrowed.topology_key);
   HS_EXPECT_TRUE(owned.get_face_counts_data() !=
                  borrowed.get_face_counts_data());

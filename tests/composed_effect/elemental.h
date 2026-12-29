@@ -247,7 +247,8 @@ inline void test_elemental_lazy_hue_column() {
   const auto current = effect.frame_for_test();
   const Pullback::FrameInterval interval(history.previous, current);
   const FX::Frame frame(interval, 0.5f);
-  const auto &layer = std::get<6>(frame.prepared);
+  constexpr size_t MODULATE = FX::RenderPipeline::NODE_COUNT - 3;
+  const auto &layer = std::get<MODULATE>(frame.prepared);
   const auto shade = [&] {
     const auto shader = FX::prepare_column_shader(frame, SMALL_W / 4);
     std::array<Pixel, SMALL_H> result;

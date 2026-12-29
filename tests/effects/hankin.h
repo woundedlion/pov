@@ -153,8 +153,7 @@ struct HankinSolidsWhiteBox {
         MeshPaletteBank::slot_of(effect.hankin_mesh.topology[face]);
     shader.set_palette(
         &effect.palette_bank.bank.entries[effect.palette_idx[slot]].view());
-    shader.scale =
-        size > math::TOLERANCE ? effect.params.intensity / size : 0.0f;
+    shader.set_face_size(size, effect.params.intensity);
   }
   /**
    * @brief Draws the moving hankin mesh through a moving camera, recording the

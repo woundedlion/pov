@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fixtures import TempDirCase, write_capture, write_sweep_dir
+from fixtures import TempDirCase, shipping_model, write_capture, write_sweep_dir
 from hot_layout import LayoutError
 import layout_calibration as lc
 from layout_records import ModelRecord
@@ -23,9 +23,7 @@ class CalibrationTests(TempDirCase):
 
     def setUp(self):
         super().setUp()
-        self.model = ModelRecord.from_dict(json.loads(
-            (Path(lc.__file__).parent / "phantasm_icache_model.json").read_text(encoding="utf-8")
-        ))
+        self.model = shipping_model()
         self.images = [c*64 for c in "abcdef"]
         self.refills = dict(zip(self.images, ([100, 100], [110, 98], [98, 106], [104, 101],
                                              [80, 100], [105, 110])))

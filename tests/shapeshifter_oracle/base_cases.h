@@ -7,6 +7,7 @@
 /** @file
  * @brief Shapeshifter oracle module cases. */
 
+#include "core/render/plot/contour_layout.h"
 #include "tests/shapeshifter_oracle/context.h"
 
 namespace hs_test::shapeshifter_oracle_tests {
@@ -22,7 +23,10 @@ inline void test_contour_layout_storage_alignment() {
   layout.init_storage(arena);
   HS_EXPECT_LE(arena.get_offset(), Layout::storage_bytes());
   layout.prepare(3, false);
-  HS_EXPECT_EQ(Layout::folded_draw_index(3, 0), 1);
+  for (int i = 0; i < 3; ++i) {
+    HS_EXPECT_EQ(layout.draw_index(i), Layout::folded_draw_index(3, i));
+    HS_EXPECT_EQ(layout.spaced_radius_t(i), Layout::radius_fraction(i, 3));
+  }
 }
 
 /** @brief Image comparison reports the expected error statistics. */
@@ -80,10 +84,7 @@ inline void test_reference_matrix_is_deterministic_and_nonblack() {
   for (const OracleState &state : shape_function_matrix()) {
     RenderComparison comparison =
         compare_renders(state, reference_renderer(), reference_renderer());
-    HS_EXPECT_TRUE(comparison.error.exact());
-    HS_EXPECT_EQ(comparison.error.different_pixels, static_cast<size_t>(0));
-    HS_EXPECT_EQ(comparison.error.total_absolute_error,
-                 static_cast<uint64_t>(0));
+    HS_EXPECT_EQ(comparison.error.different_pixels, size_t{0});
     HS_EXPECT_EQ(comparison.reference.pixels.size(),
                  static_cast<size_t>(ORACLE_W) * ORACLE_H);
     HS_EXPECT_GT(frame_energy(comparison.reference), static_cast<uint64_t>(0));
@@ -365,10 +366,10 @@ inline void test_twist_joins_previous_phase() {
   bool wrapped = false;
   for (int frame = 0; frame < 12; ++frame) {
     HS_CONTEXT("frame", frame);
-    const auto preset = Box::preset_index(effect);
+    const auto preset = effect.getPresetIndex();
     const float previous = Box::phase(effect);
     Box::replay_step(effect, canvas);
-    if (frame == 0 || preset != Box::preset_index(effect))
+    if (frame == 0 || preset != effect.getPresetIndex())
       continue;
     const float phase = Box::phase(effect);
     const float step = Box::twist_step(effect);
@@ -471,8 +472,7 @@ inline void test_screen_balanced_spacing_follows_sampling_envelope() {
   constexpr float DENSITY_FLOOR = 0.5f;
   constexpr float DENSITY_INTEGRAL = 1.1278247916f;
   auto mapped = [](int index) {
-    return ShapeShifterWhiteBox::screen_balanced_radius_t(
-        midpoint_radius_t(index, COUNT));
+    return Plot::screen_balanced_radius_t(midpoint_radius_t(index, COUNT));
   };
 
   const float equator_equivalent_count =
@@ -489,10 +489,9 @@ inline void test_screen_balanced_spacing_follows_sampling_envelope() {
   for (int index = 0; index < COUNT; ++index) {
     const float radius_t = midpoint_radius_t(index, COUNT);
     const float opposite_radius_t = 1.0f - radius_t;
-    HS_EXPECT_NEAR(
-        mapped(index) +
-            ShapeShifterWhiteBox::screen_balanced_radius_t(opposite_radius_t),
-        1.0f, 1e-6f);
+    HS_EXPECT_NEAR(mapped(index) +
+                       Plot::screen_balanced_radius_t(opposite_radius_t),
+                   1.0f, 1e-6f);
   }
 }
 
@@ -507,7 +506,7 @@ inline void test_preset_transition_adopts_next_params() {
                  ParamSetResult::APPLIED);
     for (int frame = 0; frame < ShapeShifterWhiteBox::preset_frames(); ++frame)
       ShapeShifterWhiteBox::step_choreography(effect, canvas);
-    HS_EXPECT_EQ(ShapeShifterWhiteBox::preset_index(effect), size_t{1});
+    HS_EXPECT_EQ(effect.getPresetIndex(), size_t{1});
 
     auto value = [&](const char *name) {
       return required_param_value(effect, name);
@@ -573,7 +572,7 @@ inline void test_preset_transition_fades_through_black() {
     HS_EXPECT_NEAR(ShapeShifterWhiteBox::preset_opacity(effect), 0.0f, 1e-6f);
     HS_EXPECT_EQ(static_cast<int>(ShapeShifterWhiteBox::shape(effect)),
                  static_cast<int>(second));
-    HS_EXPECT_EQ(ShapeShifterWhiteBox::preset_index(effect), size_t{1});
+    HS_EXPECT_EQ(effect.getPresetIndex(), size_t{1});
 
     for (int frame = 1; frame <= HALF; ++frame) {
       step();

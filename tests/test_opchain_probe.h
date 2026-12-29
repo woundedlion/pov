@@ -57,6 +57,20 @@ inline void face_offsets(const PolyMesh &m, std::vector<size_t> &out) {
   }
 }
 
+/** @brief Minimum signed face area along the outward radial direction.
+ * @param m Mesh to measure.
+ * @param off Starting index of each face.
+ * @return Smallest projected face area. */
+inline float min_outward_area(const PolyMesh &m, std::span<const size_t> off) {
+  float min_area = 1e9f;
+  for (size_t f = 0; f < m.face_counts.size(); ++f) {
+    const math::Vector n = face_area_vector(m, off[f], m.face_counts[f]);
+    const math::Vector c = face_centroid_unit(m, off[f], m.face_counts[f]);
+    min_area = std::min(min_area, math::dot(n, c));
+  }
+  return min_area;
+}
+
 /** @brief Unit vertex-average centroid of every face, in emission order. */
 inline void face_centroids(const PolyMesh &m, std::vector<math::Vector> &out) {
   out.resize(m.face_counts.size());
@@ -297,17 +311,9 @@ inline constexpr SeedSite TRUNCATE_SITES[] = {
 };
 
 /** Arrival parameter of the truncate001 recipes. */
-inline const float TRUNCATE001_T_STAR = [] {
-  constexpr auto &RECIPE =
-      Solids::TRUNCATED_ICOSAHEDRON_AMBO_RELAX_TRUNCATE001_HANKIN59_RECIPE;
-  constexpr size_t CAPACITY = Solids::lowered_step_count(RECIPE);
-  Solids::OpStep lowered[CAPACITY];
-  const size_t count = Solids::expand_to_primitives(RECIPE, lowered, CAPACITY);
-  for (size_t i = 0; i < count; ++i)
-    if (lowered[i].op == Solids::Op::TRUNCATE)
-      return lowered[i].param;
-  return 0.0f;
-}();
+inline constexpr float TRUNCATE001_T_STAR =
+    Solids::TRUNCATED_ICOSAHEDRON_AMBO_RELAX_TRUNCATE001_HANKIN59_STEPS[2]
+        .param;
 
 /**
  * @brief Steps the truncate001 leg from its derived birth floor to its
@@ -448,13 +454,7 @@ inline void test_truncate50d_far_side_sweep_holds_topology() {
       // Positive area holds only on the near side of the pinch.
       if (t <= FAR_SIDE_NEAR_LIMIT) {
         face_offsets(swept, off);
-        for (size_t f = 0; f < swept.face_counts.size(); ++f) {
-          const math::Vector n =
-              face_area_vector(swept, off[f], swept.face_counts[f]);
-          const math::Vector c =
-              face_centroid_unit(swept, off[f], swept.face_counts[f]);
-          min_area_near = std::min(min_area_near, math::dot(n, c));
-        }
+        min_area_near = std::min(min_area_near, min_outward_area(swept, off));
       }
     }
 
@@ -695,13 +695,7 @@ inline bool check_manifold_landing(const PolyMesh &m, Arena &a, Arena &b,
   conway_tests::check_euler_characteristic_two(m);
   std::vector<size_t> off;
   face_offsets(m, off);
-  float min_area = 1e9f;
-  for (size_t f = 0; f < m.face_counts.size(); ++f) {
-    const math::Vector n = face_area_vector(m, off[f], m.face_counts[f]);
-    const math::Vector c = face_centroid_unit(m, off[f], m.face_counts[f]);
-    min_area = std::min(min_area, math::dot(n, c));
-  }
-  HS_EXPECT_GT(min_area, 0.0f);
+  HS_EXPECT_GT(min_outward_area(m, off), 0.0f);
   MeshState compiled;
   MeshOps::compile(m, compiled, a, b);
   face_count = compiled.face_counts.size();
@@ -720,13 +714,10 @@ inline void test_needle_partition_lowering_builds_on_hankin() {
   Arena a(probe_a_buf, sizeof(probe_a_buf));
   Arena b(probe_b_buf, sizeof(probe_b_buf));
 
-  PolyMesh seed;
-  {
-    ScratchScope ga(a);
-    ScratchScope gb(b);
-    seed =
-        Solids::finalize_solid(build_ticosa_ambo_relax100_hk54(a, b), persist);
-  }
+  const PolyMesh seed =
+      finalize_site_seed(SeedSite{"truncatedIcosahedron_ambo_relax100_hk54",
+                                  build_ticosa_ambo_relax100_hk54},
+                         persist, a, b);
   size_t seed_compiled = 0;
   {
     ScratchScope fa(a);

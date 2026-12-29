@@ -395,26 +395,6 @@ inline void test_composed_strobe_roster() {
 #undef HS_COMPOSED_STROBE
 }
 
-/** @brief The typed AshCloud lens matches the dodecahedral lens. */
-inline void test_ash_cloud_dodecahedral_lens() {
-  struct Frame {
-    struct Temporal {
-      float fraction;
-    } temporal;
-  };
-  for (const auto &view : {math::X_AXIS, -math::Y_AXIS, math::Z_AXIS,
-                           math::Vector(-0.3f, 0.4f, -0.5f).normalized()}) {
-    const auto expected = lenses::dodecahedral_kaleidoscope_lens(view);
-    for (float fraction : {0.0f, 1.0f}) {
-      const auto actual = Pullback::Lens::DodecahedralTableKaleidoscope::apply(
-          view, Frame{{fraction}});
-      HS_EXPECT_EQ(actual.x, expected.x);
-      HS_EXPECT_EQ(actual.y, expected.y);
-      HS_EXPECT_EQ(actual.z, expected.z);
-    }
-  }
-}
-
 static_assert(Involution<SMALL_W, SMALL_H>::authored_instance("source") ==
               "sample");
 

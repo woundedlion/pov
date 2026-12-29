@@ -7,6 +7,7 @@
 /** @file test_shapeshifter_surface.h
  * @brief Column-time and edge-mask parity for the continuous star preset. */
 
+#include "core/render/plot/contour_layout.h"
 #include "tests/shapeshifter_oracle/context.h"
 #include "tests/test_radial_surface.h"
 
@@ -223,7 +224,7 @@ struct ContourSweepReference {
                          ShapeShifterWhiteBox::evaluate(
                              state.function, radius_t(q) + state.phase);
       knots[i] = radial_surface_tests::polar_knot<Knot>(
-          math::PI_F * ShapeShifterWhiteBox::screen_balanced_radius_t(q), turn);
+          math::PI_F * Plot::screen_balanced_radius_t(q), turn);
     }
   }
 
@@ -557,7 +558,7 @@ inline void test_surface_footprint_darkening() {
     for (int frame = 1; frame <= NATURAL_P1_FRAMES; ++frame) {
       effect.set_clip(0, ORACLE_H / 2, 0, ORACLE_W / 2);
       replay_frame(effect, frame);
-      HS_EXPECT_EQ(ShapeShifterWhiteBox::preset_index(effect), size_t{0});
+      HS_EXPECT_EQ(effect.getPresetIndex(), size_t{0});
       effect.set_clip(0, ORACLE_H, 0, ORACLE_W);
       SurfaceFootprintAudit audit;
       SurfaceFootprintAudit::AA::observer = &SurfaceFootprintAudit::inspect;

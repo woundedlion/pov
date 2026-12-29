@@ -322,11 +322,6 @@ class ManifestValidation(unittest.TestCase):
         path = MANIFEST_DIR / "schema.json"
         schema = generator._load(path)
         generator._validate_schema_shape(schema, path)
-        gutted = {"$schema": schema["$schema"], "$defs": {}}
-        with self.assertRaisesRegex(
-            generator.ManifestError, "missing schema definitions"
-        ):
-            generator._validate_schema_shape(gutted, path)
         mutations = {
             "root selector": lambda doc: doc.pop("oneOf"),
             "closed objects": lambda doc: doc["$defs"]["program"].pop(

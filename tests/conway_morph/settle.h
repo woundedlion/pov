@@ -65,8 +65,8 @@ inline void test_position_legs_preserve_face_palettes() {
     ++drawn;
     HS_EXPECT_EQ(sh.faces, faces);
     for (size_t f = 0; f < std::min(sh.faces, faces); ++f)
-      HS_EXPECT_TRUE(ramp_matches(sh.ramps[sh.face_ramp[f]],
-                                  bank.bank.entries[palettes[f]].view()));
+      HS_EXPECT_TRUE(sh.ramps[sh.face_ramp[f]].same_entries(
+          bank.bank.entries[palettes[f]].view()));
   };
   OpLeg::PaletteHandoff handoff{.bank = &bank.bank,
                                 .prev_face_palette = palettes.data(),

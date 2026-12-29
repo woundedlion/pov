@@ -11,10 +11,10 @@ GEN = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(GEN))
 
 import connectivity  # noqa: E402
-import pcb  # noqa: E402
 import sexp  # noqa: E402
 
 from committed_boards import committed_board  # noqa: E402
+from kicad_common import F, net_name  # noqa: E402
 
 ROUTED = committed_board()
 
@@ -66,7 +66,7 @@ ROTATED_LAND_BOARD = """(kicad_pcb
 		(layer "F.Cu")
 		(at 29.7 22.8 90)
 		(property "Reference" "R2")
-		(pad "1" smd roundrect (at -0.825 0 90) (size 1.2 0.95) (layers "F.Cu") (net "/R"))
+		(pad "1" smd rect (at -0.825 0 90) (size 1.2 0.95) (layers "F.Cu") (net "/R"))
 	)
 )"""
 
@@ -157,7 +157,7 @@ EMPTY_BOARD = """(kicad_pcb
 def drop(root, kind, net):
     return [node for node in root
             if not (isinstance(node, list) and node and node[0] == kind
-                    and connectivity.net_name(node) == net)]
+                    and net_name(node) == net)]
 
 
 def probe(point, layer="F.Cu"):
@@ -305,15 +305,13 @@ class ExactLandTests(unittest.TestCase):
 class SyntheticBoardTests(unittest.TestCase):
     def test_circle_pad_uses_its_declared_radius(self):
         root = sexp.parse_one(ROUND_PAD_BOARD)
-        pads = list(connectivity.F(
-            connectivity.F(root, "footprint")[0], "pad"))
+        pads = list(F(F(root, "footprint")[0], "pad"))
         first = connectivity.pad_copper(pads[0], (0, 0), 0, ["F.Cu"])
         self.assertAlmostEqual(first.radius, 1.35)
 
     def test_a_rectangular_land_is_the_rotated_rectangle(self):
-        root = sexp.parse_one(ROTATED_LAND_BOARD.replace("roundrect", "rect"))
-        pad = connectivity.F(
-            connectivity.F(root, "footprint")[0], "pad")[0]
+        root = sexp.parse_one(ROTATED_LAND_BOARD)
+        pad = F(F(root, "footprint")[0], "pad")[0]
         land = connectivity.pad_copper(pad, (29.7, 22.8), 90, ["F.Cu"])
         xs = sorted(round(x, 3) for x, _ in land.polygon)
         ys = sorted(round(y, 3) for _, y in land.polygon)
@@ -335,8 +333,7 @@ class SyntheticBoardTests(unittest.TestCase):
                 self.assertFalse(land.touches(probe(outside)))
 
     def test_custom_pad_rotates_its_primitive_union(self):
-        pad = connectivity.F(
-            connectivity.F(sexp.parse_one(CUSTOM_PAD_BOARD), "footprint")[0], "pad")[0]
+        pad = F(F(sexp.parse_one(CUSTOM_PAD_BOARD), "footprint")[0], "pad")[0]
         land = connectivity.pad_copper(pad, (0, 0), 0, ["F.Cu"])
         self.assertFalse(land.touches(probe((0.70, 0.45))))
         self.assertTrue(land.touches(probe((0.65, -0.4))))
@@ -344,22 +341,6 @@ class SyntheticBoardTests(unittest.TestCase):
         touching_track = connectivity.Capsule((0, 2), (0, 0.6), 0.1, {"F.Cu"})
         self.assertFalse(land.touches(short_track))
         self.assertTrue(land.touches(touching_track))
-
-    def test_rotated_square_pad_reaches_the_outline(self):
-        pad = sexp.parse_one('(pad "1" smd rect (at 0 0 45) (size 2 2) (layers "F.Cu"))')
-        bounds = {"R1": pcb.fp_bbox(["footprint", pad], pads_only=True)}
-        self.assertEqual(pcb.outline_overflows({"R1": (2, 2, 0)}, bounds, 10, ["R1"]), [])
-        self.assertEqual(len(pcb.outline_overflows({"R1": (1.1, 2, 0)}, bounds, 10, ["R1"])), 1)
-
-    def test_custom_pad_primitive_bounds_reach_the_outline_gate(self):
-        footprint = connectivity.F(sexp.parse_one(CUSTOM_PAD_BOARD), "footprint")[0]
-        bounds = pcb.fp_bbox(footprint, pads_only=True)
-        for actual, expected in zip(bounds, (-0.75, -0.5, 0.75, 0.5)):
-            self.assertAlmostEqual(actual, expected)
-        self.assertEqual(pcb.outline_overflows(
-            {"SJ1": (9.25, 1, 0)}, {"SJ1": bounds}, 10, ["SJ1"]), [])
-        self.assertEqual(len(pcb.outline_overflows(
-            {"SJ1": (9.4, 1, 0)}, {"SJ1": bounds}, 10, ["SJ1"])), 1)
 
     def test_fill_overlap_is_symmetric(self):
         big = connectivity.Polygon(

@@ -10,6 +10,8 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdint>
+#include <span>
+#include <vector>
 #include "core/spatial/kd_tree.h"
 #include "tests/vec_test_util.h"
 #include "tests/test_fixture.h"
@@ -205,6 +207,34 @@ inline void test_kdtree_matches_brute_force() {
   HS_EXPECT_VEC(r[0].point, pts[best_i], 1e-6f);
 }
 
+/** @brief Checks nearest-first results against an exhaustive distance sort.
+ * @param result Neighbors returned by the tree.
+ * @param points Original point set.
+ * @param query Search origin.
+ * @param tolerance Absolute tolerance for squared distances. */
+inline void
+expect_nearest_matches_brute_force(const KDTree::Neighbors &result,
+                                   std::span<const math::Vector> points,
+                                   const math::Vector &query, float tolerance) {
+  std::vector<float> distances;
+  for (const auto &point : points)
+    distances.push_back(math::distance_squared(point, query));
+  std::sort(distances.begin(), distances.end());
+
+  for (size_t i = 0; i < result.size(); ++i) {
+    const auto &neighbor = result[i];
+    if (i > 0)
+      HS_EXPECT_GE(neighbor.d_sq, result[i - 1].d_sq);
+    HS_EXPECT_NEAR(neighbor.d_sq, distances[i], tolerance);
+    const size_t index = neighbor.original_index;
+    HS_EXPECT_LT(index, points.size());
+    if (index < points.size())
+      HS_EXPECT_VEC(neighbor.point, points[index], 1e-6f);
+    HS_EXPECT_NEAR(math::distance_squared(neighbor.point, query), neighbor.d_sq,
+                   tolerance);
+  }
+}
+
 /**
  * @brief Verifies nearest() handles coincident (duplicate) points and a full
  *        k == MAX_K request.
@@ -232,26 +262,13 @@ inline void test_kdtree_duplicates_and_max_k() {
   auto r = tree.nearest(QUERY, K);
   HS_EXPECT_SIZE_OR_RETURN(r, K);
 
-  float all_d2[8];
-  for (int i = 0; i < 8; ++i)
-    all_d2[i] = math::distance_squared(pts[i], QUERY);
-  std::sort(all_d2, all_d2 + 8);
+  expect_nearest_matches_brute_force(r, pts, QUERY, 1e-5f);
 
   // (distance, source index) is a total order, so index 5 loses the d²=3
   // boundary tie to the lower-indexed 3 and 4.
   const int EXPECTED_INDEX[K] = {0, 1, 2, 3, 4};
-  float prev = -1.0f;
-  for (int i = 0; i < K; ++i) {
+  for (int i = 0; i < K; ++i)
     HS_EXPECT_EQ((int)r[i].original_index, EXPECTED_INDEX[i]);
-    HS_EXPECT_GE(r[i].d_sq, prev - 1e-6f);
-    prev = r[i].d_sq;
-    HS_EXPECT_NEAR(r[i].d_sq, all_d2[i], 1e-5f);
-    const size_t oi = r[i].original_index;
-    HS_EXPECT_LT(oi, (size_t)8);
-    if (oi < 8)
-      HS_EXPECT_VEC(r[i].point, pts[oi], 1e-6f);
-    HS_EXPECT_NEAR(math::distance_squared(r[i].point, QUERY), r[i].d_sq, 1e-5f);
-  }
 
   HS_EXPECT_NEAR(r[0].d_sq, 0.0f, 1e-6f);
   HS_EXPECT_NEAR(r[1].d_sq, 0.0f, 1e-6f);
@@ -285,23 +302,7 @@ inline void test_kdtree_k_nearest_brute_force_random() {
   for (const math::Vector &q : QUERIES) {
     auto r = tree.nearest(q, K);
     HS_EXPECT_SIZE_OR_RETURN(r, K);
-
-    float all_d2[N];
-    for (int i = 0; i < N; ++i)
-      all_d2[i] = math::distance_squared(pts[i], q);
-    std::sort(all_d2, all_d2 + N);
-
-    float prev = -1.0f;
-    for (int i = 0; i < K; ++i) {
-      HS_EXPECT_GE(r[i].d_sq, prev - 1e-5f); // sorted nearest-first
-      prev = r[i].d_sq;
-      HS_EXPECT_NEAR(r[i].d_sq, all_d2[i], 1e-4f);
-      const size_t oi = r[i].original_index;
-      HS_EXPECT_LT(oi, (size_t)N);
-      if (oi < (size_t)N)
-        HS_EXPECT_VEC(r[i].point, pts[oi], 1e-6f);
-      HS_EXPECT_NEAR(math::distance_squared(r[i].point, q), r[i].d_sq, 1e-4f);
-    }
+    expect_nearest_matches_brute_force(r, pts, q, 1e-4f);
   }
 }
 

@@ -545,13 +545,8 @@ inline void test_bump_cover_contains_swept_footprint() {
     Animation::BumpCover cover{};
     HS_EXPECT_TRUE(
         Animation::make_bump_path(params, {}, math::Z_AXIS, path, cover));
-    const auto dot64 = [](math::Vector a, math::Vector b) {
-      return double(a.x) * b.x + double(a.y) * b.y + double(a.z) * b.z;
-    };
-    const auto c = cover.centre;
     for (const auto p : {path.from, path.to}) {
-      const double cosine = dot64(c, p) / std::sqrt(dot64(c, c) * dot64(p, p));
-      const double distance = std::acos(std::clamp(cosine, -1.0, 1.0));
+      const double distance = chord_angle_between(cover.centre, p);
       HS_EXPECT_LE(std::min(std::acos(-1.0), distance + params.radius),
                    cover.reach + 1e-6);
     }

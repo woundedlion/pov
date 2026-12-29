@@ -9,6 +9,7 @@
 #include "effects/IslamicStars.h"
 #include "tests/conway_morph/fixture.h"
 #include "tests/conway_morph/oracles.h"
+#include "tests/vec_test_util.h"
 
 #include <numeric>
 #include <vector>
@@ -43,9 +44,7 @@ inline const ReconcileSite RECONCILE_SITES[] = {
  *        kis/needle seed: the identity mesh (dt/dtd) and the authored kis/needle
  *        mesh share face cycles under the nearest-vertex bijection, and the
  *        residual chord the reconcile slerp closes is bounded.
- * @details The brute-force argmax-dot map here is an independent oracle;
- * MeshOps::reconcile_vertices (the shipping z-banded search) is run on the same
- * endpoints and must reproduce it vertex for vertex.
+ * @details The brute-force nearest-vertex map is independent of the z-banded search.
  */
 inline void test_reconcile_bijection_wellposed() {
   // Bound the gap closed by the reconcile slerp.
@@ -110,40 +109,27 @@ inline void test_reconcile_bijection_wellposed() {
     if (!expect_same_mesh_sizes(identity, authored))
       continue;
 
-    // Per-vertex nearest (argmax-dot) map identity -> authored;
-    // must be injective.
     std::vector<bool> used(v, false);
-    std::vector<int> match(v, -1);
+    std::vector<size_t> match(v);
     float worst_chord = 0.0f;
     bool injective = true;
     for (size_t i = 0; i < v; ++i) {
-      int best = -1;
-      float best_dot = -2.0f;
-      for (size_t j = 0; j < v; ++j) {
-        const float d = math::dot(identity.vertices[i], authored.vertices[j]);
-        if (d > best_dot) {
-          best_dot = d;
-          best = static_cast<int>(j);
-        }
-      }
-      if (best < 0 || used[best])
+      const auto [index, distance] =
+          nearest_point(identity.vertices[i], authored.vertices);
+      if (index >= v || used[index])
         injective = false;
       else
-        used[best] = true;
-      match[i] = best;
-      if (best >= 0)
-        worst_chord = fold_worst(
-            worst_chord, math::distance_between(identity.vertices[i],
-                                                authored.vertices[best]));
+        used[index] = true;
+      match[i] = index;
+      worst_chord = fold_worst(worst_chord, distance);
     }
     HS_EXPECT_TRUE(injective);
     HS_EXPECT_LE(worst_chord, MAX_RESIDUAL_CHORD);
 
     if (injective && worst_chord <= MAX_RESIDUAL_CHORD) {
-      const std::vector<size_t> correspondence(match.begin(), match.end());
       std::vector<size_t> indices(v);
       std::iota(indices.begin(), indices.end(), size_t{0});
-      const auto mapped = face_cycles(identity, correspondence);
+      const auto mapped = face_cycles(identity, match);
       const auto expected = face_cycles(authored, indices);
       HS_EXPECT_TRUE(mapped && expected && mapped == expected);
 
@@ -153,8 +139,7 @@ inline void test_reconcile_bijection_wellposed() {
         continue;
       bool matches_oracle = true;
       for (size_t i = 0; i < v; ++i)
-        matches_oracle &= reconciled.vertices[i] ==
-                          authored.vertices[static_cast<size_t>(match[i])];
+        matches_oracle &= reconciled.vertices[i] == authored.vertices[match[i]];
       HS_EXPECT_TRUE(matches_oracle);
     }
 

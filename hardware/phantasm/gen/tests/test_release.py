@@ -17,10 +17,13 @@ import zipfile
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import connectivity
 import fab
 from fab_gates import MIN_COPPER_POURS
+import pcb_model
 import release
-from kicad_common import net_name_resolver
+import sexp
+from kicad_common import F, net_name_resolver
 from kicad_env import GENERATES, GENERATES_REASON, refill_board
 from committed_boards import committed_project
 
@@ -158,7 +161,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(tracks)
         for node in tracks:
             board.remove(node)
-        path.write_text(release.sexp.dumps(board), encoding="utf-8")
+        path.write_text(sexp.dumps(board), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "OPEN DATA"):
             release.preflight(project, "1.1")
 
@@ -477,7 +480,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(release.fabrication_options(project, "1.2"), before)
 
     def test_generator_fabrication_options_match_vendor_stack(self):
-        self.assertEqual(release.pcb_model.BOARD_THICKNESS_MM, 1.6)
+        self.assertEqual(pcb_model.BOARD_THICKNESS_MM, 1.6)
         self.assertEqual(release.GENERATOR_COPPER_FINISH, "ENIG")
         self.assertEqual(release.GENERATOR_COPPER_STACKUP,
                          (("F.Cu", Decimal("0.035")), ("In1.Cu", Decimal("0.0152")),
@@ -503,27 +506,27 @@ class ReleaseTests(unittest.TestCase):
 
     def test_rev_1_2_rejects_header_at_terminal_position(self):
         board = fab.read_board(self.fabrication_board())
-        terminal = next(fp for fp in release.F(board, "footprint")
-                        if release.connectivity.footprint_reference(fp) == "J2")
+        terminal = next(fp for fp in F(board, "footprint")
+                        if connectivity.footprint_reference(fp) == "J2")
         terminal[1] = "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
         with self.assertRaisesRegex(ValueError, "J2: expected terminal"):
             release.validate_fixed_placements(board)
 
     def test_rev_1_2_checks_mounting_pad_centers(self):
         board = fab.read_board(self.fabrication_board())
-        hole = next(fp for fp in release.F(board, "footprint")
-                    if release.connectivity.footprint_reference(fp) == "H1")
-        release.F(hole, "at")[0][1:] = [3.1, 3.5, 90]
+        hole = next(fp for fp in F(board, "footprint")
+                    if connectivity.footprint_reference(fp) == "H1")
+        F(hole, "at")[0][1:] = [3.1, 3.5, 90]
         with self.assertRaisesRegex(ValueError, "H1 at"):
             release.validate_fixed_placements(board)
-        release.F(release.F(hole, "pad")[0], "at")[0][1:] = [0, 0.4]
+        F(F(hole, "pad")[0], "at")[0][1:] = [0, 0.4]
         release.validate_fixed_placements(board)
 
     def test_rev_1_2_rejects_resized_outline(self):
         board = fab.read_board(self.fabrication_board())
-        outline = next(rect for rect in release.F(board, "gr_rect")
-                       if release.sexp.val(rect, "layer") == ["Edge.Cuts"])
-        end = release.F(outline, "end")[0]
+        outline = next(rect for rect in F(board, "gr_rect")
+                       if sexp.val(rect, "layer") == ["Edge.Cuts"])
+        end = F(outline, "end")[0]
         end[1] = "58.29"
         release.validate_fixed_placements(board)
         end[1] = "59.2"
@@ -537,10 +540,10 @@ class ReleaseTests(unittest.TestCase):
         with mock.patch.object(fab, "read_board", return_value=board) as read:
             release.preflight(project, "1.2", check_copper=False)
             read.assert_called_once_with(path)
-            release.F(release.F(board, "general")[0], "thickness")[0][1] = "0.8"
-            outline = next(rect for rect in release.F(board, "gr_rect")
-                           if release.sexp.val(rect, "layer") == ["Edge.Cuts"])
-            release.F(outline, "end")[0][2] = "36"
+            F(F(board, "general")[0], "thickness")[0][1] = "0.8"
+            outline = next(rect for rect in F(board, "gr_rect")
+                           if sexp.val(rect, "layer") == ["Edge.Cuts"])
+            F(outline, "end")[0][2] = "36"
             with self.assertRaises(ValueError) as raised:
                 release.preflight(project, "1.2", check_copper=False)
         self.assertIn("fabrication_options: rev 1.2 requires", str(raised.exception))
@@ -550,9 +553,9 @@ class ReleaseTests(unittest.TestCase):
         project = committed_project("1.2")
         board = fab.read_board(project / "phantasm.kicad_pcb")
         flipped = {"C_IN", "J1"}
-        for footprint in release.F(board, "footprint"):
-            if release.connectivity.footprint_reference(footprint) in flipped:
-                release.F(footprint, "layer")[0][1] = "B.Cu"
+        for footprint in F(board, "footprint"):
+            if connectivity.footprint_reference(footprint) in flipped:
+                F(footprint, "layer")[0][1] = "B.Cu"
         with mock.patch.object(fab, "read_board", return_value=board):
             with self.assertRaisesRegex(ValueError, "front_footprints:") as raised:
                 release.preflight(project, "1.2", check_copper=False)
@@ -567,10 +570,10 @@ class ReleaseTests(unittest.TestCase):
         release.preflight(project, "1.2", check_copper=False)
 
         moved = {"C_SYNC": [27.8, 22.8, 90], "R1": [27.92, 28.89], "R2": [9.26, 30.04]}
-        for footprint in release.F(board, "footprint"):
-            ref = release.connectivity.footprint_reference(footprint)
+        for footprint in F(board, "footprint"):
+            ref = connectivity.footprint_reference(footprint)
             if ref in moved:
-                release.F(footprint, "at")[0][1:] = moved[ref]
+                F(footprint, "at")[0][1:] = moved[ref]
         with mock.patch.object(fab, "read_board", return_value=board):
             with self.assertRaisesRegex(ValueError, "fixed_placements") as raised:
                 release.preflight(project, "1.2", check_copper=False)
@@ -581,9 +584,9 @@ class ReleaseTests(unittest.TestCase):
         project = committed_project("1.2")
         board = fab.read_board(project / "phantasm.kicad_pcb")
         resolve = net_name_resolver(board)
-        via = next(node for node in release.F(board, "via")
-                   if list(map(float, release.sexp.val(node, "at"))) == [22.65, 30.6])
-        track = next(node for node in release.F(board, "segment") if resolve(node) == "+5V_LOGIC")
+        via = next(node for node in F(board, "via")
+                   if list(map(float, sexp.val(node, "at"))) == [22.65, 30.6])
+        track = next(node for node in F(board, "segment") if resolve(node) == "+5V_LOGIC")
         with mock.patch.object(fab, "read_board", return_value=board):
             self.assertIn("local_routes", release.preflight(project, "1.2", check_copper=False))
             for item, reason in ((via, "C_SYNC.2: missing GND via"), (track, "C_DEC1.1 to U_MCU.VIN")):
@@ -595,8 +598,8 @@ class ReleaseTests(unittest.TestCase):
 
     def test_local_via_must_be_grounded_and_within_tolerance(self):
         board = fab.read_board(self.fabrication_board())
-        via = release.F(board, "via")[0]
-        at = release.F(via, "at")[0]
+        via = F(board, "via")[0]
+        at = F(via, "at")[0]
         x = float(at[1])
         at[1] = x + 0.01
         release.validate_local_routes(board)
@@ -604,23 +607,23 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing GND via"):
             release.validate_local_routes(board)
         at[1] = x
-        release.F(via, "net")[0][1] = "FRAME_SYNC"
+        F(via, "net")[0][1] = "FRAME_SYNC"
         with self.assertRaisesRegex(ValueError, "missing GND via"):
             release.validate_local_routes(board)
 
     def test_receive_filter_accepts_split_tracks_only_on_the_same_front_net(self):
         board = fab.read_board(self.fabrication_board())
         resolve = net_name_resolver(board)
-        track = next(node for node in release.F(board, "segment") if resolve(node) == "FRAME_SYNC")
+        track = next(node for node in F(board, "segment") if resolve(node) == "FRAME_SYNC")
         second = deepcopy(track)
         board.append(second)
-        start = release.F(second, "start")[0]
-        end = release.F(track, "end")[0]
+        start = F(second, "start")[0]
+        end = F(track, "end")[0]
         start[1:] = end[1:] = [(float(x) + float(y)) / 2 for x, y in zip(start[1:], end[1:])]
-        release.F(second, "net")[0][1] = "/FRAME_SYNC"
+        F(second, "net")[0][1] = "/FRAME_SYNC"
         release.validate_local_routes(board)
         for key, value in (("layer", "B.Cu"), ("net", "GND")):
-            field = release.F(second, key)[0]
+            field = F(second, key)[0]
             previous, field[1] = field[1], value
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "missing F.Cu track"):
                 release.validate_local_routes(board)
@@ -629,9 +632,9 @@ class ReleaseTests(unittest.TestCase):
     def test_preflight_rejects_partial_ground_plane(self):
         project = committed_project()
         board = fab.read_board(project / "phantasm.kicad_pcb")
-        zone = next(z for z in release.F(board, "zone") if release.sexp.val(z, "layer") == ["In2.Cu"])
-        points = release.F(release.F(zone, "polygon")[0], "pts")[0]
-        for point in release.F(points, "xy"):
+        zone = next(z for z in F(board, "zone") if sexp.val(z, "layer") == ["In2.Cu"])
+        points = F(F(zone, "polygon")[0], "pts")[0]
+        for point in F(points, "xy"):
             point[1] = float(point[1]) / 2
         with mock.patch.object(fab, "read_board", return_value=board):
             with self.assertRaisesRegex(ValueError, r"ground_planes: In2\.Cu: no GND pour covers"):
@@ -640,7 +643,7 @@ class ReleaseTests(unittest.TestCase):
     def test_preflight_rejects_power_pour_inside_ground_plane(self):
         project = committed_project("1.2")
         board = fab.read_board(project / "phantasm.kicad_pcb")
-        board.append(release.sexp.parse_one("""
+        board.append(sexp.parse_one("""
             (zone (net "+5V_LOGIC") (layer "In2.Cu") (priority 1)
                   (connect_pads (clearance 0.2)) (min_thickness 0.25)
                   (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5))
@@ -664,7 +667,7 @@ class ReleaseTests(unittest.TestCase):
         limits = ((1, 9), (1, 9))
         rectangle = [(1, 1), (9, 1), (9, 9), (1, 9)]
         notch = [(2, 1), (3, 3), (4, 1)]
-        covers = release.connectivity.polygon_covers_rectangle
+        covers = connectivity.polygon_covers_rectangle
         self.assertTrue(covers([rectangle], limits))
         self.assertFalse(covers([rectangle[:1] + notch + rectangle[1:]], limits))
         self.assertFalse(covers([rectangle, notch], limits))

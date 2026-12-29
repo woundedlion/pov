@@ -193,7 +193,7 @@ std::array<FrameRun, 2> render_toggled(bool flat, Toggle toggle) {
   std::array<FrameRun, 2> runs;
   for (int reference = 0; reference < 2; ++reference) {
     reset_globals();
-    Spacetime::set_flat_surface(flat);
+    const ScopedTemporalSampling sampling(!flat);
     pin_frame_clock(0);
     auto &run = runs[reference];
     run.pixels.reserve(static_cast<size_t>(W) * H * FRAMES);
@@ -207,7 +207,6 @@ std::array<FrameRun, 2> render_toggled(bool flat, Toggle toggle) {
       append_window_pixels(effect, {0, H, 0, W}, run.pixels);
     }
   }
-  Spacetime::set_flat_surface(false);
   hs::clear_mock_time();
   return runs;
 }
@@ -229,7 +228,7 @@ inline void test_mindsplatter_base_mesh_selector() {
   HS_EXPECT_EQ(base_mesh->option_count, 5);
   HS_EXPECT_TRUE(base_mesh->animated);
   uint32_t preset_meshes = 0;
-  for (size_t i = 0; i < WB::preset_count(effect); ++i) {
+  for (size_t i = 0; i < effect.getPresetCount(); ++i) {
     const auto mesh = static_cast<int>(WB::preset_base_mesh(effect, i));
     HS_EXPECT_TRUE(mesh >= 0 && mesh < base_mesh->option_count);
     if (mesh >= 0 && mesh < 32)
@@ -707,7 +706,7 @@ inline void test_mindsplatter_full_timeline_retries_transition() {
     WB::tick_choreography(effect);
   HS_EXPECT_EQ(Timeline::dropped_events(), dropped_before + 1);
   HS_EXPECT_FALSE(WB::transition_active(effect));
-  HS_EXPECT_EQ(WB::preset_index(effect), size_t{0});
+  HS_EXPECT_EQ(effect.getPresetIndex(), size_t{0});
 
   // The rejection restarts the dwell, so the retry costs one drop per dwell
   // rather than one per frame.
@@ -718,17 +717,17 @@ inline void test_mindsplatter_full_timeline_retries_transition() {
   WB::tick_choreography(effect);
   HS_EXPECT_EQ(Timeline::dropped_events(), dropped_before + 2);
   HS_EXPECT_FALSE(WB::transition_active(effect));
-  HS_EXPECT_EQ(WB::preset_index(effect), size_t{0});
+  HS_EXPECT_EQ(effect.getPresetIndex(), size_t{0});
 
   WB::clear_timeline(effect);
   for (int f = 1; f < MS::PRESET_DWELL_FRAMES; ++f)
     WB::tick_choreography(effect);
   HS_EXPECT_FALSE(WB::transition_active(effect));
-  HS_EXPECT_EQ(WB::preset_index(effect), size_t{0});
+  HS_EXPECT_EQ(effect.getPresetIndex(), size_t{0});
   HS_EXPECT_EQ(Timeline::dropped_events(), dropped_before + 2);
   WB::tick_choreography(effect);
   HS_EXPECT_TRUE(WB::transition_active(effect));
-  HS_EXPECT_EQ(WB::preset_index(effect), size_t{1});
+  HS_EXPECT_EQ(effect.getPresetIndex(), size_t{1});
   HS_EXPECT_EQ(Timeline::dropped_events(), dropped_before + 2);
 }
 

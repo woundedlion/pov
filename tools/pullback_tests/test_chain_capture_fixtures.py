@@ -102,20 +102,17 @@ class ChainCaptureFixtureTests(unittest.TestCase):
             for entry in snapshot["modulation"]:
                 recipe = entry["recipe"]
                 clock = clocks[entry["instance"]]
-                for value in (recipe["noise"]["scale"], recipe["noise"]["speed"],
-                              recipe["mechanic"]["amount"], clock["state"]["phaseTurns"]):
-                    with self.subTest(case=record["name"], instance=entry["instance"], value=value):
-                        self.assertIn(generator.float_cpp(value), out)
-                self.assertIn(
-                    "Pattern::NoiseParams{" + generator.float_cpp(recipe["noise"]["scale"])
-                    + "," + generator.float_cpp(recipe["noise"]["speed"]) + ",", out)
-                self.assertIn(
-                    "ColorModulation::Params{static_cast<ColorModulation::Mechanic>("
-                    + str(recipe["mechanic"]["kind"]) + "),"
-                    + generator.float_cpp(recipe["mechanic"]["amount"]) + "}", out)
-                self.assertIn(
-                    "Pattern::PhaseState{" + generator.float_cpp(clock["state"]["phaseTurns"])
-                    + "}", out)
+                with self.subTest(case=record["name"], instance=entry["instance"]):
+                    self.assertIn(
+                        "Pattern::NoiseParams{" + generator.float_cpp(recipe["noise"]["scale"])
+                        + "," + generator.float_cpp(recipe["noise"]["speed"]) + ",", out)
+                    self.assertIn(
+                        "ColorModulation::Params{static_cast<ColorModulation::Mechanic>("
+                        + str(recipe["mechanic"]["kind"]) + "),"
+                        + generator.float_cpp(recipe["mechanic"]["amount"]) + "}", out)
+                    self.assertIn(
+                        "Pattern::PhaseState{" + generator.float_cpp(clock["state"]["phaseTurns"])
+                        + "}", out)
 
     def test_palette_clock_sub_frame_round_trips_through_cpp(self):
         record = copy.deepcopy(self.records[0])

@@ -90,7 +90,6 @@ struct MeshFeedbackWhiteBox {
   static const Animation::NoiseParams &noise(const MF &fx) {
     return fx.noise_params;
   }
-  static size_t preset_index(const MF &fx) { return fx.getPresetIndex(); }
   static size_t mesh_storage_mark(const MF &fx) { return fx.mesh_storage_mark; }
   static void rebuild_mesh(MF &fx, MF::BaseMesh base_mesh) {
     fx.rebuild_mesh(base_mesh);
@@ -165,7 +164,7 @@ inline void test_meshfeedback_preset_rotation_syncs_noise() {
 
   MF fx;
   fx.init();
-  HS_EXPECT_EQ(WB::preset_index(fx), 0u);
+  HS_EXPECT_EQ(fx.getPresetIndex(), 0u);
 
   const auto in_sync = [&fx]() {
     const Feedback::Style &s = WB::style(fx);
@@ -180,17 +179,17 @@ inline void test_meshfeedback_preset_rotation_syncs_noise() {
   };
 
   int switches = 0, desynced = 0, wrong_preset = 0;
-  size_t previous_index = WB::preset_index(fx);
+  size_t previous_index = fx.getPresetIndex();
   for (int f = 1; f <= 2 * MF::PRESET_DWELL_FRAMES + 1; ++f) {
     draw_pinned_frame(fx, f);
 
     const size_t expect_idx =
         static_cast<size_t>(f / MF::PRESET_DWELL_FRAMES) % MF::PRESETS.size();
-    if (WB::preset_index(fx) != expect_idx)
+    if (fx.getPresetIndex() != expect_idx)
       ++wrong_preset;
-    if (WB::preset_index(fx) != previous_index) {
+    if (fx.getPresetIndex() != previous_index) {
       ++switches;
-      previous_index = WB::preset_index(fx);
+      previous_index = fx.getPresetIndex();
     }
     if (f % MF::PRESET_DWELL_FRAMES == 0) {
       // The live style is the incoming preset, and the noise the flush reads

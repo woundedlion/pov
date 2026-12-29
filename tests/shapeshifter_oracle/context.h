@@ -250,10 +250,6 @@ struct ShapeShifterWhiteBox {
     return OracleEffect::alpha_falloff_at(falloff, radius_t, count);
   }
 
-  static float screen_balanced_radius_t(float radius_t) {
-    return Plot::screen_balanced_radius_t(radius_t);
-  }
-
   static std::vector<int> folded_draw_order(int count) {
     std::vector<int> order;
     for (int ordinal = 0; ordinal < count; ++ordinal)
@@ -303,10 +299,6 @@ struct ShapeShifterWhiteBox {
 
   static float preset_opacity(const OracleEffect &effect) {
     return effect.preset_opacity;
-  }
-
-  static size_t preset_index(const OracleEffect &effect) {
-    return effect.getPresetIndex();
   }
 
   /** @brief The effect's orientation.

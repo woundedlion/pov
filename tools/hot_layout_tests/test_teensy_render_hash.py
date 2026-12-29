@@ -8,7 +8,6 @@ import io
 from pathlib import Path
 import shutil
 import sys
-import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -46,49 +45,45 @@ class FakeSerial:
         self.closed = True
 
 
-class ProbeBuildTests(unittest.TestCase):
+class ProbeBuildTests(TempDirCase):
     def test_rejects_firmware_outside_phantasm_build(self):
-        with tempfile.TemporaryDirectory() as temp, patch.object(trh.subprocess, "run"):
-            root = Path(temp)
-            (root / ".pio/libdeps/phantasm/FastLED").mkdir(parents=True)
-            build = root / "build"
-            build.mkdir()
-            (build / "firmware.hex").touch()
+        (self.root / ".pio/libdeps/phantasm/FastLED").mkdir(parents=True)
+        build = self.root / "build"
+        build.mkdir()
+        (build / "firmware.hex").touch()
+        with patch.object(trh.subprocess, "run"):
             with self.assertRaisesRegex(RuntimeError, "did not produce firmware.hex"):
-                trh.build_render_hash_probe(root, build)
+                trh.build_render_hash_probe(self.root, build)
 
     def test_names_a_checkout_lock_held_by_another_session(self):
         locked = trh.subprocess.CompletedProcess([], trh.TREE_LOCK_UNAVAILABLE)
-        with tempfile.TemporaryDirectory() as temp, patch.object(trh.subprocess, "run", return_value=locked):
-            root = Path(temp)
-            (root / ".pio/libdeps/phantasm/FastLED").mkdir(parents=True)
+        (self.root / ".pio/libdeps/phantasm/FastLED").mkdir(parents=True)
+        with patch.object(trh.subprocess, "run", return_value=locked):
             with self.assertRaisesRegex(RuntimeError, "checkout build lock"):
-                trh.build_render_hash_probe(root, root / "build")
+                trh.build_render_hash_probe(self.root, self.root / "build")
 
     def test_worktree_copies_cached_fastled_from_its_own_primary_checkout(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            primary = root / "primary checkout"
-            worktree = root / "linked checkout"
-            libdeps = Path(".pio/libdeps/phantasm/FastLED")
-            source = primary / libdeps / "FastLED.h"
-            source.parent.mkdir(parents=True)
-            source.write_bytes(b"cached-lib")
-            build = root / "probe build"
-            output = build / "phantasm"
-            output.mkdir(parents=True)
-            (output / "firmware.hex").touch()
+        primary = self.root / "primary checkout"
+        worktree = self.root / "linked checkout"
+        libdeps = Path(".pio/libdeps/phantasm/FastLED")
+        source = primary / libdeps / "FastLED.h"
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b"cached-lib")
+        build = self.root / "probe build"
+        output = build / "phantasm"
+        output.mkdir(parents=True)
+        (output / "firmware.hex").touch()
 
-            with patch.object(trh.subprocess, "check_output", return_value=f"{primary / '.git'}\n") as git:
-                with patch.object(trh.subprocess, "run") as pio:
-                    self.assertEqual(trh.build_render_hash_probe(worktree, build), output)
-            self.assertEqual((worktree / libdeps / source.name).read_bytes(), b"cached-lib")
-            git.assert_called_once_with(
-                ["git", "-C", str(worktree), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                text=True,
-            )
-            self.assertEqual(pio.call_args.args[0],
-                             ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"])
+        with patch.object(trh.subprocess, "check_output", return_value=f"{primary / '.git'}\n") as git:
+            with patch.object(trh.subprocess, "run") as pio:
+                self.assertEqual(trh.build_render_hash_probe(worktree, build), output)
+        self.assertEqual((worktree / libdeps / source.name).read_bytes(), b"cached-lib")
+        git.assert_called_once_with(
+            ["git", "-C", str(worktree), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            text=True,
+        )
+        self.assertEqual(pio.call_args.args[0],
+                         ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"])
 
 
 class RenderHashCaptureTests(TempDirCase):

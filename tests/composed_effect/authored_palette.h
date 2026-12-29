@@ -447,7 +447,6 @@ inline void test_composed_palette_cycle_speed() {
     const auto &scaled_frame = ComposedFrameWhiteBox::current_frame(effect);
     expect_palette_samples(*scaled_frame.palette,
                            reference.palette(Mode::TRIADIC));
-    hs::clear_mock_time();
   }
 
   using Traits = Pullback::ComposedTraits<SMALL_W, AuthoredPaletteSpec>;

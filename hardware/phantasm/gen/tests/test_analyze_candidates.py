@@ -377,6 +377,20 @@ class MainTests(unittest.TestCase):
         self.assertIn(">> best by signal integrity: Candidate 2", output)
         self.assertNotIn("top geometric scorer", output)
 
+    def test_signal_via_penalty_is_higher_for_spi_than_sync(self):
+        def with_via(net, y):
+            return SYNTHETIC_BOARD.rstrip()[:-1] + (
+                f'(via (at 1 {y}) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "{net}")))')
+
+        boards = {"none": SYNTHETIC_BOARD, "sync": with_via("/SYNC_BUS", 6), "spi": with_via("/DATA", 0)}
+        for first, second in (("none", "sync"), ("none", "spi"), ("sync", "spi")):
+            with self.subTest(first=first, second=second):
+                result, output = self.rank_sources(
+                    [boards[first], boards[second]], [self.CLEAN_DRC, self.CLEAN_DRC])
+                self.assertEqual(result, 0)
+                self.assertRegex(output, r"(?m)^ +2 +[0-9.]+  ok$")
+                self.assertIn(">> best by signal integrity: Candidate 1", output)
+
     def test_below_zero_candidates_recommend_shorter_copper_over_label_order(self):
         shorter = SYNTHETIC_BOARD.replace("(end 10 0)", "(end 1000 0)")
         longer = SYNTHETIC_BOARD.replace("(end 10 0)", "(end 1200 0)")

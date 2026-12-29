@@ -380,10 +380,10 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         self.assertEqual(len(report.missing_contexts), 1)
         self.assertEqual(report.missing_contexts[0].observed_predecessors, ("boot",))
         self.assertEqual(report.missing_contexts[0].required_predecessor, "ForkFest")
-        followup_ids = [task for task in report.scheduled_followups if task.workload_id == "islamic_from_forkfest"]
-        self.assertEqual(len(followup_ids), 1)
-        self.assertEqual(followup_ids[0].entry_slot_index, 1)
-        self.assertEqual(followup_ids[0].required_predecessor, "ForkFest")
+        followups = [task for task in report.scheduled_followups if task.workload_id == "islamic_from_forkfest"]
+        self.assertEqual(len(followups), 1)
+        self.assertEqual(followups[0].entry_slot_index, 1)
+        self.assertEqual(followups[0].required_predecessor, "ForkFest")
 
         ctrl_bridge = make_run(
             [

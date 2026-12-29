@@ -712,7 +712,9 @@ inline void test_recipe_step_morphable_boundaries() {
   HS_EXPECT_FALSE(is_morphable_step(
       {Op::TRUNCATE, std::nextafter(T_TRUNCATE_FAR_MAX, 1.0f)}));
 
-  HS_EXPECT_FALSE(is_morphable_step({Op::CHAMFER, 0.001f}));
+  HS_EXPECT_FALSE(is_morphable_step(
+      {Op::CHAMFER, std::nextafter(ConwayGraph::T_EPS, 0.0f)}));
+  HS_EXPECT_TRUE(is_morphable_step({Op::CHAMFER, ConwayGraph::T_EPS}));
   HS_EXPECT_TRUE(is_morphable_step({Op::CHAMFER, Solids::CHAMFER_T_MAX}));
   HS_EXPECT_FALSE(is_morphable_step(
       {Op::CHAMFER, std::nextafter(Solids::CHAMFER_T_MAX, 1.0f)}));

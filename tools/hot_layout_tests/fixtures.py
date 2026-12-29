@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from array import array
 from collections.abc import Iterable, Sequence
+import json
 from pathlib import Path
 import struct
 import sys
@@ -17,6 +18,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
+import layout_calibration
 import layout_compact as compact
 import layout_qualify as lq
 import layout_records as lr
@@ -366,6 +368,11 @@ def build_minimal_elf32(
         shstrndx,
     )
     return bytes(ehdr + body + shdrs)
+
+
+def shipping_model() -> lr.ModelRecord:
+    """Load the shipping instruction cache model."""
+    return lr.ModelRecord.from_dict(json.loads(layout_calibration.DEFAULT_MODEL.read_bytes()))
 
 
 def cost_model(**changes: Any) -> lr.ModelRecord:

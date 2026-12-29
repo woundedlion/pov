@@ -23,9 +23,10 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 import armv7m_trace as at  # noqa: E402
-from fixtures import TempDirCase, make_slot, two_effect_policy, write_capture, write_sweep_dir  # noqa: E402
+from fixtures import (  # noqa: E402
+    TempDirCase, make_slot, shipping_model, two_effect_policy, write_capture, write_sweep_dir,
+)
 import hot_layout as hl  # noqa: E402
-import layout_calibration  # noqa: E402
 import layout_coverage as cov  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_pipeline as lp  # noqa: E402
@@ -619,7 +620,7 @@ class AdaptiveCoverageTests(PipelineCase):
         workloads = [replace(wl, predecessor=slots[1 - i].observed_predecessor)
                      for i, wl in enumerate(self.workloads)]
         policy = lp._build_default_policy(cfg, self.ref_image.playlist, workloads)
-        model = lr.ModelRecord.from_dict(json.loads(layout_calibration.DEFAULT_MODEL.read_text(encoding="utf-8")))
+        model = shipping_model()
         with mock.patch.object(lp, "_find_matching_sweep_logs", return_value=[run]) as read:
             state, _ = lp._start_coverage(
                 cfg, {"key": "test", "base_floors": {}}, policy, workloads, build, model, self.tmp,
@@ -639,7 +640,7 @@ class AdaptiveCoverageTests(PipelineCase):
         build = lp.BuildAuditResult(self.tmp, self.ref_image, self.manifest)
         workloads = [replace(wl, anchor_peak_us=56_000) for wl in self.workloads]
         policy = lp._build_default_policy(cfg, self.ref_image.playlist, workloads)
-        model = lr.ModelRecord.from_dict(json.loads(layout_calibration.DEFAULT_MODEL.read_bytes()))
+        model = shipping_model()
         state, _ = lp._start_coverage(
             cfg, {"key": "serial", "base_floors": {}}, policy, workloads, build, model, self.tmp,
         )
@@ -679,7 +680,7 @@ class AdaptiveCoverageTests(PipelineCase):
         ctx = self._coverage(cfg)["contexts"][fork.workload_id]
         merged = at.read_trace_record(Path(ctx["path"]))
         self.assertGreater(len(merged.windows), len(fork.trace.windows))
-        model = lr.ModelRecord.from_dict(json.loads(layout_calibration.DEFAULT_MODEL.read_bytes()))
+        model = shipping_model()
         expected = lm.trace_floor(
             merged, placement, model.active_policy, model.upper_refill_cost_us(), warmup_lines=warmup,
         )
@@ -738,7 +739,7 @@ class AdaptiveCoverageTests(PipelineCase):
         cfg = self._full_config(self.tmp)
         hooks, _ = self._build_hooks()
         build = hooks.build_and_audit_fn(cfg, self.tmp)
-        model = lr.ModelRecord.from_dict(json.loads(layout_calibration.DEFAULT_MODEL.read_bytes()))
+        model = shipping_model()
         workload = self.workloads[0]
         peaks = {workload.workload_id: lm.QUALIFICATION_LIMIT_US}
         entries = [{"candidate_id": "trial", "peaks": peaks, "recipe_path": self.policy_path,
@@ -1401,8 +1402,7 @@ class LayoutPipelineTests(PipelineCase):
         self.assertEqual(lp._fixed_ledger(path, shifted, ()).fixed_baseline, restored.fixed_baseline)
 
     def test_checked_in_icache_model_record_valid(self) -> None:
-        raw = json.loads(layout_calibration.DEFAULT_MODEL.read_text(encoding="utf-8"))
-        model = lr.ModelRecord.from_dict(raw)
+        model = shipping_model()
         self.assertEqual(model.replacement_policy, "round_robin")
         self.assertTrue(model.policy_measured)
         self.assertTrue(model.refill_cost_measured)

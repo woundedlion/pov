@@ -115,9 +115,8 @@ inline void test_mobius_matches_double_precision_oracle() {
     worst_unit_err = std::max(worst_unit_err, std::fabs(got.length() - 1.0f));
     const math::Vector want = reference_mobius(v, p);
     ++compared;
-    worst_oracle_err = std::max(worst_oracle_err, std::fabs(got.x - want.x));
-    worst_oracle_err = std::max(worst_oracle_err, std::fabs(got.y - want.y));
-    worst_oracle_err = std::max(worst_oracle_err, std::fabs(got.z - want.z));
+    worst_oracle_err =
+        fold_worst(worst_oracle_err, max_component_delta(got, want));
   }
   HS_EXPECT_EQ(nonfinite, 0);
   HS_EXPECT_LE(worst_unit_err, 1e-5f);

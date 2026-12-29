@@ -992,8 +992,6 @@ class TestDerivedComponentCeiling(unittest.TestCase):
         # Region + component checks only.
         budget = copy.deepcopy(HISTORICAL_BUDGETS["phantasm"])
         budget.pop("symbols", None)
-        (budget["regions"]["ram1"]["components"]["code"]
-         ["max_banks_from_stack_floor"]["min_headroom_bytes"]) = 0
         return budget
 
     def _eval_ts(self, text, budget=None):

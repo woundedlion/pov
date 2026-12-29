@@ -15,7 +15,7 @@
 #include "tests/filter/feedback.h"
 #include "tests/filter/world_filters.h"
 #include "tests/filter/placement.h"
-#include "tests/filter/temporal_capture.h"
+#include "tests/filter/explicit_time.h"
 #include "tests/filter/temporal_copies.h"
 #include "tests/filter/canvas_routing.h"
 #include "tests/filter/feedback_flush.h"

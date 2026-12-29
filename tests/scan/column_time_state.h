@@ -121,7 +121,7 @@ template <int W, int H> inline void check_face_palette_motion(float lod) {
         shader.set_blend(&from.view(), &to.view(), blend, previous_blend);
       shader.set_counterpart(&rim.view(), rim_weight, previous_rim);
       shader.set_alpha(alpha, previous_alpha);
-      shader.scale = size > math::TOLERANCE ? 1.0f / size : 0.0f;
+      shader.set_face_size(size);
     };
     Scan::Mesh::draw_specialized<W, H>(pipeline, canvas, mesh, shader,
                                        scratch_arena_b, nullptr, setup);

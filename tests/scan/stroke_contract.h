@@ -17,26 +17,6 @@ namespace hs_test::scan_tests {
 // ============================================================================
 
 /**
- * @brief Capturing plot sink that records the alpha process_pixel forwards.
- * @details Bypasses the canvas-blend round trip. The recorded alpha is
- * frag.alpha times the AA alpha (scan_alpha_at pins frag.alpha to 1); count
- * tracks whether the pixel was drawn at all.
- */
-struct AlphaSink {
-  float last_alpha =
-      -1.0f;     /**< Alpha forwarded by the most recent plot, -1 if none. */
-  int count = 0; /**< Number of times plot() was invoked. */
-  /**
-   * @brief Records the forwarded alpha and increments the plot count.
-   * @param a Alpha forwarded by process_pixel.
-   */
-  void plot(Canvas &, int, int, const Pixel &, float, float a) {
-    last_alpha = a;
-    ++count;
-  }
-};
-
-/**
  * @brief Runs process_pixel for a shape at a surface point and returns its AA alpha.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
@@ -49,14 +29,14 @@ struct AlphaSink {
 template <int W, int H>
 inline float scan_alpha_at(const auto &shape, const math::Vector &p, Canvas &c,
                            int *count = nullptr) {
-  AlphaSink sink;
+  EpilogueCapture sink;
   SDF::DistanceResult res;
   Fragment frag;
   Scan::process_pixel<W, H, false>(0, 0, p, sink, c, shape, shade_near_white,
                                    /*debug_bb=*/false, res, frag);
   if (count)
-    *count = sink.count;
-  return sink.last_alpha;
+    *count = static_cast<int>(sink.points.size());
+  return sink.points.empty() ? -1.0f : sink.points.back().alpha;
 }
 
 /**
@@ -83,7 +63,7 @@ inline void test_scan_shader_v2_contract() {
       1.0f -
       hs::clamp(expected_result.raw_dist / expected_result.size, 0.0f, 1.0f));
 
-  AlphaSink sink;
+  EpilogueCapture sink;
   SDF::DistanceResult result;
   Fragment frag;
   float shader_coverage = -1.0f;
@@ -95,16 +75,17 @@ inline void test_scan_shader_v2_contract() {
       },
       false, result, frag);
 
-  HS_EXPECT_EQ(sink.count, 1);
+  HS_EXPECT_SIZE_OR_RETURN(sink.points, 1);
+  const float alpha = sink.points.back().alpha;
   HS_EXPECT_GT(expected_coverage, 0.1f);
   HS_EXPECT_LT(expected_coverage, 0.9f);
   HS_EXPECT_NEAR(shader_coverage, expected_coverage, 1e-6f);
-  HS_EXPECT_NEAR(sink.last_alpha, expected_coverage * expected_coverage, 1e-6f);
-  HS_EXPECT_NEAR(sink.last_alpha, expected_coverage * raw_dist_factor, 2e-6f);
+  HS_EXPECT_NEAR(alpha, expected_coverage * expected_coverage, 1e-6f);
+  HS_EXPECT_NEAR(alpha, expected_coverage * raw_dist_factor, 2e-6f);
 
   SDF::PlanarPolygon solid(
       Render::Polygon(basis, 0.5f / (math::PI_F / 2.0f), 6));
-  AlphaSink solid_sink;
+  EpilogueCapture solid_sink;
   float solid_v2 = -1.0f;
   Scan::process_pixel<W, H, false>(
       0, 0, basis.v, solid_sink, canvas, solid,
@@ -113,7 +94,7 @@ inline void test_scan_shader_v2_contract() {
         f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
       },
       false, result, frag);
-  HS_EXPECT_EQ(solid_sink.count, 1);
+  HS_EXPECT_EQ(solid_sink.points.size(), size_t{1});
   HS_EXPECT_EQ(solid_v2, 0.0f);
 }
 

@@ -84,7 +84,6 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_planar_morph_across_lattices_through_warp);
   HS_RUN(test_grid_worms_twist_clocks);
   HS_RUN(test_grid_worms_document_pipeline);
-  HS_RUN(test_ash_cloud_dodecahedral_lens);
   HS_RUN(test_ash_cloud_shared_color_identity);
   HS_RUN(test_ash_cloud_shared_column_qualification);
   HS_RUN(test_ash_cloud_shared_hue_uncached);

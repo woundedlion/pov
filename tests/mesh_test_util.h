@@ -11,7 +11,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <limits>
 #include <map>
 #include <span>
 #include <vector>
@@ -35,30 +34,6 @@ struct HalvedArena {
   explicit HalvedArena(uint8_t (&buffer)[N])
       : first(buffer, N / 2), second(buffer + N / 2, N / 2) {}
 };
-
-/** @brief Closest point in a set. */
-struct NearestPoint {
-  size_t index;   ///< First minimizing index.
-  float distance; ///< Euclidean distance to the query.
-};
-
-/** @brief Finds the nearest point by exhaustive search.
- * @param query Reference position.
- * @param points Candidate positions.
- * @return First closest point, or the span size and infinity if none is finite. */
-inline NearestPoint nearest_point(const math::Vector &query,
-                                  std::span<const math::Vector> points) {
-  size_t index = points.size();
-  float best_sq = std::numeric_limits<float>::infinity();
-  for (size_t i = 0; i < points.size(); ++i) {
-    const float d = math::distance_squared(query, points[i]);
-    if (d < best_sq) {
-      best_sq = d;
-      index = i;
-    }
-  }
-  return {index, std::sqrt(best_sq)};
-}
 
 /** The identity truncate depth the smooth path sweeps to (the "uniform" Conway
  * depth). */

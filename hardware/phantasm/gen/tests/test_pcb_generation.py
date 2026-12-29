@@ -33,7 +33,6 @@ import pcb_model  # noqa: E402
 import pcb_pack  # noqa: E402
 import pcb              # noqa: E402
 from revision_policy import DEFAULT_REVISION  # noqa: E402
-from rev11_placements import QUILTER_FIXED_FOOTPRINTS  # noqa: E402
 import sexp             # noqa: E402
 from committed_boards import committed_board  # noqa: E402
 from kicad_env import (  # noqa: E402
@@ -47,6 +46,13 @@ from kicad_common import (  # noqa: E402
 )
 
 COMMITTED_PCB = committed_board()
+
+LEGACY_CONNECTOR_FOOTPRINTS = {
+    **{ref: "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
+       for ref in ("J2", "J3A", "J3B")},
+    "J1": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+}
+
 
 def assembly_exclusions(root):
     """{ref: sorted attr flags} for every footprint kept off the assembly."""
@@ -258,7 +264,7 @@ class TerminalFootprintTests(unittest.TestCase):
         comps = {ref: pcb_model.Component(ref, ctx.layout.terminal_by_ref[ref], "", False)
                  for ref in pcb_layouts.TERMINAL_EDGE_PLACEMENTS_1_3}
         self.assertEqual(pcb_layouts.fixed_placements(comps, ctx), pcb_layouts.TERMINAL_EDGE_PLACEMENTS_1_3)
-        comps = {ref: pcb_model.Component(ref, QUILTER_FIXED_FOOTPRINTS[ref], "", False)
+        comps = {ref: pcb_model.Component(ref, LEGACY_CONNECTOR_FOOTPRINTS[ref], "", False)
                  for ref in pcb_layouts.TERMINAL_EDGE_PLACEMENTS_1_3}
         self.assertFalse(pcb_layouts.TERMINAL_EDGE_PLACEMENTS_1_3.keys() &
                          pcb_layouts.fixed_placements(comps, ctx).keys())
@@ -758,7 +764,7 @@ class ConnectorEdgePlacementGateTests(unittest.TestCase):
         components = pcb_model.schematic_components
 
         def legacy_led(schematic):
-            return [part._replace(footprint=QUILTER_FIXED_FOOTPRINTS["J2"]) if part.ref == "J2" else part
+            return [part._replace(footprint=LEGACY_CONNECTOR_FOOTPRINTS["J2"]) if part.ref == "J2" else part
                     for part in components(schematic)]
 
         out = self.enterContext(tempfile.TemporaryDirectory())

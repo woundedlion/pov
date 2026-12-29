@@ -267,11 +267,6 @@ inline void test_segment_clip() {
   check_segment_clips(/*S=*/288, /*N=*/8, /*w=*/288);
 }
 
-struct ConfigEffect : public Effect {
-  explicit ConfigEffect(EffectConfig cfg) : Effect(8, 4, cfg) {}
-  void draw_frame() override {}
-};
-
 /**
  * @brief The clip gate keeps the full canvas for any effect that reads
  *        cross-segment or prior-frame state, from the Effect flags the driver
@@ -284,15 +279,15 @@ inline void test_segment_clip_applies() {
   static_assert(!segment_clip_applies(true, true));
 
   {
-    ConfigEffect plain(EffectConfig{});
+    StubEffect plain(8, 4, EffectConfig{});
     HS_EXPECT_TRUE(segment_clip_applies(plain));
   }
   {
-    ConfigEffect persisting(EffectConfig{.persist = true});
+    StubEffect persisting(8, 4, {.persist = true});
     HS_EXPECT_FALSE(segment_clip_applies(persisting));
   }
   {
-    ConfigEffect full(EffectConfig{.full_frame = true});
+    StubEffect full(8, 4, {.full_frame = true});
     HS_EXPECT_FALSE(segment_clip_applies(full));
   }
 }

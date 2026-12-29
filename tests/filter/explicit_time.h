@@ -339,8 +339,8 @@ inline void test_timed_probe_bypasses_history() {
     const auto got = ref.probe(canvas, V, t);
     const auto want =
         math::vector_to_pixel<288, 144>(math::rotate(V, history.sample(t)));
-    HS_EXPECT_NEAR(got.x, want.x, 0.002f);
-    HS_EXPECT_NEAR(got.y, want.y, 0.002f);
+    HS_EXPECT_NEAR(got.x, want.x, TIMED_STAGE_PROBE_SLACK);
+    HS_EXPECT_NEAR(got.y, want.y, TIMED_STAGE_PROBE_SLACK);
   }
   int records = 0;
   auto shader = [&](const math::Vector &, float) {
