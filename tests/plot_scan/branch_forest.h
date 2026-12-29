@@ -1107,7 +1107,7 @@ inline void test_scan_branch_forest_gates_second_member_birth() {
   const math::Vector b =
       forest->read_scan_node(*block, 0u, second_end).base.pos();
   const math::Vector midpoint = (a + b).normalized();
-  constexpr int y = H / 2;
+  constexpr int ROW = H / 2;
   const Scan::BranchScanStyle style{params.line_width, params.width_taper,
                                     params.glow_intensity};
   const float life_frames =
@@ -1122,7 +1122,7 @@ inline void test_scan_branch_forest_gates_second_member_birth() {
     HS_CONTEXT("probe column", x);
     const float max_age = (Surface::time(x) - after_first) / life_frames;
     const math::Orientation<1> orientation(
-        math::make_rotation(midpoint, math::pixel_to_vector<W, H>(x, y)));
+        math::make_rotation(midpoint, math::pixel_to_vector<W, H>(x, ROW)));
     StubEffect effect(W, H);
     Canvas canvas(effect);
     branch_forest_detail::HitRecorder<W, H> sink;
@@ -1136,7 +1136,7 @@ inline void test_scan_branch_forest_gates_second_member_birth() {
           return Color4(Pixel(60000, 40000, 20000), selected ? 1.0f : 0.0f);
         },
         &orientation);
-    HS_EXPECT_EQ(sink.counts[size_t(y) * W + x] > 0, !before_birth);
+    HS_EXPECT_EQ(sink.counts[size_t(ROW) * W + x] > 0, !before_birth);
   }
 }
 

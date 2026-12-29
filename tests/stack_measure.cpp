@@ -19,7 +19,6 @@
 #include <variant>
 
 #include "targets/effects.h"
-#include "core/memory.h"
 #include "tests/departing_effect.h"
 #include "tests/test_fixture.h"
 

@@ -6,7 +6,6 @@
 
 /** @file rotation_interpolation.h @brief Spherical interpolation of directions and rotations. */
 
-#include "core/math/periodic.h"
 #include "core/math/rotation_math.h"
 
 namespace math {

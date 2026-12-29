@@ -7,6 +7,20 @@
 /** @file
  * @brief Shapeshifter oracle module cases. */
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <iterator>
+#include <span>
+#include <string>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
 #include "core/render/plot/contour_layout.h"
 #include "tests/shapeshifter_oracle/context.h"
 

@@ -9,6 +9,7 @@
  */
 
 #include "core/math/3dmath.h"
+#include "core/math/periodic.h"
 #include "core/platform/attributes.h"
 #include <cmath>
 

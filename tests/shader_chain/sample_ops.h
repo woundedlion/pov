@@ -1329,12 +1329,12 @@ inline void test_shader_chain_affine_morph_phase_wrap() {
                             .easing = math::ease_in_out_sin,
                             .snap = false});
   auto &clock = state_as<Op::AffineClockState>(program, 1);
-  constexpr float before = .99998f, after = .00002f;
-  clock = {before, .37f};
+  constexpr float BEFORE = .99998f, AFTER = .00002f;
+  clock = {BEFORE, .37f};
   program.prepare(ctx);
   program.capture_history();
-  clock.phase = after;
-  const auto interval = Op::temporal_interval({before, clock.rotation}, clock);
+  clock.phase = AFTER;
+  const auto interval = Op::temporal_interval({BEFORE, clock.rotation}, clock);
   const auto view = math::Vector(.3f, .7f, .4f).normalized();
   const auto plane =
       run_entry<PB::PlaneSample>(program, ctx, 0, PB::SphereSample{view, .0f});
@@ -1362,11 +1362,11 @@ inline void test_shader_chain_affine_morph_phase_wrap() {
     program.evaluate_column(view, ctx, ctx, t);
     check(interval.phase.sample(t));
   }
-  clock.phase = before;
+  clock.phase = BEFORE;
   program.prepare(ctx);
   count = 0;
   program.evaluate(view, ctx);
-  check(before);
+  check(BEFORE);
 }
 
 /** @brief Entries between the affine and the planar sample. */

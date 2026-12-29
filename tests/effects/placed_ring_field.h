@@ -289,24 +289,24 @@ public:
                  ParamSetResult::APPLIED);
     draw_pinned_frame(effect, 0);
 
-    constexpr float half_diagonal = 0.7071067811865475f;
-    constexpr std::array<math::Vector, 12> crossings{{
-        {0, half_diagonal, half_diagonal},
-        {0, half_diagonal, -half_diagonal},
-        {0, -half_diagonal, half_diagonal},
-        {0, -half_diagonal, -half_diagonal},
-        {half_diagonal, 0, half_diagonal},
-        {half_diagonal, 0, -half_diagonal},
-        {-half_diagonal, 0, half_diagonal},
-        {-half_diagonal, 0, -half_diagonal},
-        {half_diagonal, half_diagonal, 0},
-        {half_diagonal, -half_diagonal, 0},
-        {-half_diagonal, half_diagonal, 0},
-        {-half_diagonal, -half_diagonal, 0},
+    constexpr float HALF_DIAGONAL = 0.7071067811865475f;
+    constexpr std::array<math::Vector, 12> CROSSINGS{{
+        {0, HALF_DIAGONAL, HALF_DIAGONAL},
+        {0, HALF_DIAGONAL, -HALF_DIAGONAL},
+        {0, -HALF_DIAGONAL, HALF_DIAGONAL},
+        {0, -HALF_DIAGONAL, -HALF_DIAGONAL},
+        {HALF_DIAGONAL, 0, HALF_DIAGONAL},
+        {HALF_DIAGONAL, 0, -HALF_DIAGONAL},
+        {-HALF_DIAGONAL, 0, HALF_DIAGONAL},
+        {-HALF_DIAGONAL, 0, -HALF_DIAGONAL},
+        {HALF_DIAGONAL, HALF_DIAGONAL, 0},
+        {HALF_DIAGONAL, -HALF_DIAGONAL, 0},
+        {-HALF_DIAGONAL, HALF_DIAGONAL, 0},
+        {-HALF_DIAGONAL, -HALF_DIAGONAL, 0},
     }};
-    HS_EXPECT_EQ(effect.weave_vertices.size(), crossings.size());
+    HS_EXPECT_EQ(effect.weave_vertices.size(), CROSSINGS.size());
     HS_EXPECT_EQ(effect.weave_edges.size(), size_t{24});
-    for (const math::Vector &crossing : crossings) {
+    for (const math::Vector &crossing : CROSSINGS) {
       const auto coincident = [&](const math::Vector &p) {
         return (p - crossing).magnitude() < 1e-5f;
       };
@@ -337,8 +337,8 @@ public:
                  ParamSetResult::APPLIED);
     draw_pinned_frame(effect, 0);
 
-    constexpr Pixel pigment{1200, 24000, 38000};
-    const Color4 material(pigment, 0.95f);
+    constexpr Pixel PIGMENT{1200, 24000, 38000};
+    const Color4 material(PIGMENT, 0.95f);
     Fragment fragment;
     fragment.v0 = 0.5f;
     HS_EXPECT_NEAR(effect.shade_weave(material, fragment).alpha, 0.95f, 1e-6f);
@@ -347,7 +347,7 @@ public:
     fragment.v0 = 1.0f - 0.5f * fade_degrees / cube_medial_arc;
     const auto faded = effect.shade_weave(material, fragment);
     HS_EXPECT_NEAR(faded.alpha, 0.475f, 5e-5f);
-    HS_EXPECT_EQ(faded.color.b, pigment.b);
+    HS_EXPECT_EQ(faded.color.b, PIGMENT.b);
     fragment.v0 = 1.0f;
     HS_EXPECT_EQ(effect.shade_weave(material, fragment).alpha, 0.0f);
 
@@ -379,8 +379,8 @@ public:
                      "Base Mesh", static_cast<float>(Solids::BaseMesh::CUBE)),
                  ParamSetResult::APPLIED);
 
-    constexpr Pixel pigment{1200, 24000, 38000};
-    const Color4 material(pigment, 0.95f);
+    constexpr Pixel PIGMENT{1200, 24000, 38000};
+    const Color4 material(PIGMENT, 0.95f);
     HS_EXPECT_EQ(effect.updateParameter("Weave Fade (deg)", 6.0f),
                  ParamSetResult::APPLIED);
     Fragment fragment;
@@ -389,11 +389,11 @@ public:
     fragment.v0 = 0.875f;
     HS_EXPECT_NEAR(effect.shade_weave(material, fragment).alpha, 0.95f, 1e-6f);
 
-    constexpr auto dense = Solids::BaseMesh::PENTAGONAL_HEXECONTAHEDRON;
-    HS_EXPECT_EQ(effect.updateParameter("Base Mesh", static_cast<float>(dense)),
+    constexpr auto DENSE = Solids::BaseMesh::PENTAGONAL_HEXECONTAHEDRON;
+    HS_EXPECT_EQ(effect.updateParameter("Base Mesh", static_cast<float>(DENSE)),
                  ParamSetResult::APPLIED);
     draw_pinned_frame(effect, 1);
-    HS_EXPECT_EQ(effect.prepared_solid, dense);
+    HS_EXPECT_EQ(effect.prepared_solid, DENSE);
 
     const auto &vertices = effect.weave_vertices;
     const auto &edges = effect.weave_edges;
@@ -418,7 +418,7 @@ public:
       const float width = static_cast<float>(requested);
       HS_EXPECT_EQ(effect.updateParameter("Weave Fade (deg)", width),
                    ParamSetResult::APPLIED);
-      HS_EXPECT_EQ(effect.prepared_solid, dense);
+      HS_EXPECT_EQ(effect.prepared_solid, DENSE);
       std::array<float, Solids::MAX_SOLID_EDGES> fade_degrees;
       fade_degrees.fill(width);
       for (size_t i = 0; i < edges.size(); ++i)
