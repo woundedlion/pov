@@ -423,13 +423,13 @@ inline void case_face_handle_retargeted_by_early_cull() {
 /** @brief Class-LUT binding rejects a retargeted face handle. */
 inline void case_face_handle_lut_bind_retargeted() {
   constexpr int H = 20;
-  const math::Vector VERTS[] = {math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
-  const uint16_t INDICES[] = {0, 1, 2};
   static SDF::FaceStorage storage;
-  SDF::Face first(VERTS, INDICES, storage, math::LatitudeGeometry(H), H,
-                  nullptr, nullptr, SDF::BOUNDS_MARGIN);
-  SDF::Face second(VERTS, INDICES, storage, math::LatitudeGeometry(H), H,
-                   nullptr, nullptr, SDF::BOUNDS_MARGIN);
+  SDF::Face first(DEATH_TRIANGLE_VERTICES, DEATH_TRIANGLE_INDICES, storage,
+                  math::LatitudeGeometry(H), H, nullptr, nullptr,
+                  SDF::BOUNDS_MARGIN);
+  SDF::Face second(DEATH_TRIANGLE_VERTICES, DEATH_TRIANGLE_INDICES, storage,
+                   math::LatitudeGeometry(H), H, nullptr, nullptr,
+                   SDF::BOUNDS_MARGIN);
   (void)second;
   (void)first.bind_class_lut(nullptr, nullptr, 0, false);
 }
@@ -462,23 +462,21 @@ inline void case_face_scratch_retargeted() {
 /** @brief Death case: a virtual-height Face must use the active display grid. */
 inline void case_face_virtual_height_mismatched_geometry() {
   constexpr int H = 16;
-  const math::Vector VERTS[] = {math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
-  const uint16_t INDICES[] = {0, 1, 2};
   static SDF::FaceScratchBuffer scratch;
-  SDF::PreparedFace face(VERTS, INDICES, scratch, opaque(H + hs::H_OFFSET + 1),
-                         H, nullptr, nullptr, SDF::BOUNDS_MARGIN);
+  SDF::PreparedFace face(DEATH_TRIANGLE_VERTICES, DEATH_TRIANGLE_INDICES,
+                         scratch, opaque(H + hs::H_OFFSET + 1), H, nullptr,
+                         nullptr, SDF::BOUNDS_MARGIN);
   (void)face;
 }
 
 /** @brief A seeing-time face bounds pose requires a render clip. */
 inline void case_face_bounds_pose_without_clip() {
   constexpr int H = 16;
-  const math::Vector VERTS[] = {math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
-  const uint16_t INDICES[] = {0, 1, 2};
   static SDF::FaceScratchBuffer scratch;
   const SDF::FaceBoundsPose POSE{};
-  SDF::PreparedFace face(VERTS, INDICES, scratch, math::LatitudeGeometry(H), H,
-                         nullptr, nullptr, SDF::BOUNDS_MARGIN, &POSE);
+  SDF::PreparedFace face(DEATH_TRIANGLE_VERTICES, DEATH_TRIANGLE_INDICES,
+                         scratch, math::LatitudeGeometry(H), H, nullptr,
+                         nullptr, SDF::BOUNDS_MARGIN, &POSE);
   (void)face;
 }
 
@@ -622,11 +620,10 @@ inline void case_sdf_merge_rolled_interval() {
 template <bool CheckWidth> inline void scan_death_face_dimensions() {
   constexpr int W = 32, H = 16;
   const ClipRegion clip{0, H, 0, W, 0, W, H};
-  const math::Vector VERTICES[] = {math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
-  const uint16_t INDICES[] = {0, 1, 2};
   static SDF::FaceScratchBuffer scratch;
-  SDF::PreparedFace face(VERTICES, INDICES, scratch, math::LatitudeGeometry(H),
-                         H, &clip, nullptr, SDF::BOUNDS_MARGIN);
+  SDF::PreparedFace face(DEATH_TRIANGLE_VERTICES, DEATH_TRIANGLE_INDICES,
+                         scratch, math::LatitudeGeometry(H), H, &clip, nullptr,
+                         SDF::BOUNDS_MARGIN);
   if constexpr (CheckWidth) {
     const auto bounds = face.get_vertical_bounds<H>();
     (void)face.get_horizontal_intervals<W * 2, H>(opaque(bounds.y_min),
@@ -649,11 +646,11 @@ inline void case_sdf_face_scan_wrong_width() {
 /** @brief A prepared face must fit the scratch vertex capacity. */
 inline void case_sdf_face_over_capacity() {
   constexpr int H = 16;
-  const math::Vector VERTICES[] = {math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
   const uint16_t INDICES[SDF::FaceScratchBuffer::MAX_VERTS + 1] = {0, 1, 2};
   static SDF::FaceScratchBuffer scratch;
-  (void)SDF::PreparedFace(VERTICES, INDICES, scratch, H + hs::H_OFFSET, H,
-                          nullptr, nullptr, SDF::BOUNDS_MARGIN);
+  (void)SDF::PreparedFace(DEATH_TRIANGLE_VERTICES, INDICES, scratch,
+                          H + hs::H_OFFSET, H, nullptr, nullptr,
+                          SDF::BOUNDS_MARGIN);
 }
 
 /** @brief A prepared face requires vertices. */

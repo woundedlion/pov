@@ -478,6 +478,13 @@ template <typename Op> inline void aliased_arenas_reject(Op op) {
   op(mesh, arena);
 }
 
+/** @brief Hankin rejects one arena passed as both target and temp. */
+inline void case_hankin_aliased_arenas() {
+  aliased_arenas_reject([](const PolyMesh &mesh, Arena &arena) {
+    MeshOps::hankin(mesh, arena, arena, opaque(0.4f));
+  });
+}
+
 /** @brief `needle` rejects one arena passed as both target and temp. */
 inline void case_needle_aliased_arenas() {
   aliased_arenas_reject([](const PolyMesh &mesh, Arena &arena) {
@@ -691,6 +698,17 @@ inline void case_mesh_nonfinite_corner() {
   MeshOps::classify_faces_by_topology(mesh, arena, arena, arena);
 }
 
+/** @brief Topology classification rejects an out-of-range face index. */
+inline void case_classify_face_index_out_of_range() {
+  static uint8_t buf[4096];
+  Arena arena(buf, sizeof(buf));
+  PolyMesh mesh;
+  constexpr uint8_t COUNTS[] = {3};
+  constexpr uint16_t FACES[] = {0, 1, 3};
+  build_polymesh(mesh, arena, 3, COUNTS, 1, FACES, 3);
+  MeshOps::classify_faces_by_topology(mesh, arena, arena, arena);
+}
+
 /** @brief Topology classification rejects a NaN vertex. */
 inline void case_mesh_nan_vertex() {
   static uint8_t buf[4096];
@@ -825,6 +843,33 @@ inline void case_mesh_compile_face_counts_long() {
   compile_rejects(4, 4, MISMATCH_INDICES, opaque<size_t>(3));
 }
 
+/** @brief Builds triangles spanning more than 16 bits of flat indices.
+ * @param mesh Receives the triangles.
+ * @param src_arena Owns the mesh storage. */
+inline void build_oversized_face_span(PolyMesh &mesh, Arena &src_arena) {
+  // The last triangle starts at 65535 and ends at 65538.
+  constexpr size_t FACES = 21846;
+  mesh.vertices.bind(src_arena, 3);
+  for (int i = 0; i < 3; ++i)
+    mesh.vertices.push_back(math::Vector{});
+  mesh.face_counts.bind(src_arena, FACES);
+  mesh.faces.bind(src_arena, FACES * 3);
+  for (size_t f = 0; f < FACES; ++f) {
+    mesh.face_counts.push_back(opaque<uint8_t>(3));
+    for (uint16_t k = 0; k < 3; ++k)
+      mesh.faces.push_back(opaque(k));
+  }
+}
+
+/** @brief Topology classification rejects more than 65535 flat indices. */
+inline void case_classify_face_span_over_16bit() {
+  static uint8_t buf[256 * 1024];
+  Arena arena(buf, sizeof(buf));
+  PolyMesh mesh;
+  build_oversized_face_span(mesh, arena);
+  MeshOps::classify_faces_by_topology(mesh, arena, arena, arena);
+}
+
 /**
  * @brief Death case: MeshOps::compile rejects a face whose span ends past the
  *        16-bit index range even though its start offset still fits.
@@ -837,19 +882,8 @@ inline void case_mesh_compile_face_span_over_16bit() {
   Arena dst_arena(dst_buf, sizeof(dst_buf));
   Arena scratch(scratch_buf, sizeof(scratch_buf));
 
-  // The last triangle starts at 65535 and ends at 65538.
-  constexpr size_t FACES = 21846;
   PolyMesh mesh;
-  mesh.vertices.bind(src_arena, 3);
-  for (int i = 0; i < 3; ++i)
-    mesh.vertices.push_back(math::Vector{});
-  mesh.face_counts.bind(src_arena, FACES);
-  mesh.faces.bind(src_arena, FACES * 3);
-  for (size_t f = 0; f < FACES; ++f) {
-    mesh.face_counts.push_back(opaque<uint8_t>(3));
-    for (uint16_t k = 0; k < 3; ++k)
-      mesh.faces.push_back(opaque(k));
-  }
+  build_oversized_face_span(mesh, src_arena);
   MeshState compiled;
   MeshOps::compile(mesh, compiled, dst_arena, scratch);
 }

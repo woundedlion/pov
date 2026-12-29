@@ -33,7 +33,7 @@ import pcb_model  # noqa: E402
 import pcb_pack  # noqa: E402
 import pcb              # noqa: E402
 from revision_policy import DEFAULT_REVISION  # noqa: E402
-from rev11_placements import QUILTER_FIXED, QUILTER_FIXED_FOOTPRINTS  # noqa: E402
+from rev11_placements import QUILTER_FIXED_FOOTPRINTS  # noqa: E402
 import sexp             # noqa: E402
 from committed_boards import committed_board  # noqa: E402
 from kicad_env import (  # noqa: E402
@@ -41,7 +41,7 @@ from kicad_env import (  # noqa: E402
     footprints_by_ref, generate, generate_schematic, pad_position, parity_context, read,
     refill_board, zone_polygon,
 )
-from courtyard_bounds import courtyard_box  # noqa: E402
+from courtyard_bounds import courtyard_box, courtyard_overlaps  # noqa: E402
 from kicad_common import (  # noqa: E402
     F, export_netlist, footprint_pose, is_copper_pour, kicad_cli, rotate_point,
 )
@@ -476,11 +476,7 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
             box = courtyard_box(footprint)
             self.assertIsNotNone(box, ref)
             boxes[ref] = box
-        refs = sorted(boxes)
-        overlaps = [f"{a}/{b}"
-                    for index, a in enumerate(refs) for b in refs[index + 1:]
-                    if pcb_pack.boxes_overlap(boxes[a], boxes[b])]
-        self.assertEqual(overlaps, [])
+        self.assertEqual(courtyard_overlaps(boxes), [])
 
 
 class TerminalEdgePlacementChecks:
@@ -750,7 +746,7 @@ class ConnectorEdgePlacementGateTests(unittest.TestCase):
 
         def legacy_led(comps, ctx=None):
             fixed = fixed_placements(comps, ctx)
-            fixed["J2"] = QUILTER_FIXED["J2"]
+            fixed["J2"] = footprint_pose(footprints_by_ref(read(COMMITTED_PCB))["J2"])
             return fixed
 
         out = self.enterContext(tempfile.TemporaryDirectory())

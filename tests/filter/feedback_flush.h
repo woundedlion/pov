@@ -1001,7 +1001,6 @@ inline void test_feedback_polar_rows_hit_their_targets() {
   hs_test::StubEffect fx(W, H);
   ScratchScope persistent_scope(persistent_arena);
   Animation::NoiseParams noise;
-  noise.noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
   noise.set_seed(12345);
   ::Feedback::Style style = ::Feedback::Style::LooseWormhole();
   style.noise = &noise;

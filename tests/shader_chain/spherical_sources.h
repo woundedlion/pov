@@ -7,7 +7,6 @@
 /** @file spherical_sources.h
  * @brief Spherical source tests. */
 
-#include "core/pattern/polyhedron_quad_grid.h"
 #include "core/pattern/ribbon.h"
 #include "core/render/pullback/composed_compact_tiling.h"
 #include "tests/shader_chain_fixture.h"
@@ -15,7 +14,6 @@
 #include <array>
 #include <cmath>
 #include <numbers>
-#include <string_view>
 #include <vector>
 
 namespace hs_test::shader_chain_tests {

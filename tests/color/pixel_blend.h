@@ -177,6 +177,22 @@ inline void test_blend_outputs_endpoints_verbatim() {
   }
 }
 
+/** @brief Blended RGB weights each endpoint by its alpha. */
+inline void test_blend_outputs_alpha_weighting() {
+  const Color4 red(Pixel(60000, 0, 0), 0.25f);
+  const Color4 blue(Pixel(0, 0, 60000), 0.75f);
+  const Color4 blend = blend_outputs(red, blue, 0.5f);
+  HS_EXPECT_EQ(blend.alpha, 0.5f);
+  HS_EXPECT_NEAR(blend.color.r, 15000, 1);
+  HS_EXPECT_EQ(blend.color.g, 0);
+  HS_EXPECT_NEAR(blend.color.b, 45000, 1);
+
+  const Color4 transparent(red.color, 0.0f);
+  const Color4 faded = blend_outputs(transparent, blue, 0.5f);
+  HS_EXPECT_EQ(faded.color, blue.color);
+  HS_EXPECT_EQ(faded.alpha, 0.375f);
+}
+
 /** @brief Tiny normal alpha preserves the expected straight-color mixture. */
 inline void test_blend_outputs_tiny_normal_alpha() {
   const float ALPHA = 4.0f * std::numeric_limits<float>::min();

@@ -41,13 +41,8 @@ inline float interpolant_departure(const Spacetime::Worldline &path,
  * @return The largest `|at(t) - chord(t)|` over 1,001 fractions.
  */
 inline float chord_departure(const Spacetime::Worldline &path) {
-  float worst = 0.0f;
-  for (int i = 0; i <= 1000; ++i) {
-    const float t = static_cast<float>(i) / 1000.0f;
-    const math::Vector chord = path.start + (path.end - path.start) * t;
-    worst = fold_worst(worst, (path.at(t) - chord).magnitude());
-  }
-  return worst;
+  return interpolant_departure(
+      path, [&](float t) { return path.start + (path.end - path.start) * t; });
 }
 
 /**

@@ -11,15 +11,13 @@
 #include "core/platform/build_features.h"
 #include "core/platform/platform.h"
 #include "core/platform/rng.h"
+#include "core/platform/test_watchdog.h"
 #include "core/render/canvas.h"
 #include "core/render/render_policy.h"
 #include "tests/test_harness.h"
 
 #include <algorithm>
 #include <cmath>
-#include <charconv>
-#include <cstring>
-#include <concepts>
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
@@ -174,18 +172,6 @@ inline float required_param_value(Effect &effect, const char *name) {
  */
 constexpr int DEFAULT_SMOKE_FRAMES = 8;
 constexpr int CI_MIN_SMOKE_FRAMES = 120;
-
-/** @brief Parses a complete decimal integer.
- * @tparam T Destination integer type.
- * @param text Input string.
- * @param value Parsed integer on success.
- * @return Whether the entire string represents an in-range integer. */
-template <std::integral T>
-inline bool parse_integer(const char *text, T &value) {
-  const char *end = text + std::strlen(text);
-  const auto parsed = std::from_chars(text, end, value);
-  return parsed.ec == std::errc{} && parsed.ptr == end;
-}
 
 /**
  * @brief Resolves the per-effect frame count from the environment.

@@ -10,6 +10,7 @@
 #include "core/animation/animation.h"
 #include "tests/test_harness.h"
 #include "tests/animation/canvas_fixture.h"
+#include "tests/animation/lerp_fixture.h"
 #include <limits>
 #include <type_traits>
 
@@ -41,6 +42,34 @@ inline void test_driver_increments_and_wraps() {
   d.step(fake_canvas()); // 1.0 -> wraps to 0.0
   HS_EXPECT_NEAR(v, 0.0f, 1e-5f);
   HS_EXPECT_NEAR(d.get_mutant(), 0.0f, 1e-5f);
+}
+
+/** @brief Paused parameter animations resume on their first frame. */
+inline void test_param_animation_pause_gate() {
+  bool paused = true;
+  float fixed = 0.0f, live = 0.0f, mutated = 0.0f;
+  const float speed = 0.5f;
+  Lerpable subject, start, target{1.0f};
+  Animation::Driver fixed_driver(fixed, 0.25f, {.paused = &paused});
+  Animation::Driver live_driver(live, &speed, 0.5f, {.paused = &paused});
+  Animation::Mutation mutation(mutated, [](float t) { return t; }, 4,
+                               math::ease_linear, {.paused = &paused});
+  Animation::Lerp lerp(subject, start, target, 4, math::ease_linear,
+                       {.paused = &paused});
+
+  auto check = [&](auto &animation, const float &value) {
+    paused = true;
+    animation.step(fake_canvas());
+    HS_EXPECT_EQ(value, 0.0f);
+    HS_EXPECT_FALSE(animation.done());
+    paused = false;
+    animation.step(fake_canvas());
+    HS_EXPECT_EQ(value, 0.25f);
+  };
+  check(fixed_driver, fixed);
+  check(live_driver, live);
+  check(mutation, mutated);
+  check(lerp, subject.value);
 }
 
 /**

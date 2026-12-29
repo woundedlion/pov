@@ -402,7 +402,7 @@ class MainTests(unittest.TestCase):
             "(size 0.6) (drill 0.3)", "(size 0.4) (drill 0.15)")
         result, output = self.rank_sources([SYNTHETIC_BOARD, small], [self.CLEAN_DRC, self.CLEAN_DRC])
         self.assertEqual(result, 0)
-        self.assertIn("SMALL VIAS", output)
+        self.assertRegex(output, r"(?m)^ +2 +[0-9. ]+  SMALL VIAS$")
         self.assertIn(">> best by signal integrity: Candidate 1", output)
         self.assertIn("top geometric scorer Candidate 2 was ineligible: VIA -- skipped", output)
 
@@ -414,7 +414,7 @@ class MainTests(unittest.TestCase):
                     f'(footprint "{footprint}"\n    (layer "B.Cu")')
                 result, output = self.rank_sources([SYNTHETIC_BOARD, back], [self.CLEAN_DRC, self.CLEAN_DRC])
                 self.assertEqual(result, 0)
-                self.assertIn("BACK-SIDE FOOTPRINTS", output)
+                self.assertRegex(output, r"(?m)^ +2 +[0-9. ]+  BACK-SIDE FOOTPRINTS$")
                 self.assertIn(">> best by signal integrity: Candidate 1", output)
                 self.assertIn("Candidate 2 was ineligible: BACK -- skipped", output)
 
@@ -432,7 +432,7 @@ class MainTests(unittest.TestCase):
         result, output = self.rank_sources(
             [small], [analyze_candidates.no_drc(analyze_candidates.DRC_RULES)])
         self.assertEqual(result, 1)
-        self.assertIn("SMALL VIAS", output)
+        self.assertRegex(output, r"(?m)^ +1 +[0-9.? ]+  SMALL VIAS$")
         self.assertIn("Candidate 1: VIA", output)
         self.assertNotIn("RULES (project/zone floor refusal)", output)
 
@@ -449,7 +449,7 @@ class MainTests(unittest.TestCase):
         open_net = {**self.CLEAN_DRC, "unconnected": 1}
         result, output = self.rank_sources([SYNTHETIC_BOARD], [open_net])
         self.assertEqual(result, 1)
-        self.assertIn("REAL FAULTS", output)
+        self.assertRegex(output, r"(?m)^ +1 +[0-9. ]+  REAL FAULTS$")
         self.assertNotIn("best by signal integrity", output)
 
     def test_ineligible_candidates_are_not_recommended(self):

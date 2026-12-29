@@ -46,23 +46,20 @@ inline PolyMesh probe_icosa_snub(Arena &a, Arena &b) {
       .snub()
       .build();
 }
-inline PolyMesh probe_icosa_snub_relax(Arena &a, Arena &b) {
-  return recipe_step_seed<
-      Solids::ICOSAHEDRON_SNUB_RELAX_TRUNCATE033_HANKIN62_RECIPE,
-      Solids::Op::TRUNCATE>(a, b);
-}
-inline PolyMesh probe_ticosa_ambo_relax_converged(Arena &a, Arena &b) {
-  return recipe_step_seed<
-      Solids::TRUNCATED_ICOSAHEDRON_AMBO_RELAX_TRUNCATE33_HK64_RECIPE,
-      Solids::Op::TRUNCATE>(a, b);
-}
 
 /** @brief Representative chain prefixes for truncate-leg sweeps. */
 inline constexpr StepLegSite TRUNCATE_LEG_SITES[] = {
     {"icosahedron_ambo", probe_icosa_ambo, 0.33f},
     {"truncatedIcosahedron_ambo_relax_converged",
-     probe_ticosa_ambo_relax_converged, 0.33f},
-    {"icosahedron_snub_relax", probe_icosa_snub_relax, 0.33f},
+     recipe_step_seed<
+         Solids::TRUNCATED_ICOSAHEDRON_AMBO_RELAX_TRUNCATE33_HK64_RECIPE,
+         Solids::Op::TRUNCATE>,
+     0.33f},
+    {"icosahedron_snub_relax",
+     recipe_step_seed<
+         Solids::ICOSAHEDRON_SNUB_RELAX_TRUNCATE033_HANKIN62_RECIPE,
+         Solids::Op::TRUNCATE>,
+     0.33f},
 };
 
 /** @brief Representative snub-leg seed at the snub() defaults. */

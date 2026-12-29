@@ -314,6 +314,10 @@ inline void test_segue_visible_gate_culls_only_dark_phases() {
     }
   };
   Segue::AllPolicies::for_each(check);
+  const hs_test::ScopedRng saved_rng(7u);
+  Segue::Breakdown breakdown;
+  breakdown.reorder(std::vector<uint8_t>{0, 1, 2});
+  check(breakdown);
 
   // The gate still culls for the policies that do fade to black.
   HS_EXPECT_FALSE(Segue::Crossfade().visible(0.0f));

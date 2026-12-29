@@ -19,6 +19,7 @@ CONTROLLER = Path(__file__).resolve().parents[1] / "remote_build.ps1"
 
 HARNESS = """
 param([string] $Controller, [string] $Bundle, [switch] $Status, [switch] $Build, [switch] $Install,
+      [string] $HsRoot, [string] $DdRoot, [switch] $Primary,
       [string] $RunId, [switch] $Abandon, [int] $StatusCode = 0)
 $ErrorActionPreference = 'Stop'
 $parseErrors = $null
@@ -35,6 +36,16 @@ $definitions = foreach ($statement in $ast.EndBlock.Statements) {
 $functions = Join-Path $Bundle 'functions.ps1'
 Set-Content -LiteralPath $functions -Value $definitions -Encoding UTF8
 . $functions
+if ($HsRoot) {
+    $state = $Bundle
+    $registry = Join-Path $state 'pairs.json'
+    $hs = [pscustomobject]@{root = $HsRoot; gitDir = Join-Path $HsRoot '.git'}
+    $common = Join-Path $state 'daydream.git'
+    $gitDir = if ($Primary) { $common } else { Join-Path $DdRoot '.git' }
+    $dd = [pscustomobject]@{root = $DdRoot; gitDir = $gitDir; common = $common}
+    (Get-Pair $hs $dd).slot
+    exit 0
+}
 if ($Install) {
     $runDirectory = $Bundle
     $pointer = Join-Path $runDirectory 'latest'
@@ -116,6 +127,32 @@ class RemoteBuildTests(unittest.TestCase):
     def test_controller_parses(self):
         result = self.run_harness()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def pair(self, hs, dd, *args, error=None):
+        for directory in (hs, dd):
+            (self.root / directory).mkdir(exist_ok=True)
+        result = self.run_harness(self.root, "-HsRoot", self.root / hs, "-DdRoot", self.root / dd, *args)
+        if error:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(error, result.stderr)
+        else:
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertRegex(result.stdout.strip(), r"^gram-[a-f0-9]{20}$")
+        return result.stdout.strip()
+
+    def test_pair_requires_a_dedicated_destination_and_preserves_the_slot(self):
+        self.pair("hs", "dd", "-Primary", error="primary checkout")
+        slot = self.pair("hs", "dd")
+        self.assertEqual(self.pair("hs", "dd"), slot)
+        self.pair("other", "dd", error="already paired")
+        self.pair("hs", "other-dd", error="different Daydream destination")
+
+    def test_pair_releases_missing_worktrees(self):
+        slot = self.pair("hs", "dd")
+        (self.root / "dd").rmdir()
+        self.assertEqual(self.pair("hs", "new-dd"), slot)
+        (self.root / "hs").rmdir()
+        self.assertNotEqual(self.pair("new-hs", "new-dd"), slot)
 
     def test_build_fails_when_worker_zip_is_unavailable(self):
         result = self.run_harness(self.root, "-Build")

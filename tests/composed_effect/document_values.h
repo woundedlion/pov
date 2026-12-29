@@ -8,6 +8,7 @@
  * @brief Document values test cases and fixtures. */
 
 #include "core/math/easing.h"
+#include "core/render/pullback/operators/sample.h"
 #include "tests/composed_effect/context.h"
 #include "tests/composed_effect/derivation_reach.h"
 
@@ -536,8 +537,8 @@ inline bool apply_document_number(typename FX::Params &built,
     // The sample operators always carry an edge-width; without edge-fade
     // coverage it is inert in the chain and has no composed-effect field.
     return field_id == "edge-width" &&
-           FX::Metadata::COVERAGE !=
-               Pullback::ProjectionCoverageMode::EDGE_FADE;
+           !ChainOp::sample_requires_edge_distance(
+               static_cast<uint8_t>(FX::Metadata::COVERAGE));
   default:
     return false;
   }
@@ -1244,8 +1245,8 @@ inline void check_document_values(const char *name) {
           }
           if (std::string_view(field.id) == "edge-width" &&
               !requires { family.coverage_mode; } &&
-              FX::Metadata::COVERAGE !=
-                  Pullback::ProjectionCoverageMode::EDGE_FADE)
+              !ChainOp::sample_requires_edge_distance(
+                  static_cast<uint8_t>(FX::Metadata::COVERAGE)))
             continue;
           if constexpr (std::is_same_v<Family, Pullback::ColorParams>) {
             if ((field.member == &Family::brightness_bottom ||

@@ -1227,16 +1227,12 @@ inline void test_plot_steady_edge_matches_point_route() {
     for (size_t i = 0; i < reference.size(); ++i) {
       energy += reference[i].r;
 #if defined(HS_TEST_FAST_MATH)
-      HS_EXPECT_LE(abs(int(candidate[i].r) - int(batched[i].r)),
-                   BATCHED_CHANNEL_TOL);
-      HS_EXPECT_LE(abs(int(candidate[i].g) - int(batched[i].g)),
-                   BATCHED_CHANNEL_TOL);
-      HS_EXPECT_LE(abs(int(candidate[i].b) - int(batched[i].b)),
+      HS_EXPECT_LE(max_channel_gap(candidate[i], batched[i]),
                    BATCHED_CHANNEL_TOL);
 #else
       HS_EXPECT_TRUE(candidate[i] == batched[i]);
 #endif
-      HS_EXPECT_LE(abs(int(reference[i].r) - int(candidate[i].r)), 32);
+      HS_EXPECT_LE(max_channel_gap(reference[i], candidate[i]), 32);
     }
     HS_EXPECT_GT(energy, 1000u);
   }

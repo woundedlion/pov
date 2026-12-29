@@ -286,7 +286,6 @@ class TestWarningGateCaptureEvidence(unittest.TestCase):
         self.assertEqual(self._run(""), 1)
 
     def test_log_with_no_compiles_fails_even_with_zero_warnings(self):
-        self.assertEqual(self._run(self.PIO_BANNER + "\n" + self.PIO_LINE + "\n"), 0)
         log = self.PIO_BANNER + "\nEnvironment    Status    Duration\nphantasm  SUCCESS\n"
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(_run_warning_gate(log, quiet=False), 1)

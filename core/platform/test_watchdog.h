@@ -5,25 +5,34 @@
 #pragma once
 
 /** @file
- * @brief Buffer watchdog override parsing for native tests. */
+ * @brief Decimal integer and buffer watchdog parsing for native tests. */
 
 #include <charconv>
+#include <concepts>
 #include <cstdint>
 #include <cstring>
 
 namespace hs_test {
+
+/** @brief Parses a complete decimal integer.
+ * @tparam T Destination integer type.
+ * @param text Input string.
+ * @param value Parsed integer on success.
+ * @return Whether the entire string represents an in-range integer. */
+template <std::integral T>
+inline bool parse_integer(const char *text, T &value) {
+  const char *end = text + std::strlen(text);
+  const auto parsed = std::from_chars(text, end, value);
+  return parsed.ec == std::errc{} && parsed.ptr == end;
+}
 
 /** @brief Reads the buffer watchdog override in microseconds.
  * @param text Unsigned decimal override, or null.
  * @return The override, or zero for an absent or invalid value.
  */
 inline uint32_t parse_buffer_watchdog_us(const char *text) {
-  if (!text)
-    return 0;
   uint32_t value = 0;
-  const char *end = text + std::strlen(text);
-  const auto parsed = std::from_chars(text, end, value);
-  return parsed.ec == std::errc{} && parsed.ptr == end ? value : 0;
+  return text && parse_integer(text, value) ? value : 0;
 }
 
 } // namespace hs_test

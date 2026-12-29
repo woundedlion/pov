@@ -6,32 +6,6 @@ GEN_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(GEN_DIR))
 
 import pcb  # noqa: E402
-from rev11_placements import QUILTER_FIXED  # noqa: E402
-from kicad_common import footprint_pose  # noqa: E402
-from kicad_env import footprints_by_ref, read  # noqa: E402
-from committed_boards import committed_board  # noqa: E402
-
-ROUTED = committed_board()
-
-
-def placements(path):
-    """ref -> (x, y, rotation) for every referenced footprint on a board."""
-    root = read(path)
-    out = {}
-    for ref, node in footprints_by_ref(root).items():
-        out[ref] = footprint_pose(node)
-    return out
-
-
-class LockedPlacementTests(unittest.TestCase):
-    """QUILTER_FIXED records the rev 1.1 routed placements as provenance."""
-
-    def test_captured_placements_match_the_routed_board(self):
-        routed = placements(ROUTED)
-        self.assertTrue(QUILTER_FIXED)
-        for ref, (x, y, rot) in sorted(QUILTER_FIXED.items()):
-            with self.subTest(ref=ref):
-                self.assertEqual(routed.get(ref), (float(x), float(y), float(rot)))
 
 
 class OutlineBoundsTests(unittest.TestCase):

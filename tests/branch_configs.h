@@ -4,12 +4,27 @@
  */
 #pragma once
 /** @file
- * @brief Branch growth test configurations.
+ * @brief Branch growth test configurations and Scan join queries.
  */
 
 #include "core/animation/branch_growth.h"
+#include <algorithm>
+#include <cstdint>
 
 namespace hs_test::branch_configs {
+
+/** @brief Whether a block slot is among a parent run's joined entries.
+ * @tparam Run Simulation's Scan run type.
+ * @param run Decoded parent Scan run.
+ * @param slot Child block's handle slot.
+ * @return True when a joined entry names the slot. */
+template <typename Run>
+inline bool joined_to_parent(const Run &run, uint16_t slot) {
+  return std::any_of(run.joined, run.joined + run.group.joined_cap,
+                     [&](const auto &join) {
+                       return join.is_block_slot() && join.index() == slot;
+                     });
+}
 
 /// Controls for the Relay test configuration.
 inline constexpr Animation::BranchingParams RELAY_PARAMS{

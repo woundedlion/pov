@@ -84,12 +84,8 @@ inline void test_star_sample_radius_trig_parity() {
           HS_EXPECT_VEC(positions[i].pos, cached_positions[i].pos,
                         STAR_RECURRENCE_DRIFT);
 #else
-          HS_EXPECT_EQ(std::bit_cast<uint32_t>(positions[i].pos.x),
-                       std::bit_cast<uint32_t>(cached_positions[i].pos.x));
-          HS_EXPECT_EQ(std::bit_cast<uint32_t>(positions[i].pos.y),
-                       std::bit_cast<uint32_t>(cached_positions[i].pos.y));
-          HS_EXPECT_EQ(std::bit_cast<uint32_t>(positions[i].pos.z),
-                       std::bit_cast<uint32_t>(cached_positions[i].pos.z));
+          HS_EXPECT_TRUE(
+              vec_identical(positions[i].pos, cached_positions[i].pos));
 #endif
           HS_EXPECT_EQ(std::bit_cast<uint32_t>(positions[i].v0), 0u);
           HS_EXPECT_EQ(std::bit_cast<uint32_t>(positions[i].v1), 0u);

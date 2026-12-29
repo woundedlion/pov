@@ -217,7 +217,6 @@ struct FeedbackWhiteBox {
     ScratchScope persistent_scope(persistent_arena);
     StubEffect effect(W, H);
     Animation::NoiseParams noise;
-    noise.noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
     noise.set_seed(7);
     ::Feedback::Style style = ::Feedback::Style::LooseWormhole();
     style.noise = &noise;
@@ -345,7 +344,6 @@ struct FeedbackWhiteBox {
     ScratchScope persistent_scope(persistent_arena);
     StubEffect effect(W, H, pipeline_config<Pipeline<W, H, Feedback>>());
     Animation::NoiseParams noise;
-    noise.noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
     noise.set_seed(2);
     noise.time = 100.0f;
     ::Feedback::Style style = ::Feedback::Style::LooseWormhole();

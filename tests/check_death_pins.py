@@ -2,7 +2,7 @@
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
 """Check death-case registration, literal death-pin uniqueness and
-cross-directory breadcrumb aliases, and reject raw assert() in guard sources.
+path-suffix breadcrumb aliases, and reject raw assert() in guard sources.
 
 With --new-guards BASE TIP, require a death case or waiver for each additional
 always-on guard site. A guard moved from BASE counts once.
@@ -343,7 +343,7 @@ def main():
                          "on hot paths:\n  " + "\n  ".join(asserts))
     for name, file, text in case_pins:
         for other, candidates in sources.items():
-            if other == file or Path(other).name != Path(file).name:
+            if not other.endswith("/" + file):
                 continue
             if any(guard_matches(guard, text) for guard in candidates):
                 raise SystemExit(f"{name}: breadcrumb for {file} also matches {other}")

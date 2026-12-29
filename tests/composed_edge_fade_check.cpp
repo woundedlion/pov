@@ -39,14 +39,6 @@ struct EdgeFadeSpec : Pullback::Spec {
               B, Pullback::Color::BrightnessEnvelope::NONE>>>>;
 };
 struct EdgeFadeEffect
-    : Pullback::ComposedEffect<32, 16, EdgeFadeEffect, EdgeFadeSpec> {
-public:
-  /** @brief Explicit choreography customization bindings.
-   * @return Type-only hook list. */
-  static consteval auto choreography_hooks() {
-    return Pullback::ComposedEffect<32, 16, EdgeFadeEffect,
-                                    EdgeFadeSpec>::choreography_hooks()
-        .template extend<EdgeFadeEffect>();
-  }
-};
+    : Pullback::ComposedEffect<32, 16, EdgeFadeEffect, EdgeFadeSpec,
+                               Control::HookOwnership::INHERITED> {};
 static_assert(sizeof(EdgeFadeEffect) > 0);

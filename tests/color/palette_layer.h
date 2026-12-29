@@ -55,11 +55,7 @@ inline void test_mutating_palette_blends_endpoints() {
   HS_EXPECT_NEAR(static_cast<float>(mid), srgb_to_linear_interp(0.5f), 2.0f);
 }
 
-/**
- * @brief Verifies each coordinate modifier's modify() in isolation.
- * @details Modifiers transform the palette coordinate; this exercises Scale,
- *          Cycle, Quantize, Fold, Breathe, Ripple, and Pinch one at a time.
- */
+/** @brief Verifies palette coordinate remapping in isolation. */
 inline void test_palette_modifiers() {
   // Scale multiplies the coordinate.
   HS_EXPECT_NEAR(ScaleModifier(2.0f).modify(0.3f), 0.6f, 1e-5f);
@@ -90,6 +86,12 @@ inline void test_palette_modifiers() {
   HS_EXPECT_EQ(quantize.modify(0.3f), 0.5f);
   steps = 8.0f;
   HS_EXPECT_EQ(quantize.modify(0.3f), 0.25f);
+
+  const InsetModifier inset;
+  HS_EXPECT_NEAR(inset.modify(0.35f), 0.25f, 1e-6f);
+  HS_EXPECT_EQ(inset.modify(0.1f), 0.0f);
+  HS_EXPECT_EQ(inset.modify(0.9f), 1.0f);
+  HS_EXPECT_NEAR(InsetModifier(0.1f, 0.5f).modify(0.2f), 0.25f, 1e-6f);
 
   // Fold is a triangle wave: 0->1, 0.25->0.5, 0.5->0.
   FoldModifier fold(2.0f);
@@ -140,12 +142,13 @@ inline void test_palette_modifiers() {
   HS_EXPECT_GE(fold_np.modify(-0.3f), 0.0f);
   HS_EXPECT_LE(fold_np.modify(-0.3f), 1.0f);
 
-  RippleModifier ripple(&rphase, 1.0f, 0.1f);
+  RippleModifier ripple(&rphase, 3.0f, 0.1f);
   constexpr float T = 0.125f;
   for (float phase : {0.7f, 0.5f * math::PI_F}) {
     rphase = phase;
     HS_EXPECT_NEAR(ripple.modify(T),
-                   T + 0.1f * std::sin(2.0f * math::PI_F * T + phase), 1e-3f);
+                   T + 0.1f * std::sin(2.0f * math::PI_F * 3.0f * T + phase),
+                   1e-3f);
   }
 
   // Non-zero Breathe: quarter-turn phase shifts by amplitude.
@@ -322,12 +325,12 @@ inline void test_hue_spin_shade() {
 inline void test_hue_wobble_shade() {
   Color4 vivid(Pixel(52000, 9000, 3000), 0.6f);
   float phase = 0.3f;
-  HueWobbleShade wobble(&phase, 1.0f, 0.2f);
+  HueWobbleShade wobble(&phase, 2.0f, 0.2f);
 
   for (float t : {0.0f, 0.25f, 0.6f}) {
     Color4 got = wobble.shade(vivid, t);
     Color4 ref = hue_rotate(
-        vivid, 0.2f * math::fast_sinf(t * math::PI_F * 2.0f + phase));
+        vivid, 0.2f * math::fast_sinf(t * 2.0f * math::PI_F * 2.0f + phase));
     HS_EXPECT_EQ(got.color, ref.color);
     HS_EXPECT_NEAR(got.alpha, 0.6f, 1e-6f);
   }

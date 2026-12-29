@@ -8,6 +8,7 @@
  * @brief Death-case metadata and selectors. */
 
 #include "tests/death/cases.h"
+#include <span>
 
 namespace hs_test::death_tests {
 
@@ -38,10 +39,9 @@ inline bool case_enabled(const Case &entry) {
 
 /**
  * @brief Returns the full death-case table.
- * @param n Out-param set to the number of cases in the table.
- * @return Pointer to the static case array.
+ * @return View of the static case array.
  */
-inline const Case *all_cases(int &n) {
+inline std::span<const Case> all_cases() {
   // clang-format off
   static const Case
       cases[] =
@@ -187,6 +187,23 @@ inline const Case *all_cases(int &n) {
                "&& std::isfinite(options.noise_scale) && "
                "std::isfinite(options.smoothing) && std::isfinite(options.drift)) "
                "RandomWalk: options must be finite"},
+              {"driver_nonfinite_speed", case_driver_nonfinite_speed,
+               "core/animation/params.h",
+               "(std::isfinite(speed)) Driver: fixed speed must be finite"},
+              {"driver_nonfinite_scale", case_driver_nonfinite_scale,
+               "core/animation/params.h",
+               "(std::isfinite(scale)) Driver: live speed scale must be finite"},
+              {"mobiuswarp_nonfinite_scale", case_mobiuswarp_nonfinite_scale,
+               "core/animation/params.h",
+               "(std::isfinite(scale)) Mobius warp scale must be finite"},
+              {"mobiuswarp_evolving_nonfinite_speed",
+               case_mobiuswarp_evolving_nonfinite_speed,
+               "core/animation/params.h",
+               "(std::isfinite(scale) && std::isfinite(speed)) "
+               "MobiusWarpEvolving scale and speed must be finite"},
+              {"ripple_nonfinite_speed", case_ripple_nonfinite_speed,
+               "core/animation/params.h",
+               "(std::isfinite(speed)) Ripple speed must be finite"},
               {"driver_null_speed_src", case_driver_null_speed_src,
                "core/animation/params.h",
                "(speed_src != nullptr) Driver: live speed_src is null"},
@@ -1536,6 +1553,17 @@ inline const Case *all_cases(int &n) {
               {"mesh_nonfinite_corner", case_mesh_nonfinite_corner,
                "core/mesh/mesh.h",
                "(hs::finite(angles[corner])) mesh corner angle is nonfinite"},
+              {"classify_face_index_out_of_range",
+               case_classify_face_index_out_of_range,
+               "core/mesh/mesh.h",
+               "(faces[offset + k] < vertex_count) mesh face index out of range"},
+              {"classify_face_span_over_16bit",
+               case_classify_face_span_over_16bit,
+               "core/mesh/mesh.h",
+               "(vertices.size() <= MeshLimits::MAX_VERTICES && "
+               "index_count <= MeshLimits::MAX_HALF_EDGES && "
+               "face_count <= MeshLimits::MAX_FACES) "
+               "classify_faces_by_topology exceeds 16-bit index range"},
               {"mesh_nan_vertex", case_mesh_nan_vertex,
                "core/mesh/mesh.h",
                "(hs::finite(angles[corner])) mesh corner angle is nonfinite"},
@@ -1605,6 +1633,9 @@ inline const Case *all_cases(int &n) {
               {"solve_hankin_missing_corners",
                case_solve_hankin_missing_corners, "core/mesh/hankin.h",
                "(compiled.corner_src.data() != nullptr) solve_hankin_vertices: missing compiled corner data"},
+              {"hankin_aliased_arenas", case_hankin_aliased_arenas,
+               "core/mesh/hankin.h",
+               "(&target != &temp) hankin: target and temp must differ"},
               {"hankin_clone_aliases_dst", case_hankin_clone_aliases_dst,
                "core/mesh/hankin.h",
                "(&src != &dst) CompiledHankin::clone src must not alias dst"},
@@ -3475,7 +3506,6 @@ inline const Case *all_cases(int &n) {
                "the Timeline before the pools that schedule on it"},
           };
   // clang-format on
-  n = static_cast<int>(sizeof(cases) / sizeof(cases[0]));
   return cases;
 }
 
@@ -3533,11 +3563,9 @@ inline void run_child_case(const char *name) {
 #undef HS_CAPTURE_COLD_WARM
     return;
   }
-  int n;
-  const Case *cs = all_cases(n);
-  for (int i = 0; i < n; ++i)
-    if (case_enabled(cs[i]) && std::strcmp(cs[i].name, name) == 0) {
-      cs[i].fn();
+  for (const Case &entry : all_cases())
+    if (case_enabled(entry) && std::strcmp(entry.name, name) == 0) {
+      entry.fn();
       return;
     }
 }

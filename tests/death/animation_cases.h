@@ -681,6 +681,37 @@ inline void case_motion_empty_path_origin_sample() {
   motion.step(c);
 }
 
+/** @brief A fixed Driver rejects nonfinite speed. */
+inline void case_driver_nonfinite_speed() {
+  float mutant = 0.0f;
+  Animation::Driver driver(mutant, opaque(NAN));
+}
+
+/** @brief A live Driver rejects a nonfinite scale. */
+inline void case_driver_nonfinite_scale() {
+  float mutant = 0.0f;
+  const float SPEED = 1.0f;
+  Animation::Driver driver(mutant, &SPEED, opaque(NAN));
+}
+
+/** @brief MobiusWarp rejects a nonfinite scale. */
+inline void case_mobiuswarp_nonfinite_scale() {
+  math::MobiusParams params;
+  Animation::MobiusWarp warp(params, opaque(NAN), 16);
+}
+
+/** @brief MobiusWarpEvolving rejects nonfinite speed. */
+inline void case_mobiuswarp_evolving_nonfinite_speed() {
+  math::MobiusParams params;
+  Animation::MobiusWarpEvolving warp(params, 0.5f, opaque(NAN));
+}
+
+/** @brief Ripple rejects nonfinite speed. */
+inline void case_ripple_nonfinite_speed() {
+  Animation::RippleParams params;
+  Animation::Ripple ripple(params, math::Y_AXIS, opaque(NAN), 4);
+}
+
 /**
  * @brief Death case: a live-source Driver built with a null speed pointer must trap.
  * @details The guard traps before the constructor body reads *speed_src.

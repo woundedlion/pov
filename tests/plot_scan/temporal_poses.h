@@ -77,13 +77,9 @@ inline void advance_turning_history(math::Orientation<> &orientation, int frame,
  */
 inline float matrix_distance(const math::RotationMatrix &a,
                              const math::RotationMatrix &b) {
-  float worst = 0.0f;
-  for (const math::Vector d : {a.r0 - b.r0, a.r1 - b.r1, a.r2 - b.r2}) {
-    worst = fold_worst(worst, fabsf(d.x));
-    worst = fold_worst(worst, fabsf(d.y));
-    worst = fold_worst(worst, fabsf(d.z));
-  }
-  return worst;
+  float worst = max_component_delta(a.r0, b.r0);
+  worst = fold_worst(worst, max_component_delta(a.r1, b.r1));
+  return fold_worst(worst, max_component_delta(a.r2, b.r2));
 }
 
 /**

@@ -9,6 +9,7 @@
  */
 
 #include "tests/scan/context.h"
+#include <algorithm>
 
 namespace hs_test::scan_tests {
 
@@ -826,6 +827,30 @@ inline void test_shader_column_times_over() {
     check.template operator()<1>(alpha);
     check.template operator()<4>(alpha);
   }
+}
+
+/** @brief Opaque column-time samples match the scalar grid on both arms. */
+inline void test_shader_column_times_over_positions() {
+  constexpr int W = 32, H = 16;
+  const auto check = []<int SAMPLES>() {
+    StubEffect fx(W, H);
+    Canvas canvas(fx);
+    const auto shader = [](const math::Vector &v) {
+      return Color4(Pixel(round_linear_channel(30000.0f * (1.0f + v.x)),
+                          round_linear_channel(30000.0f * (1.0f + v.y)),
+                          round_linear_channel(30000.0f * (1.0f + v.z))),
+                    1.0f);
+    };
+    Scan::Shader::draw<W, H, SAMPLES>(canvas, shader);
+    const auto expected = canvas_pixels<W, H>(canvas);
+    std::fill_n(canvas.data(), W * H, Pixel(4000, 20000, 32000));
+    Scan::Shader::draw_column_times_over<W, H, SAMPLES>(
+        canvas, [](int t) { return t; }, [&](int, int) { return shader; });
+    for (int i = 0; i < W * H; ++i)
+      HS_EXPECT_LE(max_channel_gap(canvas(i), expected[i]), 1);
+  };
+  check.template operator()<1>();
+  check.template operator()<4>();
 }
 
 /**

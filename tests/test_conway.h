@@ -942,6 +942,48 @@ inline void build_degenerate_digon(PolyMesh &m, Arena &arena) {
   m.faces.push_back(1);
 }
 
+/** @brief Vanishing centroids and corner blends fall back to source vertices. */
+inline void test_conway_degenerate_vertex_fallbacks() {
+  Arena target(conway_target_buf, sizeof(conway_target_buf));
+  Arena temp(conway_temp_buf, sizeof(conway_temp_buf));
+  const auto check = [](const PolyMesh &seed, const PolyMesh &out) {
+    check_all_unit_vertices(out, 1e-6f);
+    for (const auto &v : out.vertices)
+      HS_EXPECT_TRUE(std::find(seed.vertices.begin(), seed.vertices.end(), v) !=
+                     seed.vertices.end());
+  };
+
+  PolyMesh square;
+  square.vertices.bind(temp, 4);
+  square.vertices.push_back(math::Vector(1, 0, 0));
+  square.vertices.push_back(math::Vector(0, 1, 0));
+  square.vertices.push_back(math::Vector(-1, 0, 0));
+  square.vertices.push_back(math::Vector(0, -1, 0));
+  square.face_counts.bind(temp, 2);
+  square.face_counts.push_back(4);
+  square.face_counts.push_back(4);
+  square.faces.bind(temp, 8);
+  for (int index : {0, 1, 2, 3, 3, 2, 1, 0})
+    square.faces.push_back(index);
+
+  const auto dual = MeshOps::dual(square, target, temp);
+  HS_EXPECT_EQ(dual.vertices.size(), size_t{2});
+  check(square, dual);
+  const auto kis = MeshOps::kis(square, target, temp);
+  HS_EXPECT_SIZE_OR_RETURN(kis.vertices, 6u);
+  HS_EXPECT_EQ(kis.vertices[4], square.vertices[0]);
+  HS_EXPECT_EQ(kis.vertices[5], square.vertices[3]);
+
+  PolyMesh digon;
+  build_degenerate_digon(digon, temp);
+  const float CUT = std::nextafter(0.5f, 0.0f);
+  const float INSET = std::nextafter(1.0f, 0.0f);
+  check(digon, MeshOps::truncate(digon, target, temp, CUT));
+  check(digon, MeshOps::expand(digon, target, temp, INSET));
+  check(digon, MeshOps::chamfer(digon, target, temp, INSET));
+  check(digon, MeshOps::snub(digon, target, temp, INSET));
+}
+
 /**
  * @brief Verifies expand/chamfer/snub drop degenerate primary faces.
  * @details Fed a digon, each operator drops the degenerate primary face and
@@ -1044,6 +1086,7 @@ inline int run_conway_tests() {
   HS_RUN(test_snub_cube_is_well_formed);
   HS_RUN(test_snub_twist_rotates_primary_faces);
   HS_RUN(test_conway_ops_preserve_euler_characteristic);
+  HS_RUN(test_conway_degenerate_vertex_fallbacks);
   HS_RUN(test_conway_ops_drop_degenerate_primary_faces);
   HS_RUN(test_conway_ops_reuse_prebuilt_half_edges);
   HS_RUN(test_transform_applies_translation_chain);

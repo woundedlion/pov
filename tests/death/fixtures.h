@@ -15,6 +15,12 @@ namespace hs_test::death_tests {
 inline constexpr math::Basis DEATH_IDENTITY_BASIS{math::X_AXIS, math::Y_AXIS,
                                                   math::Z_AXIS};
 
+/** @brief Unit-axis triangle vertices. */
+inline constexpr math::Vector DEATH_TRIANGLE_VERTICES[] = {
+    math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
+/** @brief Unit-axis triangle winding. */
+inline constexpr uint16_t DEATH_TRIANGLE_INDICES[] = {0, 1, 2};
+
 /**
  * @brief Fills an evenly spaced vertex ring at colatitude 0.6 rad about +Y.
  * @param verts Receives @p n unit vertices.
@@ -36,15 +42,14 @@ inline void death_cap_ring(math::Vector *verts, int n) {
  * @param arena Owns its vertex and face storage. */
 inline void build_death_triangle(MeshState &mesh, Arena &arena) {
   mesh.vertices.bind(arena, 3);
-  mesh.vertices.push_back(math::X_AXIS);
-  mesh.vertices.push_back(math::Y_AXIS);
-  mesh.vertices.push_back(math::Z_AXIS);
+  for (const auto &vertex : DEATH_TRIANGLE_VERTICES)
+    mesh.vertices.push_back(vertex);
   mesh.face_counts.bind(arena, 1);
   mesh.face_counts.push_back(3);
   mesh.face_offsets.bind(arena, 1);
   mesh.face_offsets.push_back(0);
   mesh.faces.bind(arena, 3);
-  for (uint16_t index = 0; index < 3; ++index)
+  for (uint16_t index : DEATH_TRIANGLE_INDICES)
     mesh.faces.push_back(index);
 }
 

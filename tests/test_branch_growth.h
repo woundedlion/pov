@@ -214,11 +214,14 @@ inline void test_refused_fork_counts_nested_forks() {
     bool fork = false, nested = false, dead = false;
   };
   std::vector<Run> runs(root->run_count);
+  uint8_t max_generation = 0;
   HS_EXPECT_EQ(root->retired_count, 0u);
   for (uint8_t r = root->retired_count; r < root->run_count; ++r) {
     const auto &run = sim.run_header(*root, r);
+    max_generation = std::max(max_generation, run.generation());
     runs[r] = {!run.is_continuation(), run.generation() > 1u, run.is_dead()};
   }
+  HS_EXPECT_EQ(max_generation, root->depth_norm_scale_u8);
 
   uint32_t refused = 0, nested = 0;
   uint32_t dropped = sim.stats().dropped_forks;
@@ -2195,24 +2198,6 @@ inline const BranchBlockHeader *grow_forced_side_shoot_root(TestSim &sim) {
   return root;
 }
 
-/**
- * @brief Tests whether a run's joined entries name a child block.
- * @param sim Simulator that owns the block.
- * @param blk Block holding the run.
- * @param run Run index within the block.
- * @param child_slot Block slot of the child.
- * @return True when child_slot appears in the run's joined entries.
- */
-inline bool scan_run_joins(TestSim &sim, const BranchBlockHeader &blk,
-                           uint8_t run, uint16_t child_slot) {
-  const BranchScanGroupRecord &grp = sim.scan_group_record(blk, run);
-  const BranchJoinedEntry *je = sim.scan_joined_entries(blk, run);
-  bool joined = false;
-  for (uint8_t j = 0u; j < grp.joined_cap; ++j)
-    joined |= je[j].is_block_slot() && je[j].index() == child_slot;
-  return joined;
-}
-
 /** @brief Every side shoot and apical child of a steered Scan run is joined. */
 inline void test_steered_scan_side_shoots_all_joined() {
   OwnedSim<TestSim> o;
@@ -2238,7 +2223,8 @@ inline void test_steered_scan_side_shoots_all_joined() {
       ++shoots_per_run[b->parent_run];
     HS_CONTEXT("parent_run", b->parent_run);
     HS_CONTEXT("parent_node", b->parent_node);
-    HS_EXPECT_TRUE(scan_run_joins(sim, *root, b->parent_run, b->slot));
+    HS_EXPECT_TRUE(branch_configs::joined_to_parent(
+        sim.scan_run(*root, b->parent_run), b->slot));
   }
   HS_EXPECT_EQ(apical, uint32_t{p.branches});
   HS_EXPECT_GE(shoots_per_run[last_run], uint8_t{2});
@@ -2270,7 +2256,8 @@ inline void test_steered_scan_capped_joins_keep_apical_slots() {
       continue;
     }
     ++apical;
-    HS_EXPECT_TRUE(scan_run_joins(sim, *root, last_run, b->slot));
+    HS_EXPECT_TRUE(branch_configs::joined_to_parent(
+        sim.scan_run(*root, last_run), b->slot));
   }
   HS_EXPECT_EQ(apical, uint32_t{p.branches});
   HS_EXPECT_GE(end_run_shoots, 2u);
@@ -2317,7 +2304,8 @@ inline void test_steered_scan_terminal_joins() {
         b->parent_run != last_run)
       continue;
     ++shoots;
-    HS_EXPECT_TRUE(scan_run_joins(sim, *root, last_run, b->slot));
+    HS_EXPECT_TRUE(branch_configs::joined_to_parent(
+        sim.scan_run(*root, last_run), b->slot));
   }
   HS_EXPECT_GE(shoots, 2u);
 }
@@ -2356,7 +2344,8 @@ inline void test_planned_scan_capped_joins_keep_apical_slots() {
     if (!b->is_live() || b->parent_slot != root->slot)
       continue;
     ++apical;
-    HS_EXPECT_TRUE(scan_run_joins(sim, *root, main_run, b->slot));
+    HS_EXPECT_TRUE(branch_configs::joined_to_parent(
+        sim.scan_run(*root, main_run), b->slot));
   }
   HS_EXPECT_EQ(apical, uint32_t{p.branches});
 }

@@ -685,10 +685,7 @@ struct GSWhiteBox {
      * @param got Rendered pixel.
      * @param expected Reference pixel. */
     void add(const Pixel &got, const Pixel &expected) {
-      const int dr = channel_gap(got.r, expected.r);
-      const int dg = channel_gap(got.g, expected.g);
-      const int db = channel_gap(got.b, expected.b);
-      const int pixel_max = std::max(dr, std::max(dg, db));
+      const int pixel_max = max_channel_gap(got, expected);
       const bool got_lit = !is_black(got);
       const bool expected_lit = !is_black(expected);
       different += got != expected;
@@ -697,7 +694,7 @@ struct GSWhiteBox {
       coverage += got_lit != expected_lit;
       hard += pixel_max > 4096;
       max_channel = std::max(max_channel, pixel_max);
-      total_channel += dr + dg + db;
+      total_channel += channel_gap_sum(got, expected);
     }
   };
 

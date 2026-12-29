@@ -6,6 +6,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include "core/render/ray/query.h"
 #include "core/render/ray/march.h"
 #include "core/render/sdf/volume.h"

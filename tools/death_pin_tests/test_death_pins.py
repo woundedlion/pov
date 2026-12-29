@@ -108,14 +108,18 @@ class DeathPinUniqueness(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "pin identifies 2 guard sites"):
             self.check_fixture(source + source.replace("hs::", ""), pin)
 
-    def test_same_named_guard_in_another_directory_is_rejected(self):
+    def test_path_suffix_alias_is_rejected(self):
+        source = 'HS_CHECK(value > 0, "probe: positive");'
+        pin = "(value > 0) probe: positive"
+        with self.assertRaisesRegex(SystemExit, "also matches core/core/guard.h"):
+            self.check_fixture(source, pin, extra_sources={"core/core/guard.h": source})
+
+    def test_same_named_guard_in_another_directory_is_distinct(self):
         source = 'HS_CHECK(value > 0, "probe: positive");'
         pin = "(value > 0) probe: positive"
         table = '{"ordinary_case", case_ordinary_case, "core/a/guard.h", "' + pin + '"}'
-        self.check_fixture("", pin, table=table, extra_sources={"core/a/guard.h": source})
-        with self.assertRaisesRegex(SystemExit, "also matches core/b/guard.h"):
-            self.check_fixture("", pin, table=table, extra_sources={
-                "core/a/guard.h": source, "core/b/guard.h": source})
+        self.check_fixture("", pin, table=table, extra_sources={
+            "core/a/guard.h": source, "core/b/guard.h": source})
 
     def test_admission_marker_detail_keeps_the_literal_guard(self):
         row = '{"sample", case_sample, "core/guard.h", "guard", false, ADMITTED_MARKER}'

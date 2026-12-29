@@ -143,18 +143,6 @@ inline std::pair<int, int> nearest_pixel(const math::PixelCoords &pc) {
           std::clamp(static_cast<int>(std::lroundf(pc.y)), 0, H - 1)};
 }
 
-/** @brief Whether a block slot is among a parent run's joined entries.
- * @param run Decoded parent Scan run.
- * @param slot Child block's handle slot.
- * @return True when a joined entry names the slot. */
-template <typename Run>
-inline bool joined_to_parent(const Run &run, uint16_t slot) {
-  return std::any_of(run.joined, run.joined + run.group.joined_cap,
-                     [&](const auto &join) {
-                       return join.is_block_slot() && join.index() == slot;
-                     });
-}
-
 /// Records plotted samples by wrapped column and clamped row.
 template <int W, int H> struct HitRecorder {
   /// Input points are already in world coordinates.
@@ -788,10 +776,11 @@ inline void test_branch_forest_column_time_spin_growth() {
           p, 5);
 
   using AA = Filter::Screen::AntiAlias<W, H>;
+  using Filter::World::Orient;
+  constexpr float SWEEP = 0.25f;
   math::Orientation<> orient(math::Quaternion{});
-  orient.push(math::make_rotation(math::Y_AXIS, 0.25f));
-  using TimedPipe = Pipeline<W, H, Filter::World::Orient, AA>;
-  TimedPipe timed{Filter::World::Orient(orient), AA()};
+  orient.push(math::make_rotation(math::Y_AXIS, SWEEP));
+  Pipeline<W, H, Orient, AA> timed{Orient(orient), AA()};
   timed.init_storage(persistent_arena);
   Pipeline<W, H, AA> sink{AA()};
 
@@ -802,32 +791,40 @@ inline void test_branch_forest_column_time_spin_growth() {
             age_start + time, attr.life_frames, attr.fade_curve());
     return Color4(Pixel(60000, 45000, 20000), a);
   };
-  std::vector<Pixel> frame1;
-  {
+  const auto render = [&](auto &pipeline,
+                          const Spacetime::PoseTable *poses = nullptr) {
     StubEffect effect(W, H);
     Canvas canvas(effect);
     Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
-        *forest, timed, sink, canvas, col_shade);
-    frame1 = canvas_pixels<W, H>(canvas);
+        *forest, pipeline, sink, canvas, col_shade, poses, SWEEP);
+    return canvas_pixels<W, H>(canvas);
+  };
+  const auto check_spin = [&](const std::vector<Pixel> &frame) {
+    HS_EXPECT_GT(frame_energy(frame), uint64_t{0});
+    branch_forest_detail::expect_frozen_columns<W, H>(
+        *forest, frame, Pixel(60000, 45000, 20000), true, 4, [&](float col_t) {
+          const math::RotationMatrix rotation(orient.sample(col_t));
+          return
+              [rotation](const math::Vector &v) { return rotation.apply(v); };
+        });
+  };
+  const auto frame1 = render(timed);
+  check_spin(frame1);
+  {
+    HS_CONTEXT("prepared rigid poses");
+    const math::Orientation<> identity;
+    Pipeline<W, H, Orient, Orient, AA> composed{Orient(orient),
+                                                Orient(identity), AA()};
+    composed.init_storage(persistent_arena);
+    Spacetime::PoseTable poses;
+    poses.bind(persistent_arena, W);
+    poses.build(orient);
+    check_spin(render(composed, &poses));
   }
-  const uint64_t energy = frame_energy(frame1);
-  HS_EXPECT_GT(energy, uint64_t{0});
-
-  branch_forest_detail::expect_frozen_columns<W, H>(
-      *forest, frame1, Pixel(60000, 45000, 20000), true, 4, [&](float col_t) {
-        const math::RotationMatrix rotation(orient.sample(col_t));
-        return [rotation](const math::Vector &v) { return rotation.apply(v); };
-      });
 
   forest->advance(1.0f);
-  orient.push(math::make_rotation(math::Y_AXIS, 0.50f));
-  StubEffect effect2(W, H);
-  Canvas canvas2(effect2);
-  Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
-      *forest, timed, sink, canvas2, col_shade);
-  const std::vector<Pixel> frame2 = canvas_pixels<W, H>(canvas2);
-  const uint64_t energy2 = frame_energy(frame2);
-  HS_EXPECT_GT(energy2, energy);
+  orient.push(math::make_rotation(math::Y_AXIS, 2.0f * SWEEP));
+  HS_EXPECT_GT(frame_energy(render(timed)), frame_energy(frame1));
 }
 
 /** @brief Mobius strokes match frozen column transforms. */
@@ -1470,7 +1467,7 @@ inline void test_scan_branch_forest_joined_clip() {
           forest->run_header(*parent, block->parent_run).is_dead())
         continue;
       const auto run = forest->scan_run(*parent, block->parent_run);
-      if (!branch_forest_detail::joined_to_parent(run, block->slot))
+      if (!branch_configs::joined_to_parent(run, block->slot))
         continue;
       constexpr float PAD =
           math::PI_F / H + SDF::BOUNDS_MARGIN + Animation::detail::LAT_QUANTUM;
@@ -1550,7 +1547,7 @@ inline void test_scan_branch_forest_joined_continuation_split() {
       if (!forest->resolve_block_parent(*child, parent))
         continue;
       const auto run = forest->scan_run(*parent, child->parent_run);
-      if (!branch_forest_detail::joined_to_parent(run, child->slot))
+      if (!branch_configs::joined_to_parent(run, child->slot))
         continue;
       for (uint8_t r = 1u; r < child->run_count; ++r) {
         const auto &next = forest->run_header(*child, r);

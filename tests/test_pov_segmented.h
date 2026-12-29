@@ -1548,7 +1548,8 @@ struct SyncPinTrace {
             .build_gen = [] { return 1u; },
             .drive_sync = [this](bool level) { drive(level); },
             .commit_failure = [] {},
-            .set_envelope = [](WakeEffect *, int32_t) {},
+            .set_envelope = [](WakeEffect *live,
+                               int32_t) { HS_EXPECT_TRUE(live != nullptr); },
             .submit =
                 [&](SubmitAction action, WakeEffect *, int32_t) {
                   ++submits;

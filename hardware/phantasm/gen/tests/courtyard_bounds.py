@@ -1,8 +1,10 @@
 """Placed courtyard bounds for board-generation tests."""
 
 import math
+from itertools import combinations
 
 import pcb
+import pcb_pack
 import sexp
 from kicad_common import F, arc_points, footprint_pose, rotate_point
 
@@ -59,3 +61,9 @@ def courtyard_box(footprint):
         return None
     xs, ys = zip(*points)
     return min(xs), min(ys), max(xs), max(ys)
+
+
+def courtyard_overlaps(boxes):
+    """Sorted reference pairs with overlapping courtyard boxes."""
+    return [f"{a}/{b}" for a, b in combinations(sorted(boxes), 2)
+            if pcb_pack.boxes_overlap(boxes[a], boxes[b])]

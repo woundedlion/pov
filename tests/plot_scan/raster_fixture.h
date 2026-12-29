@@ -36,6 +36,13 @@ struct PlanarShapeCase {
   float phase;
 };
 
+/** @brief Planar chart centered on the star's corner frame.
+ * @param star Sampled contour.
+ * @return Chart basis for planar rasterization. */
+inline math::Basis planar_star_chart(const Render::Star &star) {
+  return Plot::planar_chart_basis(star.corner_basis().v);
+}
+
 /** @brief Samples a planar star in the plot arena.
  * @param points Destination fragments.
  * @param star Contour parameters.
@@ -44,10 +51,9 @@ inline math::Basis sample_planar_star(Fragments &points,
                                       const PlanarShapeCase &star) {
   points.bind(plot_arena(), 2 * star.sides + 2);
   const math::Basis basis = math::make_basis(star.orientation, math::X_AXIS);
-  Plot::Star<Plot::PlanarProjection>::sample(
-      points, Render::Star(basis, star.radius, star.sides, star.phase));
-  return Plot::planar_chart_basis(
-      math::get_antipode(basis, star.radius).first.v);
+  const Render::Star contour(basis, star.radius, star.sides, star.phase);
+  Plot::Star<Plot::PlanarProjection>::sample(points, contour);
+  return planar_star_chart(contour);
 }
 
 /** @brief Whether any bilinear screen tap of a world point reaches the clip. */

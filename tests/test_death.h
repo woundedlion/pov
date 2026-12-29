@@ -33,9 +33,9 @@ inline int run_death_tests() {
     return fixture.result();
   }
 
-  int n;
-  const Case *cs = all_cases(n);
-  std::vector<int> lines(static_cast<size_t>(n));
+  const auto cs = all_cases();
+  const int n = static_cast<int>(cs.size());
+  std::vector<int> lines(cs.size());
   int duplicates = 0;
   for (int i = 0; i < n; ++i)
     for (int j = 0; j < i; ++j)
@@ -46,8 +46,8 @@ inline int run_death_tests() {
     return fixture.result();
 
   if (shard.role == ShardSpec::Role::CENSUS) {
-    merge_shard_records(shard, cs, n, lines.data());
-    report_guard_coverage(cs, n, lines.data());
+    merge_shard_records(shard, cs, lines);
+    report_guard_coverage(cs, lines);
     return fixture.result();
   }
   if (shard.role == ShardSpec::Role::SHARD)
@@ -134,7 +134,7 @@ inline int run_death_tests() {
   HS_EXPECT_TRUE(GetProcessHandleCount(GetCurrentProcess(), &handles_before));
 #endif
 
-  std::vector<bool> ran(static_cast<size_t>(n), false);
+  std::vector<bool> ran(cs.size(), false);
   for (int i = 0; i < n; ++i) {
     if (!case_enabled(cs[i]) || i % shard.count != shard.index)
       continue;
@@ -180,9 +180,9 @@ inline int run_death_tests() {
   std::remove(child_capture_path());
   set_case_env(""); // leave the env clean for anything that runs after us
   if (shard.role == ShardSpec::Role::SHARD)
-    write_shard_record(shard, n, ran, lines);
+    write_shard_record(shard, ran, lines);
   else
-    report_guard_coverage(cs, n, lines.data());
+    report_guard_coverage(cs, lines);
   return fixture.result();
 }
 

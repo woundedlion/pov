@@ -7,6 +7,7 @@
 #include <set>
 #include <string_view>
 
+#include "core/pattern/polyhedron_quad_grid.h"
 #include "tests/shader_chain_fixture.h"
 
 namespace hs_test::shader_chain_tests {

@@ -74,6 +74,7 @@ inline int run_animation_tests() {
   HS_RUN(test_mutation_nonfinite_result_holds_prior_value);
 
   HS_RUN(test_driver_increments_and_wraps);
+  HS_RUN(test_param_animation_pause_gate);
   HS_RUN(test_driver_no_wrap_accumulates);
   HS_RUN(test_driver_set_speed_ignores_non_finite);
   HS_RUN(test_driver_nan_source_does_not_poison);

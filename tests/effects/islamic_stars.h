@@ -592,7 +592,7 @@ inline void test_islamicstars_default_cycle_frames() {
 
 /**
  * @brief Selection maps onto the unique roster names in order, boots on the
- *        first recipe, and scopes controls per preset or globally.
+ *        first roster entry, and scopes controls per preset or globally.
  */
 inline void test_islamicstars_presets_cover_roster() {
   reset_globals();
@@ -600,7 +600,7 @@ inline void test_islamicstars_presets_cover_roster() {
   effect.init();
   const auto &expected_names = IslamicStarsDetail::SHAPE_NAMES;
   HS_EXPECT_EQ(effect.getPresetCount(), std::size(expected_names));
-  HS_EXPECT_EQ(effect.getPresetIndex(), first_recipe_entry());
+  HS_EXPECT_EQ(effect.getPresetIndex(), size_t{0});
   for (size_t i = 0; i < std::size(expected_names); ++i) {
     HS_EXPECT_TRUE(effect.selectPreset(i));
     HS_EXPECT_EQ(

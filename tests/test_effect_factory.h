@@ -6,11 +6,14 @@
  */
 #pragma once
 
+#include <array>
+#include <cstdint>
 #include <cstdio>
 #include <limits>
 #include <vector>
 #include <memory>
 #include <string_view>
+#include <type_traits>
 #include "core/render/canvas.h"
 #include "targets/Phantasm/phantasm_playlist.h"
 #include "targets/wasm/effect_factory.h"

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path
 from unittest import mock
@@ -24,7 +25,6 @@ import pcb  # noqa: E402
 import pcb_emit  # noqa: E402
 import pcb_footprints  # noqa: E402
 import pcb_model  # noqa: E402
-import pcb_pack  # noqa: E402
 import revision_policy  # noqa: E402
 import sexp  # noqa: E402
 import shorts  # noqa: E402
@@ -33,8 +33,8 @@ from committed_boards import committed_board, committed_project  # noqa: E402
 from constraints import (  # noqa: E402
     GENERATION_REVISIONS, GROUND_PLANE_LAYERS, NEW_LAYOUT_RULES, SCHEMATIC_REVISIONS,
 )
-from courtyard_bounds import courtyard_box  # noqa: E402
-from pin_landing import dangling_pins  # noqa: E402
+from courtyard_bounds import courtyard_box, courtyard_overlaps  # noqa: E402
+from pin_landing import dangling_pins, pin_positions  # noqa: E402
 from kicad_env import (  # noqa: E402
     GENERATES, GENERATES_REASON, STOCK_SYMBOLS, assert_board_id_label, committed_board_nets,
     footprints_by_ref, generate, pad_position, parity_context, read,
@@ -211,6 +211,8 @@ class BoardRevisionTests(unittest.TestCase):
 
 
 class PrototypeContractTests(unittest.TestCase):
+    BYPASS_PINS = (("C_DEC1", "U_MCU", "VIN"), ("C_DEC2", "U1", "14"), ("C_DEC3", "U_SYNC", "8"))
+
     @classmethod
     def setUpClass(cls):
         cls.schematic = read(PROTOTYPE / "phantasm.kicad_sch")
@@ -323,8 +325,7 @@ class PrototypeContractTests(unittest.TestCase):
 
     def test_bypass_pads_remain_within_three_mm_of_supply_pins(self):
         footprints = footprints_by_ref(self.board)
-        for cap, ic, pin in (("C_DEC1", "U_MCU", "VIN"), ("C_DEC2", "U1", "14"),
-                             ("C_DEC3", "U_SYNC", "8")):
+        for cap, ic, pin in self.BYPASS_PINS:
             self.assertLess(math.dist(pad_position(footprints[cap], "1"),
                                       pad_position(footprints[ic], pin)), 3)
 
@@ -397,6 +398,23 @@ class PrototypeContractTests(unittest.TestCase):
         self.assertEqual(shorts.analyze(self.schematic)[0], [])
         self.assertEqual(dangling_pins(self.schematic), [])
 
+    def test_bypass_caps_are_wired_directly_to_their_parent_pins(self):
+        positions = pin_positions(self.schematic)
+        _, wires, _ = shorts.geometry(self.schematic)
+        neighbors = defaultdict(set)
+        for a, b in wires:
+            neighbors[a].add(b)
+            neighbors[b].add(a)
+        for cap, parent, pin in self.BYPASS_PINS:
+            with self.subTest(cap=cap):
+                pending = {positions[cap, "1"]}
+                reached = set()
+                while pending:
+                    point = pending.pop()
+                    reached.add(point)
+                    pending.update(neighbors[point] - reached)
+                self.assertIn(positions[parent, pin], reached)
+
     def test_connector_pad_swap_is_rejected(self):
         nets = committed_board_nets("1.3")
         nets["SYNC_A"].remove("J3B.1")
@@ -415,11 +433,7 @@ class PrototypeContractTests(unittest.TestCase):
             courtyards[ref] = courtyard_box(footprint)
             self.assertIsNotNone(courtyards[ref], ref)
         self.assertEqual(pcb.keepout_clashes(positions, bounds, pcb.QUILTER_LENGTH), [])
-        refs = list(positions)
-        for index, ref in enumerate(refs):
-            for other in refs[index + 1:]:
-                self.assertFalse(pcb_pack.boxes_overlap(courtyards[ref], courtyards[other]),
-                                 f"{ref}/{other}")
+        self.assertEqual(courtyard_overlaps(courtyards), [])
 
     def test_revision_13_requires_fixed_placement(self):
         with tempfile.TemporaryDirectory() as out:

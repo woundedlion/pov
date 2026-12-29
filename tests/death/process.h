@@ -9,6 +9,7 @@
 
 #include "tests/death/registry.h"
 #include <charconv>
+#include <span>
 #include <string>
 
 namespace hs_test::death_tests {
@@ -339,19 +340,18 @@ inline void report_unrunnable(const char *why, int rc) {
 /**
  * @brief Counts distinct fired guard lines in @p file.
  * @param cs The case table.
- * @param n Number of cases in it.
  * @param file Repo-relative source path.
  * @param lines Matched source line for each successfully trapped case, or zero.
  * @return Number of distinct covered source lines.
  */
-inline int pinned_guards_in(const Case *cs, int n, const char *file,
-                            const int *lines) {
+inline int pinned_guards_in(std::span<const Case> cs, const char *file,
+                            std::span<const int> lines) {
   int pinned = 0;
-  for (int i = 0; i < n; ++i) {
+  for (size_t i = 0; i < cs.size(); ++i) {
     if (!lines[i] || std::strcmp(cs[i].guard_file, file) != 0)
       continue;
     bool duplicate = false;
-    for (int j = 0; j < i && !duplicate; ++j)
+    for (size_t j = 0; j < i && !duplicate; ++j)
       duplicate =
           std::strcmp(cs[j].guard_file, file) == 0 && lines[j] == lines[i];
     if (!duplicate)
@@ -363,7 +363,6 @@ inline int pinned_guards_in(const Case *cs, int n, const char *file,
 /**
  * @brief Prints what fraction of the fail-fast sites is pinned.
  * @param cs The case table.
- * @param n Number of cases in it.
  * @param lines Matched source line for each successfully trapped case, or zero.
  * @details The denominator is the generated fail-fast site census
  *          (HS_CHECK, HS_AUDIT_CHECK, HS_ASSERT_BLOCK_ALIVE and check_fail).
@@ -372,14 +371,16 @@ inline int pinned_guards_in(const Case *cs, int n, const char *file,
  *          if a file's pinned lines exceed its census count. Coverage ratios
  *          and remaining gaps are informational.
  */
-inline void report_guard_coverage(const Case *cs, int n, const int *lines) {
+inline void report_guard_coverage(std::span<const Case> cs,
+                                  std::span<const int> lines) {
+  HS_EXPECT_SIZE_OR_RETURN(lines, cs.size());
   int covered = 0;
   int off_census = 0;
   constexpr int GAPS = 5;
   const GuardSiteCount *worst[GAPS] = {};
   int worst_gap[GAPS] = {};
   for (const GuardSiteCount &f : GUARD_SITE_COUNTS) {
-    int pinned = pinned_guards_in(cs, n, f.file, lines);
+    int pinned = pinned_guards_in(cs, f.file, lines);
     HS_EXPECT_LE(pinned, f.sites);
     covered += pinned;
     const int gap = f.sites - pinned;
@@ -395,10 +396,10 @@ inline void report_guard_coverage(const Case *cs, int n, const int *lines) {
       break;
     }
   }
-  for (int i = 0; i < n; ++i) {
+  for (const Case &entry : cs) {
     bool in_census = false;
     for (const GuardSiteCount &f : GUARD_SITE_COUNTS)
-      if (std::strcmp(cs[i].guard_file, f.file) == 0) {
+      if (std::strcmp(entry.guard_file, f.file) == 0) {
         in_census = true;
         break;
       }
@@ -479,15 +480,16 @@ inline std::string shard_record_path(const std::string &dir, int index) {
 /**
  * @brief Writes one shard's results for the census to merge.
  * @param shard The shard that ran.
- * @param n Number of cases in the table.
  * @param ran Whether this shard ran each case.
  * @param lines Matched source line for each trapped case, or zero.
  * @details The header line is "hs-death-shard <index> <count> <n>"; each
  *          following line is "<case index> <line>" for one case this shard ran.
  */
-inline void write_shard_record(const ShardSpec &shard, int n,
+inline void write_shard_record(const ShardSpec &shard,
                                const std::vector<bool> &ran,
-                               const std::vector<int> &lines) {
+                               std::span<const int> lines) {
+  HS_EXPECT_SIZE_OR_RETURN(lines, ran.size());
+  const int n = static_cast<int>(lines.size());
   const std::string path = shard_record_path(shard.dir, shard.index);
   std::FILE *f = hs_test::open_file(path.c_str(), "w");
   HS_EXPECT_TRUE(f != nullptr);
@@ -527,15 +529,17 @@ inline bool parse_record_row(const char *row, int *out, int count) {
  * @brief Merges every shard's record into one per-case line table.
  * @param shard The census selection; its count names the records to read.
  * @param cs The case table.
- * @param n Number of cases in it.
  * @param lines Set to the matched source line for each case, or zero.
  * @details Fails unless every shard's record is present and well formed and
  *          each enabled case passed in exactly one shard. The records are
  *          deleted after reading.
  */
-inline void merge_shard_records(const ShardSpec &shard, const Case *cs, int n,
-                                int *lines) {
-  std::vector<int> runs(static_cast<size_t>(n), 0);
+inline void merge_shard_records(const ShardSpec &shard,
+                                std::span<const Case> cs,
+                                std::span<int> lines) {
+  HS_EXPECT_SIZE_OR_RETURN(lines, cs.size());
+  const int n = static_cast<int>(cs.size());
+  std::vector<int> runs(cs.size(), 0);
   int problems = 0;
   for (int k = 0; k < shard.count; ++k) {
     const std::string path = shard_record_path(shard.dir, k);

@@ -9,6 +9,7 @@
  * @brief Spherical Truchet geometry tests.
  */
 
+#include "core/pattern/polyhedron_quad_grid.h"
 #include "tests/shader_chain/spherical_sources.h"
 #include "tests/shader_chain_fixture.h"
 #include <array>

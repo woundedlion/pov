@@ -172,8 +172,7 @@ inline void test_cap_may_touch_clip_is_conservative() {
         const float t = half_angle * static_cast<float>(i) / 24.0f;
         for (int j = 0; j < 64; ++j) {
           const float az = 2.0f * math::PI_F * static_cast<float>(j) / 64.0f;
-          const math::Vector rim = basis.u * cosf(az) + basis.w * sinf(az);
-          const math::Vector p = (dir * cosf(t) + rim * sinf(t)).normalized();
+          const math::Vector p = disk_point(basis, t, az);
           const float row =
               math::phi_to_y<H>(acosf(hs::clamp(p.y, -1.0f, 1.0f)));
           float lam = atan2f(p.z, p.x);

@@ -147,10 +147,10 @@ inline void test_mindsplatter_skipped_draws_match() {
     HS_EXPECT_EQ(Timeline::frame(), DUE_FRAME);
     hs::clear_mock_time();
     const auto &placement = WB::warp_placement(effect);
-    return std::tuple(
-        std::vector<Pixel>(effect.display_buffer(),
-                           effect.display_buffer() + SMALL_W * SMALL_H),
-        placement.interval().from, placement.end());
+    std::vector<Pixel> pixels;
+    capture_frame<SMALL_W, SMALL_H>(effect, pixels);
+    return std::tuple(std::move(pixels), placement.interval().from,
+                      placement.end());
   };
   const auto [expected, expected_start, expected_end] = render(false);
   const auto [recovered, recovered_start, recovered_end] = render(true);
@@ -194,7 +194,7 @@ std::array<FrameRun, 2> render_toggled(bool flat, Toggle toggle) {
   for (int reference = 0; reference < 2; ++reference) {
     reset_globals();
     Spacetime::set_flat_surface(flat);
-    hs::set_mock_time(0, 0);
+    pin_frame_clock(0);
     auto &run = runs[reference];
     run.pixels.reserve(static_cast<size_t>(W) * H * FRAMES);
     run.active.reserve(FRAMES);
@@ -340,7 +340,7 @@ inline constexpr int SATURATED_WARMUP_FRAMES = 160;
 template <int W, int H> inline auto saturated_snapshot() {
   using WB = MindSplatterWhiteBox;
   reset_globals();
-  hs::set_mock_time(0, 0);
+  pin_frame_clock(0);
   MindSplatter<W, H> effect;
   effect.init();
   for (int frame = 0; frame < SATURATED_WARMUP_FRAMES; ++frame) {
@@ -395,8 +395,7 @@ inline void test_mindsplatter_replay_snapshot_exact() {
     result.post_step = WB::capture(effect);
     WB::draw_particles(effect);
     effect.advance_display();
-    result.framebuffer.assign(effect.display_buffer(),
-                              effect.display_buffer() + W * H);
+    capture_frame<W, H>(effect, result.framebuffer);
     return result;
   };
 
@@ -445,8 +444,8 @@ inline void test_mindsplatter_saturated_quadrant_sink_parity() {
 
     WB::draw_particles_reference(effect);
     effect.advance_display();
-    const std::vector<Pixel> reference(effect.display_buffer(),
-                                       effect.display_buffer() + W * H);
+    std::vector<Pixel> reference;
+    capture_frame<W, H>(effect, reference);
 
     WB::draw_particles(effect);
     effect.advance_display();
@@ -934,7 +933,6 @@ inline void test_mindsplatter_emit_phase_wrapped() {
   ms.init();
   HS_EXPECT_EQ(ms.updateParameter("Ang Spd", 1.0f), ParamSetResult::APPLIED);
 
-  const float TWO_PI = 2.0f * math::PI_F;
   std::vector<float> previous(WB::num_emitters(ms), 0.0f);
   int laps = 0;
   for (int f = 0; f < 64; ++f) {
@@ -943,7 +941,7 @@ inline void test_mindsplatter_emit_phase_wrapped() {
     for (size_t i = 0; i < previous.size(); ++i) {
       const float ph = WB::emit_phase(ms, i);
       HS_EXPECT_GE(ph, 0.0f);
-      HS_EXPECT_LT(ph, TWO_PI);
+      HS_EXPECT_LT(ph, math::TWO_PI_F);
       if (ph < previous[i])
         ++laps;
       previous[i] = ph;

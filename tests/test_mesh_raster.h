@@ -534,6 +534,38 @@ inline void test_class_bake_rejects_unbindable_faces() {
   HS_EXPECT_NE(bake.face_recs[0].class_id, bake.face_recs[1].class_id);
 }
 
+/** @brief Faces beyond class capacity fall back to exact rendering. */
+inline void test_class_bake_overflow() {
+  constexpr size_t COUNT = MeshOps::MAX_CONGRUENCE_CLASSES + 1;
+  MeshRasterArenas arenas;
+  MeshState mesh;
+  mesh.vertices.bind(arenas.geom, 3 * COUNT);
+  mesh.face_counts.bind(arenas.geom, COUNT);
+  mesh.face_offsets.bind(arenas.geom, COUNT);
+  mesh.faces.bind(arenas.geom, 3 * COUNT);
+  for (size_t f = 0; f < COUNT; ++f) {
+    const float radius = 0.05f + 0.01f * static_cast<float>(f);
+    mesh.face_counts.push_back(3);
+    mesh.face_offsets.push_back(static_cast<uint16_t>(3 * f));
+    for (int i = 0; i < 3; ++i) {
+      const float angle = math::TWO_PI_F * static_cast<float>(i) / 3.0f;
+      mesh.faces.push_back(static_cast<uint16_t>(mesh.vertices.size()));
+      mesh.vertices.push_back(
+          math::Vector(1.0f, radius * std::cos(angle), radius * std::sin(angle))
+              .normalized());
+    }
+  }
+  MeshOps::MeshClassBake bake;
+  MeshOps::build_mesh_class_bake(mesh, arenas.scratch, arenas.geom, 0.001f,
+                                 bake, 0);
+  HS_EXPECT_EQ(bake.classes.size(), size_t{MeshOps::MAX_CONGRUENCE_CLASSES});
+  HS_EXPECT_EQ(bake.overflow_faces, uint16_t{1});
+  HS_EXPECT_SIZE_OR_RETURN(bake.face_recs, COUNT);
+  for (size_t f = 0; f < COUNT - 1; ++f)
+    HS_EXPECT_NE(bake.face_recs[f].class_id, MeshOps::NO_CLASS);
+  HS_EXPECT_EQ(bake.face_recs[COUNT - 1].class_id, MeshOps::NO_CLASS);
+}
+
 /**
  * @brief Census invariants on two registry meshes.
  */
@@ -1227,6 +1259,7 @@ inline int run_mesh_raster_tests() {
   HS_RUN(test_clip_band_matches_full);
   HS_RUN(test_class_bake_census_invariants);
   HS_RUN(test_class_bake_rejects_unbindable_faces);
+  HS_RUN(test_class_bake_overflow);
   HS_RUN(test_class_bake_registry_capacity);
   HS_RUN(test_class_bake_borrowed_mode);
   HS_RUN(test_class_bake_budget_accounting);

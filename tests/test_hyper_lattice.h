@@ -1489,20 +1489,6 @@ inline void test_cell_size_range() {
   HS_EXPECT_FALSE(effect.restore_parameters(snapshot));
 }
 
-/** @brief The View dropdown selects the 4D slice mode. */
-inline void test_dimension_dropdown() {
-  reset_globals();
-  HyperLatticeWhiteBox::Effect effect;
-  effect.init();
-  HS_REQUIRED_PARAM(dimension, effect, "View");
-  HS_EXPECT_TRUE(dimension->is_enum());
-  HS_EXPECT_EQ(dimension->option_count, 2);
-  HS_EXPECT_STREQ(dimension->export_options[1], "LatticeMode::SLICE_4D");
-  HS_EXPECT_EQ(effect.updateParameter("View", 1.0f), ParamSetResult::APPLIED);
-  HS_EXPECT_EQ(HyperLatticeWhiteBox::params(effect).mode,
-               HL::LatticeMode::SLICE_4D);
-}
-
 /**
  * @brief ShellCount::ONE fades its only shell at the horizon and does not take
  * the specialized slice.
@@ -1758,8 +1744,12 @@ inline void test_pattern_view_controls() {
   HS_REQUIRED_PARAM(pattern, effect, "Pattern");
   HS_REQUIRED_PARAM(view, effect, "View");
   HS_EXPECT_EQ(pattern->option_count, 3);
+  HS_EXPECT_TRUE(view->is_enum());
   HS_EXPECT_EQ(view->option_count, 2);
+  HS_EXPECT_STREQ(view->export_options[1], "LatticeMode::SLICE_4D");
   HS_EXPECT_EQ(effect.updateParameter("View", 1), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(HyperLatticeWhiteBox::params(effect).mode,
+               HL::LatticeMode::SLICE_4D);
   HS_EXPECT_EQ(pattern->get(), 0);
   HS_EXPECT_EQ(view->get(), 1);
   HS_REQUIRED_PARAM(spin_4d, effect, "4D Spin");
@@ -2189,7 +2179,6 @@ inline int run_hyper_lattice_tests() {
   HS_RUN(test_configuration_adoption_and_snapshots);
   HS_RUN(test_near_fade_control);
   HS_RUN(test_cell_size_range);
-  HS_RUN(test_dimension_dropdown);
   HS_RUN(test_single_shell);
   HS_RUN(test_family_segues);
   HS_RUN(test_pattern_snapshot_admission);

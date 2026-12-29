@@ -473,12 +473,7 @@ inline void test_rasterize_balanced_sampling_keeps_one_dot_edges() {
   HS_EXPECT_GT(standard.plotted.size(), size_t{0});
   const size_t compared = standard.plotted.size();
   for (size_t i = 0; i < compared; ++i) {
-    HS_EXPECT_EQ(std::bit_cast<uint32_t>(standard.plotted[i].x),
-                 std::bit_cast<uint32_t>(balanced.plotted[i].x));
-    HS_EXPECT_EQ(std::bit_cast<uint32_t>(standard.plotted[i].y),
-                 std::bit_cast<uint32_t>(balanced.plotted[i].y));
-    HS_EXPECT_EQ(std::bit_cast<uint32_t>(standard.plotted[i].z),
-                 std::bit_cast<uint32_t>(balanced.plotted[i].z));
+    HS_EXPECT_TRUE(vec_identical(standard.plotted[i], balanced.plotted[i]));
     HS_EXPECT_EQ(std::bit_cast<uint32_t>(standard.alphas[i]),
                  std::bit_cast<uint32_t>(balanced.alphas[i]));
   }
@@ -740,10 +735,9 @@ inline void test_rasterize_balanced_star_visual_budget() {
       points.bind(plot_arena(), static_cast<size_t>(state.sides * 2 + 2));
       const math::Basis basis =
           math::make_basis(state.orientation, math::X_AXIS);
-      Plot::Star<Plot::PlanarProjection>::sample_positions(
-          points, Render::Star(basis, state.radius, state.sides, state.phase));
-      const math::Basis planar_basis = Plot::planar_chart_basis(
-          math::get_antipode(basis, state.radius).first.v);
+      const Render::Star star(basis, state.radius, state.sides, state.phase);
+      Plot::Star<Plot::PlanarProjection>::sample_positions(points, star);
+      const math::Basis planar_basis = planar_star_chart(star);
       Filter::Screen::DirectAntiAliasSink<W, H> sink;
       Canvas canvas(fx);
       sink.prepare(canvas);

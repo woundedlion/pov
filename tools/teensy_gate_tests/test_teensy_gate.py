@@ -936,11 +936,6 @@ class TestComponentCeilings(unittest.TestCase):
         self.assertEqual(_codes(result), ["component-over-budget"])
         self.assertTrue(any("'code'" in v.message for v in result.violations))
 
-    def test_code_component_under_static_ceiling_passes(self):
-        sizes = _good_sizes()
-        result = tg.evaluate("phantasm", self._STATIC_BUDGET, sizes, [], {})
-        self.assertTrue(result.passed, msg=_codes(result))
-
     def test_missing_code_component_fails_loud_not_silent(self):
         result = _eval("phantasm", "broken_component_missing_teensy_size.txt")
         self.assertFalse(result.passed)

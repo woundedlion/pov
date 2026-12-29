@@ -793,7 +793,7 @@ inline void test_beacon_partial_frame_ages_out() {
   // A complete frame from column 90 on.
   uint8_t d[5];
   encode_beacon_digits(2, 3, d);
-  const auto end = feed_beacon_train(board, cfg, col, 1000u + 90u * col, d);
+  const auto end = feed_beacon_train(board, cfg, 1000u + 90u * col, d);
   board.tick(end + cfg.acquire_quiet_cycles(), nullptr);
   HS_EXPECT_EQ(board.telemetry_snapshot().beacons_ok, 1u);
   // The aged-out partial is a dropped frame and counts as one.
@@ -830,7 +830,7 @@ inline void test_beacon_shift_needs_confirmation() {
     return t;
   };
   auto feed_digits = [&](uint32_t start, const uint8_t d[5]) {
-    feed_beacon_train(board, cfg, col, start, d);
+    feed_beacon_train(board, cfg, start, d);
   };
   auto feed_frame = [&](int32_t index) {
     const uint32_t start = open_frame();
@@ -933,7 +933,7 @@ inline void test_beacon_out_of_range_index_rejected() {
   auto feed_frame = [&](int32_t index, uint32_t start) {
     uint8_t d[5];
     encode_beacon_digits(index, 3, d);
-    const auto end = feed_beacon_train(board, cfg, col, start, d);
+    const auto end = feed_beacon_train(board, cfg, start, d);
     board.tick(end + cfg.acquire_quiet_cycles(), nullptr);
   };
 
@@ -968,7 +968,7 @@ inline void test_rev_resync_underflow() {
   const uint32_t build = board.build_word();
   uint8_t digits[5];
   encode_beacon_digits(0, 50, digits);
-  feed_beacon_train(board, cfg, col, T0 + 40u * col, digits);
+  feed_beacon_train(board, cfg, T0 + 40u * col, digits);
   HS_EXPECT_EQ(tracker.rev_in_effect, 50u);
   HS_EXPECT_EQ(board.telemetry_snapshot().beacon_rev_mismatches, 1u);
   HS_EXPECT_EQ(board.build_word(), build);

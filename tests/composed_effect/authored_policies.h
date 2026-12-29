@@ -912,7 +912,6 @@ inline void test_stationary_noise_arena_budget() {
       frame.resources.template get<"modulation">().modulation,
       frame.resources.template get<"second">().modulation,
       frame.resources.template get<"third">().modulation};
-  size_t cached = 0;
   const auto direction = Pattern::sphere_face_coordinate(1, 0.31f, -0.56f);
   for (const auto *layer : layers) {
     HS_EXPECT_TRUE(layer != nullptr);
@@ -922,7 +921,6 @@ inline void test_stationary_noise_arena_budget() {
         Pattern::SphereNoise::sample(direction, std::get<0>(layer->source));
     const float actual = Pullback::Modulation::sample(*layer, direction);
     if (layer->immutable_table) {
-      ++cached;
       HS_EXPECT_NEAR(actual, direct, 0.005f);
     } else {
       HS_EXPECT_EQ(actual, direct);
@@ -930,7 +928,6 @@ inline void test_stationary_noise_arena_budget() {
   }
   HS_EXPECT_TRUE(layers.front()->immutable_table != nullptr);
   HS_EXPECT_TRUE(layers.back()->immutable_table == nullptr);
-  HS_EXPECT_TRUE(cached > 0 && cached < layers.size());
 }
 
 /** @brief Composed fixture for nested polynomial controls. */

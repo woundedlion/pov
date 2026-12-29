@@ -245,12 +245,12 @@ inline void test_acquire_beacon_train_joins() {
   uint8_t d[5];
   encode_beacon_digits(9, 5, d);
   HS_EXPECT_EQ(static_cast<int>(d[0]) + 1, 2); // head: no valid symbol count
-  uint32_t f = feed_beacon_train(board, cfg, col, 1000u + 40u * col, d);
+  uint32_t f = feed_beacon_train(board, cfg, 1000u + 40u * col, d);
   HS_EXPECT_FALSE(content(board).identity_known);
   HS_EXPECT_EQ(board.build_word(), 0u);
   SyncBoard noisy(cfg);
   noisy.seed(1000u, false);
-  feed_beacon_train(noisy, cfg, col, 1000u + 40u * col, d);
+  feed_beacon_train(noisy, cfg, 1000u + 40u * col, d);
   noisy.on_sync_edge(f);
   noisy.tick(f + cfg.acquire_quiet_cycles(), nullptr);
   HS_EXPECT_EQ(noisy.build_word(), 0u);

@@ -40,8 +40,7 @@ inline void test_ring_draw_stride_tracks_full_grid() {
   for (const math::Vector &center : CENTERS) {
     math::Basis b = math::make_basis(math::Quaternion(1, 0, 0, 0), center);
     for (float radius : {0.06f, 0.15f, 0.3f}) {
-      HS_EXPECT_GT((Plot::ring_lut_stride<W>(sinf(radius * math::PI_F / 2.0f))),
-                   1);
+      HS_EXPECT_GT(Plot::ring_lut_stride<W>(ring_arc_scale(radius)), 1);
 
       auto render = [&](auto &&draw_one) {
         std::vector<uint8_t> mask(static_cast<size_t>(W) * H, 0);

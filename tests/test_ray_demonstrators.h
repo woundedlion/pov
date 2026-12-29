@@ -20,6 +20,7 @@
 #include "tests/test_fixture.h"
 #include "tests/pixel_test_util.h"
 
+#include <algorithm>
 #include <array>
 #include <utility>
 #include <vector>

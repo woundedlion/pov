@@ -174,11 +174,13 @@ inline std::array<float, 3> feedback_oracle_pattern(const math::Vector &p) {
           0.5f + 0.35f * sinf(1.9f * p.z + 0.9f * p.y - 0.4f)};
 }
 
+/** @brief Clamps and rounds a feedback channel to a 16-bit code. */
 inline uint16_t quantize_feedback_channel(float channel) {
   return static_cast<uint16_t>(hs::clamp(channel, 0.0f, 65535.0f) + 0.5f);
 }
 
-inline double feedback_oracle_luminance(const Pixel &pixel) {
+/** @brief Mean of the normalized RGB channels. */
+inline double feedback_oracle_channel_mean(const Pixel &pixel) {
   return (static_cast<double>(pixel.r) + pixel.g + pixel.b) / (3.0 * 65535.0);
 }
 
@@ -339,7 +341,6 @@ inline void test_feedback_warp_cache_keys_column_time() {
   hs_test::StubEffect fx(W, H);
   ScratchScope persistent_scope(persistent_arena);
   Animation::NoiseParams noise;
-  noise.noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
   noise.set_seed(7);
   ::Feedback::Style style = ::Feedback::Style::LooseWormhole();
   style.noise = &noise;
@@ -540,8 +541,10 @@ column_time_oracle_error(const hs_test::StubEffect &fx,
     if (!keep_cuts)
       continue;
     accumulate_arm_cut_seam_steps<W>(
-        [&](int x) { return feedback_oracle_luminance(previous[y * W + x]); },
-        [&](int x) { return feedback_oracle_luminance(fx.get_pixel(x, y)); },
+        [&](int x) {
+          return feedback_oracle_channel_mean(previous[y * W + x]);
+        },
+        [&](int x) { return feedback_oracle_channel_mean(fx.get_pixel(x, y)); },
         NEAR_CUT - 1, across, beside);
   }
   return {static_cast<float>(bulk / bulk_count),
@@ -855,9 +858,7 @@ inline void test_feedback_split_frame_covers_forward_bands() {
           outside += !(a == b);
           continue;
         }
-        worst = std::max({worst, std::abs(int(a.r) - int(b.r)),
-                          std::abs(int(a.g) - int(b.g)),
-                          std::abs(int(a.b) - int(b.b))});
+        worst = std::max<int>(worst, max_channel_gap(a, b));
       }
       std::printf("  split frame %s: covered=%d outside=%d worst=%d\n", name,
                   covered, outside, worst);

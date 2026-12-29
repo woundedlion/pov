@@ -585,49 +585,51 @@ inline void case_radial_surface_interval_crosses_sectors() {
   surface.prepare(scratch_arena_a, 4, 0.1f, knots);
 }
 
-/** @brief Traps when an unbound candidate mask is prepared. */
-inline void case_radial_surface_mask_unbound() {
+/** @brief Prepares a radial surface mask with the supplied bounds.
+ * @param bind Whether to bind the mask to scratch storage.
+ * @param footprint Footprint radius.
+ * @param motion Complex motion bound. */
+inline void prepare_death_mask(bool bind, float footprint,
+                               float motion = 0.0f) {
   ScratchScope scope(scratch_arena_a);
   DeathRadialSurface surface;
   const DeathRadialSurface::Knot KNOTS[2] = {{1, 0, 0}, {1, 0, 0}};
   surface.prepare(scratch_arena_a, 4, 0.1f, KNOTS);
   Scan::RadialSurfaceCandidateMask<> mask;
-  (void)mask.prepare(surface, 0.0f);
+  if (bind)
+    mask.bind(scratch_arena_a);
+  (void)mask.prepare(surface, footprint, motion);
+}
+
+/** @brief Traps when an unbound candidate mask is prepared. */
+inline void case_radial_surface_mask_unbound() {
+  prepare_death_mask(false, 0.0f);
 }
 
 /** @brief Traps on a candidate mask with a negative footprint radius. */
 inline void case_radial_surface_mask_negative_footprint() {
-  ScratchScope scope(scratch_arena_a);
-  DeathRadialSurface surface;
-  const DeathRadialSurface::Knot KNOTS[2] = {{1, 0, 0}, {1, 0, 0}};
-  surface.prepare(scratch_arena_a, 4, 0.1f, KNOTS);
-  Scan::RadialSurfaceCandidateMask<> mask;
-  mask.bind(scratch_arena_a);
-  (void)mask.prepare(surface, opaque(-0.01f));
+  prepare_death_mask(true, opaque(-0.01f));
 }
 
 /** @brief Traps on a candidate mask with a negative complex motion bound. */
 inline void case_radial_surface_mask_negative_motion() {
-  ScratchScope scope(scratch_arena_a);
-  DeathRadialSurface surface;
-  const DeathRadialSurface::Knot KNOTS[2] = {{1, 0, 0}, {1, 0, 0}};
-  surface.prepare(scratch_arena_a, 4, 0.1f, KNOTS);
-  Scan::RadialSurfaceCandidateMask<> mask;
-  mask.bind(scratch_arena_a);
-  (void)mask.prepare(surface, 0.0f, opaque(-0.01f));
+  prepare_death_mask(true, 0.0f, opaque(-0.01f));
 }
 
 /** @brief Constructs one flat knot ring in a pool.
  * @tparam Pool Ring pool type.
- * @param pool Pool receiving the ring. */
-template <typename Pool> inline void commit_stack_ring(Pool &pool) {
-  auto row = pool.next();
-  for (int k = 0; k <= 16; ++k)
-    row.shift_row[k] = 0.0f;
+ * @param pool Pool receiving the ring.
+ * @param ring Ring index.
+ * @param lut_n Number of lookup columns.
+ * @param shift_row Knot shifts including the closing entry. */
+template <typename Pool>
+inline void commit_stack_ring(Pool &pool, int ring, int lut_n,
+                              const float *shift_row) {
   const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
-  pool.commit(0, 1.0f, 16, Render::Ring(basis, 0.5f), 0.03f, row.shift_row, 16,
-              nullptr);
+  pool.commit(ring, 1.0f, lut_n, Render::Ring(basis, 0.5f), 0.03f, shift_row,
+              16, nullptr);
 }
+
 /** @brief Initialized ring pool holding one committed ring.
  * @tparam Pool Ring pool type. */
 template <typename Pool> struct RingPoolFixture {
@@ -639,7 +641,10 @@ template <typename Pool> struct RingPoolFixture {
   RingPoolFixture() {
     pool.init_storage(arena);
     pool.begin_frame();
-    commit_stack_ring(pool);
+    auto row = pool.next();
+    for (int k = 0; k <= 16; ++k)
+      row.shift_row[k] = 0.0f;
+    commit_stack_ring(pool, 0, 16, row.shift_row);
   }
 };
 
@@ -672,12 +677,10 @@ template <CommitFailure Failure> inline void ring_pool_commit_bounds() {
     pool.release();
     pool.begin_frame();
   }
-  const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
   constexpr int INDEX = Failure == CommitFailure::NEGATIVE   ? -1
                         : Failure == CommitFailure::PAST_END ? 1
                                                              : 0;
-  pool.commit(opaque(INDEX), 1.0f, 16, Render::Ring(basis, 0.5f), 0.03f,
-              pool.shift_row(0), 16, nullptr);
+  commit_stack_ring(pool, opaque(INDEX), 16, pool.shift_row(0));
 }
 
 /** @brief Rejects a negative ring index. */
@@ -765,10 +768,7 @@ inline void case_scan_ring_pool_row_exceeds_capacity() {
     death_admitted();
   pool.release();
   pool.begin_frame();
-  const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
-  auto row = pool.next();
-  pool.commit(0, 1.0f, opaque(17), Render::Ring(basis, 0.5f), 0.03f,
-              row.shift_row, 16, nullptr);
+  commit_stack_ring(pool, 0, opaque(17), pool.next().shift_row);
 }
 
 /** @brief A reserved alternate row must not exceed KNOTS. */

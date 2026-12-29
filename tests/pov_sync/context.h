@@ -122,22 +122,18 @@ constexpr uint64_t REV = 2ull * PERIOD; /**< Cycles per rev at full rate. */
  *        SymbolEmitter::schedule_beacon emits it.
  * @param board Board under test.
  * @param cfg Protocol configuration.
- * @param col Cycles per column at the run's rate.
  * @param start Cycle at which digit 0 opens.
  * @param d The five encoded digits.
  * @return The cycle just past the last digit's trailing gap.
  */
 inline uint32_t feed_beacon_train(SyncBoard &board, const Config &cfg,
-                                  uint32_t col, uint32_t start,
-                                  const uint8_t d[5]) {
+                                  uint32_t start, const uint8_t d[5]) {
   uint32_t f = start;
   for (int i = 0; i < 5; ++i) {
-    const uint32_t span =
-        static_cast<uint32_t>(d[i] * cfg.beacon_pitch_cols) * col;
+    const uint32_t span = cfg.col_cycles(d[i] * cfg.beacon_pitch_cols);
     const BurstSnapshot s{static_cast<uint32_t>(d[i]) + 1u, f, f + span};
-    board.tick(f + span + static_cast<uint32_t>(cfg.gap_timeout_cols) * col,
-               &s);
-    f += span + static_cast<uint32_t>(cfg.gap_timeout_cols + 1) * col;
+    board.tick(f + span + cfg.gap_timeout_cycles(), &s);
+    f += span + cfg.col_cycles(cfg.gap_timeout_cols + 1);
   }
   return f;
 }
