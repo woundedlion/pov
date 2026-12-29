@@ -140,12 +140,14 @@ struct GeneratedPaletteParams : Color::ColorControls, PaletteSelection {
   uint8_t mapping_gap_profile =
       static_cast<uint8_t>(Color::PaletteGapProfile::SYMMETRIC);
   ///< Edge fade profile inside each lit run.
-  static constexpr auto FIELDS = [] {
+  static constexpr auto FIELDS = []() consteval {
+    auto selection = Color::palette_selection_fields<GeneratedPaletteParams>(
+        GENERATED_PALETTE_GATE, MUTATING_PALETTE_GATE, GRADIENT_PALETTE_GATE,
+        JOURNEY_PALETTE_GATE);
+    for (auto &field : selection)
+      field.name = nullptr;
     auto fields = concat_fields<GeneratedPaletteParams>(
-        Color::ColorControls::FIELDS,
-        Color::palette_selection_fields<GeneratedPaletteParams, false>(
-            GENERATED_PALETTE_GATE, MUTATING_PALETTE_GATE,
-            GRADIENT_PALETTE_GATE, JOURNEY_PALETTE_GATE));
+        Color::ColorControls::FIELDS, selection);
     for (auto &field : fields) {
       if (field.member == &GeneratedPaletteParams::palette_cycle_speed)
         field.topology_gate = CYCLING_GENERATED_PALETTE_GATE;
