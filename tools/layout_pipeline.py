@@ -741,13 +741,12 @@ def _on_ports(runs: Sequence[lq.HardwareRun], ports: Sequence[str]) -> bool:
     return all(run.port is None or qp.normalize_port(run.port) in attached for run in runs)
 
 
-def _profile_baseline_runs(
+def _profile_runs(
     profile_path: Path,
     expected_hex: str,
     roster: Sequence[str],
-    ports: Sequence[str],
-) -> list[lq.HardwareRun]:
-    """Return the baseline sweep held by `profile_path`, or report why it cannot be used."""
+) -> tuple[list[lq.HardwareRun], list[str]]:
+    """Read matching captures and rejection reasons from a sweep directory or serial log."""
     rejected: list[str] = []
     runs: list[lq.HardwareRun] = []
     if profile_path.is_dir():
@@ -761,6 +760,17 @@ def _profile_baseline_runs(
                 rejected.append("wrong HEX digest")
         except (OSError, ValueError) as exc:
             rejected.append(str(exc))
+    return runs, rejected
+
+
+def _profile_baseline_runs(
+    profile_path: Path,
+    expected_hex: str,
+    roster: Sequence[str],
+    ports: Sequence[str],
+) -> list[lq.HardwareRun]:
+    """Return the baseline sweep held by `profile_path`, or report why it cannot be used."""
+    runs, rejected = _profile_runs(profile_path, expected_hex, roster)
     if not _covers_full_roster(runs, roster):
         rejected = rejected or ["incomplete roster"]
     elif not _on_ports(runs, ports):
@@ -1627,8 +1637,14 @@ def _start_coverage(
         if set(failures) - set(roster):
             raise ValueError("coverage failures reference unknown effects")
         saved_slots = {}
-        if not st3.get("slots") and config.profile_path and config.profile_path.is_dir():
-            runs = _find_matching_sweep_logs(config.profile_path, baseline_hex, roster)
+        if not st3.get("slots") and config.profile_path:
+            runs, rejected = _profile_runs(config.profile_path, baseline_hex, roster)
+            if not runs:
+                reason = "; ".join(rejected) or "no sweep logs"
+                print(
+                    f"warning: --profile {config.profile_path} cannot supply coverage timings ({reason})",
+                    file=sys.stderr,
+                )
             for run in runs:
                 for slot in run.slots:
                     if slot.effect in saved_slots:

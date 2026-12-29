@@ -624,12 +624,39 @@ class AdaptiveCoverageTests(PipelineCase):
             state, _ = lp._start_coverage(
                 cfg, {"key": "test", "base_floors": {}}, policy, workloads, build, model, self.tmp,
             )
-        read.assert_called_once_with(self.tmp, self.ref_image.hex_sha256, self.ref_image.playlist)
+        read.assert_called_once_with(self.tmp, self.ref_image.hex_sha256, self.ref_image.playlist, rejected=[])
         fork = state["contexts"]["w_fork"]
         self.assertTrue(fork["observed"])
         self.assertFalse(fork["incomplete"])
         self.assertEqual(fork["warm_predecessor_id"], "w_ash")
         self.assertEqual(fork["timings"], {"2": 56000, "3": 56000})
+
+    def test_adaptive_coverage_reads_serial_profile_and_warns_on_wrong_image(self) -> None:
+        log = self._baseline_log(self.tmp / "profile.log")
+        sweep = self.tmp / "sweep"
+        self._baseline_sweep(sweep)
+        cfg = self._full_config(self.tmp, policy_path=None, profile_path=log, adaptive_coverage=True, dry_run=True)
+        build = lp.BuildAuditResult(self.tmp, self.ref_image, self.manifest)
+        workloads = [replace(wl, anchor_peak_us=56_000) for wl in self.workloads]
+        policy = lp._build_default_policy(cfg, self.ref_image.playlist, workloads)
+        model = lr.ModelRecord.from_dict(json.loads(layout_calibration.DEFAULT_MODEL.read_bytes()))
+        state, _ = lp._start_coverage(
+            cfg, {"key": "serial", "base_floors": {}}, policy, workloads, build, model, self.tmp,
+        )
+        ash = state["contexts"]["w_ash"]
+        self.assertFalse(ash["incomplete"])
+        self.assertEqual(ash["warm_predecessor_id"], "w_fork")
+        self.assertEqual(ash["timings"], {"2": 56000})
+
+        other = replace(build, image_record=replace(self.ref_image, hex_sha256="f" * 64))
+        with mock.patch.object(sys, "stderr", io.StringIO()) as errors:
+            state, _ = lp._start_coverage(
+                replace(cfg, profile_path=sweep), {"key": "other", "base_floors": {}}, policy,
+                workloads, other, model, self.tmp,
+            )
+        self.assertIn(str(sweep), errors.getvalue())
+        self.assertIn("wrong HEX digest", errors.getvalue())
+        self.assertTrue(state["contexts"]["w_ash"]["incomplete"])
 
     def test_coverage_checks_the_playlist_slot_of_loaded_traces(self) -> None:
         cfg, _, _ = self._adaptive_fixture()
