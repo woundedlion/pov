@@ -30,6 +30,21 @@ HS_HOT_INLINE inline Point radial_multiply(Point a, Point b) {
   return {a.x * b.x - a.y * b.y, a.y * b.x + a.x * b.y};
 }
 
+/** @brief Applies a knot's similarity to a chart vector.
+ * @tparam Knot Similarity multiplier type.
+ * @tparam Point Chart point type.
+ * @param knot Similarity multiplier.
+ * @param p Chart vector.
+ * @return Transformed vector. */
+template <class Knot, class Point>
+  requires requires(const Knot &k) {
+    k.real;
+    k.imag;
+  }
+HS_HOT_INLINE inline Point radial_multiply(const Knot &knot, Point p) {
+  return radial_multiply(Point{knot.real, knot.imag}, p);
+}
+
 /** @brief Floors a chart coordinate to an integer.
  * @param value Coordinate within the integer range.
  * @return Floor of the coordinate. */

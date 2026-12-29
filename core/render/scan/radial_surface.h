@@ -267,10 +267,12 @@ public:
     if (first_sector != last_sector)
       return interval;
     const Point edge = edges[math::wrap_positive(first_sector, num_edges)];
-    const float a = radial_cross(query.point, multiply(knots[first], edge)) -
-                    determinant * norms[first];
-    const float b = radial_cross(query.point, multiply(knots[end], edge)) -
-                    determinant * norms[end];
+    const float a =
+        radial_cross(query.point, radial_multiply(knots[first], edge)) -
+        determinant * norms[first];
+    const float b =
+        radial_cross(query.point, radial_multiply(knots[end], edge)) -
+        determinant * norms[end];
     const float rounding = 32.0f * FLT_EPSILON *
                            (1.0f + query.radius * block.reach +
                             determinant * block.radius * block.radius);
@@ -318,7 +320,7 @@ public:
                                         Point dy, const Knot &c) const {
     const int center = sector_index(query.theta - c.phase);
     const Point edge =
-        multiply(c, edges[math::wrap_positive(center, num_edges)]);
+        radial_multiply(c, edges[math::wrap_positive(center, num_edges)]);
     const float value = radial_cross(query.point, edge) -
                         determinant * (c.real * c.real + c.imag * c.imag);
     return contains_footprint(query, dx, dy, c, center, value);
@@ -402,7 +404,7 @@ public:
     int start_sector = sector_index(theta - knots[first_interval].phase);
     int start_edge = math::wrap_positive(start_sector, num_edges);
     const Point start_edge_value =
-        multiply(knots[first_interval], edges[start_edge]);
+        radial_multiply(knots[first_interval], edges[start_edge]);
     float start_value =
         radial_cross(p, start_edge_value) - determinant * norms[first_interval];
     if (norms[first_interval] > 0.0f && start_value <= 0.0f)
@@ -425,7 +427,7 @@ public:
             start_sector = sector_index(theta - knots[i].phase);
             start_edge = math::wrap_positive(start_sector, num_edges);
             start_value =
-                radial_cross(p, multiply(knots[i], edges[start_edge])) -
+                radial_cross(p, radial_multiply(knots[i], edges[start_edge])) -
                 determinant * norms[i];
             --i;
             continue;
@@ -439,7 +441,7 @@ public:
           unwrapped_end_edge < 0            ? unwrapped_end_edge + num_edges
           : unwrapped_end_edge >= num_edges ? unwrapped_end_edge - num_edges
                                             : unwrapped_end_edge;
-      const Point end_vector = multiply(knots[i + 1], edges[end_edge]);
+      const Point end_vector = radial_multiply(knots[i + 1], edges[end_edge]);
       const float end_value =
           radial_cross(p, end_vector) - determinant * norms[i + 1];
       if constexpr (!std::is_same_v<Observer, NoObserver>)
@@ -461,7 +463,8 @@ public:
         const int corner = end_sector > start_sector ? end_edge : start_edge;
         if ((corner & 1) == 0 || end_value <= 0.0f) {
           count<COUNT>(stats, &Stats::events);
-          const Point corner_start = multiply(knots[i], vertices[corner]);
+          const Point corner_start =
+              radial_multiply(knots[i], vertices[corner]);
           const Point corner_delta =
               radial_multiply(pieces[i].delta, vertices[corner]);
           const float denominator = radial_cross(p, corner_delta);
@@ -505,12 +508,6 @@ private:
     float radial_linear; ///< Linear coefficient of determinant times radius².
   };
 
-  /** @param a Similarity multiplier.
-   * @param b Chart vector.
-   * @return Transformed vector. */
-  static HS_HOT_INLINE Point multiply(const Knot &a, Point b) {
-    return radial_multiply(Point{a.real, a.imag}, b);
-  }
   /** @param angle Relative point argument.
    * @return Unwrapped edge sector. */
   HS_HOT_INLINE int sector_index(float angle) const {

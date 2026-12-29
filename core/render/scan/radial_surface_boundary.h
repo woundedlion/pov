@@ -170,14 +170,14 @@ public:
                               low, high))
             continue;
         }
-        visit(
-            Candidate{transform(surface.knot(endpoint),
-                                {start.x + low * e.x, start.y + low * e.y}),
-                      transform(surface.knot(endpoint),
-                                {start.x + high * e.x, start.y + high * e.y}),
-                      surface.knot(endpoint).phase + edge * period * .5f,
-                      surface.knot(endpoint).phase + (edge + 1) * period * .5f,
-                      low == 0 && high == 1, false, endpoint});
+        visit(Candidate{
+            radial_multiply(surface.knot(endpoint),
+                            Point{start.x + low * e.x, start.y + low * e.y}),
+            radial_multiply(surface.knot(endpoint),
+                            Point{start.x + high * e.x, start.y + high * e.y}),
+            surface.knot(endpoint).phase + edge * period * .5f,
+            surface.knot(endpoint).phase + (edge + 1) * period * .5f,
+            low == 0 && high == 1, false, endpoint});
       }
 
     const auto &m0 = surface.edge_metrics(0), &m1 = surface.edge_metrics(1);
@@ -211,7 +211,8 @@ public:
           continue;
         const auto unit_a = surface.vertex(edge), unit_e = surface.edge(edge);
         const Point a{unit_a.x, unit_a.y}, e{unit_e.x, unit_e.y};
-        const Point world_a = transform(c, a), world_e = transform(c, e);
+        const Point world_a = radial_multiply(c, a),
+                    world_e = radial_multiply(c, e);
         visit(Candidate{
             {world_a.x + low * world_e.x, world_a.y + low * world_e.y},
             {world_a.x + high * world_e.x, world_a.y + high * world_e.y},
@@ -240,14 +241,6 @@ private:
            fmaxf(right.x, right.x + right.y) >= -tolerance &&
            clip_parameter(left.x - tolerance, left.y, low, high) &&
            clip_parameter(-right.x - tolerance, -right.y, low, high);
-  }
-  /** @tparam Knot Similarity multiplier type.
-   * @param c Similarity multiplier.
-   * @param p Unit-star coordinate.
-   * @return Transformed coordinate. */
-  template <class Knot>
-  static HS_HOT_INLINE Point transform(const Knot &c, Point p) {
-    return radial_multiply(Point{c.real, c.imag}, p);
   }
 };
 
