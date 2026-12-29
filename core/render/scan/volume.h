@@ -403,6 +403,7 @@ struct Volume {
                        frag_fn, max_steps, aa_width, columns);
   }
 
+private:
   /**
    * @brief Volume::draw from the shape's own placement, placed in FLASH.
    * @tparam W Canvas width in pixels.
@@ -427,6 +428,7 @@ struct Volume {
                        frag_fn, max_steps, aa_width, nullptr);
   }
 
+public:
   /**
    * @brief Volume::draw from per-column placements, with a shader that reads
    *        its column's sweep time.
@@ -506,6 +508,7 @@ struct Volume {
                       frag_fn, max_steps, aa_width, columns);
   }
 
+private:
   /**
    * @brief Volume::draw with per-column placements through a pipeline whose
    *        leading world stages move points, for either shader form.
