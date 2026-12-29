@@ -634,9 +634,11 @@ private:
       const int n_local =
           ball_cache.select_ring(theta, n_balls, band, ball_feature);
 
-      if (try_cull && !Plot::cap_may_touch_clip<H>(clip(), basis.v,
-                                                   theta + band + noise_bound +
-                                                       params.thickness + pad))
+      const auto cull_reach = [&](float angle) HS_HOT_INLINE {
+        return angle + band + noise_bound + params.thickness + pad;
+      };
+      if (try_cull &&
+          !Plot::cap_may_touch_clip<H>(clip(), basis.v, cull_reach(theta)))
         continue;
 
       float ring_opacity = opacity;
@@ -677,9 +679,9 @@ private:
                 : nullptr;
         lut_n = noise_lut_samples(feature_scale, sin_t, octaves != nullptr);
 
+        const float band_r = cull_reach(0.0f);
         uint32_t visible = CHUNK_MASK;
         if constexpr (Bake::SWEPT) {
-          const float band_r = band + noise_bound + params.thickness + pad;
           const Spacetime::TimeWindow &window = canvas.time_window();
           {
             HS_PROFILE(df_chunk_cull);
@@ -699,7 +701,6 @@ private:
           if (!visible)
             continue;
         } else if (try_cull) {
-          const float band_r = band + noise_bound + params.thickness + pad;
           {
             HS_PROFILE(df_chunk_cull);
             visible = Plot::visible_chunk_mask<H, BAKE_CHUNKS>(
