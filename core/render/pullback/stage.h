@@ -44,8 +44,8 @@ displace(const SphereSample &input, const SurfaceResult &step) {
  * @param input Incoming direction.
  * @param lensed Mapped direction.
  * @return Net angular displacement in radians. */
-HS_HOT_FLASH_MEMBER inline float lens_displacement(const math::Vector &input,
-                                                   const math::Vector &lensed) {
+HS_HOT_INLINE inline float lens_displacement(const math::Vector &input,
+                                             const math::Vector &lensed) {
   return math::angle_between(input, lensed);
 }
 
