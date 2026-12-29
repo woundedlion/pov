@@ -745,8 +745,8 @@ private:
               lut_n, visible, n_local, slut, sweep);
         } else {
           knot_baker.template bake_balls<Bake>(
-              ball_cache, noise_field, basis, {cos_t, sin_t, cos_d, sin_d},
-              theta, lut_n, visible, n_local, slut, sweep);
+              ball_cache, basis, {cos_t, sin_t, cos_d, sin_d}, theta, lut_n,
+              visible, n_local, slut, sweep);
         }
 
         fill_ring_hues<Bake>(i, lut_n, visible, band, noise_bound, hue_base,
@@ -1424,7 +1424,6 @@ private:
      * @brief Bakes one ring's centerline shifts from the balls, each evaluated
      *        only across the knots its cap can cover.
      * @param balls The frame's ball cache with the ring's selection.
-     * @param noise Noise field added to every knot.
      * @param basis Ring frame; basis.v is the stack axis.
      * @param step Trig of theta and of one knot cell's azimuth step.
      * @param theta Ring colatitude.
@@ -1444,10 +1443,9 @@ private:
      */
     template <class Bake = Unswept>
     HS_HOT_FLASH_MEMBER void
-    bake_balls(const BallRingCache &balls, const NoiseField &noise,
-               const math::Basis &basis, SDF::KnotStep step, float theta,
-               int lut_n, uint32_t visible, int n_local, float *slut,
-               const Sweep *sweep = nullptr) {
+    bake_balls(const BallRingCache &balls, const math::Basis &basis,
+               SDF::KnotStep step, float theta, int lut_n, uint32_t visible,
+               int n_local, float *slut, const Sweep *sweep = nullptr) {
       float *ball_num = alternate_scratch[0];
       float *ball_den = alternate_scratch[1];
       // Covers the recurrence's drift from the analytic knot azimuth and the
@@ -1514,15 +1512,13 @@ private:
 
       for (int x = 0; x < lut_n; ++x)
         if (knot_visible[x]) {
-          slut[x] = DominantFieldAccumulator::resolve(num[x], den[x]) +
-                    noise.field(knot_pos[x]);
+          slut[x] = DominantFieldAccumulator::resolve(num[x], den[x]);
           if constexpr (Bake::CACHED) {
             const float t = knot_times[x];
             if (sweep->alternates->boundary[x] &&
                 ScanSweep::retains_endpoint(t)) {
               const float alternate =
-                  DominantFieldAccumulator::resolve(ball_num[x], ball_den[x]) +
-                  noise.field(knot_pos[x]);
+                  DominantFieldAccumulator::resolve(ball_num[x], ball_den[x]);
               sweep->alternates->retain(x, slut[x], alternate, t, slut);
             }
           }

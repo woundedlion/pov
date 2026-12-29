@@ -270,15 +270,13 @@ struct DisplacementFieldWhiteBox {
     std::array<float, W> shifts{};
     const float STEP = math::TWO_PI_F / W;
     effect.knot_baker.bake_balls(
-        effect.ball_cache, effect.noise_field, basis,
+        effect.ball_cache, basis,
         {cosf(theta), sinf(theta), cosf(STEP), sinf(STEP)}, theta, W,
         effect.CHUNK_MASK, selected, shifts.data());
     int displaced = 0;
     for (int x = 0; x < W; ++x) {
-      const float expected =
-          effect.ball_cache.field(effect.knot_baker.knot_pos[x], selected,
-                                  theta) +
-          effect.noise_field.field(effect.knot_baker.knot_pos[x]);
+      const float expected = effect.ball_cache.field(
+          effect.knot_baker.knot_pos[x], selected, theta);
       HS_EXPECT_NEAR(shifts[x], expected, 1e-6f);
       displaced += std::abs(expected) > 1e-5f;
     }
