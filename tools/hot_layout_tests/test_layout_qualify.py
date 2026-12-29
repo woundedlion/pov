@@ -485,6 +485,18 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         self.assertFalse(rep_retry.absolute_limits_passed)
         self.assertFalse(rep_retry.recommend)
 
+    def test_truncation_identifies_the_shortest_candidate_run(self) -> None:
+        workload = lq.ProtectedWorkload("fork", "ForkFest", 0, "boot")
+        policy = self.make_policy([workload], {("fork", "*"): 200}, {"fork": 500})
+        control = make_run([make_slot(end_frame=20)], hex_char="1")
+        long = make_run([make_slot(end_frame=22)], run_order=1)
+        short = make_run([make_slot(end_frame=14)], run_order=2, board_serial="BOARD-2")
+        report = lq.evaluate_candidate_against_controls(
+            policy, [long, short], {name: [control] for name in lq.REQUIRED_CONTROLS})
+        self.assertEqual(report.limit_violations, (
+            lq.LimitViolation(2, "BOARD-2", 0, "ForkFest", "candidate slot truncated at frame 14"),
+        ))
+
     def test_alternating_repeat_order_target_min_gain_and_allowances(self) -> None:
         w_target = lq.ProtectedWorkload("w_target", "ForkFest", 0, "boot")
         w_other = lq.ProtectedWorkload("w_other", "AshCloud", 1, "ForkFest")

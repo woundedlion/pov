@@ -1217,18 +1217,17 @@ def evaluate_candidate_against_controls(
             is_subgroup = workload.is_subgroup or has_sibling_workload
 
             if is_required and cand_matches and ctrl_matches:
-                cand_ranges = {obs.resolved_range for _, obs in cand_matches}
                 ctrl_ranges = {obs.resolved_range for _, obs in ctrl_matches}
-                if not (cand_ranges & ctrl_ranges) and min(r[1] for r in cand_ranges) < min(
-                    r[1] for r in ctrl_ranges
+                run, obs = min(cand_matches, key=lambda match: match[1].resolved_range[1])
+                if ctrl_ranges.isdisjoint(item.resolved_range for _, item in cand_matches) and (
+                    obs.resolved_range[1] < min(r[1] for r in ctrl_ranges)
                 ):
-                    first_run, first_obs = cand_matches[0]
                     violation = LimitViolation(
-                        first_run.run_order,
-                        first_run.board_serial,
-                        first_obs.slot_index,
-                        first_obs.effect,
-                        f"candidate slot truncated at frame {first_obs.resolved_range[1]}",
+                        run.run_order,
+                        run.board_serial,
+                        obs.slot_index,
+                        obs.effect,
+                        f"candidate slot truncated at frame {obs.resolved_range[1]}",
                     )
                     if violation not in limit_violations:
                         limit_violations.append(violation)
