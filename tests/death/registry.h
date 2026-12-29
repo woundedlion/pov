@@ -2471,6 +2471,11 @@ inline std::span<const Case> all_cases() {
                "core/render/scan/ring_stack.h",
                "(n_rings >= 0 && n_rings <= Pool::SLOTS) swept ring stack exceeds pool capacity",
                false, ADMITTED_MARKER},
+              {"scan_swept_ring_pool_unbound",
+               case_scan_swept_ring_pool_unbound,
+               "core/render/scan/ring_stack.h",
+               "(cache) swept ring stack requires bound alternates", false,
+               ADMITTED_MARKER},
               {"scan_ring_pool_live_begin", case_scan_ring_pool_live_begin,
                "core/render/scan/ring_stack.h",
                "(size() == 0) ring stack pool begins a frame with live "

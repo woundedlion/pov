@@ -1737,7 +1737,7 @@ private:
       };
       HS_PROFILE(df_fused_scan);
       ScanSweep::scan_two_windows<W, H>(
-          filters, canvas, n_rings, rings, alternates, candidates, ring_shader,
+          filters, canvas, n_rings, rings, candidates, ring_shader,
           Reshade{rings, shading, hue_table, hue_scale});
     }
   };

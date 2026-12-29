@@ -712,8 +712,9 @@ inline void case_scan_ring_pool_commit_full() {
   ring_pool_commit_bounds<CommitFailure::FULL>();
 }
 
-/** @brief Swept ring counts cannot exceed the pool's map capacity. */
-inline void case_scan_swept_ring_pool_capacity() {
+/** @brief Exercises frame admission before an invalid two-window scan.
+ * @param bind Bind alternates and exceed capacity, or omit alternates. */
+inline void swept_ring_pool_guard(bool bind) {
   constexpr int W = 32, H = 16;
   using Pool = Scan::RingStackPool<1, W + 1>;
   alignas(std::max_align_t) uint8_t buf[Pool::BYTES + 4096];
@@ -733,11 +734,22 @@ inline void case_scan_swept_ring_pool_capacity() {
     void operator()(int, float) {}
     void finish() {}
   };
-  Scan::SweptRingStack::scan_two_windows<W, H>(
-      pipeline, canvas, 1, pool, alternates, table, shader, Reshade{});
+  Scan::SweptRingStack::scan_two_windows<W, H>(pipeline, canvas, 1, pool, table,
+                                               shader, Reshade{});
+  pool.begin_frame(bind ? &alternates : nullptr);
   death_admitted();
   Scan::SweptRingStack::scan_two_windows<W, H>(
-      pipeline, canvas, opaque(2), pool, alternates, table, shader, Reshade{});
+      pipeline, canvas, opaque(bind ? 2 : 1), pool, table, shader, Reshade{});
+}
+
+/** @brief Swept ring counts cannot exceed the pool's map capacity. */
+inline void case_scan_swept_ring_pool_capacity() {
+  swept_ring_pool_guard(true);
+}
+
+/** @brief Two-window scans require alternates bound to the ring pool. */
+inline void case_scan_swept_ring_pool_unbound() {
+  swept_ring_pool_guard(false);
 }
 
 /** @brief Alternate storage must fit a complete knot row. */

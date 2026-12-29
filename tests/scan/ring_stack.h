@@ -153,30 +153,30 @@ inline void test_swept_ring_stack_matches_independent_windows() {
         ++finished;
       }
     };
-    const auto result =
-        render_stub_frame<W, H>([&](auto &pipeline, Canvas &canvas) {
-          if (swept) {
-            Reshade reshade{pool, reshaded, finished};
-            Scan::SweptRingStack::scan_two_windows<W, H>(
-                pipeline, canvas, 2, pool, alternates, table, shader, reshade);
-          } else {
-            for (int window_index = 0; window_index < 2; ++window_index) {
-              if (window_index)
-                for (int i = 0; i < 2; ++i) {
-                  float *row = pool.shift_row(i);
-                  for (int k = 0; k < N; ++k)
-                    row[k] = -ring_knot_shift(k, N);
-                  row[N] = row[0];
-                }
-              TimeWindowScope window(canvas, window_index * W / 4,
-                                     (window_index + 1) * W / 4);
-              Scan::DistortedRingStack::draw<W, H>(
-                  pipeline, canvas, 2, pool.shapes(), pool.slot_map(),
-                  pool.size(), table, shader);
+    const auto result = render_stub_frame<W, H>([&](auto &pipeline,
+                                                    Canvas &canvas) {
+      if (swept) {
+        Reshade reshade{pool, reshaded, finished};
+        Scan::SweptRingStack::scan_two_windows<W, H>(pipeline, canvas, 2, pool,
+                                                     table, shader, reshade);
+      } else {
+        for (int window_index = 0; window_index < 2; ++window_index) {
+          if (window_index)
+            for (int i = 0; i < 2; ++i) {
+              float *row = pool.shift_row(i);
+              for (int k = 0; k < N; ++k)
+                row[k] = -ring_knot_shift(k, N);
+              row[N] = row[0];
             }
-            pool.release();
-          }
-        });
+          TimeWindowScope window(canvas, window_index * W / 4,
+                                 (window_index + 1) * W / 4);
+          Scan::DistortedRingStack::draw<W, H>(pipeline, canvas, 2,
+                                               pool.shapes(), pool.slot_map(),
+                                               pool.size(), table, shader);
+        }
+        pool.release();
+      }
+    });
     if (swept) {
       HS_EXPECT_EQ(reshaded, 2);
       HS_EXPECT_EQ(finished, 2);

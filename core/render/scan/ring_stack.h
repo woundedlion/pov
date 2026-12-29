@@ -877,6 +877,13 @@ public:
 #endif
     }
     count = 0;
+    cache = nullptr;
+  }
+
+  /** @return Alternate shifts bound for this two-window frame. */
+  Alternates &alternates() {
+    HS_CHECK(cache, "swept ring stack requires bound alternates");
+    return *cache;
   }
 
   /** @return Committed rings this frame. */
@@ -1053,20 +1060,28 @@ struct SweptRingStack {
    * @tparam H Canvas height.
    * @tparam PipelineT Scan pipeline.
    * @tparam Pool Ring pool type.
-   * @tparam Alternates Packed alternate type.
    * @tparam Table Candidate table type.
    * @tparam Shader Fragment shader type.
    * @tparam Reshade Value-owned late-window shading visitor.
    * @param pipeline Scan pipeline.
    * @param canvas Destination canvas.
    * @param n_rings Authored ring count.
-   * @param pool Committed rings.
-   * @param alternates Packed late-window shifts.
+   * @param pool Committed rings with bound late-window shifts.
    * @param table Candidate table.
    * @param shader Fragment shader.
    * @param reshade For each drawn ring, calls begin(ring, slot), then
    * operator()(knot, shift) for every knot with its late-window shift,
    * then finish() after closing the shift row. */
+  template <int W, int H, typename PipelineT, typename Pool, typename Table,
+            typename Shader, typename Reshade>
+  HS_HOT_INLINE static void
+  scan_two_windows(PipelineT &pipeline, Canvas &canvas, int n_rings, Pool &pool,
+                   Table &table, Shader &shader, Reshade &&reshade) {
+    scan_two_windows<W, H>(pipeline, canvas, n_rings, pool, pool.alternates(),
+                           table, shader, std::forward<Reshade>(reshade));
+  }
+
+private:
   template <int W, int H, typename PipelineT, typename Pool,
             typename Alternates, typename Table, typename Shader,
             typename Reshade>
