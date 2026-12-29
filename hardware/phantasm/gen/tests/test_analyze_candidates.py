@@ -460,6 +460,13 @@ class MainTests(unittest.TestCase):
         self.assertIn("No eligible candidate", output)
         self.assertNotIn("best by signal integrity", output)
 
+    def test_kicad_pin_error_prints_once_for_multiple_candidates(self):
+        missing = analyze_candidates.no_drc(analyze_candidates.DRC_MISSING)
+        with mock.patch("kicad_environment.pinned_kicad_cli_error", return_value="unexpected KiCad release"):
+            result, output = self.rank_sources([SYNTHETIC_BOARD] * 2, [missing] * 2)
+        self.assertEqual(result, 1)
+        self.assertEqual(output.count("unexpected KiCad release"), 1)
+
     def test_tag_legend_prints_without_drc(self):
         result, output = self.rank_sources(
             [SYNTHETIC_BOARD],

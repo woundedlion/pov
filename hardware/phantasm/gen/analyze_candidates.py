@@ -39,6 +39,7 @@ import sys
 import tempfile
 
 import fab_gates
+import kicad_environment
 from revision_policy import DEFAULT_REVISION
 import sexp
 from kicad_common import F, circle_arc, kicad_cli, net_name_resolver, property_value, title_block_revision
@@ -317,6 +318,10 @@ def default_candidates():
 
 def _print_overall_routing(results):
     statuses = {result["drc"]["status"] for result in results.values()}
+    if DRC_MISSING in statuses:
+        error = kicad_environment.pinned_kicad_cli_error()
+        if error is not None:
+            print(error, file=sys.stderr)
     show_flags = bool(statuses - {DRC_MISSING})
     drc_ran = bool(statuses & {DRC_OK, DRC_FAILED})
     print("=" * 76)
