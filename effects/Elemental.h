@@ -13,6 +13,7 @@
 #include "core/render/pullback/composed_effect.h"
 
 #include <array>
+#include <optional>
 #include <string_view>
 
 /** @brief Authored stages for Elemental. */

@@ -7,6 +7,9 @@
 /** @file
  * @brief Generated-palette cache selection and reconstruction. */
 
+#include <array>
+#include <type_traits>
+#include <utility>
 #include "core/render/pullback/color_state.h"
 #include "core/render/pullback/contract.h"
 #include "core/color/hue_rotation_lut.h"

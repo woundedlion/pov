@@ -90,7 +90,7 @@ Each terminal footprint reserves its body plus 0.5 mm on every side with a
 front courtyard and a footprint-local component keepout. Traces, vias and
 copper pours remain allowed beneath the plastic body. The placed draft packs
 against the larger reservation; the unplaced output locks these connectors
-at `TERMINAL_EDGE_PLACEMENTS` and checks the wire approaches against the
+at `TERMINAL_EDGE_PLACEMENTS_1_2` and checks the wire approaches against the
 front courtyards and mounting reservations. On the routed board, trial-fit
 the actual ferrules, screw tool and harness, including the cable bend radius,
 Teensy USB plug and rotor clearance.

@@ -14,6 +14,7 @@
 #include "core/memory.h"
 #include "core/platform/cycle_counting.h"
 #include "core/render/pullback/composed_policies.h"
+#include "core/render/spacetime.h"
 
 /** @file composed_interval.h
  * @brief Retained frame endpoints and column-time sampling for composed effects.

@@ -2584,7 +2584,7 @@ inline std::span<const Case> all_cases() {
                "RadialSurface: interval crosses multiple sectors"},
               {"radial_surface_mask_unbound", case_radial_surface_mask_unbound,
                "core/render/scan/radial_surface_candidate_mask.h",
-               "(rows != nullptr) RadialSurfaceCandidateMask: unbound mask"},
+               "(cells != nullptr) RadialSurfaceCandidateMask: unbound mask"},
               {"radial_surface_mask_negative_footprint",
                case_radial_surface_mask_negative_footprint,
                "core/render/scan/radial_surface_candidate_mask.h",

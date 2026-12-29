@@ -8,6 +8,7 @@
 #include "core/memory.h"
 #include "core/render/canvas.h"
 #include "core/render/pipeline_ref.h"
+#include "core/render/filter/pipeline.h"
 #include "core/render/filter/screen_anti_alias.h"
 #include "core/render/spacetime/pose_table.h"
 #include <limits>

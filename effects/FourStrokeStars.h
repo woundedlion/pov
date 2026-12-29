@@ -15,6 +15,8 @@
 #include "core/platform/effect_identity.h"
 #include "core/render/scan/four_stroke.h"
 
+#include <optional>
+
 namespace hs_test::effects_tests {
 struct FourStrokeStarsWhiteBox;
 } // namespace hs_test::effects_tests

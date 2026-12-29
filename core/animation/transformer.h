@@ -18,7 +18,10 @@
 #include "core/math/mobius.h"
 #include "core/engine/concepts.h"
 #include "core/memory.h"
+#include <cmath>
+#include <cstdint>
 #include <type_traits>
+#include <utility>
 #include "core/vendor/FastNoiseLite.h"
 #include "core/animation/animation.h"
 

@@ -11,6 +11,8 @@ from pcb_pack import keepout_rects
 from pcb_layouts import (BOARD_ID_LABEL, DRAFT_BOARD_ID_LEGEND_GAP_MM,
                          ROLE_LEGEND, TEENSY_CUT_MARK, local_routes, pin_silk_marks)
 
+BOARD_UID_SITE = "pcb.py:main"  # Stable UUID seed.
+
 
 def header(ctx):
     """Serialize the board's header."""
@@ -60,7 +62,7 @@ def nets_outline(netlist, placement):
     # board outline (Edge.Cuts)
     lines.append(f'\t(gr_rect (start 0 0) (end {fmt(length)} {fmt(PCB_W)}) '
                  '(stroke (width 0.15) (type solid)) (fill none) (layer "Edge.Cuts") '
-                 f'(uuid "{uid(site="pcb.py:main")}"))')
+                 f'(uuid "{uid(site=BOARD_UID_SITE)}"))')
     return lines
 
 
@@ -72,7 +74,7 @@ def ground_planes(netlist, placement):
               (placement.length, PCB_W), (0, PCB_W))
     return [line for layer in GROUND_PLANE_LAYERS
             for line in zone_sexpr(
-                (layer,), f"{GROUND_NET} plane {layer}", uid(site="pcb.py:main"), points,
+                (layer,), f"{GROUND_NET} plane {layer}", uid(site=BOARD_UID_SITE), points,
                 ZONE_DEFAULTS, net=(netlist.netid[GROUND_NET], GROUND_NET),
                 clearance=UNPLACED_RULES["min_clearance"]).splitlines()]
 
@@ -82,7 +84,7 @@ def keepout_zones(placement):
     lines = []
     for ref, (x0, y0, x1, y1) in keepout_rects(placement.length).items():
         lines.extend(zone_sexpr(
-            copper_layer_names(), f"{ref} screw head", uid(site="pcb.py:main"),
+            copper_layer_names(), f"{ref} screw head", uid(site=BOARD_UID_SITE),
             ((x0, y0), (x1, y0), (x1, y1), (x0, y1)), KEEPOUT_FLOORS,
             net=(0, ""), keepout="(tracks not_allowed) (vias not_allowed) (pads allowed)"
             " (copperpour not_allowed) (footprints allowed)").splitlines())
@@ -95,16 +97,16 @@ def annotations(ctx, placement, foot_nodes):
     note, fixed, placements = placement.note, placement.fixed, placement.positions
     lines = []
     lines.append(f'\t(gr_text {sexp.quote(note)}'
-                 f' (at 4 -4 0) (layer "Cmts.User") (uuid "{uid(site="pcb.py:main")}") '
+                 f' (at 4 -4 0) (layer "Cmts.User") (uuid "{uid(site=BOARD_UID_SITE)}") '
                  '(effects (font (size 2 2) (thickness 0.3)) (justify left bottom)))')
     if unplaced:
         usb_label_y = fmt(fixed["U_MCU"][1] - 0.2)
         lines.append(f'\t(gr_text {sexp.quote("USB PLUG KEEP-OUT")} (at 5.3 {usb_label_y} 90)'
-                     f' (layer "Dwgs.User") (uuid "{uid(site="pcb.py:main")}") '
+                     f' (layer "Dwgs.User") (uuid "{uid(site=BOARD_UID_SITE)}") '
                      '(effects (font (size 0.8 0.8) (thickness 0.15))))')
         for text, x, y in pin_silk_marks(ctx, fixed):
             lines.append(f'\t(gr_text {sexp.quote(text)} (at {fmt(x)} {fmt(y)} 0)'
-                         f' (layer "B.SilkS") (uuid "{uid(site="pcb.py:main")}") '
+                         f' (layer "B.SilkS") (uuid "{uid(site=BOARD_UID_SITE)}") '
                          '(effects (font (size 0.8 0.8) (thickness 0.15)) (justify mirror)))')
         for ref, label in (("J1", "PWR"), ("J2", "LED OUT"),
                            ("J3A", "SYNC IN"), ("J3B", "SYNC OUT")):
@@ -117,7 +119,7 @@ def annotations(ctx, placement, foot_nodes):
                 label_x, label_y, angle = x + 3.6, y + 1.27, 90
             lines.append(f'\t(gr_text {sexp.quote(label)} '
                          f'(at {fmt(label_x)} {fmt(label_y)} {angle}) '
-                         f'(layer "B.SilkS") (uuid "{uid(site="pcb.py:main")}") '
+                         f'(layer "B.SilkS") (uuid "{uid(site=BOARD_UID_SITE)}") '
                          '(effects (font (size 0.8 0.8) (thickness 0.15)) (justify mirror)))')
     legend_x, teensy_y, _ = placements["U_MCU"]
     teensy_y_offset = teensy_y - layout.fixed["U_MCU"][1]
@@ -129,7 +131,7 @@ def annotations(ctx, placement, foot_nodes):
         elif not unplaced and text == BOARD_ID_LABEL:
             text_x = min(text_x, legend_x - DRAFT_BOARD_ID_LEGEND_GAP_MM)
         lines.append(f'\t(gr_text {sexp.quote(text)} (at {fmt(text_x)} {fmt(y)} 0)'
-                     f' (layer "B.SilkS") (uuid "{uid(site="pcb.py:main")}") '
+                     f' (layer "B.SilkS") (uuid "{uid(site=BOARD_UID_SITE)}") '
                      f'(effects (font (size {fmt(size)} {fmt(size)})'
                      f' (thickness {fmt(max(0.15, size*0.15))})) (justify mirror)))')
     return lines

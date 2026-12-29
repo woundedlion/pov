@@ -19,6 +19,7 @@
 #include "core/math/mobius.h"
 #include "core/math/ripple.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <limits>

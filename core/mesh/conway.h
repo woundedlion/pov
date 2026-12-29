@@ -9,7 +9,10 @@
  * @brief Conway polyhedron operators and the mesh utilities they share.
  */
 
+#include <algorithm>
 #include <bit>
+#include <cmath>
+#include <cstdint>
 #include "core/math/geometry.h"
 #include "core/mesh/mesh.h"
 #include "core/mesh/relax_bake.h"

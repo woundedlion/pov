@@ -8,15 +8,12 @@
 
 #if HS_ENABLE_CHAIN_INTERPRETER
 
-#include "core/animation/animation.h"
 #include "core/pattern/noise.h"
-#include "core/render/pullback/material.h"
 #include "core/render/pullback/operators/model.h"
 #include "core/render/pullback/stage.h"
 #include "core/render/pullback/runtime_seeds.h"
 #include "core/render/pullback/spatial_walk.h"
 #include "core/render/spacetime/field.h"
-#include "core/render/spacetime.h"
 
 /**
  * @file common.h

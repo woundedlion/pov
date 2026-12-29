@@ -11,6 +11,7 @@
 #include "core/math/periodic.h"
 #include "core/platform/attributes.h"
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 

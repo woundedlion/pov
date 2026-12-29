@@ -18,6 +18,7 @@
 #include "core/render/pullback/authored_warp.h"
 #include "core/render/pullback/tangent_surface.h"
 #include "core/render/pullback/hex_morph_table.h"
+#include "core/render/spacetime.h"
 
 /** @file composed_providers.h
  * @brief Providers binding pullback stages to a composed effect's

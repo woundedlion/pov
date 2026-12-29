@@ -4,6 +4,10 @@
  */
 #pragma once
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <utility>
 #include "core/math/scalar_kernels.h"
 #include "core/mesh/mesh.h"
 

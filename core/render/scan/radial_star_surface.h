@@ -201,7 +201,7 @@ public:
               ++stats->mask_prepares;
               stats->mask_candidates += work.candidates;
               stats->mask_pieces += work.pieces;
-              stats->mask_row_writes += work.row_writes;
+              stats->mask_cell_writes += work.cell_writes;
             }
           (void)work;
         }

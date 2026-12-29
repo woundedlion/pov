@@ -8,7 +8,6 @@
  * @brief Feedback row compositing and lane resolution. */
 
 #include "core/render/filter/pixel_feedback.h"
-#include "core/render/filter/pixel_feedback/frame.h"
 
 namespace Filter::Pixel {
 

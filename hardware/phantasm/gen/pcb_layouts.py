@@ -6,8 +6,9 @@ from kicad_common import (uid, fmt, F, rotate_point, footprint_pose)
 from pcb_model import TERMINAL_LIBIDS, GenerationContext, silk_revision
 from revision_policy import DEFAULT_REVISION, RevisionLayout, revision_paths
 
+LOCAL_ROUTE_UID_SITE = "pcb.py:local_routes"  # Stable UUID seed.
 
-TERMINAL_EDGE_PLACEMENTS = {
+TERMINAL_EDGE_PLACEMENTS_1_2 = {
     "J1": (3.43, 8.95, 0),
     "J2": (25.5, 3.43, 270),
     "J3A": (38.0, 3.43, 270),
@@ -110,7 +111,7 @@ ID_JUMPER_LEGEND = ("N8 ID2 OPEN=0-3 GND=4-7; M=OPEN; SHLD=M", 29.5, 0.8)
 REVISION_LAYOUTS = {
     "1.2": RevisionLayout(
         front_fixed_layout=False,
-        edge_placements=TERMINAL_EDGE_PLACEMENTS,
+        edge_placements=TERMINAL_EDGE_PLACEMENTS_1_2,
         fixed=COMPONENT_PLACEMENTS_1_2,
         local_routes=(
             (("C_DEC1", "1"), ("U_MCU", "VIN"), ()),
@@ -224,7 +225,7 @@ def local_routes(ctx, footprints):
             lines.append(f'\t(segment (start {fmt(a[0])} {fmt(a[1])}) '
                          f'(end {fmt(b[0])} {fmt(b[1])}) (width 0.2) '
                          f'(layer "F.Cu") (net {net[0]}) '
-                         f'(uuid "{uid(site="pcb.py:local_routes")}") (locked yes))')
+                         f'(uuid "{uid(site=LOCAL_ROUTE_UID_SITE)}") (locked yes))')
     for source, end in layout.ground_routes:
         start, net = terminal(*source)
         if str(net[-1]).lstrip("/") != GROUND_NET:
@@ -232,10 +233,10 @@ def local_routes(ctx, footprints):
         lines.append(f'\t(segment (start {fmt(start[0])} {fmt(start[1])}) '
                      f'(end {fmt(end[0])} {fmt(end[1])}) (width 0.3) '
                      f'(layer "F.Cu") (net {net[0]}) '
-                     f'(uuid "{uid(site="pcb.py:local_routes")}") (locked yes))')
+                     f'(uuid "{uid(site=LOCAL_ROUTE_UID_SITE)}") (locked yes))')
         lines.append(f'\t(via (at {fmt(end[0])} {fmt(end[1])}) '
                      '(size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") '
-                     f'(net {net[0]}) (uuid "{uid(site="pcb.py:local_routes")}") (locked yes))')
+                     f'(net {net[0]}) (uuid "{uid(site=LOCAL_ROUTE_UID_SITE)}") (locked yes))')
     return lines
 
 

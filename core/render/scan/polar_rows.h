@@ -18,6 +18,8 @@
 #include "core/memory.h"
 #include "core/pattern/polar_noise.h"
 #include "core/platform/platform.h"
+#include "core/render/canvas.h"
+#include "core/render/filter/pipeline.h"
 #include "core/render/filter/splat.h"
 
 namespace Scan {

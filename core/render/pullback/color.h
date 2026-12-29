@@ -4,6 +4,11 @@
  */
 #pragma once
 
+#include <array>
+#include <concepts>
+#include <cstdint>
+#include <type_traits>
+#include <utility>
 #include "core/render/pullback/contract.h"
 #include "core/color/hue_rotation_lut.h"
 #include "core/color/palette_lab_lut.h"

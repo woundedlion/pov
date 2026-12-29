@@ -25,6 +25,7 @@
 #include "core/color/color_space.h"
 #include "core/engine/engine.h"
 #include "core/math/geometry.h"
+#include "core/platform/effect_identity.h"
 #include "core/render/filter/screen_direct_aa_sink.h"
 #include "core/render/plot/branch_forest.h"
 #include "core/render/scan/branch_forest.h"

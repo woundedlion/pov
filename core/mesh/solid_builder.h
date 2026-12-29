@@ -4,7 +4,10 @@
  */
 #pragma once
 
+#include <bit>
 #include <cstddef>
+#include <cstdint>
+#include <utility>
 #include "core/memory.h"
 #include "core/mesh/conway.h"
 #include "core/mesh/hankin.h"

@@ -8,7 +8,6 @@
  * @brief Feedback frame sampling and held pixel taps. */
 
 #include "core/render/filter/pixel_feedback.h"
-#include "core/render/filter/pixel_feedback/reconstruction.h"
 
 namespace Filter::Pixel {
 

@@ -14,6 +14,7 @@
 #include <cmath>
 #include "core/math/periodic.h"
 #include "core/math/scalar_kernels.h"
+#include "core/platform/platform.h"
 
 namespace math {
 

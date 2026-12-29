@@ -12,6 +12,7 @@
 #include <variant>
 #include "core/color/authored_palette.h"
 #include "core/color/palette_cycler.h"
+#include "core/math/easing.h"
 #include "core/memory.h"
 #include "core/platform/attributes.h"
 #include "core/render/pullback/composed_descriptors.h"

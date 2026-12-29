@@ -7,11 +7,14 @@
 /** @file shade.h
  * @brief Depth appearance, layer compositing and subray filtering. */
 
-#include "core/math/scalar_kernels.h"
 #include <array>
+#include <cmath>
+#include <cstddef>
 #include <type_traits>
 #include "core/color/baked_palette.h"
 #include "core/color/layer_composite.h"
+#include "core/color/pixel.h"
+#include "core/math/scalar_kernels.h"
 #include "core/render/ray/events.h"
 #include "core/render/ray/march.h"
 

@@ -9,7 +9,6 @@
 
 #include "core/math/pixel_mapping.h"
 #include "core/render/filter/pixel_feedback.h"
-#include "core/render/filter/pixel_feedback/sweeps.h"
 
 namespace Filter::Pixel {
 

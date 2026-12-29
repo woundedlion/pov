@@ -46,7 +46,7 @@ struct SurfaceAreaStats {
   uint64_t mask_prepares = 0;     ///< Candidate-mask preparations.
   uint64_t mask_candidates = 0;   ///< Canonical candidate segments prepared.
   uint64_t mask_pieces = 0;       ///< Padded candidate pieces.
-  uint64_t mask_row_writes = 0;   ///< Candidate-cell updates.
+  uint64_t mask_cell_writes = 0;  ///< Candidate-cell updates.
 };
 
 } // namespace Scan

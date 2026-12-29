@@ -7,6 +7,10 @@
 /** @file
  * @brief Prepared palette and modulation endpoint state. */
 
+#include <cmath>
+#include <concepts>
+#include <cstdint>
+#include <type_traits>
 #include "core/math/3dmath.h"
 #include "core/render/pullback/contract.h"
 #include "core/color/hue_rotation_lut.h"

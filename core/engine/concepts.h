@@ -13,6 +13,7 @@
 
 #include <concepts>
 #include <cstddef>     // std::nullptr_t
+#include <cstdint>     // uint32_t
 #include <memory>      // std::addressof
 #include <type_traits> // std::remove_cvref_t
 #include <utility>     // std::forward

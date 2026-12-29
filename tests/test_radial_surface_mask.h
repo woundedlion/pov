@@ -84,7 +84,7 @@ inline void check_radial_surface_mask(float pad) {
     const auto stats = mask.prepare(surface, pad);
     candidates += stats.candidates;
     pieces += stats.pieces;
-    writes += stats.row_writes;
+    writes += stats.cell_writes;
     Boundary::visit_candidates(surface, [&](const auto &candidate) {
       for (int along = 0; along <= 32; ++along) {
         const float t = along / 32.0f;
@@ -128,7 +128,7 @@ inline void check_radial_surface_mask(float pad) {
               static_cast<double>(interval_bits) / marked);
   HS_EXPECT_LE(candidates, PHASES * (3u * INTERVALS + 2u));
   std::printf(
-      "  mask %dx%d N=%d pad=%g: probes=%u misses=%u marked=%u/%u candidates=%u pieces=%u row_writes=%u bytes=%zu\n",
+      "  mask %dx%d N=%d pad=%g: probes=%u misses=%u marked=%u/%u candidates=%u pieces=%u cell_writes=%u bytes=%zu\n",
       RADIAL, ANGULAR, INTERVALS, pad, probes, misses, marked, total,
       candidates, pieces, writes, Mask::STORAGE_BYTES);
 }

@@ -15,6 +15,7 @@
 
 #include "core/animation/branch_growth/layout.h"
 #include "core/memory.h"
+#include "core/platform/attributes.h"
 
 namespace Animation::detail {
 

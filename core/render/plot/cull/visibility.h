@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include "core/memory.h"
 #include "core/render/filter/splat.h"
 #include "core/render/pipeline_ref.h"

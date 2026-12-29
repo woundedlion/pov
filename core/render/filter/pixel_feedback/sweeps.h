@@ -9,7 +9,6 @@
 
 #include "core/color/pixel.h"
 #include "core/render/filter/pixel_feedback.h"
-#include "core/render/filter/pixel_feedback/rows.h"
 
 namespace Filter::Pixel {
 

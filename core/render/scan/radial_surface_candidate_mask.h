@@ -37,9 +37,9 @@ class RadialSurfaceCandidateMask {
 public:
   /** @brief Preparation operation census. */
   struct Stats {
-    uint32_t candidates = 0; ///< Canonical candidate segments.
-    uint32_t pieces = 0;     ///< Padded segment pieces.
-    uint32_t row_writes = 0; ///< Candidate-cell updates.
+    uint32_t candidates = 0;  ///< Canonical candidate segments.
+    uint32_t pieces = 0;      ///< Padded segment pieces.
+    uint32_t cell_writes = 0; ///< Candidate-cell updates.
   };
 
   /** @brief Mask cells per hemisphere. */
@@ -47,10 +47,10 @@ public:
   /** @brief Bytes of mask cells per hemisphere. */
   static constexpr size_t STORAGE_BYTES = sizeof(Storage) * STORAGE_COUNT;
 
-  /** @brief Allocates reusable mask rows.
+  /** @brief Allocates reusable mask cells.
    * @param arena Storage owner. */
   HS_FLASH_MEMBER void bind(Arena &arena) {
-    rows = arena.allocate_n<Storage>(STORAGE_COUNT);
+    cells = arena.allocate_n<Storage>(STORAGE_COUNT);
   }
 
   /** @brief Marks every possible jump within the supplied pixel radius.
@@ -69,12 +69,12 @@ public:
                                     float footprint_radius,
                                     float complex_motion = 0,
                                     float adjacent_phase_motion = -1) {
-    HS_CHECK(rows != nullptr, "RadialSurfaceCandidateMask: unbound mask");
+    HS_CHECK(cells != nullptr, "RadialSurfaceCandidateMask: unbound mask");
     HS_CHECK(footprint_radius >= 0,
              "RadialSurfaceCandidateMask: negative footprint");
     HS_CHECK(complex_motion >= 0,
              "RadialSurfaceCandidateMask: negative motion");
-    std::fill_n(rows, STORAGE_COUNT, Storage(0));
+    std::fill_n(cells, STORAGE_COUNT, Storage(0));
     group_shift = 0;
     while ((surface.interval_count() >> group_shift) >= 32)
       ++group_shift;
@@ -164,7 +164,7 @@ public:
     const int radial = std::clamp(int(r2 * radial_scale), 0, RADIAL_BINS - 1);
     const int angle = math::wrap_positive(
         radial_floor_int(theta * angular_scale), ANGULAR_BINS);
-    return rows[radial * ANGULAR_BINS + angle];
+    return cells[radial * ANGULAR_BINS + angle];
   }
 
   /** @return Shift mapping a source interval to its candidate bit. */
@@ -255,21 +255,21 @@ private:
       Bits pending = bits;
       while (pending) {
         const int angle = std::countr_zero(pending);
-        rows[row * ANGULAR_BINS + angle] |= source_bit;
+        cells[row * ANGULAR_BINS + angle] |= source_bit;
         pending &= pending - 1;
         if constexpr (COUNT)
-          ++stats.row_writes;
+          ++stats.cell_writes;
       }
     }
   }
 
-  Storage *rows = nullptr; ///< Interval masks per radial and angular bin.
-  uint32_t source_bit = 0; ///< Interval group bit for the active candidate.
-  int group_shift = 0;     ///< Right shift from interval index to group index.
-  float padding = 0,       ///< Footprint and motion padding in chart units.
-      extent2 = 0,         ///< Squared padded maximum radius.
-      radial_scale = 0,    ///< Radial bins per squared chart unit.
-      angular_scale = 0,   ///< Angular bins per radian.
+  Storage *cells = nullptr; ///< Interval masks per radial and angular bin.
+  uint32_t source_bit = 0;  ///< Interval group bit for the active candidate.
+  int group_shift = 0;      ///< Right shift from interval index to group index.
+  float padding = 0,        ///< Footprint and motion padding in chart units.
+      extent2 = 0,          ///< Squared padded maximum radius.
+      radial_scale = 0,     ///< Radial bins per squared chart unit.
+      angular_scale = 0,    ///< Angular bins per radian.
       inverse_step = 0; ///< Reciprocal target segment length for subdivision.
 };
 
