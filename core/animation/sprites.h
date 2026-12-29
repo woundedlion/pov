@@ -79,11 +79,11 @@ public:
       // Frame 1 is the first drawn frame; a visible ramp needs two frames.
       if (this->fade_in_duration < 2 && requested_fade_in > 0 &&
           this->duration >= 3)
-        this->fade_in_duration = 2;
+        this->fade_in_duration = std::min(2, requested_fade_in);
       this->fade_out_duration = this->duration - this->fade_in_duration;
       if (this->fade_out_duration < 2 && requested_fade_out > 0 &&
           this->duration >= 3)
-        this->fade_out_duration = 2;
+        this->fade_out_duration = std::min(2, requested_fade_out);
     }
     // A duration-1 sprite's sole frame is t==duration, where the fade-out ramp
     // reaches 0; drop fade-out so that frame isn't drawn fully transparent.

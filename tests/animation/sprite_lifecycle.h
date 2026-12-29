@@ -199,6 +199,22 @@ inline void test_sprite_scaled_fade_out_dims_penultimate_frame() {
   HS_EXPECT_NEAR(opacity[2], 0.0f, 1e-6f);
 }
 
+/** @brief Scaling overlapping fades keeps a one-frame ramp at one frame. */
+inline void test_sprite_scaling_preserves_one_frame_fades() {
+  float opacity = -1.0f;
+  auto draw = [&](Canvas &, float value) { opacity = value; };
+  Animation::Sprite opening(draw, 8, {.fade_in = {1}, .fade_out = {8}});
+  opening.step(fake_canvas());
+  HS_EXPECT_EQ(opacity, 1.0f);
+
+  Animation::Sprite closing(draw, 8, {.fade_in = {8}, .fade_out = {1}});
+  for (int frame = 0; frame < 7; ++frame)
+    closing.step(fake_canvas());
+  HS_EXPECT_EQ(opacity, 1.0f);
+  closing.step(fake_canvas());
+  HS_EXPECT_EQ(opacity, 0.0f);
+}
+
 /** @brief One-frame sprites stay opaque and fade-out uses its easing. */
 inline void test_sprite_one_frame_and_eased_fade_out() {
   for (int duration : {0, 1}) {
