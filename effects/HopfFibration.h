@@ -13,6 +13,7 @@
 
 #include "core/platform/effect_identity.h"
 #include "core/animation/orientation.h"
+#include "core/animation/trails.h"
 #include "core/engine/engine.h"
 #include "core/render/filter/screen_direct_aa_sink.h"
 #include <span>
@@ -385,10 +386,9 @@ private:
                                    size_t len) const {
     float t = progress;
     if (time != 1.0f) {
-      const float previous =
-          trail_was_full
-              ? fminf(1.0f, t + 1.0f / (len - 1))
-              : (len > 2 ? fminf(1.0f, t * (len - 1) / (len - 2)) : t);
+      const Animation::TrailAge age{static_cast<float>(len - 1),
+                                    trail_was_full};
+      const float previous = fminf(1.0f, age.start(t));
       t = fmaxf(0.0f, previous + (t - previous) * time);
     }
     Color4 c = faded_color(t);

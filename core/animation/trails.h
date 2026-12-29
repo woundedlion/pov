@@ -193,8 +193,13 @@ struct TrailAge {
 
   /** @brief Precomputes the frame-start progress transform.
    * @return Scale and shift before clamping at the previous head. */
-  HS_HOT_INLINE Transform start() const {
-    return {filling() ? spans / (spans - 1.0f) : 1.0f, shift()};
+  HS_HOT_INLINE Transform start() const { return {scaled(1.0f), shift()}; }
+
+  /** @brief Maps progress to the frame start before clamping.
+   * @param progress Frame-end progress.
+   * @return Progress scaled before division, offset for eviction. */
+  HS_HOT_INLINE float start(float progress) const {
+    return scaled(progress) + shift();
   }
 
   /** @brief Precomputes the change in progress for interpolation.
@@ -204,6 +209,9 @@ struct TrailAge {
   }
 
 private:
+  HS_HOT_INLINE float scaled(float progress) const {
+    return filling() ? progress * spans / (spans - 1.0f) : progress;
+  }
   HS_HOT_INLINE bool filling() const { return !evicted && spans > 1.0f; }
   HS_HOT_INLINE float shift() const { return evicted ? 1.0f / spans : 0.0f; }
 };
