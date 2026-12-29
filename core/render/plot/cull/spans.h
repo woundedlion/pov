@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstring>
+#include "core/math/periodic.h"
 #include "core/math/pixel_mapping.h"
 #include "core/math/scalar_kernels.h"
 #include "core/render/plot/cull/region.h"
@@ -162,22 +163,6 @@ static inline void finish_col_span_one_period(float start, float length,
 }
 
 /**
- * @brief Wraps a column delta into [0, W) with a single conditional add.
- * @tparam W Rasterization width (pixel grid).
- * @param d Delta to wrap; must lie in (-W, W).
- * @return The wrapped delta in [0, W), bit-identical to wrap(d, W) over that
- *   domain.
- * @details `d + W` can round up to exactly W for a tiny negative d; the upper
- * guard folds that back to 0, as wrap's own half-open guard does.
- */
-template <int W> static HS_HOT_INLINE inline float wrap_one_period(float d) {
-  HS_AUDIT_CHECK(d > -W && d < W);
-  if (d < 0.0f)
-    d += W;
-  return (d >= W) ? 0.0f : d;
-}
-
-/**
  * @brief Shifts a column at most one period toward a reference.
  * @tparam W Rasterization width (pixel grid).
  * @param column Column to shift.
@@ -221,7 +206,7 @@ geodesic_col_span_cols(float ca, float cb, const math::Vector &a,
   if (es.total < EPS_GEODESIC_SEGMENT) {
     // The renderer collapses the edge to a dot at a; span both endpoints the
     // short way around.
-    const float d = wrap_one_period<W>(cb - ca);
+    const float d = math::fast_wrap(cb - ca, W);
     if (d <= W * 0.5f) {
       s_f = ca;
       len_f = d;
@@ -247,10 +232,10 @@ geodesic_col_span_cols(float ca, float cb, const math::Vector &a,
 
     if (es.axis.y < 0.0f) { // longitude increases from a
       s_f = ca;
-      len_f = wrap_one_period<W>(ce - ca);
+      len_f = math::fast_wrap(ce - ca, W);
     } else {
       s_f = ce;
-      len_f = wrap_one_period<W>(ca - ce);
+      len_f = math::fast_wrap(ca - ce, W);
     }
   }
 

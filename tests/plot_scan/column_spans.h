@@ -779,9 +779,9 @@ inline void test_finish_col_span_one_period() {
 }
 
 /**
- * @brief The conditional-add column wrap is bit-exact with wrap() over (-W, W).
+ * @brief `math::fast_wrap` matches `math::wrap` bit for bit on column deltas.
  */
-inline void test_wrap_one_period_matches_modulo() {
+inline void test_fast_wrap_column_delta_matches_modulo() {
   constexpr int W = 288;
   constexpr float FW = static_cast<float>(W);
   int divergent = 0;
@@ -789,7 +789,7 @@ inline void test_wrap_one_period_matches_modulo() {
   float first_bad = 2.0f * FW; // outside the domain, so no probe can match it
   auto check = [&](float d) {
     ++probed;
-    const float fast = Plot::wrap_one_period<W>(d);
+    const float fast = math::fast_wrap(d, W);
     const float exact = math::wrap(d, FW);
     if (std::bit_cast<uint32_t>(fast) != std::bit_cast<uint32_t>(exact)) {
       if (divergent == 0)

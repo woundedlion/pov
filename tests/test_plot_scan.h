@@ -192,7 +192,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_geodesic_gates_keep_polar_taps);
   HS_RUN(test_raw_geodesic_edge_gate_parity);
   HS_RUN(test_finish_col_span_one_period);
-  HS_RUN(test_wrap_one_period_matches_modulo);
+  HS_RUN(test_fast_wrap_column_delta_matches_modulo);
   HS_RUN(test_cartesian_quadrant_gate_classification);
   HS_RUN(test_cartesian_latitude_gate_covers_row_map_error);
   HS_RUN(test_cartesian_quadrant_gate_is_conservative);
