@@ -452,30 +452,10 @@ inline bool valid(const CompactTilingSourceParams &params) {
 /** @brief Samples the nearest edge of the runtime's compact stored tiling.
  * @tparam State Provider of tiling parameters.
  */
-template <typename State> struct CompactTilingEdges : ApproximationDefaults {
-  using Binding =
-      typename State::Binding; ///< Pipeline binding supplied by the provider.
-  using FrameState =
-      typename State::FrameState; ///< Frame state read by the provider.
-
-  /// Edge geometry and coverage controls for one frame.
-  struct Prepared {
-    SphereTilingAnyEdgeView edges; ///< View into the runtime's edge store.
-    SphereTilingEdgeBand band{0.0f,
-                              0.05f}; ///< Angular stroke and fringe limits.
-  };
-
-  /** @brief Resolves the stored geometry and the frame's band.
-   * @param frame Current parameter state and edge store.
-   * @return The stored edges, or none without a store. */
-  static Prepared prepare(const FrameState &frame) {
-    const auto &params = State::params(frame);
-    return {frame.source_store ? static_cast<const SphereTilingCompactStore *>(
-                                     frame.source_store)
-                                     ->edges()
-                               : SphereTilingAnyEdgeView{},
-            SphereTilingEdgeBand(params.line_thickness, params.line_softness)};
-  }
+template <typename State>
+struct CompactTilingEdges : SingleTilingEdges<State, SphereTilingCompactStore> {
+  using typename SingleTilingEdges<State, SphereTilingCompactStore>::FrameState;
+  using typename SingleTilingEdges<State, SphereTilingCompactStore>::Prepared;
 
   /** @brief Samples the nearest stored edges in the input direction.
    * @param input Sphere direction and carried path length.

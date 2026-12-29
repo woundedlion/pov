@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <span>
 #include <type_traits>
+#include <utility>
 #include "core/render/pullback/composed_effect.h"
 #include "core/render/pullback/sphere_tiling.h"
 #include "core/render/pullback/spherical_tiling_source.h"
@@ -185,22 +186,22 @@ inline bool valid(const SphericalTilingSourceParams &params) {
          SphereTilingEdgeStore::admits(params.solid);
 }
 
-/** @brief Samples the nearest edge of the runtime's stored spherical tiling.
+/** @brief Prepares the edge view and band for a single tiling endpoint.
  * @tparam State Provider of tiling parameters.
- */
-template <typename State> struct StoredTilingEdges : ApproximationDefaults {
+ * @tparam Store Runtime edge store. */
+template <typename State, typename Store>
+struct SingleTilingEdges : ApproximationDefaults {
   using Binding =
       typename State::Binding; ///< Pipeline binding supplied by the provider.
   using FrameState =
       typename State::FrameState; ///< Frame state read by the provider.
 
-  static_assert(
-      !requires(const FrameState &frame) { frame.source_morph; },
-      "the stored tiling holds one endpoint and cannot morph");
+  /// View of the stored edges.
+  using EdgeView = decltype(std::declval<const Store &>().edges());
 
   /// Edge geometry and coverage controls for one frame.
   struct Prepared {
-    SphereTilingEdgeView edges; ///< View into the runtime's edge store.
+    EdgeView edges; ///< View into the runtime's edge store.
     SphereTilingEdgeBand band{0.0f,
                               0.05f}; ///< Angular stroke and fringe limits.
   };
@@ -212,12 +213,23 @@ template <typename State> struct StoredTilingEdges : ApproximationDefaults {
    * @return The stored edges, or none without a store. */
   static Prepared prepare(const FrameState &frame) {
     const auto &params = State::params(frame);
-    return {frame.source_store
-                ? static_cast<const SphereTilingEdgeStore *>(frame.source_store)
-                      ->edges()
-                : SphereTilingEdgeView{},
+    const auto *store = static_cast<const Store *>(frame.source_store);
+    return {store ? store->edges() : EdgeView{},
             SphereTilingEdgeBand(params.line_thickness, params.line_softness)};
   }
+};
+
+/** @brief Samples the nearest edge of the runtime's stored spherical tiling.
+ * @tparam State Provider of tiling parameters.
+ */
+template <typename State>
+struct StoredTilingEdges : SingleTilingEdges<State, SphereTilingEdgeStore> {
+  using typename SingleTilingEdges<State, SphereTilingEdgeStore>::FrameState;
+  using typename SingleTilingEdges<State, SphereTilingEdgeStore>::Prepared;
+
+  static_assert(
+      !requires(const FrameState &frame) { frame.source_morph; },
+      "the stored tiling holds one endpoint and cannot morph");
 
   /** @brief Samples the nearest stored edges in the input direction.
    * @param input Sphere direction and carried path length.
