@@ -66,6 +66,7 @@ def verify_upload(path, body, source, image):
     provenance = PROVENANCE.findall(body)
     fields = dict(provenance)
     require(len(fields) == len(provenance), f"{path}: repeated provenance")
+    require("port" in fields, f"{path}: missing port provenance")
     selection = next(line for line in body.splitlines() if line.startswith("profile selected "))
     selected = SELECTION.fullmatch(selection)
     require(selected and selected.group(2, 3) == ("0", "standalone"), f"{path}: wrong segment or mode")

@@ -116,6 +116,14 @@ class Qualification(unittest.TestCase):
                 self.write(0, **options)
                 self.verify()
 
+    def test_missing_port_provenance(self):
+        path = self.root / "full-sweep-COM3.log"
+        log = path.read_text(encoding="utf-8").replace("profile provenance: port=COM3\n", "")
+        path.write_text(log, encoding="utf-8")
+        with self.assertRaises(ValueError) as raised:
+            self.verify()
+        self.assertEqual(str(raised.exception), f"{path}: missing port provenance")
+
     def test_mismatched_hex(self):
         self.build["hex_sha256"] = "0" * 64
         with self.assertRaisesRegex(ValueError, "new sweep required"):
