@@ -320,6 +320,8 @@ def pad_copper(pad, origin, rotation, stack):
         delta = (width / 2 - radius, height / 2 - radius)
         return Capsule(transform((-delta[0], -delta[1])), transform(delta), radius, layers)
     if shape in {"rect", "roundrect"}:
+        if F(pad, "chamfer"):
+            raise ValueError("unsupported chamfered pad")
         ratio = float(sexp.val(pad, "roundrect_rratio", [0.25])[0]) if shape == "roundrect" else 0
         radius = min(width, height) * ratio
         if not 0 <= ratio <= 0.5:

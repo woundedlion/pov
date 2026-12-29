@@ -266,6 +266,7 @@ class ExactLandTests(unittest.TestCase):
 
     def test_unsupported_land_geometry_is_rejected(self):
         for shape, extra in (("unsupported", ""),
+                             ("roundrect", "(chamfer_ratio 0.4) (chamfer top_left)"),
                              ("custom", "(primitives (gr_curve))")):
             pad = sexp.parse_one(
                 f'(pad "1" smd {shape} (at 0 0) (size 1 1) (layers "F.Cu") {extra})')
