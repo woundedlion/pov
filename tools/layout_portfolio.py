@@ -108,6 +108,14 @@ def compare_allocations(pool, budget, seed, history, repeats=1):
     return result
 
 
+def _score_batch(trials, incumbent, meta, frames, cache, predictor, trust, margin, frame_filter):
+    layouts = [incumbent] + [incumbent | trial["moved"] for trial in trials]
+    results = cache.compare(meta, layouts, frame_filter)
+    for i, trial in enumerate(trials):
+        values = {frame: samples[i] for frame, samples in results.items()}
+        yield trial, values, score_window(frames, values, predictor, trust, margin)
+
+
 def screen(proposals, incumbent, controls, metas, cache, predictor, trust, margin, *, full):
     """Batch the same physical placement once per effect. Never impute a missing target."""
     groups = defaultdict(list)
@@ -123,11 +131,9 @@ def screen(proposals, incumbent, controls, metas, cache, predictor, trust, margi
             for trial in trials:
                 trial["missing"].append(effect)
             continue
-        layouts = [incumbent] + [incumbent | p["moved"] for p in trials]
-        results = cache.compare(meta, layouts, None if full else goal)
-        for i, trial in enumerate(trials):
-            values = {f: samples[i] for f, samples in results.items()}
-            trial["checks"][effect] = score_window(frames, values, predictor, trust, margin)
+        for trial, _, score in _score_batch(trials, incumbent, meta, frames, cache, predictor, trust, margin,
+                                            None if full else goal):
+            trial["checks"][effect] = score
     for p in proposals:
         checks = list(p["checks"].values())
         p["eligible"] = bool(checks) and not p["missing"] and all(c["eligible"] for c in checks)
@@ -430,11 +436,9 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
                                    fetch_config=cache.fetch_config)
 
         def evaluate(batch):
-            layouts = [incumbent] + [incumbent | p["moved"] for p in batch]
-            results = cache.compare(meta, layouts, goal)
-            for i, trial in enumerate(batch):
-                values = {f: v[i] for f, v in results.items()}
-                trial["target"] = score_window(frames, values, predictor, trust, margin)
+            for trial, values, score in _score_batch(batch, incumbent, meta, frames, cache, predictor, trust,
+                                                     margin, goal):
+                trial["target"] = score
                 if ranker:
                     trial["predictions"] = active.predictions(values.values(), predictor, ranker)
 
