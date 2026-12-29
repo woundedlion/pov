@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAYS
 from layout_records import (
     EMULATOR_TRACE_SOURCE, EVIDENCE_LEVELS as RECORDED_EVIDENCE_LEVELS, ITCM_PREFIX, ITCM_REGION,
-    LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES, SearchDefaults, is_itcm, manifest_spans, refill_cost_bounds,
-    require_cost_interval, require_nonnegative, trace_device_validated,
+    LIVE_PEAK_LIMIT_US, MEASURABLE_POLICIES as PER_SET_POLICIES, SHIPPING_ORDERED_SOURCES, SearchDefaults,
+    is_itcm, manifest_spans, refill_cost_bounds, require_cost_interval, require_nonnegative, trace_device_validated,
 )
 from teensy_memory import REGION_BOUNDS, region_for_address
 
@@ -42,7 +42,6 @@ TARGET_PEAK_US = 55_000
 #: Smallest default regression allowance for a control.
 MIN_ALLOWANCE_US = 150
 EVIDENCE_LEVELS = (*RECORDED_EVIDENCE_LEVELS, "missing")
-PER_SET_POLICIES = ("lru", "round_robin", "plru")
 # Two-way tree PLRU and LRU have the same victim bit.
 PROMOTING_POLICIES = ("lru", "plru")
 INITIAL_CACHE_STATES = ("cold", "warmup", "adversarial")
