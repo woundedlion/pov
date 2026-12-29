@@ -214,9 +214,10 @@ public:
   HS_SIZE_FLASH_MEMBER FrameInterval(const Frame &a, const Frame &b)
       : from(a), to(b),
         // Topology stays at the outgoing endpoint until the interval ends.
-        projection(a.projection_conjugate, projection_frame_active(a.params)
-                                               ? b.projection_conjugate
-                                               : a.projection_conjugate),
+        projection(a.projection_conjugate,
+                   same_projection_frame(a.params, b.params)
+                       ? b.projection_conjugate
+                       : a.projection_conjugate),
         outer(a.outer_conjugate, b.outer_conjugate),
         oscillation_delta(Spacetime::ClockInterval::prepare_delta(
             a.palette_oscillation_phase, b.palette_oscillation_phase, 1.0f)),

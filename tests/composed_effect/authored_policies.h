@@ -1175,29 +1175,35 @@ inline void test_authored_noise_seed_identity() {
                    expected.GetNoiseSingle(point.x, point.y, point.z), 1e-6f);
 }
 
-/// Projection motion begins only when the frame selector leaves identity.
-inline void test_authored_projection_interval_leaves_identity() {
+/// Frame selector changes hold the outgoing pose until the incoming endpoint.
+inline void test_authored_projection_frame_changes() {
   using namespace Pullback;
   using Fixture =
       StageFrame<AtlasProjectionParams, ResourceKind::PROJECTION, "projection">;
   using Policy = AuthoredProjection<
       ProjectionKind::STEREOGRAPHIC,
       ProjectionProvider<Fixture::Binding, AtlasProjectionParams>>;
-  Fixture::Frame from{}, to{};
-  from.params.get<"projection">().frame =
+  Fixture::Frame identity{}, spinning{}, tilted{};
+  identity.params.get<"projection">().frame =
       static_cast<uint8_t>(ProjectionFrame::IDENTITY);
-  to.params.get<"projection">().frame =
+  spinning.params.get<"projection">().frame =
       static_cast<uint8_t>(ProjectionFrame::SPIN_WANDER);
-  to.projection_conjugate = math::make_rotation(math::Y_AXIS, 0.7f);
-  const FrameInterval<Fixture::Frame> interval(from, to);
-  const auto middle = interval.at(0.5f);
-  HS_EXPECT_EQ(math::rotate(math::X_AXIS, middle.projection_conjugate),
-               math::X_AXIS);
-  HS_EXPECT_EQ(math::rotate(math::X_AXIS, Policy::frame_conjugate(middle)),
-               math::X_AXIS);
-  HS_EXPECT_EQ(
-      math::rotate(math::X_AXIS, Policy::frame_conjugate(interval.at(1.0f))),
-      math::rotate(math::X_AXIS, to.projection_conjugate));
+  spinning.projection_conjugate = math::make_rotation(math::Y_AXIS, 0.7f);
+  tilted.params.get<"projection">().frame =
+      static_cast<uint8_t>(ProjectionFrame::SPIN_WANDER_TILTED);
+  tilted.projection_conjugate = projection_frame_base(true).conjugate();
+  const auto check = [](const Fixture::Frame &from, const Fixture::Frame &to) {
+    const FrameInterval interval(from, to);
+    const auto middle = interval.at(0.5f);
+    HS_EXPECT_EQ(middle.projection_conjugate, from.projection_conjugate);
+    HS_EXPECT_EQ(Policy::frame_conjugate(middle), from.projection_conjugate);
+    HS_EXPECT_EQ(Policy::frame_conjugate(interval.at(1.0f)),
+                 to.projection_conjugate);
+  };
+  check(identity, spinning);
+  check(spinning, identity);
+  check(spinning, tilted);
+  check(tilted, spinning);
 }
 
 /// An authored identity frame exposes identity after projection motion.

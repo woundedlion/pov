@@ -555,6 +555,19 @@ constexpr bool projection_frame_active(const Params &params) {
   return true;
 }
 
+/** @brief Checks whether projection poses share a frame.
+ * @tparam Params Keyed parameter set.
+ * @param a Outgoing controls.
+ * @param b Incoming controls.
+ * @return True for a fixed frame or equal frame selectors. */
+template <typename Params>
+constexpr bool same_projection_frame(const Params &a, const Params &b) {
+  if constexpr (requires { a.template get<"projection">().frame; })
+    return a.template get<"projection">().frame ==
+           b.template get<"projection">().frame;
+  return true;
+}
+
 /** @brief Selects topology options for a composed projection field.
  * @param kind Composed projection kind.
  * @param field Topology field identifier.
