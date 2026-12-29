@@ -114,7 +114,7 @@ public:
    *         axis; the list must be non-empty.
    */
   size_t slice_of(const math::Vector &v) const {
-    float projection = v.x * axis.x + v.y * axis.y + v.z * axis.z;
+    const float projection = math::dot(v, axis);
     float dot_val = hs::clamp(projection, -1.0f, 1.0f);
     float t =
         hs::clamp(1.0f - math::fast_acos(dot_val) / math::PI_F, 0.0f, 1.0f);
