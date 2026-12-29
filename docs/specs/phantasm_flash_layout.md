@@ -1077,7 +1077,7 @@ Keep estimated values and subsequent exact values in separate fields.
 ### Phase 2. Exact scoring and adaptive trace coverage
 
 **Implementation A. Indexed replay.** The compact incremental path already
-replays dirty sets, but `_bucket_compact_runs` still visits the window.
+replays dirty sets, but `bucket_compact_runs` still visits the window.
 Build a persistent index once per certified window. Map each selector to
 its ordered byte runs and each set to the ordered physical accesses that
 touch it. Keep immutable runs shared across workers. Give each trajectory

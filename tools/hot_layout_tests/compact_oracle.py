@@ -11,7 +11,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_model as lm
-import layout_search as ls
+import layout_replay
 
 
 def full_replay_compact_two_way(
@@ -30,7 +30,7 @@ def full_replay_compact_two_way(
     for line in warm_tuple:
         warm_by_set[line % lm.CACHE_SETS].append(line)
 
-    total_accesses, buckets, line_crossings, jump_distance = ls._bucket_compact_runs(
+    total_accesses, buckets, line_crossings, jump_distance = layout_replay.bucket_compact_runs(
         runs_arr,
         selectors,
         placement,

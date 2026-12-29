@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from array import array
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 import hashlib
 import re
@@ -237,6 +237,128 @@ def replay_python(
         warmup_lines=warm,
     )
     return result, crossings, distance
+
+
+def bucket_compact_runs(
+    runs_arr: array,
+    selectors: Sequence[str],
+    placement: Mapping[str, tuple[int, int]],
+    *,
+    target_sets: frozenset[int],
+    compute_locality: bool = False,
+) -> tuple[int, dict[int, list[tuple[int, int]]], int, int]:
+    """Fast tight-loop bucketing of a compact `array('I')` run stream into `target_sets`."""
+    line_shift, set_mask = hl.CACHE_LINE_SHIFT, hl.CACHE_SET_MASK
+    sel_base = lm.flash_bases(selectors, placement)
+    sel_dirty = [False] * len(selectors)
+    for idx, addr in enumerate(sel_base):
+        if addr is None:
+            continue
+        first_l = addr >> line_shift
+        last_l = (addr + placement[selectors[idx]][1] - 1) >> line_shift
+        if last_l - first_l + 1 >= lm.CACHE_SETS:
+            sel_dirty[idx] = True
+        else:
+            for line in range(first_l, last_l + 1):
+                if (line & set_mask) in target_sets:
+                    sel_dirty[idx] = True
+                    break
+
+    buckets: dict[int, list[tuple[int, int]]] = {s: [] for s in target_sets}
+    total_accesses = 0
+    base_rep = 0
+    line_crossings = 0
+    jump_distance = 0
+    prev_last_line: int | None = None
+    n_ints = len(runs_arr)
+    shift = lm.STEP_KEY_SHIFT
+
+    for i in range(0, n_ints, 4):
+        sid = runs_arr[i]
+        base = sel_base[sid]
+        rep = runs_arr[i + 3]
+        if base is None:
+            base_rep += rep
+            continue
+        start_addr = base + runs_arr[i + 1]
+        first_line = start_addr >> line_shift
+        last_line = (start_addr + runs_arr[i + 2] - 1) >> line_shift
+        line_count = last_line - first_line + 1
+        total_accesses += line_count * rep
+
+        if compute_locality:
+            if line_count > 1:
+                line_crossings += (line_count - 1) * rep
+            if prev_last_line is not None:
+                jump_distance += abs(first_line - prev_last_line)
+            if rep > 1:
+                jump_distance += abs(first_line - last_line) * (rep - 1)
+            prev_last_line = last_line
+
+        if sel_dirty[sid]:
+            if line_count == 1:
+                cs = first_line & set_mask
+                if cs in target_sets:
+                    buckets[cs].append((base_rep << shift, first_line))
+            else:
+                filtered = [
+                    (sub_idx, first_line + sub_idx, (first_line + sub_idx) & set_mask)
+                    for sub_idx in range(line_count)
+                    if ((first_line + sub_idx) & set_mask) in target_sets
+                ]
+                if filtered:
+                    # With at most one line per set, later passes only hit the same line.
+                    for r in range(1 if line_count <= lm.CACHE_SETS else rep):
+                        rep_prefix = (base_rep + r) << shift
+                        for sub_idx, line, cs in filtered:
+                            buckets[cs].append((rep_prefix + sub_idx, line))
+        base_rep += rep
+
+    return total_accesses, buckets, line_crossings, jump_distance
+
+
+def incremental_replay_compact_two_way(
+    previous_state: lm.TwoWayReplayState,
+    runs_arr: array,
+    selectors: Sequence[str],
+    new_placement: Mapping[str, tuple[int, int]],
+    *,
+    changed_selectors: Iterable[str],
+    compute_locality: bool = True,
+) -> tuple[lm.TwoWayReplayState, int, int]:
+    """Incremental dirty-set two-way replay directly over a compact `array('I')` run stream."""
+    old_placement = previous_state.placement
+    if old_placement is None:
+        raise ValueError("incremental replay requires placement-backed previous_state")
+
+    sel_set = set(selectors)
+    dirty_sels = sel_set & set(changed_selectors)
+    dirty_sets_mut: set[int] = set()
+    for sel in dirty_sels:
+        dirty_sets_mut.update(lm.selector_sets(sel, old_placement))
+        dirty_sets_mut.update(lm.selector_sets(sel, new_placement))
+    dirty_sets = frozenset(dirty_sets_mut)
+
+    if not dirty_sets and not compute_locality:
+        return previous_state, 0, 0
+
+    if len(dirty_sets) == lm.CACHE_SETS:
+        return replay(
+            runs_arr, selectors, new_placement, policy=previous_state.policy,
+            warmup_lines=previous_state.warmup_lines, initial_state=previous_state.initial_state,
+            compute_locality=compute_locality,
+        )
+
+    total_accesses, dirty_buckets, line_crossings, jump_distance = bucket_compact_runs(
+        runs_arr,
+        selectors,
+        new_placement,
+        target_sets=dirty_sets,
+        compute_locality=compute_locality,
+    )
+
+    state = lm.replay_dirty_sets(previous_state, dirty_buckets, total_accesses, new_placement)
+    return state, line_crossings, jump_distance
 
 
 CONDITIONAL, JUMP, CALL, INDIRECT = range(4)

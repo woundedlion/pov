@@ -33,6 +33,7 @@ import layout_intervals as li  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_reference as lref  # noqa: E402
+import layout_replay  # noqa: E402
 import layout_search as ls  # noqa: E402
 import layout_telemetry as telemetry  # noqa: E402
 
@@ -1045,7 +1046,7 @@ class CompactReplayAndMoveTests(TempDirCase):
         inc_lm = lm.incremental_replay_two_way(
             ref_lm, trace.windows[0].runs, pl_new
         )
-        inc_cmp, _, _ = ls._incremental_replay_compact_two_way(
+        inc_cmp, _, _ = layout_replay.incremental_replay_compact_two_way(
             ref_cmp, runs_arr, cmeta.selectors, pl_new, changed_selectors={"s1", "s2"}
         )
         self.assertEqual(inc_cmp.refills, inc_lm.refills)
@@ -1054,7 +1055,7 @@ class CompactReplayAndMoveTests(TempDirCase):
         self.assertEqual(inc_cmp.nonsequential_refills, inc_lm.nonsequential_refills)
         self.assertEqual(inc_cmp.refills_by_set, inc_lm.refills_by_set)
         with self.assertRaisesRegex(KeyError, "g1"):
-            ls._bucket_compact_runs(
+            layout_replay.bucket_compact_runs(
                 runs_arr, cmeta.selectors, {k: v for k, v in pl_new.items() if k != "g1"},
                 target_sets=frozenset(range(lm.CACHE_SETS)),
             )
@@ -1077,7 +1078,7 @@ class CompactReplayAndMoveTests(TempDirCase):
             runs = array("I", (0, 0, size, 5, 1, 0, line, 1))
             placement = {"loop": (0x60010000, size), "tail": (0x60020000, line)}
             with self.subTest(count=count):
-                accesses, buckets, crossings, distance = ls._bucket_compact_runs(
+                accesses, buckets, crossings, distance = layout_replay.bucket_compact_runs(
                     runs, ("loop", "tail"), placement, target_sets=frozenset({0}), compute_locality=True,
                 )
                 self.assertEqual(accesses, 5 * count + 1)
@@ -1110,10 +1111,10 @@ class CompactReplayAndMoveTests(TempDirCase):
                 reference = {"s1": (0x60010000, 32), "ram": (address, 32),
                              "g1": (0x60014000, 32), "g2": (0x60018000, 32)}
                 moved = {**reference, "s1": (0x60010020, 32)}
-                state, _, _ = ls.layout_replay.replay_python(runs, selectors, reference)
-                partial = ls._incremental_replay_compact_two_way(
+                state, _, _ = layout_replay.replay_python(runs, selectors, reference)
+                partial = layout_replay.incremental_replay_compact_two_way(
                     state, runs, selectors, moved, changed_selectors={"s1"})
-                full = ls.layout_replay.replay_python(runs, selectors, moved)
+                full = layout_replay.replay_python(runs, selectors, moved)
                 self.assertEqual(partial[1:], full[1:])
                 for name in ("accesses", "first_touches_by_set", "refills", "refill_events_by_set"):
                     self.assertEqual(getattr(partial[0], name), getattr(full[0], name), name)
