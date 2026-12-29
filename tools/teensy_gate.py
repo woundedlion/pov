@@ -536,12 +536,15 @@ UNCALIBRATED_NOTE = (
     "- run with teensy_size for an authoritative ceiling decision.")
 
 
+def _error_prefix(github: bool) -> str:
+    return "::error::teensy-gate: " if github else "teensy-gate: error: "
+
+
 def size_format_annotation(exc: ValueError, github: bool = True) -> str:
     """Describe an unparseable size capture in the requested diagnostic mode."""
-    prefix = "::error::teensy-gate: " if github else "teensy-gate: error: "
     source = ("teensy_size output" if isinstance(exc, TeensySizeFormatError)
               else "`size -A` output")
-    return (f"{prefix}invalid {source} ({exc}). This is a "
+    return (f"{_error_prefix(github)}invalid {source} ({exc}). This is a "
             f"tooling/format error, not a size-budget violation.")
 
 
@@ -566,7 +569,7 @@ def run(env: str, budgets_path: str, size_text: str, *,
         from_teensy_size: bool, syms_text: str, secs_text: str,
         github: bool) -> tuple[list[str], int]:
     """Evaluate captured tool output; return report lines and gate exit status."""
-    error = "::error::teensy-gate: " if github else "teensy-gate: error: "
+    error = _error_prefix(github)
     warning = "::warning::" if github else "teensy-gate: warning: "
     try:
         budgets = load_budgets(budgets_path)
@@ -635,7 +638,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--readelf-secs", help="file with `readelf -S` output")
     p.add_argument("--github", action="store_true", help="emit ::error:: annotations")
     args = p.parse_args(argv)
-    error = "::error::teensy-gate: " if args.github else "teensy-gate: error: "
+    error = _error_prefix(args.github)
 
     try:
         size_text = read_capture(args.teensy_size or args.size_a)
