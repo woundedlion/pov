@@ -772,7 +772,14 @@ inline void test_mindsplatter_hole_kernel_framebuffer_parity() {
               static_cast<unsigned long long>(diff.total_absolute_error));
   HS_EXPECT_GT(diff.lit_reference_pixels, static_cast<size_t>(0));
   HS_EXPECT_EQ(diff.coverage_mismatches, static_cast<size_t>(0));
+#if defined(HS_TEST_FAST_MATH)
+  // Reassociation in the two shader paths can round a channel to adjacent
+  // levels. Limit that drift to one pixel per ten thousand lit pixels.
+  HS_EXPECT_LE(diff.max_absolute_error, 1u);
+  HS_EXPECT_LE(diff.different_pixels, diff.lit_reference_pixels / 10000);
+#else
   HS_EXPECT_EQ(diff.different_pixels, static_cast<size_t>(0));
+#endif
 }
 
 /** @brief Clip clearing preserves every pixel displayed by the POV driver. */
