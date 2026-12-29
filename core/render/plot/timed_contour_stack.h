@@ -143,8 +143,7 @@ public:
            (CONTOUR_MAX_VERTICES + 2) *
                (sizeof(math::Vector) + sizeof(Fragment)) +
            std::max(Mesh::column_scratch_a_bytes(),
-                    PlanarChords<W, H>::scratch_a_bytes() +
-                        PlanarChords<W, H>::timed_scratch_a_bytes()) +
+                    PlanarChords<W, H>::timed_scratch_a_bytes()) +
            128;
   }
 
