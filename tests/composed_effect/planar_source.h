@@ -482,8 +482,8 @@ inline void test_hex_morph_table() {
     }
     HS_EXPECT_TRUE(exact_endpoints);
     if (cached) {
-      HS_EXPECT_TRUE(worst > 0.0f);
-      HS_EXPECT_TRUE(worst <= Policy::METRICS.front().limit);
+      HS_EXPECT_GT(worst, 0.0f);
+      HS_EXPECT_LE(worst, Policy::METRICS.front().limit);
     } else {
       HS_EXPECT_EQ(worst, 0.0f);
     }

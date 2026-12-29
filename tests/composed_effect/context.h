@@ -54,6 +54,32 @@ struct ExportNoop {
 namespace hs_test::composed_effect_tests {
 
 /**
+ * @brief Inverts tail padding while preserving value equality.
+ * @tparam T Object type.
+ * @tparam Owner Class declaring the last member.
+ * @tparam M Member type.
+ * @param object Copy to alter.
+ * @param reference Source of the original bytes.
+ * @param last Final data member.
+ * @return Whether tail padding was present.
+ */
+template <typename T, typename Owner, typename M>
+bool scramble_tail_padding(T &object, const T &reference, M Owner::*last) {
+  auto *bytes = reinterpret_cast<unsigned char *>(&object);
+  const auto *original = reinterpret_cast<const unsigned char *>(&reference);
+  const size_t end = reinterpret_cast<const unsigned char *>(&(object.*last)) -
+                     bytes + sizeof(M);
+  HS_EXPECT_LT(end, sizeof(T));
+  if (end >= sizeof(T))
+    return false;
+  for (size_t byte = end; byte < sizeof(T); ++byte)
+    bytes[byte] = original[byte] ^ 0xff;
+  HS_EXPECT_NE(std::memcmp(&object, &reference, sizeof(T)), 0);
+  HS_EXPECT_TRUE(object == reference);
+  return true;
+}
+
+/**
  * @brief Prepares and binds two modulation endpoints at specified phases.
  * @tparam Key Modulation resource key.
  * @tparam Owner Modulation resource owner.

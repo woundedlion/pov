@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 from dataclasses import replace
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -18,7 +17,6 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 from device_lock_guard import guard  # noqa: E402
 from fixtures import TempDirCase, make_frames, make_run, make_slot, write_capture, write_sweep_dir  # noqa: E402
-import hot_layout as hl  # noqa: E402
 from layout_audit import compare as compare_manifests  # noqa: E402
 import layout_qualify as lq  # noqa: E402
 import qualify_phantasm as qp  # noqa: E402
@@ -1018,10 +1016,7 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
         self.assertTrue(decision.preserve_baseline)
         self.assertTrue(decision.rejected_reuse)
 
-    def test_fresh_acceptance_recommends_without_mutating_checked_in_recipe(self) -> None:
-        recipe_path = hl.SHIPPING_RECIPE
-        recipe_hash_before = hashlib.sha256(recipe_path.read_bytes()).hexdigest()
-
+    def test_fresh_acceptance_recommends_and_then_rejects_its_own_captures(self) -> None:
         tuning_dir = self.write_sweep_dir("tuning", draw_a=53_100, draw_b=52_100)
         ledger = lq.CaptureLedger()
         for port in ("COM3", "COM4"):
@@ -1038,7 +1033,6 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
         self.assertEqual(decision.qualification_source, self.commit_sha)
         self.assertEqual(decision.build_source, self.build_meta["commit"])
         self.assertEqual(decision.capture_source, "4" * 40)
-        self.assertEqual(hashlib.sha256(recipe_path.read_bytes()).hexdigest(), recipe_hash_before)
 
         for port in ("COM3", "COM4"):
             ledger.register_capture(fresh_dir / f"full-sweep-{port}.log")

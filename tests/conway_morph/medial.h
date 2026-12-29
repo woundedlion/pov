@@ -15,7 +15,6 @@
 #include "tests/conway_morph/topology.h"
 
 #include <vector>
-#include <bit>
 #include <cmath>
 #include <cinttypes>
 #include <algorithm>
@@ -339,30 +338,8 @@ inline void test_medial_dual_bridge_wellformed() {
     PolyMesh ambo_p = MeshOps::ambo(p, b, aux);
     PolyMesh dual_p = MeshOps::dual(p, b, aux);
     PolyMesh ambo_dual_p = MeshOps::ambo(dual_p, aux, b);
-    expect_same_connectivity(med_a, ambo_p);
+    check_bitwise_equal_meshes(med_a, ambo_p);
     HS_EXPECT_EQ(med_a.face_counts.size(), ambo_dual_p.face_counts.size());
-
-    // out_a is bit-identical to ambo(p); pin it before snorm16 packing can
-    // absorb a drift.
-    const size_t pair_n =
-        std::min(med_a.vertices.size(), ambo_p.vertices.size());
-    size_t bit_diff = 0;
-    float worst_bit = 0.0f;
-    for (size_t v = 0; v < pair_n; ++v) {
-      const math::Vector &mv = med_a.vertices[v];
-      const math::Vector &av = ambo_p.vertices[v];
-      if (std::bit_cast<uint32_t>(mv.x) != std::bit_cast<uint32_t>(av.x) ||
-          std::bit_cast<uint32_t>(mv.y) != std::bit_cast<uint32_t>(av.y) ||
-          std::bit_cast<uint32_t>(mv.z) != std::bit_cast<uint32_t>(av.z)) {
-        ++bit_diff;
-        worst_bit = fold_worst(worst_bit, math::distance_between(mv, av));
-      }
-    }
-    HS_EXPECT_EQ(bit_diff, size_t(0));
-    if (bit_diff != 0)
-      std::printf("    [medial] %s out_a != ambo(P) exactly: %zu/%zu vertices, "
-                  "worst |d|=%.3e\n",
-                  site.name, bit_diff, pair_n, (double)worst_bit);
 
     // Gate the snorm16-decoded positions the MEDIAL_SLERP leg slerps.
     for (auto &v : med_a.vertices)

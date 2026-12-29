@@ -56,13 +56,7 @@ class FlashLayoutCliTests(TempDirCase):
         return write_capture(self.root / name, payload, hex_sha256=hex_sha, serial="SER-1")
 
     def replay(self, spec: dict) -> dict:
-        replay_in = self.root / "replay.json"
-        replay_out = self.root / "report.json"
-        replay_in.write_text(json.dumps(spec), encoding="utf-8")
-        self.assertEqual(fl_cli.main([
-            "replay", "--input", str(replay_in), "--output", str(replay_out)
-        ]), 0)
-        return json.loads(replay_out.read_text(encoding="utf-8"))
+        return self._decision("replay", spec)
 
     def test_replay_floors_sum_independent_windows(self) -> None:
         placement = {s: [0x60010000 + i * hl.CACHE_WAY_BYTES, 32] for i, s in enumerate("abc")}

@@ -513,19 +513,19 @@ struct CachedGateFixture {
   PaletteRgbHueLutImpl<true> midpoint; ///< RGB hue tier with midpoints.
   PaletteFrame frame;                  ///< Frame over the cached interval.
 
-  /** @param tier Cache tier opted into by the effect.
-   * @param lifted Whether a layer lifts lightness, which leaves the interval
-   * without RGB hue tables. */
-  CachedGateFixture(GateCacheTier tier, bool lifted) {
+  /** @param tier Cache tier opted into by the effect. */
+  explicit CachedGateFixture(GateCacheTier tier) {
+    constexpr Pixel WIDE_END{1364, 1621, 41647};
+    const auto end = tier == GateCacheTier::LAB_RGB ? WIDE_END : GATE_BLUE_B;
     palettes.bake(ConstantPalette{Color4(GATE_BLUE_A, 1.0f)},
-                  ConstantPalette{Color4(GATE_BLUE_B, 1.0f)});
+                  ConstantPalette{Color4(end, 1.0f)});
     cache.bake(palettes.a.view(), palettes.b.view());
-    if (!lifted && tier == GateCacheTier::LAB_RGB)
+    if (tier == GateCacheTier::LAB_RGB)
       rgb.bake(cache);
-    if (!lifted && tier == GateCacheTier::LAB_RGB_MIDPOINT)
+    if (tier == GateCacheTier::LAB_RGB_MIDPOINT)
       midpoint.bake(cache);
-    HS_EXPECT_EQ(cache.rgb_nodes != nullptr,
-                 !lifted && tier != GateCacheTier::LAB);
+    HS_EXPECT_EQ(cache.rgb_nodes != nullptr, tier != GateCacheTier::LAB);
+    HS_EXPECT_EQ(cache.rgb_midpoint, tier == GateCacheTier::LAB_RGB_MIDPOINT);
     palettes.bind(frame);
     frame.lab = &cache;
   }
@@ -681,7 +681,7 @@ inline void expect_cached_phase_composition(const char *provider,
   static_assert(Core::template shared_phase_base_supported<1, FieldSample>());
   char label[96];
   composition_label(label, "phase", provider, tier, LIFT ? "hue+lift" : "hue");
-  CachedGateFixture fixture(tier, LIFT);
+  CachedGateFixture fixture(tier);
   auto &frame = fixture.frame;
   Color::PhaseModulationState hue;
   hue.source = Pattern::SourceKind::DISPLACEMENT;
@@ -733,7 +733,7 @@ inline void expect_cached_phase_composition(const char *provider,
         const SphereSample view{math::Y_AXIS, scalar};
         const auto composed =
             Core::template run_stage<0>(view, frame, prepared);
-        const bool rgb = tier != GateCacheTier::LAB && !LIFT;
+        const bool rgb = tier != GateCacheTier::LAB;
         routes.add(composed, rgb, unit_gain, palette.lab);
         const auto finished =
             Core::template run_stage<0, false>(view, frame, prepared);
@@ -748,7 +748,7 @@ inline void expect_cached_phase_composition(const char *provider,
     }
   }
   routes.expect_complete(label, samples, unit_gain);
-  if (tier == GateCacheTier::LAB || LIFT)
+  if (tier == GateCacheTier::LAB)
     HS_EXPECT_GT(routes.near, 0);
   for (size_t path = 0; path < PATHS; ++path)
     errors[path].expect_within_bounds(label, path);
@@ -780,8 +780,7 @@ expect_cached_fused_composition(const char *provider, GateCacheTier tier,
   char label[96];
   composition_label(label, "fused", provider, tier,
                     KINDS[static_cast<int>(kind)]);
-  const bool lift = kind == ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT;
-  CachedGateFixture fixture(tier, lift);
+  CachedGateFixture fixture(tier);
   auto &frame = fixture.frame;
   const bool unit_gain =
       !Policy::SCALED_RGB ||
@@ -820,7 +819,7 @@ expect_cached_fused_composition(const char *provider, GateCacheTier tier,
         const auto carrier = Core::template run_stage<0>(view, frame, prepared);
         if (fraction < 1.0f) {
           ++interior;
-          routes.add(carrier, tier != GateCacheTier::LAB && !lift, unit_gain,
+          routes.add(carrier, tier != GateCacheTier::LAB, unit_gain,
                      palette.lab);
         }
         const std::array<Color4, PATHS> actual{
@@ -832,38 +831,36 @@ expect_cached_fused_composition(const char *provider, GateCacheTier tier,
     }
   }
   routes.expect_complete(label, interior, unit_gain);
-  if (tier == GateCacheTier::LAB ? kind != ColorModulation::Mechanic::OPACITY
-                                 : lift)
+  if (tier == GateCacheTier::LAB && kind != ColorModulation::Mechanic::OPACITY)
     HS_EXPECT_GT(routes.near, 0);
   for (size_t path = 0; path < PATHS; ++path)
     errors[path].expect_within_bounds(label, path);
 }
 
-/** @brief Cached phase tails of every tier, brightness envelope and layer
- * composition match canonical shading within the modulation bounds beside and
- * away from the gamut gate. */
+/** @brief Cached phase tails match canonical shading within the modulation bounds. */
 inline void test_pullback_cached_phase_composition() {
   using Envelope = Pullback::Color::BrightnessEnvelope;
   for (auto tier : {GateCacheTier::LAB, GateCacheTier::LAB_RGB,
                     GateCacheTier::LAB_RGB_MIDPOINT}) {
     expect_cached_phase_composition<UnitLabPaletteProvider, false>("unit",
                                                                    tier);
-    expect_cached_phase_composition<UnitLabPaletteProvider, true>("unit", tier);
+    if (tier == GateCacheTier::LAB)
+      expect_cached_phase_composition<UnitLabPaletteProvider, true>("unit",
+                                                                    tier);
     for (auto envelope : {Envelope::NONE, Envelope::ASCENDING}) {
       EnvelopeLabPaletteProvider::envelope = envelope;
       const char *name = envelope == Envelope::NONE ? "flat" : "envelope";
       expect_cached_phase_composition<EnvelopeLabPaletteProvider, false>(name,
                                                                          tier);
-      expect_cached_phase_composition<EnvelopeLabPaletteProvider, true>(name,
-                                                                        tier);
+      if (tier == GateCacheTier::LAB)
+        expect_cached_phase_composition<EnvelopeLabPaletteProvider, true>(name,
+                                                                          tier);
     }
   }
   EnvelopeLabPaletteProvider::envelope = Envelope::NONE;
 }
 
-/** @brief Fused cached endpoints of every tier, brightness envelope and layer
- * mechanic match canonical shading within the modulation bounds beside and
- * away from the gamut gate. */
+/** @brief Fused cached endpoints match canonical shading within the modulation bounds. */
 inline void test_pullback_cached_fused_composition() {
   using Envelope = Pullback::Color::BrightnessEnvelope;
   using Mechanic = ColorModulation::Mechanic;
@@ -872,11 +869,12 @@ inline void test_pullback_cached_fused_composition() {
     expect_cached_fused_composition<Provider>(
         name, tier, Mechanic::HUE_ROTATION,
         {{GATE_SCALAR, 0x1p-14f, 1.0f, 0.0f}, {0.3f, 0x1p-10f, 1.0f, 0.0f}});
-    expect_cached_fused_composition<Provider>(
-        name, tier, Mechanic::POSITIVE_LIGHTNESS_LIFT,
-        {{0x1.cp-3f, 0x1p-13f, 1.0f, 0.0f},
-         {-0.3f, 0x1p-10f, 1.0f, 0.0f},
-         {0.6f, 0x1p-10f, 1.0f, 0.0f}});
+    if (tier == GateCacheTier::LAB)
+      expect_cached_fused_composition<Provider>(
+          name, tier, Mechanic::POSITIVE_LIGHTNESS_LIFT,
+          {{0x1.cp-3f, 0x1p-13f, 1.0f, 0.0f},
+           {-0.3f, 0x1p-10f, 1.0f, 0.0f},
+           {0.6f, 0x1p-10f, 1.0f, 0.0f}});
     expect_cached_fused_composition<Provider>(
         name, tier, Mechanic::OPACITY,
         {{0.3f, 0x1p-10f, 0.5f, 0.0f}, {-0.3f, 0x1p-10f, 0.5f, 0.0f}});

@@ -7,6 +7,7 @@
  */
 #pragma once
 
+#include "core/math/spherical.h"
 #include "core/pattern/noise.h"
 #include "core/pattern/sphere_lut.h"
 #include "tests/test_harness.h"
@@ -362,12 +363,8 @@ inline void test_sphere_noise_bake_qualification() {
           const SphereLutView view{table.data(), true};
           const SphereLutView float_view{table.data(), true, exact.data()};
           for (int index = 0; index < SAMPLE_COUNT; ++index) {
-            const float z = 1.0f - 2.0f * (index + 0.5f) / SAMPLE_COUNT;
-            const float r = sqrtf(1.0f - z * z);
-            const float angle =
-                math::TWO_PI_F * math::wrap_t(index * 0.61803398875f);
-            const auto d =
-                SphereDirection::from({r * cosf(angle), r * sinf(angle), z});
+            const auto p = math::fib_spiral(SAMPLE_COUNT, 0.5f, index);
+            const auto d = SphereDirection::from({p.x, p.z, p.y});
             const float direct = SphereNoise::sample(d, prepared);
             const float baked = sample_sphere_lut(view, d);
             const float spatial = sample_sphere_lut(float_view, d);

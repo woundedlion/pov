@@ -16,6 +16,7 @@
 #include "core/render/pullback/projection.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
+#include "tests/vec_test_util.h"
 
 namespace hs_test {
 namespace projections_tests {
@@ -23,12 +24,6 @@ namespace projections_tests {
 using namespace projections;
 
 constexpr float PEIRCE_QUARTER_PERIOD = 1.8540746773013719f;
-
-inline math::Vector direction(float latitude, float longitude) {
-  const float radius = cosf(latitude);
-  return math::Vector(radius * cosf(longitude), sinf(latitude),
-                      radius * sinf(longitude));
-}
 
 /** @brief The kernel's y-up to z-up permutation, as airocean_projection does it
  *         at a zero central meridian. */
@@ -41,25 +36,22 @@ inline bool planar_points_equal(const AiroceanPoint &a,
   return a.x == b.x && a.y == b.y;
 }
 
-inline bool planar_segments_equal(const AiroceanPoint &a,
-                                  const AiroceanPoint &b,
-                                  const AiroceanPoint &c,
-                                  const AiroceanPoint &d) {
-  return (planar_points_equal(a, c) && planar_points_equal(b, d)) ||
-         (planar_points_equal(a, d) && planar_points_equal(b, c));
-}
-
 inline bool spherical_points_equal(const AiroceanVector &a,
                                    const AiroceanVector &b) {
   return a.x == b.x && a.y == b.y && a.z == b.z;
 }
 
-inline bool spherical_segments_equal(const AiroceanVector &a,
-                                     const AiroceanVector &b,
-                                     const AiroceanVector &c,
-                                     const AiroceanVector &d) {
-  return (spherical_points_equal(a, c) && spherical_points_equal(b, d)) ||
-         (spherical_points_equal(a, d) && spherical_points_equal(b, c));
+/** @brief Tests endpoint equality in either order.
+ * @tparam Point Endpoint type.
+ * @tparam Equal Point comparison type.
+ * @param a,b First segment.
+ * @param c,d Second segment.
+ * @param equal Point equality predicate.
+ * @return Whether the segments coincide. */
+template <typename Point, typename Equal>
+inline bool segments_equal(const Point &a, const Point &b, const Point &c,
+                           const Point &d, Equal equal) {
+  return (equal(a, c) && equal(b, d)) || (equal(a, d) && equal(b, c));
 }
 
 inline const AiroceanPoint &planar_vertex(size_t face, size_t vertex) {
@@ -147,7 +139,7 @@ inline void test_wrap_longitude_fmod_contract() {
 
 /** @brief Bonne converges to sinusoidal coordinates as the standard parallel approaches zero. */
 inline void test_bonne_sinusoidal_limit() {
-  const auto equator = direction(0.0f, 1.0f);
+  const auto equator = latitude_direction(0.0f, 1.0f);
   const auto zero = bonne_projection(equator, 0.0f, 0.0f);
   constexpr float TINY = std::numeric_limits<float>::denorm_min();
   for (float parallel : {-TINY, TINY}) {
@@ -166,7 +158,7 @@ inline void test_bonne_sinusoidal_limit() {
     for (int longitude_step = 0; longitude_step < 16; ++longitude_step) {
       const float longitude =
           longitude_step * (math::TWO_PI_F / 16.0f) - math::PI_F + 0.1f;
-      const math::Vector v = direction(latitude, longitude);
+      const math::Vector v = latitude_direction(latitude, longitude);
       const ProjectionKernelResult flat = bonne_projection(v, 0.0f, 0.0f);
       const float measured_latitude = asinf(hs::clamp(v.y, -1.0f, 1.0f));
       const float measured_longitude = wrap_longitude(atan2f(v.z, v.x));
@@ -201,7 +193,7 @@ template <typename Fn> inline void for_each_bonne_sample(Fn fn) {
 /** @brief General and polar Bonne coordinates match Snyder’s equations. */
 inline void test_bonne_general_parallel_matches_snyder() {
   for_each_bonne_sample([](float parallel, float latitude, float longitude) {
-    const auto v = direction(latitude, longitude);
+    const auto v = latitude_direction(latitude, longitude);
     const auto actual = bonne_projection(v, 0.0f, parallel);
     const double cot = fabsf(parallel) == math::PI_F * .5f
                            ? 0.0
@@ -213,7 +205,7 @@ inline void test_bonne_general_parallel_matches_snyder() {
   });
   for (float parallel : BONNE_PARALLELS) {
     const auto origin =
-        bonne_projection(direction(parallel, 0.0f), 0.0f, parallel);
+        bonne_projection(latitude_direction(parallel, 0.0f), 0.0f, parallel);
     HS_EXPECT_NEAR(origin.coords.re, 0.0f, 1e-5f);
     HS_EXPECT_NEAR(origin.coords.im, 0.0f, 1e-5f);
   }
@@ -223,7 +215,7 @@ inline void test_bonne_general_parallel_matches_snyder() {
 inline void test_bonne_general_parallel_edge_metadata() {
   for_each_bonne_sample([](float parallel, float latitude, float longitude) {
     const auto actual =
-        bonne_projection(direction(latitude, longitude), 0, parallel);
+        bonne_projection(latitude_direction(latitude, longitude), 0, parallel);
     HS_EXPECT_NEAR(actual.fade_edge_distance,
                    std::cos(double(latitude)) *
                        (math::PI_F - std::abs(double(longitude))),
@@ -236,10 +228,10 @@ inline void test_bonne_general_parallel_edge_metadata() {
 inline void test_bonne_general_parallel_meridian_invariance() {
   for_each_bonne_sample([](float parallel, float latitude, float longitude) {
     const auto actual =
-        bonne_projection(direction(latitude, longitude), 0, parallel);
+        bonne_projection(latitude_direction(latitude, longitude), 0, parallel);
     constexpr float MERIDIAN = .37f;
     const auto shifted = bonne_projection(
-        direction(latitude, longitude + MERIDIAN), MERIDIAN, parallel);
+        latitude_direction(latitude, longitude + MERIDIAN), MERIDIAN, parallel);
     HS_EXPECT_NEAR(shifted.coords.re, actual.coords.re, 1e-5);
     HS_EXPECT_NEAR(shifted.coords.im, actual.coords.im, 1e-5);
   });
@@ -252,11 +244,12 @@ inline void test_peirce_meridian_and_scroll_coordinates() {
                             PeirceLayout::HORIZONTAL, PeirceLayout::VERTICAL})
     for (float latitude : {-1.0f, -.3f, .4f, 1.1f})
       for (float longitude : {-2.0f, -.4f, .3f, 1.7f}) {
-        const auto v = direction(latitude, longitude);
+        const auto v = latitude_direction(latitude, longitude);
         const auto base = peirce_projection(v, 0.0f, layout, 0.0f);
         constexpr float MERIDIAN = .23f;
         const auto shifted = peirce_projection(
-            direction(latitude, longitude + MERIDIAN), MERIDIAN, layout, 0.0f);
+            latitude_direction(latitude, longitude + MERIDIAN), MERIDIAN,
+            layout, 0.0f);
         HS_EXPECT_NEAR(shifted.coords.re, base.coords.re, 1e-5f);
         HS_EXPECT_NEAR(shifted.coords.im, base.coords.im, 1e-5f);
         if (layout == PeirceLayout::HORIZONTAL ||
@@ -432,8 +425,8 @@ inline void test_peirce_edge_distance_locates_the_singularities() {
   for (int quadrant = 0; quadrant < 4; ++quadrant) {
     const float longitude = quadrant * (0.5f * math::PI_F);
     for (float latitude : {-1e-4f, 1e-4f})
-      HS_EXPECT_NEAR(peirce_projection(direction(latitude, longitude), 0.0f,
-                                       PeirceLayout::SQUARE, 0.0f)
+      HS_EXPECT_NEAR(peirce_projection(latitude_direction(latitude, longitude),
+                                       0.0f, PeirceLayout::SQUARE, 0.0f)
                          .fade_edge_distance,
                      0.25f * math::PI_F, 1e-4f);
   }
@@ -441,9 +434,10 @@ inline void test_peirce_edge_distance_locates_the_singularities() {
   float previous = -1.0f;
   for (int step = 0; step <= 16; ++step) {
     const float longitude = 0.25f * math::PI_F * (1.0f - step / 16.0f);
-    const float distance = peirce_projection(direction(0.0f, longitude), 0.0f,
-                                             PeirceLayout::SQUARE, 0.0f)
-                               .fade_edge_distance;
+    const float distance =
+        peirce_projection(latitude_direction(0.0f, longitude), 0.0f,
+                          PeirceLayout::SQUARE, 0.0f)
+            .fade_edge_distance;
     HS_EXPECT_GT(distance, previous);
     previous = distance;
   }
@@ -455,7 +449,7 @@ inline void test_peirce_southern_fold_distance() {
   constexpr float LATITUDE = -0.6f;
   for (float seam : PEIRCE_SEAMS)
     for (float offset : {-0.05f, 0.0f, 0.05f}) {
-      const auto v = direction(LATITUDE, seam + offset);
+      const auto v = latitude_direction(LATITUDE, seam + offset);
       const float expected =
           std::asin(std::cos(LATITUDE) * std::sin(std::abs(offset)));
       for (auto layout : {PeirceLayout::DIAMOND, PeirceLayout::SQUARE})
@@ -472,9 +466,9 @@ inline void test_peirce_square_is_the_rotated_diamond() {
   for (int latitude_step = -8; latitude_step <= 8; ++latitude_step) {
     const float latitude = latitude_step * (0.5f * math::PI_F / 8.0f);
     for (int longitude_step = 0; longitude_step < 12; ++longitude_step) {
-      const math::Vector v =
-          direction(latitude, longitude_step * (math::TWO_PI_F / 12.0f) -
-                                  math::PI_F + 0.2f);
+      const math::Vector v = latitude_direction(
+          latitude,
+          longitude_step * (math::TWO_PI_F / 12.0f) - math::PI_F + 0.2f);
       const ProjectionKernelResult diamond =
           peirce_projection(v, 0.0f, PeirceLayout::DIAMOND, 0.0f);
       const ProjectionKernelResult square =
@@ -500,9 +494,9 @@ inline void test_peirce_strip_scroll_is_periodic() {
     for (int latitude_step = -6; latitude_step <= 6; ++latitude_step) {
       const float latitude = latitude_step * (0.5f * math::PI_F / 6.0f);
       for (int longitude_step = 0; longitude_step < 8; ++longitude_step) {
-        const math::Vector v =
-            direction(latitude, longitude_step * (math::TWO_PI_F / 8.0f) -
-                                    math::PI_F + 0.15f);
+        const math::Vector v = latitude_direction(
+            latitude,
+            longitude_step * (math::TWO_PI_F / 8.0f) - math::PI_F + 0.15f);
         const ProjectionKernelResult base =
             peirce_projection(v, 0.0f, layout, 0.125f);
         const ProjectionKernelResult wrapped =
@@ -537,10 +531,10 @@ inline void test_peirce_strip_tears_the_unglued_equator() {
         layout == PeirceLayout::HORIZONTAL ? 0.0f : 0.5f * math::PI_F;
     const float glued =
         layout == PeirceLayout::HORIZONTAL ? 0.5f * math::PI_F : 0.0f;
-    const ProjectionKernelResult north =
-        peirce_projection(direction(LATITUDE, torn), 0.0f, layout, 0.0f);
-    const ProjectionKernelResult south =
-        peirce_projection(direction(-LATITUDE, torn), 0.0f, layout, 0.0f);
+    const ProjectionKernelResult north = peirce_projection(
+        latitude_direction(LATITUDE, torn), 0.0f, layout, 0.0f);
+    const ProjectionKernelResult south = peirce_projection(
+        latitude_direction(-LATITUDE, torn), 0.0f, layout, 0.0f);
     HS_EXPECT_EQ(north.traits & projection_traits(ProjectionTrait::CUT),
                  projection_traits(ProjectionTrait::CUT));
     const float jump = std::max(std::fabs(north.coords.re - south.coords.re),
@@ -550,10 +544,10 @@ inline void test_peirce_strip_tears_the_unglued_equator() {
                  projection_boundary(ProjectionBoundary::CUT));
     HS_EXPECT_NEAR(north.fade_edge_distance, LATITUDE, 1e-6f);
     HS_EXPECT_NEAR(south.fade_edge_distance, LATITUDE, 1e-6f);
-    const ProjectionKernelResult seam_north =
-        peirce_projection(direction(LATITUDE, glued), 0.0f, layout, 0.0f);
-    const ProjectionKernelResult seam_south =
-        peirce_projection(direction(-LATITUDE, glued), 0.0f, layout, 0.0f);
+    const ProjectionKernelResult seam_north = peirce_projection(
+        latitude_direction(LATITUDE, glued), 0.0f, layout, 0.0f);
+    const ProjectionKernelResult seam_south = peirce_projection(
+        latitude_direction(-LATITUDE, glued), 0.0f, layout, 0.0f);
     float delta_x = seam_north.coords.re - seam_south.coords.re;
     float delta_y = seam_north.coords.im - seam_south.coords.im;
     if (layout == PeirceLayout::HORIZONTAL)
@@ -566,11 +560,11 @@ inline void test_peirce_strip_tears_the_unglued_equator() {
                  projection_boundary(ProjectionBoundary::SINGULAR));
   }
   for (PeirceLayout layout : {PeirceLayout::DIAMOND, PeirceLayout::SQUARE})
-    HS_EXPECT_EQ(
-        peirce_projection(direction(LATITUDE, 0.0f), 0.0f, layout, 0.0f)
-                .traits &
-            projection_traits(ProjectionTrait::CUT),
-        0);
+    HS_EXPECT_EQ(peirce_projection(latitude_direction(LATITUDE, 0.0f), 0.0f,
+                                   layout, 0.0f)
+                         .traits &
+                     projection_traits(ProjectionTrait::CUT),
+                 0);
 }
 
 /** @brief Paired half-edges share the minimum canonical edge identity. */
@@ -582,10 +576,10 @@ inline void test_airocean_edge_identity_is_the_canonical_half_edge() {
         for (size_t other_edge = 0; other_edge < 3; ++other_edge) {
           if (other * 3 + other_edge >= canonical)
             continue;
-          if (planar_segments_equal(planar_vertex(face, edge),
-                                    planar_vertex(face, edge + 1),
-                                    planar_vertex(other, other_edge),
-                                    planar_vertex(other, other_edge + 1)))
+          if (segments_equal(
+                  planar_vertex(face, edge), planar_vertex(face, edge + 1),
+                  planar_vertex(other, other_edge),
+                  planar_vertex(other, other_edge + 1), planar_points_equal))
             canonical = other * 3 + other_edge;
         }
       HS_EXPECT_EQ(size_t(airocean_edge_identity(uint8_t(face), uint8_t(edge))),
@@ -600,12 +594,6 @@ inline void test_airocean_glued_edges_are_bit_identical() {
     return std::bit_cast<uint32_t>(a.x) == std::bit_cast<uint32_t>(b.x) &&
            std::bit_cast<uint32_t>(a.y) == std::bit_cast<uint32_t>(b.y);
   };
-  const auto edge_bits_equal =
-      [&](const AiroceanPoint &a, const AiroceanPoint &b,
-          const AiroceanPoint &c, const AiroceanPoint &d) {
-        return (point_bits_equal(a, c) && point_bits_equal(b, d)) ||
-               (point_bits_equal(a, d) && point_bits_equal(b, c));
-      };
 
   int glued = 0;
   int shared = 0;
@@ -613,11 +601,11 @@ inline void test_airocean_glued_edges_are_bit_identical() {
     for (size_t edge = 0; edge < 3; ++edge)
       for (size_t other = face + 1; other < AIROCEAN_FACE_COUNT; ++other)
         for (size_t other_edge = 0; other_edge < 3; ++other_edge) {
-          if (!spherical_segments_equal(
-                  AIROCEAN_FACES[face][edge],
-                  AIROCEAN_FACES[face][(edge + 1) % 3],
-                  AIROCEAN_FACES[other][other_edge],
-                  AIROCEAN_FACES[other][(other_edge + 1) % 3]))
+          if (!segments_equal(AIROCEAN_FACES[face][edge],
+                              AIROCEAN_FACES[face][(edge + 1) % 3],
+                              AIROCEAN_FACES[other][other_edge],
+                              AIROCEAN_FACES[other][(other_edge + 1) % 3],
+                              spherical_points_equal))
             continue;
           ++shared;
           const bool cut = airocean_edge_is_cut(uint8_t(face), uint8_t(edge));
@@ -626,10 +614,10 @@ inline void test_airocean_glued_edges_are_bit_identical() {
           if (cut)
             continue;
           ++glued;
-          HS_EXPECT_TRUE(edge_bits_equal(planar_vertex(face, edge),
-                                         planar_vertex(face, edge + 1),
-                                         planar_vertex(other, other_edge),
-                                         planar_vertex(other, other_edge + 1)));
+          HS_EXPECT_TRUE(segments_equal(
+              planar_vertex(face, edge), planar_vertex(face, edge + 1),
+              planar_vertex(other, other_edge),
+              planar_vertex(other, other_edge + 1), point_bits_equal));
           HS_EXPECT_EQ(
               airocean_edge_identity(uint8_t(face), uint8_t(edge)),
               airocean_edge_identity(uint8_t(other), uint8_t(other_edge)));
@@ -908,7 +896,7 @@ inline void test_cylindrical_coordinates() {
   for (float meridian : {0.2f, 2.5f}) {
     for (float latitude : {-0.7f, 0.0f, 0.7f}) {
       for (float longitude : {-2.0f, -0.5f, 0.5f, 2.0f}) {
-        const math::Vector v = direction(latitude, longitude);
+        const math::Vector v = latitude_direction(latitude, longitude);
         const auto rectangular = equirectangular(v, meridian);
         const auto folded = folded_sinusoidal(v, meridian);
         const float relative =
@@ -1166,7 +1154,7 @@ inline void test_projection_without_edge_distance() {
   };
   for (float latitude : {-1.4f, -.7f, -.1f, .1f, .7f, 1.4f})
     for (float longitude : {-2.7f, -1.3f, -.4f, .2f, 1.1f, 2.6f}) {
-      const auto v = direction(latitude, longitude);
+      const auto v = latitude_direction(latitude, longitude);
       for (auto layout : {PeirceLayout::DIAMOND, PeirceLayout::SQUARE,
                           PeirceLayout::HORIZONTAL, PeirceLayout::VERTICAL})
         compare(peirce_projection(v, .17f, layout, .1f, true),
@@ -1184,13 +1172,13 @@ inline void test_peirce_sector_outside_tie_band() {
   for (float boundary : PEIRCE_SEAMS)
     for (int step = -24; step <= 24; ++step)
       check_peirce_fast_square_matches_exact(
-          direction(-0.78f, boundary + step * 1e-7f));
+          latitude_direction(-0.78f, boundary + step * 1e-7f));
 
   for (float boundary : PEIRCE_SEAMS)
     for (float offset : {-5e-6f, 5e-6f})
       for (int index = -14; index <= 14; ++index) {
         const float angle = boundary + offset;
-        const auto v = direction(index * .1f, angle);
+        const auto v = latitude_direction(index * .1f, angle);
         const float actual = peirce_sector_longitude(v, 0.0f);
         HS_EXPECT_NE(actual, boundary);
         HS_EXPECT_NEAR(actual, angle, 1e-6f);
@@ -1201,8 +1189,8 @@ inline void test_peirce_sector_outside_tie_band() {
 /** @brief Folded Peirce layouts glue the equator and center the north pole. */
 inline void test_peirce_folded_equator_gluing() {
   for (auto layout : {PeirceLayout::DIAMOND, PeirceLayout::SQUARE}) {
-    const auto pole =
-        peirce_projection(direction(.5f * math::PI_F, 0), 0, layout, 0);
+    const auto pole = peirce_projection(latitude_direction(.5f * math::PI_F, 0),
+                                        0, layout, 0);
     HS_EXPECT_NEAR(pole.coords.re, 0.0f, 1e-6f);
     HS_EXPECT_NEAR(pole.coords.im, 0.0f, 1e-6f);
     for (int index = 0; index < 64; ++index) {
@@ -1210,9 +1198,9 @@ inline void test_peirce_folded_equator_gluing() {
           (index / 16) * (.5f * math::PI_F) + .25f * math::PI_F + .1f +
           (index % 16 + .5f) / 16 * (.5f * math::PI_F - .2f);
       const auto north =
-          peirce_projection(direction(1e-4f, longitude), 0, layout, 0);
-      const auto south =
-          peirce_projection(direction(-1e-4f, longitude), 0, layout, 0);
+          peirce_projection(latitude_direction(1e-4f, longitude), 0, layout, 0);
+      const auto south = peirce_projection(
+          latitude_direction(-1e-4f, longitude), 0, layout, 0);
       HS_EXPECT_NEAR(north.coords.re, south.coords.re, 2e-3f);
       HS_EXPECT_NEAR(north.coords.im, south.coords.im, 2e-3f);
     }

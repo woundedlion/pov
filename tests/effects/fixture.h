@@ -211,10 +211,7 @@ inline void smoke_one(const char *name) {
   uint64_t previous_hash = 0;
   bool motion = false;
   for (int f = 0; f < frames; ++f) {
-    pin_frame_clock(f);
-    effect.draw_frame();
-    // Consume the queued frame before the next Canvas constructor watchdog expires.
-    effect.advance_display();
+    draw_pinned_frame(effect, f);
     const uint64_t hash = frame_hash<W, H>(effect);
     if (f > frames / 2 && hash != previous_hash)
       motion = true;
@@ -820,37 +817,28 @@ inline void clip_clear_parity_one(
 template <typename FX>
 inline void expect_slab_bands_match_full_frame(int warmup) {
   constexpr int W = SMALL_W, H = SMALL_H, FRAMES = 3;
-  auto render = [warmup](int x0, int x1) {
+  auto render = [warmup](ClipWindow clip) {
     reset_globals();
     pin_frame_clock(0);
     FX fx;
     fx.init();
-    fx.set_clip(0, H, x0, x1);
-    std::vector<Pixel> out;
+    fx.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
+    RenderRun run;
     for (int f = 0; f < warmup + FRAMES; ++f) {
       draw_pinned_frame(fx, f);
-      if (f < warmup)
-        continue;
-      append_window_pixels(fx, {0, H, x0, x1}, out);
+      if (f >= warmup)
+        record_frame<W, H>(run, fx);
     }
     hs::clear_mock_time();
-    return out;
+    return run;
   };
-  const std::vector<Pixel> full = render(0, W);
-  HS_EXPECT_GT(count_lit(full), static_cast<size_t>(0));
-  const std::array<std::array<int, 2>, 4> BANDS{
-      {{0, 30}, {20, 60}, {44, 52}, {70, W}}};
-  for (const auto &[x0, x1] : BANDS) {
-    HS_CONTEXT("band", x0, x1);
-    const std::vector<Pixel> band = render(x0, x1);
-    size_t next = 0;
-    int mismatches = 0;
-    for (int f = 0; f < FRAMES; ++f)
-      for (int y = 0; y < H; ++y)
-        for (int x = x0; x < x1; ++x)
-          mismatches +=
-              band[next++] != full[(static_cast<size_t>(f) * H + y) * W + x];
-    HS_EXPECT_EQ(mismatches, 0);
+  const RenderRun full = render({0, H, 0, W});
+  constexpr ClipWindow BANDS[] = {
+      {0, H, 0, 30}, {0, H, 20, 60}, {0, H, 44, 52}, {0, H, 70, W}};
+  for (const auto &band : BANDS) {
+    HS_CONTEXT("band", band.x0, band.x1);
+    expect_clip_matches_full<W, H>("slab", full, render(band),
+                                   [band](int) { return band; });
   }
 }
 

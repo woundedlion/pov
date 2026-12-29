@@ -107,7 +107,7 @@ class TerminalEdgeTests(unittest.TestCase):
 
 class SchematicLegibilityTests(unittest.TestCase):
     def test_ground_glyphs_clear_adjacent_wires(self):
-        for revision in ("1.1", *GENERATION_REVISIONS):
+        for revision in SCHEMATIC_REVISIONS:
             path = committed_project(revision) / "phantasm.kicad_sch"
             schematic = read(path)
             wires = [[tuple(map(float, xy[1:])) for xy in F(F(wire, "pts")[0], "xy")]
@@ -126,7 +126,7 @@ class SchematicLegibilityTests(unittest.TestCase):
                                         or max(a[1], b[1]) < low or min(a[1], b[1]) > high)
 
     def test_teensy_supply_values_clear_adjacent_rows(self):
-        for revision in ("1.1", *GENERATION_REVISIONS):
+        for revision in SCHEMATIC_REVISIONS:
             path = committed_project(revision) / "phantasm.kicad_sch"
             schematic = read(path)
             supplies = {}

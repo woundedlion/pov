@@ -1352,7 +1352,7 @@ inline void check_temporal_roster_pixels(const char *name) {
           ++changed;
       }
     }
-    HS_EXPECT_TRUE(changed > 0);
+    HS_EXPECT_GT(changed, 0);
     history.capture(current, persistent_arena);
   }
 }
@@ -1491,18 +1491,9 @@ inline void test_millefiori_radial_table_interval() {
 
   auto &previous_params = previous.params.template get<"displace">();
   const auto &current_params = current.params.template get<"displace">();
-  auto *bytes = reinterpret_cast<unsigned char *>(&previous_params);
-  const auto *current_bytes =
-      reinterpret_cast<const unsigned char *>(&current_params);
-  const size_t end =
-      reinterpret_cast<const unsigned char *>(&previous_params.random_center) -
-      bytes + sizeof(previous_params.random_center);
-  HS_EXPECT_LT(end, sizeof(previous_params));
-  for (size_t byte = end; byte < sizeof(previous_params); ++byte)
-    bytes[byte] = current_bytes[byte] ^ 0xff;
-  HS_EXPECT_NE(
-      std::memcmp(&previous_params, &current_params, sizeof(previous_params)),
-      0);
+  if (!scramble_tail_padding(previous_params, current_params,
+                             &BurstRippleParams::random_center))
+    return;
 
   const Pullback::FrameInterval interval(previous, current);
   for (float fraction : {0.0f, 0.25f, 0.75f, 1.0f}) {

@@ -24,9 +24,6 @@ struct SphereOpMirrorFrame {
   In::Op::DirectDisplaceParams direct;
   PB::SphereAnimation::PreparedRipples ripples;
   In::Op::MobiusChainParams mobius;
-  struct LensClock {
-    float angle = 0, magnitude = 1;
-  } lens_clock;
   In::Op::TwistChainParams twist;
   In::Op::TwistOrbitState twist_phase;
   float phase = 0.0f;
@@ -94,7 +91,10 @@ struct MobiusMirrorProvider {
   static const In::Op::MobiusChainParams &params(const FrameState &frame) {
     return frame.mobius;
   }
-  static const auto &phase(const FrameState &frame) { return frame.lens_clock; }
+  struct LensClock {
+    float angle = 0, magnitude = 1;
+  };
+  static LensClock phase(const FrameState &) { return {}; }
 };
 
 /** Compiles a chain with one sphere endomorphism at entry 1 and applies the

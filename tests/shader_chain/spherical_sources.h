@@ -1398,24 +1398,24 @@ inline void test_shader_chain_spherical_tiling_morph() {
   }
 }
 
-/** @brief Spherical snapshots reject out-of-schema fields and values. */
+/** @brief Spherical snapshots reject out-of-range output choices. */
 inline void test_shader_chain_spherical_snapshot_refusals() {
   using Result = ChainSnapshotRestoreResult;
   reset_globals();
   auto effect = std::make_unique<ShaderChainWhiteBox::FX>();
   effect->init();
-  const auto refused = [&](const char *source, const char *name, float value) {
+  for (const auto *source :
+       {In::Op::SampleSphericalTiling::ID, In::Op::SampleSphericalKnotwork::ID,
+        In::Op::SampleSphericalTruchet::ID}) {
     HS_CONTEXT(source);
     ChainSnapshot snapshot;
     snapshot.chain = {{"source", source},
                       {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID}};
+    snapshot.parameters.push_back({"source.output", 1.0f});
     HS_EXPECT_EQ(effect->restore_snapshot(snapshot), Result::APPLIED);
-    snapshot.parameters.push_back({name, value});
+    snapshot.parameters.front().value = 2.0f;
     HS_EXPECT_EQ(effect->restore_snapshot(snapshot), Result::INVALID_VALUE);
-  };
-  refused(In::Op::SampleSphericalTiling::ID, "source.output", 2.0f);
-  refused(In::Op::SampleSphericalKnotwork::ID, "source.material", 1.0f);
-  refused(In::Op::SampleSphericalTruchet::ID, "source.material", 1.0f);
+  }
 }
 
 /** @brief A spherical source reaches cutout and palette without a projection. */

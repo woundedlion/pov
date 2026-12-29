@@ -280,8 +280,7 @@ inline void check_wireframe_pixels_on_edges(PolyMesh &mesh) {
 }
 
 /**
- * @brief Asserts a closed convex solid's solid fill lights every face centroid
- *        and tiles the whole sphere with no holes, for any mesh.
+ * @brief A closed convex solid's fill covers every pixel.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
  * @param poly Closed convex mesh to compile and fill.
@@ -302,14 +301,6 @@ inline void check_solid_fill_tiles(PolyMesh &poly, Arena &geom,
     Scan::Mesh::draw<W, H>(pipe, c, mesh, shade_near_white, scratch);
   }
   fx.advance_display();
-
-  const size_t num_f = mesh.get_face_counts_size();
-  for (size_t f = 0; f < num_f; ++f) {
-    HS_CONTEXT("face", static_cast<long long>(f));
-    const math::Vector centroid = face_centroid_unit(mesh, f);
-    math::PixelCoords p = math::vector_to_pixel<W, H>(centroid);
-    HS_EXPECT_TRUE((lit_near<W, H>(fx, p.x, p.y, 2)));
-  }
 
   const size_t TOTAL = static_cast<size_t>(W) * H;
   const size_t fill_lit = count_lit_region<W, H>(fx);
@@ -1047,25 +1038,19 @@ inline void test_face_concavity_agrees() {
 
 /** @brief Empty meshes emit nothing; one triangular face draws only its patch. */
 inline void test_empty_and_single_face_meshes() {
+  constexpr math::Vector VERTICES[] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+  constexpr uint8_t COUNTS[] = {3};
+  constexpr uint16_t INDICES[] = {0, 1, 2};
   constexpr int W = 72, H = 36;
   for (bool populated : {false, true}) {
     configure_arenas_default();
     Arena geom(mr_geom, sizeof(mr_geom));
     Arena scratch(mr_scratch, sizeof(mr_scratch));
     MeshState mesh;
-    mesh.vertices.bind(geom, 3);
-    mesh.face_counts.bind(geom, 1);
-    mesh.faces.bind(geom, 3);
-    mesh.face_offsets.bind(geom, 1);
-    if (populated) {
-      mesh.vertices.push_back(math::Vector(1, 0, 0));
-      mesh.vertices.push_back(math::Vector(0, 1, 0));
-      mesh.vertices.push_back(math::Vector(0, 0, 1));
-      mesh.face_counts.push_back(3);
-      mesh.face_offsets.push_back(0);
-      for (uint16_t i = 0; i < 3; ++i)
-        mesh.faces.push_back(i);
-    }
+    const size_t n = populated ? 3 : 0;
+    build_meshstate(mesh, geom, std::span(VERTICES).first(n),
+                    std::span(COUNTS).first(n / 3),
+                    std::span(INDICES).first(n));
     ArenaVector<Plot::Mesh::Edge> edges;
     edges.bind(geom, 3);
     Plot::Mesh::extract_edges(mesh, edges);

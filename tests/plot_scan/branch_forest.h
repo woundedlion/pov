@@ -31,6 +31,18 @@ namespace branch_forest_detail {
 template <int W>
 using TestForest = Animation::BranchGrowth<W, 65536, 128, 128, 256>;
 
+/** @brief Locates a Scan member boundary, including an implicit run end.
+ * @tparam ScanRun Borrowed Scan payload type.
+ * @param run Nodes of the run.
+ * @param k First node to inspect.
+ * @return First member end at or after k, or the node count if k is past the run. */
+template <typename ScanRun>
+inline uint8_t member_end(const ScanRun &run, uint8_t k) {
+  while (k + 1u < run.node_count && !run.node(k).base.member_end())
+    ++k;
+  return std::min(k, run.node_count);
+}
+
 /** @brief Applies the chain's lifetime gate and optional fade.
  * @tparam ForestT Branch simulation type.
  * @param age Node age in frames.
@@ -1073,22 +1085,13 @@ inline void test_scan_branch_forest_gates_second_member_birth() {
   HS_EXPECT_TRUE(block && block->is_scan());
   if (!block || !block->is_scan())
     return;
-  const auto &run = forest->run_header(*block, 0);
-  uint8_t first_end = 0u;
-  uint8_t second_end = 0u;
-  for (uint8_t i = 1u; i < run.node_count; ++i) {
-    const auto node = forest->read_scan_node(*block, 0u, i);
-    if (!node.base.member_end() && i + 1u < run.node_count)
-      continue;
-    if (first_end == 0u) {
-      first_end = i;
-    } else {
-      second_end = i;
-      break;
-    }
-  }
-  HS_EXPECT_GT(second_end, first_end);
-  if (second_end <= first_end)
+  const auto &run = forest->run_header(*block, 0u);
+  const auto scan = forest->scan_run(*block, 0u);
+  const auto first_end = branch_forest_detail::member_end(scan, 1u);
+  const auto second_end =
+      branch_forest_detail::member_end(scan, first_end + 1u);
+  HS_EXPECT_LT(second_end, scan.node_count);
+  if (second_end >= scan.node_count)
     return;
 
   std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
@@ -1102,10 +1105,8 @@ inline void test_scan_branch_forest_gates_second_member_birth() {
            static_cast<float>(frame_end - frame_start);
   };
 
-  const math::Vector a =
-      forest->read_scan_node(*block, 0u, first_end).base.pos();
-  const math::Vector b =
-      forest->read_scan_node(*block, 0u, second_end).base.pos();
+  const math::Vector a = scan.node(first_end).base.pos();
+  const math::Vector b = scan.node(second_end).base.pos();
   const math::Vector midpoint = (a + b).normalized();
   constexpr int ROW = H / 2;
   const Scan::BranchScanStyle style{params.line_width, params.width_taper,
@@ -1294,10 +1295,9 @@ inline void test_scan_branch_forest_owns_joined_members() {
             run.owns_first() ? births[0] : Forest::run_start_q8(*block, run);
         const auto life = forest->run_life_q8(*block, run.generation());
         bool first = true;
-        for (uint8_t k = run.owns_first() ? 1u : 0u; k < run.node_count; ++k) {
-          const auto node = forest->read_scan_node(*block, r, k);
-          if (!node.base.member_end() && k + 1u < run.node_count)
-            continue;
+        const auto scan = forest->scan_run(*block, r);
+        for (uint8_t k = run.owns_first() ? 1u : 0u; k < scan.node_count; ++k) {
+          k = branch_forest_detail::member_end(scan, k);
           if (prev >= end)
             break;
           if (births[k] > start) {
@@ -1409,10 +1409,8 @@ inline void test_scan_branch_forest_joins_forked_child() {
           continue;
         std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
         forest->decode_run_births(*child, r, births.data());
-        uint8_t first_end = 1u;
-        while (first_end + 1u < root.node_count &&
-               !forest->read_scan_node(*child, r, first_end).base.member_end())
-          ++first_end;
+        const auto first_end =
+            branch_forest_detail::member_end(forest->scan_run(*child, r), 1u);
         const auto life = forest->run_life_q8(*child, root.generation());
         if (births[first_end] > start || start - births[first_end] >= life)
           continue;
@@ -1487,19 +1485,16 @@ inline void test_scan_branch_forest_joined_clip() {
         std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
         forest->decode_run_births(*block, r, births.data());
         const auto life = forest->run_life_q8(*block, child.generation());
-        for (uint8_t k = child.owns_first() ? 1u : 0u; k < child.node_count;
-             ++k) {
-          const auto node = forest->read_scan_node(*block, r, k).base;
-          if (!node.member_end() && k + 1u < child.node_count)
-            continue;
-          if (births[k] > start || start - births[k] >= life)
-            break;
-          const auto pc = math::vector_to_pixel<W, H>(node.pos());
-          const auto [x, y] = branch_forest_detail::nearest_pixel<W, H>(pc);
-          saw_outside |=
-              (y < rows.y_min || y > rows.y_max) && full[y * W + x] > 0;
+        const auto scan = forest->scan_run(*block, r);
+        const auto k = branch_forest_detail::member_end(
+            scan, child.owns_first() ? 1u : 0u);
+        if (k >= scan.node_count || births[k] > start ||
+            start - births[k] >= life)
           break;
-        }
+        const auto pc = math::vector_to_pixel<W, H>(scan.node(k).base.pos());
+        const auto [x, y] = branch_forest_detail::nearest_pixel<W, H>(pc);
+        saw_outside |=
+            (y < rows.y_min || y > rows.y_max) && full[y * W + x] > 0;
         break;
       }
     }
@@ -1507,8 +1502,7 @@ inline void test_scan_branch_forest_joined_clip() {
   HS_EXPECT_TRUE(saw_outside);
 }
 
-/** @brief A joined child's single-member first run and its continuation shade
- *         no pixel twice. */
+/** @brief A joined child covers its first midpoint without doubling the continuation joint. */
 inline void test_scan_branch_forest_joined_continuation_split() {
   constexpr int W = 192, H = 96;
   const ScopedTemporalSampling sampling(true);
@@ -1566,6 +1560,10 @@ inline void test_scan_branch_forest_joined_continuation_split() {
           continue;
         ++joints;
         const auto joint = first.node(last).base.pos();
+        const auto mid = (first.node(0u).base.pos() + joint).normalized();
+        const auto pc = math::vector_to_pixel<W, H>(mid);
+        const auto [mx, my] = branch_forest_detail::nearest_pixel<W, H>(pc);
+        HS_EXPECT_GT(hits.counts[my * W + mx], 0);
         for (int y = 0; y < H; ++y)
           for (int x = 0; x < W; ++x)
             if (math::dot(math::pixel_to_vector<W, H>(x, y), joint) >

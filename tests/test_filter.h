@@ -62,6 +62,7 @@ inline int run_filter_tests() {
   HS_RUN(test_blur_kernel_weights_by_offset);
   HS_RUN(test_blur_clamps_factor);
   HS_RUN(test_blur_wraps_column_taps);
+  HS_RUN(test_blur_rounds_fractional_columns);
   HS_RUN(test_blur_pole_row_renormalizes);
 
   HS_RUN(test_chromatic_shift_fanout);
@@ -82,6 +83,7 @@ inline int run_filter_tests() {
   HS_RUN(test_timed_probe_bypasses_history);
   HS_RUN(test_world_mobius_timed_follows_parameter_flow);
   HS_RUN(test_world_orient_slice_timed_matches_slice_orient);
+  HS_RUN(test_world_orient_slice_pass_through);
   HS_RUN(test_temporal_column_arithmetic_matches_remainder);
   HS_RUN(test_temporal_orientation_bound_is_conservative);
   HS_RUN(test_timed_boundary_tap_ownership);

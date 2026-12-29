@@ -49,6 +49,16 @@ inline NearestPoint nearest_point(const math::Vector &query,
   return {index, std::sqrt(best_sq)};
 }
 
+/** @brief Builds a Y-up unit vector from spherical coordinates.
+ * @param latitude Elevation in radians.
+ * @param longitude Azimuth in radians from +X toward +Z.
+ * @return Direction on the unit sphere. */
+inline math::Vector latitude_direction(float latitude, float longitude) {
+  const float radius = cosf(latitude);
+  return math::Vector(radius * cosf(longitude), sinf(latitude),
+                      radius * sinf(longitude));
+}
+
 /** @brief Cube-face direction before normalization.
  * @param face Index in +X, -X, +Y, -Y, +Z, -Z order.
  * @param u,v Coordinates on the face.

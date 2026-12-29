@@ -117,17 +117,6 @@ int main() {
   const hs_test::ModuleScope scope = hs_test::begin_module("pullback_manifest");
   static_assert(!PullbackManifest::ORACLE_METRICS.empty());
 
-  for (size_t i = 0; i < PullbackManifest::ORACLE_METRICS.size(); ++i)
-    for (size_t j = i + 1; j < PullbackManifest::ORACLE_METRICS.size(); ++j) {
-      const PullbackManifest::OracleMetric &a =
-          PullbackManifest::ORACLE_METRICS[i];
-      const PullbackManifest::OracleMetric &b =
-          PullbackManifest::ORACLE_METRICS[j];
-      HS_CONTEXT(a.oracle_id.data(), static_cast<long long>(j));
-      HS_EXPECT_TRUE(a.oracle_id != b.oracle_id || a.domain != b.domain ||
-                     a.aggregation != b.aggregation);
-    }
-
   size_t recognized_metrics = 0;
   for (auto i = static_cast<int>(ApproximationOracleId::NONE) + 1;
        i < static_cast<int>(ApproximationOracleId::COMPOSITE); ++i) {

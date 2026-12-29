@@ -641,7 +641,7 @@ class TestBudgetSchema(unittest.TestCase):
             self._load(typoed)
         self.assertIn(wrong, str(ctx.exception))
 
-    def test_components_typo_drops_the_itcm_bank_ceiling(self):
+    def _over_itcm_ceiling_sizes(self):
         # variables 300,000 + the 12,288 floor -> 10 DTCM banks -> 196,608 B
         # ITCM ceiling; code 200,000 is over it and nothing regional fires.
         text = _read("good_teensy_size.txt").replace(
@@ -649,9 +649,12 @@ class TestBudgetSchema(unittest.TestCase):
             "   free for local variables: 68256",
             "RAM1: variables:300000, code:200000, padding:1000"
             "   free for local variables: 40288")
+        return tg.parse_teensy_size(text)
+
+    def test_components_typo_drops_the_itcm_bank_ceiling(self):
         self._assert_typo_disables(
             "phantasm", ("regions", "ram1"), "components", "component",
-            "component-over-derived-ceiling", tg.parse_teensy_size(text),
+            "component-over-derived-ceiling", self._over_itcm_ceiling_sizes(),
             _good_symbols())
 
     def _overbudget_flash_sizes(self):
@@ -736,12 +739,7 @@ class TestBudgetSchema(unittest.TestCase):
     def test_gutted_component_object_is_rejected(self):
         # Both component ceilings are optional individually; declaring neither
         # removes the derived ITCM bank ceiling.
-        text = _read("good_teensy_size.txt").replace(
-            "RAM1: variables:351280, code:62240, padding:30496"
-            "   free for local variables: 68256",
-            "RAM1: variables:300000, code:200000, padding:1000"
-            "   free for local variables: 40288")
-        sizes = tg.parse_teensy_size(text)
+        sizes = self._over_itcm_ceiling_sizes()
         symbols = _good_symbols()
         intact = copy.deepcopy(BUDGETS)
         self.assertEqual(

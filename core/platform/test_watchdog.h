@@ -10,7 +10,7 @@
 #include <charconv>
 #include <concepts>
 #include <cstdint>
-#include <cstring>
+#include <string_view>
 
 namespace hs_test {
 
@@ -20,9 +20,9 @@ namespace hs_test {
  * @param value Parsed integer on success.
  * @return Whether the entire string represents an in-range integer. */
 template <std::integral T>
-inline bool parse_integer(const char *text, T &value) {
-  const char *end = text + std::strlen(text);
-  const auto parsed = std::from_chars(text, end, value);
+inline bool parse_integer(std::string_view text, T &value) {
+  const char *end = text.data() + text.size();
+  const auto parsed = std::from_chars(text.data(), end, value);
   return parsed.ec == std::errc{} && parsed.ptr == end;
 }
 

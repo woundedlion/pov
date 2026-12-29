@@ -18,7 +18,8 @@ import teensy_render_hash as trh
 
 
 class FakeSerial:
-    def __init__(self, dropped_frame=None):
+    def __init__(self, dropped_frame=None, error_reply=None):
+        self.error_reply = error_reply
         self.dropped_frame = dropped_frame
         self.commands = []
         self.replies = deque()
@@ -29,6 +30,9 @@ class FakeSerial:
             self.replies.append(b"RHASH_READY\n")
             return
         self.commands.append(command)
+        if self.error_reply is not None:
+            self.replies.append(self.error_reply)
+            return
         _, slot, frames = command.rstrip(b"\n")[:255].decode("ascii").split()
         for token in frames.split(",")[:32]:
             if token and int(token) != self.dropped_frame:
@@ -199,6 +203,15 @@ class RenderHashCaptureTests(TempDirCase):
                 self.assertEqual(len(serial.commands), 2)
                 self.assertTrue(all(len(cmd) <= 256 for cmd in serial.commands))
                 self.assertTrue(serial.closed)
+
+    def test_probe_error_aborts_capture_and_closes_port(self):
+        serial = FakeSerial(error_reply=b"RERR bad_slot 999\n")
+        with patch.object(trh, "_open_serial", return_value=serial), patch.object(
+            trh, "_flashed_probe", return_value=nullcontext()
+        ):
+            with self.assertRaisesRegex(RuntimeError, "RERR bad_slot 999"):
+                self.capture([(999, "Test", [2])])
+        self.assertTrue(serial.closed)
 
     def test_rejects_capture_when_probe_omits_requested_digest(self):
         serial = FakeSerial(dropped_frame=34)

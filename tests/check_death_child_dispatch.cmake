@@ -99,15 +99,23 @@ if(NOT record MATCHES "^hs-death-shard 1023 1024 ([0-9]+)")
 endif()
 set(case_count "${CMAKE_MATCH_1}")
 
-function(expect_census_failure line diagnostic)
-  file(WRITE "${shard_dir}/death_shard_0.txt" "hs-death-shard 0 1 ${case_count}\n0 ${line}")
+function(expect_shard_failure selector diagnostic)
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env ${child_env} HS_DEATH_CHILD= HS_DEATH_CASE=
-      HS_DEATH_SHARD=census/1 "HS_DEATH_SHARD_DIR=${shard_dir}" "${TEST_BIN}" death
+      "HS_DEATH_SHARD=${selector}" "HS_DEATH_SHARD_DIR=${shard_dir}" "${TEST_BIN}" death
     RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error TIMEOUT 15)
   if(result EQUAL 0 OR NOT output MATCHES "${diagnostic}")
-    message(FATAL_ERROR "census missed '${diagnostic}': ${output}${error}")
+    message(FATAL_ERROR "shard ${selector} missed '${diagnostic}': ${output}${error}")
   endif()
+endfunction()
+
+foreach(selector IN ITEMS "+1/4" " 1/4" "1/+4" "1/ 4" "census/ 4")
+  expect_shard_failure("${selector}" "HS_DEATH_SHARD is malformed")
+endforeach()
+
+function(expect_census_failure line diagnostic)
+  file(WRITE "${shard_dir}/death_shard_0.txt" "hs-death-shard 0 1 ${case_count}\n0 ${line}")
+  expect_shard_failure(census/1 "${diagnostic}")
 endfunction()
 
 expect_census_failure("1" "has a bad row: 0 1")

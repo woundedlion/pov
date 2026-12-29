@@ -14,7 +14,7 @@
 #include <cstdio>
 #include <span>
 
-#include "tests/test_conway_morph.h"
+#include "tests/conway_morph/recipe_replay.h"
 
 namespace hs_test {
 namespace opchain_arena_survey_tests {

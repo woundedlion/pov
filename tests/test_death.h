@@ -58,6 +58,13 @@ inline int run_death_tests() {
     return fixture.result();
   }
 
+  struct ChildCleanup {
+    ~ChildCleanup() {
+      std::remove(child_capture_path());
+      set_case_env("");
+    }
+  } cleanup;
+
   HS_EXPECT_EQ(spawn_child(TIMEOUT_PROBE_CASE, 100), -1);
 
   int fields[2]{};
@@ -70,7 +77,6 @@ inline int run_death_tests() {
   int control = spawn_child("__spawn_check__");
   if (!child_exited_clean(control)) {
     report_unrunnable("cannot re-exec self", control);
-    set_case_env("");
     return fixture.result();
   }
 
@@ -79,7 +85,6 @@ inline int run_death_tests() {
   if (!child_trapped(probe)) {
     report_unrunnable("trap sentinel did not trap; trap status is unobservable",
                       probe);
-    set_case_env("");
     return fixture.result();
   }
 
@@ -116,7 +121,6 @@ inline int run_death_tests() {
     report_unrunnable("cannot capture child output; which guard fired is "
                       "unverifiable",
                       0);
-    set_case_env("");
     return fixture.result();
   }
 
@@ -177,8 +181,6 @@ inline int run_death_tests() {
   HS_EXPECT_EQ(handles_after, handles_before);
 #endif
 
-  std::remove(child_capture_path());
-  set_case_env(""); // leave the env clean for anything that runs after us
   if (shard.role == ShardSpec::Role::SHARD)
     write_shard_record(shard, ran, lines);
   else

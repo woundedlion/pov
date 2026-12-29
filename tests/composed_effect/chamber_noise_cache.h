@@ -546,14 +546,13 @@ inline void test_chamber_noise_cache_runtime_history() {
   HS_EXPECT_TRUE(current && !current->cube.active);
   const auto before_static_a = patch_of(a)->values;
   const auto before_static_b = patch_of(b)->values;
-  Spacetime::set_flat_surface(true);
+  const ScopedTemporalSampling instantaneous(false);
   draw_pinned_frame(effect, 3);
   HS_EXPECT_TRUE(ComposedFrameWhiteBox::current_frame(effect)
                      .resources.template get<"modulation">()
                      .phase_noise_current.patch == nullptr);
   HS_EXPECT_TRUE(patch_of(a)->values == before_static_a);
   HS_EXPECT_TRUE(patch_of(b)->values == before_static_b);
-  Spacetime::set_flat_surface(false);
 }
 
 /** @brief Largest cached-versus-direct scalar error over a chart's chamber.

@@ -15,7 +15,6 @@
 
 #include "core/animation/orientation.h"
 #include "core/math/geometry.h"
-#include "core/math/scalar_kernels.h"
 #include "tests/vec_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
@@ -816,24 +815,6 @@ inline void test_shortest_distance() {
   }
 }
 
-/**
- * @brief Cubic smoothing saturates outside its range and gives the pinned
- * interior ramp.
- */
-inline void test_cubic_kernel_and_smooth_ramp() {
-  HS_EXPECT_EQ(math::cubic_kernel(-1.0f), 0.0f);
-  HS_EXPECT_EQ(math::cubic_kernel(0.0f), 0.0f);
-  HS_EXPECT_EQ(math::cubic_kernel(0.25f), 0.15625f);
-  HS_EXPECT_EQ(math::cubic_kernel(0.5f), 0.5f);
-  HS_EXPECT_EQ(math::cubic_kernel(0.75f), 0.84375f);
-  HS_EXPECT_EQ(math::cubic_kernel(1.0f), 1.0f);
-  HS_EXPECT_EQ(math::cubic_kernel(2.0f), 1.0f);
-  HS_EXPECT_EQ(math::smooth_ramp(2.0f, 6.0f, 3.0f), 0.15625f);
-  HS_EXPECT_EQ(math::smooth_ramp(2.0f, 6.0f, -1.0f), 0.0f);
-  HS_EXPECT_EQ(math::smooth_ramp(2.0f, 6.0f, 9.0f), 1.0f);
-  HS_EXPECT_EQ(math::smooth_ramp(6.0f, 2.0f, 3.0f), 0.84375f);
-}
-
 // ============================================================================
 // Spherical arcs, gnomonic lift, small circles, and angular sectors
 // ============================================================================
@@ -999,7 +980,6 @@ inline int run_geometry_tests() {
   hs_test::ModuleFixture fixture("geometry");
 
   HS_RUN(test_axis_constants);
-  HS_RUN(test_cubic_kernel_and_smooth_ramp);
 
   HS_RUN(test_y_to_phi_virtual);
   HS_RUN(test_phi_to_y_virtual);

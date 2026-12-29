@@ -573,11 +573,9 @@ inline void test_half_radian_exp_map_approximation() {
   float max_error = 0.0f;
   for (int latitude_step = -16; latitude_step <= 16; ++latitude_step) {
     const float latitude = latitude_step * (0.5f * math::PI_F / 16.0f);
-    const float radius = cosf(latitude);
     for (int longitude_step = 0; longitude_step < 64; ++longitude_step) {
       const float longitude = longitude_step * (math::TWO_PI_F / 64.0f);
-      const math::Vector v(radius * cosf(longitude), sinf(latitude),
-                           radius * sinf(longitude));
+      const auto v = latitude_direction(latitude, longitude);
       math::Vector tangent = math::cross(v, math::Z_AXIS);
       if (math::dot(tangent, tangent) < 1e-6f)
         tangent = math::cross(v, math::X_AXIS);

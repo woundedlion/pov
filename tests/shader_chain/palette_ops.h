@@ -47,7 +47,7 @@ inline void test_shader_chain_palette_phase_motion() {
   HS_EXPECT_EQ(effect.update_parameters(TRIANGLE), ParamSetResult::APPLIED);
   for (int frame = 0; frame < 32; ++frame)
     WB::advance_without_render(effect);
-  HS_EXPECT_NEAR(offset(), .25f, 0);
+  HS_EXPECT_EQ(offset(), .25f);
   const ShaderChainParameterWrite CONTINUOUS[] = {
       {"colorize.phase-motion",
        static_cast<float>(In::Op::PalettePhaseMotion::CONTINUOUS)},
@@ -57,7 +57,7 @@ inline void test_shader_chain_palette_phase_motion() {
   for (int frame = 0; frame < 97; ++frame)
     WB::advance_without_render(effect);
   constexpr float WRAPPED_OFFSET = .125f + 255.0f / 256.0f;
-  HS_EXPECT_NEAR(offset(), WRAPPED_OFFSET, 0);
+  HS_EXPECT_EQ(offset(), WRAPPED_OFFSET);
   const auto saved = effect.snapshot();
 
   HS_EXPECT_EQ(effect.restore_snapshot(partial),
@@ -65,7 +65,7 @@ inline void test_shader_chain_palette_phase_motion() {
   HS_EXPECT_NEAR(offset(), sine_offset, 5e-4f);
   HS_EXPECT_EQ(effect.restore_snapshot(saved),
                ChainSnapshotRestoreResult::APPLIED);
-  HS_EXPECT_NEAR(offset(), WRAPPED_OFFSET, 0);
+  HS_EXPECT_EQ(offset(), WRAPPED_OFFSET);
 
   const ShaderChainParameterWrite FAST_FORWARD[] = {
       {"colorize.phase-oscillation-speed", .01f}};

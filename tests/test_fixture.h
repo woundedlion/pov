@@ -27,6 +27,7 @@
 #include <limits>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace hs_test {
 
@@ -49,18 +50,17 @@ inline bool parse_shard_fraction(const char *spec, int max_count, int &index,
                                  int &count) {
   if (!spec)
     return false;
-  char *end = nullptr;
-  const long parsed_index = std::strtol(spec, &end, 10);
-  if (end == spec || *end != '/')
-    return false;
-  const char *count_text = end + 1;
-  const long parsed_count = std::strtol(count_text, &end, 10);
-  if (end == count_text || *end != '\0' || parsed_count < 1 ||
-      parsed_count > max_count || parsed_index < 0 ||
+  const std::string_view selector(spec);
+  const auto slash = selector.find('/');
+  int parsed_index, parsed_count;
+  if (slash == std::string_view::npos ||
+      !parse_integer(selector.substr(0, slash), parsed_index) ||
+      !parse_integer(selector.substr(slash + 1), parsed_count) ||
+      parsed_count < 1 || parsed_count > max_count || parsed_index < 0 ||
       parsed_index >= parsed_count)
     return false;
-  index = static_cast<int>(parsed_index);
-  count = static_cast<int>(parsed_count);
+  index = parsed_index;
+  count = parsed_count;
   return true;
 }
 

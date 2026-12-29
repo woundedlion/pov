@@ -85,8 +85,26 @@ inline void test_constants() {
 }
 
 // ============================================================================
-// quintic_kernel
+// Scalar kernels
 // ============================================================================
+
+/**
+ * @brief Cubic smoothing saturates outside its range and gives the pinned
+ * interior ramp.
+ */
+inline void test_cubic_kernel_and_smooth_ramp() {
+  HS_EXPECT_EQ(math::cubic_kernel(-1.0f), 0.0f);
+  HS_EXPECT_EQ(math::cubic_kernel(0.0f), 0.0f);
+  HS_EXPECT_EQ(math::cubic_kernel(0.25f), 0.15625f);
+  HS_EXPECT_EQ(math::cubic_kernel(0.5f), 0.5f);
+  HS_EXPECT_EQ(math::cubic_kernel(0.75f), 0.84375f);
+  HS_EXPECT_EQ(math::cubic_kernel(1.0f), 1.0f);
+  HS_EXPECT_EQ(math::cubic_kernel(2.0f), 1.0f);
+  HS_EXPECT_EQ(math::smooth_ramp(2.0f, 6.0f, 3.0f), 0.15625f);
+  HS_EXPECT_EQ(math::smooth_ramp(2.0f, 6.0f, -1.0f), 0.0f);
+  HS_EXPECT_EQ(math::smooth_ramp(2.0f, 6.0f, 9.0f), 1.0f);
+  HS_EXPECT_EQ(math::smooth_ramp(6.0f, 2.0f, 3.0f), 0.84375f);
+}
 
 /**
  * @brief Verifies the smootherstep kernel: fixed points, clamping outside
@@ -2160,14 +2178,12 @@ template <typename Visit> inline void for_each_sphere_direction(Visit visit) {
        ++latitude_step) {
     const float latitude = latitude_step * (0.5f * math::PI_F /
                                             static_cast<float>(LATITUDE_STEPS));
-    const float radius = cosf(latitude);
     for (int longitude_step = 0; longitude_step < LONGITUDE_STEPS;
          ++longitude_step) {
       const float longitude =
           longitude_step *
           (math::TWO_PI_F / static_cast<float>(LONGITUDE_STEPS));
-      visit(math::Vector(radius * cosf(longitude), sinf(latitude),
-                         radius * sinf(longitude)));
+      visit(latitude_direction(latitude, longitude));
     }
   }
 }
@@ -2709,6 +2725,7 @@ inline int run_3dmath_tests() {
 
   HS_RUN(test_constants);
   HS_RUN(test_projection_pattern_bounds);
+  HS_RUN(test_cubic_kernel_and_smooth_ramp);
   HS_RUN(test_quintic_kernel);
   HS_RUN(test_underpass_alpha_fades_edge_tail);
   HS_RUN(test_unit_cup_and_bell);

@@ -16,7 +16,7 @@ file(WRITE "${WORK}/tests/test_alpha.h" "${_header}")
 file(WRITE "${WORK}/tests/alpha/guards.h" "${_part}")
 file(WRITE "${WORK}/run_tests.cpp" [=[#include "tests/test_alpha.h"
 #define HS_TEST_MODULE_LIST(X)
-X("alpha", hs_test::alpha::run_alpha_tests, false)
+X("alpha", run_alpha_tests, false)
 #define HS_TEST_MODULE_ENTRY
 ]=])
 
@@ -122,8 +122,8 @@ int run_sample_tests() {
 file(WRITE "${WORK}/run_tests.cpp" [=[#include "tests/test_alpha.h"
 #include "tests/test_effects.h"
 #define HS_TEST_MODULE_LIST(X)
-X("alpha", hs_test::alpha::run_alpha_tests, false)
-X("effects", hs_test::effects_tests::run_effects_tests, true)
+X("alpha", run_alpha_tests, false)
+X("effects", run_effects_tests, true)
 #define HS_TEST_MODULE_ENTRY
 ]=])
 check_gate("${INCLUDE_GATE}" TRUE "includes match the roster")
@@ -147,7 +147,7 @@ file(WRITE "${WORK}/tests/color/guards.h" "\n")
 file(WRITE "${WORK}/tests/color/modulation.h" "${_part}")
 file(WRITE "${WORK}/run_tests.cpp" [=[#include "tests/test_color.h"
 #define HS_TEST_MODULE_LIST(X)
-X("color", hs_test::color::run_color_tests, false)
+X("color", run_color_tests, false)
 #define HS_TEST_MODULE_ENTRY
 ]=])
 check_gate("${INCLUDE_GATE}" TRUE "includes match the roster")

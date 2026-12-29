@@ -10,6 +10,7 @@
 #include "tests/plot_scan/fixture.h"
 #include "tests/plot_scan/raster_fixture.h"
 #include "tests/plot_scan/sampling_fixture.h"
+#include "tests/vec_test_util.h"
 
 namespace hs_test {
 namespace plot_scan_tests {
@@ -696,8 +697,7 @@ inline void test_particle_system_subpixel_trail_dot_parity() {
     p.life = static_cast<uint16_t>(50 + t % 40);
     float lat = -1.2f + 2.4f * (static_cast<float>(t) / (NT - 1));
     float az = hs::rand_f(0.0f, 2.0f * math::PI_F);
-    math::Vector v(std::cos(lat) * std::cos(az), std::sin(lat),
-                   std::cos(lat) * std::sin(az));
+    math::Vector v = latitude_direction(lat, az);
     for (int k = 0; k < 12; ++k) {
       p.history.record(v);
       const math::Vector step = rand_cube_vector();

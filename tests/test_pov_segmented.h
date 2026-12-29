@@ -1317,6 +1317,33 @@ inline void test_prime_segment_frame() {
   HS_EXPECT_TRUE(canvas.fixed_display_band());
 }
 
+/** @brief Full-frame and persistent effects keep their whole canvas during segment draws. */
+inline void test_segment_clip_exclusions() {
+  EffectHandoff<Effect> handoff;
+  const PhaseSegmentScope phase(handoff, 0, 4);
+  for (bool full_frame : {false, true}) {
+    for (bool persist : {false, true}) {
+      if (!full_frame && !persist)
+        continue;
+      HS_CONTEXT("full frame, persist", full_frame, persist);
+      PhaseEffect effect(true, full_frame, persist);
+      pov::prime_segment_frame(effect, phase_clip(true), prepare_phase_clip);
+      effect.advance_display();
+      effect.draw_frame();
+      effect.advance_display();
+      HS_EXPECT_EQ(effect.clip().x_start, 0);
+      HS_EXPECT_EQ(effect.clip().x_end, 8);
+      HS_EXPECT_EQ(effect.clip().y_start, 0);
+      HS_EXPECT_EQ(effect.clip().y_end, 4);
+      for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 8; ++x)
+          HS_EXPECT_EQ(effect.get_pixel(x, y).r, 2);
+      Canvas canvas(effect);
+      HS_EXPECT_FALSE(canvas.fixed_display_band());
+    }
+  }
+}
+
 /** @brief Payload whose access is ordered only by EffectHandoff. */
 struct HandoffCell {
   uint32_t gen = 0;
@@ -1710,6 +1737,7 @@ inline int run_pov_segmented_tests() {
   HS_RUN(test_commit_failure_settles_sync_pulse);
   HS_RUN(test_clip_phase_after_buffer_release);
   HS_RUN(test_prime_segment_frame);
+  HS_RUN(test_segment_clip_exclusions);
   HS_RUN(test_late_segment_publication);
   HS_RUN(test_skip_frame_targets_next_window);
   HS_RUN(test_segment_feedback_catch_up);

@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-from test_device_lock import TEENSY_COM4, write_port_enumerator
+from test_device_lock import TEENSY_COM4, clean_device_env, write_port_enumerator
 
 
 TOOLS = Path(__file__).resolve().parents[1]
@@ -21,7 +21,8 @@ class UploadDispatchTests(unittest.TestCase):
             loader = root / "teensy_post_compile.exe"
             loader.write_text("#!/bin/bash\necho VENDOR\n", encoding="utf-8", newline="\n")
             loader.chmod(0o755)
-            environment = {key: value for key, value in os.environ.items() if not key.startswith("HS_")}
+            environment = clean_device_env()
+            environment.pop("HS_TYCMD", None)
             environment.update(HS_TEENSY_TOOLS=root.as_posix(), HS_TEENSY_PORT="COM4",
                                HS_UPLOAD_BACKEND=backend,
                                FIXTURE_AVAILABLE=str(resolve_result if resolve_result is not None else 0 if available else 2),

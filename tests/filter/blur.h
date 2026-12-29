@@ -141,6 +141,23 @@ inline void test_blur_wraps_column_taps() {
   expect_seam(W - 1, W - 2, 0);
 }
 
+/** @brief Blur rounds fractional columns before wrapping its kernel. */
+inline void test_blur_rounds_fractional_columns() {
+  constexpr int W = 32, H = 32;
+  Filter::Screen::Blur<W, H> blur;
+  const auto taps = [&](float column) {
+    std::vector<std::array<float, 3>> result;
+    blur.plot(column, 16.0f, Pixel(1, 1, 1), 0.0f, 1.0f,
+              [&](float x, float y, const Pixel &, float, float alpha) {
+                result.push_back({x, y, alpha});
+              });
+    return result;
+  };
+  HS_EXPECT_TRUE(taps(15.6f) == taps(16.0f));
+  HS_EXPECT_TRUE(taps(W - 0.4f) == taps(0.0f));
+  HS_EXPECT_TRUE(taps(-0.4f) == taps(0.0f));
+}
+
 /** @brief Constructor and update clamp strength to the nearest endpoint kernel. */
 inline void test_blur_clamps_factor() {
   constexpr int W = 32, H = 32;

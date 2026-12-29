@@ -2243,8 +2243,10 @@ inline void test_shader_chain_knotwork_vertex_crossings() {
   probe.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
   probe.motif = static_cast<uint8_t>(KnotworkMotif::TWISTED_ROPE);
   int crossing_count = 0;
-  for (int v = 1; v <= 3; ++v) {
-    probe.vertex = static_cast<uint8_t>(v);
+  for (auto vertex_kind : {KnotworkVertex::LOOP, KnotworkVertex::TREFOIL,
+                           KnotworkVertex::MEDALLION}) {
+    HS_CONTEXT("vertex", static_cast<int>(vertex_kind));
+    probe.vertex = static_cast<uint8_t>(vertex_kind);
     const auto prepared = SphereKnotwork::prepare(probe, *weaves, *solids);
     const auto &data = cache->prepare(prepared);
     const auto &solid = *prepared.table;
@@ -2979,7 +2981,6 @@ inline void test_shader_chain_knotwork_layer_overflow() {
   using Effect = ::Knotwork<96, 20>;
   using Model = In::Op::SampleSphericalKnotwork;
   constexpr int SAMPLES = 20000;
-  constexpr float GOLDEN_RATIO = 0.6180340f;
   auto state = std::make_unique<Model::State>();
   int overflows = 0;
   for (size_t preset = 0; preset < Effect::PRESET_IDS.size(); ++preset) {
@@ -2996,7 +2997,7 @@ inline void test_shader_chain_knotwork_layer_overflow() {
       const auto kept = SphereKnotwork::sample(
           ray, prepared, metrics, [&](float, float, float, float piece, float) {
             ++lit;
-            const float value = floorf(piece) * GOLDEN_RATIO;
+            const float value = floorf(piece) * math::INV_PHI;
             return value - floorf(value);
           });
       // Equal values share one layer, which composites every strand.

@@ -323,6 +323,40 @@ inline void test_world_orient_slice_timed_matches_slice_orient() {
       [&](float t) { return reference[1].at_time(canvas, north, t); }, 2e-6f);
 }
 
+/** @brief Disabled and empty slices pass through timed samples and scan poses. */
+inline void test_world_orient_slice_pass_through() {
+  StubEffect effect(32, 16);
+  Canvas canvas(effect);
+  const math::Orientation<> slices[] = {spin_history(-0.5f, -0.08f, 3),
+                                        spin_history(0.7f, 0.12f, 3)};
+  Filter::World::OrientSlice disabled(slices, math::Y_AXIS);
+  disabled.set_enabled(false);
+  const Filter::World::OrientSlice empty({}, math::Y_AXIS);
+  const auto v = (math::X_AXIS + math::Y_AXIS).normalized();
+  for (const auto &slice : {disabled, empty}) {
+    HS_CONTEXT("enabled", slice.is_enabled());
+    for (float t : {0.0f, 0.5f, 1.0f})
+      HS_EXPECT_VEC(slice.at_time(canvas, v, t), v, 0.0f);
+    HS_EXPECT_EQ(slice.copy_count(), 1);
+    math::Quaternion poses[Spacetime::POSE_HISTORY_CAP];
+    poses[0] = slices[0].get();
+    HS_EXPECT_EQ(slice.pose_history(0, poses), 1);
+    HS_EXPECT_QUAT(poses[0], math::Quaternion(), 0.0f);
+    HS_EXPECT_TRUE(slice.pose_admits(0, v));
+    int visits = 0;
+    const auto visit = [&](const auto &a, const auto &b,
+                           const math::Basis *basis) {
+      ++visits;
+      HS_EXPECT_VEC(a, v, 0.0f);
+      HS_EXPECT_VEC(b, math::Z_AXIS, 0.0f);
+      HS_EXPECT_TRUE(basis == nullptr);
+      return false;
+    };
+    HS_EXPECT_FALSE(slice.sampling_edge(v, math::Z_AXIS, nullptr, visit));
+    HS_EXPECT_EQ(visits, 1);
+  }
+}
+
 /** @brief Probes transform at their fraction without recording trail samples. */
 inline void test_timed_probe_bypasses_history() {
   ScratchScope persistent_scope(persistent_arena);

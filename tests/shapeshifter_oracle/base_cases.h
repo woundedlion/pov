@@ -605,10 +605,7 @@ inline void test_count_slider_matches_draw_limit() {
   {
     ShapeShifter<96, 20> effect;
     effect.init();
-    const auto *count = effect.getParameters().find("Count");
-    HS_EXPECT_TRUE(count != nullptr);
-    if (!count)
-      return;
+    HS_REQUIRED_PARAM(count, effect, "Count");
     HS_EXPECT_EQ(count->min, 1.0f);
     HS_EXPECT_EQ(count->max,
                  static_cast<float>(ShapeShifter<96, 20>::DRAW_LIMIT));

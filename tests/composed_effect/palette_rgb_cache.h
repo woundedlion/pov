@@ -478,18 +478,10 @@ inline void test_palette_lab_cache_color_padding() {
   const auto &current = ComposedFrameWhiteBox::current_frame(effect)
                             .params.template get<"color">();
   HS_EXPECT_TRUE(previous == current);
-  auto *bytes = reinterpret_cast<unsigned char *>(&previous);
-  const auto *current_bytes = reinterpret_cast<const unsigned char *>(&current);
-  const size_t end =
-      reinterpret_cast<const unsigned char *>(&previous.mapping_gap_profile) -
-      bytes + sizeof(previous.mapping_gap_profile);
-  HS_EXPECT_LT(end, sizeof(previous));
-  if (end >= sizeof(previous))
+  if (!scramble_tail_padding(
+          previous, current,
+          &Pullback::Color::ColorParams::mapping_gap_profile))
     return;
-  for (size_t byte = end; byte < sizeof(previous); ++byte)
-    bytes[byte] = current_bytes[byte] ^ 0xff;
-  HS_EXPECT_TRUE(previous == current);
-  HS_EXPECT_TRUE(std::memcmp(&previous, &current, sizeof(previous)) != 0);
   draw_pinned_frame(effect, 1);
   const auto *base =
       ComposedFrameWhiteBox::current_frame(effect).palette_lab_lut;

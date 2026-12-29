@@ -3,10 +3,10 @@
 import math
 from itertools import combinations
 
-import pcb
 import pcb_pack
 import sexp
 from kicad_common import F, arc_points, footprint_pose, rotate_point
+from pcb_model import COURTYARD_LAYERS
 
 
 def _graphic_points(node, place):
@@ -54,7 +54,7 @@ def courtyard_box(footprint):
         if not (isinstance(child, list) and child):
             continue
         layer = sexp.val(child, "layer")
-        if not layer or str(layer[0]) not in pcb.COURTYARD_LAYERS:
+        if not layer or str(layer[0]) not in COURTYARD_LAYERS:
             continue
         points.extend(_graphic_points(child, place))
     if not points:

@@ -19,11 +19,11 @@ function(hs_parse_test_roster path output)
   endif()
   math(EXPR _span "${_end} - ${_begin}")
   string(SUBSTRING "${_text}" ${_begin} ${_span} _roster)
-  string(REGEX MATCHALL "X\\(\"[A-Za-z0-9_]+\",[ \t\r\n\\]*[A-Za-z0-9_:]+,[ \t\r\n\\]*(true|false)\\)"
+  string(REGEX MATCHALL "X\\(\"[A-Za-z0-9_]+\",[ \t\r\n\\]*[A-Za-z0-9_]+,[ \t\r\n\\]*(true|false)\\)"
     _rows "${_roster}")
   set(_records "")
   foreach(_row IN LISTS _rows)
-    string(REGEX REPLACE "X\\(\"([A-Za-z0-9_]+)\",[ \t\r\n\\]*([A-Za-z0-9_:]+),[ \t\r\n\\]*(true|false)\\)"
+    string(REGEX REPLACE "X\\(\"([A-Za-z0-9_]+)\",[ \t\r\n\\]*([A-Za-z0-9_]+),[ \t\r\n\\]*(true|false)\\)"
       "\\1|\\2|\\3" _record "${_row}")
     list(APPEND _records "${_record}")
   endforeach()

@@ -16,7 +16,6 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fixtures import ring_reference
 import layout_cpsat as lc
-from layout_polish import retain
 
 
 def _reference(sizes, gates=()):
@@ -47,14 +46,6 @@ class SolverTests(unittest.TestCase):
         windows = [SimpleNamespace(workload_id=wid, lines=((sel, 0), (0, 0), (0, 512)),
                                    clusters={7: 9}) for wid, sel in [("A", "a"), ("B", "c")]]
         self.assertEqual(lc._contested(ref, windows, {"A"}), {"a", "b"})
-
-    def test_diverse_pool(self):
-        """Replace neighbors and keep the best eight separated solutions."""
-        solutions = []
-        for n in range(12):
-            retain(solutions, n, dict.fromkeys(range(16), n), keep=8)
-        retain(solutions, 15, {**dict.fromkeys(range(16), 11), 0: 0}, keep=8)
-        self.assertEqual([v for v, _ in solutions], [15, 10, 9, 8, 7, 6, 5, 4])
 
 
 @unittest.skipUnless(find_spec("ortools"), "OR-Tools is optional")

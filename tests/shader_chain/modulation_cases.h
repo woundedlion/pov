@@ -112,20 +112,20 @@ inline void test_shader_chain_modulation_clock_lifecycle() {
   first.sine.speed = .125f;
   second.sine.speed = .25f;
   WB::advance_without_render(effect);
-  HS_EXPECT_NEAR(
+  HS_EXPECT_EQ(
       WB::modulation_clocks(effect, "first").modulation.phase.phase_turns,
-      .125f, 0);
-  HS_EXPECT_NEAR(
+      .125f);
+  HS_EXPECT_EQ(
       WB::modulation_clocks(effect, "second").modulation.phase.phase_turns,
-      .25f, 0);
+      .25f);
   first.enabled = false;
   WB::advance_without_render(effect);
-  HS_EXPECT_NEAR(
-      WB::modulation_clocks(effect, "first").modulation.phase.phase_turns, .25f,
-      0);
-  HS_EXPECT_NEAR(
-      WB::modulation_clocks(effect, "second").modulation.phase.phase_turns, .5f,
-      0);
+  HS_EXPECT_EQ(
+      WB::modulation_clocks(effect, "first").modulation.phase.phase_turns,
+      .25f);
+  HS_EXPECT_EQ(
+      WB::modulation_clocks(effect, "second").modulation.phase.phase_turns,
+      .5f);
   const auto saved_a = WB::modulation_params(effect, "first");
   const auto saved_b = WB::modulation_params(effect, "second");
   const In::ChainEntryRequest REORDERED[] = {
@@ -139,12 +139,12 @@ inline void test_shader_chain_modulation_clock_lifecycle() {
   WB::modulation_params(effect, "first") = saved_a;
   WB::modulation_params(effect, "second") = saved_b;
   WB::advance_without_render(effect);
-  HS_EXPECT_NEAR(
+  HS_EXPECT_EQ(
       WB::modulation_clocks(effect, "first").modulation.phase.phase_turns,
-      .375f, 0);
-  HS_EXPECT_NEAR(
+      .375f);
+  HS_EXPECT_EQ(
       WB::modulation_clocks(effect, "second").modulation.phase.phase_turns,
-      .75f, 0);
+      .75f);
   effect.setAnimationsPaused(true);
   auto &paused = WB::modulation_params(effect, "first").modulation;
   paused.source = Pattern::SourceKind::DISPLACEMENT;
@@ -153,9 +153,9 @@ inline void test_shader_chain_modulation_clock_lifecycle() {
                Pattern::SourceKind::DISPLACEMENT);
   paused.source = Pattern::SourceKind::DIRECTIONAL_SINE;
   WB::frame_context(effect);
-  HS_EXPECT_NEAR(
-      WB::modulation_clocks(effect, "first").modulation.phase.phase_turns, 0.0f,
-      0);
+  HS_EXPECT_EQ(
+      WB::modulation_clocks(effect, "first").modulation.phase.phase_turns,
+      0.0f);
 }
 
 /** @brief Source and mechanic combinations use the selected layer's scalar. */
@@ -367,9 +367,9 @@ inline void test_shader_chain_modulation_preset_morph() {
   HS_EXPECT_EQ(previous.modulation_morphs.size(), 1u);
   HS_EXPECT_EQ(current.modulation_morphs.size(), 1u);
   if (!previous.modulation_morphs.empty())
-    HS_EXPECT_NEAR(previous.modulation_morphs.front().mix, .25f, 0);
+    HS_EXPECT_EQ(previous.modulation_morphs.front().mix, .25f);
   if (!current.modulation_morphs.empty())
-    HS_EXPECT_NEAR(current.modulation_morphs.front().mix, .5f, 0);
+    HS_EXPECT_EQ(current.modulation_morphs.front().mix, .5f);
   HS_EXPECT_NEAR(WB::modulation_clocks(effect).modulation.phase.phase_turns,
                  math::wrap_t(old_phase + .0005f), 1e-6f);
   ShaderChainColorMorphWrite bad{"modulation", b, a, 1.1f, false};

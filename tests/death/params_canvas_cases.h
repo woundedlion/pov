@@ -170,9 +170,8 @@ inline void case_wasm_document_enum_out_of_range() {
   death_fixture_failed("document schema has no enum field");
 }
 
-/** @brief Exposes parameter registration and presentation metadata to tests. */
+/** @brief Exposes parameter-group assignment to tests. */
 struct ParameterGroupHost : ParamHost {
-  using ParamHost::register_param;
   using ParamHost::set_last_parameter_group;
   using ParamHost::set_parameter_group_from;
 };

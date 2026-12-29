@@ -242,7 +242,8 @@ inline void test_shader_chain_probability_response() {
   prepared = Op::prepare(ctx, params, state);
   HS_EXPECT_GT(Op::probability(.3f, params, prepared), .49f);
 
-  for (uint8_t distribution = 0; distribution < 3; ++distribution)
+  for (uint8_t distribution = 0;
+       distribution < std::size(Op::Params::DISTRIBUTIONS); ++distribution)
     for (float deviation : {.01f, .2f, 1.0f})
       for (float mean : {0.0f, .5f, 1.0f}) {
         params.distribution = distribution;
@@ -270,11 +271,15 @@ inline void test_shader_chain_probability_mask() {
                           In::instance_hash("sparkles", Op::ID)};
   Op::State state;
   Op::init(state, ID);
-  for (uint8_t distribution = 0; distribution < 3; ++distribution) {
+  for (uint8_t distribution = 0;
+       distribution < std::size(Op::Params::DISTRIBUTIONS); ++distribution) {
     Op::Params params;
     params.distribution = distribution;
     params.rate = 2;
-    const float EXPECTED = distribution == 1 ? .632120559f : .5f;
+    const bool POISSON =
+        distribution ==
+        static_cast<uint8_t>(In::Op::ProbabilityDistribution::POISSON);
+    const float EXPECTED = POISSON ? .632120559f : .5f;
     const auto prepared = Op::prepare(ctx, params, state);
     Op::advance(state, params);
     const auto next = Op::prepare(ctx, params, state);

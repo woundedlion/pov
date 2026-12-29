@@ -83,6 +83,14 @@ class DirtySetTests(unittest.TestCase):
 class PolisherTests(unittest.TestCase):
     """Exercise local search under ring constraints."""
 
+    def test_diverse_pool(self):
+        """Replace neighbors and keep the best eight separated solutions."""
+        solutions = []
+        for n in range(12):
+            lp.retain(solutions, n, dict.fromkeys(range(16), n), keep=8)
+        lp.retain(solutions, 15, {**dict.fromkeys(range(16), 11), 0: 0}, keep=8)
+        self.assertEqual([v for v, _ in solutions], [15, 10, 9, 8, 7, 6, 5, 4])
+
     def test_attribution_and_estimate(self):
         """Every attempted move has one disposition and per-window estimates retain peak anchors."""
         seed = dict(A=0, B=1, C=2)

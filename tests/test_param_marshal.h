@@ -284,10 +284,7 @@ inline void test_integer_float_endpoints() {
   constexpr int32_t MIN = std::numeric_limits<int32_t>::min();
   constexpr int32_t MAX = 2147483520;
   host.register_int_param("Count", &value, MIN, MAX);
-  const auto *def = host.getParameters().find("Count");
-  HS_EXPECT_TRUE(def != nullptr);
-  if (def == nullptr)
-    return;
+  HS_REQUIRED_PARAM(def, host, "Count");
   HS_EXPECT_EQ(def->min, static_cast<float>(MIN));
   HS_EXPECT_EQ(def->max, static_cast<float>(MAX));
   HS_EXPECT_EQ(host.updateParameter("Count", -3.0e9f), ParamSetResult::APPLIED);
@@ -351,10 +348,7 @@ inline void test_gui_bridge_defaults() {
     float level;
   } requested{0.5f}, displayed{0.9f};
   host.register_param("Level", &requested.level, 0.0f, 1.0f);
-  const ParamDef *def = host.getParameters().find("Level");
-  HS_EXPECT_TRUE(def != nullptr);
-  if (def == nullptr)
-    return;
+  HS_REQUIRED_PARAM(def, host, "Level");
   host.refresh_parameter_display();
   HS_EXPECT_EQ(host.accepted_parameter_value(*def), 0.5f);
   float strength = 7.0f;
@@ -665,10 +659,7 @@ inline void test_preset_export_matches_params_layout() {
     reset_globals();
     Effect effect;
     effect.init();
-    const auto *def = effect.getParameters().find(name);
-    HS_EXPECT_TRUE(def != nullptr);
-    if (def == nullptr)
-      return;
+    HS_REQUIRED_PARAM(def, effect, name);
     HS_EXPECT_TRUE(def->readonly);
     HS_EXPECT_FALSE(def->preset);
   };

@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <string>
 #include <cstdint>
 #include <cstdio>
@@ -136,7 +137,7 @@ struct SeamStats {
  */
 inline SeamStats compare(const std::vector<Pixel> &a,
                          const std::vector<Pixel> &b,
-                         const std::vector<math::Vector> &verts) {
+                         std::span<const math::Vector> verts) {
   SeamStats st;
   const size_t n = a.size();
   std::vector<uint8_t> changed(n, 0);
@@ -472,16 +473,6 @@ inline std::vector<Pixel> diff_image(const std::vector<Pixel> &a,
   return d;
 }
 
-/**
- * @brief Copies a mesh's vertices out for the near-vertex split.
- */
-inline std::vector<math::Vector> vertex_list(const PolyMesh &m) {
-  std::vector<math::Vector> v;
-  for (size_t i = 0; i < m.vertices.size(); ++i)
-    v.push_back(m.vertices[i]);
-  return v;
-}
-
 /** @brief Measures a topology swap against its calibrated framebuffer envelope. */
 template <typename Solid, typename Op>
 inline SeamStats measure_swap(const char *name, const char *op_name, Op op,
@@ -504,7 +495,8 @@ inline SeamStats measure_swap(const char *name, const char *op_name, Op op,
   std::snprintf(tag, sizeof(tag), "%s %s%s F %zu->%zu", op_name, name, degree,
                 base.face_counts.size(), changed.face_counts.size());
   HS_CONTEXT(tag);
-  const SeamStats st = compare(a, b, vertex_list(base));
+  const SeamStats st =
+      compare(a, b, {base.vertices.data(), base.vertices.size()});
   if (seam_dump_dir())
     report(tag, st);
   char png[128];

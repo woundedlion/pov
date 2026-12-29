@@ -16,11 +16,8 @@ namespace hs_test::death_tests {
 /** @brief Builds one invalid recipe step.
  * @param step Invalid operation to build. */
 inline void run_invalid_recipe_step(const Solids::OpStep &step) {
-  static uint8_t a_buf[64 * 1024];
-  static uint8_t b_buf[64 * 1024];
-  Arena a(a_buf, sizeof(a_buf));
-  Arena b(b_buf, sizeof(b_buf));
-  (void)Solids::build_steps(opaque<uint8_t>(1), &step, 1, a, b);
+  (void)Solids::build_steps(opaque<uint8_t>(1), &step, 1, scratch_arena_a,
+                            scratch_arena_b);
 }
 
 /** @brief Death case: an out-of-range solids index must trap. */
@@ -131,13 +128,10 @@ inline void case_apply_step_hankin_angle_oob() {
 
 /** @brief A BEVEL step with no depth must trap. */
 inline void case_apply_step_bevel_no_depth() {
-  static uint8_t a_buf[64 * 1024];
-  static uint8_t b_buf[64 * 1024];
-  Arena a(a_buf, sizeof(a_buf));
-  Arena b(b_buf, sizeof(b_buf));
   const Solids::OpStep steps[] = {{Solids::Op::BEVEL, opaque(0.0f)}};
   const Solids::Recipe recipe = {opaque<uint8_t>(1), steps, 1};
-  PolyMesh mesh = Solids::build_recipe(recipe, a, b);
+  PolyMesh mesh =
+      Solids::build_recipe(recipe, scratch_arena_a, scratch_arena_b);
   (void)mesh.vertices.size();
 }
 

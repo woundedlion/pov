@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <vector>
 
 namespace hs_test::shapeshifter_oracle_tests {
@@ -167,14 +168,12 @@ inline void test_surface_clips() {
   for (bool timed : {false, true}) {
     const auto full = surface_kernel_motion(pose, timed, 1, 0);
     std::vector<float> stitched(full.size());
-    for (int y = 0; y < ORACLE_H; y += ORACLE_H / 2)
-      for (int x = 0; x < ORACLE_W; x += ORACLE_W / 2) {
-        const ClipWindow clip{y, y + ORACLE_H / 2, x, x + ORACLE_W / 2};
-        const auto tile = surface_kernel_motion(pose, timed, 1, 0, clip);
-        for (int row = y; row < y + ORACLE_H / 2; ++row)
-          for (int column = x; column < x + ORACLE_W / 2; ++column)
-            stitched[row * ORACLE_W + column] = tile[row * ORACLE_W + column];
-      }
+    for (const ClipWindow &clip : quadrant_clips<ORACLE_W, ORACLE_H>()) {
+      const auto tile = surface_kernel_motion(pose, timed, 1, 0, clip);
+      for (int row = clip.y0; row < clip.y1; ++row)
+        for (int column = clip.x0; column < clip.x1; ++column)
+          stitched[row * ORACLE_W + column] = tile[row * ORACLE_W + column];
+    }
     HS_EXPECT_EQ(stitched, full);
   }
 }
@@ -442,6 +441,7 @@ inline void test_surface_preset_dispatch() {
 
 /** @brief P1 shows zero isolated dark pixels and exact tile parity. */
 inline void test_surface_lobe_outliers() {
+  constexpr auto QUADRANTS = quadrant_clips<ORACLE_W, ORACLE_H>();
   size_t outliers = 0;
   replay_seed();
   {
@@ -451,12 +451,9 @@ inline void test_surface_lobe_outliers() {
       replay_frame(effect, frame);
       for (bool timed : {false, true}) {
         OracleFrame full;
-        for (int tile = -1; tile < 4; ++tile) {
-          const int x0 = tile < 0 ? 0 : (tile % 2) * (ORACLE_W / 2);
-          const int y0 = tile < 0 ? 0 : (tile / 2) * ORACLE_H / 2;
-          const int x1 = tile < 0 ? ORACLE_W : x0 + ORACLE_W / 2;
-          const int y1 = tile < 0 ? ORACLE_H : y0 + ORACLE_H / 2;
-          effect.set_clip(y0, y1, x0, x1);
+        for (int tile = -1; tile < std::ssize(QUADRANTS); ++tile) {
+          const ClipWindow clip = tile < 0 ? FULL_CLIP : QUADRANTS[tile];
+          effect.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
           {
             Canvas canvas(effect);
             ShapeShifterWhiteBox::surface_kernel(effect, canvas, timed);
@@ -468,8 +465,8 @@ inline void test_surface_lobe_outliers() {
             full = image;
           else {
             size_t different = 0;
-            for (int y = y0; y < y1; ++y)
-              for (int x = x0; x < x1; ++x) {
+            for (int y = clip.y0; y < clip.y1; ++y)
+              for (int x = clip.x0; x < clip.x1; ++x) {
                 const auto a = image.pixels[y * ORACLE_W + x];
                 const auto b = full.pixels[y * ORACLE_W + x];
                 different += a != b;
@@ -480,8 +477,8 @@ inline void test_surface_lobe_outliers() {
             return static_cast<float>(
                 pixel_energy(image.pixels[y * ORACLE_W + x]));
           };
-          for (int y = y0 + 1; y < y1 - 1; ++y)
-            for (int x = x0 + 1; x < x1 - 1; ++x) {
+          for (int y = clip.y0 + 1; y < clip.y1 - 1; ++y)
+            for (int x = clip.x0 + 1; x < clip.x1 - 1; ++x) {
               const float center = energy(x, y);
               const float low = std::min({energy(x - 1, y), energy(x + 1, y),
                                           energy(x, y - 1), energy(x, y + 1)});

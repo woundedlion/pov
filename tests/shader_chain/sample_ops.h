@@ -11,6 +11,7 @@
 
 #include "tests/shader_chain_fixture.h"
 #include "tests/shader_chain/default_chain_mirror.h"
+#include "tests/vec_test_util.h"
 #include <new>
 #include <numbers>
 
@@ -318,9 +319,7 @@ inline void test_shader_chain_bands_latitudes() {
   for (const float latitude : {-0.9f, -0.3f, 0.0f, 0.4f, 1.1f}) {
     const float expected = 0.5f + 0.5f * std::sin(4.0f * latitude);
     for (const float longitude : {-2.7f, -1.2f, 0.0f, 0.8f, 2.9f}) {
-      const math::Vector view{std::cos(latitude) * std::cos(longitude),
-                              std::sin(latitude),
-                              std::cos(latitude) * std::sin(longitude)};
+      const auto view = latitude_direction(latitude, longitude);
       const auto plane = run_entry<PB::PlaneSample>(
           program, ctx, 0, PB::SphereSample{view, 0.0f});
       const auto actual = run_entry<PB::FieldSample>(program, ctx, 1, plane);

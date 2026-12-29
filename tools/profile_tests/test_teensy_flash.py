@@ -1,12 +1,11 @@
 """Board selection for locked firmware uploads."""
 
-import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from test_device_lock import TEENSY_COM3, TEENSY_COM4, write_port_enumerator
+from test_device_lock import TEENSY_COM3, TEENSY_COM4, clean_device_env, write_port_enumerator
 
 
 FLASH = Path(__file__).resolve().parents[1] / "teensy_flash.sh"
@@ -28,8 +27,7 @@ class TeensyFlashTests(unittest.TestCase):
             script.write_text("#!/bin/bash\nprintf '%s\\n' \"$@\"\n",
                               encoding="utf-8", newline="\n")
             script.chmod(0o755)
-            env = {key: value for key, value in os.environ.items()
-                   if not key.startswith(("HS_DEVICE_", "HS_TEENSY_", "HS_TYCMD", "HS_UPLOAD_"))}
+            env = clean_device_env()
             env["HS_UPLOAD_BACKEND"] = "vendor"
             env.update(HS_TEENSY_TOOLS=root.as_posix(), HS_TEENSY_PORT=port or "", **lock_env)
             if port is None:

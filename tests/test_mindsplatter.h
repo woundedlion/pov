@@ -221,10 +221,7 @@ inline void test_mindsplatter_base_mesh_selector() {
   MS effect;
   effect.init();
 
-  const auto *base_mesh = effect.getParameters().find("Base Mesh");
-  HS_EXPECT_TRUE(base_mesh != nullptr);
-  if (!base_mesh)
-    return;
+  HS_REQUIRED_PARAM(base_mesh, effect, "Base Mesh");
 
   HS_EXPECT_EQ(base_mesh->option_count, 5);
   HS_EXPECT_TRUE(base_mesh->animated);
