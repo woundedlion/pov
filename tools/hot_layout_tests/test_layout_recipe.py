@@ -363,6 +363,14 @@ class CompleteRecipe(unittest.TestCase):
                 self.recipe["zones"]["cold"] = [bad]
                 lref.resolve_recipe_against_reference(self.ref, self.recipe)
 
+    def test_empty_recipe_checks_keys_with_explicit_or_default_schema(self):
+        for recipe in ({}, {"schema": 1}):
+            with self.subTest(recipe=recipe):
+                resolved = lref.resolve_recipe_against_reference(self.ref, recipe)
+                self.assertEqual(resolved.placement, self.ref.reference_placement)
+                with self.assertRaisesRegex(hl.LayoutError, "unknown recipe keys: departures"):
+                    lref.resolve_recipe_against_reference(self.ref, recipe | {"departures": {}})
+
     def test_schema_2_refuses_schema_1_keys(self):
         for key, value in (("intervals", []), ("allow_gated", True), ("departure", None)):
             with self.subTest(key), self.assertRaisesRegex(hl.LayoutError, f"unknown recipe keys: {key}"):

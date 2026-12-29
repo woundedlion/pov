@@ -493,6 +493,7 @@ def resolve_recipe_against_reference(
     """Resolve a partial or complete recipe against the probe-derived reference."""
     if (type(recipe.get("schema", 1)) is int and recipe.get("schema", 1) == 1
             and not recipe.get("intervals") and not recipe.get("inputs")):
+        hl.check_recipe_keys({"schema": 1, **recipe})
         ref_padding = compute_zones_placement(
             ref_state.program,
             ref_state.zones,
