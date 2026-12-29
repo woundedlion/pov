@@ -147,6 +147,12 @@ class TestDocumentationChecker(unittest.TestCase):
         self.assertIn("#example", issues[0].message)
         self.assertEqual(dc.check_text(source, anchor + link, set()), [])
 
+    def test_braced_heading_suffix_contributes_to_the_github_slug(self):
+        text = "## Title {#custom}\n[Heading](#title-custom)\n[Missing](#custom)\n"
+        issues = dc.check_text(PurePosixPath("docs/readme.md"), text, set())
+        self.assertEqual([issue.line for issue in issues], [3])
+        self.assertIn("#custom", issues[0].message)
+
     def test_fragments_preserve_punctuation(self):
         text = ('# Setup\n<a id="explicit.id"></a>\n'
                 '[Typo](#set.up) [Real](#Explicit%2Eid)\n')

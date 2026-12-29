@@ -28,9 +28,6 @@ _HTML_ANCHOR_RE = re.compile(
     r"<a\b[^>]*?\b(?:id|name)[ \t]*=[ \t]*[\"']([^\"']+)[\"']", re.IGNORECASE)
 
 
-_EXPLICIT_HEADING_ID_RE = re.compile(r"[ \t]*\{#([^}\s]+)\}[ \t]*$")
-
-
 _HTML_TAG_RE = re.compile(r"<[^>]*>")
 
 
@@ -169,12 +166,7 @@ def collect_anchors(visible: list[VisibleLine]) -> set[str]:
         match = _ATX_HEADING_RE.match(line.raw)
         if not match:
             continue
-        heading = match.group(1) or ""
-        explicit = _EXPLICIT_HEADING_ID_RE.search(heading)
-        if explicit:
-            found.add(explicit.group(1).casefold())
-            heading = heading[:explicit.start()]
-        heading = heading.rstrip("#").rstrip()
+        heading = (match.group(1) or "").rstrip("#").rstrip()
         slug = heading_slug(heading)
         if not slug:
             continue
