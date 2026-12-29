@@ -329,11 +329,7 @@ exact_modulate(Pullback::ColorSample input,
           : Pattern::bounded_scalar(exact_pattern(
                 *state.current,
                 Pattern::SphereDirection::from(input.field.sphere)));
-  if (state.mechanic.kind == ColorModulation::Mechanic::HUE_ROTATION ||
-      state.mechanic.kind == ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT)
-    Pullback::Color::apply_perceptual_scalar(input, scalar, state.mechanic);
-  else
-    input.color = ColorModulation::apply(input.color, scalar, state.mechanic);
+  Pullback::Color::apply_mechanic_scalar(input, scalar, state.mechanic);
   return input;
 }
 
