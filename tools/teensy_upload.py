@@ -86,6 +86,11 @@ def resolve_tycmd() -> Path:
     return path
 
 
+def list_boards(tool: Path) -> str:
+    """Return the verbose tycmd board listing as JSON text."""
+    return run_tool([str(tool), "list", "--verbose", "--output", "json"], 10)
+
+
 def select_board(output: str, port: str) -> tuple[str, str, str]:
     """Resolve one COM interface to a complete serial/family/USB-location tag."""
     try:
@@ -163,7 +168,7 @@ def upload(firmware: Path, port: str, directory: Path, token: str,
     tool = resolve_tycmd()
     deadline = time.monotonic() + absent_seconds
     while True:
-        listing = run_tool([str(tool), "list", "--verbose", "--output", "json"], 10)
+        listing = list_boards(tool)
         try:
             tag, serial, location = select_board(listing, port)
             break
@@ -186,7 +191,7 @@ def upload(firmware: Path, port: str, directory: Path, token: str,
         while True:
             verify_lock(directory, token, port)
             try:
-                listing = run_tool([str(tool), "list", "--verbose", "--output", "json"], 10)
+                listing = list_boards(tool)
             except UploadError:
                 pass
             else:
