@@ -152,7 +152,7 @@ def _resolve_single_span(
         raise ValueError(f"negative span offset {offset} for {selector!r}")
     if size <= 0:
         raise ValueError(f"span size must be positive, got {size} for {selector!r}")
-    if selector.startswith(ITCM_PREFIX) and selector not in placement:
+    if is_itcm(selector) and selector not in placement:
         if offset + size > _ITCM_WINDOW_BYTES:
             raise ValueError(f"ITCM span [{offset}, {offset + size}) exceeds ITCM window")
         return None
@@ -162,7 +162,7 @@ def _resolve_single_span(
             f"span [{offset}, {offset + size}) exceeds {selector!r} size {sec_size}"
         )
     address = base_addr + offset
-    if selector.startswith(ITCM_PREFIX) and region_for_address(address) != "ITCM":
+    if is_itcm(selector) and region_for_address(address) != "ITCM":
         raise ValueError(f"ITCM selector {selector!r} placed outside ITCM at 0x{address:x}")
     lines = instruction_flash_lines(address, size)
     if not lines:
