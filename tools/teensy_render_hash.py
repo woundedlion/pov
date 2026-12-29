@@ -204,8 +204,9 @@ def capture_device_render_hashes(
     and attempt to restore `restore_image_dir` under the same claim.
     A failed restore raises RuntimeError.
     """
-    if not (restore_image_dir / "firmware.hex").is_file():
-        raise FileNotFoundError(restore_image_dir / "firmware.hex")
+    restore_image = restore_image_dir / "firmware.hex"
+    if not restore_image.is_file():
+        raise FileNotFoundError(f"restore image does not exist: {restore_image}")
     if not requests:
         raise ValueError("request at least one effect with live frames")
     validated = []

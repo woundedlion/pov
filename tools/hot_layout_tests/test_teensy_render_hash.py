@@ -108,7 +108,7 @@ class RenderHashCaptureTests(TempDirCase):
 
     def test_missing_restore_image_prevents_probe_build(self):
         (self.restore / "firmware.hex").unlink()
-        with self.assertRaisesRegex(FileNotFoundError, "firmware.hex"):
+        with self.assertRaisesRegex(FileNotFoundError, r"restore image does not exist: .*firmware\.hex"):
             self.capture()
         self.build.assert_not_called()
 
