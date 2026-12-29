@@ -1168,6 +1168,27 @@ inline void test_timeline_remove_clear_hook_unregisters_by_ctx() {
   HS_EXPECT_EQ(second, 5);
 }
 
+/** @brief Removing a pending clear hook cancels its current and future calls. */
+inline void test_timeline_cancel_pending_clear_hook() {
+  Timeline tl;
+  struct Remover {
+    Timeline &timeline;
+    int cancelled = 0;
+  } remover{tl};
+  int last = 0;
+  tl.add_clear_hook(&remover, [](void *ctx) {
+    auto &self = *static_cast<Remover *>(ctx);
+    self.timeline.remove_clear_hook(&self.cancelled);
+  });
+  tl.add_clear_hook(&remover.cancelled, count_clear_hook);
+  tl.add_clear_hook(&last, count_clear_hook);
+  for (int pass = 1; pass <= 2; ++pass) {
+    tl.clear();
+    HS_EXPECT_EQ(remover.cancelled, 0);
+    HS_EXPECT_EQ(last, pass);
+  }
+}
+
 /**
  * @brief Verifies a non-repeating RandomTimer fires exactly once, at a frame
  * within the requested inclusive [min, max] delay window.

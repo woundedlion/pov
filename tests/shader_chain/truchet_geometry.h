@@ -94,11 +94,11 @@ inline void test_shader_chain_spherical_truchet_edges() {
   using Model = In::Op::SampleSphericalTruchet;
   const auto params = truchet_ribbon_params();
   const auto prepared = Model::prepare({}, params, {});
-  const float eps = 5.0e-4f;
+  const float EPS = 5.0e-4f;
   std::array<float, 15> samples;
   for (int k = -7; k <= 7; ++k)
     samples[k + 7] = static_cast<float>(k) * 0.12f;
-  for_each_cube_edge_straddle(eps, samples, [&](const auto &a, const auto &b) {
+  for_each_cube_edge_straddle(EPS, samples, [&](const auto &a, const auto &b) {
     const auto ra = Model::run({a, 0.0f}, {}, params, prepared);
     const auto rb = Model::run({b, 0.0f}, {}, params, prepared);
     HS_EXPECT_NEAR(ra.coverage, rb.coverage, 0.06f);
@@ -531,7 +531,7 @@ inline void test_shader_chain_truchet_weave_across_quad_edges() {
   params.weave = 1.0f;
   params.line_thickness = 0.14f;
   params.line_softness = 0.04f;
-  const float samples[] = {0.36f};
+  const float SAMPLES[] = {0.36f};
   for (const float density : {3.0f, 4.0f}) {
     HS_CONTEXT("cube grid density", static_cast<int>(density));
     params.density = density;
@@ -557,7 +557,7 @@ inline void test_shader_chain_truchet_weave_across_quad_edges() {
       HS_EXPECT_GT(sampled.coverage, 0.99f);
       return fabsf(sampled.value - 0.5f) < 0.02f;
     };
-    for_each_cube_edge_straddle(1.0e-4f, samples,
+    for_each_cube_edge_straddle(1.0e-4f, SAMPLES,
                                 [&](const auto &a, const auto &b) {
                                   HS_EXPECT_NE(under(a), under(b));
                                 });

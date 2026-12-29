@@ -7,9 +7,13 @@
 #pragma once
 #include "core/animation/transformer.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
-#include <span>
+#include <cstdio>
 #include <set>
+#include <span>
+#include <utility>
 #include <vector>
 
 #include "core/render/canvas.h"

@@ -11,6 +11,7 @@
 #include "tests/test_harness.h"
 #include "tests/animation/canvas_fixture.h"
 #include "tests/animation/lerp_fixture.h"
+#include <cmath>
 #include <limits>
 #include <type_traits>
 
@@ -98,6 +99,20 @@ inline void test_driver_set_speed_ignores_non_finite() {
   d.set_speed(0.5f);
   d.step(fake_canvas());
   HS_EXPECT_NEAR(v, 0.75f, 1e-5f);
+}
+
+/** @brief A live Driver holds its value until the first finite speed. */
+inline void test_driver_initial_nan_source() {
+  float v = 0.25f;
+  float slider = std::numeric_limits<float>::quiet_NaN();
+  Animation::Driver d(v, &slider, 0.5f);
+  d.step(fake_canvas());
+  HS_EXPECT_TRUE(std::isfinite(v));
+  HS_EXPECT_EQ(v, 0.25f);
+
+  slider = 0.5f;
+  d.step(fake_canvas());
+  HS_EXPECT_EQ(v, 0.5f);
 }
 
 /** @brief A live Driver resumes scaled slider updates after a NaN frame. */

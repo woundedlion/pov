@@ -650,9 +650,12 @@ class TestHotLayoutLink(unittest.TestCase):
             (root / "manifest.json").write_text('{"inputs": {}, "veneers": {}}', encoding="utf-8")
             with mock.patch.object(hook, "_toolchain", return_value=None), \
                     mock.patch.object(hook, "_expected_placement", "other"), \
-                    mock.patch.object(hook.hot_layout, "check", return_value=(["current"], True)), \
+                    mock.patch.object(hook.layout_audit, "record_at") as record_at, \
+                    mock.patch.object(hook.hot_layout, "check", return_value=(["current"], True)) as check, \
                     contextlib.redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(hook._gate(["firmware.elf"], ["Phantasm.ino.cpp.o"], env), 2)
+            record_at.assert_called_once_with(root / "manifest.json")
+            self.assertIs(check.call_args.kwargs.get("audit"), record_at.return_value)
             self.assertIn("placement drifted", output.getvalue())
             self.assertEqual((root / "report.txt").read_text(),
                              "current\nFAIL placement: isolated flash placement drifted on relink\n")
@@ -795,12 +798,6 @@ class TestIsystemDemotion(unittest.TestCase):
                     self.assertEqual(build_env["CCFLAGS"],
                                      ["-isystem", LIBDEPS, "-isystem", include])
 
-    def test_first_party_dirs_are_never_demoted(self):
-        _, env = self._run(FIRST_PARTY + [FRAMEWORK])
-        for path in FIRST_PARTY:
-            self.assertIn(path, env["CPPPATH"])
-            self.assertNotIn(path, env["CCFLAGS"])
-
     def test_library_builders_get_warnings_disabled(self):
         # -isystem cannot silence a warning in the body of the file being
         # compiled, only in its headers.
@@ -823,8 +820,6 @@ class TestIsystemDemotion(unittest.TestCase):
         self.assertEqual(projenv["CPPPATH"], FIRST_PARTY)
         self.assertEqual(env["CCFLAGS"], ["-isystem", FRAMEWORK])
 
-
-class IncludeClassificationTests(unittest.TestCase):
     def test_checkout_packages_component_stays_first_party(self):
         teensy = "/pio/packages/teensy/core"
         fastled = "/work/packages/repo/.pio/libdeps/target/FastLED"

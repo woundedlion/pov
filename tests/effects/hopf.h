@@ -53,9 +53,9 @@ struct HopfWhiteBox {
       fx.orientation.set(math::Quaternion());
       fx.orientation.push(end_pose);
     } else {
-      const float SHIFT = displacement * static_cast<float>(DIAGONAL_SHARE);
+      const float shift = displacement * static_cast<float>(DIAGONAL_SHARE);
       fx.orientation.set(displaced_reference_rotation<DEFAULT_W, DEFAULT_H>(
-                             fraction, SHIFT, SHIFT) *
+                             fraction, shift, shift) *
                          math::slerp(math::Quaternion(), end_pose, fraction));
     }
     {

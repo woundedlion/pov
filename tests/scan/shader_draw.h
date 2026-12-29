@@ -10,6 +10,7 @@
 
 #include "tests/scan/context.h"
 #include <algorithm>
+#include <functional>
 #include <vector>
 
 namespace hs_test::scan_tests {

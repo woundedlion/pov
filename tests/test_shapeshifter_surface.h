@@ -11,6 +11,13 @@
 #include "tests/shapeshifter_oracle/context.h"
 #include "tests/test_radial_surface.h"
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+
 namespace hs_test::shapeshifter_oracle_tests {
 
 inline constexpr int RESET_POSE_FRAME = 77;

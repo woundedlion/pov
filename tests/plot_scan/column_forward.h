@@ -200,7 +200,6 @@ inline void test_column_walks_map_non_rigid_stages_forward() {
   using AA = Filter::Screen::AntiAlias<W, H>;
   constexpr uint32_t TOLERANCE = 2u;
   const ScopedTemporalSampling sampling(true);
-  ScratchScope storage(plot_arena());
   const ColumnPipelineScene<W, H> scene;
   const auto expect_forward = [&](auto &pipeline, Canvas &canvas, bool ring,
                                   const std::vector<Pixel> &unmapped) {

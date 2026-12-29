@@ -92,6 +92,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_temporal_constant_families_are_exact);
   HS_RUN(test_composed_spec_default_color_paths);
   HS_RUN(test_composed_persistent_prepared_frame);
+  HS_RUN(test_document_modulation_resource_selection);
   HS_RUN(test_composed_document_modulation_members);
   HS_RUN(test_millefiori_column_color_phase);
   HS_RUN(test_axial_sources_column_phase);

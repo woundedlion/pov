@@ -7,11 +7,15 @@
  */
 #pragma once
 
-#include "core/math/scalar_kernels.h"
+#include <algorithm>
 #include <array>
+#include <cmath>
+#include <limits>
+#include <type_traits>
 
 #include "core/animation/orientation.h"
 #include "core/math/geometry.h"
+#include "core/math/scalar_kernels.h"
 #include "tests/vec_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"

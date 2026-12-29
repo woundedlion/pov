@@ -8,11 +8,15 @@
 
 #include "core/color/color.h"
 #include "core/color/composition.h"
+#include "core/math/scalar_noise.h"
 #include "tests/color_test_util.h"
 #include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
-#include "core/math/scalar_noise.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
 
 namespace hs_test::color_tests {
 

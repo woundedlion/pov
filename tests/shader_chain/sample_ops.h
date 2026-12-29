@@ -1148,12 +1148,12 @@ template <typename Source> void check_tessellation_endpoint_fields() {
       std::make_unique<ProgramFixture>(In::CHAIN_ARENA_BYTES, operators);
   auto &program = fixture->program;
   program.bind_temporal_storage(temporal->history, temporal->column);
-  const In::ChainEntryRequest chain[] = {
+  const In::ChainEntryRequest CHAIN[] = {
       {"project", Op::ProjectEquirectangular::ID},
       {"sample", Source::ID},
       {"color", Op::ColorizeGeneratedPaletteV4::ID},
   };
-  if (!expect_compiled(program.compile(chain)))
+  if (!expect_compiled(program.compile(CHAIN)))
     return;
   const auto ctx = shared_resources().context();
   auto &current = param_as<typename Source::Params>(program, 1);
@@ -1303,12 +1303,12 @@ inline void test_shader_chain_affine_morph_phase_wrap() {
       std::make_unique<ProgramFixture>(In::CHAIN_ARENA_BYTES, operators);
   auto &program = fixture->program;
   program.bind_temporal_storage(blocks->history, blocks->column);
-  const In::ChainEntryRequest chain[] = {
+  const In::ChainEntryRequest CHAIN[] = {
       {"project", Op::ProjectEquirectangular::ID},
       {"warp", Op::WarpAffineV4::ID},
       {"source", Source::ID},
       {"color", Op::ColorizeGeneratedPaletteV4::ID}};
-  if (!expect_compiled(program.compile(chain)))
+  if (!expect_compiled(program.compile(CHAIN)))
     return;
   const auto ctx = shared_resources().context();
   auto &warp = param_as<Op::AffineWarpParams>(program, 1);
@@ -1417,18 +1417,18 @@ void check_planar_morph_across_lattices() {
       std::make_unique<ProgramFixture>(In::CHAIN_ARENA_BYTES, operators);
   auto &program = fixture->program;
   program.bind_temporal_storage(blocks->history, blocks->column);
-  const In::ChainEntryRequest adjacent[] = {
+  const In::ChainEntryRequest ADJACENT[] = {
       {"project", Op::ProjectEquirectangular::ID},
       {"affine", Op::WarpAffineV4::ID},
       {"sample", Source::ID},
       {"color", Op::ColorizeGeneratedPaletteV4::ID}};
-  const In::ChainEntryRequest separated[] = {
+  const In::ChainEntryRequest SEPARATED[] = {
       {"project", Op::ProjectEquirectangular::ID},
       {"affine", Op::WarpAffineV4::ID},
       {"shear", Op::WarpWaveShear::ID},
       {"sample", Source::ID},
       {"color", Op::ColorizeGeneratedPaletteV4::ID}};
-  const In::ChainEntryRequest layered[] = {
+  const In::ChainEntryRequest LAYERED[] = {
       {"project", Op::ProjectEquirectangular::ID},
       {"affine", Op::WarpAffineV4::ID},
       {"shear", Op::WarpWaveShear::ID},
@@ -1438,9 +1438,9 @@ void check_planar_morph_across_lattices() {
   constexpr size_t SOURCE = 2 + static_cast<size_t>(Separation);
   using Chain = std::span<const In::ChainEntryRequest>;
   if (!expect_compiled(program.compile(
-          Separation == MorphSeparation::NONE    ? Chain(adjacent)
-          : Separation == MorphSeparation::SHEAR ? Chain(separated)
-                                                 : Chain(layered))))
+          Separation == MorphSeparation::NONE    ? Chain(ADJACENT)
+          : Separation == MorphSeparation::SHEAR ? Chain(SEPARATED)
+                                                 : Chain(LAYERED))))
     return;
   auto &affine = param_as<Op::AffineWarpParams>(program, 1);
   affine.translation_x = 3.0f;
@@ -1632,11 +1632,11 @@ inline void test_shader_chain_planar_preview_writes_and_clock_migration() {
 
   constexpr uint8_t GRID = static_cast<uint8_t>(Kind::GRID);
   constexpr uint8_t SPIRAL = static_cast<uint8_t>(Kind::SPIRAL);
-  const ShaderChainParameterWrite morph[]{
+  const ShaderChainParameterWrite MORPH[]{
       {"sample.source", 0, In::EnumBlend{GRID, SPIRAL, .5f}},
       {"colorize.palette-mapping", 0, In::EnumBlend{0, 2, .25f}},
   };
-  HS_EXPECT_EQ(effect.update_parameters(morph, ShaderChainPreview{}),
+  HS_EXPECT_EQ(effect.update_parameters(MORPH, ShaderChainPreview{}),
                ParamSetResult::APPLIED);
   HS_EXPECT_FALSE(effect.animations_paused());
   const auto &source = param_as<Op::PlanarSampleParams>(program, 2);
@@ -1645,10 +1645,10 @@ inline void test_shader_chain_planar_preview_writes_and_clock_migration() {
 
   program.prepare(shared_resources().context());
   program.capture_history();
-  const ShaderChainParameterWrite snap[]{
+  const ShaderChainParameterWrite SNAP[]{
       {"sample.source", static_cast<float>(Kind::BANDS)},
   };
-  HS_EXPECT_EQ(effect.update_parameters(snap), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.update_parameters(SNAP), ParamSetResult::APPLIED);
   HS_EXPECT_TRUE(effect.animations_paused());
   HS_EXPECT_FALSE(program.history_continuous());
   HS_EXPECT_FALSE(source.source_blend.active);

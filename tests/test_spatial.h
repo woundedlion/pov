@@ -10,7 +10,9 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <span>
+#include <utility>
 #include <vector>
 #include "core/spatial/kd_tree.h"
 #include "tests/vec_test_util.h"

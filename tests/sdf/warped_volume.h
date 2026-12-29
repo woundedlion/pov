@@ -244,12 +244,12 @@ inline void test_tiny_twisted_torus_conservative_step() {
   constexpr float MAJOR = 0.0002f, MINOR = 0.0001f, AMPLITUDE = 0.001f;
   const SDF::WarpedVolume volume{SDF::Torus{MAJOR, MINOR},
                                  SDF::Warp::Twist{1, AMPLITUDE, MAJOR}};
-  const math::Vector exterior(0.0f, AMPLITUDE, 0.00009999f);
-  const math::Vector interior(0.0f, AMPLITUDE, 0.00010001f);
-  HS_EXPECT_LT(volume.distance(interior), 0.0f);
-  const float step = volume.distance(exterior);
+  const math::Vector EXTERIOR(0.0f, AMPLITUDE, 0.00009999f);
+  const math::Vector INTERIOR(0.0f, AMPLITUDE, 0.00010001f);
+  HS_EXPECT_LT(volume.distance(INTERIOR), 0.0f);
+  const float step = volume.distance(EXTERIOR);
   HS_EXPECT_GT(step, 0.0f);
-  HS_EXPECT_LE(step, (interior - exterior).length());
+  HS_EXPECT_LE(step, (INTERIOR - EXTERIOR).length());
 }
 
 /**

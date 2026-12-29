@@ -14,6 +14,8 @@
 #include "tests/test_fixture.h"
 #include "tests/pixel_test_util.h"
 
+#include <array>
+
 namespace hs_test::ray_event_tests {
 
 /** @brief Synthetic streams with one fixed head event each. */

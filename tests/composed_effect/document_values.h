@@ -598,8 +598,8 @@ assign_document_topology(typename FX::Params &built, const DocumentSlot &slot,
 }
 
 /**
- * @brief Writes a modulation enum entry into the modulation resource named by
- *        the slot label.
+ * @brief Writes a modulation enum entry into the resource named by the
+ *        slot's resource key.
  * @return Whether the modulation schema took @p text.
  * @tparam FX Composed-effect specialization.
  * @param built Destination composed parameter block.
@@ -614,7 +614,7 @@ assign_modulation_topology(typename FX::Params &built, const DocumentSlot &slot,
   bool assigned = false;
   built.visit([&]<typename Resource>(auto &family) {
     if constexpr (Resource::KIND == Pullback::ResourceKind::MODULATION) {
-      if (Resource::KEY.view() != slot.label)
+      if (Resource::KEY.view() != document_resource_key(slot))
         return;
       ChainOp::ModulationParams bridge;
       bridge.modulation = family.modulation;
@@ -1360,6 +1360,21 @@ struct DocumentModulationProbe
   /** @brief Authored parameter blocks and transitions of the probe presets. */
   static constexpr std::array<PresetEntry<Params>, 1> PRESETS{};
 };
+
+/** @brief An explicit modulation key takes precedence over another resource's label. */
+inline void test_document_modulation_resource_selection() {
+  DocumentModulationProbe::Params built;
+  const DocumentSlot slot{"modulate", "field", "color.modulate.v1",
+                          SlotRole::MODULATION};
+  using ColorModulation::Mechanic;
+  auto &field = built.get<"field">().modulation.mechanic.kind;
+  auto &other = built.get<"modulate">().modulation.mechanic.kind;
+  field = other = Mechanic::HUE_ROTATION;
+  HS_EXPECT_TRUE(assign_modulation_topology<DocumentModulationProbe>(
+      built, slot, "modulation-mechanic", "opacity"));
+  HS_EXPECT_EQ(field, Mechanic::OPACITY);
+  HS_EXPECT_EQ(other, Mechanic::HUE_ROTATION);
+}
 
 /** @brief Document modulation edits preserve admission and field ownership. */
 inline void test_composed_document_modulation_members() {

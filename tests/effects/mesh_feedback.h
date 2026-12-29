@@ -313,8 +313,7 @@ inline void test_meshfeedback_stationary_timed_source() {
                                                true);
   size_t differences = 0, lit = 0, still_lit = 0;
   for (size_t i = 0; i < timed.size(); ++i) {
-    differences += timed[i].r != frozen[i].r || timed[i].g != frozen[i].g ||
-                   timed[i].b != frozen[i].b;
+    differences += timed[i] != frozen[i];
     lit += timed[i].r > 0;
     still_lit += still[i].r > 0;
   }

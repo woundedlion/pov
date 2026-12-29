@@ -77,6 +77,7 @@ inline int run_animation_tests() {
   HS_RUN(test_param_animation_pause_gate);
   HS_RUN(test_driver_no_wrap_accumulates);
   HS_RUN(test_driver_set_speed_ignores_non_finite);
+  HS_RUN(test_driver_initial_nan_source);
   HS_RUN(test_driver_nan_source_does_not_poison);
 
   HS_RUN(test_lerp_drives_subject_to_target);
@@ -132,6 +133,7 @@ inline int run_animation_tests() {
   HS_RUN(test_timeline_discard_unpinned_compacts_survivors);
   HS_RUN(test_timeline_discard_unpinned_refuses_to_move_pinned);
   HS_RUN(test_timeline_remove_clear_hook_unregisters_by_ctx);
+  HS_RUN(test_timeline_cancel_pending_clear_hook);
   HS_RUN(test_orientation_upsample_unequal_arcs);
   HS_RUN(test_orientation_sample_follows_history);
   HS_RUN(test_motion_repeating_does_not_drift);

@@ -8,6 +8,7 @@
  * @brief Death cases for plot and filter guards. */
 
 #include <initializer_list>
+#include <limits>
 
 #include "tests/death/context.h"
 #include "tests/death/fixtures.h"
@@ -907,7 +908,7 @@ inline void case_planar_band_split_over_capacity() {
 
 /** @brief A band split rejects a point product beyond the signed-int range. */
 inline void case_planar_band_split_large_product() {
-  reject_band_split(2, 1, opaque(INT_MAX));
+  reject_band_split(2, 1, opaque(std::numeric_limits<int>::max()));
 }
 
 /** @brief Death case: a band split with no pieces per edge traps. */

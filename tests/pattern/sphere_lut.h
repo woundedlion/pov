@@ -380,21 +380,19 @@ inline void test_sphere_noise_bake_qualification() {
         }
       const double mean = total / (9 * SAMPLE_COUNT);
       HS_EXPECT_LE(mean, MEAN_BUDGET);
-      // Quantization dominates at low scale.
-      if (scale <= 0.125f)
-        HS_EXPECT_LE(mean, QUANTIZATION_BOUND);
       HS_EXPECT_LE(max_quantization, QUANTIZATION_BOUND);
       constexpr std::array<float, 9> LOW_SCALE_BOUNDS{0.005f, 0.010f, 0.040f,
                                                       0.006f, 0.012f, 0.045f,
                                                       0.040f, 0.080f, 0.220f};
       if (scale <= 0.125f) {
+        // Quantization dominates at low scale.
+        HS_EXPECT_LE(mean, QUANTIZATION_BOUND);
         HS_EXPECT_LE(max_total, LOW_SCALE_BOUNDS[recipe]);
         HS_EXPECT_LE(max_spatial, LOW_SCALE_BOUNDS[recipe]);
       }
 #if defined(HS_PATTERN_QUALIFICATION_REPORT)
       std::printf("%zu,%.9g,%.9g,%.9g,%.9g,%.9g\n", recipe, scale,
-                  max_quantization, max_spatial, max_total,
-                  total / (9 * SAMPLE_COUNT));
+                  max_quantization, max_spatial, max_total, mean);
 #endif
     }
   }

@@ -71,7 +71,6 @@ private:
       const float s = prefix + (reverse ? length - local : local);
       f.v1 = s >= total ? 0.0f : s;
       f.v0 = f.v1 / total;
-      f.v3 = static_cast<float>(loop);
       return f;
     }
   };
@@ -119,15 +118,7 @@ private:
 
     Fragment resolve(const Fragment &f) const {
       const auto &piece = pieces[static_cast<size_t>(f.v2)];
-      auto strand = piece.resolve(f, totals[piece.loop]);
-      strand.v3 = identity(piece.loop);
-      return strand;
-    }
-
-    float identity(size_t loop) const {
-      return totals.size() > 1 ? static_cast<float>(loop) /
-                                     static_cast<float>(totals.size() - 1)
-                               : 0.0f;
+      return piece.resolve(f, totals[piece.loop]);
     }
   };
 
@@ -230,10 +221,7 @@ public:
           draw_pinned_frame(effect, step);
       const auto shader = [&](const math::Vector &display, Fragment &f, float) {
         const auto i = static_cast<size_t>(f.v2);
-        const auto &piece = walk.pieces[i];
         const auto strand = walk.resolve(f);
-        HS_EXPECT_EQ(strand.v2, f.v2);
-        HS_EXPECT_EQ(strand.v3, walk.identity(piece.loop));
         HS_EXPECT_NEAR(f.v1, f.v0 * lengths[i], 1e-6f);
         HS_EXPECT_NEAR(strand.v1, strand.v0 * math::TWO_PI_F, 3e-4f);
         const float u = Phase::apply(0, strand, frame.ctx, phase);

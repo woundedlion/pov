@@ -12,6 +12,13 @@
 #include "tests/composed_effect/document_values.h"
 #include "tests/shader_chain_fixture.h"
 
+#include <algorithm>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <vector>
+
 namespace hs_test::composed_chain_tests {
 
 /** @brief Copies a composed frame's runtime clocks into the interpreter state.

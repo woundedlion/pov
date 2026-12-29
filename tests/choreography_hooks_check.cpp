@@ -4,6 +4,10 @@
  */
 #include "core/render/pullback/composed_effect.h"
 
+#include <array>
+#include <tuple>
+#include <type_traits>
+
 struct HookParams {
   float value = 0.0f;
 #ifdef HS_HOOK_DISCRETE_LERP

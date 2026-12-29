@@ -35,12 +35,12 @@ struct FeedbackWhiteBox {
         return math::Vector(v.z, v.y, -v.x);
       };
       Pipeline<W, H, Feedback> pipeline{Feedback(style)};
-      filter_tests::publish_solid(effect, Pixel(12000, 24000, 36000));
-      filter_tests::publish_solid(effect, Pixel(12000, 24000, 36000));
+      draw_stale_history(effect);
       Canvas canvas(effect);
       HS_EXPECT_TRUE(canvas.keeps_stale_pixels());
+      const Pixel stale = canvas(8, 8);
       pipeline.begin_frame(canvas, 1.0f);
-      HS_EXPECT_TRUE(canvas(8, 8).r > 0);
+      HS_EXPECT_NE(canvas(8, 8), stale);
       HS_EXPECT_LE(uncached, scratch_arena_a.get_high_water_mark());
     }
   }

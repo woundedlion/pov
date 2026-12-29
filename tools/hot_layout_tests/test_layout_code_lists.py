@@ -167,6 +167,8 @@ class CodeListTests(unittest.TestCase):
              _MANIFEST_READERS),
         ):
             with self.subTest(label):
+                if label != "firmware inputs":
+                    self.assertEqual([name for name in listed if not (TOOLS / name).is_file()], [])
                 reached, met = import_closure(entries, excluded)
                 self.assertEqual(reached - set(listed), set(), "imported but not listed")
                 self.assertEqual(set(excluded) - met, set(), "excluded but not imported")

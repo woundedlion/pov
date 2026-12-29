@@ -102,8 +102,8 @@ class IntervalTests(unittest.TestCase):
             gated=[],
         )
         h0_key = ref_state.key_by_selector["h0"]
-        h0_set = (ref_state.reference_placement["h0"][0] >> 5) & 511
-        w3_set = (ref_state.reference_placement["w3"][0] >> 5) & 511
+        h0_set = (ref_state.reference_placement["h0"][0] >> 5) % lm.CACHE_SETS
+        w3_set = (ref_state.reference_placement["w3"][0] >> 5) % lm.CACHE_SETS
         props = li.propose_neighbor_moves(
             ref_state,
             {},

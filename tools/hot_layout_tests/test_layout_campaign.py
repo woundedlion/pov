@@ -3,10 +3,12 @@
 """Frame joins, cache invalidation, learning gates and portfolio accounting."""
 
 from array import array
+from collections import Counter
 from contextlib import redirect_stderr
 import hashlib
 import io
 import os
+from itertools import pairwise
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -16,6 +18,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fixtures import campaign_pair, cost_model, scout_runs
+import hot_layout as hl
 import layout_campaign as campaign
 import layout_compact as compact
 import layout_features as features
@@ -231,6 +234,50 @@ class CampaignTests(unittest.TestCase):
                     input=root / "problem.json", output_dir=root / "out", db=None, limit=0, combine=None, scan=None,
                     records=None, refine=root if refined else None,
                     control_dir=[Path(name) for name in ("base", "alt", "focused", "typo")]))
+
+    def test_physical_deltas_match_expanded_executions(self):
+        way = hl.CACHE_WAY_BYTES
+        line = hl.CACHE_LINE_BYTES
+        control = dict(a=(0, 16), b=(way - 4, 36), c=(2 * way, 32), d=(3 * way + 64, 16))
+        moved = dict(control, b=(16, 36), d=(3 * way + 32, 16))
+        selectors = tuple(control)
+        runs = [(0, 0, 16, 1), (1, 4, 32, 3), (2, 0, 32, 1), (3, 0, 16, 2)]
+
+        def expand(layout):
+            executions = []
+            for index, offset, size, repeats in runs:
+                start = layout[selectors[index]][0] + offset
+                executions.extend([range(start, start + size)] * repeats)
+            return executions
+
+        def geometry(executions):
+            lines = {run.start // line for run in executions}
+            occupancy = Counter(entry % hl.CACHE_SETS for entry in lines)
+            excess = {index: count - hl.CACHE_WAYS for index, count in occupancy.items() if count > hl.CACHE_WAYS}
+            result = dict(entry_lines=len(lines), overloaded_sets=len(excess), excess_lines=sum(excess.values()),
+                          max_occupancy=max(occupancy.values()),
+                          conflict_pressure=sum(excess.get(run.start // line % hl.CACHE_SETS, 0) for run in executions))
+            for width in (8, 32, 64, 128, 1024, way):
+                result[f"cross_{width}"] = sum(address % width == 0 for run in executions for address in run[1:])
+                result[f"aligned_{width}"] = sum(run.start % width == 0 for run in executions)
+                result[f"transfer_{width}"] = sum(a[-1] // width != b.start // width for a, b in pairwise(executions))
+            return result
+
+        before, after = expand(control), expand(moved)
+        original = geometry(before)
+        delta = {key: value - original[key] for key, value in geometry(after).items()}
+        shifts = [abs(a.start - b.start) for a, b in zip(before, after, strict=True)]
+        delta.update(moved_entries=sum(shift != 0 for shift in shifts), byte_distance=sum(shifts),
+                     realigned=sum(shift % line != 0 for shift in shifts),
+                     changed_sets=sum(a.start // line % hl.CACHE_SETS != b.start // line % hl.CACHE_SETS
+                                      for a, b in zip(before, after, strict=True)))
+        spans = 8
+        packed = array("I", (value for run in runs for value in run)) * spans
+        baseline, candidate = features.physical(packed, selectors, [control, moved])
+        for key, value in delta.items():
+            with self.subTest(feature=key):
+                self.assertEqual(baseline[key], 0)
+                self.assertEqual(candidate[key], value * spans)
 
     def test_cache_keys_bind_runs_and_layout(self):
         model = cost_model()

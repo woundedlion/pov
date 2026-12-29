@@ -12,6 +12,7 @@
 #include <initializer_list>
 #include <limits>
 #include <map>
+#include <utility>
 #include <vector>
 #include "core/mesh/conway.h"
 #include "core/mesh/solids.h"

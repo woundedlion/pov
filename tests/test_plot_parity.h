@@ -9,11 +9,9 @@
 
 #include <array>
 #include <cmath>
-#include <cstdint>
 #include <numbers>
 #include <vector>
 
-#include "core/render/spacetime.h"
 #include "hardware/pov_segment_frame.h"
 #include "targets/effects.h"
 #include "tests/pixel_test_util.h"

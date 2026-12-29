@@ -9,6 +9,8 @@
 
 #include "tests/scan/context.h"
 
+#include <cfloat>
+
 namespace hs_test::scan_tests {
 
 // ============================================================================

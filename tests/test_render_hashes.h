@@ -14,8 +14,10 @@
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 
+#include <cstdint>
 #include <cstdio>
 #include <memory>
+#include <vector>
 
 namespace hs_test {
 namespace render_hashes_tests {

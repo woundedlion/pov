@@ -545,11 +545,11 @@ inline void test_galaxies_share_free_slots() {
   fx.init();
   WB::hide(fx);
   auto &ps = WB::system(fx);
-  const int CAPACITY = static_cast<int>(ps.pool.capacity());
+  const int capacity = static_cast<int>(ps.pool.capacity());
   WB::set_emission_rate(fx, 2.5f);
   for (int frame = 0; frame <= 2 * ps.max_life; ++frame) {
     if (frame == ps.max_life) {
-      HS_EXPECT_GE(ps.active(), CAPACITY * 9 / 10);
+      HS_EXPECT_GE(ps.active(), capacity * 9 / 10);
       WB::set_emission_rate(fx, WB::MAX_EMISSION_RATE);
     }
     draw_pinned_frame(fx, frame);
@@ -558,7 +558,7 @@ inline void test_galaxies_share_free_slots() {
     int live = 0;
     for (int i = 0; i < ps.active(); ++i)
       live += (ps.pool[i].color_seed & 0xff) == g;
-    HS_EXPECT_GE(live, CAPACITY / (2 * WB::NUM_GALAXIES));
+    HS_EXPECT_GE(live, capacity / (2 * WB::NUM_GALAXIES));
   }
   HS_EXPECT_EQ(ps.dropped_spawns(), 0u);
 }

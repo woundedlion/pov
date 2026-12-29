@@ -7,9 +7,14 @@
 /** @file test_radial_surface_mask.h
  * @brief Conservative boundary-mask coverage and work census. */
 
+#include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
 #include "core/render/scan/radial_surface.h"
+#include "core/render/scan/radial_surface_boundary.h"
 #include "core/render/scan/radial_surface_candidate_mask.h"
 #include "core/render/scan/radial_surface_edge_aa.h"
 #include "core/render/scan/radial_surface_renderer.h"

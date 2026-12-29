@@ -31,6 +31,9 @@
 #include "tests/conway_morph/recipe_replay.h"
 #include "tests/conway_morph/reconcile.h"
 
+#include <type_traits>
+#include <utility>
+
 namespace hs_test {
 namespace conway_morph_tests {
 

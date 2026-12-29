@@ -12,10 +12,11 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <limits>
+#include <cstdio>
 #include <cstring>
-#include <vector>
 #include <iterator>
+#include <limits>
+#include <vector>
 #include "core/mesh/solids.h" // pulls in the MeshOps operators the probes call
 #include "targets/wasm/mesh_op_bounds.h"
 #include "targets/wasm/wasm_predicates.h"
@@ -41,8 +42,8 @@ inline void test_exact_integer() {
   HS_EXPECT_TRUE(hs_wasm::exact_integer(-0x1p63, wide));
   HS_EXPECT_EQ(wide, std::numeric_limits<int64_t>::min());
   HS_EXPECT_FALSE(hs_wasm::exact_integer(0x1p63, wide));
-  HS_EXPECT_TRUE(
-      !hs_wasm::exact_integer(std::nextafter(-0x1p63, -INFINITY), wide));
+  HS_EXPECT_FALSE(
+      hs_wasm::exact_integer(std::nextafter(-0x1p63, -INFINITY), wide));
 
   uint64_t unsigned_wide = 0;
   HS_EXPECT_TRUE(hs_wasm::exact_integer(0x1p63, unsigned_wide));
@@ -241,16 +242,16 @@ inline void test_mesh_op_expansion_ceiling() {
 
   // The admissible input scales down by the expansion: the same mesh passes at
   // 3x (kis) and fails at 6x (meta, bevel).
-  HS_EXPECT_TRUE(
-      !hs_wasm::mesh_op_expansion_over_ceiling(1, 1, MAX / 3, 3, MAX));
+  HS_EXPECT_FALSE(
+      hs_wasm::mesh_op_expansion_over_ceiling(1, 1, MAX / 3, 3, MAX));
   HS_EXPECT_TRUE(
       hs_wasm::mesh_op_expansion_over_ceiling(1, 1, MAX / 3, 6, MAX));
-  HS_EXPECT_TRUE(
-      !hs_wasm::mesh_op_expansion_over_ceiling(1, 1, MAX / 6, 6, MAX));
+  HS_EXPECT_FALSE(
+      hs_wasm::mesh_op_expansion_over_ceiling(1, 1, MAX / 6, 6, MAX));
 
   // The bound is per-stage, so it bites one element past MAX / expansion.
-  HS_EXPECT_TRUE(
-      !hs_wasm::mesh_op_expansion_over_ceiling(1, 1, MAX / 5, 5, MAX));
+  HS_EXPECT_FALSE(
+      hs_wasm::mesh_op_expansion_over_ceiling(1, 1, MAX / 5, 5, MAX));
   HS_EXPECT_TRUE(
       hs_wasm::mesh_op_expansion_over_ceiling(1, 1, MAX / 5 + 1, 5, MAX));
 
@@ -271,8 +272,8 @@ inline void test_mesh_op_arena_room() {
 
   HS_EXPECT_FALSE(hs_wasm::mesh_op_output_over_arena(8, 6, 24, 6, PER, 0, CAP));
   // Priced at expansion * bytes_per_element, a whole-arena mesh still fits.
-  HS_EXPECT_TRUE(
-      !hs_wasm::mesh_op_output_over_arena(1, 1, CAP / PER, 1, PER, 0, CAP));
+  HS_EXPECT_FALSE(
+      hs_wasm::mesh_op_output_over_arena(1, 1, CAP / PER, 1, PER, 0, CAP));
   HS_EXPECT_TRUE(
       hs_wasm::mesh_op_output_over_arena(1, 1, CAP / PER + 1, 1, PER, 0, CAP));
   // The same mesh no longer fits once the arena is mostly spent.
@@ -333,8 +334,8 @@ inline void test_mesh_op_face_degree() {
 
   HS_EXPECT_FALSE(hs_wasm::mesh_op_face_degree_overflows(4, 3, 2, 2, MAX));
   // kis measures nothing and can never overflow: it emits only triangles.
-  HS_EXPECT_TRUE(
-      !hs_wasm::mesh_op_face_degree_overflows(255, 100000, 0, 0, MAX));
+  HS_EXPECT_FALSE(
+      hs_wasm::mesh_op_face_degree_overflows(255, 100000, 0, 0, MAX));
 
   // A vertex-orbit operator (dual, needle) turns valence into a side count.
   HS_EXPECT_FALSE(hs_wasm::mesh_op_face_degree_overflows(0, MAX, 0, 1, MAX));

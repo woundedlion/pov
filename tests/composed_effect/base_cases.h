@@ -7,9 +7,12 @@
 /** @file
  * @brief Composed effect module cases. */
 
+#include "core/math/scalar_kernels.h"
 #include "core/math/spherical.h"
 #include "tests/composed_chain_fixture.h"
 #include "tests/composed_effect/context.h"
+
+#include <algorithm>
 
 namespace hs_test::composed_effect_tests {
 
@@ -434,7 +437,7 @@ inline constexpr int PARITY_CHANNEL_TOLERANCE<RiverStones<SMALL_W, SMALL_H>> =
 /** @brief Maximum opacity difference for document parity.
  * @tparam FX Effect type under test. */
 template <typename FX> inline constexpr float PARITY_ALPHA_TOLERANCE = 1e-6f;
-#if HS_TEST_FAST_MATH
+#if defined(HS_TEST_FAST_MATH)
 /// KaleidoscopeMelt opacity tolerance under fast math.
 template <>
 inline constexpr float

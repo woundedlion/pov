@@ -662,7 +662,7 @@ inline void test_replicate_cull_matches_plot_copies() {
   const math::Vector a = math::Vector(0.3f, 0.8f, -0.5f).normalized();
   const math::Vector b = math::Vector(-0.6f, 0.1f, 0.7f).normalized();
   const math::Basis BASIS{math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
-#if HS_TEST_FAST_MATH
+#if defined(HS_TEST_FAST_MATH)
   // fast-math may contract plot's and cull_edge's loops differently.
   constexpr float TOLERANCE = 1e-3f;
 #else

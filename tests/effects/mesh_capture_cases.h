@@ -117,6 +117,10 @@ inline void measure_mesh_capture_work() {
 
 /// Default frame count for an IslamicStars profile replay.
 inline constexpr int PROFILE_REPLAY_FRAMES = 280;
+/// Default IslamicStars profile preset index.
+inline constexpr size_t PROFILE_REPLAY_PRESET = 6;
+/// Default IslamicStars profile transition speed.
+inline constexpr float PROFILE_REPLAY_TRANS_SPEED = 4.0f;
 
 /**
  * @brief Replays the device profile image's IslamicStars run on the host and
@@ -134,7 +138,8 @@ inline constexpr int PROFILE_REPLAY_FRAMES = 280;
  * Frame numbers match the image's `f` lines. Windows are 16 frames, matching
  * an image built with `HS_PROFILE_WINDOW=16`. Run with
  * HS_MESH_CAPTURE_ONLY=3 (HS_REPLAY_PRESET, HS_REPLAY_TRANS_SPEED and
- * HS_REPLAY_FRAMES override 6, 4 and PROFILE_REPLAY_FRAMES).
+ * HS_REPLAY_FRAMES override `PROFILE_REPLAY_PRESET`,
+ * `PROFILE_REPLAY_TRANS_SPEED` and `PROFILE_REPLAY_FRAMES`).
  * HS_FACE_AUDIT_PIX names a binary output of native uint32_t records:
  * face, x, y, float distance bits, convex flag; UINT32_MAX, frame, 0, 0, 0
  * terminates each frame. HS_FACE_AUDIT_REFERENCE enables reference face
@@ -281,8 +286,8 @@ inline void check_islamicstars_motion_fits_scratch(size_t preset, int frames) {
   HS_CONTEXT("preset", static_cast<int>(preset));
   scratch_arena_a.reset_peak_tracking();
   scratch_arena_b.reset_peak_tracking();
-  const size_t deformations =
-      replay_islamicstars_profile(preset, 4.0f, frames, false);
+  const size_t deformations = replay_islamicstars_profile(
+      preset, PROFILE_REPLAY_TRANS_SPEED, frames, false);
   HS_EXPECT_GT(deformations, size_t{0});
   std::printf(
       "  [islamic scratch, preset %zu] deformations %zu, peak a %zu, b %zu\n",
@@ -295,7 +300,8 @@ inline void check_islamicstars_motion_fits_scratch(size_t preset, int frames) {
 inline void test_islamicstars_peak_fits_scratch() {
   const size_t preset = IslamicBuildProbe::longest_recipe_preset();
   check_islamicstars_motion_fits_scratch(
-      preset, IslamicBuildProbe::build_window(preset, 4.0f));
+      preset,
+      IslamicBuildProbe::build_window(preset, PROFILE_REPLAY_TRANS_SPEED));
   HS_EXPECT_GT(scratch_arena_a.get_lifetime_high_water_mark() * 4,
                IslamicBuildProbe::recipe_scratch_a() * 3);
 }

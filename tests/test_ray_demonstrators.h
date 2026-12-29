@@ -6,6 +6,7 @@
  */
 #pragma once
 
+#include "core/color/layer_composite.h"
 #include "core/render/ray/events.h"
 #include "core/render/ray/shade.h"
 #include "core/render/ray/query.h"
@@ -22,6 +23,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <tuple>
 #include <vector>
 
@@ -427,9 +429,9 @@ inline void test_torus_and_warped_volume_spherical_stage() {
   auto &palette = fixture.palette;
   const SDF::Torus TORUS{1.0f, 0.25f};
   check_placed_volume_stage(TORUS, palette.view());
-  const SDF::WarpedVolume warped{TORUS, SDF::Warp::Twist{3, 0.15f, 1.0f},
+  const SDF::WarpedVolume WARPED{TORUS, SDF::Warp::Twist{3, 0.15f, 1.0f},
                                  0.001f};
-  check_placed_volume_stage(warped, palette.view());
+  check_placed_volume_stage(WARPED, palette.view());
 }
 
 /** @brief Verified filtering suppresses off-slice geometry and preserves partial-hit coverage and failure state. */

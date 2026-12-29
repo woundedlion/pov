@@ -191,7 +191,6 @@ class PresetAttribution(unittest.TestCase):
         self.assertEqual(windows[2].frame_rows[0][3]["name"], "2")
 
 
-
 class SpilledFrames(unittest.TestCase):
     def test_frame_under_one_window_does_not_spill(self):
         self.assertEqual(pp.spilled_frames(_window([W - 1, 1, W // 2])), 0)
@@ -437,9 +436,6 @@ class StraddleWindowAttribution(unittest.TestCase):
                   ("c", 542, list(range(30_000, 30_004)))]
         got = self._buckets(shapes)
         self.assertEqual(got, {name: renders for name, _, renders in shapes})
-        self.assertEqual(sum(len(v) for v in got.values()), 16)
-        self.assertEqual({k: len(v) for k, v in got.items()},
-                         {"a": 6, "b": 6, "c": 4})
 
     def test_first_frame_of_a_shape_belongs_to_that_shape(self):
         # The advance frame pays the new shape's rebuild and draws nothing;
@@ -973,13 +969,9 @@ class FramesMode(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             log = Path(d) / "prof.log"
             log.write_text(self.LOG, encoding="utf-8")
-            argv = sys.argv
-            sys.argv = ["parse_profile.py", str(log), "frames"]
-            try:
-                with contextlib.redirect_stdout(io.StringIO()) as out:
-                    self.assertEqual(pp.main(), 0)
-            finally:
-                sys.argv = argv
+            with mock.patch.object(sys, "argv", ["parse_profile.py", str(log), "frames"]), \
+                    contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(pp.main(), 0)
         rows = [l for l in out.getvalue().splitlines() if not l.startswith("#")]
         self.assertEqual(len(rows), 3)
         self.assertEqual(rows[0].split(), ["1", "70000", "64000", "1"])
@@ -1097,13 +1089,9 @@ class HeaderFrameRange(unittest.TestCase):
             log.write_text(
                 "=== profile Fx [288x144] frames 20-11 window=62500 us ===\n",
                 encoding="utf-8")
-            argv = sys.argv
-            sys.argv = ["parse_profile.py", str(log), "windows"]
-            try:
-                with contextlib.redirect_stderr(io.StringIO()) as err:
-                    self.assertEqual(pp.main(), 2)
-            finally:
-                sys.argv = argv
+            with mock.patch.object(sys, "argv", ["parse_profile.py", str(log), "windows"]), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(pp.main(), 2)
         self.assertIn("20-11", err.getvalue())
 
 

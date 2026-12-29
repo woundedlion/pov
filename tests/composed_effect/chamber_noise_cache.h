@@ -10,6 +10,11 @@
 #include "core/math/spherical.h"
 #include "tests/composed_effect/context.h"
 
+#include <algorithm>
+#include <array>
+#include <tuple>
+#include <vector>
+
 namespace hs_test::composed_effect_tests {
 
 /** @brief Patch over the shipped dodecahedral chart. */

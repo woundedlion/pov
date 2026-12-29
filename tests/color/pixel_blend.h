@@ -13,6 +13,10 @@
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 
+#include <algorithm>
+#include <array>
+#include <limits>
+
 namespace hs_test::color_tests {
 
 // ============================================================================

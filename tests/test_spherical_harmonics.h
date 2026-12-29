@@ -6,9 +6,11 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 #include "core/math/spherical_harmonics.h"
 #include "tests/test_fixture.h"

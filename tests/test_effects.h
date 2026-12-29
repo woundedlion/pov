@@ -52,14 +52,14 @@ inline int run_effects_tests() {
         return fixture.result();
       }
     }
-    size_t index = 6;
+    size_t index = PROFILE_REPLAY_PRESET;
     if (const char *value = hs_test::env_var("HS_REPLAY_PRESET")) {
       if (!hs_test::parse_integer(value, index)) {
         HS_EXPECT(false, "HS_REPLAY_PRESET must be a nonnegative integer");
         return fixture.result();
       }
     }
-    float speed = 4.0f;
+    float speed = PROFILE_REPLAY_TRANS_SPEED;
     if (const char *value = hs_test::env_var("HS_REPLAY_TRANS_SPEED")) {
       char *end = nullptr;
       speed = std::strtof(value, &end);

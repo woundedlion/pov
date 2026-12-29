@@ -6,11 +6,15 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <array>
-#include <cstring>
 #include <bit>
-#include <limits>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <initializer_list>
+#include <limits>
+#include <type_traits>
 
 #include "core/math/noise_field.h"
 #include "core/render/pullback/surface.h"

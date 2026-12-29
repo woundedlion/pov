@@ -15,6 +15,9 @@
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 
+#include <bit>
+#include <cmath>
+#include <cstring>
 #include <numbers>
 
 namespace hs_test::color_tests {

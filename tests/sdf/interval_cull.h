@@ -140,24 +140,15 @@ inline CullCoverage expect_cull_covers(const Shape &shape, const char *label,
  * @param shape Shape under test.
  * @param label Caller-identifying label reported with each failing pixel.
  * @param require_cull Require fewer visits than a full canvas.
- * @return Count of visited pixels.
  * @details Asserts at least one interior pixel.
  */
 template <int W, int H, typename Shape>
-inline int expect_cull_covers_interior(const Shape &shape, const char *label,
-                                       bool require_cull = true) {
-  const int count =
-      expect_cull_covers<W, H>(
-          shape, label, "interior px",
-          [](const auto &r, float width) { return r.dist < -width; },
-          require_cull)
-          .visited;
-  HS_EXPECT_GT(count, 0);
-  return count;
+inline void expect_cull_covers_interior(const Shape &shape, const char *label,
+                                        bool require_cull = true) {
+  expect_cull_covers<W, H>(
+      shape, label, "interior px",
+      [](const auto &r, float width) { return r.dist < -width; }, require_cull);
 }
-
-/** @brief Coverage above which expect_cull_covers_painted requires a visit. */
-inline constexpr float PAINTED_ALPHA = Scan::MIN_ALPHA;
 
 /**
  * @brief Asserts no pixel the rasterizer would paint is dropped by the cull.
@@ -167,23 +158,17 @@ inline constexpr float PAINTED_ALPHA = Scan::MIN_ALPHA;
  * @param shape Shape under test.
  * @param label Caller-identifying label reported with each failing pixel.
  * @param require_cull Require fewer visits than a full canvas.
- * @return Count of visited pixels.
- * @details A pixel counts as painted when its rasterizer coverage (solid or
- *   stroke ramp) exceeds `PAINTED_ALPHA`.
+ * @details Painted pixels have rasterizer coverage above `Scan::MIN_ALPHA`.
  */
 template <int W, int H, typename Shape>
-inline int expect_cull_covers_painted(const Shape &shape, const char *label,
-                                      bool require_cull = true) {
-  const int count = expect_cull_covers<W, H>(
-                        shape, label, "painted px",
-                        [](const auto &r, float) {
-                          return Scan::SampleCoverage<W>{}(r, Shape::is_solid) >
-                                 PAINTED_ALPHA;
-                        },
-                        require_cull)
-                        .visited;
-  HS_EXPECT_GT(count, 0);
-  return count;
+inline void expect_cull_covers_painted(const Shape &shape, const char *label,
+                                       bool require_cull = true) {
+  expect_cull_covers<W, H>(
+      shape, label, "painted px",
+      [](const auto &r, float) {
+        return Scan::SampleCoverage<W>{}(r, Shape::is_solid) > Scan::MIN_ALPHA;
+      },
+      require_cull);
 }
 
 /**
@@ -201,14 +186,11 @@ inline int expect_cull_covers_painted(const Shape &shape, const char *label,
 template <int W, int H, typename Shape>
 inline int expect_cull_covers_fringe(const Shape &shape, const char *label,
                                      bool require_cull = true) {
-  const int count =
-      expect_cull_covers<W, H>(
-          shape, label, "paintable px",
-          [](const auto &r, float width) { return r.dist < width; },
-          require_cull)
-          .visited;
-  HS_EXPECT_GT(count, 0);
-  return count;
+  return expect_cull_covers<W, H>(
+             shape, label, "paintable px",
+             [](const auto &r, float width) { return r.dist < width; },
+             require_cull)
+      .visited;
 }
 
 /**

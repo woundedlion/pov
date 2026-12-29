@@ -17,6 +17,10 @@
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 
+#include <array>
+#include <cmath>
+#include <limits>
+
 namespace hs_test::color_tests {
 
 /** @brief Mechanics preserve exact identities and straight-alpha masks. */

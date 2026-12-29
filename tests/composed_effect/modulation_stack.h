@@ -186,7 +186,7 @@ inline void test_modulation_stack_near_unit_directions() {
 
   const auto compare = [&](const math::Vector &v, uint32_t norm_bits) {
     HS_CONTEXT("squared length bits", norm_bits);
-#if !HS_TEST_FAST_MATH
+#if !defined(HS_TEST_FAST_MATH)
     HS_EXPECT_EQ(bits(v.x * v.x + v.y * v.y + v.z * v.z), norm_bits);
 #endif
     const FieldSample field{0.47f, 0.61f, v, 0.0f};
@@ -196,7 +196,7 @@ inline void test_modulation_stack_near_unit_directions() {
     const auto reference = finish_color_sample(expected);
     sampled = {};
     const auto actual = stack.shade(field);
-#if HS_TEST_FAST_MATH
+#if defined(HS_TEST_FAST_MATH)
     const auto compare_component = [](float actual, float expected) {
       constexpr float RELATIVE_TOLERANCE =
           4.0f * std::numeric_limits<float>::epsilon();

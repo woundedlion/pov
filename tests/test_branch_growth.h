@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <memory>
 #include <vector>
@@ -908,6 +909,46 @@ inline void test_motifs_close_loop() {
                      }));
     }
     samples.push_back(path);
+  }
+}
+
+/** @brief Dragon alternates fold directions while Levy keeps both positive. */
+inline void test_midpoint_fold_directions() {
+  for (auto motif : {BranchMidpointMode::DRAGON, BranchMidpointMode::LEVY}) {
+    HS_CONTEXT("motif", static_cast<int>(motif));
+    BranchingParams p{.growth_mode = BranchGrowthMode::BURST,
+                      .seeds = 1,
+                      .span_arc = 0.2f,
+                      .angle_jitter = 0.0f,
+                      .interval_jitter = 0.0f,
+                      .midpoint_mode = motif,
+                      .subdivisions = 2,
+                      .fork_depth = 0,
+                      .steering_mode = BranchSteeringMode::ALIGN,
+                      .noise_strength = 0.0f,
+                      .smoothing = 1.0f};
+    OwnedSim<TestSim> owned;
+    auto &sim = *owned.sim;
+    sim.regrow(p);
+    const auto *block = sim.first_block();
+    HS_EXPECT_TRUE(block != nullptr);
+    if (!block)
+      return;
+    const auto count = sim.run_header(*block, 0).node_count;
+    HS_EXPECT_EQ(count, 5u);
+    if (count != 5)
+      return;
+    const auto node = [&](int i) {
+      return sim.read_plot_node(*block, 0, i).pos();
+    };
+    const auto fold = [&](int i) {
+      return math::dot(node(i), math::cross(node(i - 1), node(i + 1)));
+    };
+    HS_EXPECT_GT(fold(1), 0.0f);
+    if (motif == BranchMidpointMode::DRAGON)
+      HS_EXPECT_LT(fold(3), 0.0f);
+    else
+      HS_EXPECT_GT(fold(3), 0.0f);
   }
 }
 
@@ -2990,6 +3031,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_regrow_resets_noise_phase_mapping);
   HS_RUN(test_steered_frame_rate_invariance);
   HS_RUN(test_motifs_close_loop);
+  HS_RUN(test_midpoint_fold_directions);
   HS_RUN(test_short_arc_interpolation);
   HS_RUN(test_short_scan_span);
   HS_RUN(test_root_layouts);

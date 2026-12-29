@@ -10,6 +10,8 @@
 
 #include "tests/transformers/fixture.h"
 
+#include <algorithm>
+
 namespace hs_test::transformers_tests {
 
 /**

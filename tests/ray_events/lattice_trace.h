@@ -491,7 +491,7 @@ inline void test_octet_4d_canonical_boundary_directions() {
   settings.pixel_half_angle = .5f * math::coarse_pixel_pitch<288, 144>();
   settings.domain = Raycast::SamplingDomain::SLICE_4D;
   settings.center = {{.255f, .465f, .645f, .375f}};
-  const std::array<math::Vector, 10> directions{
+  const std::array<math::Vector, 10> DIRECTIONS{
       math::X_AXIS,
       -math::X_AXIS,
       math::Y_AXIS,
@@ -509,14 +509,14 @@ inline void test_octet_4d_canonical_boundary_directions() {
     settings.radial_start = frame % 2 ? .5f : 0.0f;
     const auto prepared = Trace::prepare(settings);
     HS_EXPECT_TRUE(prepared.valid);
-    for (const auto &view : directions) {
+    for (const auto &view : DIRECTIONS) {
       const auto [expected, actual] = canonical_trace_pair(view, prepared);
       HS_EXPECT_EQ(actual.status, expected.status);
       HS_EXPECT_LE(max_channel_gap(actual.color, expected.color), 2);
       lit += expected.color != Pixel{};
     }
   }
-  HS_EXPECT_GT(lit, directions.size() * 9 / 3);
+  HS_EXPECT_GT(lit, DIRECTIONS.size() * 9 / 3);
 }
 
 /** @brief Long rays and tiny cells exhaust the 4D octet trace budget. */

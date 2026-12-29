@@ -157,7 +157,7 @@ inline void test_ash_cloud_shared_column_qualification() {
   const uint64_t SAMPLED =
       static_cast<uint64_t>(FRAMES) * (288 / COLUMN_STRIDE) * 144;
   HS_EXPECT_GE(samples, SAMPLED * 9 / 10);
-#if HS_TEST_FAST_MATH
+#if defined(HS_TEST_FAST_MATH)
   HS_EXPECT_LE(maximum_rgb, 16);
   HS_EXPECT_LE(maximum_premultiplied, 8);
   HS_EXPECT_LE(maximum_alpha, 1e-5f);
@@ -210,7 +210,7 @@ inline void test_ash_cloud_shared_hue_uncached() {
         const auto expected =
             FX::shade(math::pixel_to_vector<288, 144>(x, y), frame);
         const auto actual = shader(Lut::sin_phi[y], Lut::cos_phi[y]);
-#if HS_TEST_FAST_MATH
+#if defined(HS_TEST_FAST_MATH)
         HS_EXPECT_LE(max_channel_gap(actual.color, expected.color),
                      uint16_t{16});
         HS_EXPECT_LE(max_channel_gap(actual.color * actual.alpha,

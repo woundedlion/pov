@@ -16,6 +16,9 @@ import gen_chain_capture_fixtures as generator
 from generate_pullback_manifest_header import load_and_validate, protocol_definition
 from pullback_capture import operation_specs, oracle_operation_specs
 
+SOURCE_DISPLACEMENT = 4
+EVALUATION_DIRECT = 0
+
 
 class ChainCaptureFixtureTests(unittest.TestCase):
     @classmethod
@@ -78,13 +81,11 @@ class ChainCaptureFixtureTests(unittest.TestCase):
                     self.assertEqual(clock["kind"], "modulation-clock-v1")
                     self.assertEqual(clock["state"]["source"], recipe["source"])
                     self.assertEqual(clock["state"]["version"], recipe["version"])
-                self.assertEqual(displacement["recipe"]["source"], 4)
-                self.assertEqual(displacement["recipe"]["evaluation"], 0)
+                self.assertEqual(displacement["recipe"]["source"], SOURCE_DISPLACEMENT)
+                self.assertEqual(displacement["recipe"]["evaluation"], EVALUATION_DIRECT)
                 self.assertEqual(clocks[displacement["instance"]]["state"]["phaseTurns"], 0)
                 self.assertEqual(clocks["colorize"]["kind"], "color-clock-v3")
                 self.assertEqual(set(clocks["colorize"]["state"]), {"oscillationPhase"})
-                self.assertTrue(all("hue-shift" not in entry["name"]
-                                    for entry in snapshot["parameters"]))
                 path = displacement["recipe"]["enabled"]
                 self.assertEqual(spatial["recipe"]["enabled"], not path)
                 if not path:

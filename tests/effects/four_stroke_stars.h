@@ -108,7 +108,7 @@ inline void test_four_stroke_stars_fixed_geometry() {
   HS_EXPECT_TRUE(black.front() != black.back());
   const Pixel first_fill = FourStroke::colors(0).fill;
   const Pixel second_fill = FourStroke::colors(FourStroke::BEAT_US).fill;
-  const Pixel black_background(0, 0, 0);
+  const Pixel BLACK(0, 0, 0);
   int center_pixels = 0;
   for (size_t i = 0; i < forward.back().size(); ++i) {
     if (forward.back()[i] == first_fill && reverse.back()[i] == first_fill &&
@@ -120,7 +120,7 @@ inline void test_four_stroke_stars_fixed_geometry() {
     if (beat.back()[i] == second_fill)
       HS_EXPECT_TRUE(black.back()[i] == second_fill);
     if (beat.back()[i] == FourStroke::GRAY)
-      HS_EXPECT_TRUE(black.back()[i] == black_background);
+      HS_EXPECT_TRUE(black.back()[i] == BLACK);
     if (forward.front()[i] == FourStroke::GRAY) {
       HS_EXPECT_TRUE(forward[1][i] == FourStroke::GRAY);
       HS_EXPECT_TRUE(reverse.back()[i] == FourStroke::GRAY);

@@ -10,6 +10,8 @@
 #include "tests/filter/context.h"
 #include "tests/filter/feedback_white_box.h"
 
+#include <functional>
+
 namespace hs_test::filter_tests {
 
 // ============================================================================

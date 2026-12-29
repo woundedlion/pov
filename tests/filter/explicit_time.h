@@ -10,6 +10,7 @@
 #include "core/render/pipeline_ref.h"
 #include "core/render/plot/cull.h"
 #include "tests/filter/context.h"
+#include <limits>
 #include <numbers>
 
 namespace hs_test::filter_tests {
@@ -589,6 +590,7 @@ inline void test_world_orient_sample_cache() {
     history = spin_history(0.7f, 0.12f, 3);
   }
 }
+
 /** @brief Column arithmetic matches centered IEEE remainders across arm branches. */
 inline void test_temporal_column_arithmetic_matches_remainder() {
   for (float period : {12.0f, 288.0f, 1024.0f}) {

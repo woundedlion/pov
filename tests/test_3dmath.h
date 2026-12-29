@@ -23,9 +23,12 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
 #include <limits>
-#include <vector>
 #include <numbers>
+#include <vector>
 
 namespace hs_test {
 namespace math3d_tests {

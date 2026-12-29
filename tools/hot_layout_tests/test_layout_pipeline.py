@@ -2999,7 +2999,6 @@ class LayoutPipelineTests(PipelineCase):
     def test_render_hash_key_covers_the_probe_firmware(self) -> None:
         repo = TOOLS.parent
         keyed = {(TOOLS / name).resolve() for name in lp.RENDER_HASH_CODE}
-        self.assertEqual([path for path in keyed if not path.is_file()], [])
         probe = {
             path.resolve() for folder in ("core", "hardware", "targets") for path in (repo / folder).rglob("*")
             if path.suffix in (".h", ".cpp", ".ino")

@@ -143,9 +143,9 @@ inline constexpr int BASIS_FRINGE_CHANNEL = 1024;
  * @details A faint pixel adjoining lit oracle output may come from antialiasing.
  */
 template <int W>
-inline int expect_factored_tolerance(const char *label,
-                                     const std::vector<Pixel> &actual,
-                                     const std::vector<Pixel> &expected) {
+[[nodiscard]] inline int
+expect_factored_tolerance(const char *label, const std::vector<Pixel> &actual,
+                          const std::vector<Pixel> &expected) {
   HS_CONTEXT(label);
   int maximum_error = 0;
   uint64_t error_sum = 0;

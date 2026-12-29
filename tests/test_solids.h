@@ -7,11 +7,16 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
-#include <cstring>
 #include <cstdio>
+#include <cstring>
+#include <iterator>
 #include <numbers>
+#include <span>
+#include <string_view>
+#include <utility>
 #include <vector>
 #include "core/mesh/mesh.h"
 #include "core/mesh/recipe.h"

@@ -249,14 +249,13 @@ inline void test_hold_initial_preset_overrides_first_dwell() {
   HS_EXPECT_EQ(effect.getPresetIndex(), size_t{1});
 }
 
-/** @brief Preset fixture with saturated animation admission. */
-struct SaturatedPresetEffect
-    : ChoreographedEffect<SaturatedPresetEffect, HoldParams> {
+/** @brief Two-preset Lerp fixture exposing transition state. */
+struct LerpPresetEffect : ChoreographedEffect<LerpPresetEffect, HoldParams> {
   static constexpr std::array<std::string_view, 2> PRESET_IDS{"first",
                                                               "second"};
   static constexpr uint16_t PRESET_DWELL_FRAMES = 40;
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
-  SaturatedPresetEffect() : ChoreographedEffect(8, 8) {}
+  LerpPresetEffect() : ChoreographedEffect(8, 8) {}
   static constexpr PresetEntry<HoldParams> preset(size_t index) {
     return {{index == 0 ? 1.0f : 2.0f},
             Segue::Preset::Lerp{4, math::ease_linear}};
@@ -289,19 +288,19 @@ struct SaturatedPresetEffect
    * @return Type-only hook list. */
   static consteval auto choreography_hooks() {
     return Control::HookSet<
-        SaturatedPresetEffect,
+        LerpPresetEffect,
         Control::HookBinding<Control::ChoreographyHook::PRESET_ROW,
-                             &SaturatedPresetEffect::preset>,
+                             &LerpPresetEffect::preset>,
         Control::HookBinding<Control::ChoreographyHook::VALID_PARAMS,
-                             &SaturatedPresetEffect::valid_params>,
+                             &LerpPresetEffect::valid_params>,
         Control::HookBinding<Control::ChoreographyHook::BLEND_PARAMS,
-                             &SaturatedPresetEffect::blend_params>>{};
+                             &LerpPresetEffect::blend_params>>{};
   }
 };
 
 inline void test_preset_saturation_veto_restarts_dwell() {
   hs_test::reset_globals();
-  SaturatedPresetEffect effect;
+  LerpPresetEffect effect;
   Canvas canvas(effect);
   effect.arm();
   for (int i = 0; i < 10; ++i)
@@ -313,7 +312,7 @@ inline void test_preset_saturation_veto_restarts_dwell() {
   HS_EXPECT_FALSE(effect.blending());
   effect.step_events(canvas);
   HS_EXPECT_EQ(Timeline::remaining(), Timeline::MAX_EVENTS);
-  for (int i = 1; i < SaturatedPresetEffect::PRESET_DWELL_FRAMES; ++i)
+  for (int i = 1; i < LerpPresetEffect::PRESET_DWELL_FRAMES; ++i)
     effect.tick();
   HS_EXPECT_EQ(effect.getPresetIndex(), size_t{0});
   effect.tick();
@@ -585,7 +584,7 @@ inline void test_cancelled_fade_names_visible_preset() {
 
 inline void test_cancelled_crossfade_event_cannot_step_replacement() {
   hs_test::reset_globals();
-  SaturatedPresetEffect effect;
+  LerpPresetEffect effect;
   Canvas canvas(effect);
   effect.arm();
   HS_EXPECT_TRUE(effect.attempt());
@@ -612,7 +611,7 @@ inline void test_cancelled_crossfade_event_cannot_step_replacement() {
 
 inline void test_preset_crossfade_rejects_rearming() {
   hs_test::reset_globals();
-  SaturatedPresetEffect effect;
+  LerpPresetEffect effect;
   effect.arm();
   HS_EXPECT_TRUE(effect.attempt());
   HS_EXPECT_FALSE(effect.attempt());
@@ -623,16 +622,16 @@ inline void test_preset_crossfade_rejects_rearming() {
 /** @brief Completed interpolation adopts the exact authored endpoint. */
 inline void test_completed_crossfade_adopts_exact_endpoint() {
   hs_test::reset_globals();
-  SaturatedPresetEffect effect;
+  LerpPresetEffect effect;
   effect.arm();
   effect.set_value(1e9f);
   HS_EXPECT_TRUE(effect.attempt());
   for (int frame = 0; frame < 4; ++frame)
     effect.progress(1.0f);
   HS_EXPECT_FALSE(effect.blending());
-  HS_EXPECT_EQ(effect.value(), SaturatedPresetEffect::preset(1).params.value);
+  HS_EXPECT_EQ(effect.value(), LerpPresetEffect::preset(1).params.value);
   HS_EXPECT_TRUE(effect.restore_parameters(effect.serialize_parameters()));
-  HS_EXPECT_EQ(effect.value(), SaturatedPresetEffect::preset(1).params.value);
+  HS_EXPECT_EQ(effect.value(), LerpPresetEffect::preset(1).params.value);
 }
 
 /** @brief Automatic departures share the completing frame with the next dwell. */
@@ -662,7 +661,7 @@ inline void test_cycle_frames_conservative_departure_slack() {
     }
     HS_EXPECT_EQ(departures, 2);
   };
-  probe.template operator()<SaturatedPresetEffect>();
+  probe.template operator()<LerpPresetEffect>();
   probe.template operator()<FadePresetEffect>();
 }
 

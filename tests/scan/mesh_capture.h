@@ -279,12 +279,12 @@ inline void test_mesh_capture_branch_zero() {
 #else
   constexpr float TIME_ERROR = 0.0f;
 #endif
-  constexpr uint16_t codes[] = {0,     1,     16383, 16384, 16385, 32767, 32768,
+  constexpr uint16_t CODES[] = {0,     1,     16383, 16384, 16385, 32767, 32768,
                                 32769, 49151, 49152, 49153, 65534, 65535};
   for (int width : {96, 288})
     for (float centre : {-0.25f, 0.25f, 0.75f, 1.25f})
-      for (uint16_t start : codes)
-        for (uint16_t end : codes) {
+      for (uint16_t start : CODES)
+        for (uint16_t end : CODES) {
           const float first = Scan::unwrap_capture(start / 65536.0f, centre);
           const float travel =
               Scan::unwrap_capture(end / 65536.0f, first) - first;

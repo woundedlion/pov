@@ -321,10 +321,10 @@ inline void test_shader_chain_cubed_sphere_projection() {
   params.layout =
       static_cast<uint8_t>(PB::Projection::CubedSphereLayout::FOLDED);
   const auto folded_prep = Model::prepare(ctx, params, {});
-  const float eps = 2.0e-4f;
-  const float folded_samples[] = {0.35f};
+  const float EPS = 2.0e-4f;
+  const float FOLDED_SAMPLES[] = {0.35f};
   for_each_cube_edge_straddle(
-      eps, folded_samples, [&](const auto &a, const auto &b) {
+      EPS, FOLDED_SAMPLES, [&](const auto &a, const auto &b) {
         const auto pa = Model::project(a, params, folded_prep);
         const auto pb = Model::project(b, params, folded_prep);
         HS_EXPECT_NE(pa.provenance.region_id, pb.provenance.region_id);
@@ -347,7 +347,7 @@ inline void test_shader_chain_cubed_sphere_projection() {
   for (const float along : {0.3f, RAMP}) {
     const float unfolded_samples[] = {along};
     for_each_cube_edge_straddle(
-        eps, unfolded_samples, [&](const auto &a, const auto &b) {
+        EPS, unfolded_samples, [&](const auto &a, const auto &b) {
           const auto pa = Model::project(a, params, unfolded_prep);
           const auto pb = Model::project(b, params, unfolded_prep);
           const float fa =

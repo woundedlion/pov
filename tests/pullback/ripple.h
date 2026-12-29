@@ -16,6 +16,7 @@
 #include "tests/test_harness.h"
 #include "tests/vec_test_util.h"
 #include <algorithm>
+#include <cstring>
 #include <limits>
 #include <utility>
 
@@ -384,7 +385,7 @@ inline math::Vector ripple_test_sequential(
 inline void test_pullback_group_rotation_polynomial() {
   static_assert(RippleKernel::GROUP_ROTATION_POLYNOMIAL_MAX == 0.5f);
   const float outside = std::nextafter(0.5f, 1.0f);
-  const float angles[] = {-0.9f,  -outside, -0.5f, -0.49999f, -0.2f,
+  const float ANGLES[] = {-0.9f,  -outside, -0.5f, -0.49999f, -0.2f,
                           -0.15f, -0.05f,   0.0f,  0.05f,     0.15f,
                           0.2f,   0.49999f, 0.5f,  outside,   0.9f};
   for (int row = 0; row < 13; ++row)
@@ -403,7 +404,7 @@ inline void test_pullback_group_rotation_polynomial() {
       if (cross_sq < 1e-4f)
         continue;
       const auto axis = cross * (1.0f / sqrtf(cross_sq));
-      for (float angle : angles) {
+      for (float angle : ANGLES) {
         math::Vector output;
         HS_EXPECT_TRUE(
             RippleKernel::rotate_group(start, center, angle, output));
@@ -753,7 +754,7 @@ inline void test_pullback_radial_ripple_endpoint_reuse() {
       HS_EXPECT_EQ(
           std::memcmp(&actual.cos_far, &expected.cos_far, sizeof(float)), 0);
       HS_EXPECT_TRUE(actual.current_key.matches(expected.current_key));
-#if HS_TEST_FAST_MATH
+#if defined(HS_TEST_FAST_MATH)
       for (size_t sample = 0; sample < actual.previous.size(); ++sample) {
         const auto &a = actual.previous[sample];
         const auto &b = expected.previous[sample];

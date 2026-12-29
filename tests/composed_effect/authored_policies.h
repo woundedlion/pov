@@ -10,6 +10,10 @@
 #include "tests/composed_effect/context.h"
 #include "tests/composed_frame_fixture.h"
 
+#include <array>
+#include <string>
+#include <tuple>
+
 namespace hs_test::composed_effect_tests {
 
 /** @brief Parameter interpolation preserves both alias directions and recipe topology. */

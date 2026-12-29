@@ -6,14 +6,11 @@ from pathlib import Path
 import sys
 import unittest
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_native as native
 from layout_replay import CALL, CONDITIONAL, INDIRECT, JUMP
-
-try:
-    import numpy as np
-except ImportError:
-    raise unittest.SkipTest("fetch replay requires NumPy")
 
 
 def replay(runs, sites=(), bases=(0x1000, 0x2000, 0x3000), **kwargs):

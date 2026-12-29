@@ -10,9 +10,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <span>
+#include <utility>
 #include <vector>
 #include "core/mesh/mesh.h"
 #include "core/mesh/solids.h"

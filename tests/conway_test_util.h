@@ -16,6 +16,7 @@
 #include "tests/mesh_test_util.h"
 #include "tests/test_fixture.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <vector>

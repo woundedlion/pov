@@ -91,6 +91,11 @@ struct OracleFrame {
   }
 };
 
+/** @brief Contour midpoint the render path samples the baked palette at. */
+inline float midpoint_radius_t(int index, int count) {
+  return (static_cast<float>(index) + 0.5f) / static_cast<float>(count);
+}
+
 /** @brief Test-only access to ShapeShifter's pinned state and shipping renderer. */
 struct ShapeShifterWhiteBox {
   /** @brief Kernel family used by footprint oracles. */
@@ -190,8 +195,7 @@ struct ShapeShifterWhiteBox {
     for (int ordinal = 0; ordinal < count; ++ordinal) {
       const int i = continuous_star ? count - ordinal - 1
                                     : effect.layout.draw_index(ordinal);
-      const float radius_t =
-          (static_cast<float>(i) + 0.5f) / static_cast<float>(count);
+      const float radius_t = midpoint_radius_t(i, count);
       const float radius = 2.0f * effect.layout.spaced_radius_t(i);
       const float direction =
           continuous_star
@@ -629,11 +633,6 @@ inline int first_covered_north_row(const OracleFrame &frame) {
         return y;
     }
   return 32;
-}
-
-/** @brief Contour midpoint the render path samples the baked palette at. */
-inline float midpoint_radius_t(int index, int count) {
-  return (static_cast<float>(index) + 0.5f) / static_cast<float>(count);
 }
 
 /** @brief Discrete per-contour alpha ramp, in index space. */

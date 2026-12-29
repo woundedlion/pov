@@ -247,37 +247,14 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             self.assertEqual(res.ranking.ranked, ())
 
     def test_candidate_moving_input_owned_by_untraced_workload_held_for_direct_measurement(self) -> None:
-        # `islamic_partner` belongs to `IslamicStars`, which has no validated ordered trace.
         ref = lref.build_reference_zones(
-            zones={
-                "hot": ["fork_hot", "islamic_partner", hl.CACHE_WAY_BYTES - 64, "g1", hl.CACHE_WAY_BYTES - 32, "g2"],
-                "warm": [],
-                "cold": [],
-            },
-            sizes={"fork_hot": 32, "islamic_partner": 32, "g1": 32, "g2": 32},
-            alignments={k: 32 for k in ("fork_hot", "islamic_partner", "g1", "g2")},
-            owners={
-                "fork_hot": ("ForkFest",),
-                "islamic_partner": ("IslamicStars",),
-                "g1": ("ForkFest",),
-                "g2": ("ForkFest",),
-            },
-            gated=("g1", "g2"),
-            start=0x60010000,
-        )
-        fork_runs = tuple(
-            r
-            for _ in range(40)
-            for r in (
-                lr.ByteRun("fork_hot", 0, 32, 1, 0x60010000),
-                lr.ByteRun("g1", 0, 32, 1, 0x60014000),
-                lr.ByteRun("g2", 0, 32, 1, 0x60018000),
-            )
+            **conflict_zones(),
+            owners={"s1": ("ForkFest",), "s2": ("IslamicStars",), "g1": ("ForkFest",), "g2": ("ForkFest",)},
         )
         res = ls.run_layout_search(
             ref,
             [
-                ls.SearchWorkload("w_fork", "ForkFest", trace=make_trace("w_fork", fork_runs, anchor_us=58_000.0)),
+                ls.SearchWorkload("w_fork", "ForkFest", trace=conflict_trace()),
                 ls.SearchWorkload("w_islamic", "IslamicStars", trace=None),
             ],
             model=lr.ModelRecord("lru", True, (10.0, 10.0), (10.0, 10.0), True),

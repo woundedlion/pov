@@ -11,14 +11,10 @@ import sys
 import tempfile
 import unittest
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_native
-
-try:
-    import numpy as np
-except ImportError:
-    raise unittest.SkipTest("branch experiments require NumPy")
-
 import layout_replay as br
 import layout_index_bench as bench
 import layout_search as ls

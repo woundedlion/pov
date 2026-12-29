@@ -8,15 +8,12 @@ import sys
 import unittest
 from unittest.mock import patch
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_fetch as fetch
 import layout_native as native
 import layout_replay as replay
-
-try:
-    import numpy as np
-except ImportError:
-    raise unittest.SkipTest("ordered flash replay requires NumPy")
 
 
 class FlashWindow(unittest.TestCase):

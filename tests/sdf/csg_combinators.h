@@ -461,6 +461,106 @@ inline void test_intersection_seam_straddle_overlaps_across_wrap_frames() {
 }
 
 // ============================================================================
+// Union — row spans
+// ============================================================================
+
+/**
+ * @brief Verifies Union coalesces two overlapping child intervals into one span.
+ */
+inline void test_union_merges_overlapping_intervals() {
+  using P = std::pair<float, float>;
+  using Mock = sdf_interval_detail::MockIntervalShape;
+  std::vector<P> a_ivs = {{0.0f, 40.0f}};
+  std::vector<P> b_ivs = {{30.0f, 70.0f}};
+  Mock a{&a_ivs}, b{&b_ivs};
+  SDF::Union<Mock, Mock> u(a, b);
+
+  const std::pair<float, float> EXPECTED[] = {{0.0f, 70.0f}};
+  sdf_interval_detail::expect_spans<256, 128>("overlap merge", u, 0, EXPECTED,
+                                              1e-4f);
+}
+
+/**
+ * @brief Verifies Union welds a seam-straddling span with an overlapping one.
+ * @details A's [-10,6] straddles θ=0 in the negative frame.
+ */
+inline void test_union_seam_straddle_merges_overlapping_intervals() {
+  using P = std::pair<float, float>;
+  using Mock = sdf_interval_detail::MockIntervalShape;
+  std::vector<P> a_ivs = {{-10.0f, 6.0f}};
+  std::vector<P> b_ivs = {{2.0f, 12.0f}};
+  Mock a{&a_ivs}, b{&b_ivs};
+  SDF::Union<Mock, Mock> u(a, b);
+
+  const std::pair<float, float> EXPECTED[] = {{-10.0f, 12.0f}};
+  sdf_interval_detail::expect_spans<256, 128>("seam weld", u, 0, EXPECTED,
+                                              1e-4f);
+}
+
+/**
+ * @brief Verifies three- and four-way nested Unions of real leaves compile and
+ *        emit every child arc.
+ * @details Four coaxial rings at disjoint radii cross an equatorial row in 8
+ *   disjoint spans.
+ */
+inline void test_nested_union_emits_every_child_arc() {
+  using P = std::pair<float, float>;
+  constexpr int W = 256, H = 128;
+  // Ring axis along +X so the row math has a non-degenerate horizontal
+  // projection (a +Y axis full-row scans instead).
+  const math::Basis B{math::Vector(0, 1, 0), math::Vector(1, 0, 0),
+                      math::Vector(0, 0, 1)};
+  SDF::Ring r1(Render::Ring(B, 0.4f), 0.05f), r2(Render::Ring(B, 0.6f), 0.05f);
+  SDF::Ring r3(Render::Ring(B, 0.8f), 0.05f), r4(Render::Ring(B, 1.0f), 0.05f);
+
+  using U2 = SDF::Union<SDF::Ring, SDF::Ring>;
+  using U3 = SDF::Union<U2, SDF::Ring>;
+  using U4 = SDF::Union<U2, U2>;
+  static_assert(SDF::sdf_max_spans<SDF::Ring>::value == 2);
+  static_assert(SDF::sdf_max_spans<U3>::value == 6);
+  static_assert(SDF::sdf_max_spans<U4>::value == 8);
+
+  U2 u_lo(r1, r2), u_hi(r3, r4);
+  U3 u3(u_lo, r3);
+  U4 u4(u_lo, u_hi);
+
+  std::vector<P> out3, out4;
+  bool ok3 = u3.get_horizontal_intervals<W, H>(
+      H / 2, [&](float st, float en) { out3.push_back({st, en}); });
+  bool ok4 = u4.get_horizontal_intervals<W, H>(
+      H / 2, [&](float st, float en) { out4.push_back({st, en}); });
+  HS_EXPECT_TRUE(ok3);
+  HS_EXPECT_TRUE(ok4);
+
+  HS_EXPECT_EQ(out3.size(), static_cast<size_t>(6));
+  HS_EXPECT_EQ(out4.size(), static_cast<size_t>(8));
+  for (size_t i = 1; i < out4.size(); ++i)
+    HS_EXPECT_TRUE(out4[i - 1].second < out4[i].first);
+}
+
+/** @brief Union and smooth union preserve either child's full-row request. */
+inline void test_union_preserves_full_width_fallback() {
+  using namespace sdf_interval_detail;
+  const std::vector<std::pair<float, float>> spans{{20, 40}};
+  const MockIntervalShape intervals{&spans};
+  const MockSweptIntervalShape swept_intervals{&spans};
+  const auto check = [&]<typename Full>(const Full &full) {
+    struct SweptFull : Full {
+      SweptFull swept(float) const { return *this; }
+    };
+    const SweptFull swept_full{full};
+    expect_full_row_request<256, 128>(SDF::Union(intervals, full), 64);
+    expect_full_row_request<256, 128>(SDF::Union(full, intervals), 64);
+    expect_full_row_request<256, 128>(
+        SDF::SmoothUnion(swept_intervals, swept_full, 0.1f), 64);
+    expect_full_row_request<256, 128>(
+        SDF::SmoothUnion(swept_full, swept_intervals, 0.1f), 64);
+  };
+  check(MockFullWidthShape{});
+  check(MockEmitThenFullWidthShape{});
+}
+
+// ============================================================================
 // SmoothUnion — blends at the boundary
 // ============================================================================
 
@@ -605,80 +705,6 @@ inline void test_csg_combinators_reject_temporary_children() {
                                         math::Vector &&>);
   static_assert(!std::is_constructible_v<SDF::AngularRepeat<L>, L &&, int,
                                          math::Vector &&>);
-}
-
-/**
- * @brief Verifies Union coalesces two overlapping child intervals into one span.
- */
-inline void test_union_merges_overlapping_intervals() {
-  using P = std::pair<float, float>;
-  using Mock = sdf_interval_detail::MockIntervalShape;
-  std::vector<P> a_ivs = {{0.0f, 40.0f}};
-  std::vector<P> b_ivs = {{30.0f, 70.0f}};
-  Mock a{&a_ivs}, b{&b_ivs};
-  SDF::Union<Mock, Mock> u(a, b);
-
-  const std::pair<float, float> EXPECTED[] = {{0.0f, 70.0f}};
-  sdf_interval_detail::expect_spans<256, 128>("overlap merge", u, 0, EXPECTED,
-                                              1e-4f);
-}
-
-/**
- * @brief Verifies Union welds a seam-straddling span with an overlapping one.
- * @details A's [-10,6] straddles θ=0 in the negative frame.
- */
-inline void test_union_seam_straddle_merges_overlapping_intervals() {
-  using P = std::pair<float, float>;
-  using Mock = sdf_interval_detail::MockIntervalShape;
-  std::vector<P> a_ivs = {{-10.0f, 6.0f}};
-  std::vector<P> b_ivs = {{2.0f, 12.0f}};
-  Mock a{&a_ivs}, b{&b_ivs};
-  SDF::Union<Mock, Mock> u(a, b);
-
-  const std::pair<float, float> EXPECTED[] = {{-10.0f, 12.0f}};
-  sdf_interval_detail::expect_spans<256, 128>("seam weld", u, 0, EXPECTED,
-                                              1e-4f);
-}
-
-/**
- * @brief Verifies three- and four-way nested Unions of real leaves compile and
- *        emit every child arc.
- * @details Four coaxial rings at disjoint radii cross an equatorial row in 8
- *   disjoint spans.
- */
-inline void test_nested_union_emits_every_child_arc() {
-  using P = std::pair<float, float>;
-  constexpr int W = 256, H = 128;
-  // Ring axis along +X so the row math has a non-degenerate horizontal
-  // projection (a +Y axis full-row scans instead).
-  const math::Basis B{math::Vector(0, 1, 0), math::Vector(1, 0, 0),
-                      math::Vector(0, 0, 1)};
-  SDF::Ring r1(Render::Ring(B, 0.4f), 0.05f), r2(Render::Ring(B, 0.6f), 0.05f);
-  SDF::Ring r3(Render::Ring(B, 0.8f), 0.05f), r4(Render::Ring(B, 1.0f), 0.05f);
-
-  using U2 = SDF::Union<SDF::Ring, SDF::Ring>;
-  using U3 = SDF::Union<U2, SDF::Ring>;
-  using U4 = SDF::Union<U2, U2>;
-  static_assert(SDF::sdf_max_spans<SDF::Ring>::value == 2);
-  static_assert(SDF::sdf_max_spans<U3>::value == 6);
-  static_assert(SDF::sdf_max_spans<U4>::value == 8);
-
-  U2 u_lo(r1, r2), u_hi(r3, r4);
-  U3 u3(u_lo, r3);
-  U4 u4(u_lo, u_hi);
-
-  std::vector<P> out3, out4;
-  bool ok3 = u3.get_horizontal_intervals<W, H>(
-      H / 2, [&](float st, float en) { out3.push_back({st, en}); });
-  bool ok4 = u4.get_horizontal_intervals<W, H>(
-      H / 2, [&](float st, float en) { out4.push_back({st, en}); });
-  HS_EXPECT_TRUE(ok3);
-  HS_EXPECT_TRUE(ok4);
-
-  HS_EXPECT_EQ(out3.size(), static_cast<size_t>(6));
-  HS_EXPECT_EQ(out4.size(), static_cast<size_t>(8));
-  for (size_t i = 1; i < out4.size(); ++i)
-    HS_EXPECT_TRUE(out4[i - 1].second < out4[i].first);
 }
 
 /**
@@ -870,28 +896,6 @@ inline void test_angular_repeat_t_is_sector_local() {
   float t_rep_2 = SDF::distance_of(rep, p2).t;
   HS_EXPECT_NEAR(t_rep_1, t_rep_2, 1e-3f);
   HS_EXPECT_NEAR(t_rep_1, t_global_1, 1e-3f);
-}
-
-/** @brief Union and smooth union preserve either child's full-row request. */
-inline void test_union_preserves_full_width_fallback() {
-  using namespace sdf_interval_detail;
-  const std::vector<std::pair<float, float>> spans{{20, 40}};
-  const MockIntervalShape intervals{&spans};
-  const MockSweptIntervalShape swept_intervals{&spans};
-  const auto check = [&]<typename Full>(const Full &full) {
-    struct SweptFull : Full {
-      SweptFull swept(float) const { return *this; }
-    };
-    const SweptFull swept_full{full};
-    expect_full_row_request<256, 128>(SDF::Union(intervals, full), 64);
-    expect_full_row_request<256, 128>(SDF::Union(full, intervals), 64);
-    expect_full_row_request<256, 128>(
-        SDF::SmoothUnion(swept_intervals, swept_full, 0.1f), 64);
-    expect_full_row_request<256, 128>(
-        SDF::SmoothUnion(swept_full, swept_intervals, 0.1f), 64);
-  };
-  check(MockFullWidthShape{});
-  check(MockEmitThenFullWidthShape{});
 }
 
 } // namespace hs_test::sdf_tests

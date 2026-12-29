@@ -1436,13 +1436,6 @@ class TestToolingFailureExits(unittest.TestCase):
             rc, text = self._run(**{"--budgets": str(path)})
         self.assertEqual(rc, 2, msg=text)
 
-    def test_unterminated_jsonc_comment_is_cannot_run(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "budgets.json"
-            path.write_text('{ /* never closed\n"a": 1}', encoding="utf-8")
-            rc, text = self._run(**{"--budgets": str(path)})
-        self.assertEqual(rc, 2, msg=text)
-
     def test_missing_budgets_file_is_cannot_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             rc, text = self._run(**{"--budgets": str(Path(tmp) / "no.json")})

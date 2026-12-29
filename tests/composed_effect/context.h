@@ -7,7 +7,6 @@
 /** @file
  * @brief Shared composed effect test fixtures. */
 
-#include "core/math/scalar_kernels.h"
 #include "core/math/mobius.h"
 #include "core/pattern/types.h"
 #include "core/vendor/FastNoiseLite.h"
@@ -123,7 +122,7 @@ struct FreshGlobals {
   FreshGlobals() { reset_globals(); }
 };
 
-#if HS_TEST_FAST_MATH
+#if defined(HS_TEST_FAST_MATH)
 inline constexpr int DOCUMENT_CHANNEL_TOLERANCE = 2;
 #else
 /** @brief Allowed channel-code difference for document-render parity. */

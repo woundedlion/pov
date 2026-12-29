@@ -21,7 +21,7 @@ from types import SimpleNamespace
 TOOLS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TOOLS))
 
-from git_test_env import git_run, isolated_env  # noqa: E402
+from git_test_env import git_run, isolated_env, require_tool  # noqa: E402
 import build_pins as bp  # noqa: E402
 
 
@@ -112,6 +112,7 @@ class AuthorityPresence(unittest.TestCase):
 
 class DoxygenTheme(unittest.TestCase):
     def test_theme_without_origin_fetches_once_and_reuses_the_pin_offline(self):
+        bash = require_tool(self, "bash")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "source"
@@ -128,7 +129,7 @@ class DoxygenTheme(unittest.TestCase):
             (root / "docs/doxygen-theme.cfg").write_text("theme\n", encoding="utf-8")
             for protocol in ("file", "none"):
                 result = subprocess.run(
-                    ["bash", TOOLS / "ci/apply_doxygen_theme.sh", protocol],
+                    [bash, TOOLS / "ci/apply_doxygen_theme.sh", protocol],
                     cwd=root, env=dict(isolated_env(), GIT_ALLOW_PROTOCOL=protocol),
                     capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)

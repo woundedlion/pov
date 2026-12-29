@@ -11,6 +11,9 @@
 #include "tests/color_test_util.h"
 #include "tests/composed_effect/context.h"
 
+#include <array>
+#include <optional>
+
 namespace hs_test::composed_effect_tests {
 
 /** @brief Palette-source pipeline for authored palette controls. */

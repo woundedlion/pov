@@ -391,10 +391,10 @@ inline void test_shader_chain_modulation_preset_morph() {
       {"modulation.sine-axis-x", 1.0f},
       {"modulation.sine-frequency", .25f}};
   for (bool reverse : {false, true}) {
-    const float mix = .25f;
+    const float MIX = .25f;
     const std::span<const ShaderChainParameterWrite> spatial = SINE;
     const ShaderChainColorMorphWrite morph{"modulation", reverse ? b : spatial,
-                                           reverse ? spatial : b, mix, false};
+                                           reverse ? spatial : b, MIX, false};
     HS_EXPECT_EQ(
         effect.update_parameters(
             b, ShaderChainPreview{.modulations = std::span(&morph, 1)}),
@@ -418,7 +418,7 @@ inline void test_shader_chain_modulation_preset_morph() {
                                      {live.modulation.mechanic.kind, .2f});
     const auto expected =
         PB::blend_color_samples(reverse ? path_color : spatial_color,
-                                reverse ? spatial_color : path_color, mix);
+                                reverse ? spatial_color : path_color, MIX);
     const auto sample = Op::run(input, ctx, live, prepared);
     HS_EXPECT_NEAR(sample.color.alpha, expected.color.alpha, 1e-6f);
   }

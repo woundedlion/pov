@@ -69,8 +69,7 @@ class ProfileArguments(unittest.TestCase):
         self.assertIn("usage:", result.stderr)
 
     def test_shipping_build_overrides_rejected_only_for_unpinned_images(self):
-        env = isolated_env()
-        env["HS_PROFILE_TREE"] = REPO.as_posix()
+        env = dict(isolated_env(), HS_PROFILE_TREE=REPO.as_posix(), HS_PROFILE_PC="0", HS_PROFILE_DEEP="0")
         env.pop("HS_PROFILE_PINNED_IMAGE", None)
         for name in BUILD_OVERRIDES:
             env.pop(name, None)
@@ -123,7 +122,7 @@ class ProfileArguments(unittest.TestCase):
                     ["bash", STANDALONE.as_posix(), "--dry-run", "HankinSolids",
                      "profile", "30", "16"],
                     cwd=REPO, capture_output=True, text=True,
-                    env={**isolated_env(), "HS_PROFILE_ARTIFACTS_KEEP": keep},
+                    env=dict(isolated_env(), HS_PROFILE_ARTIFACTS_KEEP=keep, HS_PROFILE_MINDSPLATTER=""),
                     timeout=20)
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("HS_PROFILE_ARTIFACTS_KEEP", result.stderr)
@@ -778,7 +777,7 @@ class BuildBeforeDeviceClaim(unittest.TestCase):
 
 
 class ProfileBuild(unittest.TestCase):
-    def test_platformio_status_propagates_from_build(self):
+    def test_platformio_failure_fails_the_build(self):
         for status, expected in ((0, 0), (23, 1)):
             script = (
                 f"hs_fw_pio() {{ echo pio-called; return {status}; }}\n"

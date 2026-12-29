@@ -1311,11 +1311,11 @@ inline void test_shader_chain_spherical_tiling_morph() {
   reset_globals();
   auto effect = std::make_unique<WB::FX>();
   effect->init();
-  const In::ChainEntryRequest chain[] = {
+  const In::ChainEntryRequest CHAIN[] = {
       {"source", Model::ID},
       {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID},
   };
-  if (!expect_compiled(effect->set_chain(chain)))
+  if (!expect_compiled(effect->set_chain(CHAIN)))
     return;
   auto &program = WB::program(*effect);
   Model::Params from, to;
@@ -1517,9 +1517,9 @@ inline void test_shader_chain_equiangular_cube_grid() {
     HS_EXPECT_NEAR(approx, exact, 0.005f);
     previous = approx;
   }
-  const float eps = 1.0e-4f;
-  const float samples[] = {-0.7f, -0.25f, 0.0f, 0.35f, 0.8f};
-  for_each_cube_edge_straddle(eps, samples, [](const auto &a, const auto &b) {
+  const float EPS = 1.0e-4f;
+  const float SAMPLES[] = {-0.7f, -0.25f, 0.0f, 0.35f, 0.8f};
+  for_each_cube_edge_straddle(EPS, SAMPLES, [](const auto &a, const auto &b) {
     const auto fa = math::project_equiangular_cube_face(a);
     const auto fb = math::project_equiangular_cube_face(b);
     HS_EXPECT_NE(fa.face, fb.face);

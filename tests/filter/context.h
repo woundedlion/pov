@@ -7,8 +7,6 @@
 
 /** @file
  * @brief Shared filter test fixtures. */
-#include <functional>
-
 #include "tests/vec_test_util.h"
 
 #include "core/animation/orientation.h"

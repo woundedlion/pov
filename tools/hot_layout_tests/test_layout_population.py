@@ -194,7 +194,7 @@ class PopulationTests(unittest.TestCase):
             run = _fixture() | dict(solver="cpsat", search_variant="population-global-exact")
             ls.run_layout_search(**run, candidate_log_path=journal,
                                  budgets=ls.SearchBudgets(max_candidates=5, max_steps_per_seed=1))
-            events = [json.loads(row) for row in journal.read_text().splitlines()]
+            events = telemetry.read_events(journal)
             starts = [row for row in events if row.get("operator") == "exact-start"]
             self.assertEqual(starts[0]["origin"], "cpsat")
             self.assertTrue(any(row["origin"] == "seed" for row in starts))

@@ -324,17 +324,17 @@ inline void test_shader_chain_knotwork_fragment_coordinate() {
   palette.palette_mapping = PB::Color::PaletteMapping::LINEAR;
   frame.palette_mapping =
       PB::Color::PaletteMappingWeights::single(palette.palette_mapping);
-  const math::Vector crossing{-0.8107571f, 0.54077059f, 0.22414301f};
+  const math::Vector CROSSING{-0.8107571f, 0.54077059f, 0.22414301f};
   const auto ctx = WB::frame_context(chain);
   program.prepare(ctx);
-  const auto result = program.evaluate(crossing, ctx);
+  const auto result = program.evaluate(CROSSING, ctx);
   HS_EXPECT_GT(result.alpha, 0.99f);
-  expect_color_within(Pipeline::shade(crossing, Pipeline::prepare(frame)),
+  expect_color_within(Pipeline::shade(CROSSING, Pipeline::prepare(frame)),
                       result, 1, 1e-5f);
   program.capture_history();
   program.advance();
   program.prepare_column(ctx, ctx, 0.5f);
-  expect_color_within(program.evaluate_column(crossing, ctx, ctx, 0.5f), result,
+  expect_color_within(program.evaluate_column(CROSSING, ctx, ctx, 0.5f), result,
                       1, 1e-5f);
   hs::clear_mock_time();
 }

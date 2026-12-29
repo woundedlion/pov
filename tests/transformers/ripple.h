@@ -9,6 +9,9 @@
 
 #include "tests/transformers/fixture.h"
 
+#include <array>
+#include <cstdio>
+
 namespace hs_test::transformers_tests {
 
 /**

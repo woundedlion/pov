@@ -10,6 +10,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
 import layout_compact as compact
@@ -17,12 +19,6 @@ import layout_moves as moves
 import layout_native as native
 import layout_prefetch as prefetch
 import layout_reference as lref
-
-
-try:
-    import numpy as np
-except ImportError:
-    raise unittest.SkipTest("ordered misses require NumPy")
 
 
 class PrefetchMoves(unittest.TestCase):

@@ -10,6 +10,8 @@
 #include "tests/feedback_style_fixture.h"
 #include "tests/transformers/fixture.h"
 
+#include <algorithm>
+
 namespace hs_test::transformers_tests {
 
 /** @brief Authored feedback warp sweeps supply finite unit fold directions. */

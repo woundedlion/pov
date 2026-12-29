@@ -6,10 +6,15 @@
  * @brief Spherical tangent-field and Mobius generator test cases. */
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <complex>
+#include <cstdio>
+#include <iterator>
 #include <limits>
-#include <vector>
 #include <numbers>
+#include <vector>
 
 #include "core/math/tangent_field.h"
 #include "core/math/lenses.h"

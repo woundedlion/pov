@@ -7,7 +7,6 @@
 /** @file
  * @brief Shared scan test fixtures. */
 #include <limits>
-#include <functional>
 #include <optional>
 #include <array>
 #include <cstdio>
@@ -29,7 +28,6 @@
 #include "tests/test_harness.h"
 #include "tests/vec_test_util.h"
 
-#include <cfloat>
 #include <memory>
 #include <utility>
 #include <vector>
