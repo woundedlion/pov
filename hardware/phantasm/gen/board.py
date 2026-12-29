@@ -547,27 +547,27 @@ def sync_rev13(ctx):
     bypass(urs, "8", "C_DEC3", net=V3, dx=-30.48, dy=-8.89)
     cbulk = place("Device:C", "C_BULK3", "1uF", 204.47, 187.96, fp=C06)
     to_power(cbulk, "1", V3); to_power(cbulk, "2", GND)
-    for ref, pin, net, y in (("R_A", "6", "SYNC_A", 200.66),
-                             ("R_B", "7", "SYNC_B", 217.17)):
+    for ref, pin, trunk, branch, y in (("R_A", "6", "SYNC_P", "SYNC_IC_P", 200.66),
+                                       ("R_B", "7", "SYNC_N", "SYNC_IC_N", 217.17)):
         resistor = place("Device:R", ref, "10R 1% pulse-proof", 281.94, y,
                          rot=270, fp=SMD06_HAND)
-        series_wire(urs, pin, resistor, net, net + "_IC")
+        series_wire(urs, pin, resistor, trunk, branch)
     dbus = place("phantasm:CDSOT23-SM712", "D_SYNC", "CDSOT23-SM712", 309.88, 248.92,
                  fp="Package_TO_SOT_SMD:SOT-23")
-    to_label(dbus, "1", "SYNC_A"); to_label(dbus, "2", "SYNC_B")
+    to_label(dbus, "1", "SYNC_P"); to_label(dbus, "2", "SYNC_N")
     to_power(dbus, "3", GND)
     for ref, y in (("J3A", 202.0), ("J3B", 229.87)):
         connector = place("Connector_Generic:Conn_01x04", ref,
                           "TBC05-04-1-G-G SYNC " + ("in" if ref == "J3A" else "out"),
                           355.6, y, in_bom=False,
                           fp="phantasm:TerminalBlock_GCT_TBC05-04-1-G-G")
-        to_label(connector, "1", "SYNC_A"); to_label(connector, "2", "SYNC_B")
+        to_label(connector, "1", "SYNC_P"); to_label(connector, "2", "SYNC_N")
         to_power(connector, "3", GND, length=17.78); to_label(connector, "4", "SHIELD")
     rterm = place("Device:R", "R_TERM", "120R 1% 0.5W", 279.4, 251.46, fp=SMD08_HAND)
     jpterm = place("Jumper:SolderJumper_2_Open", "JP_TERM", "TERM endpoints only", 248.92, 245.11,
                    fp=SOLDER_JUMPER, in_bom=False)
-    to_label(rterm, "1", "SYNC_A"); to_label(rterm, "2", "TERM_LINK")
-    to_label(jpterm, "1", "TERM_LINK"); to_label(jpterm, "2", "SYNC_B")
+    to_label(rterm, "1", "SYNC_P"); to_label(rterm, "2", "TERM_LINK")
+    to_label(jpterm, "1", "TERM_LINK"); to_label(jpterm, "2", "SYNC_N")
 
 
 def shield_block(ctx):

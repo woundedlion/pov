@@ -78,10 +78,13 @@ Both sync connectors carry the same four nets:
 
 | Pin | Legend | Signal | Wiring |
 |---|---|---|---|
-| 1 | `A` | A | First conductor of the twisted pair |
-| 2 | `B` | B | Second conductor of the twisted pair |
+| 1 | `A` | A = `SYNC_P` | First conductor of the twisted pair |
+| 2 | `B` | B = `SYNC_N` | Second conductor of the twisted pair |
 | 3 | `G` | GND | Reference conductor when fitted; heavy wires carry LED returns |
 | 4 | `H` | SHIELD | Shield/drain continuity |
+
+On the transceiver side of R_A and R_B, the corresponding KiCad pair is
+`SYNC_IC_P` (A, U_SYNC pin 6) and `SYNC_IC_N` (B, U_SYNC pin 7).
 
 The LED connector J2 marks DATA, GND, and CLK with `D`, `G`, and `C` on its
 back silkscreen.

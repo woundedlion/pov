@@ -4159,42 +4159,42 @@
 		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "fe782102-4198-5ff0-a595-c23551f42e9e")
 	)
-	(label "SYNC_A"
+	(label "SYNC_P"
 		(at 289.56 200.66 0)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
 		(uuid "8f468eb2-9257-5a4b-a354-e08a3581a34f")
 	)
-	(label "SYNC_A_IC"
+	(label "SYNC_IC_P"
 		(at 256.54 203.2 0)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
 		(uuid "b69305d4-2e29-53b6-b4d9-53b7613bf360")
 	)
-	(label "SYNC_B"
+	(label "SYNC_N"
 		(at 289.56 217.17 0)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
 		(uuid "ec056461-5b9e-5c9d-97a5-debc95aaacc5")
 	)
-	(label "SYNC_B_IC"
+	(label "SYNC_IC_N"
 		(at 256.54 208.28 0)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
 		(uuid "56a02d2e-bf90-55ee-91ab-fdfb800db410")
 	)
-	(label "SYNC_A"
+	(label "SYNC_P"
 		(at 298.45 246.38 180)
 		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "505a2c15-a925-5d84-8e53-76506f738f24")
 	)
-	(label "SYNC_B"
+	(label "SYNC_N"
 		(at 298.45 251.46 180)
 		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "6b91a132-d522-5344-b14b-2b55f84589ec")
 	)
-	(label "SYNC_A"
+	(label "SYNC_P"
 		(at 346.71 199.39 180)
 		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "bda0aae9-1d03-53b2-a6e8-851cf7b9e8d9")
 	)
-	(label "SYNC_B"
+	(label "SYNC_N"
 		(at 346.71 201.93 180)
 		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "dff3f8e5-01e0-5a52-ab38-1905a2351c8f")
@@ -4204,12 +4204,12 @@
 		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "1f4d4d6e-48bb-5dea-812a-191e5e7435ed")
 	)
-	(label "SYNC_A"
+	(label "SYNC_P"
 		(at 346.71 227.33 180)
 		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "7d4fa2a7-ff82-5991-b588-d13f220b975c")
 	)
-	(label "SYNC_B"
+	(label "SYNC_N"
 		(at 346.71 229.87 180)
 		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "202ab3dc-0c5c-569a-aa43-cbf187d617d9")
@@ -4219,7 +4219,7 @@
 		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "3df57a79-7975-5f77-ae3c-e664b9d54ccd")
 	)
-	(label "SYNC_A"
+	(label "SYNC_P"
 		(at 279.4 243.84 0)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
 		(uuid "bf048224-0704-5e20-b1c1-eb9547c17acf")
@@ -4234,7 +4234,7 @@
 		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "71ac6ffa-3837-5284-8aef-15deb1fbc034")
 	)
-	(label "SYNC_B"
+	(label "SYNC_N"
 		(at 257.81 245.11 0)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
 		(uuid "62225de5-423b-55eb-b793-06e470ee024b")

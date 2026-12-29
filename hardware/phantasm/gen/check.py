@@ -85,10 +85,10 @@ EXPECT_REV_1_3["GND"].difference_update({"C_SYNC", "D_BUS.2", "J3A.2", "J3B.2", 
 EXPECT_REV_1_3["GND"].update({"J3A.3", "J3B.3", "R_DE", "U1.9", "U_SYNC.2", "U_SYNC.5",
                               "C_DEC3", "C_BULK3", "D_SYNC.3"})
 EXPECT_REV_1_3.update({
-    "SYNC_A": {"J3A.1", "J3B.1", "R_A", "D_SYNC.1", "R_TERM"},
-    "SYNC_B": {"J3A.2", "J3B.2", "R_B", "D_SYNC.2", "JP_TERM"},
-    "SYNC_A_IC": {"R_A", "U_SYNC.6"},
-    "SYNC_B_IC": {"R_B", "U_SYNC.7"},
+    "SYNC_P": {"J3A.1", "J3B.1", "R_A", "D_SYNC.1", "R_TERM"},
+    "SYNC_N": {"J3A.2", "J3B.2", "R_B", "D_SYNC.2", "JP_TERM"},
+    "SYNC_IC_P": {"R_A", "U_SYNC.6"},
+    "SYNC_IC_N": {"R_B", "U_SYNC.7"},
     "TERM_LINK": {"R_TERM", "JP_TERM"},
 })
 

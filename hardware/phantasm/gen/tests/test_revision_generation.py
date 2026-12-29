@@ -207,7 +207,7 @@ class BoardRevisionTests(unittest.TestCase):
         with contextlib.redirect_stdout(output):
             self.assertFalse(check.check(committed_board_nets("1.2"), "1.3"))
         self.assertIn("FAIL SYNC_DE", output.getvalue())
-        self.assertIn("FAIL SYNC_A", output.getvalue())
+        self.assertIn("FAIL SYNC_P", output.getvalue())
 
 
 class PrototypeContractTests(unittest.TestCase):
@@ -417,8 +417,8 @@ class PrototypeContractTests(unittest.TestCase):
 
     def test_connector_pad_swap_is_rejected(self):
         nets = committed_board_nets("1.3")
-        nets["SYNC_A"].remove("J3B.1")
-        nets["SYNC_A"].add("J3B.2")
+        nets["SYNC_P"].remove("J3B.1")
+        nets["SYNC_P"].add("J3B.2")
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertFalse(check.check(nets, "1.3"))
 
