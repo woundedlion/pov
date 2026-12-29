@@ -19,6 +19,7 @@
 #include "core/animation/animation.h"
 #include "core/math/3dmath.h"
 #include "core/math/scalar_kernels.h"
+#include "core/platform/build_features.h"
 #include "core/animation/branch_growth/layout.h"
 #include "core/animation/branch_growth/event_queue.h"
 #include "core/animation/branch_growth/scan_pack.h"
@@ -337,7 +338,8 @@ public:
   const BranchingParams &active_params() const { return params; }
   /** @return Configured noise evaluator. */
   const BranchNoiseField &noise_field() const { return noise; }
-  /** @return Latest simulation statistics. */
+  /** @return Simulation statistics. Per-frame occupancy, time and phase
+   *         refresh only with HS_ENABLE_PARAM_GUI_BRIDGE. */
   const BranchGrowthStats &stats() const { return stats_data; }
 
   /** @return Bytes currently allocated up to pool tail. */
@@ -3168,6 +3170,7 @@ private:
   }
 
   HS_FLASH_MEMBER void refresh_counts() {
+#if HS_ENABLE_PARAM_GUI_BRIDGE
     uint32_t blks = 0u, runs = 0u, nodes = 0u, scheduled = 0u;
     const BranchBlockHeader *b = first_block();
     while (b) {
@@ -3196,6 +3199,7 @@ private:
     stats_data.sim_time_sec =
         static_cast<float>(sim_elapsed_frames / static_cast<double>(fps_value));
     stats_data.noise_phase = noise_phase_value;
+#endif
   }
 
   BranchingParams params{};
