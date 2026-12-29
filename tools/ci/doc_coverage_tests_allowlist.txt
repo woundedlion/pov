@@ -36,13 +36,9 @@ tests/effects/spherical_harmonics.h
 tests/fastmath_clamp_check.cpp
 tests/feedback_divergence.cpp
 tests/feedback_divergence_io.cpp
-tests/filter/canvas_routing.h
 tests/filter/explicit_time.h
 tests/filter/feedback_column_time.h
 tests/filter/feedback_flush.h
-tests/filter/pipeline_sink.h
-tests/filter/segmented_bounds.h
-tests/filter/temporal_copies.h
 tests/filter/world_filters.h
 tests/frame_heap_check.cpp
 tests/hd107s_test_util.h
@@ -60,11 +56,6 @@ tests/plot_scan/multiline_draw.h
 tests/plot_scan/particles.h
 tests/plot_scan/planar_chords.h
 tests/plot_scan/planar_metric.h
-tests/plot_scan/projected_entry.h
-tests/plot_scan/rasterize.h
-tests/plot_scan/ring.h
-tests/plot_scan/row_spans.h
-tests/plot_scan/sampling_fixture.h
 tests/pole_geometry_test_util.h
 tests/pov_tiling_test_util.h
 tests/probe_test_util.h

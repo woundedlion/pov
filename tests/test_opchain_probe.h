@@ -548,7 +548,7 @@ inline void test_build_chain_prefix_provenance() {
     Arena b(probe_b_buf, sizeof(probe_b_buf));
     for (size_t k = 0; k < site.count; ++k) {
       const OpStep &step = site.steps[k];
-      // relax legs settle onto the preceding sweep and open no mapping.
+      // Relax legs map palettes by face identity and skip centroid matching.
       if (step.op == Op::RELAX)
         continue;
 

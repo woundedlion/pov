@@ -100,10 +100,10 @@ template <int W> struct SweptEdgeCull {
 
   /** @brief Tests whether every geodesic between points a frame sweeps
    * stays outside the bounds.
-   * @param points Positions whose normalized convex hull, padded, holds every
-   * drawn sample.
+   * @param points Captures whose padded convex hull contains a point in
+   * each drawn direction.
    * @param count Number of points.
-   * @param pad Bound on a drawn sample's distance from that hull.
+   * @param pad Distance bound from the convex hull before normalization.
    * @return True when no drawn sample can be emitted. */
   HS_HOT_INLINE bool rejects(const math::Vector *points, int count,
                              float pad) const {
@@ -141,7 +141,7 @@ private:
   /** @brief Tests a variable-size padded hull against the swept clip.
    * @param points Unit captures.
    * @param count Number of captures.
-   * @param pad Distance from the normalized hull.
+   * @param pad Distance bound from the captures' convex hull.
    * @return Whether the padded hull misses the clip. */
   HS_HOT_FLASH_MEMBER bool rejects_variable(const math::Vector *points,
                                             int count, float pad) const {
@@ -151,7 +151,7 @@ private:
   /** @brief Tests whether every capture lies strictly past a meridian plane.
    * @param points Unit captures.
    * @param count Number of captures.
-   * @param pad Distance from the normalized hull.
+   * @param pad Distance bound from the captures' convex hull.
    * @param nx,nz Horizontal plane normal components (y is zero).
    * @param length Precomputed norm of (nx, 0, nz).
    * @return True when every capture clears the padded meridian. */
@@ -166,9 +166,9 @@ private:
   }
 
   /** @brief rejects() for any count, inlined so a fixed count unrolls.
-   * @param points Positions whose padded hull holds every drawn sample.
+   * @param points Captures defining the convex hull before padding.
    * @param count Number of points.
-   * @param pad Bound on a drawn sample's distance from that hull.
+   * @param pad Distance bound from the convex hull before normalization.
    * @return True when no drawn sample can be emitted. */
   HS_HOT_INLINE bool rejects_hull(const math::Vector *points, int count,
                                   float pad) const {

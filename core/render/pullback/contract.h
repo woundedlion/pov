@@ -238,7 +238,8 @@ struct LayeredFieldSample : FieldSample {
   uint16_t under2_trans0_q16 = 65535;
   /// Second underlay crossing transmission from first underlay in [0, 65535].
   uint16_t under2_trans1_q16 = 65535;
-  /// Equal-height blend factor in [0, 65535]; 65535 when height-ordered.
+  /// Equal-height blend in [0, 65535] for the foreground and first underlay,
+  /// or both underlays at zero foreground coverage. 65535 means height-ordered.
   uint16_t top_z_blend_q16 = 65535;
 
   /** @brief Default-constructs a zero-underlay sample. */
@@ -3283,7 +3284,7 @@ public:
                                          frame.prepared, column);
   }
 
-  /** @brief Projection-local basis of one meridian. */
+  /** @brief Camera-rotated or projection-local basis of one meridian. */
   struct ColumnBasis {
     math::Vector equator; ///< Transformed equatorial direction.
     math::Vector up;      ///< Transformed positive polar axis.

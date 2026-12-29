@@ -423,10 +423,17 @@ inline void test_rasterize_planar_policy_parity() {
 
 /** @brief Captures the rendered positions after world-stage transforms. */
 struct WorldSampleCapture : Filter::Is3D {
+  /// Capture preserves world positions.
   static constexpr bool world_transform_is_identity = true;
+  /// Borrowed output positions in plot order.
   std::vector<math::Vector> &points;
+  /** @brief Binds a capture buffer.
+   * @param points Output positions. */
   explicit WorldSampleCapture(std::vector<math::Vector> &points)
       : points(points) {}
+  /** @brief Records a transformed world position.
+   * @tparam Pass Downstream callback type.
+   * @param p Sample position. */
   template <typename Pass>
   void plot(const math::Vector &p, const Pixel &, float, float, Pass &&) {
     points.push_back(p);

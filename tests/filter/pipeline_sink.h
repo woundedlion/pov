@@ -16,11 +16,16 @@ namespace hs_test::filter_tests {
 // Pipeline sink + get<T>()
 // ============================================================================
 
+/** @brief Records flushes of a history-free replacing terminal. */
 struct ReplacingTerminalWithoutHistory : Filter::Is2D {
+  /// Ends the pipeline.
   static constexpr bool is_terminal = true;
+  /// Replaces the previous frame.
   static constexpr bool terminal_replaces = true;
-  int flushes = 0;
-  float last_alpha = 0.0f;
+  int flushes = 0;         ///< Flush count.
+  float last_alpha = 0.0f; ///< Most recent flush opacity.
+  /** @brief Records a frame flush.
+   * @param alpha Frame opacity. */
   void flush(Canvas &, float alpha) {
     ++flushes;
     last_alpha = alpha;

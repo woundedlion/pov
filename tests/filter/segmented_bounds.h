@@ -32,24 +32,35 @@ inline void test_effect_needs_full_frame_default_false() {
  *          remaining lifetime.
  */
 struct ScreenTrailRig {
-  static constexpr int W = 32, H = 16, MAXP = 512;
-  static constexpr int LIFETIME = 4; // trail fade length (frames)
+  static constexpr int W = 32, ///< Canvas width.
+      H = 16,                  ///< Canvas height.
+      MAXP = 512;              ///< Trail point capacity.
+  /// Trail fade length in frames.
+  static constexpr int LIFETIME = 4;
+  /// Screen-space trail stage.
   using Trails = Filter::Screen::Trails<MAXP>;
 
+  /** @brief One trail seed. */
   struct Seed {
-    int x, y;
-    Pixel c;
+    int x,   ///< Screen column.
+        y;   ///< Screen row.
+    Pixel c; ///< Seed color.
   };
 
   /** @brief Remaining-lifetime trail shade. */
   struct Shade {
+    /** @brief Shades a fading trail point.
+     * @param t Elapsed fraction of the trail lifetime.
+     * @return Opaque gray scaled by remaining lifetime. */
     Color4 operator()(float, float, float t) const {
       const uint16_t v = static_cast<uint16_t>((1.0f - t) * 50000.0f);
       return Color4(Pixel(v, v, v), 1.0f);
     }
   };
 
-  /** @brief Seeds plotted on frame @p f. */
+  /** @brief Generates trail seeds for one frame.
+   * @param f Frame index.
+   * @return Fixed seeds and a moving seed. */
   static std::array<Seed, 6> seeds(int f) {
     return {{
         {3, 1, Pixel(10000, 0, 0)},
@@ -61,13 +72,19 @@ struct ScreenTrailRig {
     }};
   }
 
+  /// Shared trail storage.
   alignas(std::max_align_t) static inline uint8_t buf[Trails::STORAGE_BYTES];
+  /// Allocator over the shared buffer.
   Arena arena{buf, sizeof(buf)};
+  /// Pipeline retaining trails between frames.
   Pipeline<W, H, Trails> pipe{Trails(LIFETIME)};
 
+  /** @brief Binds the trail stage to shared storage. */
   ScreenTrailRig() { pipe.get<Trails>().init_storage(arena); }
 
-  /** @brief Plots and flushes frame @p f's seeds onto @p fx. */
+  /** @brief Plots the seeds and flushes accumulated trails.
+   * @param fx Target effect.
+   * @param f Frame index. */
   void frame(hs_test::StubEffect &fx, int f) {
     Canvas c(fx);
     for (const Seed &s : seeds(f))

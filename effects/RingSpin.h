@@ -7,8 +7,8 @@
 
 /**
  * @file RingSpin.h
- * @brief Spinning great-circle rings that wander the sphere behind motion-blur
- *        trails.
+ * @brief Spinning great-circle rings that wander the sphere and leave
+ *        motion-blur trails.
  */
 
 #include "core/platform/effect_identity.h"

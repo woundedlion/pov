@@ -1706,7 +1706,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── diagnostics.h           hs::log / hs::flush_log sink + HS_OS_CYCLES cycle read
 │   │   ├── profiling.h             Cycle counters + HS_PROFILE / scan-metric macros
 │   │   ├── cycle_counting.h        Cycle counters and scopes (DWT CYCCNT on Teensy; 0 elsewhere)
-│   │   ├── test_watchdog.h         Test-only buffer watchdog override parser
+│   │   ├── test_watchdog.h         Decimal integer and buffer watchdog parsing for native tests
 │   │   ├── inplace_function.h      Fixed-capacity in-place callable storage behind Fn
 │   │   ├── hash_constants.h        FNV-1a constants and string hashes
 │   │   ├── effect_identity.h       Effect machine IDs, display names and RNG keys
@@ -2490,7 +2490,7 @@ This README and the screenshots remain mirrored from Holosphere.
 │   │   ├── bootstrap.js        Boot sequence, stale-module and offline-CDN remedies, and the boot-failure banner
 │   │   ├── daydream.js         Simulator composition root and startup entry point
 │   │   ├── frame_loop_guard.js Render-error reporting, rearming, and engine-trap teardown
-│   │   ├── main.js             index.html entry module; runs bootstrap()
+│   │   ├── main.js             Simulator and Shader Workbench entry module calling bootstrap()
 │   │   ├── module_load.js      WASM initialization deadline and module-load handlers
 │   │   ├── render_adapter.js   Single-engine and segmented frame rendering through the driver
 │   │   ├── state.js            AppState store, URL-param parsing and rounding, and the debounced URL writer

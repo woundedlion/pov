@@ -18,7 +18,9 @@ namespace plot_scan_tests {
 // Plot::Ring::sample
 // ============================================================================
 
-/** @brief sin of a ring's polar radius: the arc-length scale of its v1. */
+/** @brief Computes the arc-length scale of a ring's v1.
+ * @param radius Polar radius in quarter turns.
+ * @return Sine of the polar angle. */
 inline float ring_arc_scale(float radius) {
   return sinf(radius * (math::PI_F / 2.0f));
 }

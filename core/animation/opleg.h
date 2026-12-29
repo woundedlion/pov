@@ -956,7 +956,7 @@ private:
   struct DrawMotion {
     math::Vector *drawn = nullptr; ///< Previous positions, indexed by vertex.
     int previous_frame = -1;       ///< Previous moving leg frame, or -1.
-    int current_frame = -1;        ///< Current moving leg frame, or -1.
+    int current_frame = -1;        ///< Leg frame, read if previous_frame >= 0.
   };
 
   /**

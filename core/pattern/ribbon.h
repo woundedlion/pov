@@ -30,7 +30,8 @@ struct Sample {
   float under2_trans0 = 1.0f;
   /// Second underlay crossing transmission from first underlay in [0, 1].
   float under2_trans1 = 1.0f;
-  /// Equal-height blend factor in [0, 1]; 1 for height-ordered crossings.
+  /// Equal-height blend in [0, 1] for the foreground and first underlay,
+  /// or both underlays at zero foreground coverage. 1 means height-ordered.
   float top_z_blend = 1.0f;
 };
 

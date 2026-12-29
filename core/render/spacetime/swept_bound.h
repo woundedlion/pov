@@ -19,13 +19,10 @@ namespace Spacetime {
 /**
  * @brief Padded height extremes and pairwise clearance of a frame's swept
  *        primitive's captures.
- * @details Every vertex between its captures, and every great-circle arc
- * between such vertices, lies within the path deviation bound of the
- * normalized convex hull of the captures. A convex combination of unit vectors
- * whose pairwise dot products are at least `d > 0` has length at least
- * `sqrt(d)`, which bounds how far normalizing lifts its height past the
- * captures'. With the pad, `d` is the least pairwise dot less twice the pad,
- * which is the clearance.
+ * @details Each swept direction is the normalization of a point within the
+ * path deviation bound of the captures' convex hull. If the least pairwise
+ * capture dot is `d > 0`, each hull point has length at least `sqrt(d)`.
+ * After padding, a positive clearance bounds the squared length from below.
  */
 struct SweptHull {
   float top;       /**< Greatest capture height plus the pad. */

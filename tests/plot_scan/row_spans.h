@@ -241,6 +241,8 @@ inline void test_planar_star_cap_keeps_aa_row() {
 /**
  * @brief Checks one for_each_chunk_span walk against chunk_end and the mask.
  * @tparam CHUNKS Chunk count under test.
+ * @param lut_n Number of lookup table entries.
+ * @param mask Visibility bits indexed by chunk.
  */
 template <int CHUNKS> inline void check_chunk_spans(int lut_n, uint32_t mask) {
   HS_CONTEXT("chunks / lut_n", CHUNKS, lut_n);

@@ -1074,10 +1074,8 @@ inline void test_islamicstars_dual_bridge_fits_budget() {
   constexpr int MAX_FRAMES = 40000;
   size_t a_peak = 0, b_peak = 0, persist_peak = 0;
   int frames = 0;
-  // Scratch is hard-capped per-shape (spawn_shape's resplit), so a leg over its
-  // split traps here; completing without a trap proves every full bridge fit.
-  // Persistent is host-inflated, so it is checked per frame against the effect's
-  // live per-shape device budget.
+  // `resplit_for_spawn()` caps scratch per shape. Host persistent storage
+  // exceeds the per-shape device budget.
   while (frames < MAX_FRAMES &&
          IslamicBuildProbe::dual_bridges(effect) < TARGET_BRIDGES) {
     effect.draw_frame();

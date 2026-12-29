@@ -211,13 +211,23 @@ inline void test_pipeline_screen_antialias_routes_to_sink() {
   HS_EXPECT_PIXEL(fx.get_pixel(10, 5), 50000, 0, 25000);
 }
 
+/** @brief One screen sample for the antialias sink. */
 struct AASinkSample {
-  float x;
-  float y;
-  Pixel color;
-  float alpha;
+  float x;     ///< Column coordinate.
+  float y;     ///< Row coordinate.
+  Pixel color; ///< Source color.
+  float alpha; ///< Source opacity.
 };
 
+/** @brief Renders antialiased samples over a patterned frame.
+ * @tparam W,H Canvas dimensions.
+ * @tparam Sink Antialias sink type.
+ * @param y0,y1 Row clip bounds.
+ * @param x0,x1 Column clip bounds.
+ * @param margin Clip margin.
+ * @param samples Source samples in drawing order.
+ * @param integer_coordinates Whether to truncate coordinates to integers.
+ * @return Displayed frame in row-major order. */
 template <int W, int H, typename Sink>
 inline std::vector<Pixel>
 render_aa_sink_case(int y0, int y1, int x0, int x1, int margin,

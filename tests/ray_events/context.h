@@ -42,9 +42,9 @@ struct Streams {
   void advance(size_t i) { live[i] = stalled; }
 };
 
-/** @brief Synthetic streams with a one-event merge group. */
+/** @brief Synthetic streams with one distinct contribution per merge window. */
 struct SingleGroupStreams : Streams {
-  /// Maximum number of events admitted to a merge group.
+  /// Maximum distinct (identity, material, verified) tuples per merge window.
   static constexpr size_t GROUP_CAPACITY = 1;
 };
 } // namespace hs_test::ray_event_tests

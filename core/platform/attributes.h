@@ -124,8 +124,7 @@
 
 /**
  * @def HS_PROGMEM_UNIQUE(name)
- * @brief Flash placement for a table defined in a header, in its own
- *        `.progmem.<name>` section.
+ * @brief Flash placement for a table in its own `.progmem.<name>` section.
  * @details Use this, never PROGMEM, for any COMDAT (inline/template) table:
  *          the shared ".progmem" section groups a TU's tables into one COMDAT,
  *          and ld can discard the whole group, resolving the other tables to

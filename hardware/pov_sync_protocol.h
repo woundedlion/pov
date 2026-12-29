@@ -187,7 +187,7 @@ struct Config {
   }
   /**
    * @brief Beacon frame span (first to last pulse) for one payload, in columns.
-   * @param digit_sum Sum of the five base-8 digits (0–35).
+   * @param digit_sum Encoded digit sum, even from 0 through 28.
    * @return Columns the frame's pulses span.
    * @details Mirrors SymbolEmitter::schedule_beacon's per-digit advance.
    */
@@ -196,7 +196,7 @@ struct Config {
            (BEACON_DIGITS - 1) * (int64_t{gap_timeout_cols} + 1);
   }
   /**
-   * @brief Worst-case beacon frame span (first to last pulse), in columns.
+   * @brief Upper bound on the beacon span from first to last pulse.
    * @return Columns spanned by five base-8 digit bursts of value 7.
    */
   constexpr int64_t beacon_span_cols() const {
@@ -205,7 +205,7 @@ struct Config {
   /**
    * @brief Columns a beacon frame occupies from its first pulse to the earliest
    * instant a boundary burst may follow it.
-   * @param digit_sum Sum of the five base-8 digits (0–35).
+   * @param digit_sum Encoded digit sum, even from 0 through 28.
    * @return Pulse span plus the quiet a receiver needs after the last pulse.
    * @details The quiet term is acquire_quiet_cols, so the following boundary
    * burst reads as an isolated symbol.
@@ -214,8 +214,8 @@ struct Config {
     return beacon_span_cols(digit_sum) + acquire_quiet_cols;
   }
   /**
-   * @brief Worst-case columns a beacon frame occupies.
-   * @return beacon_frame_cols() for the widest encodable payload.
+   * @brief Upper bound on the columns a beacon frame occupies.
+   * @return Span assuming all five digits are 7, plus the quiet interval.
    */
   constexpr int64_t beacon_frame_cols() const {
     return beacon_frame_cols(BEACON_DIGITS * BEACON_MAX_DIGIT);

@@ -139,7 +139,7 @@ template <typename Query, bool FOUR_DIMENSIONAL> struct DomainQuery {
   }
   /**
    * @brief Samples a domain for which valid() returned true.
-   * @param p World point, embedded through the camera.
+   * @param p Camera-space point embedded into ambient space by the camera.
    * @return Inner query sample.
    */
   QuerySample sample(const math::Vector &p) const {

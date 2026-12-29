@@ -1,8 +1,7 @@
 """PlatformIO post: extra script: silence third-party warnings before compilation.
 
-Third-party include dirs (PlatformIO packages and libdeps) move from -I to
--isystem. Each MUST be removed from -I, not merely added as -isystem: gcc sees a
-relative -I and an absolute -isystem as distinct paths, and the -I wins.
+PlatformIO package and libdeps directories move from -I to -isystem so GCC
+treats their headers as system headers.
 
 LDF library builders (FastLED, SPI) get -w. FrameworkArduino is built from the
 main environment and keeps its body warnings.

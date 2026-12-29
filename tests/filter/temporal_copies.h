@@ -87,7 +87,12 @@ void check_timed_spatial_copies(Stage &stage, Reference reference) {
   }
 }
 
-/** @brief Checks the selected copy against an independent transform. */
+/** @brief Checks the selected copy against an independent transform.
+ * @tparam Stage Timed copy stage type.
+ * @tparam Reference Independent transform type.
+ * @param stage Stage under test.
+ * @param reference Computes the expected position for a copy index.
+ * @param copy Expected copy index. */
 template <typename Stage, typename Reference>
 void expect_timed_selected_copy(Stage &stage, Reference reference, int copy) {
   StubEffect effect(288, 144);
@@ -100,7 +105,11 @@ void expect_timed_selected_copy(Stage &stage, Reference reference, int copy) {
   HS_EXPECT_NEAR(actual.z, expected[2], 2e-6);
 }
 
-/** @brief Checks selected-copy index saturation at both bounds. */
+/** @brief Checks selected-copy index saturation at both bounds.
+ * @tparam Stage Timed copy stage type.
+ * @tparam Reference Independent transform type.
+ * @param stage Stage under test.
+ * @param reference Computes the expected position for a copy index. */
 template <typename Stage, typename Reference>
 void expect_timed_copy_clamps(Stage &stage, Reference reference) {
   stage.select_copy(-1);

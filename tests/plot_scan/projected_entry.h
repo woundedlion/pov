@@ -24,16 +24,27 @@ struct CountedTemporalWorld : Filter::Is3D {
   static constexpr bool has_temporal_motion =
       true;                /**< Varies during the frame. */
   RigidWorkCounts *counts; /**< Borrowed operation counters. */
-  /** @brief Binds operation counters. */
+  /** @brief Binds operation counters.
+   * @param counts World transform counters. */
   explicit CountedTemporalWorld(RigidWorkCounts &counts) : counts(&counts) {}
-  /** @brief Bounds the frame's angular motion. */
+  /** @brief Bounds the frame's angular motion.
+   * @return Rotation angle in radians. */
   float sweep_arc() const { return 0.01f; }
-  /** @brief Evaluates the world transform at a frame fraction. */
+  /** @brief Evaluates the world transform at a frame fraction.
+   * @param p Source position.
+   * @param t Frame fraction.
+   * @return Position rotated about the Y axis. */
   math::Vector at_time(const Canvas &, const math::Vector &p, float t) const {
     ++counts->world;
     return math::rotate(p, math::make_rotation(math::Y_AXIS, 0.01f * t));
   }
-  /** @brief Emits the endpoint transform. */
+  /** @brief Emits the endpoint transform.
+   * @tparam Pass Downstream callback type.
+   * @param p Source position.
+   * @param color Sample color.
+   * @param age Sample age.
+   * @param alpha Sample opacity.
+   * @param pass Receives the transformed sample. */
   template <typename Pass>
   void plot(const math::Vector &p, const Pixel &color, float age, float alpha,
             Pass &&pass) const {
@@ -41,13 +52,26 @@ struct CountedTemporalWorld : Filter::Is3D {
     pass(math::rotate(p, math::make_rotation(math::Y_AXIS, 0.01f)), color, age,
          alpha);
   }
-  /** @brief Emits a transform at the supplied time. */
+  /** @brief Emits a transform at the supplied time.
+   * @tparam Pass Downstream callback type.
+   * @param cv Target canvas.
+   * @param p Source position.
+   * @param color Sample color.
+   * @param age Sample age.
+   * @param alpha Sample opacity.
+   * @param t Frame fraction.
+   * @param pass Receives the transformed sample. */
   template <typename Pass>
   void plot_at(Canvas &cv, const math::Vector &p, const Pixel &color, float age,
                float alpha, float t, Pass &&pass) const {
     pass(at_time(cv, p, t), color, age, alpha);
   }
-  /** @brief Forwards a source-edge visibility test. */
+  /** @brief Forwards a source-edge visibility test.
+   * @tparam Forward Edge predicate type.
+   * @param a,b Source edge endpoints.
+   * @param basis Optional edge basis.
+   * @param forward Downstream predicate.
+   * @return The predicate's result. */
   template <typename Forward>
   bool cull_edge(const math::Vector &a, const math::Vector &b,
                  const math::Basis *basis, Forward &&forward) const {
@@ -57,18 +81,26 @@ struct CountedTemporalWorld : Filter::Is3D {
 
 /** @brief One post-AA sample retained by the projected-entry fixture. */
 struct ProjectedTap {
-  float x, y;       /**< Pixel coordinates. */
-  Pixel color;      /**< Sample color. */
-  float age, alpha; /**< Sample age and opacity. */
+  float x,     ///< Screen column.
+      y;       ///< Screen row.
+  Pixel color; ///< Sample color.
+  float age,   ///< Sample age.
+      alpha;   ///< Sample opacity.
 };
 
 /** @brief Records samples after screen filtering. */
 struct ProjectedTapRecorder : Filter::Is2D {
   std::vector<ProjectedTap> *taps; /**< Borrowed output. */
-  /** @brief Binds the destination sample list. */
+  /** @brief Binds the destination sample list.
+   * @param taps Output sample list. */
   explicit ProjectedTapRecorder(std::vector<ProjectedTap> &taps)
       : taps(&taps) {}
-  /** @brief Records a filtered screen sample. */
+  /** @brief Records a filtered screen sample.
+   * @tparam Pass Downstream callback type.
+   * @param x,y Screen coordinates.
+   * @param color Sample color.
+   * @param age Sample age.
+   * @param alpha Sample opacity. */
   template <typename Pass>
   void plot(float x, float y, const Pixel &color, float age, float alpha,
             Pass &&) {

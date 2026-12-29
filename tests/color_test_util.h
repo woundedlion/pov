@@ -34,9 +34,9 @@ inline constexpr auto NAMED_PALETTE_COEFFICIENTS =
 
 /**
  * @brief Per-channel budget of an identity pass through OKLab.
- * @details linear RGB -> fast_cbrt LMS -> OKLab and back is not exact; with the
- * rotation angle or chroma scale at identity, or an oklch_to_pixel round trip,
- * that conversion plus float -> uint16 rounding is the whole residue.
+ * @details Hue rotation and chroma scaling at identity use fast_cbrt.
+ * The srgb_to_oklch to oklch_to_pixel round trip uses cbrtf and polar
+ * conversion. Both paths include float to uint16 rounding.
  */
 inline constexpr float OKLAB_ROUND_TRIP_TOL = 16.0f;
 

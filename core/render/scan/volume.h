@@ -192,6 +192,9 @@ volume_edge_coverage(float dist, float hit_threshold, float aa_width) {
  *     passed to the canvas. Rays still follow the volume's placement.
  *   - Per-column draws use a `ScanRef` that leaves world positions unmoved
  *     or a typed pipeline supported by `Scan::pulls_back_world`.
+ *   - Draws ignore the canvas column basis and any `TimeWindowScope`
+ *     render-x window. Per-column placement comes from `VolumeColumns`
+ *     and the pipeline's world stages.
  */
 struct Volume {
   /** Fraction of the AA width admitting full coverage. */

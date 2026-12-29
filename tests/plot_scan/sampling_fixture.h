@@ -91,7 +91,11 @@ inline ArenaVector<Plot::Mesh::Edge> cycle_edges(Arena &arena, int n) {
   return edges;
 }
 
-/** @brief Unit-sphere point on a basis-centered angular disk. */
+/** @brief Samples a basis-centered angular disk.
+ * @param basis Local frame of the disk.
+ * @param colat Angle from the disk center in radians.
+ * @param az Azimuth from the u axis toward w in radians.
+ * @return Unit-sphere position. */
 inline math::Vector disk_point(const math::Basis &basis, float colat,
                                float az) {
   const math::Vector dir = basis.u * cosf(az) + basis.w * sinf(az);
