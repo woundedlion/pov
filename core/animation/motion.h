@@ -315,7 +315,6 @@ public:
         path_fn(std::min(s + FRAME_TANGENT_H, 1.0f)).normalized();
     math::Vector tangent = ahead - point;
     tangent = tangent - math::dot(tangent, point) * point;
-    math::Vector seed = math::least_parallel_axis(point);
     math::Vector b1;
     if (math::dot(tangent, tangent) < math::EPS_NORMALIZE_SQ) {
       // Forward tangent degenerate (clamped endpoint): use the backward one.
@@ -323,7 +322,8 @@ public:
           path_fn(std::max(s - FRAME_TANGENT_H, 0.0f)).normalized();
       math::Vector back = point - behind;
       back = back - math::dot(back, point) * point;
-      b1 = math::normalized_or(back, math::cross(seed, point).normalized());
+      b1 = math::normalized_or_else(
+          back, [&] { return -math::perpendicular_axis(point); });
     } else {
       b1 = tangent.normalized();
     }
