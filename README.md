@@ -2430,7 +2430,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   └── polar_preset_departures.md                Crumble and Melt preset departures
 │   └── subsystems.md                  Engine subsystem reference
 ├── Doxyfile                    Doxygen config for the published API reference
-├── package.json                npm entry points for the scripts/*.mjs tools (ESM; Node 22.15+ in 22.x or Node ≥ 24, CI pinned via tools/build_pins.py)
+├── package.json                npm entry points for the scripts/*.mjs tools (ESM; Node 22.18+ in 22.x or Node ≥ 24, CI pinned via tools/build_pins.py)
 ├── package-lock.json           Pinned dependency set behind those entry points
 ├── requirements/               Per-tool `*.in` sources and hashed `*.txt` locks. CI installs the locks each job needs and takes actionlint from its pinned release archive. `dev.txt` combines all but the optional `ortools.txt` and `unicorn.txt` locks for `just setup`
 ├── .clangd                     Checkout-local native compilation database for editor diagnostics
