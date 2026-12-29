@@ -467,9 +467,9 @@ class MainTests(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertIn("DRC skipped", output)
         self.assertIn("eligible: 'ok' = clean after zone refill.", output)
-        for tag in ("'VIA' = SMALL VIAS", "'?' and 'FAILED' = NOT GATED",
-                    "'BACK' = BACK-SIDE FOOTPRINTS", "'RULES' = ",
-                    "'REAL' = REAL FAULTS"):
+        for tag in ("'VIA' = SMALL VIAS", "'GEOM' = VIA GEOMETRY",
+                    "'?' and 'FAILED' = NOT GATED", "'BACK' = BACK-SIDE FOOTPRINTS",
+                    "'RULES' = ", "'REAL' = REAL FAULTS"):
             self.assertRegex(output, r"ineligible: .*" + re.escape(tag))
 
     def test_floor_refusals_have_a_distinct_report(self):

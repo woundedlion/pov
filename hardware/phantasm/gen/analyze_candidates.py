@@ -415,7 +415,8 @@ def _print_candidate_ranking(results):
         print(f"{k:>6} {si:>12.1f}  {drc_tag(k)}")
     print("  eligible: 'ok' = clean after zone refill.")
     print(f"  ineligible: 'VIA' = SMALL VIAS, below {fab_gates.MIN_STANDARD_VIA_DIAMETER_MM:g}/"
-          f"{fab_gates.MIN_STANDARD_VIA_DRILL_MM:.2f} mm; 'GEOM' = invalid via position or spacing;"
+          f"{fab_gates.MIN_STANDARD_VIA_DRILL_MM:.2f} mm;"
+          f" 'GEOM' = {GATE_TEXT['GEOM']}, invalid via position or spacing;"
           " '?' and 'FAILED' = NOT GATED, no DRC"
           " result; 'BACK' = BACK-SIDE FOOTPRINTS, a footprint not on F.Cu;"
           " 'RULES' = project/zone floor refusal; 'REAL' = REAL FAULTS,"
