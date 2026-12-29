@@ -22,21 +22,12 @@ jobs:
       - name: Request Daydream reconciliation
         env:
           GH_TOKEN: ${{ secrets.DAYDREAM_DISPATCH_TOKEN }}
-          ENGINE_SHA: ${{ github.event.workflow_run.head_sha }}
-          ENGINE_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "::error::DAYDREAM_DISPATCH_TOKEN is missing; fix the token. Daydream's scheduled reconciliation will still pick up this engine."
             exit 1
           fi
-          if ! [[ "$ENGINE_SHA" =~ ^[0-9a-f]{40}$ && "$ENGINE_RUN_ID" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::Invalid completed engine run identity."
-            exit 1
-          fi
-          payload="$RUNNER_TEMP/daydream-dispatch.json"
-          printf '{"event_type":"holosphere-engine-ready","client_payload":{"engine_sha":"%s","engine_run_id":%s}}\n' \
-            "$ENGINE_SHA" "$ENGINE_RUN_ID" > "$payload"
-          if ! gh api --method POST repos/woundedlion/daydream/dispatches --input "$payload"; then
+          if ! gh api --method POST repos/woundedlion/daydream/dispatches -f event_type=holosphere-engine-ready; then
             echo "::error::Daydream dispatch failed; fix the token or dispatch. Daydream's scheduled reconciliation will still pick up this engine."
             exit 1
           fi
