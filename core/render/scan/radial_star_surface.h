@@ -33,10 +33,12 @@ namespace Scan {
 struct SurfaceFrame {
   float phase;      ///< Waveform phase at the frame's end, turns.
   float twist_step; ///< Waveform phase advance over the frame, turns.
-  float amplitude;  ///< Peak rotation (rad), magnitude <= `MAX_INTERVALS` / 24.
-  bool opposite;    ///< Toggles the rotation sense past the equator.
-  float opacity;    ///< Frame opacity.
-  const BakedPalette &palette;            ///< Radius palette mirrored at 0.5.
+  /** Peak rotation (rad), magnitude at most `RadialStarSurface::MAX_INTERVALS`
+   *  / `RadialStarSurface::INTERVALS_PER_RADIAN`. */
+  float amplitude;
+  bool opposite;               ///< Toggles the rotation sense past the equator.
+  float opacity;               ///< Frame opacity.
+  const BakedPalette &palette; ///< Radius palette mirrored at 0.5.
   const math::Orientation<> &orientation; ///< Surface orientation.
 };
 
@@ -53,6 +55,9 @@ template <int W, int H, int SIDES> class RadialStarSurface {
 public:
   /** @brief Most radial knot intervals per family. */
   static constexpr int MAX_INTERVALS = 240;
+  /** @brief Knot density keeping adjacent rotations within one sector. */
+  static constexpr int INTERVALS_PER_RADIAN = 24;
+  static_assert(SIDES < INTERVALS_PER_RADIAN);
   /** @brief Bins of the radius-to-interval table over [0, pi / 2]. */
   static constexpr int RADIUS_BINS = 256;
   /** @brief Kernel family queried at each pixel. */
@@ -89,7 +94,8 @@ public:
   draw(Canvas &canvas, const SurfaceFrame &frame, bool timed,
        SurfaceAreaStats *stats = nullptr, float row_displacement = 0) {
     const int intervals =
-        std::clamp(int(ceilf(fabsf(frame.amplitude) * 24)), 24, MAX_INTERVALS);
+        std::clamp(int(ceilf(fabsf(frame.amplitude) * INTERVALS_PER_RADIAN)),
+                   INTERVALS_PER_RADIAN, MAX_INTERVALS);
     ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
     const auto columns = timed ? prepare_column_basis<W, H>(
                                      scratch_arena_a, frame.orientation, true)
