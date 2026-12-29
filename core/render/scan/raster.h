@@ -1558,14 +1558,9 @@ rasterize_fixed(PipelineT &pipeline, Canvas &canvas, const ShapeT &shape,
             return shape.template get_horizontal_intervals<W, H>(y, out);
           }),
       [&](int wx, int y, const math::Vector &p, int max_run) HS_HOT_INLINE {
-        if constexpr (std::is_same_v<decltype(probe), SDF::DirectDistance>)
-          return process_pixel<W, H, ComputeUVs>(
-              wx, y, p, pipeline, canvas, shape, fragment_shader, debug,
-              result_scratch, frag_scratch, max_run);
-        else
-          return process_pixel<W, H, ComputeUVs>(
-              wx, y, p, pipeline, canvas, shape, fragment_shader, debug,
-              result_scratch, frag_scratch, max_run, probe);
+        return process_pixel<W, H, ComputeUVs>(
+            wx, y, p, pipeline, canvas, shape, fragment_shader, debug,
+            result_scratch, frag_scratch, max_run, probe);
       },
       xc, nullptr);
 }
