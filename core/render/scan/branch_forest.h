@@ -279,6 +279,39 @@ resolve_joined(const ForestT &forest, const Animation::BranchBlockHeader &blk,
   return {};
 }
 
+/** @brief Bounds the padded Scan group in polar angle.
+ * @param grp Local group bounds.
+ * @param rot_active Whether to rotate the bounding cap.
+ * @param rot_mat Local-to-world rotation.
+ * @param gen_glow Stroke glow radius in radians.
+ * @param sweep_pad Angular extent of the sweep in radians.
+ * @param g_phi_lo Receives the minimum polar angle in radians.
+ * @param g_phi_hi Receives the maximum polar angle in radians. */
+HS_HOT_INLINE inline void
+branch_group_phi_bounds(const Animation::BranchScanGroupRecord &grp,
+                        bool rot_active, const math::RotationMatrix &rot_mat,
+                        float gen_glow, float sweep_pad, float &g_phi_lo,
+                        float &g_phi_hi) {
+  const float pad = gen_glow + SDF::BOUNDS_MARGIN + sweep_pad +
+                    Animation::detail::LAT_QUANTUM;
+  if (!rot_active) {
+    const float lmin = Animation::detail::decode_lat_i16(grp.lat_min_i16);
+    const float lmax = Animation::detail::decode_lat_i16(grp.lat_max_i16);
+    g_phi_lo = fmaxf(0.0f, (0.5f * math::PI_F - lmax) - pad);
+    g_phi_hi = fminf(math::PI_F, (0.5f * math::PI_F - lmin) + pad);
+  } else {
+    const math::Vector w_axis = rot_mat.apply(
+        Animation::branch_decode_octahedral(grp.cap_oct_x, grp.cap_oct_y));
+    const float c_phi = math::fast_acos(w_axis.y);
+    const float c_rad =
+        (static_cast<float>(grp.cap_radius_u16) * (1.0f / 65535.0f)) *
+            math::PI_F +
+        SDF::MOVED_AXIS_SLACK;
+    g_phi_lo = fmaxf(0.0f, c_phi - c_rad - pad);
+    g_phi_hi = fminf(math::PI_F, c_phi + c_rad + pad);
+  }
+}
+
 } // namespace detail
 
 /**
@@ -632,30 +665,10 @@ struct BranchForest {
         require_capacity(rh.node_count - static_cast<size_t>(rh.owns_first()),
                          grp.joined_cap);
 
-        // Coarse group clip-band cull before expanding any members.
         if (clip_active) {
           float g_phi_lo = 0.0f, g_phi_hi = math::PI_F;
-          const float pad =
-              gen_glow + SDF::BOUNDS_MARGIN + sweep_pad + LAT_QUANTUM;
-          if (!rot_active) {
-            const float lmin =
-                Animation::detail::decode_lat_i16(grp.lat_min_i16);
-            const float lmax =
-                Animation::detail::decode_lat_i16(grp.lat_max_i16);
-            g_phi_lo = fmaxf(0.0f, (0.5f * math::PI_F - lmax) - pad);
-            g_phi_hi = fminf(math::PI_F, (0.5f * math::PI_F - lmin) + pad);
-          } else {
-            const math::Vector w_axis =
-                rot_mat.apply(Animation::branch_decode_octahedral(
-                    grp.cap_oct_x, grp.cap_oct_y));
-            const float c_phi = math::fast_acos(w_axis.y);
-            const float c_rad =
-                (static_cast<float>(grp.cap_radius_u16) * (1.0f / 65535.0f)) *
-                    math::PI_F +
-                SDF::MOVED_AXIS_SLACK;
-            g_phi_lo = fmaxf(0.0f, c_phi - c_rad - pad);
-            g_phi_hi = fminf(math::PI_F, c_phi + c_rad + pad);
-          }
+          detail::branch_group_phi_bounds(grp, rot_active, rot_mat, gen_glow,
+                                          sweep_pad, g_phi_lo, g_phi_hi);
           const SDF::Bounds gb = SDF::phi_bounds_to_rows<H>(g_phi_lo, g_phi_hi);
           if (gb.y_max < clip_y_lo || gb.y_min > clip_y_hi) {
             bool joined_reaches = false;
