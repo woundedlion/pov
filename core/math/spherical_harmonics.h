@@ -12,6 +12,7 @@
 
 #include <cmath>
 #include <array>
+#include <cstdint>
 #include <cstdlib>
 #include <utility>
 
@@ -45,7 +46,9 @@ constexpr int polynomial_offset(int l, int m) {
 /** @brief Constant-time offsets indexed by l*(l+1)/2+m. */
 inline constexpr auto LEGENDRE_OFFSETS HS_PROGMEM_UNIQUE(legendre_offsets) =
     [] {
-      std::array<uint8_t, 45> result{};
+      std::array<uint8_t,
+                 mode_index(MAX_POLYNOMIAL_DEGREE, MAX_POLYNOMIAL_DEGREE) + 1>
+          result{};
       for (int l = 0; l <= MAX_POLYNOMIAL_DEGREE; ++l)
         for (int m = 0; m <= l; ++m)
           result[mode_index(l, m)] =
@@ -56,17 +59,20 @@ inline constexpr auto LEGENDRE_OFFSETS HS_PROGMEM_UNIQUE(legendre_offsets) =
 /** @brief Builds reduced Legendre coefficients by upward recurrence.
  * @return Parity-compressed coefficients in ascending powers. */
 constexpr auto make_legendre_coefficients() {
-  std::array<float, 95> result{};
+  std::array<float,
+             polynomial_offset(MAX_POLYNOMIAL_DEGREE, MAX_POLYNOMIAL_DEGREE) +
+                 1>
+      result{};
   for (int m = 0; m <= MAX_POLYNOMIAL_DEGREE; ++m) {
-    std::array<double, 9> previous{}, current{};
+    std::array<double, MAX_POLYNOMIAL_DEGREE + 1> previous{}, current{};
     current[0] = 1.0;
     for (int l = m; l <= MAX_POLYNOMIAL_DEGREE; ++l) {
       const int parity = (l - m) % 2;
       const int offset = polynomial_offset(l, m);
       for (int i = parity; i <= l - m; i += 2)
         result[offset + i / 2] = static_cast<float>(current[i]);
-      std::array<double, 9> next{};
-      for (int i = 0; i < 9; ++i) {
+      std::array<double, MAX_POLYNOMIAL_DEGREE + 1> next{};
+      for (int i = 0; i <= MAX_POLYNOMIAL_DEGREE; ++i) {
         if (i > 0)
           next[i] = (2.0 * l + 1.0) * current[i - 1] / (l + 1 - m);
         next[i] -= (l + m) * previous[i] / (l + 1 - m);
@@ -78,10 +84,11 @@ constexpr auto make_legendre_coefficients() {
   return result;
 }
 
-/** @brief Reduced Legendre polynomial coefficients through degree eight. */
+/** @brief Reduced Legendre polynomial coefficients. */
 inline constexpr auto LEGENDRE_COEFFICIENTS
     HS_PROGMEM_UNIQUE(legendre_coefficients) = make_legendre_coefficients();
-static_assert(polynomial_offset(8, 8) + 1 == LEGENDRE_COEFFICIENTS.size());
+static_assert(polynomial_offset(MAX_POLYNOMIAL_DEGREE, MAX_POLYNOMIAL_DEGREE) <=
+              UINT8_MAX);
 /**
  * @brief Factorial of n as a float.
  * @param n Non-negative integer whose factorial is computed; kept small.
@@ -142,7 +149,7 @@ reduced_legendre_and_slope(int l, int m, float x) {
  * @param m Order (0 <= m <= l).
  * @param x Argument, equal to cos(phi) with |x| <= 1.
  * @return P_l^m(x) / ((1 - x²)^(m/2) * P_m^m), a polynomial in x.
- * @details Fixed polynomials through degree eight; larger degrees use recurrence.
+ * @details Degrees above MAX_POLYNOMIAL_DEGREE use recurrence.
  */
 inline float reduced_legendre(int l, int m, float x) {
   if (l >= 0 && l <= MAX_POLYNOMIAL_DEGREE && m >= 0 && m <= l)
@@ -164,8 +171,8 @@ inline float reduced_legendre(int l, int m, float x) {
   return pll;
 }
 
-/** @brief Derivative of a reduced Legendre polynomial through degree eight.
- * @param l Degree in [0, 8].
+/** @brief Derivative of a reduced Legendre polynomial.
+ * @param l Degree in [0, MAX_POLYNOMIAL_DEGREE].
  * @param m Order in [0, l].
  * @param x Polynomial argument.
  * @return Derivative with respect to x. */
@@ -282,7 +289,7 @@ spherical_harmonic_gradient_unchecked(int l, int m, const math::Vector &p,
 }
 
 /** @brief Cartesian gradient of a phased real harmonic.
- * @param l Degree in [0, 8].
+ * @param l Degree in [0, MAX_POLYNOMIAL_DEGREE].
  * @param m Nonnegative order in [0, l].
  * @param p Cartesian point.
  * @param scale Prepared harmonic scale.
