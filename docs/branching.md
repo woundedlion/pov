@@ -210,9 +210,11 @@ growth settings. Select **Single View** to close the comparison.
 
 - **Pause** and **Step** let you inspect growth one frame at a time.
   While paused, changing **Palette**, **Color Mapping**, **Width**,
-  **Taper** or **Glow** advances one frame to show the result. Press
-  **Step** to see other edits that leave the structure intact, such as
-  a change to **Speed**.
+  **Taper** or **Glow** advances one frame to show the result. Changing
+  **Seed**, **Growth Mode**, **Seed Geometry**, the **midpoint rule** or
+  **Engine Stroke** restarts growth and redraws at once. In comparison
+  mode, changing **Noise Basis** also restarts both panes. Press **Step**
+  to see other parameter edits, including **Depth**, **Branches** and **Speed**.
 - **Regrow** clears the trails and starts again with the current seed.
   **Reseed** chooses a new seed. **Reset** restores the defaults.
 - **Copy Snippet** exports the primary pane's C++ parameter record.

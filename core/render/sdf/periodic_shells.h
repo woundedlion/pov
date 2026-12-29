@@ -705,7 +705,7 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_3d(
     return composite_shell_layer(t, coverage, brightness, limits, appearance,
                                  layers, result, composite);
   };
-  // a layer within rounding of last holds nothing nearer than far.
+  // A layer within rounding of `last` holds nothing nearer than `far`.
   const float additional =
       tau <= last ? (last - tau) * fabsf(ambient[k]) : -1.0f;
   const bool truncated = additional >= static_cast<float>(limits.max_steps);
@@ -844,7 +844,7 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_march(
   auto &pending = storage.pending;
   int held = 0;
   float cutoff = INFINITY;
-  // a layer within rounding of last holds nothing nearer than far.
+  // A layer within rounding of `last` holds nothing nearer than `far`.
   const float additional =
       tau <= last ? (last - tau) * fabsf(ambient[k]) : -1.0f;
   const bool truncated = additional >= static_cast<float>(limits.max_steps);

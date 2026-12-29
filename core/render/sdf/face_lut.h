@@ -178,8 +178,6 @@ struct AlignCorr {
  *        in a consistently-wound mesh).
  * @param get_z Centered-projection vertex accessor.
  * @param visit Per-correspondence sink.
- * @details The single source of the (offset, reflected) correspondence
- * convention.
  */
 template <typename GetZ, typename Visit>
 inline void align_walk(int count, int vert_offset, bool reflected, GetZ get_z,

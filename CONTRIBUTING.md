@@ -249,8 +249,10 @@ protected branch's `CI green` status is the authoritative correctness gate.
   `windows-smoke` subset when native inputs change.
 - **Generated-source provenance:** `lut-provenance`, `reaction-graph-provenance`,
   `gamut-lut-provenance`, `srgb-decode-provenance` and `patterns-provenance`
-  regenerate their artifacts and compare them with committed bytes. Change the
-  generator or authored input and regenerate; hand-editing its output fails.
+  regenerate their artifacts and compare them with committed bytes. Pre-push
+  also runs `tangent-field-provenance` to check `core/math/tangent_field_constants.h`
+  when its inputs change. Change the generator or authored input and regenerate
+  the artifact. Hand-editing its output fails the check.
 - **Firmware:** `teensy-size` enforces firmware memory and layout budgets, and
   `teensy-warnings` checks every PlatformIO environment with the pinned toolchain.
   Its cold capture also covers composed profiling knobs, PC sampling,

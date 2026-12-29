@@ -187,8 +187,8 @@ struct ColorControls {
 
   /** @brief Copies the controls both palette endpoints read from the sampled
    *         column frame.
-   *  @param column Controls supplying mapping, oscillation, brightness and
-   *  opacity. */
+   *  @param column Controls supplying palette cycle speed, mapping,
+   *  oscillation, brightness and opacity. */
   constexpr void assign_column_controls(const ColorControls &column) {
     palette_cycle_speed = column.palette_cycle_speed;
     mapping_frequency = column.mapping_frequency;
