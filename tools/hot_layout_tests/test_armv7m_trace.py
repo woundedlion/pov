@@ -513,6 +513,19 @@ class Armv7mTraceHarnessTests(TempDirCase):
                 tracer._must_find = lambda label, **kwargs: (0, size if label == symbol else 28)
                 tracer._resolve_required_symbols()
 
+    def test_unicorn_checks_segment_and_rpm_against_the_elf(self) -> None:
+        tracer = object.__new__(at.UnicornPhantasmTracer)
+        tracer.symbols = {"_ZN12POVSegmentedILi288ELi4ELi480EE10segment_idE": (0x20000100, 4)}
+        tracer.segment, tracer.rpm = 3, 480
+        self.assertEqual(tracer._resolve_segment_id(), 0x20000100)
+        for segment, rpm, reason in ((4, 480, "segment 4"), (3, 600, "rpm 600")):
+            with self.subTest(segment=segment, rpm=rpm), self.assertRaisesRegex(at.TraceCaptureError, reason):
+                tracer.segment, tracer.rpm = segment, rpm
+                tracer._resolve_segment_id()
+        tracer.symbols = {"POVSegmented::segment_id": (0x20000100, 4)}
+        with self.assertRaisesRegex(at.TraceCaptureError, "cannot decode"):
+            tracer._resolve_segment_id()
+
     def test_unicorn_requires_cortex_m7_and_translation_cache_control(self) -> None:
         for name in ("UC_CPU_ARM_CORTEX_M7", "ctl_set_cpu_model", "ctl_remove_cache"):
             module = MagicMock()

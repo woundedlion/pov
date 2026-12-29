@@ -2090,6 +2090,7 @@ class UnicornPhantasmTracer:
                 pass
 
         self._resolve_required_symbols()
+        self._sym_segment_id = self._resolve_segment_id()
         self._prev_off, self._next_off = _decode_buffer_free_offsets(
             self._uc, self._sym_buffer_free
         )
@@ -2119,6 +2120,22 @@ class UnicornPhantasmTracer:
             raise TraceCaptureError(f"shipping ELF is missing required symbol for {label}")
         return hit[1], hit[2]
 
+    def _resolve_segment_id(self) -> int:
+        """Check the trace settings against POVSegmented<S, N, RPM> and return the segment ID address."""
+        hit = _find_symbol(self.symbols, contains=("POVSegmented", "segment_id"))
+        if hit is None:
+            raise TraceCaptureError("shipping ELF is missing required symbol for segment_id")
+        name, address, _ = hit
+        match = re.search(r"POVSegmentedILi\d+ELi(\d+)ELi(\d+)E", name)
+        if match is None:
+            raise TraceCaptureError(f"cannot decode segment count and RPM from {name}")
+        count, rpm = map(int, match.groups())
+        if self.segment >= count:
+            raise TraceCaptureError(f"segment {self.segment} outside shipping ELF range 0..{count - 1}")
+        if self.rpm != rpm:
+            raise TraceCaptureError(f"rpm {self.rpm} does not match shipping ELF RPM {rpm}")
+        return address
+
     def _resolve_required_symbols(self) -> None:
         self._estack, _ = self._must_find("_estack", exact=("_estack",))
         self._init_array_start, _ = self._must_find(
@@ -2132,9 +2149,6 @@ class UnicornPhantasmTracer:
         )
         self._sym_configure_segment, _ = self._must_find(
             "configure_segment", contains=("POVSegmented", "configure_segment")
-        )
-        self._sym_segment_id, _ = self._must_find(
-            "segment_id", contains=("POVSegmented", "segment_id")
         )
         self._sym_handoff, handoff_size = self._must_find(
             "handoff", contains=("POVSegmented", "handoff")
