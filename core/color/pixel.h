@@ -116,12 +116,7 @@ struct Pixel {
    * @brief Constructs a pixel from HSV (converts to sRGB then Linear).
    * @param hsv Source color in HSV space.
    */
-  Pixel(const CHSV &hsv) {
-    CRGB srgb(hsv);
-    r = srgb_to_linear(srgb.r);
-    g = srgb_to_linear(srgb.g);
-    b = srgb_to_linear(srgb.b);
-  }
+  Pixel(const CHSV &hsv) : Pixel(CRGB(hsv)) {}
 
   /**
    * @brief Constructs a pixel from CRGB (converts to Linear).
@@ -272,8 +267,7 @@ struct Color4 {
    * @param a Alpha in [0, 1]; defaults to fully opaque.
    */
   explicit Color4(uint8_t r, uint8_t g, uint8_t b, float a = 1.0f)
-      : color(Pixel(srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b))),
-        alpha(a) {}
+      : color(CRGB(r, g, b)), alpha(a) {}
   /**
    * @brief Constructs a color reusing another's pixel with a new alpha.
    * @param c Source color whose pixel is copied.
