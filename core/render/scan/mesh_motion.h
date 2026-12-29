@@ -658,11 +658,8 @@ HS_HOT_FLASH_MEMBER bool motion_jumps(const ModelPath &path, size_t count,
   ScratchScope scope(arena);
   const int waves = ripples.active_count();
   MotionRipple *during = arena.allocate_n<MotionRipple>(waves);
-  for (int k = 0; k < waves; ++k) {
-    const auto &p = ripples.active_params(k);
-    during[k].prepare(p);
-    during[k].widen(p);
-  }
+  for (int k = 0; k < waves; ++k)
+    during[k].prepare(ripples.active_params(k));
   const auto deformed = [&](math::Vector vertex, float u) HS_HOT_INLINE {
     for (int k = 0; k < waves; ++k)
       vertex = during[k].transform(vertex, u);
@@ -769,11 +766,8 @@ HS_HOT_FLASH_MEMBER MotionPlan plan_motion(
     return plan;
   HS_CHECK(canvas.column_basis() && canvas.column_basis()->azimuth,
            "mesh motion planning needs the frame's column-time azimuth state");
-  for (int k = 0; k < ripples.active_count(); ++k) {
-    const auto &p = ripples.active_params(k);
-    plan.during[k].prepare(p);
-    plan.during[k].widen(p);
-  }
+  for (int k = 0; k < ripples.active_count(); ++k)
+    plan.during[k].prepare(ripples.active_params(k));
   // The stepping ripples' bands, turned with the camera to the scanned
   // mesh.
   int band_count = 0;

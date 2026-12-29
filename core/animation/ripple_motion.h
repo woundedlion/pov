@@ -90,17 +90,12 @@ template <typename Counters = void> struct MotionRipple {
   float phase_delta = 0.0f;       ///< Phase change over the frame.
   float amplitude_delta = 0.0f;   ///< Amplitude change over the frame.
 
-  /** @brief Captures the frame's initial wave and interpolation constants.
+  /** @brief Prepares the wave and a rejection band spanning both endpoints.
    * @param p Active wave with its retained endpoint. */
   HS_FLASH_INLINE void prepare(const Animation::RippleParams &p) {
     params = p.during_step(0.0f);
     phase_delta = p.phase - p.previous_phase;
     amplitude_delta = p.amplitude - p.previous_amplitude;
-  }
-
-  /** @brief Includes the final endpoint in the capture rejection band.
-   * @param p Final wave endpoint. */
-  HS_HOT_INLINE void widen(const Animation::RippleParams &p) {
     RippleKernel::include_support(params.cos_near, params.cos_far, p);
   }
 
