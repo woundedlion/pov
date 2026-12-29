@@ -561,7 +561,7 @@ private:
         const float opacity = seg.opacity(face_phases[fi]);
         fragment_shader.set_alpha(
             opacity, previous_opacity ? previous_opacity[fi] : opacity);
-        fragment_shader.scale = size > math::TOLERANCE ? 1.0f / size : 0.0f;
+        fragment_shader.set_face_size(size);
 #if HS_ENABLE_TEST_HOOKS
         if (test_shape_face)
           test_shape_face(fi, size);

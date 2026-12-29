@@ -206,8 +206,7 @@ inline Color4 shade_mesh_topology(const Fragment &f, const Palette &palette,
 /**
  * @brief Face-hoisted palette shader for the mesh scan path.
  * @details The caller resolves the face's palette and gradient scale once per
- * face. `scale` multiplies the inward edge depth `-v1`, so a caller working
- * from a face size passes the reciprocal. Writes frag.color unconditionally.
+ * face. Writes frag.color unconditionally.
  * set_palette() must run before the first fragment; operator() audits
  * it (HS_AUDIT_CHECK). A column-time scan runs the form taking a sweep fraction `u`, which
  * moves the face's alpha, palette crossfade and counterpart weight linearly
@@ -221,6 +220,15 @@ private:
   float alpha = 1.0f;
 
 public:
+  /**
+   * @brief Sets the ramp scale to gain divided by face size, or zero for a degenerate face.
+   * @param size Face inradius.
+   * @param gain Ramp coordinate at one inradius of inward depth.
+   */
+  void set_face_size(float size, float gain = 1.0f) {
+    scale = size > math::TOLERANCE ? gain / size : 0.0f;
+  }
+
   /**
    * @brief Sets the face's palette; the only way to populate it.
    * @param value Baked palette, which must be non-null.

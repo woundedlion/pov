@@ -563,8 +563,7 @@ private:
     auto select_face = [&](size_t fi, float size) HS_FLASH_MEMBER {
       const int cls = static_cast<int>(topology[fi]);
       const int slot = MeshPaletteBank::slot_of(cls);
-      fragment_shader.scale =
-          size > math::TOLERANCE ? params.intensity / size : 0.0f;
+      fragment_shader.set_face_size(size, params.intensity);
       const bool is_strap = fi >= star_faces;
       fragment_shader.set_palette(is_strap ? strap_by_slot[slot]
                                            : star_by_slot[slot]);

@@ -777,7 +777,7 @@ public:
         if (shading.bank)
           shading.blend_face(fragment_shader, fi);
       }
-      fragment_shader.scale = size > math::TOLERANCE ? gain / size : 0.0f;
+      fragment_shader.set_face_size(size, gain);
     };
     draw_specialized<W, H>(pipeline, canvas, mesh, fragment_shader,
                            scratch_arena, nullptr, select_face);
