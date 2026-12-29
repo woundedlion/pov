@@ -407,9 +407,8 @@ template <> struct ProjectionWalkState<true> {
     projection_wander =
         absorb_wander_step(projection_walk.get(), projection_walk_previous,
                            wander, projection_wander);
-    projection_conjugate = (math::make_rotation(math::Y_AXIS, projection_spin) *
-                            projection_frame_base(tilted) * projection_wander)
-                               .conjugate();
+    projection_conjugate =
+        projection_frame_conjugate(projection_spin, projection_wander, tilted);
   }
 };
 

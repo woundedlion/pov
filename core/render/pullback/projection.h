@@ -32,6 +32,19 @@ inline math::Quaternion projection_frame_base(bool tilted) {
                 : math::Quaternion();
 }
 
+/** @brief Computes the inverse projection frame orientation.
+ * @param spin Rotation about Y in radians.
+ * @param wander Accumulated wander orientation.
+ * @param tilted Whether to use the tilted base.
+ * @return Conjugate of spin times base times wander. */
+HS_HOT_INLINE inline math::Quaternion
+projection_frame_conjugate(float spin, const math::Quaternion &wander,
+                           bool tilted) {
+  return (math::make_rotation(math::Y_AXIS, spin) *
+          projection_frame_base(tilted) * wander)
+      .conjugate();
+}
+
 /** @brief Projection orientation policy. */
 enum class ProjectionFrame : uint8_t {
   IDENTITY,          ///< Fixed identity frame.

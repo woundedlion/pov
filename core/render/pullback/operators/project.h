@@ -170,13 +170,10 @@ struct ProjectOpModel : ValueStateModel<SpatialWalkState> {
     if (params.frame == static_cast<uint8_t>(ProjectionFrame::IDENTITY))
       prepared.conjugate = math::Quaternion();
     else
-      prepared.conjugate =
-          (math::make_rotation(math::Y_AXIS, state.spin_phase) *
-           projection_frame_base(
-               params.frame ==
-               static_cast<uint8_t>(ProjectionFrame::SPIN_WANDER_TILTED)) *
-           state.wander)
-              .conjugate();
+      prepared.conjugate = projection_frame_conjugate(
+          state.spin_phase, state.wander,
+          params.frame ==
+              static_cast<uint8_t>(ProjectionFrame::SPIN_WANDER_TILTED));
     if constexpr (CacheMeridian) {
       prepared.meridian_cos = cosf(params.central_meridian);
       prepared.meridian_sin = sinf(params.central_meridian);
