@@ -335,11 +335,8 @@ private:
       f.color = Color4(palette.get_color(dot_key(v.x)), params.alpha * opacity);
     };
 
-    const float phase = warp_phase;
-    const float amp = amplitude;
-    const int frame = t_global;
-    auto shift = [phase, amp, frame](float t) {
-      return ring_fn(t, phase, amp, frame);
+    auto shift = [&current](float t) {
+      return ring_fn(t, current.phase, current.amplitude, current.frame);
     };
     const Render::DistortedRing ring(Render::Ring(basis, params.radius), shift);
     if (Spacetime::flat_surface()) {
