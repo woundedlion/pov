@@ -49,7 +49,7 @@ def load_sweep(directory, result=None):
             n = len(trace)
             if (slot.effect != row["effect"] or n != row["frames"] or not n
                     or any(frame != i for i, (_, frame) in enumerate(slot.frames, FIRST_LIVE_FRAME))
-                    or max(slot.frames) != (row["peak_us"], row["frame"])
+                    or row["peak_us"] != slot.peak or (row["peak_us"], row["frame"]) not in slot.frames
                     or sorted(trace)[(99 * n - 1) // 100] != row["p99_us"]
                     or slot.build_us != row["setup_us"] or slot.spills != row["spills"]):
                 raise ValueError(f"{log}: inconsistent slot {slot.effect}")

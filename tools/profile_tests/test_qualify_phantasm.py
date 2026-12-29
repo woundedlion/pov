@@ -1,14 +1,17 @@
 """Whole-image qualification rejects incomplete, mixed and stale evidence."""
 
+import csv
 import io
 import json
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import parse_phantasm_profile as profile
 import qualify_phantasm as qualify
 import phantasm_report as report
 
@@ -66,6 +69,27 @@ class Qualification(unittest.TestCase):
         self.assertFalse(self.verify()["passed"])
         self.write(0, draw=62501)
         self.assertEqual(self.verify()["spills"], 1)
+
+    def test_csv_and_certificate_report_the_first_peak_frame(self):
+        self.write(0, draw=50000, extra="ft 60000 3\nft 60000 4\n")
+        result = self.verify()
+        row = result["boards"][0]["slots"][0]
+        self.assertEqual(row["frame"], 3)
+        paths = SimpleNamespace(playlist=self.root / "playlist.def", previous=self.root / "previous.csv",
+                                csv=self.root / "sweep.csv", markdown=self.root / "sweep.md",
+                                logs=profile.sweep_logs(self.root))
+        paths.playlist.write_text("show(A, 1)\nshow(B, 1)\n", encoding="utf-8")
+        paths.previous.write_text("Effect,Peak ms,Spills,Draws\nA,50,0,1\nB,50,0,1\n", encoding="utf-8")
+        profile.write_report(paths)
+        with paths.csv.open(encoding="utf-8", newline="") as stream:
+            frames = {r["Effect"]: int(r["Peak frame"]) for r in csv.DictReader(stream)}
+        self.assertEqual(frames["A"], row["frame"])
+        report.load_sweep(self.root, result)
+        row["frame"] = 4
+        report.load_sweep(self.root, result)
+        row["frame"] = 2
+        with self.assertRaisesRegex(ValueError, "inconsistent slot"):
+            report.load_sweep(self.root, result)
 
     def test_requires_positive_setup_margin(self):
         for window in (100, 101):

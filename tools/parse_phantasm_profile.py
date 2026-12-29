@@ -80,8 +80,13 @@ class Slot:
         return max(0, self.frames[-1][1] - FIRST_LIVE_FRAME + 1 - len(self.frames))
 
     @property
+    def peak_row(self):
+        """Return the peak render time and its first frame."""
+        return max(self.frames, key=lambda pair: pair[0])
+
+    @property
     def peak(self):
-        return max(render for render, _ in self.frames)
+        return self.peak_row[0]
 
     @property
     def spills(self):
@@ -198,7 +203,7 @@ def write_report(args):
     rows = []
     for slot in slots:
         prior, prior_spills = previous[slot.effect]
-        render, frame = max(slot.frames, key=lambda pair: pair[0])
+        render, frame = slot.peak_row
         peak = Decimal(render) / 1000
         values = (slot.effect, f'{peak:.3f}', str(frame), f'{peak - prior:+.3f}', f'{prior:.3f}',
                   f'{slot.spills}/{len(slot.frames)}', prior_spills, f'{slot.build_us / 1000:.3f}')

@@ -110,7 +110,7 @@ def inspect_log(path, roster, expected):
                 f"{slot.effect}: missing live frame")
         times = sorted(render for render, _ in slot.frames)
         require(times[0] > 0, f"{slot.effect}: invalid draw duration")
-        peak, frame = max(slot.frames)
+        peak, frame = slot.peak_row
         results.append(dict(effect=slot.effect, index=index, frames=len(times), peak_us=peak,
                             frame=frame, p99_us=times[(99 * len(times) - 1) // 100], spills=slot.spills,
                             setup_us=slot.build_us, margin_us=margin, port=upload["port"]))
