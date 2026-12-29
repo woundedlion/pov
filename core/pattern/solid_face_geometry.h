@@ -32,9 +32,8 @@ struct FacePlane {
  */
 HS_FLASH_MEMBER inline FacePlane face_plane(const PolyMesh &mesh,
                                             size_t face_start, uint8_t sides) {
-  math::Vector center(0.0f, 0.0f, 0.0f);
-  for (uint8_t k = 0; k < sides; ++k)
-    center = center + mesh.vertices[mesh.faces[face_start + k]];
+  math::Vector center = MeshOps::face_vertex_sum(
+      mesh.vertices.data(), mesh.faces.data(), face_start, sides);
   center = center * (1.0f / static_cast<float>(sides));
 
   math::Vector normal(0.0f, 0.0f, 0.0f);
