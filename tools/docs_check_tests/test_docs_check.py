@@ -37,6 +37,21 @@ class TestDocumentationChecker(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(dc.main(arguments), 0)
 
+    def test_retired_phrases_report_the_start_of_wrapped_comments_and_prose(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git_run(root, 'init', '-q')
+            (root / "engine.h").write_text(
+                "// Trips the wire-busy\n// trap.\n"
+                "/**\n * Trips the wire-busy\n * trap.\n */\n", encoding="utf-8")
+            (root / "notes.md").write_text(
+                "Trips the wire-busy\ntrap.\nUse call()\ncarefully.\n"
+                "Use call carefully.\nUse call() / carefully.\n", encoding="utf-8")
+            git_run(root, 'add', 'engine.h', 'notes.md')
+            issues = dc.retired_term_issues(root, ["WIRE-BUSY TRAP", "call() carefully"])
+            self.assertEqual([(issue.path, issue.line) for issue in issues],
+                             [("engine.h", 1), ("engine.h", 4), ("notes.md", 1), ("notes.md", 3)])
+
     def test_valid_links_images_references_and_fences(self):
         text = (FIXTURES / "valid.txt").read_text(encoding="utf-8")
         entries = {

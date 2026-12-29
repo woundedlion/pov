@@ -1393,7 +1393,10 @@ def repository_symbol_issues(root: Path, entries: set[PurePosixPath]) -> list[Is
 
 
 def retired_term_issues(root: Path, terms: list[str]) -> list[Issue]:
-    """Locate literal, case-insensitive retired wording in tracked UTF-8 text."""
+    """Locate retired wording across wrapped prose and comments in tracked UTF-8 text."""
+    separator = r"(?:\s*\n[ \t]*(?:[/*#>]+[ \t]+)+|\s+)"
+    patterns = [(term, re.compile(separator.join(map(re.escape, term.casefold().split()))))
+                for term in terms]
     _, entries = tracked_entries(root)
     issues = []
     for relative in sorted(entries):
@@ -1407,12 +1410,16 @@ def retired_term_issues(root: Path, terms: list[str]) -> list[Issue]:
             text = data.decode("utf-8-sig")
         except UnicodeDecodeError:
             continue
-        for number, line in enumerate(text.splitlines(), 1):
-            for term in terms:
-                if term.casefold() in line.casefold():
-                    issues.append(Issue(relative.as_posix(), number,
-                                        f"retired wording {term!r}: {line.strip()}"))
-    return issues
+        lines = text.splitlines()
+        folded = "\n".join(lines).casefold()
+        for term, pattern in patterns:
+            number, position = 1, 0
+            for match in pattern.finditer(folded):
+                number += folded.count("\n", position, match.start())
+                position = match.start()
+                issues.append(Issue(relative.as_posix(), number,
+                                    f"retired wording {term!r}: {lines[number - 1].strip()}"))
+    return sorted(issues)
 
 
 def main(argv: list[str] | None = None) -> int:
