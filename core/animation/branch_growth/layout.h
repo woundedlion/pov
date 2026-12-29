@@ -695,9 +695,8 @@ public:
                 uint32_t *eval_counter = nullptr) const {
     if (type == BranchNoiseType::NONE)
       return 0.0f;
-    const math::Vector q(p.x * sample_scale + loop_offset.x,
-                         p.y * sample_scale + loop_offset.y,
-                         p.z * sample_scale + loop_offset.z);
+    const math::Vector q =
+        math::noise_sphere_coordinate(p, sample_scale, loop_offset);
     return sample_scalar_at_lattice(q, eval_counter);
   }
 
@@ -727,7 +726,8 @@ public:
       return;
     }
 
-    const math::Vector q = p * sample_scale + loop_offset;
+    const math::Vector q =
+        math::noise_sphere_coordinate(p, sample_scale, loop_offset);
     out_scalar = sample_scalar_at_lattice(q, eval_counter);
     if (!need_gradient) {
       out_flow_h = 0.0f;
