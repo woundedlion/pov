@@ -1325,6 +1325,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return int(args.handler(args))
+    except KeyError as exc:
+        print(f"flash_layout {args.command} failed: missing key {exc}", file=sys.stderr)
+        return 2
     except (
         OSError,
         AttributeError,

@@ -841,6 +841,9 @@ class FlashLayoutCliTests(TempDirCase):
                 fl_cli.write_json(ledger, {"log_sha256s": ["a", "b"]})
         self.assertEqual(ledger.read_bytes(), original)
 
+    def test_compare_reports_missing_policy(self) -> None:
+        self.assertIn("missing key 'policy'", self.run_failing("compare", {"roster": ["ForkFest"]}))
+
     def test_strict_compare_reports_malformed_inputs_as_errors(self) -> None:
         policy = {"policy_id": "p"}
         workload = {"workload_id": "w", "effect": "ForkFest", "slot_index": 0, "frame_range": [2]}
