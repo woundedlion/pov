@@ -192,7 +192,6 @@ class CaptureAudit:
     """Whole-log coldness evidence."""
 
     envs: tuple[EnvAudit, ...]
-    compiles: int
     cache_hits: int
 
     @property
@@ -318,7 +317,6 @@ def audit_capture(build_log: str, repo_root: str | Path | None = None) -> Captur
         ))
     return CaptureAudit(
         envs=tuple(envs),
-        compiles=count_first_party_compiles(build_log, repo_root),
         cache_hits=count_cache_hits(build_log),
     )
 
