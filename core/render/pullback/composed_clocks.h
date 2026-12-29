@@ -55,16 +55,23 @@ template <typename Traits, typename Runtime> class ComposedClocks {
            keys.begin();
   }
 
+  using Morph = Source::EndpointMorph<Params>;
+
+  static const Morph *covering_morph(const Morph *morph,
+                                     const Morph *retained) {
+    return retained && morph && !morph->from && !morph->snapped ? retained
+                                                                : morph;
+  }
+
   template <typename Resource>
   static const Modulation::Config &
   modulation_recipe(const Modulation::Config &live, const FrameState &frame,
                     const FrameState *retained) {
     if constexpr (Resource::Family::SPATIAL_OR_PATH &&
                   requires { frame.source_morph; }) {
-      const auto &morph = frame.source_morph;
-      if (!morph.from && !morph.snapped && retained)
-        return retained->source_morph.template spatial_config<Resource>(live);
-      return morph.template spatial_config<Resource>(live);
+      const auto *morph = covering_morph(
+          &frame.source_morph, retained ? &retained->source_morph : nullptr);
+      return morph->template spatial_config<Resource>(live);
     }
     return live;
   }
@@ -213,11 +220,9 @@ public:
    * @param morph Active source transition, or null.
    * @param retained Retained transition covering the final interval, or null.
    */
-  HS_O3_FN HS_HOT_INLINE void
-  advance(const Source::EndpointMorph<Params> *morph = nullptr,
-          const Source::EndpointMorph<Params> *retained = nullptr) {
-    if (morph && !morph->from && !morph->snapped && retained)
-      morph = retained;
+  HS_O3_FN HS_HOT_INLINE void advance(const Morph *morph = nullptr,
+                                      const Morph *retained = nullptr) {
+    morph = covering_morph(morph, retained);
     params->visit([&]<typename Resource>(const auto &family) HS_HOT_INLINE {
       auto &clock = clocks.template get<Resource::KEY>();
       if constexpr (Resource::KIND == ResourceKind::ROTATION) {
