@@ -396,7 +396,7 @@ def run_doxygen(doxygen: str, root: Path, paths: list[str]) -> list[Undocumented
             overlay.append("INPUT = " + " ".join(f'"{path}"' for path in paths))
         config = (root / "Doxyfile").read_text(encoding="utf-8")
         config += "\n" + "\n".join(overlay) + "\n"
-        subprocess.run([doxygen, "-"], input=config, text=True, cwd=root,
+        subprocess.run([doxygen, "-"], input=config, encoding="utf-8", cwd=root,
                        check=True, stdout=subprocess.DEVNULL)
         return (parse(log.read_text(encoding="utf-8", errors="replace"), root)
                 + undocumented_constructors(xml_dir, root))

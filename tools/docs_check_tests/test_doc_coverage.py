@@ -93,6 +93,12 @@ class TestScaffoldMacros(unittest.TestCase):
 
 
 class TestMain(unittest.TestCase):
+    def test_doxygen_receives_utf8_config(self):
+        with mock.patch.object(cov.subprocess, "run", side_effect=FileNotFoundError) as run:
+            with self.assertRaises(FileNotFoundError):
+                cov.run_doxygen("doxygen", TOOLS.parent, ["core"])
+        self.assertEqual(run.call_args.kwargs.get("encoding"), "utf-8")
+
     def test_tool_errors_are_distinct_from_coverage_failures(self):
         for error in (OSError("missing executable"), subprocess.CalledProcessError(1, "git")):
             with self.subTest(error=error), \
