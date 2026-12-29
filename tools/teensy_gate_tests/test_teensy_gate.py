@@ -318,6 +318,13 @@ class TestParsers(unittest.TestCase):
 
 
 class TestGoodBuildPasses(unittest.TestCase):
+    def test_cli_uses_shipped_budgets_from_the_fixture_directory(self):
+        result = subprocess.run(
+            [sys.executable, TOOLS / "teensy_gate.py", "--env", "holosphere",
+             "--teensy-size", "good_teensy_size.txt", "--readelf-syms", "good_readelf_syms.txt"],
+            cwd=FIX, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_holosphere_good_build_clean(self):
         result = _eval("holosphere")
         self.assertTrue(result.passed, msg=_codes(result))

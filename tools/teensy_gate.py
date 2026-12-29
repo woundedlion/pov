@@ -23,6 +23,7 @@ from teensy_memory import (FLASH_PROGRAM_BYTES as FLASH_PROGRAM_BYTES,
                            REGION_BOUNDS,
                            region_for_address as region_for_address)
 from teensy_budget_schema import (
+    BUDGETS,
     BudgetSchemaError as BudgetSchemaError,
     declares_components as declares_components,
     load_budgets as load_budgets,
@@ -623,7 +624,7 @@ def main(argv: list[str] | None = None) -> int:
     """Run the gate. Exit: 0 PASS, 1 violation, 2 cannot-run, 3 advisory PASS."""
     p = argparse.ArgumentParser(description="Teensy 4 size/layout gate (parser).")
     p.add_argument("--env", required=True, help="budget key, e.g. holosphere")
-    p.add_argument("--budgets", default="tools/teensy_budgets.json")
+    p.add_argument("--budgets", default=str(BUDGETS))
     # Exclusive: both measure the same regions.
     sizes_from = p.add_mutually_exclusive_group(required=True)
     sizes_from.add_argument("--teensy-size",
