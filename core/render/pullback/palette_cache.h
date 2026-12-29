@@ -535,10 +535,7 @@ public:
       switch (cached_color_path(prepared, modulation, fraction, false)) {
       case CachedColorPath::LAB_ENDPOINT: {
         const auto &state = prepared.current;
-        const auto mapped = palette_mapping(sample, state);
-        const float value = mapped.coordinate;
-        const float opacity =
-            palette_base_opacity(sample, state) * mapped.alpha;
+        const auto base = palette_base_controls(sample, state);
         const float hue = [&] {
           if (!modulation_active(modulation))
             return 0.0f;
@@ -555,11 +552,12 @@ public:
               modulation.mechanic.amount);
         }();
         return finish_palette_lab(
-            PaletteLabLut::sample(prepared.lab, value), hue, 0.0f, 1.0f,
-            opacity, [&] {
+            PaletteLabLut::sample(prepared.lab, base.value), hue, 0.0f, 1.0f,
+            base.opacity, [&] {
               ColorSample canonical{
-                  Color4(state.palette->get_color(value), opacity), {}};
-              canonical.palette_coordinate = value;
+                  Color4(state.palette->get_color(base.value), base.opacity),
+                  {}};
+              canonical.palette_coordinate = base.value;
               canonical.pending_hue = hue;
               canonical.hue_rotation = active_hue_table(state);
               canonical.hue_rotation_gamut = state.hue_rotation.gamut_mask;
@@ -568,18 +566,14 @@ public:
       }
       case CachedColorPath::LAB_HUE_INTERVAL: {
         const auto scalars = sample_fused_scalars<MixPath>(sample, modulation);
-        const auto &state = prepared.current;
-        const auto mapped = palette_mapping(sample, state);
-        const float value = mapped.coordinate;
-        const float opacity =
-            palette_base_opacity(sample, state) * mapped.alpha;
+        const auto base = palette_base_controls(sample, prepared.current);
         const float hue =
             fused_pending_hue(scalars, modulation.mechanic.amount, fraction);
         return finish_palette_lab(
-            PaletteLabLut::sample(prepared.lab, value), hue, 0.0f, 1.0f,
-            opacity, [&] {
-              ColorSample canonical{Color4(Pixel(0, 0, 0), opacity), {}};
-              canonical.palette_coordinate = value;
+            PaletteLabLut::sample(prepared.lab, base.value), hue, 0.0f, 1.0f,
+            base.opacity, [&] {
+              ColorSample canonical{Color4(Pixel(0, 0, 0), base.opacity), {}};
+              canonical.palette_coordinate = base.value;
               canonical.pending_hue = hue;
               Color::restore_palette_base(canonical, prepared, fraction);
               return finish_color_sample(canonical);

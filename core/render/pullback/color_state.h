@@ -813,13 +813,11 @@ accumulate_hue(float hue, float scalar,
 HS_HOT_INLINE inline Color4
 cached_phase_color(const FieldSample &sample,
                    const TemporalGeneratedPaletteState &prepared, float hue) {
-  const auto &state = prepared.current;
-  const auto mapped = palette_mapping(sample, state);
-  const float alpha = palette_base_opacity(sample, state) * mapped.alpha;
-  if (alpha <= 0.0f)
+  const auto base = palette_base_controls(sample, prepared.current);
+  if (base.opacity <= 0.0f)
     return Color4(Pixel(0, 0, 0), 0.0f);
-  return Color4(PaletteRgbHueLut::sample(prepared.lab, mapped.coordinate, hue),
-                alpha);
+  return Color4(PaletteRgbHueLut::sample(prepared.lab, base.value, hue),
+                base.opacity);
 }
 
 /** @brief Finishes a cached RGB phase through its flash-resident entry point.
