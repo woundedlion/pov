@@ -563,8 +563,8 @@ caller-owned bake. [Modulation](../../core/render/pullback/modulation.h)
 allocates such tables only for eligible resources. An arbitrary preset
 cannot assume it owns a spare table.
 
-At admission call [the existing seed helper](../../core/render/pullback/runtime_seeds.h)
-`Pullback::instance_hash(fromId, toId)` with the stable UTF-8 preset IDs.
+At admission call [the seed helper](../../core/platform/hash_constants.h)
+`hs::instance_hash(fromId, toId)` with the stable UTF-8 preset IDs.
 It implements 32-bit FNV-1a with a NUL separator. Use unsigned seed
 modulo W for the column offset. Index the generated `PRESET_IDS` with
 `change.from` and `change.to`. Pass the same IDs from editable previews.

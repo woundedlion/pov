@@ -5,7 +5,6 @@
 #pragma once
 
 #include <cstdint>
-#include <string_view>
 #include "core/platform/hash_constants.h"
 #include "core/vendor/FastNoiseLite.h"
 
@@ -16,25 +15,8 @@
 
 namespace Pullback {
 
-/** @brief FNV-1a over bytes, optionally continuing an existing hash.
- *  @param text Bytes to hash.
- *  @param hash Running hash; defaults to the FNV-1a offset basis.
- *  @return The updated hash. */
-constexpr uint32_t fnv1a(std::string_view text,
-                         uint32_t hash = hs::FNV1A_32_BASIS) {
-  for (char c : text)
-    hash = (hash ^ static_cast<uint8_t>(c)) * hs::FNV1A_32_PRIME;
-  return hash;
-}
-
-/** @brief Stable hash of a node label and its versioned operator identity.
- * @param instance Exact authored node label.
- * @param operator_id Versioned operator identity.
- * @return FNV-1a over the label, NUL separator and operator identity. */
-constexpr uint32_t instance_hash(std::string_view instance,
-                                 std::string_view operator_id) {
-  return fnv1a(operator_id, fnv1a(std::string_view("\0", 1), fnv1a(instance)));
-}
+using hs::fnv1a;
+using hs::instance_hash;
 
 /// Default seed for effect noise fields.
 inline constexpr int32_t EFFECT_NOISE_SEED = 1337;

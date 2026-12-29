@@ -18,6 +18,7 @@
 #include "core/control/fields.h"
 #include "core/control/params.h"
 #include "core/control/presets.h"
+#include "core/platform/hash_constants.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 
@@ -1211,8 +1212,7 @@ inline void test_polar_dispatch_and_handoff() {
   PolarProbe probe;
   HS_EXPECT_TRUE(probe.start_document_transition(0, 1));
   probe.tick();
-  HS_EXPECT_EQ(probe.transition.seed,
-               Pullback::instance_hash("grains", "sheet"));
+  HS_EXPECT_EQ(probe.transition.seed, hs::instance_hash("grains", "sheet"));
   HS_EXPECT_EQ(probe.transition.elapsed_frames, 0);
   HS_EXPECT_EQ(Timeline::event_count(), 3);
   for (int step = 1; step <= 42; ++step) {

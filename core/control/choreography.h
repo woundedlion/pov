@@ -18,10 +18,10 @@
 #include "core/control/presets.h"
 #include "core/control/choreography_hooks.h"
 #include "core/control/fields.h"
+#include "core/platform/hash_constants.h"
 #include "core/platform/platform.h"
 #include "core/math/easing.h"
 #include "core/render/canvas.h"
-#include "core/render/pullback/runtime_seeds.h"
 
 /**
  * @brief Base class for an effect driven by one parameter struct that cycles
@@ -539,8 +539,8 @@ protected:
                 std::holds_alternative<Segue::Preset::Melt>(departure);
             transition.control = Segue::Preset::polar_control(departure);
             transition.seed =
-                Pullback::instance_hash(Derived::PRESET_IDS[change.from],
-                                        Derived::PRESET_IDS[change.to]);
+                hs::instance_hash(Derived::PRESET_IDS[change.from],
+                                  Derived::PRESET_IDS[change.to]);
           }
         }
         if constexpr (has_circle_departures()) {
