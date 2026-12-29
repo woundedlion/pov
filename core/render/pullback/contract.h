@@ -3389,21 +3389,16 @@ public:
   {
     using Prefix = Detail::ColumnPrefix<NodeList>;
     using Projection = typename Prefix::ProjectionLeaf::Type;
-    using Policy = typename Projection::ProjectionPolicy;
     using Instrumentation = typename Binding::Instrumentation;
     const auto start = Instrumentation::mark();
     const math::Vector local = sine * basis.equator + cosine * basis.up;
     HS_AUDIT_CHECK(fabsf(math::dot(local, local) - 1.0f) <=
                        DIRECTION_NORM_SQUARED_TOLERANCE,
                    "column projection requires a unit direction");
-    ProjectionResult result;
     const auto &prepared =
         Prefix::ProjectionLeaf::prepared(std::get<1>(frame.prepared));
-    if constexpr (requires { Policy::project(local, frame.ctx, prepared); })
-      result = Policy::project(local, frame.ctx, prepared);
-    else
-      result = Policy::project(local, frame.ctx);
-    const PlaneSample plane{result.coords, result.provenance, local, 0.0f};
+    const PlaneSample plane = Projection::template project_local<Binding>(
+        SphereSample{local, 0.0f}, local, frame.ctx, prepared);
     Instrumentation::template span<ProfileEvent::PROJECTION>(start);
     return plane;
   }

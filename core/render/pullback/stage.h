@@ -586,6 +586,29 @@ struct Project
       Detail::projection_policy_callable<ProjectionPolicyT,
                                          typename Binding::FrameState>();
 
+  /** @brief Projects a direction already in the projection frame.
+   * @tparam Binding Binding of the pipeline.
+   * @param input Sphere carrier.
+   * @param local Projection-local unit direction.
+   * @param frame Frame state.
+   * @param prepared This frame's policy state.
+   * @return Plane carrier retaining the input path length. */
+  template <typename Binding>
+  __attribute__((always_inline)) static PlaneSample project_local(
+      const SphereSample &input, const math::Vector &local,
+      const typename Binding::FrameState &frame,
+      const Detail::PolicyPrepared<ProjectionPolicyT,
+                                   typename Binding::FrameState> &prepared) {
+    ProjectionResult result;
+    if constexpr (Detail::PolicyPrepares<ProjectionPolicyT,
+                                         typename Binding::FrameState>) {
+      result = ProjectionPolicyT::project(local, frame, prepared);
+    } else {
+      result = ProjectionPolicyT::project(local, frame);
+    }
+    return Kernel::project(input, local, result);
+  }
+
   /**
    * @brief Rotates into the projection frame and projects.
    * @tparam Binding Binding of the pipeline.
@@ -609,14 +632,8 @@ struct Project
           return input.dir;
       return math::rotate(input.dir, ProjectionPolicyT::frame_conjugate(frame));
     }();
-    ProjectionResult result;
-    if constexpr (Detail::PolicyPrepares<ProjectionPolicyT,
-                                         typename Binding::FrameState>) {
-      result = ProjectionPolicyT::project(local, frame, prepared);
-    } else {
-      result = ProjectionPolicyT::project(local, frame);
-    }
-    const PlaneSample output = Kernel::project(input, local, result);
+    const PlaneSample output =
+        project_local<Binding>(input, local, frame, prepared);
     Instrumentation::template span<ProfileEvent::PROJECTION>(start);
     return output;
   }
