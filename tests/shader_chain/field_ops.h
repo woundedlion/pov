@@ -4,6 +4,9 @@
  */
 #pragma once
 
+/** @file field_ops.h
+ * @brief Field operator tests and reference stages. */
+
 #include "tests/shader_chain_fixture.h"
 #include "tests/shader_chain/default_chain_mirror.h"
 
@@ -340,51 +343,83 @@ inline void test_shader_chain_probability_mask() {
 
 /** Mirror frame for the FIELD endomorphism batch. */
 struct FieldMirrorFrame {
+  /// Contour parameters.
   In::Op::IsoContourChainParams iso;
+  /// Band parameters.
   In::Op::SmoothBandsChainParams bands;
+  /// Cutout parameters.
   In::Op::ValueCutoutChainParams cutout;
 };
 
+/// Binding for the reference field stages.
 struct FieldMirrorBinding {
+  /// Shared reference frame.
   using FrameState = FieldMirrorFrame;
+  /// Uninstrumented reference stages.
   using Instrumentation = PB::NoInstrumentation;
 };
 
+/// Contour transfer provider.
 struct IsoContourFieldMirror {
+  /// Reference stage binding.
   using Binding = FieldMirrorBinding;
+  /// Frame supplying the stage parameters.
   using FrameState = FieldMirrorFrame;
+  /// @param frame Reference frame.
+  /// @return Contour level.
   static float iso_level(const FieldMirrorFrame &frame) {
     return frame.iso.iso_level;
   }
+  /// @param frame Reference frame.
+  /// @return Contour width.
   static float iso_width(const FieldMirrorFrame &frame) {
     return frame.iso.iso_width;
   }
 };
 
+/// Smooth band transfer provider.
 struct SmoothBandsFieldMirror {
+  /// Reference stage binding.
   using Binding = FieldMirrorBinding;
+  /// Frame supplying the stage parameters.
   using FrameState = FieldMirrorFrame;
+  /// @param frame Reference frame.
+  /// @return Band count.
   static float band_count(const FieldMirrorFrame &frame) {
     return frame.bands.band_count;
   }
+  /// @param frame Reference frame.
+  /// @return Band phase.
   static float band_phase(const FieldMirrorFrame &frame) {
     return frame.bands.band_phase;
   }
 };
 
+/// Value cutout coverage provider.
 struct ValueCutoutFieldMirror {
+  /// Reference stage binding.
   using Binding = FieldMirrorBinding;
+  /// Frame supplying the stage parameters.
   using FrameState = FieldMirrorFrame;
+  /// @param frame Reference frame.
+  /// @return Cutout threshold.
   static float cutout_threshold(const FieldMirrorFrame &frame) {
     return frame.cutout.cutout_threshold;
   }
+  /// @param frame Reference frame.
+  /// @return Cutout transition softness.
   static float cutout_softness(const FieldMirrorFrame &frame) {
     return frame.cutout.cutout_softness;
   }
 };
 
-/** Compiles a chain with one FIELD endomorphism at entry 3 and applies the
-    value set to every block. */
+/// @brief Compiles and advances a chain with a field operator at index three.
+/// @tparam OpParams Field operator parameter block.
+/// @param program Destination interpreter.
+/// @param op_id Field operator identifier.
+/// @param frames Number of advances.
+/// @param set Parameter values applied to each block.
+/// @return Whether compilation succeeded.
 template <typename OpParams>
 inline bool arm_field_op_chain(In::ChainProgram &program, const char *op_id,
                                int frames, ValueSet set) {
@@ -520,8 +555,10 @@ inline void test_shader_chain_probability_underlay() {
   HS_EXPECT_TRUE(layered_field_identical(dark, sample));
 }
 
-/** The FIELD op's input carrier for @p view: the erased camera, projection
-    and sample entries run over the seed. */
+/// @param program Prepared field chain.
+/// @param ctx Frame resources.
+/// @param view Seed direction.
+/// @return Field sample entering the operator at index three.
 inline PB::FieldSample field_input(In::ChainProgram &program,
                                    const In::FrameContext &ctx,
                                    const math::Vector &view) {
@@ -529,6 +566,8 @@ inline PB::FieldSample field_input(In::ChainProgram &program,
                                     projected_input(program, ctx, view));
 }
 
+/// @param program Chain with a field operator at index three.
+/// @return Reference parameters for that operator.
 inline FieldMirrorFrame field_mirror(In::ChainProgram &program) {
   FieldMirrorFrame mirror;
   const In::OperatorDescriptor &op = *program.ops()[3].op;
@@ -542,7 +581,10 @@ inline FieldMirrorFrame field_mirror(In::ChainProgram &program) {
   return mirror;
 }
 
-/** Erased-vs-bound parity of the FIELD endomorphism at entry 3. */
+/// @brief Checks field operator parity across the view sweep.
+/// @tparam BoundStage Reference field stage.
+/// @param program Chain with the field operator at index three.
+/// @param ctx Frame resources.
 template <typename BoundStage>
 inline void expect_field_op_parity(In::ChainProgram &program,
                                    const In::FrameContext &ctx) {
@@ -553,6 +595,11 @@ inline void expect_field_op_parity(In::ChainProgram &program,
       field_identical);
 }
 
+/// @brief Checks one field operator against its bound stage.
+/// @tparam BoundStage Reference stage.
+/// @tparam OpParams Operator parameter block.
+/// @param op_id Interpreter operator identifier.
+/// @param set Parameter values to exercise.
 template <typename BoundStage, typename OpParams>
 inline void run_field_parity(const char *op_id, ValueSet set) {
   auto fixture = std::make_unique<ProgramFixture>();
@@ -564,6 +611,7 @@ inline void run_field_parity(const char *op_id, ValueSet set) {
   program.clear();
 }
 
+/// Interpreted field operators agree with their bound stages.
 inline void test_shader_chain_parity_field_ops() {
   for_each_value_set([&](ValueSet set) {
     run_field_parity<typename PB::Stage::Transfer<PB::Transfer::Ridge>::

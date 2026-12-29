@@ -1046,8 +1046,8 @@ private:
 
   /**
    * @brief Expands a half-resolution run's pair samples back to every column.
-   * @param output Row whose even columns in [begin, end) hold their pair's
-   *        box average, sampled at the pair's midpoint.
+   * @param output Row whose every second column from @p begin holds its
+   *        pair's box average, sampled at the pair's midpoint.
    * @param begin First column of the run.
    * @param end One past the run's last column.
    * @param before The pair sample beside @p begin, or null.

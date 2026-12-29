@@ -14,8 +14,9 @@ cold fragment places selected cold code after libraries and factories. `check`
 measures the per-set occupancy of every effect's hot set in a linked image and
 fails when any effect exceeds `MAX_LINES_PER_SET`.
 
-An effect's roots are the functions whose mangled names name its class or its
-`<Class>Spec`, plus the POVSegmented driver. Its hot set is the transitive
+An effect's roots are the ITCM, startup, hot and cold functions whose
+mangled names contain its class or `<Class>Spec`, plus the POVSegmented
+driver. The effect's hot set is the transitive
 closure over direct branches and code-address literals, through ITCM, startup,
 hot, cold and toolchain-library code and linker veneers, and through the flash
 objects a function references that are at least half function pointers,
@@ -561,7 +562,7 @@ class Program:
         return self.kind[function] in PLACED or function in self.hot_called
 
     def roots(self, classes: tuple[str, ...]) -> list[int]:
-        """Functions whose mangled names name any of `classes`."""
+        """ITCM, startup, hot and cold functions whose mangled names match `classes`."""
         names = set(classes)
         return [f.address for f in self.functions
                 if self.kind[f.address] in ROOTED

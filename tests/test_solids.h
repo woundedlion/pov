@@ -87,10 +87,13 @@ inline size_t islamic_base() {
          Solids::Collections::get_catalan_solids().size();
 }
 
-// Two scratch arenas (reset per solid) plus two geometry arenas.
+/// First geometry arena.
 inline uint8_t solids_geom_a[4 * 1024 * 1024];
+/// Second geometry arena for independent mesh comparisons.
 inline uint8_t solids_geom_b[4 * 1024 * 1024];
+/// First scratch arena, reset per solid.
 inline uint8_t solids_scratch_a[4 * 1024 * 1024];
+/// Second scratch arena, reset per solid.
 inline uint8_t solids_scratch_b[4 * 1024 * 1024];
 
 // ---------------------------------------------------------------------------

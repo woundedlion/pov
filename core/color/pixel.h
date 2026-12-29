@@ -422,8 +422,8 @@ inline auto blend_alpha(float a) {
 }
 
 /**
- * @brief Constexpr-constructible from channels or a packed hex value, for
- * Flash storage.
+ * @brief 8-bit sRGB color with constexpr constructors and conversion to a
+ * linear Pixel.
  */
 struct CPixel {
   uint8_t r; ///< sRGB red in [0, 255].

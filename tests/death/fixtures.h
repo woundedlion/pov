@@ -50,7 +50,8 @@ inline void build_death_triangle(MeshState &mesh, Arena &arena) {
 
 /**
  * @brief Concrete Effect for the canvas death cases.
- * @details Defaults to 32x16 and exposes register_param via reg.
+ * @details Defaults to 32x16 and exposes register_param directly.
+ *          reg registers a float over [0, 1].
  */
 struct DeathEffect : public hs_test::StubEffect {
   using Effect::register_param;
@@ -69,7 +70,7 @@ struct DeathEffect : public hs_test::StubEffect {
   DeathEffect(int width, int height, EffectConfig cfg)
       : StubEffect(width, height, cfg) {}
   /**
-   * @brief Registers a parameter over the unit range, exposing register_param.
+   * @brief Registers a float over the unit range.
    * @param n Parameter name.
    * @param p Pointer to the backing float storage.
    */

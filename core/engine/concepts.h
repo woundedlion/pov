@@ -7,7 +7,8 @@
 
 /**
  * @file concepts.h
- * @brief Callable wrappers, render callback aliases, and history constraints.
+ * @brief Callable wrappers, render callback aliases, history constraints,
+ * and the dissolve ownership mask.
  */
 
 #include <concepts>

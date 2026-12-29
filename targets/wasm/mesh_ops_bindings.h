@@ -619,7 +619,8 @@ public:
    *         non-finite, the wrapper is stale, the tooling arena is unavailable
    *         or exhausted, or a stage would exceed the connectivity or face-degree
    *         limit. getLastResult() names which.
-   * @details A clamped inset is recorded for getLastAdjusted() and logged.
+   * @details A clamped inset or saturated twist is recorded for
+   *          getLastAdjusted() and logged.
    */
   std::unique_ptr<MeshOpsWrapper> snub(double t, double twist) {
     begin_mesh_op();

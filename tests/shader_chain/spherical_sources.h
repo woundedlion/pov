@@ -5,7 +5,7 @@
 #pragma once
 
 /** @file spherical_sources.h
- * @brief Spherical source carriers, composed policies and instance clocks. */
+ * @brief Spherical source tests. */
 
 #include "core/pattern/polyhedron_quad_grid.h"
 #include "core/pattern/ribbon.h"
@@ -23,13 +23,19 @@ namespace hs_test::shader_chain_tests {
 /** @brief Composed frame for one spherical source resource.
  * @tparam Family Source parameter family. */
 template <typename Family> struct SphericalSourceFrame {
+  /// Named source resource.
   using Resource =
       PB::ParameterResource<"source", Family, PB::ResourceKind::SOURCE>;
+  /// Parameters for the source alone.
   using Params = PB::ComposedDetail::ParameterSet<
       PB::ComposedDetail::ResourceList<Resource>>;
+  /// Frame interval carrying the source parameters.
   using Frame = PB::FrameIntervalState<Params>;
+  /// Binding for the composed frame.
   using Binding = PB::Binding<Frame>;
+  /// Sampling policy selected by the parameter family.
   using Policy = typename PB::SourcePolicyFor<Family, Binding>::Type;
+  /// Spherical stage bound to the source policy.
   using Stage = PB::Stage::SampleSphere<Policy>;
   static_assert(
       std::is_same_v<typename PB::ComposedDetail::PolicyResources<Policy>::Type,
@@ -225,6 +231,12 @@ struct TilingShowBand {
 inline constexpr TilingShowBand TILING_SHOW_BANDS[] = {{1.2350903f, 1.2350903f},
                                                        {6.0f, 4.0f}};
 
+/// @brief Checks unit bounds and requires both covered and empty samples.
+/// @tparam Model Spherical source operator.
+/// @param params Source parameters.
+/// @param prepared Prepared source state.
+/// @param samples Number of directions on the Fibonacci spiral.
+/// @param covered_threshold Exclusive lower bound for a covered sample.
 template <typename Model>
 inline void expect_bounded_with_gaps(const typename Model::Params &params,
                                      const typename Model::Prepared &prepared,

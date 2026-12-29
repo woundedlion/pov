@@ -1739,7 +1739,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── periodic.h              Scalar wrapping and circular distances
 │   │   ├── display_geometry.h      Display latitude profiles and pole-row mappings
 │   │   ├── pixel_mapping.h         PhiLUT/TrigLUT, pixel ↔ vector mapping, pole_wrap
-│   │   ├── spherical.h             Sphere generators, axes, Basis, and parallel transport
+│   │   ├── spherical.h             Sphere generators, axes, Basis, parallel transport, arcs, and sectors
 │   │   ├── cube_projection.h       Raw and equiangular cube-face coordinates, cell grids, and D4 folding
 │   │   ├── spherical_field.h       Latitude-ring field layout + bilinear sphere sampling
 │   │   ├── ripple.h                Shared spherical wavelet, ordered group, and radial-transfer kernels
@@ -1870,7 +1870,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   │   ├── ring_stack.h       Fused ring-stack scan, pool and sweep
 │   │   │   ├── mesh_capture.h      Face visibility and deforming-vertex column-time capture
 │   │   │   ├── mesh_capture.cpp    Per-face column-time capture of deforming meshes
-│   │   │   ├── mesh_motion.h     Motion planning for meshes on model paths under ripples
+│   │   │   ├── mesh_motion.h       Motion planning for meshes on model paths under ripples
 │   │   │   ├── swept_face.h      Column-time polygon sweep state and meridian crossings
 │   │   │   ├── radial_star_surface.h  Twisted radial star continuum drawn as one surface
 │   │   │   ├── radial_surface.h  Bounded first-arrival star-family queries

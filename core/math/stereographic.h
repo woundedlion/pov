@@ -22,10 +22,10 @@ namespace projections {
 inline constexpr float STEREO_INF = 1e4f;
 
 /**
- * @brief |z| at/above which inv_stereo() treats its input as the infinity
- * sentinel.
- * @details Half of STEREO_INF, so a sentinel shrunk by a Mobius map still
- * snaps back to the pole.
+ * @brief Minimum |z| that inverse projections treat as infinity.
+ * @details inv_stereo() maps infinity to the north pole and inv_gnomonic()
+ * to the equator. Half of STEREO_INF allows a Mobius map to shrink the
+ * sentinel by up to half.
  */
 inline constexpr float STEREO_INF_RECOGNIZE = STEREO_INF * 0.5f;
 

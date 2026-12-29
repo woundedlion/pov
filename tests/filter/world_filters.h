@@ -28,8 +28,7 @@ static_assert(std::is_copy_assignable_v<Filter::World::VertexReplicate<4>>);
 // ============================================================================
 
 /**
- * @brief A small recorder for the (vector, color, age, alpha) tuples a World
- *        filter emits.
+ * @brief One tap emitted by a World filter.
  */
 struct Tap3D {
   math::Vector v;   /**< Emitted world-space position. */

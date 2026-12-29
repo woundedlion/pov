@@ -2461,6 +2461,8 @@ public:
   }();
 
   /** @brief Binds the ordered color tail once per prepared column.
+   * @tparam Owner Effect whose `initial_params()` can select static layer
+   *         layouts. `void` selects dynamic layouts.
    * @tparam Offsets Layer offsets after the palette.
    * @param ctx Column frame.
    * @param prepared Prepared nodes.
@@ -3238,6 +3240,8 @@ public:
   };
 
   /** @brief Binds the terminal modulation stack for the prepared frame.
+   * @tparam Owner Effect whose `initial_params()` can select static layer
+   *         layouts. `void` selects dynamic layouts.
    * @param frame Prepared column or fixed frame.
    * @return Evaluator borrowing its palette and layer states. */
   template <typename Owner = void>

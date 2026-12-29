@@ -4,14 +4,22 @@
  */
 #pragma once
 
+/** @file lifecycle_cases.h
+ * @brief Shader chain compilation and state migration tests. */
+
 #include "tests/shader_chain_fixture.h"
 #include "tests/shader_chain/default_chain_mirror.h"
 #include "tests/shader_chain/lifecycle.h"
 
 namespace hs_test::shader_chain_tests {
 
-// Transactional refusals, migration, determinism and budgets.
-
+/// @brief Checks that a rejected edit preserves the committed render.
+/// @param program Live default chain.
+/// @param request Replacement entries.
+/// @param expected Expected refusal code.
+/// @param expected_index Expected offending entry index.
+/// @param ctx Resources for the comparison sweep.
+/// @param baseline Sweep colors before the edit.
 inline void expect_refusal(In::ChainProgram &program,
                            std::span<const In::ChainEntryRequest> request,
                            In::ChainStatus expected, int16_t expected_index,
@@ -26,6 +34,7 @@ inline void expect_refusal(In::ChainProgram &program,
   expect_sweep_identical(after, baseline);
 }
 
+/// Malformed chains leave the active program intact.
 inline void test_shader_chain_refusal_shape() {
   auto fixture = std::make_unique<ProgramFixture>();
   In::ChainProgram &program = fixture->program;
@@ -128,6 +137,7 @@ inline void test_shader_chain_refusal_shape() {
   program.clear();
 }
 
+/// Arena and parameter limits admit exact fits and reject overflows.
 inline void test_shader_chain_refusal_budget_overflows() {
   auto oversized_table = In::OPERATOR_TABLE;
   oversized_table[0].runtime.param.size = 0xfffffffcu;
@@ -233,6 +243,7 @@ inline void test_shader_chain_refusal_budget_overflows() {
   widest->program.clear();
 }
 
+/// A failed migration discards the candidate and preserves live state.
 inline void test_shader_chain_refusal_migrate_failed() {
   CountLifecycle::reset();
   auto fixture =
@@ -363,7 +374,8 @@ inline void test_shader_chain_column_states_outlive_evaluation() {
 
 /** @brief Operator table whose @p Model entry counts its `run` calls.
  *  @tparam Model Operator model to count.
- *  @param runs Counter incremented per call; outlives the table. */
+ *  @param runs Counter that must outlive the table.
+ *  @return Operator table with the selected entry instrumented. */
 template <typename Model> inline auto run_counting_table(int &runs) {
   static int *counter = nullptr;
   static decltype(In::OperatorRuntime::run) forward = nullptr;
@@ -514,6 +526,7 @@ inline void test_shader_chain_held_field_keeps_one_evaluation() {
   }
 }
 
+/// Only matching instance and operator identities inherit state.
 inline void test_shader_chain_state_identity_migration() {
   CountLifecycle::reset();
   auto fixture =
@@ -573,6 +586,7 @@ inline void test_shader_chain_state_identity_migration() {
                CountLifecycle::inits + CountLifecycle::migrates);
 }
 
+/// Inserting a camera preserves the original walk and source clocks.
 inline void test_shader_chain_state_continuity() {
   auto fixture = std::make_unique<ProgramFixture>();
   In::ChainProgram &program = fixture->program;
@@ -609,6 +623,7 @@ inline void test_shader_chain_state_continuity() {
   program.clear();
 }
 
+/// Moving operators preserves their phases and noise seed.
 inline void test_shader_chain_operator_state_migration() {
   auto fixture = std::make_unique<ProgramFixture>();
   auto &program = fixture->program;
@@ -649,6 +664,7 @@ inline void test_shader_chain_operator_state_migration() {
                sample);
 }
 
+/// Matching identities reproduce the seeded walk and rendered colors.
 inline void test_shader_chain_determinism() {
   auto first = std::make_unique<ProgramFixture>();
   auto second = std::make_unique<ProgramFixture>();
@@ -731,6 +747,7 @@ inline size_t accounted_chain_bytes(const In::ChainProgram &program,
   return bytes;
 }
 
+/// Qualified field names and arena usage match the compiled layout.
 inline void test_shader_chain_param_names_and_budget() {
   static_assert(In::PER_PARAM_NAME_BYTES ==
                 In::MAX_INSTANCE_ID + 1 + In::MAX_FIELD_ID + 1);

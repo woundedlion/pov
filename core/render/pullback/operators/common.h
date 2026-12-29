@@ -63,7 +63,8 @@ namespace Interp {
  *   with a trailing `const TranslationLattice &` instead; an entry's source
  *   is `ChainProgram::lattice_source`.
  * - `run(const Input &, const FrameContext &, const Params &,
- *   const Prepared &)` — returns the per-sample `Output`.
+ *   const Prepared &)` — returns the per-sample `Output`. Models declaring
+ *   `FRAGMENT_INPUT` omit `run`.
  * - `FRAGMENT_INPUT` and `apply(float, const Fragment &, const Prepared &)`
  *   — optional material hook. The runtime forwards the input carrier and
  *   the paired source calls `apply` for each visible hit.

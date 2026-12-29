@@ -207,7 +207,13 @@ inline void test_sphere_bake_cache() {
     HS_EXPECT_NE(value, -128);
 }
 
-/** @brief Samples a chosen face at the ratios of a shared edge direction. */
+/**
+ * @brief Samples a shared cube edge from one face.
+ * @param view Prepared sphere lookup table.
+ * @param face Index of the adjacent face to sample.
+ * @param direction Cube edge point with two unit-magnitude components.
+ * @return Interpolated value on that face.
+ */
 inline float sphere_edge_face_sample(const Pattern::SphereLutView &view,
                                      int face, const math::Vector &direction) {
   float u = 0.0f;

@@ -196,6 +196,8 @@ namespace conway_soak_tests {
  * @brief White-box accessor for HankinSolids' graph-walk state.
  */
 struct HankinWalkProbe {
+  /// @param fx Walk to advance.
+  /// @return Whether the node changed within `ARRIVAL_FRAMES`.
   template <int W, int H>
   static bool advance_to_arrival(HankinSolids<W, H> &fx) {
     const int before = node(fx);

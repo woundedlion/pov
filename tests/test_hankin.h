@@ -20,7 +20,9 @@
 namespace hs_test {
 namespace hankin_tests {
 
+/// Arena storage for compiled Hankin geometry.
 inline uint8_t hankin_target_buf[256 * 1024];
+/// Scratch storage for Hankin construction.
 inline uint8_t hankin_temp_buf[256 * 1024];
 
 // ---------------------------------------------------------------------------
@@ -594,8 +596,11 @@ inline void test_compile_hankin_on_hankin_output() {
 // Far-star-point guard
 // ---------------------------------------------------------------------------
 
+/// First work arena for the resonance sweep.
 inline uint8_t hankin_reso_a[512 * 1024];
+/// Second work arena for the resonance sweep.
 inline uint8_t hankin_reso_b[512 * 1024];
+/// Storage for the resonance sweep's seed mesh.
 inline uint8_t hankin_reso_target[512 * 1024];
 
 /**
@@ -692,6 +697,7 @@ inline void test_update_hankin_near_parallel_angle_is_continuous() {
 // solve_hankin_vertex conditioning
 // ---------------------------------------------------------------------------
 
+/// Arena storage for a single crafted corner.
 inline uint8_t hankin_corner_buf[1024];
 
 /** @brief One hand-compiled Hankin corner at +Z on the unit sphere. */
@@ -776,9 +782,12 @@ inline void test_solve_hankin_vertex_branches() {
   }
 }
 
+/// Geometry of a spherical corner.
 struct HankinCornerShape {
+  /// Previous and next arc lengths in radians, then included angle in degrees.
   float d_prev, d_next, alpha_degrees;
 };
+/// Asymmetric corners for contact-angle sweeps.
 inline constexpr HankinCornerShape CORNER_SHAPES[] = {{0.3f, 0.9f, 90.0f},
                                                       {0.45f, 0.5f, 108.0f},
                                                       {0.35f, 0.6f, 120.0f},

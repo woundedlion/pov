@@ -111,8 +111,7 @@ CUSTOM_PAD_BOARD = """(kicad_pcb
 	)
 )"""
 
-# A through-hole pad on GND whose only copper is the In1 pour it sits in, with
-# a solid pour spanning the through-hole pads.
+# Two through-hole GND pads joined only by one solid In1 pour.
 POUR_BOARD = """(kicad_pcb
 \t(layers
 \t\t(0 "F.Cu" signal)

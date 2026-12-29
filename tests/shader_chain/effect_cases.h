@@ -4,6 +4,9 @@
  */
 #pragma once
 
+/** @file effect_cases.h
+ * @brief Shader chain effect tests. */
+
 #include "tests/shader_chain_fixture.h"
 #include "tests/composed_frame_fixture.h"
 #include "effects/AlienCore.h"
@@ -11,8 +14,6 @@
 #include <concepts>
 
 namespace hs_test::shader_chain_tests {
-
-// ShaderChain effect parity, parameter admission and column-time sampling.
 
 /** @brief Late-bound temporal storage retains two fragment geometry recipes. */
 inline void test_shader_chain_late_fragment_cache_binding() {
@@ -551,6 +552,7 @@ inline void test_shader_chain_composed_frame_parity_affine_through_warp() {
   check_composed_frame_parity<FX, true>(FX::PRESETS[0].params);
 }
 
+/// The default effect registers its schema and accepts coverage edits.
 inline void test_shader_chain_effect_registers_params() {
   reset_globals();
   ShaderChain<96, 20> effect;
@@ -596,6 +598,7 @@ inline void test_shader_chain_effect_registers_params() {
   HS_EXPECT_GT((frame_energy<96, 20>(effect)), 0u);
 }
 
+/// Invalid axis edits and failed batches leave requested values intact.
 inline void test_shader_chain_parameter_admission() {
   reset_globals();
   ShaderChain<96, 20> effect;
@@ -665,6 +668,7 @@ inline void test_shader_chain_parameter_admission() {
   effect.advance_display();
 }
 
+/// Edge-dependent modes require a projection that supplies edge distances.
 inline void test_shader_chain_edge_distance_admission() {
   struct UnrelatedModel {
     struct Params {
@@ -1021,6 +1025,7 @@ inline void test_shader_chain_manual_write_ends_preview() {
   HS_EXPECT_FALSE(program.clear_source_morph());
 }
 
+/// Changing an instance name refreshes the schema and parameter names.
 inline void test_shader_chain_effect_rebind_generation() {
   reset_globals();
   ShaderChain<96, 20> effect;
@@ -1042,6 +1047,7 @@ inline void test_shader_chain_effect_rebind_generation() {
   effect.advance_display();
 }
 
+/// A refused chain preserves the schema and renders the committed program.
 inline void test_shader_chain_effect_refusal_keeps_schema() {
   reset_globals();
   ShaderChain<96, 20> effect;

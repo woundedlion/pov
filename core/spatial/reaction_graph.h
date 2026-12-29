@@ -35,7 +35,7 @@ inline constexpr float D_AVG = 0.0404505398f; // sqrt(4π / 7680)
 // node()'s `(RD_N - 1)` divisor degenerates (divide-by-zero) when RD_N <= 1.
 static_assert(RD_N >= 2, "node() lattice mapping degenerates when RD_N <= 1");
 
-// Neighbor offsets and stored node indices are int16_t.
+// Neighbor offsets and the test-only neighbor table are int16_t.
 static_assert(RD_N <= INT16_MAX, "node index must fit int16_t");
 
 // D_AVG = sqrt(4π / RD_N), so D_AVG*D_AVG*RD_N must equal 4π (12.566...). sqrtf
@@ -287,6 +287,7 @@ private:
         break;
       }
     }
+    // no death case: the generated lattice converges within the cap.
     HS_CHECK(converged,
              "find_nearest_node hit the 64-iter cap without converging "
              "(RD_N grew past the calibrated hop bound)");

@@ -18,9 +18,9 @@
 namespace hs_test {
 namespace spatial_tests {
 
-// Module-scope scratch buffer, re-based by a fresh Arena in each test; nothing
-// pointing into it outlives its test.
+/// Capacity of the spatial scratch arena in bytes.
 inline constexpr size_t SPATIAL_BUF_BYTES = 128 * 1024;
+/// Scratch storage shared across tests. Allocations expire with the test.
 inline uint8_t spatial_buf[SPATIAL_BUF_BYTES];
 
 // ============================================================================

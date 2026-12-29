@@ -497,7 +497,7 @@ public:
   }
 
   /** @brief Number of spatial copies in the prepared pipeline.
-   * @return Product of world-stage copy counts. */
+   * @return Product of the copy counts of stages that select copies. */
   int copy_count() const { return pipeline().copy_count(); }
   /** @brief Selects one spatial copy for timed evaluation.
    * @param copy Flattened copy index. */

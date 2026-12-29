@@ -568,7 +568,7 @@ template <int W, int H> inline void check_shader_melt_flow() {
     }
 }
 
-/** @brief Check both display sizes, including the long-table normalization. */
+/** @brief Melt preserves seam continuity and sheet order at both sizes. */
 inline void test_shader_melt_flow() {
   check_shader_melt_flow<96, 20>();
   check_shader_melt_flow<288, 144>();

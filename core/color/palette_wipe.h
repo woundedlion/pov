@@ -12,8 +12,8 @@
 #include "core/color/baked_palette.h"
 
 /**
- * @brief One palette cross-fade: the snapshots a ColorWipe interpolates and
- *        the rebake window that follows it.
+ * @brief Snapshots interpolated by ColorWipe and per-frame LUT rebakes
+ *        during the wipe.
  * @details The snapshots must outlive the wipe — a ColorWipe holds references
  * to them — so a caller whose rollover can fire mid-wipe gates on in_flight().
  */

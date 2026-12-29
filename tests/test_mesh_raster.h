@@ -695,10 +695,11 @@ struct BakeAccounting {
 };
 
 /**
- * @brief Bakes islamic mesh `idx` at a scaled pixel width and a chosen byte
- *        budget, returning the accounting counters.
- * @param pixel_scale Multiplies the natural pixel width (2*pi/W): < 1 refines
- *        the LUT grid (larger n), making the shrink/drop branches reachable.
+ * @brief Bakes an Islamic mesh under a lookup table budget.
+ * @param idx Islamic mesh index.
+ * @param pixel_scale Pixel width multiplier. Values below one refine the grid.
+ * @param budget_bytes Lookup table budget in bytes.
+ * @return Bake counters, zeroed on failure.
  */
 inline BakeAccounting bake_with_budget(size_t idx, float pixel_scale,
                                        size_t budget_bytes) {

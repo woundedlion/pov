@@ -6,6 +6,9 @@
  */
 #pragma once
 
+/** @file test_shader_chain.h
+ * @brief Chain status wire names and test registration. */
+
 #include "tests/shader_chain_fixture.h"
 #include "tests/shader_chain/default_chain_mirror.h"
 #include "tests/shader_chain/lifecycle.h"
@@ -37,7 +40,8 @@ static_assert(In::Op::curl_intervals(In::Op::CurlIntegrator::EULER1) == 1);
 static_assert(In::Op::curl_intervals(In::Op::CurlIntegrator::MIDPOINT2) == 2);
 static_assert(In::Op::curl_intervals(In::Op::CurlIntegrator::MIDPOINT4) == 4);
 
-// The wire spellings are the JS contract.
+/// @param status Interpreter status.
+/// @return Wire spelling expected by the JavaScript client.
 inline const char *expected_chain_status_name(In::ChainStatus status) {
   switch (status) {
   case In::ChainStatus::OK:

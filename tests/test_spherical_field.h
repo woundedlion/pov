@@ -399,7 +399,7 @@ inline void test_rgb_sampler_matches_generic_sampler() {
   expect_rgb_sampler_matches_generic<3, 1>();
 }
 
-/** @brief U16 rgb sampler error bound. */
+/** @brief The 16-bit Q15 sampler stays within 8 counts of the float sampler. */
 inline void test_u16_rgb_sampler_error_bound() {
   struct U16Rgb {
     uint16_t r, g, b;

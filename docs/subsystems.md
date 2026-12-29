@@ -661,7 +661,7 @@ The rendering pipeline splits shape definitions from rasterization. `sdf.h` defi
 
 `scan.h` is an umbrella over `core/render/scan/`: `core/render/scan/raster.h` defines `Scan::rasterize()`, which drives the scanline loop and anti-aliasing; `core/render/scan/shapes.h`, `core/render/scan/ring_stack.h`, `core/render/scan/mesh.h`, `core/render/scan/shader.h`, `core/render/scan/volume.h` and `core/render/scan/four_stroke.h` hold the convenience wrappers that pair SDF shapes with the rasterizer.
 
-`core/render/scan/mesh_capture.h` owns mesh visibility, vertex motion and column-time deformation capture; `core/render/scan/mesh_capture.cpp` implements its non-template helpers.
+`core/render/scan/mesh_capture.h` owns mesh visibility and column-time deformation capture. `core/render/scan/mesh_capture.cpp` implements its non-template helpers. Include `core/render/scan/mesh_motion.h` directly to plan vertex motion for meshes on model paths under ripples.
 
 `sdf.h` is an umbrella over six of the headers in `core/render/sdf/`: the substrate every shape shares (azimuth intervals, row bounds, `DistanceResult`, the cap/annular span-emission helpers) in `core/render/sdf/common.h`, the polygon, star, flower, line and polyline leaves in `core/render/sdf/shapes.h`, the ring leaves in `rings.h`, the CSG operators in `csg.h`, `SDF::Face` with its congruence-class LUT in `face.h`, and the volumetric family in `core/render/sdf/volume.h`. Including `sdf.h` pulls in all six; the lattice, trace, framework, periodic-surface and face-class headers are included directly by their consumers.
 
@@ -1468,7 +1468,7 @@ recipe from another schema is rejected rather than silently misread.
 | `input` | `PaletteInputWindow{offset, span}` — the part of the key sequence spanned by the lookup coordinate |
 | `domain` | `PaletteDomain`: `STRAIGHT`, `MIRROR` (ping-pong), `VIGNETTE` (fades in and out at both ends), `FALLOFF` (holds, then fades out), `LOOP` (seamless, whole-turn hue winding) |
 | `easing` | `SegmentEase` between control keys: `LINEAR`, `COSINE`, `SMOOTHSTEP` |
-| `color_path` | `ColorPath::OKLCH_ARC` (polar, shortest-arc hue) or `OKLAB_CARTESIAN` (rectangular, straight through the neutral axis) |
+| `color_path` | `ColorPath::OKLCH_ARC` (polar, with unwrapped hue travel set by `hue`) or `OKLAB_CARTESIAN` (rectangular, straight through the neutral axis) |
 | `hue` | `HueControls`: `mode` (`HARMONY`, `SWEEP`, `CUSTOM`), `harmony` (`PaletteHarmony`), `direction` (`HueDirection`), `base_turns`, `spread_turns`, `sweep_turns`, `custom_turns[PALETTE_MAX_KEYS]` |
 | `lightness` | `AxisControls`: `curve` (`AxisCurve`: `CONSTANT`, `ASCENDING`, `DESCENDING`, `BELL`, `CUP`, `CUSTOM`), `center`, `range`, `custom[]` |
 | `chroma` | `ChromaControls`: an `axis` (`AxisControls`: curve/center/range/custom), plus `basis` (`ChromaBasis::LOCAL_GAMUT` or `ABSOLUTE`; `PATH_MINIMUM` holds its ordinal but is unimplemented and fails compilation) and `headroom` |
@@ -2029,7 +2029,7 @@ plot, scan, and pullback paths. They do not own a canvas or effect lifecycle.
 | `core/math/pixel_mapping.h` | Sphere/pixel coordinates using the calibrated LED-center latitude profile. |
 | `core/math/display_geometry.h` | Display latitude profiles, row spacing, and pole-cap geometry. |
 | `core/math/ripple.h` | Spherical ripple wavelet, ordered wave groups, and radial-transfer kernels. |
-| `core/math/spherical.h` | Canonical axes, sphere generators, tangent frames and bases, and parallel transport. |
+| `core/math/spherical.h` | Canonical axes, sphere generators, tangent frames and bases, parallel transport, great-circle arcs, small-circle distance, and angular sectors. |
 | `core/math/projections.h` | Bonne, Peirce quincuncial, Airocean, folded sinusoidal, and equirectangular sphere-to-plane kernels. |
 | `core/math/polyhedral_atlas.h` | Central projection onto a convex solid's faces, laid out as separate tiles. |
 | `core/math/cube_projection.h` | Raw and equiangular cube-face coordinates, cell grids, and D4 folding. |

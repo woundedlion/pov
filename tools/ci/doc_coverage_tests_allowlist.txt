@@ -60,7 +60,6 @@ tests/mesh_test_util.h
 tests/mindsplatter_palette_check.cpp
 tests/mindsplatter_whitebox.h
 tests/module_registry.h
-tests/pattern/sphere_lut.h
 tests/perf_bench.cpp
 tests/periodic_surface_benchmark.cpp
 tests/pixel_test_util.h
@@ -86,16 +85,10 @@ tests/ray_events/context.h
 tests/run_tests.cpp
 tests/runtime_display_geometry_check.cpp
 tests/scan/filled_shapes.h
-tests/shader_chain/default_chain_mirror.h
-tests/shader_chain/effect_cases.h
-tests/shader_chain/field_ops.h
-tests/shader_chain/lifecycle.h
-tests/shader_chain/lifecycle_cases.h
 tests/shader_chain/program_cases.h
 tests/shader_chain/projection_ops.h
 tests/shader_chain/sample_ops.h
 tests/shader_chain/sphere_ops.h
-tests/shader_chain/spherical_sources.h
 tests/shader_chain/tangent_cases.h
 tests/shader_chain/warp_ops.h
 tests/shader_chain_fixture.h
@@ -141,7 +134,6 @@ tests/test_ray_demonstrators.h
 tests/test_reaction_graph.h
 tests/test_sdf.h
 tests/test_sdf_patterns.h
-tests/test_shader_chain.h
 tests/test_shading.h
 tests/test_shapeshifter_surface.h
 tests/test_shapeshifter_tiles.h

@@ -452,7 +452,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=Path, required=True, help="new campaign directory")
     parser.add_argument("--pilot", type=Path, help="separate permitted test0 warm-start arm")
     parser.add_argument("--target-score", type=float, help="predeclared time-to-score threshold")
-    parser.add_argument("--indexed-replay", action="store_true")
+    parser.add_argument("--indexed-replay", action="store_true",
+                        help="Reuse ordered set indexes across compact replay moves in every arm")
     parser.add_argument("--variants", choices=VARIANTS, nargs="+", default=DEFAULT_VARIANTS,
                         help="search arms to compare (default: all but the exact population arms)")
     args = parser.parse_args(argv)
