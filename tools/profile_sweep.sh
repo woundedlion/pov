@@ -78,7 +78,7 @@ check_roster() {
   if [ -n "$missing" ] || [ -n "$extra" ]; then
     [ -n "$missing" ] && echo "profile_sweep: shown by the playlist but in no group: $missing" >&2
     [ -n "$extra" ] && echo "profile_sweep: swept but not shown by the playlist: $extra" >&2
-    echo "profile_sweep: add the effect to a group below," >&2
+    echo "profile_sweep: add 'run <Effect>' to a group in tools/profile_sweep.sh," >&2
     echo "or drop it if the playlist no longer carries it." >&2
     return 1
   fi

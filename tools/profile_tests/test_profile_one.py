@@ -299,6 +299,7 @@ class ProfileSweepTests(unittest.TestCase):
                 else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(effect, result.stderr)
+                    self.assertIn("tools/profile_sweep.sh", result.stderr)
 
     def test_sweep_checks_the_target_checkout(self):
         with tempfile.TemporaryDirectory() as directory:
