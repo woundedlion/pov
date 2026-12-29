@@ -323,9 +323,9 @@ struct ProjectionKindOf<Projection::Airocean<P, Horizontal, EdgeDistance>>
  * @tparam P Projection provider.
  * @tparam Solid Platonic solid table. */
 template <typename P, typename Solid>
-  requires requires { AtlasKindOf<Solid>::VALUE; }
+  requires(atlas_kind_of<Solid>() != ProjectionKind::NONE)
 struct ProjectionKindOf<Projection::PolyhedralAtlas<P, Solid>>
-    : TypedProjectionKind<AtlasKindOf<Solid>::VALUE> {};
+    : TypedProjectionKind<atlas_kind_of<Solid>()> {};
 /** @brief Equiangular cubed-sphere projection.
  * @tparam P Projection provider.
  * @tparam Folded Whether faces fold into the D4 eighth-triangle. */

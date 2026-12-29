@@ -769,29 +769,23 @@ template <> struct AtlasSolidFor<ProjectionKind::ICOSAHEDRAL> {
   using Type = Solids::Icosahedron; ///< Solid table.
 };
 
-/** @brief Atlas projection kind of a solid table, exposed as `VALUE`.
- * @tparam Solid Solid table. */
-template <typename Solid> struct AtlasKindOf;
-/** @brief Tetrahedral atlas kind. */
-template <> struct AtlasKindOf<Solids::Tetrahedron> {
-  static constexpr auto VALUE = ProjectionKind::TETRAHEDRAL; ///< Atlas kind.
-};
-/** @brief Cubic atlas kind. */
-template <> struct AtlasKindOf<Solids::Cube> {
-  static constexpr auto VALUE = ProjectionKind::CUBIC; ///< Atlas kind.
-};
-/** @brief Octahedral atlas kind. */
-template <> struct AtlasKindOf<Solids::Octahedron> {
-  static constexpr auto VALUE = ProjectionKind::OCTAHEDRAL; ///< Atlas kind.
-};
-/** @brief Dodecahedral atlas kind. */
-template <> struct AtlasKindOf<Solids::Dodecahedron> {
-  static constexpr auto VALUE = ProjectionKind::DODECAHEDRAL; ///< Atlas kind.
-};
-/** @brief Icosahedral atlas kind. */
-template <> struct AtlasKindOf<Solids::Icosahedron> {
-  static constexpr auto VALUE = ProjectionKind::ICOSAHEDRAL; ///< Atlas kind.
-};
+/** @brief Finds the polyhedral atlas for a solid table.
+ * @tparam Solid Solid table.
+ * @tparam Index First projection ordinal to inspect.
+ * @return Matching projection kind, or NONE for an unsupported solid. */
+template <typename Solid, size_t Index = 0>
+consteval ProjectionKind atlas_kind_of() {
+  constexpr auto KIND = static_cast<ProjectionKind>(Index);
+  if constexpr (KIND == ProjectionKind::NONE)
+    return KIND;
+  else {
+    if constexpr (is_polyhedral_atlas(KIND)) {
+      if constexpr (std::is_same_v<Solid, typename AtlasSolidFor<KIND>::Type>)
+        return KIND;
+    }
+    return atlas_kind_of<Solid, Index + 1>();
+  }
+}
 
 /** @brief Runtime topology for authored atlas projections.
  * @tparam Kind Projection algorithm.
