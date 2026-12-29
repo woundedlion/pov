@@ -1038,8 +1038,7 @@ public:
     if (time)
       p = turn_by_column<W, H>(*time, c, p);
     if (drifting)
-      p = Spacetime::rotate_by(
-          p, drift * (1.0f - Spacetime::SamplingSurface<W>::time(c)));
+      p = Spacetime::rotate_by(p, remaining_drift<W>(drift, c));
     return p;
   }
 

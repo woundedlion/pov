@@ -525,6 +525,19 @@ HS_HOT_INLINE SeeingFrame seeing_frame(const ColumnBasis &time, int column) {
 }
 
 /**
+ * @brief Drift from a column's sweep time to the frame endpoint.
+ * @tparam W Canvas width in columns.
+ * @param drift Rotation vector over the frame.
+ * @param x Column.
+ * @return Remaining rotation vector.
+ */
+template <int W>
+HS_HOT_INLINE inline math::Vector remaining_drift(const math::Vector &drift,
+                                                  int x) {
+  return drift * (1.0f - Spacetime::SamplingSurface<W>::time(x));
+}
+
+/**
  * @brief A direction turned by a drift still to come at a column's time.
  * @tparam W Canvas width in columns.
  * @param p Direction to turn.
@@ -535,8 +548,7 @@ HS_HOT_INLINE SeeingFrame seeing_frame(const ColumnBasis &time, int column) {
 template <int W>
 HS_HOT_FLASH_MEMBER math::Vector
 drifted_direction(const math::Vector &p, const math::Vector &drift, int x) {
-  return Spacetime::rotate_by(
-      p, drift * (1.0f - Spacetime::SamplingSurface<W>::time(x)));
+  return Spacetime::rotate_by(p, remaining_drift<W>(drift, x));
 }
 
 /**
@@ -637,8 +649,7 @@ private:
    * @param c First-arm column.
    */
   HS_FLASH_MEMBER void fill(int c) {
-    const math::Vector rotation =
-        time.drift * (1.0f - Spacetime::SamplingSurface<W>::time(c));
+    const math::Vector rotation = remaining_drift<W>(time.drift, c);
     const Spacetime::TurnCoefficients k =
         Spacetime::turn_coefficients(math::dot(rotation, rotation));
     table[c] = Spacetime::rotate_by(time.azimuth[c], rotation, k);
