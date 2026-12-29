@@ -4,7 +4,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
-from itertools import chain
+from itertools import chain, pairwise
 import random
 
 import hot_layout as hl
@@ -82,8 +82,10 @@ def _adjacent(ref, zones, reads):
     slots = defaultdict(list)
     for slot in _slots(ref, zones):
         slots[slot.before[0]].append(slot)
-    following = {a: b for zone in ("hot", "warm")
-                 for a, b in zip(zones[zone], zones[zone][1:])}
+    following = {}
+    for zone in ("hot", "warm"):
+        sections = (key for key in zones[zone] if not isinstance(key, int))
+        following.update(pairwise(sections))
     for (source, dest), cost in reads.pairs.most_common(64):
         if not cost or source not in ref.key_by_selector or dest not in ref.key_by_selector:
             continue

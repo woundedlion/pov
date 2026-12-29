@@ -59,6 +59,17 @@ class PrefetchMoves(unittest.TestCase):
         loss = prefetch.ForwardReads(self.base, {("b", 0, "c", 0, 0): 1}, self.config)
         self.assertLess(loss.saved({"c": (0x60007fc0, 32)}), 0)
 
+    def test_directed_exchange_preserves_padding_after_the_source(self):
+        zones = {"hot": ["a", 64, "x", "y", "b", "c"]}
+        sizes = dict(a=32, x=32, y=32, b=64, c=32)
+        ref = lref.build_reference_zones(zones, sizes, dict.fromkeys(sizes, 4))
+        reads = prefetch.ForwardReads(ref.reference_placement, {("a", 0, "b", 0, 0): 10}, self.config)
+        edits = next(moves._adjacent(ref, ref.zones, reads))
+        hot, _ = hl.phase_relocations(ref.program, ref.owners, ref.gated_by_effect, ref.zones["hot"], [],
+                                      ref.alignments, ref.start, [moves._record(ref, edits)])
+        key = ref.key_by_selector
+        self.assertEqual(hot, [key["a"], 64, key["b"], key["x"], key["y"], key["c"]])
+
     def test_directed_exchange_is_replayable(self):
         zones = {"hot": ["a", "x", "y", "b", "c"], "warm": [], "cold": []}
         sizes = dict.fromkeys(zones["hot"], 32)
