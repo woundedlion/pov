@@ -404,15 +404,19 @@ def _warn(message: str) -> None:
     print(f"[size-trail] {message}", file=sys.stderr)
 
 
+def _build_input_paths(root: str | Path, env=None) -> list[str]:
+    paths = _git(["ls-files", "-z", "--cached", "--others", "--exclude-standard",
+                  "--", *BUILD_INPUTS], root, env=env).split("\0")
+    return [path for path in paths if path]
+
+
 def working_tree(cwd: str | Path | None = None) -> str:
     """Write a tree of build inputs without changing the user's index."""
     root = _git(["rev-parse", "--show-toplevel"], cwd)
     with tempfile.TemporaryDirectory() as directory:
         env = dict(os.environ, GIT_INDEX_FILE=str(Path(directory) / "index"))
         _git(["read-tree", "HEAD"], root, env=env)
-        paths = _git(["ls-files", "-z", "--cached", "--others", "--exclude-standard",
-                      "--", *BUILD_INPUTS], root, env=env).split("\0")
-        paths = sorted(set(filter(None, paths)))
+        paths = sorted(set(_build_input_paths(root, env=env)))
         if paths:
             _git(["add", "-A", "--", *paths], root, env=env)
         return _git(["write-tree"], root, env=env)
@@ -423,10 +427,9 @@ def cmd_record(args) -> int:
     root = Path(_git(["rev-parse", "--show-toplevel"]))
     newest_input = None
     if not args.built:
-        paths = _git(["ls-files", "-z", "--cached", "--others", "--exclude-standard",
-                      "--", *BUILD_INPUTS], root).split("\0")
+        paths = _build_input_paths(root)
         newest_input = max(((root / path).stat().st_mtime_ns
-                            for path in paths if path and (root / path).is_file()),
+                            for path in paths if (root / path).is_file()),
                            default=None)
     found = collect(args.build_dir, envs, warn=_warn, newest_input=newest_input)
     if not found:
