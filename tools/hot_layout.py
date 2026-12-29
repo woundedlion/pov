@@ -57,6 +57,7 @@ import struct
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import NamedTuple
@@ -778,15 +779,18 @@ def cache_set(address):
     return address // CACHE_LINE_BYTES % CACHE_SETS
 
 
-def occupancy(sections: list[Section]) -> dict[int, list[int]]:
-    """Distinct lines per cache set, keyed by set index."""
-    lines: set[int] = set()
-    for section in sections:
-        lines.update(lines_of(section.address, section.size))
+def lines_by_set(spans: Iterable[tuple[int, int]]) -> dict[int, list[int]]:
+    """Group distinct physical lines of (address, size) spans by cache set."""
+    lines = {line for address, size in spans for line in lines_of(address, size)}
     per_set: dict[int, list[int]] = {}
     for line in sorted(lines):
         per_set.setdefault(line % CACHE_SETS, []).append(line)
     return per_set
+
+
+def occupancy(sections: list[Section]) -> dict[int, list[int]]:
+    """Distinct lines per cache set, keyed by set index."""
+    return lines_by_set((section.address, section.size) for section in sections)
 
 
 @dataclass
@@ -1636,9 +1640,9 @@ def _input_keys(labels, found, program, alignments, owners, forbidden):
 def check_gate_lines(gated_by_effect, addresses, program):
     """Check distinct physical lines of each gate at the proposed addresses."""
     for name, gated in gated_by_effect.items():
-        lines = {line for key in gated for line in lines_of(addresses[key], program.by_key[key].size)}
-        for index, count in Counter(line % CACHE_SETS for line in lines).items():
-            if count > MAX_LINES_PER_SET:
+        per_set = lines_by_set((addresses[key], program.by_key[key].size) for key in gated)
+        for index, lines in per_set.items():
+            if len(lines) > MAX_LINES_PER_SET:
                 raise RecipeDrift(f"gated set limit exceeded for {name} on cache set {index}")
 
 

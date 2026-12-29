@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -91,9 +90,8 @@ def _relink_manifest_issues(manifest: Mapping[str, Any], placement: lm.Placement
         if not set(selectors).issubset(manifest["inputs"]):
             issues.append(f"{gate}: missing gated input")
             continue
-        lines = {line for sel in selectors for line in hl.lines_of(*placement[sel])}
-        counts = Counter(line % hl.CACHE_SETS for line in lines)
-        if any(count > hl.MAX_LINES_PER_SET for count in counts.values()):
+        per_set = hl.lines_by_set(placement[sel] for sel in selectors)
+        if any(len(lines) > hl.MAX_LINES_PER_SET for lines in per_set.values()):
             issues.append(f"{gate}: relink exceeded gated set limit")
     for name, entry in manifest.get("veneers", {}).items():
         selector = lr.veneer_selector(name)
