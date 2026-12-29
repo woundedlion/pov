@@ -188,14 +188,13 @@ def terminal_edge_distances(layout):
 def pin_silk_marks(ctx, fixed):
     """Resolve jumper and terminal-pin silkscreen labels."""
     layout = ctx.layout
-    silk_marks = [(label, *fixed[ref][:2], 0, "B.SilkS")
-                  for label, ref in layout.jumper_marks]
+    silk_marks = [(label, *fixed[ref][:2]) for label, ref in layout.jumper_marks]
     for ref, pin_marks in (("J1", "+-"), ("J2", "DGC"),
                            ("J3A", layout.sync_marks), ("J3B", layout.sync_marks)):
         x, y, rot = fixed[ref]
         for pin, mark in enumerate(pin_marks):
             dx, dy = rotate_point((2.2, pin * 2.54), rot)
-            silk_marks.append((mark, x + dx, y + dy, 0, "B.SilkS"))
+            silk_marks.append((mark, x + dx, y + dy))
     return silk_marks
 
 

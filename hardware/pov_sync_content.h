@@ -12,7 +12,8 @@
 #pragma once
 
 #include "hardware/pov_sync_protocol.h"
-#include "core/math/3dmath.h"
+#include "core/math/fast_math.h"
+#include "core/math/math_constants.h"
 
 #include <cstdint>
 

@@ -10,6 +10,7 @@
  */
 
 #include <array>
+#include <cmath>
 
 #include "core/math/geometry.h"
 #include "core/math/math_constants.h"

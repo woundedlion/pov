@@ -101,7 +101,6 @@ static size_t init_stack_peak = 0;
 /// Bound on one effect's exposed parameters.
 inline constexpr size_t MAX_PARAMS = hs_wasm::ParamStreams::CAPACITY;
 
-static_assert(HS_ENABLE_CHAIN_INTERPRETER);
 static_assert(MAX_PARAMS >= Pullback::Interp::MAX_CHAIN_PARAMS,
               "MAX_PARAMS must cover the full chain parameter schema");
 
@@ -388,12 +387,13 @@ public:
    * @param t1 End time in integer microseconds.
    * @return Whether a live effect accepted the interval. */
   bool setPresentationInterval(double t0, double t1) {
-    constexpr double MAX_EXACT_INTEGER = 9007199254740991.0;
-    if (!current_effect || !(t0 >= 0 && t0 <= t1 && t1 <= MAX_EXACT_INTEGER) ||
-        std::floor(t0) != t0 || std::floor(t1) != t1)
+    constexpr uint64_t MAX_EXACT_INTEGER = (uint64_t{1} << 53) - 1;
+    uint64_t start, end;
+    if (!current_effect || !hs_wasm::exact_integer(t0, start) ||
+        !hs_wasm::exact_integer(t1, end) || start > end ||
+        end > MAX_EXACT_INTEGER)
       return false;
-    current_effect->set_presentation_interval(
-        {static_cast<uint64_t>(t0), static_cast<uint64_t>(t1)});
+    current_effect->set_presentation_interval({start, end});
     return true;
   }
 
@@ -986,7 +986,7 @@ public:
       uintptr_t base = emscripten_stack_get_base();
       uintptr_t end = emscripten_stack_get_end();
       emscripten::val m = emscripten::val::object();
-      m.set("high_water_mark", static_cast<size_t>(stack_high_water_mark()));
+      m.set("high_water_mark", stack_high_water_mark());
       m.set("init_high_water_mark", init_stack_peak);
       m.set("capacity", static_cast<size_t>(base >= end ? base - end : 0));
       metrics.set("stack", m);

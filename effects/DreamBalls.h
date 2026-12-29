@@ -677,7 +677,7 @@ private:
   HS_HOT_INLINE float edge_alpha(const Params &p, float opacity, float progress,
                                  float t) const {
     const float fade =
-        t == 1.0f ? opacity : opacity_start + (opacity - opacity_start) * t;
+        t == 1.0f ? opacity : hs::lerp(opacity_start, opacity, t);
     return p.alpha * fade * math::underpass_alpha(progress, p.weave_gap);
   }
 
@@ -774,9 +774,9 @@ private:
         const size_t target = head ? edges[vertex - vertex_count].v : vertex;
         const auto &from = base_vertices[source];
         const auto &to = base_vertices[target];
-        const float phase = orbit_angle(
-            phase_start + (orbit_phase - phase_start) * t, copy_offset,
-            static_cast<float>(source) * VERTEX_PHASE_STAGGER);
+        const float phase =
+            orbit_angle(hs::lerp(phase_start, orbit_phase, t), copy_offset,
+                        static_cast<float>(source) * VERTEX_PHASE_STAGGER);
         auto offset = tangent_orbit_offset(from, frame_u[source], phase);
         if (head)
           offset = math::parallel_transport(from, to, offset);
@@ -831,9 +831,8 @@ private:
         if (t == 1.0f)
           return target.vertices[vertex];
         const auto &base = solid.mesh_state.vertices[vertex];
-        const float angle =
-            orbit_angle(phase_start + (orbit_phase - phase_start) * t,
-                        vertex * VERTEX_PHASE_STAGGER, offset);
+        const float angle = orbit_angle(hs::lerp(phase_start, orbit_phase, t),
+                                        vertex * VERTEX_PHASE_STAGGER, offset);
         return orbit_vertex(
             base, tangent_orbit_offset(base, solid.tangent_u[vertex], angle),
             p.offset_radius);

@@ -9,6 +9,7 @@
  * and shader validation. */
 
 #include <concepts>
+#include <cstdint>
 #include <type_traits>
 #include "core/render/sdf.h"
 #include "core/render/shading.h"

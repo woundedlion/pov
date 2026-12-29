@@ -9,8 +9,6 @@
  * @brief Plot::Polyline: shared frame-time and column-time polyline strokes.
  */
 
-#include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>

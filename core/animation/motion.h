@@ -39,7 +39,7 @@ public:
                        ScalarFn easing) {
     HS_CHECK(samples >= 1, "Path: samples must be positive");
     // A non-empty path drops its last point before appending samples + 1.
-    size_t retained = points.is_empty() ? points.size() : points.size() - 1;
+    size_t retained = points.is_empty() ? 0 : points.size() - 1;
     HS_CHECK(retained + static_cast<size_t>(samples) + 1 <= RESOLUTION,
              "Path: retained samples exceed resolution");
     if (!points.is_empty())
@@ -607,8 +607,7 @@ public:
   RandomWalk(math::Orientation<CAP> &orientation, const math::Vector &v_start,
              FastNoiseLite &noise, Options options = Options(), int seed = 0)
       : OrientationDriver<RandomWalk<W, CAP>, CAP>(-1, false, &orientation),
-        v(math::Vector(v_start).normalized()), options(options),
-        noise_generator(noise) {
+        v(v_start.normalized()), options(options), noise_generator(noise) {
     HS_CHECK(math::finite(v_start),
              "RandomWalk start direction must be finite");
     HS_CHECK(

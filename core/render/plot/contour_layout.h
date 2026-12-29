@@ -10,7 +10,6 @@
  *        stack, and the per-frame inputs its renderers share.
  */
 
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>

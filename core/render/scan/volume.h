@@ -6,6 +6,8 @@
 
 #include "core/math/scalar_kernels.h"
 #include <array>
+#include <cfloat>
+#include <cstddef>
 #include <type_traits>
 #include <utility>
 #include "core/render/sdf.h"

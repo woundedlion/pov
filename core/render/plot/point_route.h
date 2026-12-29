@@ -20,6 +20,7 @@
 #include "core/render/canvas.h"
 #include "core/render/filter/screen_anti_alias.h"
 #include "core/render/plot/column_geometry.h"
+#include "core/render/plot/cull/region.h"
 #include "core/render/spacetime.h"
 #include "core/render/spacetime/crossing.h"
 

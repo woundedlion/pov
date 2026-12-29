@@ -13,8 +13,8 @@ from time import perf_counter
 from typing import TYPE_CHECKING
 
 import layout_model as lm
-from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, MAX_LINES_PER_SET
-from layout_polish import active_names, color_stride, members, retain, section_lines, worst_sets, zone_cap
+from hot_layout import CACHE_SETS, MAX_LINES_PER_SET
+from layout_polish import active_names, color_stride, covering, members, retain, section_lines, worst_sets, zone_cap
 from layout_records import refill_cost_bounds
 
 if TYPE_CHECKING:
@@ -429,12 +429,7 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
                 previous = best
                 worst = worst_sets(windows, seed, best, anchors, untraced,
                                    cost=cost, calibrated=calibrated, count=16, target_frames=target_frames)
-                moving = []
-                for sel, c in sorted(best.items()):
-                    key = ref_state.key_by_selector[sel]
-                    size = ref_state.program.by_key[key].size
-                    if any(((s - c) % CACHE_SETS) * CACHE_LINE_BYTES < size for s in worst):
-                        moving.append(sel)
+                moving = covering(ref_state, best, worst)
                 if not moving:
                     break
             domains = {}

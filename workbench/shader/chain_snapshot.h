@@ -9,6 +9,7 @@
  * @brief Serializable ShaderChain snapshot and its restore result codes.
  */
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>

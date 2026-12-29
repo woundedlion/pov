@@ -10,7 +10,7 @@
 
 #include "core/math/scalar_noise.h"
 #include "core/math/scalar_kernels.h"
-#include "core/math/3dmath.h"
+#include "core/math/fast_math.h"
 #include <tuple>
 #include "core/color/palette.h"
 #include "core/color/color_space.h"
@@ -310,10 +310,10 @@ struct PinchModifier {
 
   /**
    * @brief Constructs with an optional tension driver.
-   * @param t Pointer to the tension value, or null for pass-through.
+   * @param tension Pointer to the tension value, or null for pass-through.
    *   The non-null pointee must outlive this modifier.
    */
-  PinchModifier(const float *t = nullptr) : tension(t) {}
+  PinchModifier(const float *tension = nullptr) : tension(tension) {}
 
   /**
    * @brief Pinches or expands the coordinate around the domain center.

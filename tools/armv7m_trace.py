@@ -584,7 +584,7 @@ class Armv7mEmulator:
             diagnostic_image_sha256=diagnostic_image_sha256,
             workload_id=workload_id,
             evidence_level="ordered",
-            sampling_method="armv7em_emulator",
+            sampling_method=lr.EMULATOR_TRACE_SOURCE,
             rate_hz=None,
             lost_events=lr.LostEvents(),
             symbols=symbols,
@@ -1325,7 +1325,7 @@ def ingest_debug_monitor_trace(
     lost_events: lr.LostEvents | None = None,
 ) -> lr.TraceRecord:
     """Ingest on-board `DEMCR.MON_EN` single-step PC frames against shipping ELF bytes."""
-    if trace_source not in ("debug_monitor", "debug_monitor_step"):
+    if trace_source not in lr.DEBUG_MONITOR_TRACE_SOURCES:
         raise ValueError(f"unsupported debug monitor trace_source: {trace_source!r}")
     if not frames:
         raise ValueError("frames must not be empty")

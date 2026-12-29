@@ -25,6 +25,7 @@
 #include <FastLED.h>
 #endif
 #include "core/render/canvas.h"
+#include <atomic>
 #include <utility>
 
 /**

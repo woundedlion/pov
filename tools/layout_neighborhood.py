@@ -62,11 +62,8 @@ class _WindowReplay:
         self.policy = policy
         self.expired = expired
         self.cache = trace_cache_dir
-        self.costs = dict(
-            calibrated=model.calibrated and wl.calibrated is not False,
-            seq_cost_us=model.sequential_refill_cost_us,
-            nonseq_cost_us=model.nonsequential_refill_cost_us,
-        )
+        self.model = model
+        self.calibrated = model.calibrated
         self.windows = []
         self.target_us = max(workload_anchor_for_window(wl, win) for win in meta.windows)
         for win in meta.windows:
@@ -83,9 +80,9 @@ class _WindowReplay:
             )))
 
     def _predict(self, frame, anchor_us, baseline, counts):
-        return tuple(lm.predict_workload_headroom(
-            [lm.FrameRefillDelta(frame, anchor_us, *before, *after)], **self.costs
-        ).predicted_peak_u_us for before, after in zip(baseline, counts, strict=True))
+        return tuple(lm.predict_for_workload(
+            [lm.FrameRefillDelta(frame, anchor_us, *before, *after)], self.model, self.wl, calibrated=self.calibrated,
+        ).frame_predictions_us[0] for before, after in zip(baseline, counts, strict=True))
 
     def inspect(self, layout, limit=float("inf")):
         """Locate repeated refills on the worst violation or the original target."""

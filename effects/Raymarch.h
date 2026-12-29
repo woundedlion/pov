@@ -575,8 +575,6 @@ private:
 
       math::Quaternion world_q = camera.get() * raw_quats[i] *
                                  volume_spins[i].orientation.get() * spin_q;
-      math::Vector tangent = math::rotate(math::Vector(1, 0, 0), world_q);
-      math::Vector half_w = blinn_phong_half(center, tangent);
 
       float palette_offset =
           palette_phase + static_cast<float>(i) / active_count;
@@ -600,6 +598,8 @@ private:
                                  column_fn, max_steps, aa_width, *columns);
         continue;
       }
+      math::Vector tangent = math::rotate(math::Vector(1, 0, 0), world_q);
+      math::Vector half_w = blinn_phong_half(center, tangent);
       auto frag_fn = [&](const math::Vector &loc, Fragment &frag) HS_O3_FN {
         frag.color =
             shade_hit(torus, loc, world_q, center, half_w, palette_offset);

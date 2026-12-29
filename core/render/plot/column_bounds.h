@@ -9,6 +9,7 @@
 #include "core/render/clip.h"
 #include "core/render/spacetime/swept_bound.h"
 #include "core/render/plot/column_geometry.h"
+#include "core/render/plot/cull/region.h"
 
 /** @file column_bounds.h @brief Swept edge culling and column walk frame bounds. */
 

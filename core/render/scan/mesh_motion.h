@@ -17,7 +17,7 @@
 #include "core/animation/animation.h"
 #include "core/animation/ripple_motion.h"
 #include "core/animation/transformer.h"
-#include "core/render/scan/mesh.h"
+#include "core/render/scan/mesh_capture.h"
 
 namespace Scan {
 

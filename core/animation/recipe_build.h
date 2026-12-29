@@ -421,10 +421,7 @@ protected:
     if (build_continuation != BuildContinuation::FINISH ||
         next >= build_step_count ||
         build_step_chain[next].op != Solids::Op::DUAL || dt_pair_at(next) ||
-        build_step_chain[build_step].op == Solids::Op::DUAL ||
-        build_step_chain[build_step].op == Solids::Op::HANKIN ||
-        build_next_seed.face_counts.empty() ||
-        !bridge_preparation.topology.empty())
+        build_next_seed.face_counts.empty())
       return;
     if (offset + bridge_preparation_bytes(build_next_seed, alignment) >
         device_persistent_budget)

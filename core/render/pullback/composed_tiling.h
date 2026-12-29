@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <type_traits>
 #include "core/render/pullback/composed_effect.h"
 #include "core/render/pullback/sphere_tiling.h"
 #include "core/render/pullback/spherical_tiling_source.h"

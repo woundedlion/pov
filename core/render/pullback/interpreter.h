@@ -8,11 +8,13 @@
 
 #if HS_ENABLE_CHAIN_INTERPRETER
 
+#include <algorithm>
 #include <bit>
 #include <limits>
 
 #include <cstring>
 #include <new>
+#include <utility>
 
 #include "core/engine/concepts.h"
 #include "core/math/easing.h"

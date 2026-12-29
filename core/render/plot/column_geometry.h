@@ -7,13 +7,9 @@
 #include "core/engine/concepts.h"
 #include "core/memory.h"
 #include "core/render/shading.h"
-#include "core/render/plot/cull/samplers.h"
 #include "core/render/canvas.h"
-#include "core/render/filter/screen_anti_alias.h"
-#include "core/render/plot/raster_config.h"
-#include "core/render/spacetime/crossing.h"
-#include "core/render/spacetime/pose_table.h"
-#include "core/render/spacetime/swept_bound.h"
+#include "core/render/spacetime/motion.h"
+#include "core/render/spacetime/surface.h"
 #include "core/render/spacetime/worldlines.h"
 
 /** @file column_geometry.h @brief Geometry callbacks, edge descriptors and meridian crossings. */

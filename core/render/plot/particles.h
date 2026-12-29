@@ -4,10 +4,8 @@
  */
 #pragma once
 #include <type_traits>
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include "core/math/geometry.h"
 #include "core/render/shading.h"
 #include "core/render/canvas.h"

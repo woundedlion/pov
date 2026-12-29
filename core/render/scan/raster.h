@@ -6,6 +6,10 @@
 
 #include "core/math/scalar_kernels.h"
 #include <algorithm>
+#include <cfloat>
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <type_traits>
 #include "core/render/sdf.h"

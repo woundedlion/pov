@@ -11,7 +11,7 @@
 #include "core/math/scalar_kernels.h"
 #include "core/color/pixel.h"
 #include "core/color/gamut_lut.h"
-#include "core/math/3dmath.h"
+#include "core/math/fast_math.h"
 #include "core/memory.h"
 
 /**

@@ -102,12 +102,10 @@ def annotations(ctx, placement, foot_nodes):
         lines.append(f'\t(gr_text {sexp.quote("USB PLUG KEEP-OUT")} (at 5.3 {usb_label_y} 90)'
                      f' (layer "Dwgs.User") (uuid "{uid(site="pcb.py:main")}") '
                      '(effects (font (size 0.8 0.8) (thickness 0.15))))')
-        silk_marks = pin_silk_marks(ctx, fixed)
-        for text, x, y, angle, layer in silk_marks:
-            justify = " (justify mirror)" if layer == "B.SilkS" else ""
-            lines.append(f'\t(gr_text {sexp.quote(text)} (at {fmt(x)} {fmt(y)} {angle})'
-                         f' (layer "{layer}") (uuid "{uid(site="pcb.py:main")}") '
-                         f'(effects (font (size 0.8 0.8) (thickness 0.15)){justify}))')
+        for text, x, y in pin_silk_marks(ctx, fixed):
+            lines.append(f'\t(gr_text {sexp.quote(text)} (at {fmt(x)} {fmt(y)} 0)'
+                         f' (layer "B.SilkS") (uuid "{uid(site="pcb.py:main")}") '
+                         '(effects (font (size 0.8 0.8) (thickness 0.15)) (justify mirror)))')
         for ref, label in (("J1", "PWR"), ("J2", "LED OUT"),
                            ("J3A", "SYNC IN"), ("J3B", "SYNC OUT")):
             x, y, rot = fixed[ref]

@@ -366,7 +366,7 @@ HS_HOT_INLINE inline CapColumns cap_columns(const ClipRegion &cr) {
 template <int W>
 HS_HOT_INLINE inline CapColumns
 cap_window_columns(const Spacetime::TimeWindow &window) {
-  constexpr float COLUMN = math::TWO_PI_F / W;
+  constexpr float COLUMN = math::RADIANS_PER_COLUMN<W>;
   const float count = static_cast<float>(window.end - window.begin);
   return {band_centre_column(window.begin, count) * COLUMN,
           cap_half_columns(count) * COLUMN, window.active, math::PI_F};
@@ -890,7 +890,7 @@ make_cartesian_quadrant_clip(const ClipRegion &cr) {
 
   const float half_width =
       math::PI_F * 0.5f + static_cast<float>(cr.margin + COL_FOOTPRINT) *
-                              (2.0f * math::PI_F / static_cast<float>(W));
+                              math::RADIANS_PER_COLUMN<W>;
   if (half_width >= math::PI_F)
     return CartesianQuadrantClip{};
   q.meridian_sign = cr.x_start == 0 ? 1.0f : -1.0f;

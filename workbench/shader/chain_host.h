@@ -10,11 +10,18 @@
 #if HS_ENABLE_CHAIN_INTERPRETER
 
 #include <algorithm>
+#include <array>
 #include <bit>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 /**
  * @file chain_host.h

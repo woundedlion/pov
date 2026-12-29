@@ -433,7 +433,7 @@ def fp_bbox(node, pads_only=False, graphic_layers=None):
             for x, y in _graphic_arc_points(c):
                 xs.append(x); ys.append(y)
         elif c[0] in ("fp_rect", "fp_line", "fp_poly"):
-            for k in ("start", "end", "center"):
+            for k in ("start", "end"):
                 v = sexp.val(c, k)
                 if v:
                     xs.append(float(v[0])); ys.append(float(v[1]))

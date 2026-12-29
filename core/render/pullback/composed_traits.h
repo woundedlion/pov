@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <type_traits>
+#include <utility>
 #include "core/color/authored_palette.h"
 #include "core/color/gamut_lut.h"
 #include "core/color/palette_cycler.h"

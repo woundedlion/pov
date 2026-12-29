@@ -8,7 +8,11 @@
 #include <limits>
 #include "core/render/filter/screen_anti_alias.h"
 #include "core/render/plot/cull/samplers.h"
+#include "core/render/plot/cull/spans.h"
 #include "core/render/plot/column_bounds.h"
+#include "core/render/spacetime/crossing.h"
+#include "core/render/spacetime/pose_table.h"
+#include "core/render/spacetime/worldlines.h"
 
 /** @file edge_worldsheet.h @brief Moving edge paths, world bases and column plans. */
 
@@ -148,7 +152,7 @@ struct EdgeWorldsheet {
   template <int W, int H>
   HS_HOT_INLINE static bool single_lattice_sample(const math::Vector &a,
                                                   const math::Vector &b) {
-    constexpr float COLUMN_SCALE = W / (2.0f * math::PI_F);
+    constexpr float COLUMN_SCALE = math::COLUMNS_PER_RADIAN<W>;
     constexpr float LIMIT = 1.49f;
     const float row_scale = math::ROWS_PER_RADIAN<H>;
     const math::Vector chord = b - a;
@@ -237,7 +241,7 @@ struct EdgeWorldsheet {
 #endif
     const float base_step = math::RADIANS_PER_COLUMN<W>;
     constexpr float SUPPORT = 2.0f;
-    constexpr float KX = W / (2.0f * math::PI_F);
+    constexpr float KX = math::COLUMNS_PER_RADIAN<W>;
     const float ky = math::ROWS_PER_RADIAN<H>;
     const float count = float(lattice(pieces));
     constexpr float ROUNDING_PAD = 8e-6f;

@@ -15,6 +15,7 @@
 #include <cstdint>
 
 #include "core/math/3dmath.h"
+#include "core/math/pixel_mapping.h"
 #include "core/memory.h"
 #include "core/platform/attributes.h"
 #include "core/render/canvas.h"
@@ -201,7 +202,7 @@ public:
     }
     if (planar)
       chords.prepare(canvas, fabsf(frame.amplitude) * abs_rate + spin +
-                                 2.0f * math::PI_F / W);
+                                 math::RADIANS_PER_COLUMN<W>);
 
     ScratchScope chunk_scope(scratch_arena_a);
     auto *vertices =

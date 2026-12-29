@@ -243,13 +243,10 @@ public:
   /**
    * @brief Resolves one control key to the OKLCh color it authors.
    * @param index Key index; clamped to the live key range.
-   * @return The key with both axes, the chroma basis and hue torsion applied,
-   * or a zeroed color when the palette holds no keys.
+   * @return The key with both axes, the chroma basis and hue torsion applied.
    */
   OKLCH resolved_oklch_key(int index) const {
     const int last = static_cast<int>(key_count) - 1;
-    if (last < 0)
-      return {};
     index = hs::clamp(index, 0, last);
     return resolve_key(
         resolve_axes(keys[index], lightness_axis, chroma_axis, index, last));

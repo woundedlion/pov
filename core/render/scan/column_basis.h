@@ -524,6 +524,14 @@ HS_HOT_INLINE SeeingFrame seeing_frame(const ColumnBasis &time, int column) {
           math::TrigLUT<W, H>::sin_theta[column]};
 }
 
+/** @brief Fraction of the sweep after a column's sample.
+ * @tparam W Canvas width in columns.
+ * @param x Column.
+ * @return Fraction of one frame remaining. */
+template <int W> HS_HOT_INLINE inline float remaining_sweep_fraction(int x) {
+  return 1.0f - Spacetime::SamplingSurface<W>::time(x);
+}
+
 /**
  * @brief Drift from a column's sweep time to the frame endpoint.
  * @tparam W Canvas width in columns.
@@ -534,7 +542,7 @@ HS_HOT_INLINE SeeingFrame seeing_frame(const ColumnBasis &time, int column) {
 template <int W>
 HS_HOT_INLINE inline math::Vector remaining_drift(const math::Vector &drift,
                                                   int x) {
-  return drift * (1.0f - Spacetime::SamplingSurface<W>::time(x));
+  return drift * remaining_sweep_fraction<W>(x);
 }
 
 /**
@@ -706,7 +714,7 @@ HS_FLASH_MEMBER inline bool settle_drift(const ColumnBasis &time,
   // Column fractions are 2/W apart; odd spans have a farther endpoint.
   if (angle * static_cast<float>(reach) / (W / 2) > DRIFT_SETTLE_ARC<W>)
     return false;
-  const math::Vector back = drift * (Spacetime::surface_time(middle, W) - 1.0f);
+  const math::Vector back = drift * -remaining_sweep_fraction<W>(middle);
   const Spacetime::TurnCoefficients k =
       Spacetime::turn_coefficients(math::dot(back, back));
   basis = {Spacetime::rotate_by(basis.u, back, k),

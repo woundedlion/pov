@@ -112,8 +112,10 @@ struct SphereTruchet {
   private:
     void prepare_constants() {
       inv_span = 1.0f / fmaxf(0.01f, outer * 0.65f);
-      cell_angle = cell_radians(*this);
-      strands = strand_count(*this);
+      const int faces = table ? table->quad_count : 6;
+      cell_angle = sqrtf(4.0f * math::PI_F / static_cast<float>(faces)) /
+                   static_cast<float>(cells_per_face);
+      strands = static_cast<float>(2 * faces * cells_per_face * cells_per_face);
     }
   };
 
@@ -280,24 +282,6 @@ struct SphereTruchet {
     }
     return shade(d, t, ribbon::profile(prepared.profile, t), d0 <= d1 ? 0 : 1,
                  0.25f * math::PI_F);
-  }
-
-  /** @brief Strand count on the selected solid, two per tile.
-   * @param prepared Immutable Truchet controls.
-   * @return Strand count. */
-  static float strand_count(const Prepared &prepared) {
-    const int faces = prepared.table ? prepared.table->quad_count : 6;
-    return static_cast<float>(2 * faces * prepared.cells_per_face *
-                              prepared.cells_per_face);
-  }
-
-  /** @brief Nominal angular width of one tile.
-   * @param prepared Immutable Truchet controls.
-   * @return Tile width in radians. */
-  static float cell_radians(const Prepared &prepared) {
-    const int faces = prepared.table ? prepared.table->quad_count : 6;
-    return sqrtf(4.0f * math::PI_F / static_cast<float>(faces)) /
-           static_cast<float>(prepared.cells_per_face);
   }
 
 private:

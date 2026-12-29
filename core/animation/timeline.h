@@ -250,10 +250,7 @@ public:
   Timeline &add_required(int in_frames, A &&animation,
                          const bool *paused = nullptr) {
     HS_CHECK(remaining() >= 1, "Timeline required add needs a free event slot");
-    if (paused)
-      add_pausable(in_frames, std::forward<A>(animation), paused);
-    else
-      add(in_frames, std::forward<A>(animation));
+    add_get(in_frames, std::forward<A>(animation), Pin::UNPINNED, paused);
     return *this;
   }
 

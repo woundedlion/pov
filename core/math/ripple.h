@@ -8,6 +8,7 @@
  * @brief Spherical Ricker-wavelet geometry and ordered wave composition. */
 
 #include "core/math/3dmath.h"
+#include <algorithm>
 #include <array>
 
 namespace RippleKernel {

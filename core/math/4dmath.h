@@ -10,7 +10,8 @@
  *        and the plane rotation that composes a 4D orientation.
  */
 
-#include "core/math/3dmath.h"
+#include <cmath>
+#include "core/platform/platform.h"
 
 namespace math {
 

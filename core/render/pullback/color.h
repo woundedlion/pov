@@ -4,11 +4,7 @@
  */
 #pragma once
 
-#include "core/math/scalar_kernels.h"
-#include "core/math/3dmath.h"
-#include "core/color/palette_selection.h"
 #include "core/render/pullback/contract.h"
-#include "core/render/pullback/fields.h"
 #include "core/color/hue_rotation_lut.h"
 #include "core/color/palette_lab_lut.h"
 #include "core/render/pullback/modulation_temporal.h"

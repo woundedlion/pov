@@ -897,9 +897,8 @@ private:
     carousel.set_front(back);
     phase_history[back].reset();
 
-    // Segues with a spatial anchor get a fresh random one per transition.
-    if constexpr (requires(SegueT &s, const math::Vector &v) { s.retarget(v); })
-      carousel.segue().retarget(math::random_vector());
+    // Fresh sweep axis and fade hash per shape.
+    carousel.segue().retarget(math::random_vector());
 
     schedule_spawn(entry, recipe, back);
   }

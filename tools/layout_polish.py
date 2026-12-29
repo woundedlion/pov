@@ -188,6 +188,16 @@ def worst_sets(windows, seed, colors, anchors, untraced, *, cost, calibrated, co
     return sorted(range(CACHE_SETS), key=losses.__getitem__, reverse=True)[:count]
 
 
+def covering(ref: ReferenceState, colors: Mapping[str, int], sets: Sequence[int]) -> list[str]:
+    """Return the sorted selectors covering any of the requested cache sets."""
+    names = []
+    for name, color in colors.items():
+        length = section_lines(ref, name)
+        if any((s - color) % CACHE_SETS < length for s in sets):
+            names.append(name)
+    return sorted(names)
+
+
 def color_stride(ref: ReferenceState, selector: str) -> int:
     """Return the spacing in cache sets of a selector's aligned starts."""
     return max(1, ref.alignments[ref.key_by_selector[selector]] // CACHE_LINE_BYTES)

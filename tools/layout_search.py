@@ -2243,11 +2243,9 @@ def _coloring_model(
             delta = lm.FrameRefillDelta(
                 win.frame, workload_anchor_for_window(wl, win), *measured.refill_counts, *state.refill_counts,
             )
-            anchors[wid, win.frame] = lm.predict_workload_headroom(
-                [delta], calibrated=scorer.calibrated and wl.calibrated is not False,
-                seq_cost_us=model.sequential_refill_cost_us,
-                nonseq_cost_us=model.nonsequential_refill_cost_us,
-            ).predicted_peak_u_us
+            anchors[wid, win.frame] = lm.predict_for_workload(
+                [delta], model, wl, calibrated=scorer.calibrated,
+            ).frame_predictions_us[0]
         peak = scorer.reference.layout.workload_evaluations[wid].anchor_peak_us
         assert peak is not None
         limits[wid] = peak_limit(wl, peak, objective)

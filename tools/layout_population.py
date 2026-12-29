@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import random
 import time
 
-from hot_layout import CACHE_LINE_BYTES, CACHE_SETS
+from hot_layout import CACHE_SETS
 import layout_polish as lp
 
 
@@ -112,13 +112,11 @@ def starts(ref, seed, sources, random_seed):
 
 def _focus(ref, windows, colors, worst, operator, rng):
     """Sample selectors by dynamic use, shared use or overlap with costly sets."""
-    names = sorted(colors)
     if operator in ("random", "recombine"):
+        names = sorted(colors)
         return rng.sample(names, max(1, len(names) // 3))
     if operator == "conflict":
-        return [name for name, color in colors.items()
-                if any((s - color) % CACHE_SETS * CACHE_LINE_BYTES
-                       < ref.program.by_key[ref.key_by_selector[name]].size for s in worst)]
+        return lp.covering(ref, colors, worst)
     groups = {}
     for window in windows:
         groups.setdefault(window.workload_id, set()).update(

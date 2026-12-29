@@ -11,6 +11,8 @@
 #include <array>
 #include <concepts>
 #include <cstdint>
+#include <limits>
+#include <utility>
 
 #include "core/math/reflection_group.h"
 #include "core/math/mobius.h"

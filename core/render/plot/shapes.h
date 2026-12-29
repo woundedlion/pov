@@ -399,7 +399,7 @@ template <int W>
 HS_HOT_INLINE math::Vector ring_vertex(const math::Basis &basis,
                                        float cos_polar, float sin_polar,
                                        size_t index) {
-  const float angle = float(index % (W / 2)) * (2.0f * math::PI_F / W);
+  const float angle = float(index % (W / 2)) * math::RADIANS_PER_COLUMN<W>;
   auto tangent = basis.u * cosf(angle) + basis.w * sinf(angle);
   if (index >= W / 2)
     tangent = -tangent;

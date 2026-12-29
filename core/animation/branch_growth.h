@@ -1575,8 +1575,7 @@ private:
                             .delta = delta,
                             .local_mag = mag,
                             .kind = detail::MidpointTask::KIND_QUEUE_FORK,
-                            .level = level,
-                            .chirality = chirality};
+                            .level = level};
       };
 
       if (params.midpoint_mode == BranchMidpointMode::KOCH) {
@@ -1772,8 +1771,7 @@ private:
     // Identify mandatory member-end nodes and simplify collinear/linear spans.
     std::memset(pack.mandatory, 0, sizeof(pack.mandatory));
     pack.mandatory[0] = 1u;
-    if (sr.node_count > 0u)
-      pack.mandatory[sr.node_count - 1u] = 1u;
+    pack.mandatory[sr.node_count - 1u] = 1u;
     for (uint16_t c = 0u; c < final_runs; ++c) {
       const uint8_t old_c = scratch.run_order[c];
       const auto &cr = scratch.runs[old_c];
@@ -1835,9 +1833,9 @@ private:
       return detail::ScanSpanPoint{pack.p_arr[index], pack.birth_arr[index]};
     };
 
-    if (!dr.owns_first() && sr.node_count > 0u) {
+    if (!dr.owns_first()) {
       assign_member_fields(0u, join_p, pack.p_arr[0]);
-    } else if (sr.node_count > 0u) {
+    } else {
       pack.member_end_arr[0] = 1u;
     }
     uint8_t cur_start = 0u;
@@ -2341,6 +2339,13 @@ private:
     return false;
   }
 
+  BranchBlockHeader *event_block(uint16_t slot, uint32_t serial) {
+    if (slot >= static_cast<uint16_t>(BLOCK_CAP) || handles[slot].state == 0u)
+      return nullptr;
+    auto *block = block_at(slot);
+    return block->serial == serial ? block : nullptr;
+  }
+
   HS_FLASH_MEMBER void process_event(const BranchEvent &ev) {
     const auto kind = static_cast<BranchEventKind>(ev.kind);
     switch (kind) {
@@ -2423,11 +2428,7 @@ private:
         break;
       BranchTip finished = tips[tip_idx];
       free_tip(tip_idx);
-      auto *block = finished.block_slot < static_cast<uint16_t>(BLOCK_CAP) &&
-                            handles[finished.block_slot].state != 0u
-                        ? block_at(finished.block_slot)
-                        : nullptr;
-      if (block && block->serial == ev.serial) {
+      if (auto *block = event_block(finished.block_slot, ev.serial)) {
         block->flags =
             static_cast<uint8_t>(block->flags & ~BRANCH_BLOCK_GROWING);
       } else {
@@ -2449,11 +2450,8 @@ private:
       break;
     }
     case BranchEventKind::FORK_START: {
-      const uint16_t slot = ev.block_slot;
-      if (slot >= static_cast<uint16_t>(BLOCK_CAP) || handles[slot].state == 0u)
-        break;
-      auto *blk = block_at(slot);
-      if (blk->serial != ev.serial)
+      auto *blk = event_block(ev.block_slot, ev.serial);
+      if (!blk)
         break;
       if (ev.ordinal >= blk->retired_count && ev.ordinal < blk->run_count) {
         BranchRunHeader &rh = mutable_run_header(*blk, ev.ordinal);
@@ -2472,11 +2470,8 @@ private:
       break;
     }
     case BranchEventKind::FORK_END: {
-      const uint16_t slot = ev.block_slot;
-      if (slot >= static_cast<uint16_t>(BLOCK_CAP) || handles[slot].state == 0u)
-        break;
-      auto *blk = block_at(slot);
-      if (blk->serial != ev.serial)
+      auto *blk = event_block(ev.block_slot, ev.serial);
+      if (!blk)
         break;
       if (ev.ordinal >= blk->retired_count && ev.ordinal < blk->run_count)
         release_fork_count(mutable_run_header(*blk, ev.ordinal));
@@ -2535,8 +2530,7 @@ private:
     const float target_arc =
         fixed_end ? base_arc : fmaxf(0.025f, base_arc * jit);
     const float root_hue =
-        fmodf(static_cast<float>(index) /
-                      static_cast<float>(total > 0u ? total : 1u) +
+        fmodf(static_cast<float>(index) / static_cast<float>(total) +
                   branch_seeded_unit(node_seed, 5u) * 0.08f,
               1.0f);
 
@@ -3171,7 +3165,6 @@ private:
       // no death case: launch reserves runs for every node the tip can append.
       HS_CHECK(tip.run_index + 1u < blk->run_count,
                "BranchGrowth: steered chain outgrew its reservation");
-      seal_steered_tip_last_node(tip);
       const BranchRunHeader &prev_rh = run_header(*blk, tip.run_index);
       const uint32_t prev_end_q8 = run_end_q8(*blk, tip.run_index, prev_rh);
       const uint32_t rel_off =

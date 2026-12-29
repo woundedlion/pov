@@ -11,6 +11,7 @@
 
 #if HS_ENABLE_CHAIN_INTERPRETER
 
+#include <algorithm>
 #include "core/render/pullback/material.h"
 #include "core/render/pullback/operators/common.h"
 

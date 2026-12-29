@@ -241,12 +241,10 @@ template <typename P> auto &unmoved_tail(P &pipeline) {
 template <int W, int H>
 HS_HOT_INLINE math::Vector turn_by_column(const ColumnBasis &time, int c,
                                           const math::Vector &v) {
-  const math::Vector e(math::TrigLUT<W, H>::cos_theta_data()[c], 0.0f,
-                       math::TrigLUT<W, H>::sin_theta[c]);
-  const math::Vector t = math::cross(e, math::Vector(0.0f, 1.0f, 0.0f));
-  const math::Vector &a = time.azimuth[c];
-  const math::Vector &u = time.up[c];
-  return a * math::dot(v, e) + u * v.y + math::cross(a, u) * math::dot(v, t);
+  const auto frame = seeing_frame<W, H>(time, c);
+  return frame.equator * (v.x * frame.cosine + v.z * frame.sine) +
+         frame.up * v.y +
+         frame.tangent * (v.z * frame.cosine - v.x * frame.sine);
 }
 
 /**

@@ -16,6 +16,7 @@
 #include "core/pattern/types.h"
 #include "core/render/pullback/operators/common.h"
 #include "core/render/pullback/source.h"
+#include <algorithm>
 #include <array>
 #include <numeric>
 

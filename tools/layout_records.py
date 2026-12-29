@@ -31,7 +31,8 @@ ITCM_PREFIX = "itcm:"
 VENEER_PREFIX = "veneer:"
 EVIDENCE_LEVELS = ("static", "sampled", "ordered")
 EMULATOR_TRACE_SOURCE = "armv7em_emulator"
-SHIPPING_ORDERED_SOURCES = (EMULATOR_TRACE_SOURCE, "debug_monitor", "debug_monitor_step")
+DEBUG_MONITOR_TRACE_SOURCES = ("debug_monitor", "debug_monitor_step")
+SHIPPING_ORDERED_SOURCES = (EMULATOR_TRACE_SOURCE, *DEBUG_MONITOR_TRACE_SOURCES)
 #: `source` of an observation captured on the board.
 DEVICE_OBSERVATION_SOURCE = "teensy40_hardware"
 UNICORN_SAMPLING_METHOD = "unicorn_cortex_m7_block"

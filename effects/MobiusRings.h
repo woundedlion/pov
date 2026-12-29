@@ -505,7 +505,7 @@ private:
       if (axis == 0 && CONFORMAL_LOG_MIN + last * CONFORMAL_LOG_RANGE < 0.0f)
         ring_basis.u = -ring_basis.u;
       auto evaluate = [&](size_t vertex, float t) HS_HOT_INLINE {
-        const float coordinate = first + (last - first) * t;
+        const float coordinate = hs::lerp(first, last, t);
         const auto direction = curve_directions[vertex];
         math::Vector source;
         if (axis == 0) {
@@ -535,7 +535,7 @@ private:
           hs::clamp(first_num - static_cast<float>(i), 0.0f, 1.0f);
       auto shader = [&](const math::Vector &v, Fragment &f,
                         float t) HS_HOT_INLINE {
-        const float source_coordinate = first + (last - first) * t;
+        const float source_coordinate = hs::lerp(first, last, t);
         if (axis == 0 &&
             (source_coordinate < 0.0f || source_coordinate >= 1.0f)) {
           f.color.alpha = 0.0f;
