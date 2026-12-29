@@ -4,6 +4,8 @@
  *
  * SphericalHarmonics white-box tests.
  */
+/** @file
+ * @brief SphericalHarmonics morph and shader tests. */
 #pragma once
 
 #include "effects/SphericalHarmonics.h"

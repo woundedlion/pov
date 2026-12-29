@@ -25,6 +25,7 @@ class FalsificationLayout:
     safe_gain: bool
     independently_qualified: bool
     device_minutes: float
+    #: Lowest score first unless the strategy supplies an explicit ranking.
     strategy_scores: Mapping[str, Any]
     predicted_peaks_us: Mapping[str, float] = field(default_factory=dict)
     allowance_violated: bool = False

@@ -202,8 +202,7 @@ struct ThrustersWhiteBox {
   }
 
   /**
-   * @brief Verifies warp_decay peaks at fire, never grows, and relaxes to
-   *        exactly 0 at t=1.
+   * @brief `warp_decay` decreases monotonically to within tolerance of zero at t=1.
    */
   static void test_warp_endpoints() {
     HS_EXPECT_GT(FX::warp_decay(0.0f), 0.0f);

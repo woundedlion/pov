@@ -363,7 +363,9 @@ void rasterize_four_stroke_sdf(
  * @param prepared Optional retained star outline for the current display profile.
  * @details Through a world stage with a per-pixel inverse, every tap of a
  * pixel's footprint is pulled back at the sweep time of the pixel's column,
- * and every pixel of the clip is sampled. */
+ * and every pixel of the clip is sampled. Only the plain scan fallback reads
+ * canvas.debug(). It runs at zero strength with no boundary shader and no
+ * active time window. */
 template <int W, int H, typename Shape>
 void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
                FourStrokeMaterial material,

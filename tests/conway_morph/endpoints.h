@@ -2,17 +2,14 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief Conway edge endpoints against registry meshes. */
 #pragma once
 
 #include "tests/conway_morph/fixture.h"
 #include "tests/conway_morph/oracles.h"
 
 namespace hs_test::conway_morph_tests {
-
-// ---------------------------------------------------------------------------
-// Endpoint exactness: sweeping to an edge endpoint arrives at the
-// registry generator's output.
-// ---------------------------------------------------------------------------
 
 /** How an edge endpoint is compared against its node's registry output. */
 enum class EndRegime {
@@ -77,6 +74,9 @@ inline void check_equal_within_relax_gate(const PolyMesh &got,
  * @brief Asserts a mesh is the registry solid's regular form in an arbitrary
  *        orientation: equal counts, equal face-type histograms, unit vertices,
  *        and near-equal edge lengths.
+ * @param got Mesh at the edge endpoint.
+ * @param want Registry mesh defining the expected counts and face types.
+ * @param edge_dev_tol Maximum allowed edge length deviation.
  */
 inline void check_regular_form(const PolyMesh &got, const PolyMesh &want,
                                float edge_dev_tol) {

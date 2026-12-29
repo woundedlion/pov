@@ -500,11 +500,11 @@ public:
    *         NO_EFFECT (no effect is set), UNKNOWN_PARAM (the name is unknown to
    *         the effect), READONLY (engine-written telemetry or a control
    *         inactive in the current configuration), NON_FINITE (NaN or
-   *         infinity), or INADMISSIBLE (an unlisted option ID or a
-   *         cross-parameter constraint refuses the value). Exposed to JS as
-   *         the Module.ParamSetResult embind enum. An APPLIED float is
-   *         clamped to the registered [min,max]. Read the effective value
-   *         back via getParamValues().
+   *         infinity), or INADMISSIBLE (an unlisted option ID within [min,max]
+   *         or a cross-parameter constraint refuses the value). Exposed to
+   *         JS as the Module.ParamSetResult embind enum. Numeric values are
+   *         clamped to the registered [min,max] after rounding integer and
+   *         enum values. Read the effective value back via getParamValues().
    * @details An APPLIED write to an *animated* param engages the animation
    *          pause, as setAnimationsPaused(true) would; read it back through
    *          getAnimationsPaused().

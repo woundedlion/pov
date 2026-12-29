@@ -824,8 +824,8 @@ commits no writes.
 | `ShaderChainBindings.getShaderChainParameterRanges()` | Read admitted scalar intervals and potential-field topology option indices as `[{name, min, max}]` with inclusive bounds. A stale handle returns an empty list. |
 | `getShaderChainBindings()` | Acquire the loaded chain's authoring capability, or null for a fixed effect. Release it with `delete()` after use. |
 | `ShaderChainBindings.isValid()` → `bool` | Whether the handle still addresses the live chain incarnation. |
-| `ShaderChainBindings.getProgram()` | Read back the ordered chain entries as `[{instance, operator}]`. |
-| `ShaderChainBindings.getSnapshot()` | Capture a schema-6 snapshot with program, named parameters, required per-modulation-stage recipes, typed clocks/noise/walk state, generated palette bank and pause flag. `restoreSnapshot` accepts schema versions 5 and 6 and returns `UNSUPPORTED_VERSION` for other versions. Modulation fields travel in `modulation`, not named parameters; sending them as parameters returns `INVALID_VALUE`. |
+| `ShaderChainBindings.getProgram()` | Read back the ordered chain entries as `[{instance, operator}]`. Returns `null` for a stale handle. |
+| `ShaderChainBindings.getSnapshot()` | Capture a schema-6 snapshot with program, named parameters, required per-modulation-stage recipes, typed clocks/noise/walk state, generated palette bank and pause flag. Returns `null` for a stale handle. `restoreSnapshot` accepts schema versions 5 and 6 and returns `UNSUPPORTED_VERSION` for other versions. Modulation fields travel in `modulation`, not named parameters; sending them as parameters returns `INVALID_VALUE`. |
 | `ShaderChainBindings.restoreSnapshot(snapshot)` | Restore atomically; a refusal commits no restoration writes. Side effects of caller accessors during payload cloning are not rolled back. Returns `Module.ChainSnapshotRestoreResult`. |
 | `getPixels()` | Return a zero-copy `Uint16Array` view into WASM linear memory, spanning the active resolution's prefix of the fixed backing buffer |
 | `getBufferLength()` → `int` | Length of the pixel buffer (`W × H × 3`) for sizing the view, and the staleness test for a cached one: a `setResolution` moves this length without detaching the outstanding view |
@@ -840,7 +840,7 @@ commits no writes.
 | `getPresetIndex()` → `int32` | Index of the displayed preset, or `-1` when no effect is set. During a transition that swaps presets at its midpoint, the outgoing preset remains displayed until the swap. An effect whose choreography advances its own presets moves this with no JS call, so poll it rather than tracking the index last written |
 | `getPresetIds()` → `string[]` | Stable preset IDs in numeric navigation order. Composed-effect identities come from the WASM-only factory metadata, so this API adds no virtual method or firmware vtable cost |
 | `getPresetBankDigest()` / `getPresetBankDigestForEffect(id)` → `string` | Read the compiled preset-bank digest for the loaded effect or a registered canonical effect ID, respectively. Returns an empty string when the digest is unavailable. |
-| `startPresetTransition(from, to)` → `bool` | Arm an authored timed edge between two preset indices for frame-by-frame preview. Returns whether the edge started. |
+| `startPresetTransition(from, to)` → `bool` | Arm a timed edge for frame-by-frame preview. `to` must immediately follow `from` (wrapping at the end), and `from` must have a timed departure. Success selects `from`, resumes preset advancement and returns `true`. An invalid edge changes nothing. If arming fails, `from` may remain selected and paused. Read the pause state with `getAnimationsPaused()`. |
 | `selectPresetById(id)` → `bool` | Select a preset through its persisted identity and engage the preset pause like `selectPreset(index)`; `false` for an empty or unknown ID or an effect without stable preset metadata |
 | `selectPreset(index)` → `bool` | Select a preset for manual navigation: applies it **and engages the preset pause**, exactly as `setAnimationsPaused(true)` would, so the preset's values are not overwritten by the animation on the next frame. `false` when no effect is set, the index is malformed (non-integral, NaN, negative) or out of range, or the effect refused the preset. The pause survives `setEffect`, so read it back via `getAnimationsPaused()`; parameter values move with the preset, so re-read `getParamValues()` |
 | `synchronizePreset(index)` → `bool` | Select a preset **without touching the pause state** — the call for following engine-driven advancement, which `selectPreset` would freeze. The call succeeds without changing anything only when the requested index is both committed and displayed. Otherwise, a successful call snaps to the preset and cancels the transition. Returns `false` when no effect is set, the index is malformed (non-integral, NaN, negative) or out of range, or the effect refused the preset |
@@ -1569,7 +1569,9 @@ plan alternating AB/BA board runs, screen finalist shortlists on affected
 workloads, enforce three-control interval allowances (`reference`,
 `last_qualified`, `fixed_baseline`) and verify fresh acceptance captures
 distinct from tuning logs. `falsify` compares ranking strategies on held-out
-cases (`tools/layout_falsify.py`). Each case must set `held_out`. The verdict is
+cases (`tools/layout_falsify.py`). Without an explicit ranking, each strategy
+ranks layouts by `strategy_scores`, lowest first. Each case must set
+`held_out`. The verdict is
 `inconclusive` when no case is held out, when a strategy did not rank every case
 or when the strategies picked different unmeasured layouts.
 
@@ -2395,7 +2397,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── *_tests/                Host unit tests for size and coverage gates, build + git hooks, profile and pullback tools, bakes, build pins, docs, license and include-path checks, gamut LUTs, device locks, and flash/serial tools
 │   ├── docs_sync.py          Refreshes repository maps and source-derived documentation counts
 │   ├── engine_catalog_wasm.cpp  Exports the wasm32 operator catalog for pre-push CI
-│   ├── engine_source_state.py Reports tracked edits and untracked non-ignored files
+│   ├── engine_source_state.py Reports tracked edits and untracked non-ignored files outside hardware/phantasm/ and docs/ (except docs/screenshots/)
 │   ├── fw_cache.sh           Built-image cache shared by worktrees, keyed by tree, environment, flags and toolchain
 │   ├── teensy_flash.sh       Selects headless or vendor upload under the held board claim
 │   ├── teensy_upload.py      Verifies the pinned headless tool and selects the claimed serial/USB identity

@@ -151,7 +151,8 @@ class PipelineRef {
      *  unless the first screen stage anti-aliases. */
     void (*column_plot)(void *, Canvas &, math::PixelCoords, int, const Pixel &,
                         float, float, float);
-    /** @brief Records an unprojected timed sample in source history. */
+    /** @brief Records an unprojected timed sample in source history.
+     *  Null without 3D source history. */
     void (*record)(void *, Canvas &, const math::Vector &, float, float);
     bool rigid;             ///< World stages can run at controls.
     bool dense_screen_safe; ///< Screen stages retain a one-pixel footprint.

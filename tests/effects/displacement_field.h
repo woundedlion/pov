@@ -2,6 +2,8 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief DisplacementField phases, ball spans and hue tables. */
 #pragma once
 
 #include "core/math/spherical.h"
@@ -10,10 +12,6 @@
 #include "tests/effects/fixture.h"
 
 namespace hs_test::effects_tests {
-
-// ---------------------------------------------------------------------------
-// DisplacementField phase machine, ball spans, span and hue-table bakes.
-// ---------------------------------------------------------------------------
 
 /**
  * @brief White-box accessor for DisplacementField's phase machine, ball pool,

@@ -4,6 +4,8 @@
  *
  * Shared effect rendering and oracle fixtures.
  */
+/** @file
+ * @brief Frame capture and comparison helpers for effect tests. */
 #pragma once
 
 #include "core/animation/orientation.h"

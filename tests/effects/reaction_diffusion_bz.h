@@ -2,6 +2,8 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief Belousov-Zhabotinsky reaction-diffusion dynamics. */
 #pragma once
 
 #include "effects/BZReactionDiffusion.h"
@@ -9,10 +11,6 @@
 #include "tests/reaction_graph_oracle.h"
 
 namespace hs_test::effects_tests {
-
-// ---------------------------------------------------------------------------
-// Belousov-Zhabotinsky reaction-diffusion: white-box dynamics coverage
-// ---------------------------------------------------------------------------
 
 /**
  * @brief White-box accessor for BZReactionDiffusion's private fixed-point and

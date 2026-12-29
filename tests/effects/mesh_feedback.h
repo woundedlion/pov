@@ -2,16 +2,14 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief MeshFeedback draw order, mesh selection, presets and storage. */
 #pragma once
 
 #include "effects/MeshFeedback.h"
 #include "tests/effects/fixture.h"
 
 namespace hs_test::effects_tests {
-
-// ---------------------------------------------------------------------------
-// MeshFeedback: draw ordering, base-mesh selection, preset flags and storage
-// ---------------------------------------------------------------------------
 
 /** @brief Compares the preset-controlled feedback fields.
  * @param a First style.

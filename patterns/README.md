@@ -91,8 +91,8 @@ bank, a preset departs by at most one edge, to its successor in that order, and
 a timed departure is shorter than its dwell.
 
 Each entry in `absent_edge_fallback` must be `SNAP` or `REJECT`. The workbench
-uses `manual` for preset stepping and `automatic` for Show playback. Promotion
-of a multi-preset bank requires `automatic: SNAP` when a preset has no edge.
+uses `manual` for preset stepping (**Next**) and `automatic` for **Play**.
+Promoting a multi-preset bank requires `automatic: SNAP` if a preset lacks an edge.
 The schema also requires and validates `synchronized`, `restore` and `authoring`,
 which have no effect on playback or promotion.
 

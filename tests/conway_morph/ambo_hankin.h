@@ -2,17 +2,14 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief Ambo sweep topology on Hankin meshes. */
 #pragma once
 
 #include "tests/conway_morph/fixture.h"
 #include "tests/conway_morph/recipe_steps.h"
 
 namespace hs_test::conway_morph_tests {
-
-// ---------------------------------------------------------------------------
-// Ambo-on-hankin probe: ambo legs on hankin meshes keep their face counts and
-// manifold topology across the sweep.
-// ---------------------------------------------------------------------------
 
 /**
  * @brief Builds a truncate sweep site for a recipe's ambo step.
@@ -27,6 +24,7 @@ inline constexpr StepLegSite ambo_leg_site(const char *name) {
           ConwayGraph::T_TRUNCATE_PINCH_LOWER};
 }
 
+/// Ambo steps on Hankin seeds with their truncate pinch parameters.
 inline constexpr StepLegSite HANKIN_AMBO_SITES[] = {
     ambo_leg_site<Solids::DODECAHEDRON_HK62_AMBO_HK62_RECIPE, 0>(
         "dodecahedron_hk62"),

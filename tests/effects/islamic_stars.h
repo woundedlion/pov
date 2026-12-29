@@ -2,6 +2,8 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief IslamicStars build chain, recipes and arena budgets. */
 #pragma once
 
 #include <optional>
@@ -11,10 +13,6 @@
 #include "tests/effects/mesh_seam_oracle.h"
 
 namespace hs_test::effects_tests {
-
-// ---------------------------------------------------------------------------
-// IslamicStars build chain, recipes and arena budgets.
-// ---------------------------------------------------------------------------
 
 /** @brief Ricker wavelet's steepest-slope offset in half-widths, sqrt(3 - sqrt(6)) / 2. */
 inline constexpr float RIPPLE_STEEPEST_REACH = .37f;

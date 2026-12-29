@@ -479,8 +479,6 @@ class SyntheticBoardTests(unittest.TestCase):
                                  ["DATA"] if layer == "In1.Cu" else [])
 
     def test_a_multi_layer_pour_carries_its_pads(self):
-        # KiCad writes a zone spanning several layers as `(layers ...)`; reading
-        # only the singular spelling breaks the walk instead of scoring it.
         self.assertEqual(connectivity.opens(parse(SPAN_POUR_BOARD)), {})
         self.assertEqual(connectivity.opens(parse(STAR_POUR_BOARD)), {})
 

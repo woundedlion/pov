@@ -7,9 +7,6 @@ tests/arena_measure.cpp
 tests/case_context_check.cpp
 tests/choreography_hooks_check.cpp
 tests/composed_edge_fade_check.cpp
-tests/conway_morph/ambo_hankin.h
-tests/conway_morph/endpoints.h
-tests/conway_morph/hankin.h
 tests/conway_morph/hankin_stability.h
 tests/conway_morph/medial.h
 tests/conway_morph/oracles.h

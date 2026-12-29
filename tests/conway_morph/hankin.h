@@ -2,15 +2,13 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief Hankin sweep topology on sampled recipe prefixes. */
 #pragma once
 
 #include "tests/conway_morph/recipe_steps.h"
 
 namespace hs_test::conway_morph_tests {
-
-// ---------------------------------------------------------------------------
-// MeshOps::hankin topology probe over sampled recipe prefixes.
-// ---------------------------------------------------------------------------
 
 /**
  * @brief Builds a sweep site for one recipe's Hankin step.
@@ -29,6 +27,7 @@ inline constexpr StepLegSite hankin_sweep_site(const char *name) {
   throw "hankin_sweep_site: recipe has no matching HANKIN step";
 }
 
+/// Hankin recipe prefixes and their target contact angles.
 inline constexpr StepLegSite HANKIN_SWEEP_SITES[] = {
     hankin_sweep_site<Solids::DODECAHEDRON_HK62_AMBO_HK62_RECIPE, 0>(
         "dodecahedron"),

@@ -39,7 +39,7 @@ QUALIFICATION_LIMIT_US = float(LIVE_PEAK_LIMIT_US)
 OBJECTIVES = ("max_min", "headroom_value")
 #: Peak below which a control may give up part of its headroom.
 TARGET_PEAK_US = 55_000
-#: Least regression allowed to any control.
+#: Smallest default regression allowance for a control.
 MIN_ALLOWANCE_US = 150
 EVIDENCE_LEVELS = (*RECORDED_EVIDENCE_LEVELS, "missing")
 PER_SET_POLICIES = ("lru", "round_robin", "plru")

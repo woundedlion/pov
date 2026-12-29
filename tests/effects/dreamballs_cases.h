@@ -2,6 +2,8 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief DreamBalls geometry and lifecycle. */
 #pragma once
 
 #include "core/render/shading.h"
@@ -9,8 +11,6 @@
 #include "tests/effects/fixture.h"
 
 namespace hs_test::effects_tests {
-
-// DreamBalls geometry and lifecycle coverage.
 
 /**
  * @brief White-box access to DreamBalls' preset cycle, weave topology, orbit

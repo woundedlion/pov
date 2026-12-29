@@ -294,7 +294,7 @@ HS_HOT_INLINE inline float spherical_arc_param(const Vector &q,
  * @brief Squared sine of geodesic distance from unit vector @p q to @p arc.
  * @param q Unit query direction.
  * @param arc Great-circle arc frame.
- * @param h Clamped chord parameter as in spherical_arc_param().
+ * @param[out] h Clamped chord parameter as in spherical_arc_param().
  * @return Squared sine of the geodesic distance.
  */
 HS_HOT_INLINE inline float

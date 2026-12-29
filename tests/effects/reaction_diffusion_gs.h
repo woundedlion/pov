@@ -2,6 +2,8 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief Gray-Scott reaction-diffusion dynamics. */
 #pragma once
 
 #include "effects/GSReactionDiffusion.h"
@@ -10,10 +12,6 @@
 #include "tests/effects/reaction_diffusion_gs_whitebox.h"
 
 namespace hs_test::effects_tests {
-
-// ---------------------------------------------------------------------------
-// Gray-Scott reaction-diffusion: white-box dynamics coverage
-// ---------------------------------------------------------------------------
 
 /** @brief Verifies each reseeded reaction receives a freshly generated palette. */
 inline void test_gs_reseed_generates_palette() {

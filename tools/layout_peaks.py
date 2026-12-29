@@ -171,7 +171,8 @@ def _context_report(control, trials, matched, forecast, min_pairs):
         observed = [forecast.get(k) for k in ("peak_mad_us", "repeat_mad_us")]
         history = max((v for v in observed if v is not None), default=None)
     spread = max(history or 0, repeated or 0)
-    # The scheduling band affects repeat cost only. Hard limits use unadjusted measurements.
+    # The band schedules repeats and flags near misses for review.
+    # Hard limits use unadjusted measurements.
     band = max(lm.MIN_ALLOWANCE_US / 2, 2 * spread)
     reasons = []
     if worst - peak > allowance:

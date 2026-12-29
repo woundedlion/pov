@@ -2,16 +2,14 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief Galaxies core geometry, spawning and orbit physics. */
 #pragma once
 
 #include "effects/Galaxies.h"
 #include "tests/effects/fixture.h"
 
 namespace hs_test::effects_tests {
-
-// ---------------------------------------------------------------------------
-// Galaxies: octahedral cores, spawn geometry and orbit physics.
-// ---------------------------------------------------------------------------
 
 /** @brief White-box accessor for Galaxies' spawn state and particle pool. */
 struct GalaxiesWhiteBox {

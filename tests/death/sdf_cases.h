@@ -435,7 +435,7 @@ inline void case_face_handle_lut_bind_retargeted() {
 }
 
 /**
- * @brief Death case: scanning a Face whose scratch buffer a later Face claimed.
+ * @brief Scanning a PreparedFace after another has claimed its scratch buffer.
  * @details The second build retargets the first face's spans, so the first no
  *          longer describes its own geometry.
  */
@@ -459,7 +459,7 @@ inline void case_face_scratch_retargeted() {
   (void)first.get_vertical_bounds<H>();
 }
 
-/** @brief Death case: a virtual-height Face must use the active display grid. */
+/** @brief A virtual-height PreparedFace must use the active display grid. */
 inline void case_face_virtual_height_mismatched_geometry() {
   constexpr int H = 16;
   static SDF::FaceScratchBuffer scratch;
@@ -481,8 +481,7 @@ inline void case_face_bounds_pose_without_clip() {
 }
 
 /**
- * @brief Death case: scanning a Face whose scratch buffer a later, culled Face
- *        claimed.
+ * @brief Scanning a PreparedFace after a culled one claimed its scratch.
  * @details The second build fills the scratch buffer and only then culls on
  *          collapsed area, so the first face's spans are retargeted even though
  *          nothing will be drawn for the second.

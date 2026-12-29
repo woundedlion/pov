@@ -531,8 +531,8 @@ HS_COLD static void solve_hankin_vertices(const CompiledHankin &compiled,
  *   face_offsets.
  * @param compiled Baked angle-independent topology.
  * @param out_mesh Output mesh allocated from @p target_arena. Matching owned
- *   face classes survive the update. Borrowed classes are dropped. Clear the
- *   mesh before reusing it for a different pattern or the update traps.
+ *   face classes survive the update. Borrowed classes are dropped. Clear a
+ *   mesh carrying face classes from another pattern to avoid a trap.
  * @param target_arena Arena backing @p out_mesh's vertex and face vectors.
  * @param angle Contact angle in radians; domain [0, pi/2]. At ~0 the star points
  *   collapse onto their corners (flat tiling); larger angles form sharper star

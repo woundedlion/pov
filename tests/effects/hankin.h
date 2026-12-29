@@ -2,6 +2,8 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief HankinSolids white-box checks. */
 #pragma once
 
 #include "effects/HankinSolids.h"
@@ -9,10 +11,6 @@
 #include "tests/effects/mesh_seam_oracle.h"
 
 namespace hs_test::effects_tests {
-
-// ---------------------------------------------------------------------------
-// HankinSolids white-box checks
-// ---------------------------------------------------------------------------
 
 /** @brief Test access to HankinSolids' morph-chain state and draw path. */
 struct HankinSolidsWhiteBox {

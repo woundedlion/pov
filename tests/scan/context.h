@@ -37,7 +37,7 @@
 namespace hs_test::scan_tests {
 
 /**
- * @brief Builds a held placement for all columns on one arm.
+ * @brief Builds one held placement for every sweep fraction.
  * @tparam W Canvas width.
  * @param centre Volume center in world space.
  * @param q Volume orientation.
