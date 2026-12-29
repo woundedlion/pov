@@ -15,6 +15,7 @@
 #include "core/math/pixel_mapping.h"
 #include "core/math/scalar_kernels.h"
 #include "core/math/scalar_noise.h"
+#include "core/memory.h"
 #include "core/pattern/polar_noise.h"
 #include "core/platform/platform.h"
 #include "core/render/filter/splat.h"
@@ -247,6 +248,8 @@ struct FrozenGrainKeys {
 };
 
 /** @brief Per-draw polar displacement, independent of the shader's pose.
+ * @details Borrows one column from scratch arena B for its lifetime.
+ * Knotwork preparation can fill arena A. Shade columns sequentially.
  * @tparam W Display width.
  * @tparam H Display height. */
 template <int W, int H> struct CrumbleRows {
@@ -354,19 +357,26 @@ template <int W, int H> struct CrumbleRows {
    * @return Fractional destination row, or H for a drained grain. */
   float landing(int x, int y) const { return landing(x, y, column_clock(x)); }
 
+private:
+  ScratchScope scratch{scratch_arena_b};
+  float *const landing_rows = scratch_arena_b.allocate_n<float>(H);
+
   /** @brief Resolves one column before the shader and its tables are hot.
    * @param x Display column.
    * @param first First source row.
    * @param last Last source row.
    * @param end Exclusive end of the destination band.
-   * @param positions Scratch indexed by source row. */
-  HS_HOT_FLASH_MEMBER void landings(int x, int first, int last, int end,
-                                    float (&positions)[H]) const {
+   * @return Landing positions indexed by source row. */
+  HS_HOT_FLASH_MEMBER const float *landings(int x, int first, int last,
+                                            int end) const {
     const float clock = column_clock(x);
+    float *const positions = landing_rows;
     for (int y = last; y >= first; --y)
       positions[y] = landing(x, y, clock, end);
+    return positions;
   }
 
+public:
   /** @brief Composites southern grains first, sampling only visible landings.
    * @tparam Sample Callable returning a color for a source row.
    * @tparam Display Converts one source color to a screen pixel.
@@ -388,8 +398,7 @@ template <int W, int H> struct CrumbleRows {
     // Outgoing grains only move south. Allow one row for roundoff in phi_to_y.
     const int last = incoming ? H - 1 : std::min(H - 1, end);
     const int first = incoming ? start : 0;
-    float positions[H];
-    landings(x, first, last, end, positions);
+    const float *positions = landings(x, first, last, end);
     for (int y = last; y >= first; --y) {
       const float dest = positions[y];
       if (dest >= end || dest < start - 1)

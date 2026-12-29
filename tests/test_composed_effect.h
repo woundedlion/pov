@@ -187,6 +187,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_knotwork_fragment_edits);
   HS_RUN(test_knotwork_collapse);
   HS_RUN(test_knotwork_frame_geometry);
+  HS_RUN(test_knotwork_crumble_scratch);
   HS_RUN(test_temporal_clock_sampling);
   HS_RUN(test_temporal_interval_matches_reference);
   HS_RUN(test_temporal_surface_noise_rollover);

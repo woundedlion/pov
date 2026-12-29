@@ -148,4 +148,19 @@ inline void test_knotwork_frame_geometry() {
   HS_EXPECT_EQ(builds, 1);
 }
 
+/** @brief A full-height Crumble draw leaves room to rebuild a ring weave. */
+inline void test_knotwork_crumble_scratch() {
+  reset_globals();
+  auto store = std::make_unique<Pullback::Source::SphereKnotworkStore>();
+  Pullback::Source::SphericalKnotworkSourceParams source{};
+  source.ports = static_cast<uint8_t>(Pattern::KnotworkPorts::SIX);
+  source.center = static_cast<uint8_t>(Pattern::KnotworkCenter::RING);
+  {
+    const Scan::CrumbleRows<288, 144> rows(0.5f, 0.65f, 13u);
+    HS_EXPECT_TRUE(store->refresh(source));
+    HS_EXPECT_EQ(scratch_arena_b.get_offset(), 144 * sizeof(float));
+  }
+  HS_EXPECT_EQ(scratch_arena_b.get_offset(), 0u);
+}
+
 } // namespace hs_test::composed_effect_tests
