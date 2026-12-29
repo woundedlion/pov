@@ -8,6 +8,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from teensy_gate import read_capture
+
 FIRST_PARTY = ("core/", "effects/", "workbench/", "hardware/", "targets/", "tools/", "tests/")
 
 # .platformio and libdeps exclude at any depth. lib and packages exclude
@@ -336,15 +338,6 @@ def declared_environments(ini_path: str | Path) -> tuple[str, ...]:
     return envs
 
 
-def read_build_log(path: str | Path) -> str:
-    """Read a captured build log, replacing undecodable bytes.
-
-    A Windows `tee` capture interleaves cp1252 bytes; the matched warning
-    fingerprints are ASCII, so substitution cannot alter the set.
-    """
-    return Path(path).read_text(encoding="utf-8", errors="replace")
-
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Teensy first-party warning gate.")
     p.add_argument("--build-log", required=True, help="compiler output of a COLD build")
@@ -359,7 +352,7 @@ def main(argv: list[str] | None = None) -> int:
 
     prefix = "::error::" if args.github else ""
     try:
-        build_log = read_build_log(args.build_log)
+        build_log = read_capture(args.build_log)
     except OSError as exc:
         print(f"{prefix}[teensy-warnings] FAIL - cannot read {args.build_log} "
               f"({exc}): the warning gate has nothing to check.")
