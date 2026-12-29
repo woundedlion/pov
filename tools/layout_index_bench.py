@@ -334,12 +334,14 @@ def _branch_main(argv):
     try:
         configs = ([layout_native.Predictor(**c) for c in lc.read_json(args.predictors)]
                    if args.predictors else [layout_native.Predictor()])
+        if not layout_native.enabled():
+            parser.error(f"branches requires {layout_native.LIBRARY_ENV} to name a compatible shared library")
         report = benchmark_branches(
             args.elf, args.manifest, args.candidate, hl.Toolchain.beside(args.compiler),
             args.trace_index, args.cache, configs, effects=args.effect, targets_only=args.targets_only,
         )
         lc.write_json_atomic(args.report, report)
-    except (OSError, KeyError, TypeError, ValueError, hl.LayoutError) as exc:
+    except (OSError, KeyError, RuntimeError, TypeError, ValueError, hl.LayoutError) as exc:
         parser.error(str(exc))
 
 

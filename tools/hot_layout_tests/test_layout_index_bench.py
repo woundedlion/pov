@@ -7,6 +7,7 @@ from contextlib import redirect_stderr
 from dataclasses import replace
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -26,16 +27,18 @@ import layout_search as ls
 class IndexBenchmarkTests(unittest.TestCase):
     """Exercise complete transactions on a small multi-window corpus."""
 
+    @patch.dict(os.environ, {"HS_LAYOUT_NATIVE": ""})
     def test_commands_report_input_errors(self):
         with tempfile.TemporaryDirectory() as directory:
             moves = Path(directory) / "missing.json"
             predictors = Path(directory) / "predictors.json"
             predictors.write_text('[{"unknown_option": 1}]', encoding="utf-8")
+            branches = ["branches", "--elf", "elf", "--manifest", "manifest", "--candidate", "candidate",
+                        "--compiler", "compiler", "--trace-index", "index", "--cache", directory]
             for args, message in (
                 (["--live-run", directory, "--moves", str(moves)], "missing.json"),
-                (["branches", "--elf", "elf", "--manifest", "manifest", "--candidate", "candidate",
-                  "--compiler", "compiler", "--trace-index", "index", "--cache", directory,
-                  "--predictors", str(predictors)], "unknown_option"),
+                (branches + ["--predictors", str(predictors)], "unknown_option"),
+                (branches, "HS_LAYOUT_NATIVE"),
             ):
                 argv = ["bench", *args, "--report", str(Path(directory) / "report.json")]
                 with self.subTest(message=message), patch.object(sys, "argv", argv), \
