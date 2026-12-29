@@ -501,6 +501,25 @@ inline void test_shader_chain_cutout_underlay() {
   }
 }
 
+/** @brief Uniform attenuation scales each layer and its crossing shadows. */
+inline void test_shader_chain_uniform_coverage() {
+  PB::LayeredFieldSample sample{.23f, .6f, math::X_AXIS, .25f};
+  sample.set_underlay(.47f, .8f, .4f);
+  sample.set_underlay2(.81f, .9f, .3f, .7f);
+  sample.set_top_z_blend(.2f);
+
+  const auto half = PB::Kernel::coverage(sample, .5f);
+  HS_EXPECT_EQ(half.coverage, .3f);
+  HS_EXPECT_NEAR(half.under_coverage(), .4f, Q16_TO_UNIT);
+  HS_EXPECT_NEAR(half.under2_coverage(), .45f, Q16_TO_UNIT);
+  HS_EXPECT_NEAR(half.under_transmission(), .7f, Q16_TO_UNIT);
+  HS_EXPECT_NEAR(half.under2_trans0(), .65f, Q16_TO_UNIT);
+  HS_EXPECT_NEAR(half.under2_trans1(), .85f, Q16_TO_UNIT);
+  HS_EXPECT_EQ(half.top_z_blend_q16, sample.top_z_blend_q16);
+  HS_EXPECT_TRUE(
+      layered_field_identical(PB::Kernel::coverage(sample, 1.0f), sample));
+}
+
 /** @brief Probability coverage gates all layers with a single draw. */
 inline void test_shader_chain_probability_underlay() {
   using Op = In::Op::CoverageProbability;
@@ -530,29 +549,31 @@ inline void test_shader_chain_probability_underlay() {
 
   sample.value = 0.5f;
   sample.set_underlay2(0.7f, 0.4f, 0.2f, 0.5f);
+  sample.set_top_z_blend(.2f);
+  const auto expect_masked = [&](const PB::LayeredFieldSample &result) {
+    auto masked = sample;
+    masked.coverage = 0.0f;
+    masked.under_coverage_q16 = masked.under2_coverage_q16 = 0;
+    masked.under_transmission_q16 = masked.under2_trans0_q16 =
+        masked.under2_trans1_q16 = masked.top_z_blend_q16 = 65535u;
+    HS_EXPECT_TRUE(layered_field_identical(result, masked));
+  };
   constexpr int PROBES = 512;
   int passed = 0;
   for (int i = 0; i < PROBES; ++i) {
     sample.sphere = math::fib_spiral(PROBES, 0.5f, i);
     const auto result =
         run_entry<PB::LayeredFieldSample>(program, ctx, 3, sample);
-    if (layered_field_identical(result, sample)) {
+    if (layered_field_identical(result, sample))
       ++passed;
-    } else {
-      auto masked = sample;
-      masked.coverage = 0.0f;
-      masked.under_coverage_q16 = masked.under2_coverage_q16 = 0;
-      HS_EXPECT_TRUE(layered_field_identical(result, masked));
-    }
+    else
+      expect_masked(result);
   }
   HS_EXPECT_GT(passed, 0);
   HS_EXPECT_LT(passed, PROBES);
 
   sample.value = 0.0f;
-  const auto dark = run_entry<PB::LayeredFieldSample>(program, ctx, 3, sample);
-  sample.coverage = 0.0f;
-  sample.under_coverage_q16 = sample.under2_coverage_q16 = 0;
-  HS_EXPECT_TRUE(layered_field_identical(dark, sample));
+  expect_masked(run_entry<PB::LayeredFieldSample>(program, ctx, 3, sample));
 }
 
 /// @param program Prepared field chain.

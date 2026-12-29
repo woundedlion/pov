@@ -149,34 +149,6 @@ HS_HOT_INLINE inline FieldT transfer(const FieldT &input, TransferFn &&apply) {
   return output;
 }
 
-/**
- * @brief Multiplies @p factor into the accumulated coverage (and optional
- *        underlay coverage).
- * @tparam FieldT Field carrier type (`FieldSample` or `LayeredFieldSample`).
- * @param input Field carrier.
- * @param factor Coverage factor in [0, 1].
- * @return @p input with the scaled coverage.
- */
-template <typename FieldT = FieldSample>
-__attribute__((always_inline)) inline FieldT coverage(const FieldT &input,
-                                                      float factor) {
-  HS_AUDIT_CHECK(factor >= 0.0f && factor <= 1.0f,
-                 "field coverage factor must remain in [0, 1]");
-  FieldT output = input;
-  output.coverage = input.coverage * factor;
-  if constexpr (std::is_same_v<FieldT, LayeredFieldSample>) {
-    if (__builtin_expect(input.has_underlay(), 0)) {
-      if (input.under_coverage_q16 != 0u)
-        output.under_coverage_q16 =
-            frac_to_q16(input.under_coverage() * factor);
-      if (input.has_underlay2())
-        output.under2_coverage_q16 =
-            frac_to_q16(input.under2_coverage() * factor);
-    }
-  }
-  return output;
-}
-
 /** @brief Scales each layer's coverage and cast shadow by its own value.
  * @tparam FieldT Field carrier.
  * @tparam Factor Value-dependent coverage policy.
@@ -215,6 +187,21 @@ HS_HOT_INLINE inline FieldT value_coverage(const FieldT &input,
     }
   }
   return output;
+}
+
+/**
+ * @brief Scales all layers and their crossing shadows uniformly.
+ * @tparam FieldT Field carrier type (`FieldSample` or `LayeredFieldSample`).
+ * @param input Field carrier.
+ * @param factor Coverage factor in [0, 1].
+ * @return Sample with attenuated layers.
+ */
+template <typename FieldT = FieldSample>
+__attribute__((always_inline)) inline FieldT coverage(const FieldT &input,
+                                                      float factor) {
+  HS_AUDIT_CHECK(factor >= 0.0f && factor <= 1.0f,
+                 "field coverage factor must remain in [0, 1]");
+  return value_coverage(input, [factor](float) { return factor; });
 }
 
 } // namespace Kernel
