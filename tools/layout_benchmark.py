@@ -249,7 +249,7 @@ def freeze(spec: Record, args: argparse.Namespace, variants: tuple[str, ...]) ->
         else:
             trace = raw.get("trace", {})
             if isinstance(trace, str):
-                trace = lc.read_json(Path(trace))
+                trace = lc.read_json_object(Path(trace))
             numbers = [w["frame"] for w in (trace or {}).get("windows", ())]
         if raw.get("warmup_path"):
             layout_compact.ensure_compact_trace(Path(raw["warmup_path"]), args.output_dir / "compact")

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from argparse import Namespace
 import contextlib
+import gzip
 import io
 import os
 from pathlib import Path
@@ -258,6 +259,14 @@ class PairedBenchmarkTests(TempDirCase):
         changed = {path for path in before["digests"] if before["digests"][path] != after["digests"][path]}
         self.assertEqual(changed, {str(objects[0].resolve())})
         self.assertIn(str(objects[1].resolve()), after["digests"])
+
+    def test_freeze_reads_frames_from_gzip_trace(self):
+        args = Namespace(output_dir=self.root, indexed_replay=False, target_score=None, pilot=None)
+        trace = self.root / "trace.json.gz"
+        trace.write_bytes(gzip.compress(b'{"windows": [{"frame": 44}, {"frame": 81}]}'))
+        workload = {"workload_id": "w", "trace": str(trace)}
+        manifest, _ = bench.freeze({"workloads": [workload]}, args, ("seed",))
+        self.assertEqual(manifest["frames"]["w"]["frames"], [44, 81])
 
     def test_campaign_detects_a_restored_modification_time(self):
         """A same-size edit with its old timestamp invalidates the campaign; hard links do not."""
