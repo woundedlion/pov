@@ -410,10 +410,7 @@ struct OctetFramework4 {
   /** @brief Signed distance to the strut surface.
    * @param p Query point.
    * @return Distance to the nearest strut minus the wire radius. */
-  float distance(const math::Vec4 &p) const {
-    uint32_t feature;
-    return edge_query<false>(p, feature) - wire_radius;
-  }
+  float distance(const math::Vec4 &p) const { return sample(p).field; }
 
   /** @brief Outward surface normal.
    * @param p Query point.

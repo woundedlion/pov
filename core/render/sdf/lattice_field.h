@@ -95,11 +95,7 @@ template <int Dimensions> struct WireLattice {
    * @param p World-space point.
    * @return Exact outside the union. Inside, its magnitude bounds the clearance from below.
    */
-  float distance(const Point &p) const {
-    int axis;
-    const math::Vec4 offset = edge_offset(p, axis);
-    return cell_size * math::magnitude(offset) - wire_radius;
-  }
+  float distance(const Point &p) const { return sample(p).field; }
 
   /**
    * @brief Unit gradient of distance().
