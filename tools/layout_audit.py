@@ -209,15 +209,16 @@ def cached_image(image, root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="command", required=True)
-    capture = modes.add_parser("capture")
-    capture.add_argument("image", type=Path)
-    capture.add_argument("--compiler", default=hl.DEFAULT_COMPILER)
-    diff = modes.add_parser("compare")
-    diff.add_argument("before", type=Path)
-    diff.add_argument("after", type=Path)
-    diff.add_argument("--strict", action="store_true")
+    capture = modes.add_parser("capture", help="Record the final Phantasm layout")
+    capture.add_argument("image", type=Path, help="Directory containing firmware.elf and firmware.map")
+    capture.add_argument("--compiler", default=hl.DEFAULT_COMPILER,
+                         help="Arm compiler used to locate binutils (default %(default)s)")
+    diff = modes.add_parser("compare", help="Report layout drift between two captures")
+    diff.add_argument("before", type=Path, help="Baseline capture JSON")
+    diff.add_argument("after", type=Path, help="Candidate capture JSON")
+    diff.add_argument("--strict", action="store_true", help="Exit 1 on layout drift")
     for mode in (capture, diff):
-        mode.add_argument("--output", required=True)
+        mode.add_argument("--output", required=True, help="Destination JSON file")
     args = parser.parse_args()
     try:
         if args.command == "capture":
