@@ -19,7 +19,6 @@ window frames. A display window is 62.5 ms at 480 RPM.
 Preset markers are 1-based except the zero-based Profile marker:
   Profile preset: <i>/<N>    Profile target
   Preset: <i>/<N>            ChoreographedEffect + DreamBalls + DisplacementField
-  Shape: <i>/<N>             Archived shape markers
   Mode: <i>/<N>              SphericalHarmonics
   Spawning Shape: <name> ... IslamicStars (V/E/F/I count the seed for recipe shapes)
   Loading shape: '<name>' (<N> solids)    HankinSolids
@@ -57,7 +56,7 @@ PROBE_CYC_RE = re.compile(
 PROBE_CYC_FIELDS = ("point", "project", "lut", "convex", "sector", "exact",
                     "pack", "alpha", "tick")
 PROBE_CNT_RE = re.compile(
-    r"^probe counts: probe=(\d+)(?: cull_cos=\d+)? cull_r=(\d+) lut=(\d+) "
+    r"^probe counts: probe=(\d+) cull_r=(\d+) lut=(\d+) "
     r"convex=(\d+) sector=(\d+) exact=(\d+) alpha=(\d+)\s*$")
 PROBE_CNT_FIELDS = ("n_probe", "n_cull_r", "n_lut", "n_convex",
                     "n_sector", "n_exact", "n_alpha")
@@ -71,22 +70,22 @@ PLOT_FIELDS = ("rings", "edges", "planar", "geodesic", "degenerate",
                "normalizations", "shader_calls", "plotted_samples",
                "steps_peak", "backstops")
 MSP_PARTICLE_RE = re.compile(
-    r"^(?:msp|plot render) counts particles: resident=(\d+) live=(\d+) full=(\d+) "
+    r"^plot render counts particles: resident=(\d+) live=(\d+) full=(\d+) "
     r"partial=(\d+) draining=(\d+)\s*$")
 MSP_PARTICLE_FIELDS = ("resident", "live", "full", "partial", "draining")
 MSP_GATE_RE = re.compile(
-    r"^(?:msp|plot render) counts gate: cart_lat=(\d+) cart_mer=(\d+) cart_fallback=(\d+) "
+    r"^plot render counts gate: cart_lat=(\d+) cart_mer=(\d+) cart_fallback=(\d+) "
     r"row=(\d+) col=(\d+) edge=(\d+) visible=(\d+) exact=(\d+)\s*$")
 MSP_GATE_FIELDS = ("cart_lat", "cart_mer", "cart_fallback", "row", "col",
                    "edge_reject", "visible", "exact_fallback")
 MSP_RENDER_RE = re.compile(
-    r"^(?:msp|plot render) counts render: dot=(\d+) long=(\d+) adaptive=(\d+) shader=(\d+) "
+    r"^plot render counts render: dot=(\d+) long=(\d+) adaptive=(\d+) shader=(\d+) "
     r"pal_end=(\d+) pal_lerp=(\d+) hole_early=(\d+)\s*$")
 MSP_RENDER_FIELDS = ("one_dot", "long", "adaptive", "shader", "pal_end",
                      "pal_lerp", "hole_early")
 MSP_AA_RE = re.compile(
-    r"^(?:msp|plot render) counts aa: tap0=(\d+) tap1=(\d+) tap2=(\d+) tap3=(\d+) "
-    r"tap4=(\d+) interior=(\d+) boundary=(\d+)(?: integer=(\d+))?\s*$")
+    r"^plot render counts aa: tap0=(\d+) tap1=(\d+) tap2=(\d+) tap3=(\d+) "
+    r"tap4=(\d+) interior=(\d+) boundary=(\d+) integer=(\d+)\s*$")
 MSP_AA_FIELDS = ("tap0", "tap1", "tap2", "tap3", "tap4", "interior",
                  "boundary", "integer")
 MSP_COUNT_GROUPS = (
@@ -96,17 +95,16 @@ MSP_COUNT_GROUPS = (
     ("aa", MSP_AA_RE, MSP_AA_FIELDS),
 )
 MSP_STALL_RE = re.compile(
-    r"^(?:msp|plot) stall: stage=(\S+) batches=(\d+) cyc=(\d+) cpi=(\d+) lsu=(\d+) "
+    r"^plot stall: stage=(\S+) batches=(\d+) cyc=(\d+) cpi=(\d+) lsu=(\d+) "
     r"exc=(\d+)\s*$")
 
-MSP_STALL_ALIASED_RE = re.compile(r"^(?:msp|plot) stall aliased: stage=(\S+)\b")
+MSP_STALL_ALIASED_RE = re.compile(r"^plot stall aliased: stage=(\S+)\b")
 
 # Preset/shape/mode advance markers. `key` groups them; `idx`/`total`/`name`
 # are pulled when present.
 MARKER_RES = [
     ("profile_preset", re.compile(r"^Profile preset: (\d+)/(\d+)")),
     ("preset", re.compile(r"^Preset: (\d+)/(\d+)")),
-    ("shape", re.compile(r"^Shape: (\d+)/(\d+)")),
     ("mode", re.compile(r"^Mode: (\d+)/(\d+)")),
     ("islamic", re.compile(
         r"^Spawning Shape: (\S+) \(V=(\d+), E=(\d+), F=(\d+), I=(\d+)\)( seed)?")),
@@ -282,8 +280,7 @@ class _CaptureParser:
             if m and self.cur:
                 if self.cur.msp_counts is None:
                     self.cur.msp_counts = {}
-                self.cur.msp_counts.update(zip(fields,
-                    (int(g) if g is not None else 0 for g in m.groups())))
+                self.cur.msp_counts.update(zip(fields, map(int, m.groups())))
                 return True
         m = MSP_STALL_RE.match(line)
         if m and self.cur:
@@ -363,7 +360,7 @@ def parse_capture(path):
 
 
 def _marker(key, mm):
-    if key in ("profile_preset", "preset", "shape", "mode"):
+    if key in ("profile_preset", "preset", "mode"):
         return dict(key=key, idx=int(mm.group(1)), total=int(mm.group(2)),
                     name=str(int(mm.group(1))))
     if key == "islamic":

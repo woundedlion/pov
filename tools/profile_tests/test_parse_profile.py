@@ -598,12 +598,6 @@ class ProbeBreakdownLines(unittest.TestCase):
         self.assertEqual(w.probe["n_exact"], 40)
         self.assertEqual(w.probe["tick"], 1000)
 
-    def test_unused_counter_column_does_not_change_live_counts(self):
-        counts = self.CNT.replace("probe=100", "probe=100 cull_cos=4")
-        parsed = self._parse(cnt=counts)[0].probe
-        self.assertEqual(parsed["n_cull_r"], 6)
-        self.assertNotIn("n_cull_cos", parsed)
-
     def test_absent_lines_leave_probe_none(self):
         self.assertIsNone(self._parse(cyc=None, cnt=None)[0].probe)
 
@@ -706,12 +700,12 @@ class MindSplatterInstrumentationLines(unittest.TestCase):
         "frame wall us: min=0 avg=0 max=0 sum=0 (4 frames)",
         "frame render us: avg=0 max=0",
         "frame                  1 us (100%)  4 calls  1 cyc",
-        "msp counts particles: resident=400 live=360 full=200 partial=160 draining=40",
-        "msp counts gate: cart_lat=10 cart_mer=20 cart_fallback=30 row=4 col=5 edge=6 visible=7 exact=8",
-        "msp counts render: dot=90 long=10 adaptive=50 shader=100 pal_end=2 pal_lerp=98 hole_early=70",
-        "msp counts aa: tap0=1 tap1=2 tap2=3 tap3=4 tap4=90 interior=90 boundary=10",
-        "msp stall: stage=history_vertex batches=20 cyc=2000 cpi=200 lsu=100 exc=2",
-        "msp stall: stage=aa_weights batches=100 cyc=4000 cpi=300 lsu=50 exc=1",
+        "plot render counts particles: resident=400 live=360 full=200 partial=160 draining=40",
+        "plot render counts gate: cart_lat=10 cart_mer=20 cart_fallback=30 row=4 col=5 edge=6 visible=7 exact=8",
+        "plot render counts render: dot=90 long=10 adaptive=50 shader=100 pal_end=2 pal_lerp=98 hole_early=70",
+        "plot render counts aa: tap0=1 tap1=2 tap2=3 tap3=4 tap4=90 interior=90 boundary=10 integer=37",
+        "plot stall: stage=history_vertex batches=20 cyc=2000 cpi=200 lsu=100 exc=2",
+        "plot stall: stage=aa_weights batches=100 cyc=4000 cpi=300 lsu=50 exc=1",
     ]) + "\n"
 
     def _parse(self):
@@ -722,14 +716,14 @@ class MindSplatterInstrumentationLines(unittest.TestCase):
         self.assertEqual(window.msp_counts["resident"], 400)
         self.assertEqual(window.msp_counts["exact_fallback"], 8)
         self.assertEqual(window.msp_counts["tap4"], 90)
+        self.assertEqual(window.msp_counts["integer"], 37)
         self.assertEqual(set(window.counters), {"frame"})
 
-    def test_integer_plot_counts_preserve_legacy_capture_support(self):
-        self.assertEqual(self._parse()[0].msp_counts["integer"], 0)
-        self.LOG = self.LOG.replace("boundary=10", "boundary=10 integer=37")
-        window = self._parse()[0]
-        self.assertEqual(window.msp_counts["boundary"], 10)
-        self.assertEqual(window.msp_counts["integer"], 37)
+    def test_count_command_rejects_truncated_aa_counts(self):
+        self.LOG = self.LOG.replace(" integer=37", "")
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(pp.cmd_msp_counts(self._parse()), 2)
+        self.assertIn("missing aa", errors.getvalue())
 
     def test_aliased_stalls_are_retained_and_reported(self):
         self.LOG += ("plot stall aliased: stage=history_vertex intervals=3/20 ran 256+ cycles; "
@@ -745,14 +739,6 @@ class MindSplatterInstrumentationLines(unittest.TestCase):
         window = self._parse()[0]
         self.assertEqual(window.msp_stalls["history_vertex"]["cyc"], 2000)
         self.assertEqual(window.msp_stalls["aa_weights"]["batches"], 100)
-
-    def test_neutral_plot_labels_match_legacy_captures(self):
-        legacy = self._parse()[0]
-        self.LOG = self.LOG.replace("msp counts", "plot render counts").replace(
-            "msp stall", "plot stall")
-        neutral = self._parse()[0]
-        self.assertEqual(neutral.msp_counts, legacy.msp_counts)
-        self.assertEqual(neutral.msp_stalls, legacy.msp_stalls)
 
     def test_commands_accept_instrumented_capture(self):
         windows = self._parse()
@@ -773,7 +759,7 @@ class MindSplatterInstrumentationLines(unittest.TestCase):
             with self.subTest(group=group):
                 partial = complete.replace("frames 1-4", "frames 5-8")
                 partial = "\n".join(line for line in partial.splitlines()
-                                    if not line.startswith(f"msp counts {group}:"))
+                                    if not line.startswith(f"plot render counts {group}:"))
                 self.LOG = complete + partial + "\n"
                 with contextlib.redirect_stdout(io.StringIO()) as output, \
                         contextlib.redirect_stderr(io.StringIO()) as errors:
@@ -783,7 +769,7 @@ class MindSplatterInstrumentationLines(unittest.TestCase):
 
     def test_commands_reject_capture_without_instrumentation(self):
         self.LOG = "\n".join(line for line in self.LOG.splitlines()
-                             if not line.startswith("msp "))
+                             if not line.startswith(("plot render counts", "plot stall")))
         windows = self._parse()
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(pp.cmd_msp_counts(windows), 2)
@@ -864,7 +850,7 @@ class ValidateRequiresData(unittest.TestCase):
 
     def test_indexed_cycles_and_fixed_presets_keep_their_validation(self):
         windows = self._measurable(600_000, 1000).splitlines()
-        for label in ("Preset", "Shape", "Mode"):
+        for label in ("Preset", "Mode"):
             with self.subTest(label=label):
                 first = f"{label}: 1/2"
                 text = "\n".join([first, *windows[:3], f"{label}: 2/2", first, *windows[3:]])
