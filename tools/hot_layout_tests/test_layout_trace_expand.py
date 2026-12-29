@@ -75,6 +75,14 @@ class PlanningTests(unittest.TestCase):
 
 
 class CommandTests(TempDirCase):
+    def test_generate_reports_trace_capture_errors(self):
+        message = "install unicorn>=2.1"
+        with (patch.object(expand, "_run", side_effect=expand.at.TraceCaptureError(message)),
+              contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as exit_code):
+            expand.main(["generate", "--library", "lib", "--out", "out", "--queue", "queue.json"])
+        self.assertEqual(exit_code.exception.code, 2)
+        self.assertIn(message, errors.getvalue())
+
     def test_verify_reports_a_missing_library(self):
         with contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as exit_code:
             expand.main(["verify", "--library", str(self.root / "missing")])
