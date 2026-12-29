@@ -66,7 +66,13 @@ HS_HOT_INLINE inline float blend_legs(float near_z, float far_z, float span,
 
 /** @brief A sector arc and its strand metadata. */
 struct SectorSegHot {
-  static constexpr int LEG = 32; ///< Low five bits identify the strand.
+  static constexpr int LEG = 32;        ///< Group increment between legs.
+  static constexpr int NO_STRAND = LEG; ///< Outside the packed strand range.
+
+  /** @param group Packed strand and leg.
+   * @return Strand index. */
+  static constexpr int strand_of(int group) { return group & (LEG - 1); }
+
   // mark_corners can flag vertices 3 through segments - 3, inclusive.
   static_assert(MAX_STRANDS <= LEG && MAX_STRAND_SEGMENTS - 5 < 256 / LEG);
   static_assert(FaceWeave::MAX_LEGS <= 256 / LEG);
@@ -180,7 +186,7 @@ blended_strands(const FaceWeave &weave, const SectorSegHot *segments,
           t = (static_cast<float>(candidate.seg_idx) + along) * t_step;
         }
       } while (!(packed & PrecomputedGrid::Fine::END_LEG));
-      legs[count++] = {seg->group & (SectorSegHot::LEG - 1), sqrtf(best),
+      legs[count++] = {SectorSegHot::strand_of(seg->group), sqrtf(best),
                        weave.sample_z(seg->band, t)};
     }
     const int grid_legs = count;
@@ -292,13 +298,12 @@ refine_sector_grid(PrecomputedGrid &grid, size_t segments, float h,
           low = distance - margin;
           return distance + margin;
         };
-        if ((group & (SectorSegHot::LEG - 1)) != strand) {
-          strand = group & (SectorSegHot::LEG - 1);
+        if (SectorSegHot::strand_of(group) != strand) {
+          strand = SectorSegHot::strand_of(group);
           strand_upper = limit;
           float low;
           for (int j = i;
-               j < end && (group_of(j) & (SectorSegHot::LEG - 1)) == strand;
-               ++j)
+               j < end && SectorSegHot::strand_of(group_of(j)) == strand; ++j)
             strand_upper = fminf(strand_upper, bound(j, low));
           strand_bound[strand] = strand_upper;
         }
@@ -344,14 +349,13 @@ refine_sector_grid(PrecomputedGrid &grid, size_t segments, float h,
       for (int i = first; i < stop; ++i) {
         const auto ref = fine.refs[i];
         const auto seg = ref & (Fine::END_LEG - 1);
-        const int id =
-            grid.coarse.segments[seg].group & (SectorSegHot::LEG - 1);
+        const int id = SectorSegHot::strand_of(grid.coarse.segments[seg].group);
         if (blended & (1u << id)) {
           fine.refs[count++] = ref;
         } else if (lower[seg] <= strand_bound[id]) {
           if (count != first) {
             const auto prior = fine.refs[count - 1] & (Fine::END_LEG - 1);
-            if ((grid.coarse.segments[prior].group & (SectorSegHot::LEG - 1)) ==
+            if (SectorSegHot::strand_of(grid.coarse.segments[prior].group) ==
                 id)
               fine.refs[count - 1] &= Fine::END_LEG - 1;
           }

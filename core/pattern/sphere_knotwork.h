@@ -1713,15 +1713,16 @@ struct SphereKnotwork {
     const float limit_sq = shadow_limit * shadow_limit;
     const bool separate = metrics && weave.shape.faired_interior();
     int near_count = 0;
-    unsigned held = SectorSegHot::LEG; // Strand of the last hit.
+    int held = SectorSegHot::NO_STRAND; // Strand of the last hit.
     while (it != end) {
-      unsigned group;
+      int group;
       bool fused;
       if constexpr (FINE) {
-        fused = (*it & Fine::BLEND) && held != SectorSegHot::LEG && !separate;
+        fused =
+            (*it & Fine::BLEND) && held != SectorSegHot::NO_STRAND && !separate;
       } else {
         group = segments[*it].group;
-        fused = (group & (SectorSegHot::LEG - 1)) == held && !separate;
+        fused = SectorSegHot::strand_of(group) == held && !separate;
       }
       uint8_t best_ref = NONE;
       float best_d2 = limit_sq;
@@ -1730,7 +1731,7 @@ struct SphereKnotwork {
         const float reach = dist + leg_span(dist, shadow_limit);
         best_d2 = reach * reach;
       } else if constexpr (FINE) {
-        held = SectorSegHot::LEG;
+        held = SectorSegHot::NO_STRAND;
       }
       float best_h = 0.0f;
       bool last;
@@ -1777,8 +1778,8 @@ struct SphereKnotwork {
         continue;
       }
       const int slot = push_near(near, near_count, hit);
-      held = slot == near_count - 1 ? seg.group & (SectorSegHot::LEG - 1)
-                                    : SectorSegHot::LEG;
+      held = slot == near_count - 1 ? SectorSegHot::strand_of(seg.group)
+                                    : SectorSegHot::NO_STRAND;
     }
     return near_count;
   }
