@@ -653,6 +653,20 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         self.assertTrue(report.recommend, report)
 
         mixed = pair("13", 55_000, (2, 3))
+        finalist = lq.ShortlistFinalist("c", "2" * 64, ("w_fork", "w_ash"))
+        for reference, winner, reason in (
+            (controls, "c", None),
+            (mixed, None, "mixed reference hex_sha256 digests for w_fork"),
+        ):
+            with self.subTest(winner=winner):
+                selection = lq.evaluate_device_shortlist(
+                    policy, [finalist], control_runs=table | {"reference": reference},
+                    capture_ledger=lq.CaptureLedger(), objective="max_min",
+                    candidate_runs_by_workload={("c", w.workload_id): candidates for w in workloads},
+                )
+                self.assertEqual(selection.winner_id, winner)
+                self.assertEqual(selection.trials[0].drop_reason, reason)
+
         for runs, changes, issues in (
             (pair("24", 53_000, (1, 4)), {}, ("mixed candidate hex_sha256 digests across candidate_runs",)),
             (candidates, {"reference": mixed},

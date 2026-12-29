@@ -29,6 +29,7 @@ PEAK_LIMIT_EXCLUSIVE_US = qualify_phantasm.LIMIT_US
 PLACEMENT_CONTROLS = ("reference", "last_qualified")
 REQUIRED_CONTROLS = (*PLACEMENT_CONTROLS, "fixed_baseline")
 REPEATED_CAPTURE_ISSUE = "repeated capture"
+MIXED_IMAGE_ISSUE = "mixed"
 
 
 def are_contiguous_live(frames: Iterable[int]) -> bool:
@@ -1154,7 +1155,7 @@ def evaluate_candidate_against_controls(
 
     candidate_hexes = {run.hex_sha256 for run in candidate_runs}
     if len(candidate_hexes) > 1:
-        issues.append("mixed candidate hex_sha256 digests across candidate_runs")
+        issues.append(f"{MIXED_IMAGE_ISSUE} candidate hex_sha256 digests across candidate_runs")
     candidate_hex = next(iter(candidate_hexes)) if len(candidate_hexes) == 1 else None
     for source, runs in (("candidate", candidate_runs), *control_runs.items()):
         if _repeats_a_capture(runs, policy.workloads):
@@ -1210,7 +1211,7 @@ def evaluate_candidate_against_controls(
             cand_matches, cand_wrong_preds = candidate_obs_cache[workload.workload_id]
             ctrl_matches, ctrl_wrong_preds, _ = _workload_observations(ctrl_runs, workload)
             if len({run.hex_sha256 for run, _ in ctrl_matches}) > 1:
-                issues.append(f"mixed {control_name} hex_sha256 digests for {workload.workload_id}")
+                issues.append(f"{MIXED_IMAGE_ISSUE} {control_name} hex_sha256 digests for {workload.workload_id}")
 
             has_sibling_workload = len(slot_workloads_by_key[(workload.slot_index, workload.effect)]) > 1
             is_subgroup = workload.is_subgroup or has_sibling_workload
@@ -2156,7 +2157,7 @@ def evaluate_device_shortlist(
                 f"({policy.target_min_gains_us[workload_id]} us)"
             )
         for issue in sub_report.policy_issues:
-            if issue.startswith(("missing allowance", REPEATED_CAPTURE_ISSUE)):
+            if issue.startswith(("missing allowance", REPEATED_CAPTURE_ISSUE, MIXED_IMAGE_ISSUE)):
                 return sub_report, issue
         return sub_report, None
 
