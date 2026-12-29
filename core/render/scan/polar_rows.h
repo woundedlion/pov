@@ -16,6 +16,7 @@
 #include "core/math/scalar_kernels.h"
 #include "core/math/scalar_noise.h"
 #include "core/pattern/polar_noise.h"
+#include "core/platform/platform.h"
 #include "core/render/filter/splat.h"
 
 namespace Scan {
@@ -184,11 +185,13 @@ struct FrozenGrains {
   }
 
   /** @brief Seeds the strip with the ordinary unwarped departure draw.
+   * @pre A nonempty strip must cover the clip's render rows.
    * @param canvas Drawing buffer before its opposite half is restored. */
   HS_FLASH_MEMBER void seed(Canvas &canvas) const {
     if (!pixels)
       return;
     const int begin = canvas.clip().render_y_start();
+    HS_CHECK(begin >= y0, "FrozenGrains: seed rows precede the strip");
     const int end = canvas.clip().render_y_end();
     const auto *frame = canvas.data();
     for (int i = 0; i < COLUMNS; ++i) {

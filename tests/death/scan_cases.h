@@ -9,6 +9,7 @@
 
 #include "tests/death/context.h"
 #include "tests/death/fixtures.h"
+#include "core/render/scan/polar_rows.h"
 
 namespace hs_test::death_tests {
 
@@ -178,6 +179,19 @@ inline void case_scan_clip_rows_out_of_bounds() {
   cr.w = W;
   cr.h = opaque(H + 1);
   Scan::Shader::check_lut_domain<W, H>(cr);
+}
+
+/** @brief The incoming north strip cannot store the first render rows. */
+inline void case_scan_frozen_grains_seed_incoming_north() {
+  using Strip = Scan::FrozenGrains;
+  DeathEffect fx(Strip::CANVAS_WIDTH, Strip::CANVAS_HEIGHT,
+                 {.replaces_frame = true});
+  fx.set_margin(Strip::MARGIN);
+  fx.set_clip(0, Strip::BAND, 0, Strip::ARM_WIDTH);
+  fx.fix_display_band();
+  Canvas canvas(fx);
+  Scan::FrozenGrainKeys keys;
+  keys.acquire(canvas, 1, true).seed(canvas);
 }
 
 /**

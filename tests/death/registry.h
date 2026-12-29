@@ -2511,6 +2511,10 @@ inline std::span<const Case> all_cases() {
                "(cr.x_start >= 0 && cr.x_end <= W && cr.render_y_start() >= 0 && "
                "cr.render_y_end() <= H) scan clip region outside the canvas and trig "
                "LUT domain"},
+              {"scan_frozen_grains_seed_incoming_north",
+               case_scan_frozen_grains_seed_incoming_north,
+               "core/render/scan/polar_rows.h",
+               "(begin >= y0) FrozenGrains: seed rows precede the strip"},
               {"scan_canvas_dim_mismatch", case_scan_canvas_dim_mismatch,
                "core/render/scan/raster_support.h",
                "(canvas.width() == W && canvas.height() == H) canvas size differs from "
