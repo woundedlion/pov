@@ -237,6 +237,17 @@ HS_FLASH_MEMBER inline SphericalArc make_spherical_arc(const Vector &a,
 }
 
 /**
+ * @brief Squared cap penalty from inward tangent projections.
+ * @param ta Start projection.
+ * @param tb End projection.
+ * @return Squared negative projection beyond the arc span, or zero inside.
+ */
+HS_HOT_INLINE inline float spherical_arc_cap_sin_sq(float ta, float tb) {
+  const float penalty = std::min(0.0f, std::min(ta, tb));
+  return penalty * penalty;
+}
+
+/**
  * @brief Squared sine of the endpoint-cap penalty for a spherical arc.
  * @param q Unit query direction.
  * @param caps Inward endpoint cap tangents of the arc.
@@ -245,9 +256,7 @@ HS_FLASH_MEMBER inline SphericalArc make_spherical_arc(const Vector &a,
  */
 HS_HOT_INLINE inline float
 spherical_arc_cap_sin_sq(const Vector &q, const SphericalArcCaps &caps) {
-  const float penalty =
-      std::min(0.0f, std::min(dot(q, caps.start), dot(q, caps.end)));
-  return penalty * penalty;
+  return spherical_arc_cap_sin_sq(dot(q, caps.start), dot(q, caps.end));
 }
 
 /**
@@ -304,8 +313,7 @@ spherical_arc_sin_dist_sq(const Vector &q, const SphericalArc &arc, float &h) {
   const float ta = dot(q, arc.caps.start);
   const float tb = dot(q, arc.caps.end);
   h = spherical_arc_chord_param(ta, tb);
-  const float penalty = std::min(0.0f, std::min(ta, tb));
-  return d2 + penalty * penalty;
+  return d2 + spherical_arc_cap_sin_sq(ta, tb);
 }
 
 /**
