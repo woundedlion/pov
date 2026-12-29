@@ -405,6 +405,26 @@ class SearchPhaseTests(TempDirCase):
         self.assertTrue(session.budget_hit)
         self.assertTrue(self.session(budgets=ls.SearchBudgets(time_limit_s=0)).expired())
 
+    def test_cpsat_leaves_half_the_remaining_budget_for_replay(self):
+        for total, expected in ((120.0, 50.0), (540.0, 120.0), (None, 120.0)):
+            with self.subTest(total=total), patch.object(ls.time, "monotonic", return_value=0.0) as clock:
+                session = self.session(solver="cpsat", cpsat_time_limit_s=120.0,
+                                       budgets=ls.SearchBudgets(time_limit_s=total))
+                clock.return_value = 20.0
+
+                def solve(ref_state, windows, seed, *args, time_limit_s, **kwargs):
+                    self.assertEqual(time_limit_s, expected)
+                    clock.return_value += time_limit_s
+                    return [seed]
+
+                with (
+                    patch("layout_cpsat.solve", side_effect=solve) as solver,
+                    patch.object(ls, "_replay_finalists") as replay,
+                ):
+                    ls._search_ring_colorings(session, ["a", "b"], {}, {}, self.root)
+                solver.assert_called_once()
+                replay.assert_called_once()
+
     def test_ring_replay_reserves_time_for_the_final_shortlist(self):
         with patch.object(ls.time, "monotonic", return_value=0.0) as clock:
             session = self.session(shortlist_size=3, budgets=ls.SearchBudgets(time_limit_s=100.0))

@@ -582,7 +582,8 @@ def add_solver_options(parser: argparse.ArgumentParser) -> None:
     solved = ", ".join(name for name, variant in ls.SEARCH_VARIANTS.items() if variant.cpsat)
     parser.add_argument("--cpsat-time-limit-s", type=float, default=lr.SearchDefaults.cpsat_time_limit_s,
                         help="Time for CP-SAT and its neighborhood searches "
-                             f"(default {lr.SearchDefaults.cpsat_time_limit_s:g}). Used by the variants "
+                             f"(default {lr.SearchDefaults.cpsat_time_limit_s:g}), capped at half the remaining "
+                             "search time when an overall limit is set. Used by the variants "
                              f"{solved}. Not used by --solver local")
     parser.add_argument("--max-episodes-per-window", type=int, default=lr.SearchDefaults.max_episodes_per_window,
                         help="Most frequent reuse episodes kept per trace window "

@@ -798,6 +798,8 @@ coarse global pass and unfrozen per-neighborhood in LNS):
    Maximize $\sum_i y_i - 10^7 \sum_i \sigma_i$ (or $h_{\min} - 10^7 \sum_i \sigma_i$
    for `--objective max_min`).
 6. **Global solve + LNS (`--cpsat-time-limit-s`, default `120.0` s):**
+   When the search has a wall-clock limit, cap the combined solver budget at
+   half the remaining time to leave room for packing and replay.
    Run global CP-SAT over $\mathcal{F}_{\text{contested}}$ (`60–80%` of budget,
    `num_search_workers = workers`), retaining up to `8` diverse solutions from
    `CpSolverSolutionCallback` with active-color Hamming distance `>= 16`. Use

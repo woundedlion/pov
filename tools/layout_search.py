@@ -2645,7 +2645,8 @@ def _search_ring_colorings(
     coloring = _coloring_model(scorer, traces, *graph)
     solver_time_s = options.cpsat_time_limit_s
     if options.budgets.time_limit_s is not None:
-        solver_time_s = min(solver_time_s, max(0.0, options.budgets.time_limit_s - session.elapsed()))
+        remaining_s = max(0.0, options.budgets.time_limit_s - session.elapsed())
+        solver_time_s = min(solver_time_s, remaining_s / 2)
     starts = [coloring.colors]
     if session.pending is None and options.uses_cpsat and not session.expired():
         starts = layout_cpsat.solve(

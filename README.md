@@ -1407,10 +1407,12 @@ produce a global candidate for replay, it spends the remaining search budget
 on Schema 1 interval exchanges. Use `--solver local` to start with those
 exchanges. Both search commands accept
 `--max-added-padding-bytes`, `--cpsat-time-limit-s` and
-`--max-episodes-per-window`; `--help` lists their defaults. The time limit
-covers CP-SAT and its neighborhood searches. Exact replay runs separately. `--solver local` uses
-none of the three. The `seed`, `lahc`, `population` and `population-exact`
-variants run without CP-SAT and ignore the time limit.
+`--max-episodes-per-window`. See `--help` for their defaults. The solver limit
+covers CP-SAT and its neighborhood searches. With an overall search limit,
+the solver gets at most half the remaining time to leave room for packing and
+exact replay. `--solver local` uses none of the three options. The `seed`,
+`lahc`, `population` and `population-exact` variants run without CP-SAT and
+ignore the solver limit.
 
 The default `--search-variant legacy` keeps the existing Schema 2 sequence.
 Use `--search-variant population` for independent starts with replay feedback
