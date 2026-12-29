@@ -379,6 +379,29 @@ inline void test_shader_chain_spiral_spherical_center() {
       0.5f + 0.5f * std::sin(0.6f), 0.002f);
 }
 
+/** @brief The winding frame stays continuous at the south pole. */
+inline void test_shader_chain_spiral_south_pole() {
+  const auto ctx = shared_resources().context();
+  In::Op::SpiralSampleParams params;
+  params.coordinate_system = 1;
+  params.pattern_freq = 2.0f;
+  params.arms = 3.0f;
+  params.center_azimuth = math::PI_F / 2.0f;
+  params.weight_mode = static_cast<uint8_t>(In::Op::WeightMode::NONE);
+  params.coverage_mode =
+      static_cast<uint8_t>(In::Op::ProjectionCoverageMode::NONE);
+  for (const float longitude : {0.4f, 1.1f, 2.7f}) {
+    PB::PlaneSample input{};
+    input.coords = {longitude, 0.7f};
+    const auto sample = [&](float polar) {
+      params.center_polar = polar;
+      const auto prepared = In::Op::SampleSpiralV3::prepare(ctx, params, {});
+      return In::Op::SampleSpiralV3::run(input, ctx, params, prepared).value;
+    };
+    HS_EXPECT_NEAR(sample(math::PI_F), sample(math::PI_F - 0.001f), 0.004f);
+  }
+}
+
 /** @brief Spherical spirals join both longitude boundaries for moved centers. */
 inline void test_shader_chain_spiral_longitude_wrap() {
   const auto ctx = shared_resources().context();

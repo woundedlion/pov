@@ -744,11 +744,10 @@ struct PlaneSpiral : StationarySource<SpiralSourceParams> {
                                               const State &state) {
     (void)state;
     HS_CHECK(valid(params), "pattern spiral: invalid parameters");
+    const math::Vector axis{std::sin(params.center_azimuth), 0.0f,
+                            -std::cos(params.center_azimuth)};
     return {params.pattern_freq, std::round(params.arms),
-            math::make_rotation(math::Y_AXIS,
-                                math::Vector::from_spherical(
-                                    params.center_azimuth, params.center_polar))
-                .conjugate(),
+            math::make_rotation(axis, params.center_polar).conjugate(),
             params.coordinate_system ==
                 static_cast<uint8_t>(SpiralCoordinateSystem::EQUIRECTANGULAR)};
   }
