@@ -270,13 +270,8 @@ HS_FLASH_INLINE inline float branch_seeded_unit(uint32_t seed, uint32_t salt) {
 HS_FLASH_INLINE inline void branch_encode_octahedral(const math::Vector &v,
                                                      int16_t &out_x,
                                                      int16_t &out_y) {
-  const float sum = std::fabs(v.x) + std::fabs(v.y) + std::fabs(v.z);
-  const float inv = sum > 1e-12f ? (1.0f / sum) : 0.0f;
-  float ox = v.x * inv;
-  float oy = v.y * inv;
-  if (v.z < 0.0f) {
-    math::octahedral_fold(ox, oy);
-  }
+  float ox, oy;
+  math::octahedral_encode(v, ox, oy);
   out_x = static_cast<int16_t>(lroundf(hs::clamp(ox, -1.0f, 1.0f) * 32767.0f));
   out_y = static_cast<int16_t>(lroundf(hs::clamp(oy, -1.0f, 1.0f) * 32767.0f));
 }

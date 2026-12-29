@@ -308,6 +308,21 @@ __attribute__((always_inline)) inline void octahedral_fold(float &x, float &y) {
 }
 
 /**
+ * @brief Encodes a direction as octahedral coordinates.
+ * @param v Nonzero direction with finite L1 norm.
+ * @param[out] x First coordinate in [-1, 1].
+ * @param[out] y Second coordinate in [-1, 1].
+ */
+__attribute__((always_inline)) inline void
+octahedral_encode(const Vector &v, float &x, float &y) {
+  const float inv = 1.0f / (fabsf(v.x) + fabsf(v.y) + fabsf(v.z));
+  x = v.x * inv;
+  y = v.y * inv;
+  if (v.z < 0.0f)
+    octahedral_fold(x, y);
+}
+
+/**
  * @brief Decodes an octahedral direction.
  * @param x First coordinate in [-1, 1].
  * @param y Second coordinate in [-1, 1].

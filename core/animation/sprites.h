@@ -229,12 +229,7 @@ struct PointParticle {
    * @param p Nonzero direction; normalized by the encoding.
    */
   void set_position(const math::Vector &p) {
-    const float inv = 1.0f / (fabsf(p.x) + fabsf(p.y) + fabsf(p.z));
-    float x = p.x * inv, y = p.y * inv;
-    if (p.z < 0) {
-      math::octahedral_fold(x, y);
-    }
-    position = {x, y};
+    math::octahedral_encode(p, position[0], position[1]);
     const math::Vector decoded = get_position();
     velocity -= decoded * math::dot(velocity, decoded);
   }
