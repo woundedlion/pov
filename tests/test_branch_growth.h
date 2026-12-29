@@ -2636,6 +2636,34 @@ inline void test_relay_root_requires_event_slot() {
   HS_EXPECT_EQ(stats.dropped_spawns, stats.dropped_events);
 }
 
+/** @brief A lost steered chain end drops its relay graft or apical children. */
+inline void test_steered_chain_end_requires_event_slot() {
+  using Sim = BranchGrowth<144, 65536, 16, 6, 10>;
+  OwnedSim<Sim> owned;
+  auto &sim = *owned.sim;
+  for (uint8_t depth = 1; depth <= 2; ++depth) {
+    BranchingParams p{.growth_mode = BranchGrowthMode::RELAY,
+                      .root_layout = BranchRootLayout::SCATTER,
+                      .seeds = Sim::EVENT_CAPACITY + 1,
+                      .max_depth = depth,
+                      .branches = 3,
+                      .span_arc = 0.8f,
+                      .interval_jitter = 0.0f,
+                      .subdivisions = 0,
+                      .fork_depth = 0,
+                      .growth_speed = 0.5f};
+    sim.regrow(p);
+    HS_EXPECT_EQ(sim.stats().active_tips, 1u);
+    HS_EXPECT_EQ(sim.stats().dropped_events, 0u);
+    p.growth_speed = 16.0f;
+    sim.set_params(p);
+    sim.advance(2.0f);
+    HS_EXPECT_EQ(sim.stats().active_tips, 0u);
+    HS_EXPECT_EQ(sim.stats().dropped_events, 1u);
+    HS_EXPECT_EQ(sim.stats().dropped_spawns, depth == 1u ? 1u : p.branches);
+  }
+}
+
 /** @brief Planned roots and their forks require separate event slots. */
 inline void test_planned_spawn_requires_event_slot() {
   OwnedSim<BranchGrowth<144, 65536, 16, 6, 10>> owned;
@@ -2959,6 +2987,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_failed_child_depth);
   HS_RUN(test_fractional_clock);
   HS_RUN(test_relay_root_requires_event_slot);
+  HS_RUN(test_steered_chain_end_requires_event_slot);
   HS_RUN(test_planned_spawn_requires_event_slot);
   HS_RUN(test_late_chain_end_preserves_recycled_block);
   HS_RUN(test_late_planned_forks);

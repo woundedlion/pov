@@ -3115,8 +3115,11 @@ private:
           blk->flags = static_cast<uint8_t>(blk->flags & ~BRANCH_BLOCK_GROWING);
           if (!push_event(
                   {tip.path_time_q8, blk->serial, static_cast<uint16_t>(i),
-                   static_cast<uint8_t>(BranchEventKind::CHAIN_END), 0u}))
+                   static_cast<uint8_t>(BranchEventKind::CHAIN_END), 0u})) {
+            stats_data.dropped_spawns += apical_join_need(
+                tip.can_apical_split(), tip.generation, tip.is_relay_leader());
             free_tip(static_cast<uint16_t>(i));
+          }
           break;
         }
       }
