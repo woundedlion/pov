@@ -56,7 +56,7 @@ hs_teensy_flash() {
     echo "Teensy vendor upload tools are missing from $teensy_tools" >&2
     return 2
   fi
-  local line listing loc label waited=0 budget
+  local line listing loc label waited=0 budget interval
   budget=$(hs_device_absent_budget)
   while :; do
     "$_HS_LOCK_PYTHON" "$_HS_FLASH_HELPER" --verify-claim "${claim[@]}" || return $?
@@ -73,7 +73,10 @@ hs_teensy_flash() {
     [ "$waited" -lt "$budget" ] || { echo "no Teensy at $HS_TEENSY_PORT" >&2; return 1; }
     [ "$waited" -ne 0 ] ||
       echo "device: $HS_TEENSY_PORT is off the port list; waiting up to ${budget}s" >&2
-    sleep 5; waited=$((waited + 5))
+    interval=$((budget - waited))
+    [ "$interval" -le 5 ] || interval=5
+    sleep "$interval"
+    waited=$((waited + interval))
   done
   loc=$(echo "$line" | awk '{print $1}')
   label=$(echo "$line" | awk '{print $2" "$3" "$4}')
