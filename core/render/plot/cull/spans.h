@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstring>
+#include <utility>
 #include "core/math/periodic.h"
 #include "core/math/pixel_mapping.h"
 #include "core/math/scalar_kernels.h"
@@ -596,20 +597,11 @@ raw_geodesic_edge_gate(const ClipRegion &cr, const ClipRegion::XClip &xc,
   if (!xc.active || geodesic_near_pole<H>(row_lo, row_hi))
     return RawGeodesicGateResult::VISIBLE;
 
-  float col_start;
-  float col_length;
-  if (c.y < 0.0f) {
-    col_start = ca;
-    col_length = cb - ca;
-  } else {
-    col_start = cb;
-    col_length = ca - cb;
-  }
-  if (col_length < 0.0f)
-    col_length += W;
-
+  if (c.y >= 0.0f)
+    std::swap(ca, cb);
   int col_s, col_len;
-  finish_col_span_one_period<W>(col_start, col_length, col_s, col_len);
+  finish_col_span_one_period<W>(ca, math::fast_wrap(cb - ca, W), col_s,
+                                col_len);
   return ClipRegion::arcs_overlap(xc.rs, xc.length(W), col_s, col_len, W)
              ? RawGeodesicGateResult::VISIBLE
              : RawGeodesicGateResult::CULLED;
