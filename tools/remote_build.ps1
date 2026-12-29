@@ -351,9 +351,9 @@ function Expand-Engine($Directory) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $Directory 'engine.zip'))
     $root = Join-Path $Directory ("bundle-" + [guid]::NewGuid().ToString('N'))
-    New-Directory $root
-    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     try {
+        New-Directory $root
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($entry in $zip.Entries) {
             $name = $entry.FullName
             $relative = $name.TrimEnd('/')
@@ -377,6 +377,9 @@ function Expand-Engine($Directory) {
             }
         }
         $root
+    } catch {
+        Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+        throw
     } finally { $zip.Dispose() }
 }
 
@@ -414,9 +417,13 @@ function Install-Result($Record, $Pointer, $Result) {
     }
     Confirm-Inputs $Record
     $bundle = Expand-Engine $runDirectory
-    Confirm-Inputs $Record
-    $helper = Join-Path $PSScriptRoot 'stage_remote_engine.mjs'
-    $code = Invoke-Logged node @($helper, $runDirectory, $bundle, $Record.holosphere.root, $Record.daydream.root, $Record.hs) (Join-Path $runDirectory 'install.log')
+    try {
+        Confirm-Inputs $Record
+        $helper = Join-Path $PSScriptRoot 'stage_remote_engine.mjs'
+        $code = Invoke-Logged node @($helper, $runDirectory, $bundle, $Record.holosphere.root, $Record.daydream.root, $Record.hs) (Join-Path $runDirectory 'install.log')
+    } finally {
+        Remove-Item -LiteralPath $bundle -Recurse -Force -ErrorAction SilentlyContinue
+    }
     Record-Code $Record 'install-and-smoke' $code
     if ($code) { throw "Engine install or installed-module smoke failed (exit $code). See $runDirectory." }
     if ($Record.job -eq 'check') { Invoke-DaydreamRuntimeChecks $Record }

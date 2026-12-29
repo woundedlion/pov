@@ -18,7 +18,7 @@ from git_test_env import require_tool
 CONTROLLER = Path(__file__).resolve().parents[1] / "remote_build.ps1"
 
 HARNESS = """
-param([string] $Controller, [string] $Bundle, [switch] $Status, [switch] $Build,
+param([string] $Controller, [string] $Bundle, [switch] $Status, [switch] $Build, [switch] $Install,
       [string] $RunId, [switch] $Abandon, [int] $StatusCode = 0)
 $ErrorActionPreference = 'Stop'
 $parseErrors = $null
@@ -27,10 +27,28 @@ $ast = [System.Management.Automation.Language.Parser]::ParseFile(
 if ($parseErrors) { throw ($parseErrors -join [Environment]::NewLine) }
 if (!$Bundle) { exit 0 }
 
-foreach ($statement in $ast.EndBlock.Statements) {
+$definitions = foreach ($statement in $ast.EndBlock.Statements) {
     if ($statement -is [System.Management.Automation.Language.FunctionDefinitionAst]) {
-        . ([scriptblock]::Create($statement.Extent.Text))
+        $statement.Extent.Text
     }
+}
+$functions = Join-Path $Bundle 'functions.ps1'
+Set-Content -LiteralPath $functions -Value $definitions -Encoding UTF8
+. $functions
+if ($Install) {
+    $runDirectory = $Bundle
+    $pointer = Join-Path $runDirectory 'latest'
+    Write-Text $pointer 'fixture'
+    function Stage-Engine { return $true }
+    function Confirm-Inputs {}
+    function Invoke-Logged($Program, $Arguments) {
+        if (!(Test-Path -LiteralPath (Join-Path $Arguments[2] 'engine/module.wasm'))) {
+            throw 'Missing module'
+        }
+        return $StatusCode
+    }
+    Install-Result @{id = 'fixture'; exitCodes = [pscustomobject]@{}} $pointer $null
+    exit 0
 }
 if ($Status -or $Build) {
     $Action = if ($Build) { 'build' } else { 'status' }
@@ -194,6 +212,17 @@ class RemoteBuildTests(unittest.TestCase):
         self.assertEqual(bundle.parent, path)
         self.assertEqual((bundle / "engine/module.wasm").read_bytes(), b"engine content")
 
+    def test_install_discards_extraction_and_keeps_archive(self):
+        path = self.make_bundle("install", "engine/module.wasm")
+        for code in (0, 1):
+            with self.subTest(code=code):
+                result = self.run_harness(path, "-Install", "-StatusCode", code)
+                self.assertEqual(result.returncode, code, result.stderr)
+                if code:
+                    self.assertIn("Engine install or installed-module smoke failed", result.stderr)
+                self.assertEqual(list(path.glob("bundle-*")), [])
+                self.assertTrue((path / "engine.zip").is_file())
+
     def test_refuses_unsafe_or_duplicate_paths(self):
         backslash = zipfile.ZipInfo("module.wasm")
         backslash.filename = "engine\\module.wasm"
@@ -207,6 +236,8 @@ class RemoteBuildTests(unittest.TestCase):
             ("symlink", (symlink,)),
         ):
             with self.subTest(name=name):
-                result = self.run_harness(self.make_bundle(name, *entries))
+                path = self.make_bundle(name, *entries)
+                result = self.run_harness(path)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertRegex(result.stderr, r"Unsafe (?:or duplicate )?ZIP path")
+                self.assertEqual(list(path.glob("bundle-*")), [])
