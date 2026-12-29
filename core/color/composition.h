@@ -362,15 +362,16 @@ struct QuantizeModifier {
    * @brief Snaps the coordinate to the nearest multiple of 1/steps (steps+1
    * distinct levels over [0,1] for an integer step count).
    * @param t Input coordinate.
-   * @return The quantized coordinate, capped at 1 to hold bounded_output for a
-   *   fractional step count.
+   * @return The quantized coordinate. For unit input, the result is capped at
+   *   1 even with a fractional step count.
    */
   float modify(float t) const {
     float s = dynamic_steps ? *dynamic_steps : base_steps;
     if (s < 1.0f)
       s = 1.0f;
 
-    return __builtin_fminf(roundf(t * s) / s, 1.0f);
+    const float quantized = roundf(t * s) / s;
+    return t <= 1.0f ? __builtin_fminf(quantized, 1.0f) : quantized;
   }
 };
 

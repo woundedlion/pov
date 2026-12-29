@@ -1372,9 +1372,12 @@ fold its 1.0 output to 0.0 and destroy the top endpoint). Only a modifier that
 re-bounds *arbitrary* input (`WrapModifier`'s fold, `FoldModifier`'s triangle
 wave, `InsetModifier`'s clamp) clears an unbounded predecessor; `ReverseModifier`
 and `PinchModifier` are bounded on `[0,1]` but pass an out-of-range coordinate
-straight through, and `MirrorModifier` maps one to another out-of-range value. `QuantizeModifier` caps values above 1 and quantizes negative
-coordinates without rebounding them. Chaining any of these after a cycling
-modifier needs a `WrapModifier` between them and `Wrap=false`.
+straight through, and `MirrorModifier` maps one to another out-of-range value.
+`QuantizeModifier` caps the result at 1 for unit input and rounds out-of-range
+coordinates to the nearest step without clamping. To retain the top endpoint
+after cycling, put `WrapModifier` before the bounded modifier and set
+`Wrap=false`. To wrap the quantized bands instead, put `WrapModifier` after
+`QuantizeModifier`.
 
 `Shade` (a `ShadeCoord`, default `MATCH_WRAP`) selects which coordinate the
 color chain receives:

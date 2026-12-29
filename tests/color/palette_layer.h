@@ -652,6 +652,12 @@ inline void test_static_palette_composition() {
   // 0.25 -> 0.5 -> 0.5 -> the mirror's peak, which reaches the last stop.
   HS_EXPECT_EQ(scrolled_mirror.get(0.25f).color.r, grad.get(1.0f).color.r);
 
+  StaticPalette<Gradient, Coords<CycleModifier, QuantizeModifier, WrapModifier>,
+                Colors<>, false>
+      scrolled_bands;
+  scrolled_bands.bind(&grad, &quarter_cycle, &quant, &fold_unit);
+  HS_EXPECT_EQ(scrolled_bands.get(0.9375f).color, grad.get(0.25f).color);
+
   EdgeAlphaShade edge_alpha;
   StaticPalette<Gradient, Coords<CycleModifier>, Colors<EdgeAlphaShade>>
       cycled_alpha;
