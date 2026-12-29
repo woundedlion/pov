@@ -26,7 +26,6 @@ import {
   fragmentReadCoupling,
   interpolateNormalizedGroup,
   interpolateValue,
-  migrateLegacyShaderSnapshot,
   parseShaderDocument,
   promotedControlNames,
   promotionDiagnostics,
@@ -277,83 +276,12 @@ test('edge-fade modes require an upstream edge-distance projection for defaults 
   }
 });
 
-test('legacy coverage domains expand without changing authored selections', () => {
-  const document = example();
-  const coverage = document.descriptor.parameters.find((parameter) => parameter.id === 'sample.coverage-mode');
-  coverage.domain.values = ['none', 'weight', 'weight-squared', 'edge-fade'];
-  coverage.default = 'edge-fade';
-  for (const preset of document.preset_bank.presets) preset.values[coverage.id] = 'weight-squared';
-  const before = structuredClone(document);
-  const result = compile(document);
-  assert.equal(result.status, 'VALID');
-  const upgraded = result.document.descriptor.parameters.find((parameter) => parameter.id === coverage.id);
-  assert.deepEqual(upgraded.domain.values, [...coverage.domain.values, 'edge-fade-squared']);
-  assert.equal(upgraded.default, 'edge-fade');
-  assert.deepEqual(result.document.preset_bank, before.preset_bank);
-  assert.deepEqual(document, before);
-  const expected = structuredClone(before);
-  expected.descriptor.parameters.find((parameter) => parameter.id === coverage.id)
-    .domain.values.push('edge-fade-squared');
-  assert.deepEqual(result.document, expected);
-});
-
-test('legacy projection frame domains expand without changing authored selections', () => {
-  const document = example();
-  const project = document.descriptor.chain.find((entry) => entry.label === 'project');
-  const operator = CATALOG.operators.find((entry) => entry.id === project.operator);
-  const field = operator.params.find((entry) => entry.id === 'frame');
-  const id = 'project.frame';
-  document.descriptor.parameters = document.descriptor.parameters.filter((parameter) => parameter.id !== id);
-  document.descriptor.parameters.push({
-    ...declarationFromCatalogField('project', field, operator.id),
-    default: 'spin-wander',
-    domain: { values: ['identity', 'spin-wander'] },
-  });
-  if (!document.descriptor.serialization.fields.includes(id)) document.descriptor.serialization.fields.push(id);
-  for (const preset of document.preset_bank.presets) preset.values[id] = 'identity';
-  const before = structuredClone(document);
-  const result = compile(document);
-  assert.equal(result.status, 'VALID');
-  const upgraded = result.document.descriptor.parameters.find((parameter) => parameter.id === id);
-  assert.deepEqual(upgraded.domain.values, ['identity', 'spin-wander', 'spin-wander-tilted']);
-  assert.equal(upgraded.default, 'spin-wander');
-  assert.deepEqual(result.document.preset_bank, before.preset_bank);
-  assert.deepEqual(document, before);
-});
-
-test('legacy gnomonic hemisphere domains expand and accept mirrored selections', async () => {
-  const document = JSON.parse(await readFile(
-    new URL('../patterns/alien_core.shader.json', import.meta.url), 'utf8'));
-  const rename = (id) => id.startsWith('project.') ? `chart.${id.slice('project.'.length)}` : id;
-  document.descriptor.chain.find(({ label }) => label === 'project').label = 'chart';
-  for (const parameter of document.descriptor.parameters) parameter.id = rename(parameter.id);
-  document.descriptor.serialization.fields = document.descriptor.serialization.fields.map(rename);
-  for (const preset of document.preset_bank.presets)
-    preset.values = Object.fromEntries(Object.entries(preset.values).map(([id, value]) => [rename(id), value]));
-  const hemisphere = document.descriptor.parameters.find(({ id }) => id === 'chart.hemisphere');
-  hemisphere.domain.values = ['folded', 'front', 'back'];
-  for (const selection of hemisphere.domain.values) {
-    hemisphere.default = selection;
-    for (const preset of document.preset_bank.presets) preset.values[hemisphere.id] = selection;
-    const before = structuredClone(document);
-    const result = compile(document);
-    assert.equal(result.status, 'VALID', JSON.stringify(result.diagnostics));
-    const upgraded = result.document.descriptor.parameters.find(({ id }) => id === hemisphere.id);
-    assert.deepEqual(upgraded.domain.values, ['folded', 'front', 'back', 'mirrored']);
-    assert.equal(upgraded.default, selection);
-    assert.deepEqual(result.document.preset_bank, before.preset_bank);
-    assert.deepEqual(document, before);
-    upgraded.default = 'mirrored';
-    for (const preset of result.document.preset_bank.presets) preset.values[hemisphere.id] = 'mirrored';
-    assert.equal(compile(result.document).status, 'VALID');
-  }
-});
-
-test('gnomonic hemisphere migration rejects malformed enum domains', async () => {
+test('gnomonic hemisphere rejects enum domains that differ from the catalog', async () => {
   const document = JSON.parse(await readFile(
     new URL('../patterns/alien_core.shader.json', import.meta.url), 'utf8'));
   const index = document.descriptor.parameters.findIndex(({ id }) => id === 'project.hemisphere');
   for (const values of [
+    ['folded', 'front', 'back'],
     ['back', 'front', 'folded'],
     ['folded', 'front'],
     ['folded', 'front', 'side'],
@@ -448,8 +376,8 @@ test('the catalog exposes the complete workbench warp and source vocabulary', ()
 });
 
 test('spherical source documents compile and round-trip without a planar stage', () => {
-  const ribbons = ['sample.spherical-knotwork.v1', 'sample.spherical-truchet.v1'];
-  for (const source of ['sample.spherical-noise.v1', 'sample.spherical-cells.v1', 'sample.spherical-tiling.v1', ...ribbons]) {
+  for (const source of ['sample.spherical-noise.v1', 'sample.spherical-cells.v1', 'sample.spherical-tiling.v1',
+    'sample.spherical-knotwork.v1', 'sample.spherical-truchet.v1']) {
     const document = example();
     const chain = [
       { label: 'source', operator: source },
@@ -468,30 +396,6 @@ test('spherical source documents compile and round-trip without a planar stage',
     assert.equal(restored.status, 'VALID', JSON.stringify(restored.diagnostics));
     assert.equal(restored.descriptor_digest, compiled.descriptor_digest);
     assert.deepEqual(restored.document.descriptor.chain, chain);
-    if (ribbons.includes(source)) {
-      for (const legacyMax of [0.25, 1]) {
-        const legacy = structuredClone(document);
-        const softness = legacy.descriptor.parameters.find(({ id }) => id === 'source.line-softness');
-        const thickness = legacy.descriptor.parameters.find(({ id }) => id === 'source.line-thickness');
-        softness.domain.minimum = 1 / 1024;
-        softness.domain.maximum = legacyMax;
-        softness.interpolation.kind = 'LOG_POSITIVE';
-        softness.default = 0.0625;
-        thickness.default = 0.125;
-        legacy.preset_bank.presets[0].values[softness.id] = 0.0625;
-        legacy.preset_bank.presets[0].values[thickness.id] = 0.25;
-        legacy.preset_bank.presets[1].values[softness.id] = 0.25;
-        legacy.preset_bank.presets[1].values[thickness.id] = 0.125;
-        const migrated = compile(legacy);
-        assert.equal(migrated.status, 'VALID', JSON.stringify(migrated.diagnostics));
-        const field = migrated.document.descriptor.parameters.find(({ id }) => id === softness.id);
-        assert.equal(field.domain.minimum, 0);
-        assert.equal(field.domain.maximum, 1);
-        assert.equal(field.interpolation.kind, 'LINEAR');
-        assert.equal(field.default, 0.5);
-        assert.deepEqual(migrated.document.preset_bank.presets.map(({ values }) => values[softness.id]), [0.25, 1]);
-      }
-    }
     if (source === 'sample.spherical-tiling.v1') {
       const options = { catalog: CATALOG, authoredTopology: true };
       const diagnostics = promotionDiagnostics(restored.document, options);
@@ -509,68 +413,8 @@ test('spherical source documents compile and round-trip without a planar stage',
       const rejected = promotionDiagnostics(restored.document, options);
       assert.ok(rejected.some(issue => issue.code === 'UNSUPPORTED_TILING_SOLID' && issue.parameter_id === 'source.solid'));
       assert.ok(rejected.some(issue => issue.code === 'UNSUPPORTED_TILING_OUTPUT' && issue.parameter_id === 'source.output'));
-      for (const [previous, current] of [['borders', 'edges'], ['face-type', 'faces'], ['tile-value', 'faces']]) {
-        const legacy = structuredClone(document);
-        const output = legacy.descriptor.parameters.find((parameter) => parameter.id === 'source.output');
-        output.domain.values = ['borders', 'face-type', 'tile-value'];
-        output.default = previous;
-        for (const preset of legacy.preset_bank.presets) preset.values[output.id] = previous;
-        const migrated = compile(legacy);
-        assert.equal(migrated.status, 'VALID', JSON.stringify(migrated.diagnostics));
-        const upgraded = migrated.document.descriptor.parameters.find((parameter) => parameter.id === output.id);
-        assert.deepEqual(upgraded.domain.values, ['edges', 'faces']);
-        assert.equal(upgraded.default, current);
-        for (const preset of migrated.document.preset_bank.presets) assert.equal(preset.values[output.id], current);
-      }
     }
   }
-});
-
-test('saved Knotwork documents drop the retired Material control on import', async () => {
-  const document = JSON.parse(await readFile(new URL('../patterns/knotwork.shader.json', import.meta.url), 'utf8'));
-  const compiled = compile(document);
-  assert.equal(compiled.status, 'VALID', JSON.stringify(compiled.diagnostics));
-  const center = document.descriptor.parameters.find(({ id }) => id === 'sample.center');
-  assert.equal(center.default, 'none');
-
-  const legacy = structuredClone(document);
-  const field = { id: 'material', topology: true, values: ['plain', 'silk'], default: 'plain' };
-  const material = declarationFromCatalogField('sample', field, 'sample.spherical-knotwork.v1');
-  legacy.descriptor.parameters.push(material);
-  legacy.descriptor.serialization.fields.push(material.id);
-  for (const policy of legacy.descriptor.path_policies) policy.groups?.push(material.id);
-  for (const preset of legacy.preset_bank.presets) preset.values[material.id] = 'silk';
-
-  const restored = compile(legacy);
-  assert.equal(restored.status, 'VALID', JSON.stringify(restored.diagnostics));
-  assert.deepEqual(restored.document, document);
-});
-
-test('legacy snapshots drop Material only from spherical ribbon sources', () => {
-  const snapshot = {
-    chain: [
-      { instance: 'knot', operator: 'sample.spherical-knotwork.v1' },
-      { instance: 'weave', operator: 'sample.spherical-truchet.v1' },
-      { instance: 'other', operator: 'sample.spherical-cells.v1' },
-    ],
-    parameters: [
-      { name: 'knot.material', value: 3 }, { name: 'weave.material', value: 4 },
-      { name: 'knot.center', value: 2 }, { name: 'other.material', value: 3 },
-    ],
-  };
-  assert.deepEqual(migrateLegacyShaderSnapshot(snapshot).parameters, snapshot.parameters.slice(2));
-});
-
-test('legacy snapshot ordinals migrate only for the Tiling output', () => {
-  const snapshot = {
-    chain: [{ instance: 'sample', operator: 'sample.spherical-tiling.v1' },
-      { instance: 'other', operator: 'sample.spherical-cells.v1' }],
-    parameters: [{ name: 'sample.output', value: 2 }, { name: 'sample.solid', value: 2 },
-      { name: 'other.output', value: 2 }],
-  };
-  const migrated = migrateLegacyShaderSnapshot(snapshot);
-  assert.deepEqual(migrated.parameters.map(({ value }) => value), [1, 2, 2]);
-  assert.equal(snapshot.parameters[0].value, 2);
 });
 
 test('every promoted shader document matches its compiled effect identity', async () => {
@@ -887,23 +731,6 @@ test('chain carrier legality distinguishes order from mismatch', () => {
   const codes = new Set(validate(document).map((diagnostic) => diagnostic.code));
   assert.ok(codes.has('FAMILY_ORDER'));
   assert.ok(codes.has('CARRIER_MISMATCH'));
-});
-
-test('legacy preset names disappear on import and export without changing preset identity', () => {
-  const document = example();
-  const baseline = compile(document);
-  const preset = document.preset_bank.presets[0];
-  preset.display_name = 'Legacy';
-  assert.ok(validate(document).some(({code, path}) =>
-    code === 'UNKNOWN_FIELD' && path === '$.preset_bank.presets[0].display_name'));
-  const imported = compile(document);
-  assert.equal(imported.status, 'VALID');
-  assert.deepEqual(imported.document, example());
-  assert.equal(imported.preset_bank_digest, baseline.preset_bank_digest);
-  assert.equal(exportShaderDocumentJson(document), exportShaderDocumentJson(example()));
-  assert.equal(preset.display_name, 'Legacy');
-  preset.display_name = 7;
-  assert.equal(compile(document).status, 'INVALID');
 });
 
 test('a preset description must be a string when present', () => {
@@ -1459,17 +1286,6 @@ test('mapping-gap catalog declaration spans [0, 8] linearly with default 0', () 
   assert.equal(freq?.max, 32);
 });
 
-test('legacy mapping-frequency domain [1, 32] migrates to [0.125, 32] without changing values', async () => {
-  const doc = JSON.parse(await readFile(new URL('../patterns/knotwork.shader.json', import.meta.url), 'utf8'));
-  const param = doc.descriptor.parameters.find(entry => entry.id === 'colorize.mapping-frequency');
-  assert.ok(param);
-  param.domain.minimum = 1;
-  const compiled = compileShaderDocument(doc, { catalog: CATALOG });
-  const updated = compiled.descriptor.parameters.find(entry => entry.id === 'colorize.mapping-frequency');
-  assert.equal(updated.domain.minimum, 0.125);
-  assert.equal(updated.domain.maximum, 32);
-});
-
 test('authored palettes promote all phase motion modes and fixed palettes require sine', () => {
   const document = example();
   const palette = document.descriptor.chain.find(slot => slot.operator === 'colorize.generated-palette.v4');
@@ -1578,15 +1394,12 @@ test('circle primes the source then supplies intact target parameters for the ex
   assert.deepEqual(sample(0).values, bank.presets[0].values);
   assert.equal(sample(40).antialias, 0);
   edge.antialias = 16;
-  edge.dither = 0.4;
   const saved = compile(exportShaderDocumentJson(document)).preset_bank.edges[0];
-  assert.equal(Object.hasOwn(saved, 'dither'), false);
   assert.equal(saved.antialias, 16);
   for (const step of [1, 40, 79, 80]) {
     const frame = sample(step);
     assert.equal(frame.adopted, step === 80);
     assert.equal(frame.easing, edge.easing);
-    assert.equal(Object.hasOwn(frame, 'dither'), false);
     assert.equal(frame.antialias, 16);
     assert.equal(frame.opacity, 1);
     assert.equal(frame.height_scale, 1);
@@ -1870,63 +1683,11 @@ test('Knotwork reads curve registers under a stationary or drifting palette', as
   }
 });
 
-test('legacy cycling modes keep their selections when Journey is appended', async () => {
-  const document = JSON.parse(await readFile(
-    new URL('../patterns/river_stones.shader.json', import.meta.url), 'utf8'));
-  const expected = compile(document);
-  const mode = document.descriptor.parameters.find(parameter => parameter.id === 'colorize.palette-mode');
-  assert.equal(mode.domain.values.pop(), 'journey');
-  const migrated = compile(document);
-  assert.equal(migrated.status, 'VALID', JSON.stringify(migrated.diagnostics));
-  assert.deepEqual(migrated.descriptor, expected.descriptor);
-  assert.deepEqual(migrated.preset_bank, expected.preset_bank);
-  mode.domain.values.reverse();
-  assert.ok(compile(document).diagnostics.some(issue => issue.code === 'ENUM_DOMAIN_MISMATCH'));
-});
-
-test('legacy Knotwork choices expand without relabeling saved styles or accepting reordered domains', async () => {
-  const document = JSON.parse(await readFile(
-    new URL('../patterns/knotwork.shader.json', import.meta.url), 'utf8'));
-  const added = new Set(['small-motif', 'middle-motif', 'small-curve', 'middle-curve',
-    'center', 'vertex', 'material', 'border'].map(field => `sample.${field}`));
-  const { descriptor } = document;
-  descriptor.parameters = descriptor.parameters.filter(p => !added.has(p.id));
-  descriptor.serialization.fields = descriptor.serialization.fields.filter(id => !added.has(id));
-  for (const preset of document.preset_bank.presets)
-    for (const id of added) delete preset.values[id];
-  const expected = compile(document);
-  const solids = descriptor.parameters.find(p => p.id === 'sample.solid').domain.values;
-  const tiling = CATALOG.operators.find(op => op.id === 'sample.spherical-tiling.v1');
-  assert.deepEqual(solids, tiling.params.find(p => p.id === 'solid').values.slice(0, 31));
-  const old = { 'sample.solid': 18, 'sample.curve': 7, 'sample.motif': 9 };
-  for (const parameter of document.descriptor.parameters) {
-    if (old[parameter.id]) parameter.domain.values.length = old[parameter.id];
-  }
-  const saved = structuredClone(document);
-  const migrated = compile(document);
-  assert.equal(migrated.status, 'VALID', JSON.stringify(migrated.diagnostics));
-  assert.deepEqual(migrated.descriptor, expected.descriptor);
-  assert.deepEqual(migrated.preset_bank, expected.preset_bank);
-  assert.deepEqual(document, saved);
-  document.descriptor.parameters.find(p => p.id === 'sample.motif').domain.values.reverse();
-  assert.ok(compile(document).diagnostics.some(issue => issue.code === 'ENUM_DOMAIN_MISMATCH'));
-});
-
-test('a legacy twist-axis document keeps negative values and samples the signed short arc', async () => {
+test('twist-axis transitions sample the signed short arc', async () => {
   const document = JSON.parse(await readFile(
     new URL('../patterns/grid_worms.shader.json', import.meta.url), 'utf8'));
-  const id = 'lens1.axis-lambda';
-  const legacy = document.descriptor.parameters.find((parameter) => parameter.id === id);
-  legacy.interpolation = { kind: 'LINEAR' };
-  document.preset_bank.presets[0].values[id] = -3;
-  const compiled = compile(document);
-  assert.equal(compiled.status, 'VALID', JSON.stringify(compiled.diagnostics));
-  const axis = compiled.descriptor.parameters.find((parameter) => parameter.id === id);
+  const axis = document.descriptor.parameters.find(({ id }) => id === 'lens1.axis-lambda');
   const pi = Math.fround(Math.PI);
-  assert.equal(axis.domain.minimum, -pi);
-  assert.equal(axis.domain.maximum, pi);
-  assert.equal(compiled.preset_bank.presets[0].values[id], -3);
-  assert.equal(legacy.interpolation.kind, 'LINEAR');
   for (const sign of [-1, 1]) {
     const from = sign * 3;
     const to = -from;

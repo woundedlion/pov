@@ -61,14 +61,14 @@ class ChainCaptureFixtureTests(unittest.TestCase):
         self.assertIn("Pullback::Modulation::State", output)
         self.assertIn("Pullback::Interp::ModulationClockSnapshot", output)
         self.assertNotIn("reinterpret_cast", output)
-        self.assertIn("ChainSnapshot{5,{", output)
+        self.assertIn("ChainSnapshot{6,{", output)
         self.assertNotIn("ChainSnapshot::SCHEMA_VERSION", output)
 
     def test_corpus_uses_canonical_recipes_and_typed_clocks(self):
         for record in self.records:
             snapshot = record["snapshot"]
             with self.subTest(name=record["name"]):
-                self.assertEqual(snapshot["schemaVersion"], 5)
+                self.assertEqual(snapshot["schemaVersion"], 6)
                 displacement, spatial = snapshot["modulation"]
                 clocks = {entry["instance"]: entry for entry in snapshot["runtime"]}
                 for entry in (displacement, spatial):
@@ -159,11 +159,11 @@ class ChainCaptureFixtureTests(unittest.TestCase):
             record[field] = value
             with self.subTest(field=field), self.assertRaises(ValueError):
                 generator.generate([record])
-        for version in (0, 1, 2, 3, 4, 6):
+        for version in (0, 1, 2, 3, 4, 5, 7):
             record = copy.deepcopy(self.records[0])
             record["snapshot"]["schemaVersion"] = version
             with self.subTest(version=version), self.assertRaisesRegex(
-                ValueError, "version-five"
+                ValueError, "version-six"
             ):
                 generator.generate([record])
 

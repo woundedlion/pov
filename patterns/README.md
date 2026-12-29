@@ -7,7 +7,7 @@ descriptor, and computes its SHA-256 digest without including preset values or
 display metadata.
 
 A preset uses `preset_id` for identity. Its other fields are `values` and an
-optional `description`. Import drops legacy preset `display_name` strings.
+optional `description`.
 Stage labels identify parameter paths and must stay unique within a chain.
 
 Validate a document:
@@ -31,25 +31,7 @@ Version 2 documents encode the descriptor as an ordered chain of
 chain order are canonical and digest-bearing, structural variation is an
 operator id or a topology enum8 parameter, and every parameter id binds
 `<label>.<field>` against the catalog's operator schema. The compiler accepts
-the current document schema and operator identities. It migrates these
-legacy declarations before validation:
-
-- Three-value `*.palette-mode` domains. Journey follows the original harmonies.
-- Four-value `*.coverage-mode` domains.
-- Two-value `*.frame` domains.
-- Three-value gnomonic `*.hemisphere` domains.
-- LINEAR twist-lens `axis-lambda` interpolation.
-- Three-value Tiling `*.output` domains. The compiler remaps `borders` to `edges`
-  and both `face-type` and `tile-value` to `faces` in defaults and preset selections.
-- Knotwork `*.solid`, `*.curve` and `*.motif` domains matching the first 18, 7 and
-  9 values of their current domains, respectively.
-- Generated-palette `*.mapping-frequency` domains declared as 1–32. The
-  compiler lowers the minimum to the catalog's 0.125.
-- Knotwork and Truchet `*.material` parameters. The compiler removes them.
-- Knotwork and Truchet LOG_POSITIVE `*.line-softness` domains of 1/1024–0.25 or 1/1024–1.
-  The compiler uses the catalog's linear domain with a minimum of 0, divides
-  each value by its matching line thickness, and caps the result at 1.
-- `CIRCLE` edge `dither` controls. The compiler removes them.
+only the current document schema, operator identities and catalog domains.
 
 The optional boolean `source_morph` is honoured on `sample.tessellation.v3`
 and `sample.spherical-tiling.v1` entries, where it contributes to the

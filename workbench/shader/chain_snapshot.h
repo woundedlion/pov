@@ -21,7 +21,7 @@
 enum class ChainSnapshotRestoreResult {
   APPLIED,             ///< Decoded or restored successfully.
   NOT_SHADER_CHAIN,    ///< Stale handle, or the effect is not a ShaderChain.
-  UNSUPPORTED_VERSION, ///< Version rejected by ChainSnapshot::supports().
+  UNSUPPORTED_VERSION, ///< Version other than ChainSnapshot::SCHEMA_VERSION.
   INVALID_LENGTH,      ///< Empty chain, array over capacity, or
                        ///< `hues` or `cycles` length other than three.
   INVALID_VALUE,       ///< A missing, mistyped or out-of-range value.
@@ -51,13 +51,7 @@ struct ChainSnapshot {
     ColorModulation::Config recipe; ///< Serializable configuration.
   };
   static constexpr uint32_t SCHEMA_VERSION = 6; ///< Current snapshot schema.
-  /** @brief Checks the supported snapshot versions.
-   * @param version Authored snapshot version.
-   * @return True for the current format or its legacy subset. */
-  static constexpr bool supports(uint32_t version) {
-    return version == SCHEMA_VERSION || version == 5;
-  }
-  uint32_t schema_version = SCHEMA_VERSION; ///< Schema this snapshot uses.
+  uint32_t schema_version = SCHEMA_VERSION;     ///< Schema this snapshot uses.
   std::vector<Entry> chain;          ///< Program entries, in chain order.
   std::vector<Parameter> parameters; ///< Values to restore, unique names.
   std::vector<ModulationRecipe> modulation; ///< Modulation recipes.

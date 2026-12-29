@@ -447,7 +447,7 @@ class ShaderChainEndpoint {
   ChainSnapshotRestoreResult restore_endpoint(const ChainSnapshot &snapshot) {
     using Result = ChainSnapshotRestoreResult;
     using namespace Pullback::Interp;
-    if (!ChainSnapshot::supports(snapshot.schema_version))
+    if (snapshot.schema_version != ChainSnapshot::SCHEMA_VERSION)
       return Result::UNSUPPORTED_VERSION;
     if (snapshot.chain.empty() || snapshot.chain.size() > MAX_CHAIN_OPS ||
         snapshot.parameters.size() > MAX_CHAIN_PARAMS ||

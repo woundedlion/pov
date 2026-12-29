@@ -470,7 +470,7 @@ public:
     if (!is_js_object(input) ||
         !integer(input, "schemaVersion", out.schema_version))
       return Result::INVALID_VALUE;
-    if (!ChainSnapshot::supports(out.schema_version))
+    if (out.schema_version != ChainSnapshot::SCHEMA_VERSION)
       return Result::UNSUPPORTED_VERSION;
     if (!boolean(input, "animationsPaused", out.animations_paused))
       return Result::INVALID_VALUE;

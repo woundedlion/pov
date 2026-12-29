@@ -1270,10 +1270,6 @@ export function fixedDerivedBinding(descriptor, parameterId, values) {
   return null;
 }
 
-const TILING_OUTPUT_MIGRATION = new Map([
-  ['borders', 'edges'], ['face-type', 'faces'], ['tile-value', 'faces'],
-]);
-const LEGACY_KNOTWORK_COUNTS = new Map([['solid', 18], ['curve', 7], ['motif', 9]]);
 // Solids whose edges exceed `SphereTilingEdgeStore` (core/render/pullback/composed_tiling.h).
 const OVERSIZED_TILING_SOLIDS = [
   'truncated-icosahedron-ambo-relax-truncate33-hk64', 'truncated-icosidodecahedron-bevel5-relax-hk77',
@@ -1285,164 +1281,11 @@ const OVERSIZED_TILING_SOLIDS = [
 /** @param {string} solid Solid id. @returns {boolean} Whether its edges fit the composed tiling store. */
 export const supportsPromotedTilingSolid = solid => !OVERSIZED_TILING_SOLIDS.includes(solid);
 
-const isSphericalRibbon = (operator) =>
-  operator === KNOTWORK_OPERATOR || operator === 'sample.spherical-truchet.v1';
-
-/** Updates superseded field declarations, selections and preset edges.
- * @param {Object} document Decoded shader document.
- * @param {Object} catalog Current operator catalog.
- * @returns {Object} Document with current field declarations. */
-export function migrateLegacyShaderDocument(document, catalog) {
-  const presets = document?.preset_bank?.presets;
-  if (Array.isArray(presets) && presets.some((preset) => typeof preset?.display_name === 'string')) {
-    document = structuredClone(document);
-    for (const preset of document.preset_bank.presets)
-      if (typeof preset?.display_name === 'string') delete preset.display_name;
-  }
-  const edges = document?.preset_bank?.edges;
-  const hasCircleDither = (edge) => edge?.segue === 'CIRCLE' && Object.hasOwn(edge, 'dither');
-  if (Array.isArray(edges) && edges.some(hasCircleDither)) {
-    document = structuredClone(document);
-    for (const edge of document.preset_bank.edges)
-      if (hasCircleDither(edge)) delete edge.dither;
-  }
-  const declarations = document?.descriptor?.parameters;
-  if (!Array.isArray(declarations) || !Array.isArray(document?.descriptor?.chain) ||
-      !Array.isArray(catalog?.operators)) return document;
-  const updates = [];
-  const removed = new Map();
-  for (const [index, parameter] of declarations.entries()) {
-    if (typeof parameter?.id !== 'string') continue;
-    const separator = parameter.id.lastIndexOf('.');
-    if (separator < 0) continue;
-    const label = parameter.id.slice(0, separator);
-    const id = parameter.id.slice(separator + 1);
-    if (id !== 'coverage-mode' && id !== 'axis-lambda' && id !== 'frame' &&
-        id !== 'hemisphere' && id !== 'output' && id !== 'mapping-frequency' && id !== 'palette-mode' &&
-        id !== 'material' && id !== 'line-softness' && !LEGACY_KNOTWORK_COUNTS.has(id)) continue;
-    const slot = document.descriptor.chain.find((entry) => entry?.label === label);
-    const operator = catalog.operators.find((entry) => entry && entry.id === slot?.operator);
-    if (!Array.isArray(operator?.params)) continue;
-    const field = operator.params.find((entry) => entry?.id === id);
-    if (id === 'material' && isSphericalRibbon(operator.id) && !field)
-      removed.set(parameter.id, parameter.interpolation?.group ?? parameter.id);
-    const legacySoftnessMax = parameter.domain?.maximum;
-    if (id === 'line-softness' && isSphericalRibbon(operator.id) &&
-        parameter.domain?.minimum === 1 / 1024 &&
-        (legacySoftnessMax === 0.25 || legacySoftnessMax === 1) &&
-        parameter.interpolation?.kind === 'LOG_POSITIVE' && field?.min === 0 &&
-        field?.max === 1 && field.curve === 'lerp') {
-      const thicknessId = label + '.line-thickness';
-      const thickness = declarations.find((entry) => entry?.id === thicknessId)?.default ??
-        operator.params.find((entry) => entry?.id === 'line-thickness')?.default;
-      const convert = (value, values) =>
-        typeof value === 'number' && value >= parameter.domain.minimum && value <= legacySoftnessMax
-          ? Math.min(1, value / (values?.[thicknessId] ?? thickness)) : NaN;
-      const { interpolation } = declarationFromCatalogField(label, field, operator.id);
-      updates.push({ index, domain: { minimum: field.min, maximum: field.max },
-        interpolation: { ...parameter.interpolation, ...interpolation }, convert });
-    }
-    const oldCount = operator.id === KNOTWORK_OPERATOR ? LEGACY_KNOTWORK_COUNTS.get(id)
-      : operator.id === 'colorize.generated-palette.v4' && id === 'palette-mode' ? 3 : undefined;
-    if (oldCount && Array.isArray(field?.values) &&
-        field.values.length > oldCount && JSON.stringify(parameter.domain?.values) ===
-          JSON.stringify(field.values.slice(0, oldCount)))
-      updates.push({ index, domain: { ...parameter.domain, values: [...field.values] } });
-    if (id === 'coverage-mode' &&
-        JSON.stringify(parameter.domain?.values) ===
-          JSON.stringify(['none', 'weight', 'weight-squared', 'edge-fade']) &&
-        JSON.stringify(field?.values) ===
-          JSON.stringify(['none', 'weight', 'weight-squared', 'edge-fade', 'edge-fade-squared']))
-      updates.push({ index, domain: { ...parameter.domain, values: [...field.values] } });
-    if (id === 'frame' &&
-        JSON.stringify(parameter.domain?.values) === JSON.stringify(['identity', 'spin-wander']) &&
-        JSON.stringify(field?.values) ===
-          JSON.stringify(['identity', 'spin-wander', 'spin-wander-tilted']))
-      updates.push({ index, domain: { ...parameter.domain, values: [...field.values] } });
-    if (id === 'hemisphere' && operator.id === 'project.gnomonic.v2' &&
-        JSON.stringify(parameter.domain?.values) === JSON.stringify(['folded', 'front', 'back']) &&
-        JSON.stringify(field?.values) === JSON.stringify(['folded', 'front', 'back', 'mirrored']))
-      updates.push({ index, domain: { ...parameter.domain, values: [...field.values] } });
-    if (id === 'output' && operator.id === TILING_OPERATOR &&
-        JSON.stringify(parameter.domain?.values) === JSON.stringify([...TILING_OUTPUT_MIGRATION.keys()]) &&
-        JSON.stringify(field?.values) === JSON.stringify(['edges', 'faces']))
-      updates.push({ index, domain: { ...parameter.domain, values: [...field.values] },
-        selections: TILING_OUTPUT_MIGRATION });
-    if (id === 'axis-lambda' && operator?.id === 'sphere.lens.twist.v2' &&
-        field?.curve === 'shortest-periodic' && parameter.interpolation?.kind === 'LINEAR' &&
-        !('period' in parameter.interpolation)) {
-      const { interpolation } = declarationFromCatalogField(label, field, operator.id);
-      updates.push({ index, interpolation: { ...parameter.interpolation, ...interpolation } });
-    }
-    if (id === 'mapping-frequency' && operator?.id === 'colorize.generated-palette.v4' &&
-        Math.fround(parameter.domain?.minimum) === 1 &&
-        Math.fround(parameter.domain?.maximum) === 32 &&
-        Math.fround(field?.min) === 0.125 && Math.fround(field?.max) === 32)
-      updates.push({ index, domain: { ...parameter.domain, minimum: field.min } });
-  }
-  if (!updates.length && !removed.size) return document;
-  const result = structuredClone(document);
-  for (const { index, selections, convert, ...replacement } of updates) {
-    const parameter = result.descriptor.parameters[index];
-    Object.assign(parameter, replacement);
-    if (convert) parameter.default = convert(parameter.default);
-    if (selections?.has(parameter.default)) parameter.default = selections.get(parameter.default);
-    if ((!selections && !convert) || !Array.isArray(result.preset_bank?.presets)) continue;
-    for (const preset of result.preset_bank.presets) {
-      const values = preset?.values;
-      const value = values?.[parameter.id];
-      if (convert && value !== undefined) values[parameter.id] = convert(value, values);
-      if (selections?.has(value)) values[parameter.id] = selections.get(value);
-    }
-  }
-  if (removed.size) {
-    const descriptor = result.descriptor;
-    descriptor.parameters = descriptor.parameters.filter((parameter) => !removed.has(parameter?.id));
-    if (Array.isArray(descriptor.serialization?.fields))
-      descriptor.serialization.fields = descriptor.serialization.fields.filter((id) => !removed.has(id));
-    const groups = new Set(removed.values());
-    for (const parameter of descriptor.parameters)
-      groups.delete(parameter?.interpolation?.group ?? parameter?.id);
-    for (const policy of Array.isArray(descriptor.path_policies) ? descriptor.path_policies : []) {
-      if (policy?.kind !== 'STAGGERED_ORDERED' || !Array.isArray(policy.groups)) continue;
-      policy.groups = policy.groups.filter((group) => !groups.has(group));
-      if (!policy.groups.length) {
-        policy.kind = 'PARALLEL';
-        delete policy.groups;
-      }
-    }
-    for (const preset of Array.isArray(result.preset_bank?.presets) ? result.preset_bank.presets : []) {
-      if (preset?.values && typeof preset.values === 'object')
-        for (const id of removed.keys()) delete preset.values[id];
-    }
-  }
-  return result;
-}
-
-/** Updates superseded field values and removes retired fields in a runtime snapshot.
- * @param {Object} snapshot Decoded chain snapshot.
- * @returns {Object} Snapshot with current parameter values. */
-export function migrateLegacyShaderSnapshot(snapshot) {
-  if (!Array.isArray(snapshot?.chain) || !Array.isArray(snapshot?.parameters)) return snapshot;
-  const outputs = new Set(snapshot.chain.filter((entry) => entry?.operator === TILING_OPERATOR)
-    .map((entry) => `${entry.instance}.output`));
-  const materials = new Set(snapshot.chain.filter((entry) => isSphericalRibbon(entry?.operator))
-    .map((entry) => `${entry.instance}.material`));
-  if (!outputs.size && !materials.size) return snapshot;
-  return {
-    ...snapshot,
-    parameters: snapshot.parameters.filter((entry) => !materials.has(entry?.name))
-      .map((entry) => entry?.value === 2 && outputs.has(entry.name)
-        ? { ...entry, value: 1 } : entry),
-  };
-}
-
 export function compileShaderDocument(source, options = {}) {
   try {
-    const decoded = typeof source === 'string'
+    const document = typeof source === 'string'
       ? parseShaderDocument(source, options.limits)
       : checkDecodedDocumentLimits(source, options.limits);
-    const document = migrateLegacyShaderDocument(decoded, options.catalog);
     object(document, '$');
     const diagnostics = validateShaderDocument(document, options);
     if (diagnostics.length > 0) return { status: 'INVALID', diagnostics };
