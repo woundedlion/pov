@@ -19,7 +19,9 @@ namespace plot_scan_tests {
 
 /** @brief Scoped override of the raster step budget. */
 struct ScopedStepBudget {
+  /** Override restored on scope exit. */
   decltype(Plot::g_step_budget_override) saved = Plot::g_step_budget_override;
+  /** @param budget Temporary raster step limit. */
   explicit ScopedStepBudget(decltype(saved) budget) {
     Plot::g_step_budget_override = budget;
   }
@@ -30,10 +32,10 @@ struct ScopedStepBudget {
 
 /** @brief One planar star or flower contour to stroke. */
 struct PlanarShapeCase {
-  math::Quaternion orientation;
-  float radius;
-  int sides;
-  float phase;
+  math::Quaternion orientation; /**< Rotation of the contour frame. */
+  float radius;                 /**< Angular radius in hemisphere units. */
+  int sides;                    /**< Number of tips or petals. */
+  float phase;                  /**< Initial azimuth in radians. */
 };
 
 /** @brief Planar chart centered on the star's corner frame.
@@ -56,7 +58,10 @@ inline math::Basis sample_planar_star(Fragments &points,
   return planar_star_chart(contour);
 }
 
-/** @brief Whether any bilinear screen tap of a world point reaches the clip. */
+/** @brief Checks a world point's bilinear screen taps.
+ * @param clip Allowed screen region.
+ * @param point World position to project.
+ * @return True if any tap reaches the clip. */
 template <int W, int H>
 inline bool taps_in_clip(const ClipRegion &clip, const math::Vector &point) {
   const auto screen = math::vector_to_pixel<W, H>(point);
@@ -77,27 +82,34 @@ inline bool taps_in_clip(const ClipRegion &clip, const math::Vector &point) {
 struct CapturePipeline {
   std::vector<math::Vector>
       plotted; /**< World positions handed to plot(), in order. */
+  /** @param v World position to append in plot order. */
   void plot(Canvas &, const math::Vector &v, const Pixel &, float, float) {
     plotted.push_back(v);
   }
+  /** @brief Ignores screen-space samples. */
   void plot(Canvas &, float, float, const Pixel &, float, float) {}
 };
 
 /** @brief Non-erased capture sink exposing the direct-path cull traits. */
 struct DirectCapturePipeline : CapturePipeline {
+  /** World-space culling is disabled. */
   static constexpr bool has_world_cull = false;
+  /** Selects direct rasterization. */
   static constexpr bool direct_raster_path = true;
 };
 
 /** @brief Pipeline stub recording world positions and effective alpha. */
 struct AlphaCapturePipeline {
-  std::vector<math::Vector> plotted;
-  std::vector<float> alphas;
+  std::vector<math::Vector> plotted; /**< World positions in plot order. */
+  std::vector<float> alphas;         /**< Effective alpha per position. */
+  /** @param v World position to record.
+   * @param alpha Effective sample alpha. */
   void plot(Canvas &, const math::Vector &v, const Pixel &, float,
             float alpha) {
     plotted.push_back(v);
     alphas.push_back(alpha);
   }
+  /** @brief Ignores screen-space samples. */
   void plot(Canvas &, float, float, const Pixel &, float, float) {}
 };
 
@@ -119,6 +131,7 @@ inline void bind_trail(Fragments &out, std::span<const math::Vector> points) {
 /**
  * @brief Fragment shader painting full white at a fixed alpha.
  * @param alpha Alpha written to every fragment.
+ * @return Shader for the requested opacity.
  */
 inline auto white_shader(float alpha) {
   return [alpha](const math::Vector &, Fragment &f) {
@@ -127,7 +140,7 @@ inline auto white_shader(float alpha) {
 }
 
 /**
- * @brief Two opposite quadrants, a mid-width wedge and a seam-edge wedge.
+ * @return Clips for opposite quadrants, a mid-width wedge and a seam wedge.
  */
 template <int W, int H>
 constexpr std::array<ClipWindow, 4> quadrant_wedge_clips() {
@@ -173,7 +186,9 @@ capture_planar_alpha_policy(const Fragments &points, const math::Basis &basis) {
 
 /**
  * @brief Smallest angle (radians) from @p p to any of @p points.
- * @return PI_F when @p points is empty.
+ * @param p Query direction.
+ * @param points Candidate directions.
+ * @return Minimum angle in radians, or PI_F for an empty set.
  */
 inline float nearest_angle(const math::Vector &p,
                            const std::vector<math::Vector> &points) {
@@ -188,6 +203,7 @@ inline float nearest_angle(const math::Vector &p,
  * @param pts Plotted positions in plot order.
  * @param wrap When true, also measures the gap from the last point back to the
  *             first (closed-loop seam continuity).
+ * @return Maximum separation in radians.
  */
 inline float max_consecutive_gap(const std::vector<math::Vector> &pts,
                                  bool wrap) {
@@ -201,6 +217,8 @@ inline float max_consecutive_gap(const std::vector<math::Vector> &pts,
 
 /**
  * @brief Largest seam-wrapped framebuffer-space gap between raster samples.
+ * @param points World positions in plot order.
+ * @return Largest projected gap in pixels.
  * @details Longitude is ignored inside the two-row pole cap, where azimuth is
  * undefined and all columns meet.
  */
@@ -230,7 +248,10 @@ struct RenderBandDiff {
   int first_y = -1;       /**< Row of the first difference, or -1. */
 };
 
-/** @brief Compares a frame with its full-canvas reference over the render band. */
+/** @brief Compares the render band with a full-canvas reference.
+ * @param fx Effect holding the clipped frame.
+ * @param reference Full frame in row-major order.
+ * @return Pixel counts and first mismatch in the render band. */
 template <int W>
 inline RenderBandDiff render_band_diff(const hs_test::StubEffect &fx,
                                        const std::vector<Pixel> &reference) {
@@ -262,7 +283,9 @@ inline RenderBandDiff render_band_diff(const hs_test::StubEffect &fx,
   return out;
 }
 
-/** @brief Reports one render-band parity result with its first mismatch. */
+/** @brief Reports one render-band parity result with its first mismatch.
+ * @param label Failure context.
+ * @param diff Render-band comparison counts and first mismatch. */
 inline void expect_render_band_parity(const char *label,
                                       const RenderBandDiff &diff) {
   if (diff.diff != 0)

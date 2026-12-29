@@ -35,9 +35,9 @@ concept Cloneable = requires(const T &src, T &dst, Arena &arena) {
 template <Cloneable T> class Persist {
   T &target;                        /**< Object being evacuated and restored. */
   Arena &persistent;                /**< Arena the object is restored into. */
-  size_t persistent_offset_at_ctor; /**< persistent offset at construction; the
-                                          dtor traps unless the caller rewound
-                                          below this watermark. */
+  size_t persistent_offset_at_ctor; /**< Persistent offset at construction.
+                                          The destructor traps if the restore
+                                          ends above it. */
 
   // scratch must be declared before backup so backup is destroyed first.
   ScratchScope scratch; /**< Scratch scope holding the backup's storage. */

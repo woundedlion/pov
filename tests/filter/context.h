@@ -62,11 +62,13 @@ inline ::Feedback::Style unity_feedback_style(int downsample = 4) {
   return style;
 }
 
+/** @brief Accepts a direct plot at integer screen coordinates. */
 template <typename P>
 concept RawFramePlotter = requires(P &pipeline, Canvas &canvas) {
   pipeline.plot(canvas, 0, 0, Pixel{}, 0.0f, 1.0f);
 };
 
+/** @brief Exposes a plot entry point with explicit sample time. */
 template <typename P>
 concept RawTimedPlotter = requires(P &pipeline, Canvas &canvas) {
   pipeline.plot_at(canvas, math::X_AXIS, Pixel{}, 0.0f, 1.0f, 0.5f);
@@ -82,10 +84,12 @@ concept RawTimedPlotter = requires(P &pipeline, Canvas &canvas) {
   pipeline.plot_screen_at(canvas, 0.0f, 0.0f, Pixel{}, 0.0f, 1.0f, 0.5f);
 };
 
+/** @brief Exposes a direct flush with canvas and alpha. */
 template <typename P>
 concept TerminalFlusher =
     requires(P &pipeline, Canvas &canvas) { pipeline.flush(canvas, 1.0f); };
 
+/** @brief Can begin a replacement frame with canvas and alpha. */
 template <typename P>
 concept ReplacementFrameStarter = requires(P &pipeline, Canvas &canvas) {
   pipeline.begin_frame(canvas, 1.0f);

@@ -210,6 +210,8 @@ SECTIONS
 		*(.text._ZN11ArenaVectorIN4math6Snorm3EE*)
 		*(.text._ZN4math13make_rotationERKNS_6VectorES2_)
 		*(.text._ZN8Pullback19ProjectionWalkStateILb1EEC*)
+		/* Boot setup, profile logging, per-step orientation resampling
+		 * and noise-table fits. */
 		*(.text.set_arm_clock)
 		*(.text._ZN8SPIClass16beginTransactionE*)
 		*(.text._ZN12POVSegmentedI*17configure_segmentEv)

@@ -270,7 +270,6 @@ inline void test_screen_trails_store_emit_decay() {
   TrailRig<Filter::Screen::Trails<MAXP>> rig(3);
   auto &trails = rig.trails;
 
-  // Screen::Trails does not use the canvas passed to flush.
   hs_test::StubEffect fx(W, 8);
   Canvas c(fx);
 

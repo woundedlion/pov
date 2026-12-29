@@ -8,7 +8,7 @@
  * @details Drives split Filter::Pixel::Feedback frames from a fixed seed with
  * sustained emission, then either dumps every frame or compares two dumps frame
  * by frame. A flat or decaying trace means the perturbation is absorbed; a
- * rising one means it compounds.
+ * rising one means it compounds. --compare exits 1 on any difference.
  *
  * The compared paths are compile-time choices, so two builds are needed:
  *
@@ -227,7 +227,10 @@ std::vector<uint16_t> load(const char *path, int &frames, int &np) {
   return data;
 }
 
-/** @brief Prints the per-frame divergence trace between two dumps. */
+/** @brief Prints the per-frame divergence trace between two dumps.
+ * @param pa First dump path.
+ * @param pb Second dump path.
+ * @return 0 for identical dumps, 1 if their data or dimensions differ. */
 int compare(const char *pa, const char *pb) {
   int fa = 0, na = 0, fb = 0, nb = 0;
   std::vector<uint16_t> a = load(pa, fa, na);

@@ -341,7 +341,7 @@ inline float sample_cube(const Prepared &prepared,
 }
 /** @brief Fills the missing corners of one noise cell.
  * @param prepared Borrowed mutable cache owned by the live or retained frame.
- * @param offset Top left index in the cube.
+ * @param offset Lower-left index in the cube.
  * @details Quantized samples occupy [-127,127]. INT8_MIN marks an unvisited point. */
 HS_HOT_ITCM_MEMBER inline void fill_noise_tap(const Prepared &prepared,
                                               int offset) {

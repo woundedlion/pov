@@ -578,10 +578,11 @@ blending the lit times of a read between columns as its taps are blended.
   coverage takes a transmittance per pixel, so no tap count can overflow it.
   A pole row is one point, composited once from its source a frame earlier.
   MeshFeedback splits its frames.
-- **Without those buffers,** in a clipped or translucent frame or an unsplit
-  one, a read across a cut takes the previous frame at the source, at its age
-  there: a frame older past the forward cut, a frame younger behind the
-  backward one.
+- **Fallbacks.** Clipped, translucent or cleared frames cannot use the stale
+  frame. They read the previous frame on both sides, one frame younger
+  behind the backward cut and one frame older past the forward cut.
+  Unsplit frames always use the previous frame past the forward cut but
+  still read the stale frame behind the backward cut when available.
 
 Lattice offsets carry the elapsed scale of their displacement. Under column
 time, the 16-bit column offset is clamped to half a turn backward and a
@@ -1065,7 +1066,8 @@ animations. GnomonicStars spawns one pinned warp per effect initialization.
 ```cpp
 timeline.add(0, Animation::Rotation<W>(orientation, math::Y_AXIS, 2 * math::PI_F, 600, math::ease_linear, {.repeat = true}));
 // orientation.length() upsamples to min(substeps + 1, CAP) when larger
-// Filter::World::Orient samples the steps at each point's capture time
+// Filter::World::Orient uses the column time for timed draws
+// and the endpoint for plain plots.
 ```
 
 `Orientation::upsample(count)` resamples the orientation history to a higher resolution via SLERP. This is used to rewrite the history when combining multiple animations for accurate parallel sub-frame path tracing — ensuring that concurrent rotations, motions, and walks all contribute to a single coherent set of intermediate orientations.
@@ -1096,14 +1098,14 @@ Parameter and motion animations mutate external state that the rendering pipelin
 
 | Animation | Target State | What It Mutates |
 |---|---|---|
-| `Rotation`, `RandomWalk`, `Motion` | `Orientation<CAP>` | Quaternion orientation — upsamples the history to the frame's sub-step count (capped at CAP) and writes each sub-step's rotation, which `Filter::World::Orient` samples at capture time |
+| `Rotation`, `RandomWalk`, `Motion` | `Orientation<CAP>` | Quaternion orientation — upsamples the history to the frame's sub-step count (capped at CAP) and writes each sub-step's rotation. `Filter::World::Orient` samples the path at the column's time for timed draws and uses the endpoint for plain plots. |
 | `Transition` | `float&` | Smoothly interpolates any float parameter (e.g. `speed`, `alpha`, `twist`) from current value to target with easing |
 | `Mutation` | `float&` | Applies an arbitrary scalar function `f(t)` to a float over time (more general than `Transition`) |
 | `Progress` | `void(float)` callback | Hands the caller eased progress each frame and writes nothing itself; every composed preset transition uses it to blend the authored parameter states |
 | `Driver` | `float&` | Continuously increments a float each frame, optionally wrapping at 0..1 — used for phase accumulators |
 | `Lerp` | `T&` (type-erased) | Interpolates any type with a `lerp()` member — params structs, styles, etc. The caller owns start, subject, and target; Lerp holds pointers |
 | `ColorWipe` | `GenerativePalette&` | Interpolates palette keys between caller-owned start and target snapshots in OKLCH; both snapshots must remain unchanged and outlive the animation |
-| `Ripple`, `MobiusWarp`, `Noise` | `RippleParams`, `MobiusParams`, `NoiseParams` | Animate transformer parameters (expansion radius, warp strength, noise time axis) which the transformer pool reads during `MeshOps::transform()` |
+| `Ripple`, `MobiusWarp`, `Noise` | `RippleParams`, `MobiusParams`, `NoiseParams` | Animate transformer parameters (expansion radius, warp strength, noise time axis) which the transformer pool reads each time it transforms a point, directly or through `MeshOps::transform()` |
 | `BallDrop` | `BumpParams` | Walks the bump center down a meridian and re-derives the push axis from the stack's orientation, ramping the footprint envelope; the field pool sums the caps during `field()` |
 | `NoiseProduct` | `NoiseProductParams` | Advances the bounded field time loop under live speed edits; the field pool reads it during `field()` |
 | `ParticleSystem` | `Vector[]` positions | Physics simulation updates particle positions; the default storage records `QuantizedVectorTrail` history for trail rendering |
@@ -1247,7 +1249,7 @@ inline const ArenaResetHook GAMUT_LUT_RESET_HOOK(release_gamut_lut);
 }                                        // restore offset — all allocations freed
 ```
 
-Geometry operators take explicit `Arena&` parameters. Global scratch consumers include `MeshCarousel::compact_*`, `OpLeg`, `Filter::Pixel::Feedback::flush()`, `Plot::rasterize`, `gate_trail_edges`, `Plot::Mesh`, `Plot::ParticleSystem`, the cull projection helpers, and `RecipeBuild`; see [Why Arena Allocation?](../README.md#33-why-arena-allocation). Scratch lifetimes are LIFO: callbacks allocate only under their own `ScratchScope` and never call `reset()`, which would invalidate their caller's live buffers.
+Geometry operators take explicit `Arena&` parameters. Animation, pattern, plot, scan, SDF and spatial code also borrows the global `scratch_arena_a` and `scratch_arena_b` directly. See [Why Arena Allocation?](../README.md#33-why-arena-allocation). Scratch lifetimes are LIFO: callbacks allocate only under their own `ScratchScope` and never call `reset()`, which would invalidate their caller's live buffers.
 
 ```cpp
 ScratchScope scope_a(scratch_arena_a);
@@ -1956,7 +1958,7 @@ Boundary symbols (`ZERO`/`HALF`) serve **two** layers at once: they snap the fly
 
 Any checksum mismatch, wrong digit count, out-of-range digit, or stale partial frame **drops the whole frame** — the next beacon is ≤ 16 revolutions (2 s) away, or ≤ 21 (~2.6 s) across a commit window.  Schedule: revolution 1 of every 16 (`rev ≡ 1 mod 16` — never rev 0, so a just-powered board meets clean isolated boundary symbols first), plus the first revs of a fresh effect; silent during a pending commit.
 
-**Receiver state machine.** Each downstream board is in one of two states.  The master is born `LOCKED` with identity (effect 0, rev 0) — it *is* the reference and never snaps:
+**Receiver state machine.** Each downstream board is in one of two states.  The master starts `LOCKED` with identity (first effect, rev 0). The first effect defaults to playlist row 0. The master provides the timing reference and never snaps.
 
 ```
                   first accepted snap

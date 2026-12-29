@@ -1559,7 +1559,8 @@ inline void test_pullback_affine_provider_repeat_contract() {
   HS_EXPECT_EQ(actual.path_length, 0.0f);
 }
 
-/** @brief Concrete stages evaluate against their independent expected values. */
+/** @brief Planar source kernels match their formulas at shifted, turned and
+ * coupled phases, and the glitch lens fixes the pole. */
 inline void test_pullback_concrete_catalog() {
   struct Prepared {
     float primary;

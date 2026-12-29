@@ -536,8 +536,6 @@ inline void case_baked_palette_clone_from_unbaked_source() {
 
 /**
  * @brief Death case: a Gradient built from an empty stop list must trap.
- * @details The constructor requires at least one stop before reading the
- *          first stop's position and color.
  */
 inline void case_gradient_no_stops() {
   Gradient grad({}); // empty stop list
@@ -546,9 +544,6 @@ inline void case_gradient_no_stops() {
 
 /**
  * @brief Death case: a Gradient stop position outside [0,1] must trap.
- * @details A stop position becomes a rounded LUT index via
- *          static_cast<int>(pos * 255 + 0.5f); sufficiently out-of-range
- *          positions can write beyond the table.
  */
 inline void case_gradient_stop_out_of_range() {
   Gradient grad{{0.0f, CPixel(0u, 0u, 0u)},
@@ -564,8 +559,6 @@ inline void case_gradient_stop_negative() {
 
 /**
  * @brief Death case: descending (unsorted) Gradient stops must trap.
- * @details Segments are only filled when end > start, so a
- *          transposed/unsorted pair would silently degenerate to wrong output.
  */
 inline void case_gradient_stops_unsorted() {
   Gradient grad{{0.6f, CPixel(0u, 0u, 0u)},

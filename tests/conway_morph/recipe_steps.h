@@ -3,6 +3,9 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 #pragma once
+/** @file
+ * @brief Morphability and playback tests for individual recipe steps.
+ */
 
 #include "effects/IslamicStars.h"
 #include "tests/conway_morph/fixture.h"
@@ -33,14 +36,26 @@ struct StepLegSite {
       0; /**< Doubled arcs at the opening endpoint. */
 };
 
+/** @brief Builds the icosahedron probe seed.
+ * @param a Output arena.
+ * @param b Companion scratch arena.
+ * @return The icosahedron mesh. */
 inline PolyMesh probe_icosahedron(Arena &a, Arena &b) {
   return Solids::Platonic::icosahedron(a, b);
 }
+/** @brief Builds the rectified icosahedron probe seed.
+ * @param a Output arena.
+ * @param b Companion scratch arena.
+ * @return The rectified icosahedron mesh. */
 inline PolyMesh probe_icosa_ambo(Arena &a, Arena &b) {
   return Solids::SolidBuilder(Solids::Platonic::icosahedron(a, b), a, b)
       .ambo()
       .build();
 }
+/** @brief Builds the snub icosahedron probe seed.
+ * @param a Output arena.
+ * @param b Companion scratch arena.
+ * @return The snub icosahedron mesh. */
 inline PolyMesh probe_icosa_snub(Arena &a, Arena &b) {
   return Solids::SolidBuilder(Solids::Platonic::icosahedron(a, b), a, b)
       .snub()
@@ -67,6 +82,11 @@ inline constexpr StepLegSite SNUB_LEG_SITES[] = {
     {"icosahedron", probe_icosahedron, 0.5f},
 };
 
+/** @brief Selects the first relax step and its arrival bake.
+ * @tparam RECIPE Constant evaluation fails if the recipe has no relax step
+ * or its first relax step lacks a bake.
+ * @param name Diagnostic label for the site.
+ * @return The pre-relax seed builder and bake for the labelled site. */
 template <const Solids::Recipe &RECIPE>
 inline constexpr StepLegSite relax_leg_site(const char *name) {
   for (size_t i = 0; i < RECIPE.count; ++i)
@@ -219,18 +239,31 @@ inline constexpr int PAUSED_REDRAWS = 2;
 
 /** @brief Arena-owned seed, endpoint and palette handoff for leg smoke checks. */
 struct LegFixture {
+  /** Effect arena capacities for the leg. */
   ScopedArenaSplit split =
       effect_split(IslamicStars<288, 144>::GENERATED_BUDGET);
+  /** Storage for both meshes and the palette handoff. */
   Arena leg_arena{morph_target_buf, sizeof(morph_target_buf)};
+  /** Storage for the baked palette tables. */
   Arena bank_arena{morph_bank_buf, sizeof(morph_bank_buf)};
+  /** Restores the first scratch arena on exit. */
   ScratchScope a_guard{scratch_arena_a};
+  /** Restores the second scratch arena on exit. */
   ScratchScope b_guard{scratch_arena_b};
+  /** Palette bank shared by departure and arrival. */
   MeshPaletteBank bank;
-  PolyMesh seed, endpoint;
+  /** Classified departure mesh. */
+  PolyMesh seed, endpoint; /**< Classified arrival mesh. */
+  /** Shuffled palette indices by class slot. */
   std::array<int, Animation::OpLeg::PALETTES> slots;
+  /** Number of departure faces. */
   size_t prev_faces = 0;
+  /** Bank index per departure face. */
   uint8_t *prev_pal = nullptr;
 
+  /** @brief Builds classified meshes and their departure palettes.
+   * @param site Seed recipe and arrival settings.
+   * @param build_endpoint Builds the arrival from the seed and two arenas. */
   template <typename BuildEndpoint>
   LegFixture(const StepLegSite &site, BuildEndpoint build_endpoint) {
     hs::random().seed(2026u);

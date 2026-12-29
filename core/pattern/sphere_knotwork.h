@@ -368,7 +368,8 @@ struct VertexCrossingCache {
   }
 };
 
-/** @brief Instance-local weave orders for concurrently prepared recipes. */
+/** @brief Instance-local weave orders.
+ * @tparam Endpoints Number of concurrently prepared recipes. */
 template <size_t Endpoints> struct FaceWeaveSlots {
   std::array<VertexWeave, Endpoints> vertices{}; ///< Endpoint vertex weaves.
   std::array<FaceWeave, Endpoints * MAX_WEAVES>
@@ -833,6 +834,7 @@ struct SphereKnotwork {
     /** @brief Constructs default prepared controls. */
     Prepared() = default;
     /** @brief Validates and prepares knotwork controls backed by caller caches.
+     * @tparam Endpoints Number of concurrently prepared recipes.
      * @param params Passive knotwork controls.
      * @param crossings Instance-owned face weave cache.
      * @param solids Instance-owned polyhedron table cache.
@@ -847,6 +849,7 @@ struct SphereKnotwork {
     }
 
     /** @brief Resets and prepares knotwork controls in place.
+     * @tparam Endpoints Number of concurrently prepared recipes.
      * @param params Passive knotwork controls.
      * @param crossings Instance-owned face weave cache.
      * @param solids Instance-owned polyhedron table cache.

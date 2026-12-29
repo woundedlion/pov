@@ -22,10 +22,11 @@
 namespace hs_test::pullback_tests {
 
 #if defined(HS_TEST_FAST_MATH)
-// Equivalent ripple calculations can round differently after reassociation.
+/** @brief Direction tolerance for reassociated ripple calculations. */
 inline constexpr float RIPPLE_DIRECTION_ROUNDOFF =
     4.0f * std::numeric_limits<float>::epsilon();
 #else
+/** @brief Ripple directions must agree exactly under strict arithmetic. */
 inline constexpr float RIPPLE_DIRECTION_ROUNDOFF = 0.0f;
 #endif
 
@@ -704,7 +705,11 @@ inline void test_pullback_radial_validity_lifetime() {
   HS_EXPECT_FALSE(try_radial_ripples(math::X_AXIS, true, &manual, .5f, result));
 }
 
-/** @brief Roundoff budget for independently evaluated radial endpoint curves. */
+/** @brief Bounds roundoff between independently evaluated radial endpoints.
+ * @param strength Ripple strength.
+ * @param a First path length.
+ * @param b Second path length.
+ * @return Absolute error allowance for the pair. */
 inline float radial_endpoint_roundoff(float strength, float a, float b) {
   constexpr float UNIT = std::numeric_limits<float>::epsilon() * .5f;
   constexpr float ROUNDS =
@@ -1019,25 +1024,38 @@ inline void test_pullback_radial_ripple_lazy_fallback() {
   HS_EXPECT_GT((result.sphere - input).length(), 0.1f);
 }
 
+/** @brief Single-value resource for keyed frame lookups. */
 template <typename Value> struct RippleTestResource {
-  Value value;
+  Value value; /**< Resource shared by all keys. */
+  /** @return The stored resource for any key. */
   template <auto Key> const Value &get() const { return value; }
 };
+/** @brief Burst state with an optional radial table view. */
 struct RippleTestClock : Pullback::SphereAnimation::RippleState {
+  /** Borrowed radial lookup tables, if available. */
   const Pullback::SphereAnimation::RadialTables *radial_tables = nullptr;
+  /** Interpolation fraction, negative when unavailable. */
   float radial_fraction = -1.0f;
 };
+/** @brief Frame inputs for burst ripple preparation. */
 struct RippleTestFrame {
+  /** Burst parameters for the frame. */
   RippleTestResource<Pullback::SphereAnimation::BurstRippleParams> params;
+  /** Wave clock and radial lookup state. */
   RippleTestResource<RippleTestClock> resources;
 };
+/** @brief Binds surface preparation to the test frame. */
 struct RippleTestBinding {
-  using FrameState = RippleTestFrame;
+  using FrameState = RippleTestFrame; /**< Provider input frame. */
 };
+/** @brief Burst ripple provider with path tracking. */
 using RippleTestProvider = Pullback::SurfaceProvider<
     RippleTestBinding, Pullback::SphereAnimation::BurstRippleParams, true>;
+/** @brief Provider overriding preparation to suppress all waves. */
 struct CustomRippleTestProvider : RippleTestProvider {
-  static inline int calls = 0;
+  static inline int calls = 0; /**< Preparation calls since reset. */
+  /** @param frame Burst parameters and wave state.
+   * @return Prepared ripples with no active waves. */
   static auto prepare(const FrameState &frame) {
     ++calls;
     auto prepared = RippleTestProvider::prepare(frame);
@@ -1045,12 +1063,16 @@ struct CustomRippleTestProvider : RippleTestProvider {
     return prepared;
   }
 };
+/** @brief Standalone provider forwarding exact burst preparation. */
 struct GenericRippleTestProvider {
-  using Binding = RippleTestBinding;
-  using FrameState = RippleTestFrame;
+  using Binding = RippleTestBinding;  /**< Test frame binding. */
+  using FrameState = RippleTestFrame; /**< Provider input frame. */
+  /** @param frame Burst parameters and wave state.
+   * @return Exact ripples for the frame. */
   static auto prepare(const FrameState &frame) {
     return RippleTestProvider::prepare(frame);
   }
+  /** @return True for every frame to request path tracking. */
   static bool path_length_required(const FrameState &) { return true; }
 };
 

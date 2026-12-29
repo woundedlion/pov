@@ -218,7 +218,8 @@ private:
   static constexpr float TRANS_SPEED_MAX = 8.0f;
   static constexpr int SPRITE_FADE_FRAMES = 16;
   static constexpr int STILL_FRAMES =
-      16; /**< Hold frames between fade and ripple, before the Trans Speed divisor. */
+      16; /**< Hold frames on each side of the ripple burst, before the
+               Trans Speed divisor. */
   static constexpr float RIPPLE_THICKNESS =
       0.7f; /**< Fixed ripple wavelet width (radians). */
   /** Every ripple rotation takes the series-form quaternion.

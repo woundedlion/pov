@@ -384,7 +384,8 @@ struct SamplePlanar : ValueStateModel<PlanarSourceState>,
 
   /** @brief Lattice of the selected source option.
    * @param params Source controls.
-   * @return Outgoing lattice until the incoming option is exact. */
+   * @return Selected source's lattice, or the zero basis if its family has
+   *         none. */
   static TranslationLattice translation_lattice(const Params &params) {
     switch (const auto kind = static_cast<Kind>(params.source);
             Source::planar_family(kind)) {

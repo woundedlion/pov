@@ -926,8 +926,6 @@ inline void check_face_census(const PolyMesh &m,
  * @brief Builds a minimal malformed digon: 2 vertices forming one 2-gon face.
  * @param m Mesh to populate (its arrays are bound from arena).
  * @param arena Arena providing backing storage for the mesh arrays.
- * @details HalfEdgeMesh accepts this (it has no <3-sided guard), so it reaches
- *          the primary-face loop of expand/chamfer/snub with count == 2.
  */
 inline void build_degenerate_digon(PolyMesh &m, Arena &arena) {
   m.vertices.bind(arena, 2);

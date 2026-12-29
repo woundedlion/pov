@@ -49,7 +49,7 @@ class RecipeBuild {
   }
 
 protected:
-  // Recipe-build leg lengths, before the Trans Speed divisor.
+  // Recipe-build leg lengths, before the transition speed divisor.
   /// Hankin leg length in frames.
   static constexpr int HANKIN_LEG_FRAMES = 32;
   static constexpr int SWEEP_LEG_FRAMES =
@@ -134,8 +134,8 @@ protected:
           }};
 
   /**
-   * @brief Leg frame budget of one lowered primitive step, before the Trans
-   *        Speed divisor.
+   * @brief Leg frame budget of one lowered primitive step, before the
+   *        transition speed divisor.
    * @param op Lowered primitive op.
    * @return Frames the leg runs for.
    */
@@ -216,7 +216,7 @@ protected:
 
   /** @brief Plans the frame budgets of a lowered recipe chain.
    * @param chain Lowered primitive steps.
-   * @param sp Transition speed divisor.
+   * @param sp Transition speed divisor, >= 1.
    * @return Per-step and total build timing. */
   static constexpr BuildTiming
   build_timing(std::span<const Solids::OpStep> chain, float sp) {
@@ -264,7 +264,7 @@ protected:
 
   /** @brief Build frames for a recipe, or zero for whole-shape fallback.
    * @param recipe Authored recipe, or null for a generated shape.
-   * @param sp Transition speed divisor.
+   * @param sp Transition speed divisor, >= 1.
    * @return Swept build frame budget. */
   static constexpr int recipe_frame_budget(const Solids::Recipe *recipe,
                                            float sp) {
@@ -278,7 +278,7 @@ protected:
   /**
    * @brief Lays out the build chain's per-leg frame budgets and resets the
    *        build cursor to the chain's first leg.
-   * @param sp Trans Speed divisor, >= 1.
+   * @param sp Transition speed divisor, >= 1.
    * @return Frames the whole chain occupies.
    * @details A smooth kis/needle macro spans more legs than its lowered step
    * count; build_leg_frames[k] carries its dual-bridge budget, and its truncate

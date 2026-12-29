@@ -285,7 +285,8 @@ public:
    * ownerless pinned events are exempt, but still cannot move during step().
    * Pin::UNPINNED: the pointer is valid only at the call site.
    * @param paused Optional event-level pause gate.
-   * @param owner Optional lifetime owner used by cancel_owner().
+   * @param owner Optional lifetime token identifying the event to has_owner(),
+   *        discard_unpinned(), cancel_owner() and step_owner().
    * @return Typed pointer to the inline-stored animation, or nullptr if full
    * for an UNPINNED add. A PINNED add traps when full.
    */

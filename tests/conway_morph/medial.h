@@ -3,6 +3,9 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 #pragma once
+/** @file
+ * @brief Medial morph and dual bridge seam tests.
+ */
 
 #include "effects/IslamicStars.h"
 #include "tests/conway_morph/fixture.h"
@@ -223,7 +226,9 @@ inline void test_prepared_bridge() {
 /** @brief Vertex tolerance at the medial bridge's endpoints. */
 inline constexpr float MEDIAL_ENDPOINT_TOL = 1e-4f;
 
-/** @brief Max nearest-vertex distance from every vertex of @p x to @p y. */
+/** @param x Query vertices.
+ * @param y Reference mesh.
+ * @return Maximum distance from a query to its nearest reference vertex. */
 template <typename Vertices>
 inline float medial_vertex_set_dist(const Vertices &x, const PolyMesh &y) {
   float worst = 0.0f;
@@ -231,11 +236,15 @@ inline float medial_vertex_set_dist(const Vertices &x, const PolyMesh &y) {
     worst = fold_worst(worst, nearest_point(vx, y.vertices).distance);
   return worst;
 }
+/** @param x Query mesh.
+ * @param y Reference mesh.
+ * @return Maximum nearest-vertex distance from @p x to @p y. */
 inline float medial_vertex_set_dist(const PolyMesh &x, const PolyMesh &y) {
   return medial_vertex_set_dist(x.vertices, y);
 }
 
-/** @brief Signed total solid angle of a mesh (per-face fan from its centroid). */
+/** @param m Mesh with consistently wound faces.
+ * @return Signed solid angle in steradians summed over face centroid fans. */
 inline double medial_total_solid_angle(const PolyMesh &m) {
   double total = 0.0;
   size_t off = 0;
@@ -255,7 +264,8 @@ inline double medial_total_solid_angle(const PolyMesh &m) {
   return total;
 }
 
-/** @brief Smallest face area from its Newell vector. */
+/** @param m Mesh with at least one face.
+ * @return Smallest face area from its Newell vector. */
 inline double medial_min_face_area(const PolyMesh &m) {
   double mn = 1e9;
   size_t off = 0;
@@ -734,6 +744,7 @@ inline void check_geometric_closing(
 /**
  * @brief Drives the dual bridge's medial -> closing-leg handoff on every
  *        DUAL-leg seed and pins the face correspondence across the seam.
+ * @param preserve_palettes Whether the bridge must retain departed palettes.
  * @details The closing leg's face list is block-transposed against the
  * medial's ([D-faces][D-vertex orbits] vs [P-faces][P-vertex orbits]); the
  * closing leg's from-palettes must follow the permutation. The summed

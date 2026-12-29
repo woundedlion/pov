@@ -602,7 +602,7 @@ inline void test_shader_chain_knotwork_equal_height_ring_layers() {
   }
 }
 
-/** @brief Overlapping knotwork strands composite RGB via blend_alpha rather than scalar midpoint. */
+/** @brief Overlapping red and blue strands blend without introducing green. */
 inline void test_shader_chain_knotwork_overlapping_strands_blend_rgb() {
   using Model = In::Op::SampleSphericalKnotwork;
   Model::Params params{};
@@ -3246,8 +3246,9 @@ inline float greatest_arc_jump(Sample &&sample, int steps) {
   return greatest;
 }
 
-/** @brief Preset opacity is continuous along great-circle arcs, including across
- * face edges. */
+/** @brief Preset ribbon grids fit the shipping cell budget. Preset opacity
+ * matches a full scan and is continuous along great-circle arcs, including
+ * across face edges. */
 inline void test_shader_chain_knotwork_preset_interiors() {
   using namespace Pattern;
   using Effect = ::Knotwork<96, 20>;

@@ -133,11 +133,19 @@ follower's U1 output when the master drives SYNC_BUS high. The receive
 divider still loads the bus and can inject current into an unpowered Teensy
 through R1. A partially powered board has different conditions from VCC = 0.
 
+TI specifies a **7 V absolute maximum** at U1 pin 8 in the high-impedance
+or power-off state (datasheet §5.1). D_BUS
+([Bourns CDSOD323-T08L](https://www.bourns.com/data/global/pdfs/CDSOD323-TxxLC.pdf))
+has an 8 V standoff and a maximum clamp voltage of 13.4 V at 1 A. A SYNC_BUS
+transient can therefore drive pin 8 above its rating through R_S.
+
 Confirm [C2675655](https://www.lcsc.com/product-detail/C2675655.html) availability
 and U1 pin 1 in the assembly preview. On the routed hardware, scope SYNC_BUS
 and FRAME_SYNC on a powered follower while another follower's supply falls,
 remains off and returns. Confirm the powered receiver keeps its pulse margin
 and the inactive board's logic rail stays down with J1 and USB disconnected.
+Measure U1 pin 8 during bus transients with the follower's output disabled
+and again with the follower unpowered.
 Check LED data and clock at the load during reset and normal operation.
 
 R_MEN pulls `/OE` to the Teensy's 3V3 rail, which can rise after U1's 5 V

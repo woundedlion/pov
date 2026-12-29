@@ -5,7 +5,8 @@
 #pragma once
 
 /** @file test_radial_surface.h
- * @brief First-arrival queries against independent swept-edge intersections. */
+ * @brief First-arrival, footprint and edge antialiasing queries against
+ * independent oracles. */
 
 #include "core/render/plot/contour_layout.h"
 #include "core/render/plot/shapes.h"

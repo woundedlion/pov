@@ -83,7 +83,7 @@ template <int W, int H> struct PolarWalk {
    * @param sink,canvas Destination sink and canvas.
    * @param a,b Captured segment endpoints.
    * @param north Selects the chart pole.
-   * @param color Stroke registers.
+   * @param color Stroke color and opacity.
    * @param step Screen lattice spacing.
    * @param balanced Compensate short samples with the balanced opacity law.
    * @param density Reference samples per unit lattice length.

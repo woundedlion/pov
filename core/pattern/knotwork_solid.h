@@ -212,7 +212,7 @@ struct PolygonSolidTable {
       corner{}; ///< Vertex of the outgoing half-edge.
   std::array<PolygonEdgeTwin, MAX_VERTICES>
       incident{};           ///< Canonical face corner per vertex.
-  uint8_t vertex_count = 0; ///< Number of active vertex frames.
+  uint8_t vertex_count = 0; ///< Number of mesh vertices.
   KnotworkSolid solid{};    ///< Registry identity.
   const knotwork_detail::PolygonGeometries *polygons =
       nullptr;                                     ///< Regular face geometry.

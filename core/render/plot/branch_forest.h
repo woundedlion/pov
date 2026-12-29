@@ -155,6 +155,16 @@ struct BranchForest {
   /**
    * @brief Draws all visible chains in a branching forest on a flat surface at
    *        a single frame evaluation instant.
+   *
+   * Registers:
+   *  - v0: Chain progress by node index, from 0 at the root to 1 at the newest
+   *    drawn point. A lone root has progress 1.
+   *  - v1: Node age in frames at frame start. Add
+   *    `BranchChainMeta::frame_span_frames` for the age at evaluation time.
+   *  - v2: `(block_slot << 8) | head_run`.
+   *  - v3: Node noise in [0, 1].
+   *  - age: 0.
+   *
    * @tparam W,H Canvas dimensions.
    * @tparam PIECE_MAX_NODES Maximum vertices per rasterized piece.
    * @tparam IncludeScan Also draw blocks marked with the Scan flag.

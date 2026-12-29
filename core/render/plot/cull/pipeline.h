@@ -67,8 +67,7 @@ static inline bool edge_fits_one_dot(const math::Vector &a,
   // Preserve the fast-path implication under screen_rsqrt's <0.1% undershoot.
   constexpr float SCREEN_RSQRT_MIN2 = 0.999f * 0.999f;
   // chord^2 caps: (2 sin(BASE/2))^2 >= B2*(1 - B2/12) bounds theta <= BASE.
-  // The lower cap stays above process_segment's EPS_GEOMETRIC degenerate
-  // branch.
+  // The lower cap keeps theta above EPS_GEOMETRIC.
   constexpr float CHORD2_MAX = B2 * (1.0f - B2 / 12.0f);
   constexpr float CHORD2_MIN = 4.0e-6f;
   // (theta/sin(theta))^2 <= F2 for theta <= BASE, plus float-rounding slack.

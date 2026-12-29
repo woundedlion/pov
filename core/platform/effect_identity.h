@@ -6,7 +6,7 @@
 
 /**
  * @file effect_identity.h
- * @brief Canonical effect identities, compatibility aliases and RNG keys.
+ * @brief Effect machine IDs, display names and RNG keys.
  */
 
 #include "core/platform/rng.h"
@@ -14,7 +14,7 @@
 #include <string_view>
 
 namespace hs {
-/** @brief Resolution-independent machine, display and compatibility identity. */
+/** @brief Resolution-independent machine ID, display name and RNG key. */
 struct EffectIdentity {
   std::string_view machine_id;   ///< Canonical kebab-case machine ID.
   std::string_view display_name; ///< Class/browser name, also a lookup alias.
@@ -162,7 +162,7 @@ HS_EFFECT_IDENTITY_LIST(HS_DECLARE_EFFECT_IDENTITY)
 } // namespace effect_identities
 /**
  * @brief Resets an effect's RNG from its immutable seed key.
- * @param identity Canonical effect and compatibility identity.
+ * @param identity Effect identity whose RNG key seeds the stream.
  */
 inline void seed_effect_stream(const EffectIdentity &identity) {
   seed_effect_stream(identity.rng_seed_key);

@@ -153,10 +153,11 @@ template <typename OwnerT, typename... Bindings> struct HookSet {
     return function<Kind>()(std::forward<Args>(args)...);
   }
 
-  /** @brief Checks exact argument and return types of the bound hooks.
+  /** @brief Checks hook argument and return types, except for the
+   *        effect-specific return type of PARAMETER_FIELDS.
    * @tparam Params Effect parameter aggregate.
    * @tparam Row Preset row type.
-   * @return True when every binding has its declared signature. */
+   * @return True when all bindings pass these checks. */
   template <typename Params, typename Row> static consteval bool valid() {
     return (valid_binding<Bindings, Params, Row>() && ...);
   }

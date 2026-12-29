@@ -28,7 +28,7 @@ inline constexpr std::array<EffectRegistration, HS_EFFECT_COUNT>
 #undef HS_REGISTER_ENTRY
     }};
 static_assert(registration_names_unique(EFFECT_REGISTRATIONS),
-              "effect IDs and compatibility aliases must be unique");
+              "effect IDs and display names must be unique");
 
 /**
  * @brief Builds a concrete factory table from the HS_EFFECT_LIST registrations.
@@ -52,7 +52,7 @@ template <int W, int H> const std::vector<FactoryEntry> &get_factory() {
 }
 
 /**
- * @brief Looks up a canonical ID or compatibility alias in the (W,H) factory.
+ * @brief Looks up a canonical ID or display name in the (W,H) factory.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
  * @param name Canonical machine ID or class/browser name to look up.

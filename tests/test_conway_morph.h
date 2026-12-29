@@ -2,7 +2,7 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  *
- * Conway morph operators, OpLeg transitions, recipe chains, and walk policies.
+ * Conway morph test suite.
  */
 #pragma once
 

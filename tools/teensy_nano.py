@@ -1,5 +1,5 @@
 Import("env")
-# newlib-nano (integer-only printf) for the Phantasm size build.
+# newlib-nano (integer-only printf).
 # --specs=nano.specs goes to CCFLAGS and LINKFLAGS exactly once each: a C++
 # command is `$CXXFLAGS $CCFLAGS`, so adding it to CXXFLAGS too makes gcc fatal
 # with "spec 'link' already defined as nano_link".

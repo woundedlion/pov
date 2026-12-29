@@ -32,8 +32,7 @@
 namespace Plot {
 
 #if HS_ENABLE_TEST_HOOKS
-/** @brief Whether PlanarChords band-splits its pole runs; tests clear it to
- *  pin the chord walk's exact clip parity. */
+/** @brief Whether PlanarChords splits pole runs against a column clip. */
 inline bool g_planar_chords_split_pole_runs = true;
 #endif
 

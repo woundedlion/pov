@@ -165,8 +165,8 @@ struct ParameterLayoutHash {
 
 /** @brief Numeric layout fixture storing a before b. */
 struct SchemaFieldsAB {
-  /** @brief Numeric fields whose member offsets enter the layout hash. */
-  float a, /** @brief Numeric field b in the layout fixture. */ b;
+  float a; ///< First numeric field.
+  float b; ///< Second numeric field.
   /** @brief Named fields included in the layout hash. */
   static constexpr auto FIELDS = std::array{
       Pullback::Field<SchemaFieldsAB>{"a", &SchemaFieldsAB::a, nullptr, 0, 1},
@@ -174,8 +174,8 @@ struct SchemaFieldsAB {
 };
 /** @brief Numeric layout fixture storing b before a. */
 struct SchemaFieldsBA {
-  /** @brief Numeric fields whose member offsets enter the layout hash. */
-  float b, /** @brief Numeric field a in the reordered fixture. */ a;
+  float b; ///< First numeric field.
+  float a; ///< Second numeric field.
   /** @brief Named fields included in the layout hash. */
   static constexpr auto FIELDS = std::array{
       Pullback::Field<SchemaFieldsBA>{"a", &SchemaFieldsBA::a, nullptr, 0, 1},

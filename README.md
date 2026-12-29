@@ -215,7 +215,7 @@ The Teensy heap fragments under heavy mesh subdivision, so the engine avoids it:
 - Geometry functions take explicit arenas — Conway operators take `(Arena& target, Arena& temp)`, generators take `(Arena& a, Arena& b)` — so the memory layout of heavy geometric operations is visible at every call site.
 - Scratch lifetimes are LIFO: a callback allocates only under its own `ScratchScope` and never calls `reset()`, which would invalidate its caller's live buffers.
 
-[Memory Architecture](https://github.com/woundedlion/pov/blob/master/docs/subsystems.md#memory-architecture-memoryh-memorycpp) lists the global scratch consumers and the compaction machinery.
+[Memory Architecture](https://github.com/woundedlion/pov/blob/master/docs/subsystems.md#memory-architecture-memoryh-memorycpp) describes global scratch use and the compaction machinery.
 
 ### 3.4 Why the ISR Double Buffer?
 
@@ -1672,7 +1672,7 @@ they are outside the API reference.
 
 Local checks validate source changes; CI validates the exact engine and simulator pair before deployment:
 
-- **Local pre-commit hooks** — both repositories reject staged whitespace errors. Holosphere checks only the staged content of staged files: clang-format over first-party C++, ruff/eslint/shellcheck over sources, and the license-header, include-path and UTF-8 encoding checks; the whole-tree documentation and build-pin checks run over a commit range with `tools/commit_checks.sh <base>..<tip>`. Daydream runs ESLint over staged JavaScript and validates the Pages manifest graph. A required tool missing for an applicable change fails the commit. Holosphere's pre-push local CI (`tools/local_ci.sh`) uses a clean worktree of the pushed commit for lint, provenance, documentation coverage, Node and browser-helper tests, and input-scoped native, physical-display and Phantasm-size jobs. Native input changes trigger the focused `windows-smoke` job. Run named manual jobs, including the full Windows suite (`windows-tests`), optimized tests, WASM and firmware warnings, with `bash tools/local_ci.sh --commit <sha> -- <job>...`. Daydream's pre-push gate checks source; its runtime unit and browser suites run against the selected engine bundle in CI.
+- **Local pre-commit hooks** — both repositories reject staged whitespace errors. Holosphere checks only the staged content of staged files: clang-format over first-party C++, ruff/eslint/shellcheck over sources, and the license-header, include-path and UTF-8 encoding checks; the whole-tree documentation and build-pin checks run over a commit range with `tools/commit_checks.sh <base>..<tip>`. Daydream runs ESLint over staged JavaScript and validates the Pages manifest graph. A required tool missing for an applicable change fails the commit. Holosphere's pre-push local CI (`tools/local_ci.sh`) uses a clean worktree of the pushed commit. It checks the wasm32 operator catalog first with Emscripten, then runs lint, provenance, documentation coverage, Node and browser-helper tests. Matching input changes trigger the Python and PCB (KiCad) suites, focused native tests (`windows-smoke`), the physical-display test and the Phantasm size check. Run named manual jobs, including the full Windows suite (`windows-tests`), optimized tests, WASM and firmware warnings, with `bash tools/local_ci.sh --commit <sha> -- <job>...`. Daydream's pre-push gate checks source; its runtime unit and browser suites run against the selected engine bundle in CI.
 
 - **Presubmit CI** (`.github/workflows/ci.yml`, Holosphere repo) — on master pushes and pull-request updates (a push to a branch with no open PR triggers nothing), runs the native suite on Linux (clang-22, with its exact apt package pinned in `tools/build_pins.py`) and builds the WASM module. The full Windows suite uses emsdk Clang and exercises the `lld-link` / rc.exe toolchain branch from a plain shell. Run it as the manual `windows-tests` job in [`tools/local_ci.sh`](https://github.com/woundedlion/pov/blob/master/tools/local_ci.sh). Pre-push runs the focused `windows-smoke` subset when native inputs change. The `wasm` job **smoke-tests the WASM at runtime** ([`scripts/wasm_smoke.mjs`](https://github.com/woundedlion/pov/blob/master/scripts/wasm_smoke.mjs)) and **verifies the install provenance set** consumed by Daydream, publishing a commit-addressed engine bundle. The `ci-green` gate permits the advisory render-hash report to fail. Daydream requires this entire engine workflow to succeed before testing the bundle with its own source revision and deploying the pair. Native coverage is retained as HTML/LCOV with a loose overall line floor and per-directory floors, set in the CI coverage job, so catastrophic loss fails without pinning normal refactors to an exact implementation; the token floors on `core/containers`, `core/memory`, `core/pattern`, `core/spatial`, `core/platform`, `hardware`, `targets`, `effects` and `workbench` are presence checks rather than regression floors. The native suite also runs at `-O2`, under ASan + UBSan, and for concurrency modules under TSan. Each native configuration runs its registered CTests once; the optimized configurations exercise the full 288×144 tier. Both pull requests and master pushes run the production-resolution IEEE correctness leg and shipping fast-math smoke leg. The lint checks cover whitespace, UTF-8 mojibake, line endings, include paths, Python, JavaScript, shell, the GitHub workflows, the `justfile`, and the profiling roster with defect-oriented rules.
 - **Automatic paired deploy** (`.github/workflows/deploy.yml`, **daydream repo**) — pushes to either repository can produce a new Pages deployment without a runtime-file commit. Daydream's master-push, manual, and scheduled reconciliation select exact Daydream and Holosphere master commits, wait for the engine's complete CI to pass, and verify its `holosphere-engine-<sha>` bundle. The bundle is installed into the CI workspace; its source pin and checksums describe the deployed engine independently of the runtime files in the Daydream source commit. The JavaScript unit suite and every browser probe must pass against that same pair before Pages publishes. A final branch-head check rejects superseded pairs. The source-file manifest and verified engine manifest determine the served files. `POV_TOKEN` remains optional for engine-repository reads while the repository is public.
@@ -1708,7 +1708,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── test_watchdog.h         Test-only buffer watchdog override parser
 │   │   ├── inplace_function.h      Fixed-capacity in-place callable storage behind Fn
 │   │   ├── hash_constants.h        FNV-1a constants and string hashes
-│   │   ├── effect_identity.h       Canonical effect IDs, compatibility aliases and RNG keys
+│   │   ├── effect_identity.h       Effect machine IDs, display names and RNG keys
 │   │   ├── rng.h                   Deterministic random number generation
 │   │   ├── arduino_mocks.h         Host-side FastLED / Arduino mock surface
 │   │   ├── build_features.h        Canvas size, build-time feature and instrumentation switches
@@ -2282,7 +2282,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── encoding_check.py       Rejects invalid UTF-8, NUL bytes and reversible cp1252 mojibake in tracked text (`just lint`)
 │   ├── encoding_tests/         Encoding gate regression tests
 │   ├── commit_checks.sh        The pre-commit hook's staged-file checks, or a commit range's net change plus the whole-tree checks
-│   ├── ci/                     Per-job command scripts ci.yml and the local CI both run, so the two stay one implementation
+│   ├── ci/                     Command scripts for ci.yml and local CI, shared where both run the same job
 │   ├── local_ci.sh             Input-scoped local CI jobs by default, full suites by name. Pre-push runs the defaults in a clean worktree at each pushed ref's tip
 │   ├── remote_build.ps1         Windows client for committed builds on BABUINO
 │   ├── stage_remote_engine.mjs  Install and smoke-test a verified remote engine with rollback
@@ -2519,7 +2519,7 @@ This README and the screenshots remain mirrored from Holosphere.
 │   │   └── presentation_clock.js Simulation and presented-frame timing
 │   ├── effects/                Effect roster, sequencing, persistence, and parameters
 │   │   ├── effect_apply_helpers.js Effect selection and sidebar metric readback
-│   │   ├── effect_identity.js  Canonical effect identities and compatibility alias lookup
+│   │   ├── effect_identity.js  Effect lookup by machine ID or display name
 │   │   ├── effect_persistence.js URL storage and replay of engine-accepted parameters and chain snapshots
 │   │   ├── effect_roster.js    Effects and display metadata per resolution, workbench effects, default effect
 │   │   ├── effect_sequencing.js Effect and resolution apply pipeline with its switch/rollback transaction

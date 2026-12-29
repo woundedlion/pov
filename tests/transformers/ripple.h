@@ -239,8 +239,7 @@ inline void test_ripple_small_angle_series_matches_exact() {
     return math::rotate(V, math::make_rotation(axis, theta));
   };
 
-  // Calibrate theta/amplitude from the exact branch, in libm acos rather than
-  // the fast_acos angle_between uses.
+  // Calibrate theta/amplitude from the exact branch with libm acos.
   auto turned = [&](const math::Vector &out) {
     return (float)std::acos(hs::clamp(math::dot(V, out), -1.0f, 1.0f));
   };

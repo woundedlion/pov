@@ -881,7 +881,7 @@ template <int H> constexpr bool names_no_shape(const Bounds &bounds) {
  * | Ring              | centerline dist - thickness | Render::Ring progress in [0,1), measured from the phase origin | unsigned centerline distance | thickness |
  * | DistortedRing / FlatDistortedRing | displaced-centerline dist - thickness | Render::Ring progress in [0,1), measured from the phase origin | unsigned distance to the displaced centerline | thickness |
  * | Line              | segment dist - thickness   | 0                | unsigned angular distance to the arc segment | thickness |
- * | Polyline          | winning member's clipped dist (or non-negative miss clearance) | 0 | winning member's raw segment dist (or miss clearance) | winning thickness (or 1 on miss) |
+ * | Polyline          | winning member's segment dist - thickness (or non-negative miss clearance) | 0 | winning member's raw segment dist (or miss clearance) | winning thickness (or 1 on miss) |
  * | Polyline with ComputeUVs and one positive-weight, unclipped member | segment dist - thickness | 0 | unsigned angular distance to the arc segment | member thickness |
  * | Face              | signed edge distance; gnomonic plane units on a small face, radians on a large one (see PreparedFace::distance) | 0 | = dist | max(inradius, 0.25 × circumradius), in dist's metric |
  * | PlanarPolygon     | sign * max(polar*cos(local) - apothem, polar - circumradius) | polar / circumradius | polar angle from center | apothem |

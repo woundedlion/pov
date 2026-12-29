@@ -8,10 +8,7 @@ tests/case_context_check.cpp
 tests/choreography_hooks_check.cpp
 tests/composed_edge_fade_check.cpp
 tests/conway_morph/hankin_stability.h
-tests/conway_morph/medial.h
 tests/conway_morph/oracles.h
-tests/conway_morph/recipe_replay.h
-tests/conway_morph/recipe_steps.h
 tests/conway_test_util.h
 tests/display_geometry_check.cpp
 tests/effects/comets_cases.h
@@ -42,7 +39,6 @@ tests/fd_capture_util.h
 tests/feedback_divergence.cpp
 tests/feedback_divergence_io.cpp
 tests/filter/canvas_routing.h
-tests/filter/context.h
 tests/filter/explicit_time.h
 tests/filter/feedback_column_time.h
 tests/filter/feedback_flush.h
@@ -67,7 +63,6 @@ tests/plot_scan/particles.h
 tests/plot_scan/planar_chords.h
 tests/plot_scan/planar_metric.h
 tests/plot_scan/projected_entry.h
-tests/plot_scan/raster_fixture.h
 tests/plot_scan/rasterize.h
 tests/plot_scan/ring.h
 tests/plot_scan/row_spans.h
@@ -76,7 +71,6 @@ tests/pole_geometry_test_util.h
 tests/pov_tiling_test_util.h
 tests/probe_test_util.h
 tests/pullback/color/fixture.h
-tests/pullback/ripple.h
 tests/pullback_manifest_check.cpp
 tests/ray_events/context.h
 tests/run_tests.cpp

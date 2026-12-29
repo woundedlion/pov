@@ -1227,8 +1227,8 @@ private:
   std::array<float, 6> rotation_phase{};
   /// Camera displacement of the latest step, before wrapping.
   math::Vec4 flight_step{};
-  /// The previous drawn frame; initialized while it holds this
-  /// configuration's last draw.
+  /// The previous drawn frame. draw_frame() recaptures it when the
+  /// configuration or shell count differs.
   Spacetime::FrameHistory<HyperLatticeDetail::FrameEndpoint> history;
   PaletteCycler depth_palette;
   BakedPaletteStorage iridescent_palette;

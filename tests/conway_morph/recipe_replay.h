@@ -3,6 +3,9 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 #pragma once
+/** @file
+ * @brief Leg-by-leg replay tests for solid recipes.
+ */
 
 #include "effects/IslamicStars.h"
 #include "tests/conway_morph/fixture.h"
@@ -50,9 +53,15 @@ struct ChainPeaks {
       true; /**< No approximated DUAL/KIS bridge scheduling. */
 };
 
+/** @brief Frames on each side of a gated replay swap. */
 inline constexpr int REPLAY_GATE_HALF_FRAMES = 6;
 
-/** @brief Builds one replay step's raw endpoint in its scratch arenas. */
+/** @brief Builds one replay step's raw endpoint in its scratch arenas.
+ * @param step Primitive operation to replay.
+ * @param current Departure mesh.
+ * @param a First scratch arena.
+ * @param b Second scratch arena.
+ * @return Unfinalized arrival mesh. */
 inline PolyMesh replay_endpoint(const Solids::OpStep &step,
                                 const PolyMesh &current, Arena &a, Arena &b) {
   switch (step.op) {
@@ -65,7 +74,15 @@ inline PolyMesh replay_endpoint(const Solids::OpStep &step,
   }
 }
 
-/** @brief Constructs the production or gated approximation for a replay step. */
+/** @brief Constructs the production or gated approximation for a replay step.
+ * @param step Primitive operation to replay.
+ * @param cur Departure mesh.
+ * @param frames Duration in frames for a non-gated leg.
+ * @param arena Storage for the leg.
+ * @param cb Draw callback for replay frames.
+ * @param handoff Departure face palettes and palette bank.
+ * @param bookend Arrival face classes.
+ * @return A gated swap for kis or dual, otherwise a production build leg. */
 inline Animation::OpLeg
 make_replay_leg(const Solids::OpStep &step, const PolyMesh &cur, int frames,
                 Arena &arena, Animation::OpLeg::MorphDrawFn cb,
@@ -450,34 +467,45 @@ inline ChainPeaks replay_build_chain(const char *name,
 
 /** Partition chains replayed as gated swaps, without production bridges/macros. */
 inline constexpr Solids::OpStep CHAIN_KIS[] = {{Solids::Op::KIS}};
+/** Consecutive gated swaps. */
 inline constexpr Solids::OpStep CHAIN_KIS_DUAL[] = {{Solids::Op::KIS},
                                                     {Solids::Op::DUAL}};
+/** Ambo sweep followed by a dual swap. */
 inline constexpr Solids::OpStep CHAIN_AMBO_DUAL[] = {{Solids::Op::AMBO},
                                                      {Solids::Op::DUAL}};
+/** Hankin sweep followed by a dual swap. */
 inline constexpr Solids::OpStep CHAIN_HK62_DUAL[] = {
     {Solids::Op::HANKIN, 62.0f * Solids::IslamicStarPatterns::D2R},
     {Solids::Op::DUAL}};
 /** Sweep-only chain: every leg is a production leg with a landed carry. */
 inline constexpr Solids::OpStep CHAIN_AMBO_TRUNCATE[] = {
     {Solids::Op::AMBO}, {Solids::Op::TRUNCATE, 0.33f}};
+/** Single-swap replay from a dodecahedron. */
 inline constexpr Solids::Recipe DODECAHEDRON_KIS_RECIPE =
     Solids::make_recipe(Solids::BaseMesh::DODECAHEDRON, CHAIN_KIS);
+/** Two-swap replay from a cube. */
 inline constexpr Solids::Recipe CUBE_KIS_DUAL_RECIPE =
     Solids::make_recipe(Solids::BaseMesh::CUBE, CHAIN_KIS_DUAL);
+/** Ambo-to-dual handoff from an icosahedron. */
 inline constexpr Solids::Recipe ICOSAHEDRON_AMBO_DUAL_RECIPE =
     Solids::make_recipe(Solids::BaseMesh::ICOSAHEDRON, CHAIN_AMBO_DUAL);
+/** Hankin-to-dual handoff from a dodecahedron. */
 inline constexpr Solids::Recipe DODECAHEDRON_HK62_DUAL_RECIPE =
     Solids::make_recipe(Solids::BaseMesh::DODECAHEDRON, CHAIN_HK62_DUAL);
+/** Sweep-only replay from an icosahedron. */
 inline constexpr Solids::Recipe ICOSAHEDRON_AMBO_TRUNCATE_RECIPE =
     Solids::make_recipe(Solids::BaseMesh::ICOSAHEDRON, CHAIN_AMBO_TRUNCATE);
 
 /** @brief Identity measurements for one generated relax source. */
 struct RelaxSourceIdentity {
-  uint32_t hash;
+  uint32_t hash; /**< Hash of the quantized source vertices. */
+  /** Smallest coordinate distance to a quantization boundary. */
   float quantization_margin;
 };
 
-/** @brief Measures the pre-relax source of a dodecahedron bevel recipe. */
+/** @brief Measures the pre-relax source of a dodecahedron bevel recipe.
+ * @param depth Bevel depth.
+ * @return Source hash and distance to the nearest rounding boundary. */
 inline RelaxSourceIdentity dodecahedron_bevel_source_identity(float depth) {
   Arena a(morph_target_buf, sizeof(morph_target_buf));
   Arena b(morph_temp_buf, sizeof(morph_temp_buf));

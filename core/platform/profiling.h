@@ -107,7 +107,7 @@ struct PlotCounts {
   uint32_t edges = 0;          /**< Polyline edges submitted. */
   uint32_t planar = 0;         /**< Edges sent to the planar sampler. */
   uint32_t geodesic = 0;       /**< Edges sent to the geodesic sampler. */
-  uint32_t degenerate = 0;     /**< Degenerate edges handled. */
+  uint32_t degenerate = 0;     /**< Geodesic edges with no rotation axis. */
   uint32_t one_dot = 0;        /**< Single-sample edges. */
   uint32_t cull_tests = 0;     /**< Edge cull tests. */
   uint32_t culled = 0;         /**< Edges rejected by culling. */
@@ -146,12 +146,14 @@ struct PlotRenderCounts {
   uint32_t prologue_column_rejects = 0; /**< Column-bound prologue rejects. */
   uint32_t edge_rejects = 0;            /**< Edges rejected before sampling. */
   uint32_t visible_trails = 0;          /**< Trails reaching rasterization. */
-  uint32_t one_dot_edges = 0;           /**< Single-sample trail edges. */
-  uint32_t long_edges = 0;              /**< Adaptively sampled trail edges. */
-  uint32_t adaptive_samples = 0;        /**< Adaptive samples evaluated. */
-  uint32_t exact_gate_fallbacks = 0;    /**< Exact visibility fallbacks. */
-  uint32_t fragment_shader_calls = 0;   /**< Fragment-shader invocations. */
-  uint32_t aa_tap_masks[5]{};           /**< AA masks by populated tap count. */
+  uint32_t one_dot_edges =
+      0; /**< Trail edges classed one-dot before visibility testing. */
+  uint32_t long_edges =
+      0; /**< Trail edges classed long before visibility testing. */
+  uint32_t adaptive_samples = 0;      /**< Adaptive samples evaluated. */
+  uint32_t exact_gate_fallbacks = 0;  /**< Exact visibility fallbacks. */
+  uint32_t fragment_shader_calls = 0; /**< Fragment-shader invocations. */
+  uint32_t aa_tap_masks[5]{};         /**< AA masks by populated tap count. */
   uint32_t integer_plots = 0;   /**< Integer-coordinate single-tap plots. */
   uint32_t interior_splats = 0; /**< Splats emitting all four taps. */
   uint32_t clip_boundary_splats = 0; /**< Splats emitting 0 to 3 taps. */

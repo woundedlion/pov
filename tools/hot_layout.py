@@ -1749,6 +1749,7 @@ def _read_recipe(recipe_path: str | Path | None):
 
 def apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, start,
                  recipe_path: str | Path | None = None, *, recipe=None):
+    """Return (hot, warm, cold, status). Only "applied" and "applied <detail>" mean full application."""
     if not is_phantasm(program.sections):
         return order, warm_order, [], "not applicable"
     owners = section_owners(hot_sets, warm_sets)
@@ -2015,6 +2016,7 @@ def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *,
 
 
 def measured_order(program, hot_sets, warm_sets, warm, alignments, start, *, recipe_path):
+    """Return (hot, warm, cold, status). Only "applied" and "applied <detail>" mean full application."""
     reason = ""
     policy = None
     if is_phantasm(program.sections):

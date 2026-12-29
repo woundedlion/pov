@@ -53,9 +53,12 @@ namespace Pixel {
  * one past the arm's last column reads the frame being drawn after its plots,
  * so the pixel is held: it keeps the part of its composite the previous
  * frames supply, the plots blend over it while its coverage tracks their
- * transmittance, and finish() adds the rest beneath that coverage. A frame
- * without the stale frame, or an unsplit one, reads such a source from the
- * previous frame at its age there.
+ * transmittance, and finish() adds the rest beneath that coverage.
+ * Clipped, translucent or cleared frames use the previous frame behind
+ * the backward cut (one frame younger) and past the forward cut (one
+ * frame older). Unsplit frames also use the previous frame past the
+ * forward cut but still read stale pixels behind the backward cut when
+ * available.
  */
 template <int W, int H> class Feedback : public Is2DWithHistory {
   using SphereField = hs::SphericalFieldLayout<W, H>;

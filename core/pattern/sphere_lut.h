@@ -73,7 +73,8 @@ struct SphereLutSample {
   }
 
   /** @brief Interpolates four taps in a face-major table.
-   * @param table Float or signed-byte cube data.
+   * @tparam T Table element, float or int8_t.
+   * @param table Face-major cube data.
    * @return Scalar value in [-1, 1]. */
   template <typename T> HS_HOT_INLINE float sample_data(const T *table) const {
     const auto *row = table + offset;

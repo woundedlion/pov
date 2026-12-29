@@ -49,7 +49,7 @@ inline void report_omitted_full_cases(const char *family) {
               family);
 }
 
-/** @brief Runs an effect case from the fixture random stream.
+/** @brief Resets the canonical globals, then runs an effect case.
  * @param test Case entry point. */
 inline void run_case(auto test) {
   reset_globals();

@@ -662,7 +662,8 @@ public:
    * @param c Color and opacity.
    * @param dx,dy Column and row motion per frame at the pass.
    * @param t0,t1 Time interval owned by this trajectory piece.
-   * @details Taps within BEND_PIXELS physical error share the crossing position.
+   * @details Taps within BEND_PIXELS physical error can share the crossing
+   * position. A piece covering part of the frame uses half that tolerance.
    * The complete support spans at most 1 / abs(W/2 - dx) frame fractions
    * from the crossing. Faster motion and arm cuts use each tap's column time.
    */
@@ -740,10 +741,11 @@ private:
   }
 
   ClipRegion::Key<>
-      clip_stamp{};         ///< Clip captured by prepare(); zero if absent.
-  float north_limit = 1.0f; ///< Northernmost splat latitude in the render rows.
+      clip_stamp{}; ///< Clip captured by prepare(); zero if absent.
+  float north_limit =
+      1.0f; ///< Unit y of the northernmost splat reaching the render rows.
   float south_limit =
-      -1.0f; ///< Southernmost splat latitude in the render rows.
+      -1.0f; ///< Unit y of the southernmost splat reaching the render rows.
   float projection_floor = 0.0f; ///< Horizontal norm of the visible pole cap.
   float y_max = 0.0f;            ///< Largest unit y that may reach the clip.
   float y_min = 0.0f;            ///< Smallest unit y that may reach the clip.

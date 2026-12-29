@@ -66,7 +66,7 @@ class DirtySetTests(unittest.TestCase):
             self.assertEqual(state.delta, sum(state.misses) - state.baseline)
 
     def test_peak_and_provisional_cost(self):
-        """A 3 ms non-peak gain cannot mask a 200 us peak loss."""
+        """A 1 ms non-peak gain cannot mask a 200 us peak loss."""
         graphs = [_cycle([("X", 0), (0, 0), (0, 512)], count=1000),
                   _cycle([("X", 0), (0, 511), (1, 1023)], frame=2, count=200)]
         anchors = {("loop", 1): 42000, ("loop", 2): 58000}

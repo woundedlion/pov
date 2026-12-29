@@ -429,8 +429,7 @@ inline void test_truncate50d_far_side_sweep_holds_topology() {
     std::vector<size_t> off;
     float min_area_near = 1e9f;
     for (int s = 0; s < SAMPLES; ++s) {
-      // Linear birth -> arrival, plus one sample forced onto the exact pinch so
-      // the guard is exercised deterministically.
+      // Linear birth -> arrival, with the middle sample replaced by the exact pinch.
       float raw = (s == SAMPLES / 2)
                       ? 0.5f
                       : BIRTH + (TRUNCATE50D_T_STAR - BIRTH) *

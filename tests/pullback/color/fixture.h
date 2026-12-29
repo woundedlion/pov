@@ -341,7 +341,8 @@ struct CoordinatePalette {
   }
 };
 
-/** @brief Hue and lightness composition uses one final gamut mapping.
+/** @brief Reference color for a combined hue rotation, lightness lift and gain
+ * with one gamut mapping.
  * @param base Unmodified straight-alpha color.
  * @param turns Combined hue turns.
  * @param lift Combined lift toward white.
