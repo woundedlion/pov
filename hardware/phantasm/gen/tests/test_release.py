@@ -330,14 +330,19 @@ class ReleaseTests(unittest.TestCase):
                     release.build(self.project, "1.2", self.destination)
                 self.assertFalse(self.destination.exists())
 
-    def test_missing_project_leaves_no_stage_or_report_notice(self):
-        for destination in (None, self.destination):
-            with self.subTest(destination=destination), mock.patch.object(tempfile, "tempdir", str(self.root)):
-                with contextlib.redirect_stderr(io.StringIO()) as stderr:
-                    with self.assertRaisesRegex(ValueError, "project requires"):
-                        release.build(self.root / "missing", "1.2", destination)
-                self.assertEqual(list(self.root.glob("phantasm-release-*")), [])
-                self.assertNotIn("Reports kept", stderr.getvalue())
+    def test_early_failures_leave_no_stage_or_report_notice(self):
+        cases = ((self.root / "missing", ValueError, "project requires"),
+                 (committed_project("1.2"), SystemExit, "missing KiCad"))
+        with mock.patch.object(tempfile, "tempdir", str(self.root)), \
+                mock.patch.object(fab, "kicad_cli", side_effect=SystemExit("missing KiCad")):
+            for project, error, message in cases:
+                for destination in (None, self.destination):
+                    with self.subTest(project=project, destination=destination), \
+                            contextlib.redirect_stderr(io.StringIO()) as stderr:
+                        with self.assertRaisesRegex(error, message):
+                            release.build(project, "1.2", destination)
+                        self.assertEqual(list(self.root.glob("phantasm-release-*")), [])
+                        self.assertNotIn("Reports kept", stderr.getvalue())
 
     def test_failed_validation_retains_reports_and_evaluated_board(self):
         for publish in (False, True):

@@ -335,8 +335,9 @@ def build(project, revision, destination=None):
         preflight(source, revision, check_copper=False)
         evaluated = stage / "evaluated"
         snapshot(source, evaluated)
+        cli = fab.kicad_cli()
         output.mkdir()
-        subprocess.run([fab.kicad_cli(), "pcb", "drc", "--refill-zones", "--save-board",
+        subprocess.run([cli, "pcb", "drc", "--refill-zones", "--save-board",
                         "--format", "json", "-o", str(output / "refill-drc.json"),
                         str(evaluated / f"{PROJECT}.kicad_pcb")], check=True)
         evaluated_hashes = sources(evaluated)
@@ -349,7 +350,7 @@ def build(project, revision, destination=None):
             shutil.rmtree(stage)
             print("Validation passed; no release created.")
             return
-        version = subprocess.check_output([fab.kicad_cli(), "--version"], text=True).strip()
+        version = subprocess.check_output([cli, "--version"], text=True).strip()
         write_json(stage / "release.json", {
             "status": "validated", "revision": revision, "ordered": False,
             "source_sha256": hashes, "evaluated_source_sha256": evaluated_hashes,
