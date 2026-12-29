@@ -259,6 +259,11 @@ class PipelineConfig:
     coverage_failures: Path | None = None
     coverage_bins: int = 8
 
+    @property
+    def max_capture_age_s(self) -> float:
+        """Maximum age of a reusable device capture in seconds."""
+        return self.max_capture_age_days * 86400.0
+
 
 @dataclass
 class PipelineHooks:
@@ -348,7 +353,6 @@ def _resolve_cache(config: PipelineConfig, state_dir: Path) -> lc.StageCache:
     return lc.StageCache(
         root,
         bypass=lc.CACHED_STAGES if config.no_cache else config.rebuild,
-        max_capture_age_s=config.max_capture_age_days * 86400.0,
     )
 
 
@@ -3067,7 +3071,7 @@ def _select_on_device(
                 "code": capture_code,
             },
         )
-        reused = cache.get("captures", capture_key, max_age_s=cache.max_capture_age_s)
+        reused = cache.get("captures", capture_key, max_age_s=config.max_capture_age_s)
         expected_serial = _control_serial(workload.effect, control_runs)
         if (
             reused is not None
@@ -3354,7 +3358,7 @@ def _run_pipeline_pass(
                 roster,
                 profile_path=config.profile_path,
                 force_fresh="baseline" in cache.bypass,
-                max_age_s=cache.max_capture_age_s,
+                max_age_s=config.max_capture_age_s,
             )
         return baseline_memo[baseline_root]
 

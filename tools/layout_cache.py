@@ -152,11 +152,9 @@ class StageCache:
         root: Path,
         *,
         bypass: Collection[str] = (),
-        max_capture_age_s: float | None = None,
     ) -> None:
         self.root = root
         self.bypass = frozenset(bypass)
-        self.max_capture_age_s = max_capture_age_s
         self.hits: dict[str, int] = {}
         self.misses: dict[str, int] = {}
 
