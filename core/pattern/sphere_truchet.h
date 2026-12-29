@@ -67,29 +67,26 @@ struct SphereTruchet {
 
   /** @brief Immutable prepared spherical Truchet controls. */
   struct Prepared {
-    const QuadSolidTable *table = nullptr; ///< Cached solid table, null = cube.
-    int cells_per_face = 4; ///< Integer subdivisions per quad face edge.
+    const QuadSolidTable *table; ///< Cached solid table, null = cube.
+    int cells_per_face;          ///< Integer subdivisions per quad face edge.
     /// Crossing threshold from none (0) to all (1).
     /// Expected tile fraction in RANDOM, maximum orbit rank in SYMMETRIC.
-    float weave = 0.5f;
-    uint32_t seed = 0;      ///< Orientation hash stream.
-    float inner = 0.07f;    ///< Distance where inward fade starts.
-    float outer = 0.10f;    ///< Ribbon half-width where coverage hits zero.
-    float softness = 0.03f; ///< Region fade width in cell units.
-    float border = 0.0f;    ///< Trim width in ribbon radii.
-    float inv_span;         ///< Inverse crossing shadow span in cell units.
-    float cell_angle;       ///< Nominal angular width of one tile in radians.
-    float strands;          ///< Total strand count across the solid.
-    KnotworkProfile profile = KnotworkProfile::SOLID; ///< Stroke profile.
-    SphereTruchetSymmetry symmetry =
-        SphereTruchetSymmetry::SYMMETRIC; ///< Face symmetry mode.
-    SphereTruchetStyle style =
-        SphereTruchetStyle::FRAMED_MEDALLIONS; ///< Symmetric breakwall style.
-    SphereTruchetOutput output =
-        SphereTruchetOutput::RIBBONS; ///< Scalar output.
+    float weave;
+    uint32_t seed;           ///< Orientation hash stream.
+    float inner;             ///< Distance where inward fade starts.
+    float outer;             ///< Ribbon half-width where coverage hits zero.
+    float softness;          ///< Region fade width in cell units.
+    float border;            ///< Trim width in ribbon radii.
+    float inv_span;          ///< Inverse crossing shadow span in cell units.
+    float cell_angle;        ///< Nominal angular width of one tile in radians.
+    float strands;           ///< Total strand count across the solid.
+    KnotworkProfile profile; ///< Stroke profile.
+    SphereTruchetSymmetry symmetry; ///< Face symmetry mode.
+    SphereTruchetStyle style;       ///< Symmetric breakwall style.
+    SphereTruchetOutput output;     ///< Scalar output.
 
     /** @brief Constructs default prepared controls. */
-    Prepared() { prepare_constants(); }
+    Prepared() : Prepared(Params{}) {}
     /** @brief Validates and prepares Truchet controls.
      * @param params Passive Truchet controls. */
     explicit Prepared(const Params &params) {
@@ -106,11 +103,6 @@ struct SphereTruchet {
       symmetry = static_cast<SphereTruchetSymmetry>(params.symmetry);
       style = static_cast<SphereTruchetStyle>(params.style);
       output = static_cast<SphereTruchetOutput>(params.output);
-      prepare_constants();
-    }
-
-  private:
-    void prepare_constants() {
       inv_span = 1.0f / fmaxf(0.01f, outer * 0.65f);
       const int faces = table ? table->quad_count : 6;
       cell_angle = sqrtf(4.0f * math::PI_F / static_cast<float>(faces)) /
