@@ -3384,8 +3384,14 @@ def _run_pipeline_pass(
             policy = _protect_untraced_effects(
                 policy, roster, control_runs.get("reference", ()), config.objective
             )
+    ledger_policy = policy
+    if st3.get("baseline_unread"):
+        observed = {
+            wid for wid, slot in st3["slots"].items() if slot["observed"] and slot["timings"]
+        }
+        ledger_policy = replace(policy, workloads=tuple(w for w in policy.workloads if w.workload_id in observed))
     fixed = None if st3.get("baseline_deferred") else _fixed_ledger(
-        baseline_path, policy, control_runs.get("fixed_baseline", control_runs.get("reference", ()))
+        baseline_path, ledger_policy, control_runs.get("fixed_baseline", control_runs.get("reference", ()))
     )
     if fixed is not None:
         control_runs["fixed_baseline"] = list(fixed.fixed_baseline_runs())

@@ -1705,6 +1705,20 @@ class LayoutPipelineTests(PipelineCase):
                 self.assertEqual(row["untraced_anchor_peak_us"], 53_000)
                 self.assertEqual(at.read_trace_json(Path(row["trace_path"]))["windows"][0]["anchor_us"], 51_900)
 
+                ledger = state_dir / lp.BASELINE_LEDGER_FILE
+                before = ledger.read_bytes()
+                dry = replace(cfg, state_dir=state_dir, dry_run=True, reset=True)
+                self.assertEqual(lp.run_pipeline(dry, hooks=hooks, stream=io.StringIO()).status, "dry_run_ready")
+                observations = json.loads(path.read_bytes())
+                observations["w_ash"]["predecessor"] = "ForkFest"
+                observations["w_ash"]["frames"]["2"]["anchor_us"] = 51_900
+                conflict = self.tmp / "conflict.json"
+                conflict.write_text(json.dumps(observations), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "changed fixed baseline context for w_ash"):
+                    lp.run_pipeline(replace(dry, device_observations_path=conflict), hooks=hooks, stream=io.StringIO())
+                capture.assert_called_once()
+                self.assertEqual(ledger.read_bytes(), before)
+
     def test_nonadaptive_observations_include_untraced_peak(self) -> None:
         cfg, hooks, _ = self._adaptive_fixture()
         cfg = replace(cfg, adaptive_coverage=False)
