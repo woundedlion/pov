@@ -503,6 +503,10 @@ solve_hankin_vertex(const CompiledHankin &compiled,
 HS_COLD static void solve_hankin_vertices(const CompiledHankin &compiled,
                                           ArenaVector<math::Vector> &vertices,
                                           Arena &target_arena, float angle) {
+  HS_CHECK(std::isfinite(angle),
+           "solve_hankin_vertices: contact angle must be finite");
+  HS_CHECK(compiled.corner_src.data() != nullptr,
+           "solve_hankin_vertices: missing compiled corner data");
   bool is_flat = std::abs(angle) < math::TOLERANCE;
 
   vertices.bind(target_arena, compiled.static_vertices.size() +
@@ -513,9 +517,6 @@ HS_COLD static void solve_hankin_vertices(const CompiledHankin &compiled,
   float cos_ha = cosf(angle * 0.5f);
   float sin_ha = sinf(angle * 0.5f);
   const bool bound_forward_rays = angle >= 0.0f && angle <= math::PI_F * 0.5f;
-  HS_CHECK(compiled.corner_src.data() != nullptr,
-           "update_hankin needs a compiled topology (corner_src is null after "
-           "CompiledHankin::clear)");
   for (size_t i = 0; i < compiled.dynamic_instructions.size(); ++i) {
     const auto &instr = compiled.dynamic_instructions[i];
     vertices.push_back(solve_hankin_vertex(compiled, instr, is_flat, cos_ha,
@@ -564,8 +565,6 @@ HS_FLASH_MEMBER inline void update_hankin(const CompiledHankin &compiled,
   // A dropped borrowed classification takes its key with it.
   if (out_mesh.topology.size() == 0)
     out_mesh.topology_key = 0;
-
-  HS_CHECK(std::isfinite(angle), "update_hankin: contact angle must be finite");
 
   solve_hankin_vertices(compiled, out_mesh.vertices, target_arena, angle);
 

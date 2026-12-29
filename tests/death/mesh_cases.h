@@ -935,6 +935,15 @@ inline void case_update_hankin_nonfinite_angle() {
                          opaque(std::numeric_limits<float>::quiet_NaN()));
 }
 
+/** @brief Solving Hankin vertices requires compiled corner data. */
+inline void case_solve_hankin_missing_corners() {
+  static uint8_t buf[1024];
+  Arena arena(buf, sizeof(buf));
+  ArenaVector<math::Vector> vertices;
+  MeshOps::solve_hankin_vertices(CompiledHankin{}, vertices, arena,
+                                 opaque(0.0f));
+}
+
 /** @brief Reconciliation cannot retain output in its scratch arena. */
 inline void case_reconcile_aliased_arenas() {
   static uint8_t storage[64];
