@@ -47,8 +47,12 @@ public:
    * the receiving palette's evaluation policy and loop-closing travel.
    */
   struct Snapshot {
+    bool operator==(const Snapshot &) const = default;
+
     /** Quantized lightness and chroma plus the raw hue bits. */
     struct Key {
+      bool operator==(const Key &) const = default;
+
       /// Little-endian: 12-bit L and 12-bit chroma, then the float hue.
       std::array<uint8_t, 7> bytes{};
     };

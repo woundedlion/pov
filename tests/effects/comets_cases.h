@@ -229,26 +229,6 @@ inline void test_comets_wipe_history() {
 }
 
 /**
- * @brief Field-wise equality for two generative-palette snapshots.
- * @param a First snapshot.
- * @param b Second snapshot.
- * @return true when every authored key and axis range matches.
- */
-inline bool palette_snapshots_equal(const GenerativePalette::Snapshot &a,
-                                    const GenerativePalette::Snapshot &b) {
-  if (a.key_count != b.key_count || a.lightness_low != b.lightness_low ||
-      a.lightness_high != b.lightness_high || a.chroma_low != b.chroma_low ||
-      a.chroma_high != b.chroma_high ||
-      a.lightness_curve != b.lightness_curve ||
-      a.chroma_curve != b.chroma_curve)
-    return false;
-  for (size_t i = 0; i < a.keys.size(); ++i)
-    if (a.keys[i].bytes != b.keys[i].bytes)
-      return false;
-  return true;
-}
-
-/**
  * @brief Pins Comets' mid-wipe rollover skip.
  * @details A rollover while a ColorWipe is animating is dropped, since the
  *          live ColorWipe holds references to wipe.start/wipe.target. A
@@ -268,8 +248,8 @@ inline void test_comets_rollover_skipped_mid_wipe() {
 
   WB::roll_palette_over(effect);
   HS_EXPECT_EQ(WB::wipe_frames_remaining(effect), WB::wipe_frames());
-  HS_EXPECT_TRUE(palette_snapshots_equal(start, WB::palette_start(effect)));
-  HS_EXPECT_TRUE(palette_snapshots_equal(target, WB::palette_target(effect)));
+  HS_EXPECT_TRUE(start == WB::palette_start(effect));
+  HS_EXPECT_TRUE(target == WB::palette_target(effect));
 
   // `PaletteWipe::step` skips the arming frame.
   hs_test::run_frames(effect, WB::wipe_frames() + 1);
