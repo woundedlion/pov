@@ -172,66 +172,6 @@ template <typename Owner, typename Value>
 Field(const char *, Value Owner::*, const char *, ParamSpec<Value>)
     -> Field<Owner, Value>;
 
-/** @brief Describes the fields of a nested struct member. */
-template <typename Owner, typename Value, typename Fields> struct FieldGroup {
-  Value Owner::*member; ///< Nested struct member of Owner.
-  Fields fields;        ///< Tuple of Field descriptions over Value.
-
-  /** @return Whether every nested field's curve is supported. */
-  constexpr bool curve_supported() const {
-    return std::apply(
-        [](const auto &...field) { return (field.curve_supported() && ...); },
-        fields);
-  }
-
-  /**
-   * @brief Validates every nested field.
-   * @param owner Aggregate holding the nested struct.
-   * @return True when every nested field is valid.
-   */
-  constexpr bool valid(const Owner &owner) const {
-    return std::apply(
-        [&](const auto &...field) {
-          return (field.valid(owner.*member) && ...);
-        },
-        fields);
-  }
-  /**
-   * @brief Interpolates every nested field.
-   * @param out Aggregate receiving the blended members.
-   * @param from Start aggregate.
-   * @param to End aggregate.
-   * @param progress Blend progress in [0, 1].
-   */
-  HS_FLASH_INLINE void interpolate(Owner &out, const Owner &from,
-                                   const Owner &to, float progress) const {
-    std::apply(
-        [&](const auto &...field) {
-          (field.interpolate(out.*member, from.*member, to.*member, progress),
-           ...);
-        },
-        fields);
-  }
-  /**
-   * @brief Registers every nested field.
-   * @tparam Register Registration callable, as for Field::register_to().
-   * @param owner Aggregate holding the nested struct.
-   * @param add Registration callback.
-   */
-  template <typename Register>
-  HS_FLASH_INLINE void register_to(Owner &owner, Register &add) const {
-    std::apply(
-        [&](const auto &...field) {
-          (field.register_to(owner.*member, add), ...);
-        },
-        fields);
-  }
-};
-
-/** @brief Deduces Owner, Value and Fields from the constructor arguments. */
-template <typename Owner, typename Value, typename Fields>
-FieldGroup(Value Owner::*, Fields) -> FieldGroup<Owner, Value, Fields>;
-
 /**
  * @brief Whether every discrete (non-float or option-bearing) field uses MIDPOINT or SNAP.
  * @param fields Tuple of Field or FieldGroup descriptions.
@@ -290,10 +230,53 @@ HS_FLASH_INLINE void interpolate_fields(Owner &out, const Owner &from,
  */
 template <typename Owner, typename Fields, typename Register>
 HS_FLASH_INLINE void register_fields(Owner &owner, const Fields &fields,
-                                     Register add) {
+                                     Register &&add) {
   std::apply(
       [&](const auto &...field) { (field.register_to(owner, add), ...); },
       fields);
 }
+
+/** @brief Describes the fields of a nested struct member. */
+template <typename Owner, typename Value, typename Fields> struct FieldGroup {
+  Value Owner::*member; ///< Nested struct member of Owner.
+  Fields fields;        ///< Tuple of Field descriptions over Value.
+
+  /** @return Whether every nested field's curve is supported. */
+  constexpr bool curve_supported() const { return curves_supported(fields); }
+
+  /**
+   * @brief Validates every nested field.
+   * @param owner Aggregate holding the nested struct.
+   * @return True when every nested field is valid.
+   */
+  constexpr bool valid(const Owner &owner) const {
+    return valid_fields(owner.*member, fields);
+  }
+  /**
+   * @brief Interpolates every nested field.
+   * @param out Aggregate receiving the blended members.
+   * @param from Start aggregate.
+   * @param to End aggregate.
+   * @param progress Blend progress in [0, 1].
+   */
+  HS_FLASH_INLINE void interpolate(Owner &out, const Owner &from,
+                                   const Owner &to, float progress) const {
+    interpolate_fields(out.*member, from.*member, to.*member, progress, fields);
+  }
+  /**
+   * @brief Registers every nested field.
+   * @tparam Register Registration callable, as for Field::register_to().
+   * @param owner Aggregate holding the nested struct.
+   * @param add Registration callback.
+   */
+  template <typename Register>
+  HS_FLASH_INLINE void register_to(Owner &owner, Register &add) const {
+    register_fields(owner.*member, fields, add);
+  }
+};
+
+/** @brief Deduces Owner, Value and Fields from the constructor arguments. */
+template <typename Owner, typename Value, typename Fields>
+FieldGroup(Value Owner::*, Fields) -> FieldGroup<Owner, Value, Fields>;
 
 } // namespace Control
