@@ -572,11 +572,11 @@ static_assert(sizeof(BranchTip) <= 80);
 
 /** @brief Structural event ordering kind (lower precedes higher at equal time). */
 enum class BranchEventKind : uint8_t {
-  CHAIN_END = 0,     ///< A chain finishes growing.
-  FORK_START = 1,    ///< A scheduled midpoint fork starts growing.
-  FORK_END = 2,      ///< A midpoint fork finishes growing.
-  SIM_SPAWN = 4,     ///< Continuous periodic root spawn.
-  BURST_RESPAWN = 5, ///< Burst wave respawn after cooldown.
+  CHAIN_END,     ///< A chain finishes growing.
+  FORK_START,    ///< A scheduled midpoint fork starts growing.
+  FORK_END,      ///< A midpoint fork finishes growing.
+  SIM_SPAWN,     ///< Continuous periodic root spawn.
+  BURST_RESPAWN, ///< Burst wave respawn after cooldown.
 };
 
 /** @brief 12-byte event entry in the simulation priority heap. */
