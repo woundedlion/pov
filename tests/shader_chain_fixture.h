@@ -667,6 +667,13 @@ struct ShaderChainWhiteBox {
     return effect.program;
   }
   static In::ChainProgram &program(FX &effect) { return effect.program; }
+  /** @brief Discards the retained endpoints of the live and outgoing programs.
+   * @param effect Shader chain to seek. */
+  static void clear_history(FX &effect) {
+    effect.program.clear_history();
+    if (effect.outgoing)
+      effect.outgoing->endpoint.program.clear_history();
+  }
   static int colorize_index(FX &effect) {
     return effect.find_colorize_tap().index;
   }

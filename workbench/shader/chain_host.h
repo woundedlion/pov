@@ -852,13 +852,6 @@ public:
   }
 
 #if HS_ENABLE_PARAM_GUI_BRIDGE
-  /** @brief Discards the retained endpoint of the live and outgoing programs. */
-  void clear_history() {
-    program.clear_history();
-    if (outgoing)
-      outgoing->endpoint.program.clear_history();
-  }
-
   /**
    * @brief Validates the final parameter state, then commits every write.
    * @param writes Named parameter writes.

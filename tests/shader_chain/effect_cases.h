@@ -1323,7 +1323,7 @@ inline void test_shader_chain_circle() {
           chain.update_parameters(writes, ShaderChainPreview{.edge = edge}),
           ParamSetResult::APPLIED);
       if (seek)
-        chain.clear_history();
+        ShaderChainWhiteBox::clear_history(chain);
       draw_pinned_frame(chain, step);
       record_frame<96, 20>(run, chain);
     }
@@ -1508,7 +1508,7 @@ inline void test_shader_chain_discrete_changes_reset_history() {
   HS_EXPECT_EQ(chain.update_parameters(PREVIEW, ShaderChainPreview{}),
                ParamSetResult::APPLIED);
   HS_EXPECT_TRUE(WB::program(chain).history_continuous());
-  chain.clear_history();
+  WB::clear_history(chain);
   draw();
   HS_EXPECT_EQ(current_gap(), 0);
   draw();
