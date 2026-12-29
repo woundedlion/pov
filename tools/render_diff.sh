@@ -157,15 +157,17 @@ lock="$dir.lock"
 locked=0
 
 release_base() {
-  if [ "$locked" = 1 ]; then
-    printf 'x' >&"$guard_input"
-    wait "$guard_pid"
-    locked=0
+  [ "$locked" = 1 ] || return 0
+  locked=0
+  exec {guard_input}>&-
+  if ! wait "$guard_pid"; then
+    echo "render_diff: could not release $lock" >&2
+    return 1
   fi
 }
 
 cleanup() {
-  release_base || echo "render_diff: could not release $lock" >&2
+  release_base || :
   rm -rf "$scratch"
 }
 

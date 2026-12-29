@@ -31,6 +31,10 @@ class RenderDiffTests(unittest.TestCase):
 set -eu
 if [ "$1" = --build ]; then
   stage=build
+  if [ -f guard.pid ]; then
+    kill -KILL "$(cat guard.pid)"
+    rm guard.pid
+  fi
 else
   stage=configure
   fresh=0
@@ -166,6 +170,22 @@ fi
         result = self.compare()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("unchanged", result.stdout)
+
+    def test_lost_base_lock_during_build_is_a_tooling_failure(self):
+        guard = self.root / "stubs" / "fixture-guard"
+        guard.write_text("""#!/usr/bin/env bash
+if [ "$1" = --version ]; then exit 0; fi
+echo $$ > guard.pid
+echo locked
+read -r -n 1
+""", encoding="utf-8", newline="\n")
+        guard.chmod(0o755)
+        self.env["HS_PYTHON"] = guard.name
+        for args in ((), ("--report",)):
+            with self.subTest(args=args):
+                result = self.compare(*args)
+                self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+                self.assertIn("could not release", result.stderr)
 
     def test_unowned_checkouts_keep_local_work(self):
         sibling = self.root / "other"
