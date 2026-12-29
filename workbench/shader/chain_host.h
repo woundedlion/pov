@@ -751,8 +751,7 @@ public:
       if (modulated) {
         const auto &params = modulation_params(index);
         out.modulation.push_back({op.instance, params.modulation});
-      }
-      if (!modulated) {
+      } else {
         for (uint16_t field = 0; field < op.op->schema_count; ++field) {
           const float value =
               read_field_value(*op.op, program.param_block(index), field);

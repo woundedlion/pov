@@ -8,6 +8,10 @@
  * @brief Column-time spherical rendering of paired radial surfaces.
  */
 
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include "core/memory.h"
 #include "core/render/scan/radial_surface_math.h"
 #include "core/render/scan/radial_surface_types.h"

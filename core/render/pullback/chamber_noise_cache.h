@@ -7,6 +7,7 @@
 /** @file chamber_noise_cache.h
  * @brief Retained noise samples over a gnomonic chart of a lens chamber. */
 
+#include "core/math/math_constants.h"
 #include "core/math/quaternion_complex.h"
 #include "core/math/reflection_group.h"
 #include "core/render/pullback/modulation.h"
@@ -109,8 +110,8 @@ inline constexpr ChamberGeometry AZIMUTHAL_WEDGE_CHAMBER = {
     .v_axis = {0.0f, 1.0f, 0.0f},
     .u_min = -0.2679491924f - ChamberDetail::MARGIN,
     .u_max = 0.2679491924f + ChamberDetail::MARGIN,
-    .v_min = -1.7320508076f,
-    .v_max = 1.7320508076f};
+    .v_min = -math::SQRT_3,
+    .v_max = math::SQRT_3};
 
 /** @brief Qualified envelope shared by every chamber chart. */
 struct ChamberQualification {

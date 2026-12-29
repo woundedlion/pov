@@ -9,7 +9,6 @@
 
 #include "core/math/scalar_kernels.h"
 #include "core/pattern/field.h"
-#include "core/math/geometry.h"
 #include "core/math/periodic.h"
 #include "core/math/projection_patterns.h"
 

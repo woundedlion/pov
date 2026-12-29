@@ -22,7 +22,7 @@ def placed_pins(root):
         pins.update(units.get(int(sexp.val(inst, "unit", [1])[0]), {}))
         ref = property_value(inst, "Reference")
         for number, pin in pins.items():
-            point = shorts.R(builder.transform(
+            point = shorts.grid_point(builder.transform(
                 float(at[0]), float(at[1]),
                 float(at[2]) if len(at) > 2 else 0.0,
                 pin["x"], pin["y"]))
@@ -37,7 +37,7 @@ def dangling_pins(root):
     """
     _, wires, junctions = shorts.geometry(root)
     anchors = set(junctions)
-    anchors.update(shorts.R(sexp.val(node, "at"))
+    anchors.update(shorts.grid_point(sexp.val(node, "at"))
                    for kind in (*shorts.LABEL_KINDS, "no_connect")
                    for node in F(root, kind))
     for a, b in wires:

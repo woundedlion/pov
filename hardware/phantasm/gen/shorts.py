@@ -13,7 +13,8 @@ FLAG_NET = "PWR_FLAG"
 LABEL_KINDS = ("label", "global_label", "hierarchical_label")
 
 
-def R(v):
+def grid_point(v):
+    """Round a schematic point to the 0.001 mm grid for connectivity checks."""
     return (round(float(v[0]), 3), round(float(v[1]), 3))
 
 
@@ -38,7 +39,7 @@ def named_points(root):
             at = sexp.val(c, "at", [])
             if len(c) < 2 or len(at) < 2:
                 continue
-            named.setdefault(R(at), set()).add(c[1])
+            named.setdefault(grid_point(at), set()).add(c[1])
     for c in F(root, "symbol"):
         lib_id = sexp.val(c, "lib_id", [])
         at = sexp.val(c, "at", [])
@@ -48,7 +49,7 @@ def named_points(root):
         if lib.startswith("power:") or "phantasm:+" in lib:
             value = property_value(c, "Value")
             if value is not None:
-                named.setdefault(R(at), set()).add(value)
+                named.setdefault(grid_point(at), set()).add(value)
     return named
 
 
@@ -67,12 +68,12 @@ def geometry(root):
     named = named_points(root)
     wires = []
     for c in F(root, "wire"):
-        xy = [R((p[1], p[2])) for p in sexp.val(c, "pts", [])
+        xy = [grid_point((p[1], p[2])) for p in sexp.val(c, "pts", [])
               if isinstance(p, list) and len(p) >= 3 and p[0] == "xy"]
         if len(xy) >= 2:
             wires.append((xy[0], xy[1]))
     # junction dots explicitly connect crossing/T wires that only touch mid-span.
-    junctions = [R(at) for c in F(root, "junction")
+    junctions = [grid_point(at) for c in F(root, "junction")
                  if len(at := sexp.val(c, "at", [])) >= 2]
     return named, wires, junctions
 
@@ -106,7 +107,7 @@ def analyze(root):
             parent[ra] = rb
 
     bridges = []
-    label_points = {R(at) for kind in LABEL_KINDS
+    label_points = {grid_point(at) for kind in LABEL_KINDS
                     for node in F(root, kind)
                     if len(at := sexp.val(node, "at", [])) >= 2}
     junction_set = set(junctions)

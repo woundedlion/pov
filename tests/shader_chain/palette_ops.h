@@ -36,8 +36,8 @@ inline void test_shader_chain_palette_phase_motion() {
   };
   const float sine_offset = .125f + .25f * std::sqrt(.5f);
   HS_EXPECT_NEAR(offset(), sine_offset, 5e-4f);
-  auto legacy = effect.snapshot();
-  std::erase_if(legacy.parameters, [](const auto &parameter) {
+  auto partial = effect.snapshot();
+  std::erase_if(partial.parameters, [](const auto &parameter) {
     return parameter.name == "colorize.phase-motion";
   });
 
@@ -60,7 +60,7 @@ inline void test_shader_chain_palette_phase_motion() {
   HS_EXPECT_NEAR(offset(), WRAPPED_OFFSET, 0);
   const auto saved = effect.snapshot();
 
-  HS_EXPECT_EQ(effect.restore_snapshot(legacy),
+  HS_EXPECT_EQ(effect.restore_snapshot(partial),
                ChainSnapshotRestoreResult::APPLIED);
   HS_EXPECT_NEAR(offset(), sine_offset, 5e-4f);
   HS_EXPECT_EQ(effect.restore_snapshot(saved),
@@ -737,7 +737,7 @@ inline void test_shader_chain_palette_gap_knotwork() {
   }
 }
 
-/** @brief Restoring a legacy snapshot defaults the palette gap to zero. */
+/** @brief A snapshot omitting the palette gap restores it to its default of zero. */
 inline void test_shader_chain_palette_gap_restore() {
   using WB = ShaderChainWhiteBox;
   reset_globals();
@@ -745,11 +745,11 @@ inline void test_shader_chain_palette_gap_restore() {
   prepare_palette_gap(effect);
 
   auto saved = effect.snapshot();
-  auto legacy = saved;
-  std::erase_if(legacy.parameters, [](const auto &parameter) {
+  auto partial = saved;
+  std::erase_if(partial.parameters, [](const auto &parameter) {
     return parameter.name == "colorize.mapping-gap";
   });
-  HS_EXPECT_EQ(effect.restore_snapshot(legacy),
+  HS_EXPECT_EQ(effect.restore_snapshot(partial),
                ChainSnapshotRestoreResult::APPLIED);
   HS_EXPECT_EQ(WB::color_params(effect).mapping_gap, 0.0f);
   HS_EXPECT_EQ(effect.restore_snapshot(saved),

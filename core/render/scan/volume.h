@@ -195,8 +195,6 @@ volume_edge_coverage(float dist, float hit_threshold, float aa_width) {
 struct Volume {
   /** Fraction of the AA width admitting full coverage. */
   static constexpr float SOLID_FRACTION = 0.1f;
-  /** Sphere-trace step overrelaxation; 1 is the conservative march. */
-  static constexpr float OVERRELAX_OMEGA = Raycast::OVERRELAX_OMEGA;
   /** Occluder-probe march steps. */
   static constexpr int PROBE_STEPS = 24;
   /** Probe steps taken at the near step floor before the far one applies. */
@@ -221,10 +219,10 @@ struct Volume {
    * @details Inside the AA band, stops at the first rising local minimum (the
    * silhouette graze owning the pixel's coverage).
    *
-   * Steps are overrelaxed by OVERRELAX_OMEGA (Keinert et al., "Enhanced Sphere
-   * Tracing"); a step whose unbounding sphere misses its predecessor's is
-   * rewound and the ray finished without overrelaxation. The minimum step can
-   * still skip features thinner than that step.
+   * Steps are overrelaxed by `Raycast::OVERRELAX_OMEGA` (Keinert et al.,
+   * "Enhanced Sphere Tracing"). If a step's unbounding sphere misses its
+   * predecessor's, the ray rewinds and finishes without overrelaxation.
+   * The minimum step can still skip features thinner than that step.
    */
   template <typename Shape>
   static __attribute__((always_inline)) float
@@ -232,10 +230,10 @@ struct Volume {
                 const math::Vector &local_vd, float bounds_radius,
                 int max_steps, float aa_width, math::Vector &closest_local) {
     HS_PROFILE_DEEP(vol_trace);
-    return Raycast::closest_approach(
-        shape, local_ro, local_vd,
-        bounds_radius - math::dot(local_ro, local_vd), max_steps, aa_width,
-        closest_local, OVERRELAX_OMEGA);
+    return Raycast::closest_approach(shape, local_ro, local_vd,
+                                     bounds_radius -
+                                         math::dot(local_ro, local_vd),
+                                     max_steps, aa_width, closest_local);
   }
 
   /**

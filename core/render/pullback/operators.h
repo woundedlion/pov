@@ -162,16 +162,18 @@ struct GeneratedPaletteParams : Color::ColorControls, PaletteSelection {
   static constexpr auto TOPOLOGY = std::array{
       TopologyField<GeneratedPaletteParams>{
           "palette-mode", &GeneratedPaletteParams::palette_mode,
-          PALETTE_MODE_IDS, 0},
+          PALETTE_MODE_IDS, static_cast<uint8_t>(PaletteMode::TRIADIC)},
       TopologyField<GeneratedPaletteParams>{
           "palette-mapping", &GeneratedPaletteParams::mapping_mode,
-          PALETTE_MAPPING_IDS, 2, true},
+          PALETTE_MAPPING_IDS,
+          static_cast<uint8_t>(Color::PaletteMapping::LINEAR), true},
       TopologyField<GeneratedPaletteParams>{
           "brightness-envelope", &GeneratedPaletteParams::envelope_mode,
-          BRIGHTNESS_ENVELOPE_IDS, 0},
+          BRIGHTNESS_ENVELOPE_IDS, static_cast<uint8_t>(EnvelopeMode::NONE)},
       TopologyField<GeneratedPaletteParams>{
           "palette-type", &GeneratedPaletteParams::palette_type,
-          PALETTE_TYPE_IDS, 0},
+          PALETTE_TYPE_IDS,
+          static_cast<uint8_t>(PaletteType::CYCLING_GENERATED)},
       TopologyField<GeneratedPaletteParams>{
           "palette-harmony", &GeneratedPaletteParams::palette_harmony,
           PALETTE_HARMONY_IDS, static_cast<uint8_t>(PaletteHarmony::TRIADIC),
@@ -179,7 +181,9 @@ struct GeneratedPaletteParams : Color::ColorControls, PaletteSelection {
       TopologyField<GeneratedPaletteParams>{
           "palette-lightness-curve",
           &GeneratedPaletteParams::palette_lightness_curve,
-          PALETTE_LIGHTNESS_CURVE_IDS, 0, false, GENERATED_PALETTE_GATE},
+          PALETTE_LIGHTNESS_CURVE_IDS,
+          static_cast<uint8_t>(AxisCurve::CONSTANT), false,
+          GENERATED_PALETTE_GATE},
       TopologyField<GeneratedPaletteParams>{
           "palette-name", &GeneratedPaletteParams::palette_name,
           PALETTE_NAME_IDS, 0, false, NAMED_PALETTE_GATE},

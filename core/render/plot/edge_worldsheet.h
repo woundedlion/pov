@@ -591,19 +591,19 @@ struct EdgeWorldsheet {
 private:
   /** @brief Bounds an unmodelled short arc by a static azimuth sector.
    * @tparam W Display width.
-   * @param first,last Receive the inclusive unwrapped column interval.
-   * @return Whether the sector covers less than half a turn.
+   * @param first,last Inclusive unwrapped column interval, unchanged if
+   *        no sector shorter than half a turn can be certified.
    * @details The four endpoint captures enclose their chords. The split
    * walk can extend the instantaneous arc to its interpolated endpoint
    * length, so the bound also includes that extension. The walk tests the
    * forward ray of each meridian. */
   template <int W>
-  HS_HOT_FLASH_MEMBER bool fallback_sector(int &first, int &last) const {
+  HS_HOT_FLASH_MEMBER void fallback_sector(int &first, int &last) const {
     if constexpr (W % 2 != 0)
-      return false;
+      return;
     constexpr int PASS = W / 2;
     if (fmaxf(bases[0].total_dist, bases[1].total_dist) > 0.5f)
-      return false;
+      return;
     const math::Vector &a0 = bases[0].v1, &a1 = bases[1].v1;
     const math::Vector &b0 = ends[0], &b1 = ends[1];
     const math::Vector d0 = b0 - a0, d1 = b1 - a1;
@@ -616,7 +616,7 @@ private:
     const float chord_pad =
         0.5f * sqrtf(math::distance_squared(d0, d1)) + a_pad + b_pad;
     if (fminf(h0, h1) - chord_pad < 0.01f || fmaxf(h0, h1) + chord_pad > 0.5f)
-      return false;
+      return;
     // 2 asin(length / 2) is at most 1.04-Lipschitz for these chords.
     constexpr float ARC_LENGTH_SLOPE = 1.04f;
     constexpr float BASIS_ROUNDING = 0.002f;
@@ -636,7 +636,7 @@ private:
         static_cast<float>(math::FAST_ATAN2_MAX_ERROR);
     const float angle = 0.5f * (high - low) * RAD + AZIMUTH_ERROR;
     if (!(angle < math::PI_F * 0.5f))
-      return false;
+      return;
     const auto horizontal2 = [](const math::Vector &v) {
       return v.x * v.x + v.z * v.z;
     };
@@ -644,17 +644,16 @@ private:
                                fminf(horizontal2(b0), horizontal2(b1)));
     const float inner = sqrtf(least2) * (1.0f - 0.5f * angle * angle);
     if (!(inner > 2.0f * position_pad))
-      return false;
+      return;
     constexpr float COLUMN_PAD = 1.01f + AZIMUTH_ERROR / RAD;
     const float guard = position_pad * (1.05f / RAD) / inner + COLUMN_PAD;
     const int low_column = int(floorf(origin + low - guard));
     const int high_column = int(ceilf(origin + high + guard));
     const int span = high_column - low_column;
     if (span >= PASS)
-      return false;
+      return;
     first = math::fast_wrap(low_column, W);
     last = first + span;
-    return true;
   }
 
 public:

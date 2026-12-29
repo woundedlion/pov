@@ -19,11 +19,11 @@
 
 namespace SDF::Lattice {
 /// Lattice coordinate count; 3D lattices leave axis 3 inactive.
-constexpr int DIMENSIONS = math::VEC4_DIMENSIONS;
+inline constexpr int DIMENSIONS = math::VEC4_DIMENSIONS;
 /// Maximum plane crossings traced per axis.
-constexpr int MAX_SHELLS = 3;
+inline constexpr int MAX_SHELLS = 3;
 /// Lattice-space direction component below which an axis is skipped.
-constexpr float DIRECTION_EPSILON = 1.0e-4f;
+inline constexpr float DIRECTION_EPSILON = 1.0e-4f;
 /// Spatial domain: cubic edges in 3D, or a 3D slice of hypercubic edges.
 using Domain = Raycast::SamplingDomain;
 /// Plane crossings traced per axis; the enumerator value is the count less one.

@@ -27,6 +27,7 @@ from pathlib import Path
 
 from elf32 import ElfFormatError, read_sections
 from hot_layout import RECIPE_ENV
+from teensy_memory import ITCM_REGION
 from teensy_warnings import CaptureError, declared_environments
 
 # ---------------------------------------------------------------------------
@@ -46,7 +47,7 @@ def parse_elf_section_sizes(data: bytes) -> dict[str, int]:
 # ---------------------------------------------------------------------------
 #: Teensy 4 linker sections the trail follows, in report order.
 _SECTION_REGION: tuple[tuple[str, str], ...] = (
-    (".text.itcm", "itcm"),        # fast code in RAM1 — the binding figure
+    (ITCM_REGION, "itcm"),         # fast code in RAM1 — the binding figure
     (".text.code", "code"),        # flash-resident code
     (".text.progmem", "progmem"),  # flash const data
     (".data", "data"),             # DTCM initialized variables
@@ -104,8 +105,8 @@ BUILD_INPUTS = (
 
 def regions_from_sections(sizes: dict[str, int]) -> dict[str, int]:
     """Project parsed section sizes onto the tracked regions."""
-    if ".text.itcm" not in sizes:
-        raise ElfFormatError("required .text.itcm section is missing")
+    if ITCM_REGION not in sizes:
+        raise ElfFormatError(f"required {ITCM_REGION} section is missing")
     out = {region: sizes.get(section, 0) for section, region in _SECTION_REGION}
     out["ram1"] = sum(out[part] for part in _RAM1_PARTS)
     return out

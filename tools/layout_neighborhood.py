@@ -60,7 +60,6 @@ class _WindowReplay:
         self.expired = expired
         self.cache = trace_cache_dir
         self.model = model
-        self.calibrated = model.calibrated
         self.windows = []
         self.target_us = max(workload_anchor_for_window(wl, win) for win in meta.windows)
         for win in meta.windows:
@@ -78,7 +77,7 @@ class _WindowReplay:
 
     def _predict(self, frame, anchor_us, baseline, counts):
         return tuple(lm.predict_for_workload(
-            [lm.FrameRefillDelta(frame, anchor_us, *before, *after)], self.model, self.wl, calibrated=self.calibrated,
+            [lm.FrameRefillDelta(frame, anchor_us, *before, *after)], self.model, self.wl,
         ).frame_predictions_us[0] for before, after in zip(baseline, counts, strict=True))
 
     def inspect(self, layout, limit=float("inf")):

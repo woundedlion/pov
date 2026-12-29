@@ -116,6 +116,7 @@ def fmt(v):
 
 
 def F(n, k):
+    """Child lists of `n` whose head is `k`."""
     return [c for c in n if isinstance(c, list) and c and c[0] == k]
 
 

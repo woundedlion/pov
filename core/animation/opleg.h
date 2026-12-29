@@ -352,13 +352,12 @@ public:
    * @param blend_fn Crossfade-weight curve.
    * @param easing_fn Easing applied to the sweep parameter.
    */
-  inline HS_FLASH_MEMBER
-  OpLeg(const PolyMesh &seed, const EdgeSweepSpec &spec, Arena &arena,
-        MorphDrawFn draw, const PaletteHandoff &handoff,
-        const BookendClasses &bookend = BookendClasses{.topology = nullptr,
-                                                       .faces = 0},
-        BlendWeightFn blend_fn = classic_blend,
-        EasingFn easing_fn = math::ease_in_out_sin);
+  inline HS_FLASH_MEMBER OpLeg(const PolyMesh &seed, const EdgeSweepSpec &spec,
+                               Arena &arena, MorphDrawFn draw,
+                               const PaletteHandoff &handoff,
+                               const BookendClasses &bookend = {},
+                               BlendWeightFn blend_fn = classic_blend,
+                               EasingFn easing_fn = math::ease_in_out_sin);
 
   /**
    * @brief Constructs a recipe-step Conway sweep leg: one primitive op swept
@@ -373,13 +372,12 @@ public:
    * @param blend_fn Crossfade-weight curve.
    * @param easing_fn Easing applied to the sweep parameter.
    */
-  inline HS_FLASH_MEMBER
-  OpLeg(SweepSeed source, const ParamSweepSpec &spec, Arena &arena,
-        MorphDrawFn draw, const PaletteHandoff &handoff,
-        const BookendClasses &bookend = BookendClasses{.topology = nullptr,
-                                                       .faces = 0},
-        BlendWeightFn blend_fn = classic_blend,
-        EasingFn easing_fn = math::ease_in_out_sin);
+  inline HS_FLASH_MEMBER OpLeg(SweepSeed source, const ParamSweepSpec &spec,
+                               Arena &arena, MorphDrawFn draw,
+                               const PaletteHandoff &handoff,
+                               const BookendClasses &bookend = {},
+                               BlendWeightFn blend_fn = classic_blend,
+                               EasingFn easing_fn = math::ease_in_out_sin);
 
   template <typename... Args>
   OpLeg(PolyMesh &&, const ParamSweepSpec &, Args &&...) = delete;
@@ -400,13 +398,12 @@ public:
    * @param blend_fn Crossfade-weight curve.
    * @param easing_fn Easing applied to the slerp fraction.
    */
-  inline HS_FLASH_MEMBER
-  OpLeg(const PolyMesh &seed, const HankinSweepSpec &spec, Arena &arena,
-        MorphDrawFn draw, const PaletteHandoff &handoff,
-        const BookendClasses &bookend = BookendClasses{.topology = nullptr,
-                                                       .faces = 0},
-        BlendWeightFn blend_fn = classic_blend,
-        EasingFn easing_fn = math::ease_in_out_sin);
+  inline HS_FLASH_MEMBER OpLeg(const PolyMesh &seed,
+                               const HankinSweepSpec &spec, Arena &arena,
+                               MorphDrawFn draw, const PaletteHandoff &handoff,
+                               const BookendClasses &bookend = {},
+                               BlendWeightFn blend_fn = classic_blend,
+                               EasingFn easing_fn = math::ease_in_out_sin);
 
   template <typename... Args>
   OpLeg(PolyMesh &&, const HankinSweepSpec &, Args &&...) = delete;
@@ -429,13 +426,12 @@ public:
    * @note relax preserves vertex count and vertex order, so the leg needs no
    * correspondence pass and its topology is constant by construction.
    */
-  inline HS_FLASH_MEMBER
-  OpLeg(const PolyMesh &seed, const RelaxSpec &spec, Arena &arena,
-        MorphDrawFn draw, const PaletteHandoff &handoff,
-        const BookendClasses &bookend = BookendClasses{.topology = nullptr,
-                                                       .faces = 0},
-        BlendWeightFn blend_fn = classic_blend,
-        EasingFn easing_fn = math::ease_in_out_sin);
+  inline HS_FLASH_MEMBER OpLeg(const PolyMesh &seed, const RelaxSpec &spec,
+                               Arena &arena, MorphDrawFn draw,
+                               const PaletteHandoff &handoff,
+                               const BookendClasses &bookend = {},
+                               BlendWeightFn blend_fn = classic_blend,
+                               EasingFn easing_fn = math::ease_in_out_sin);
 
   /**
    * @brief Constructs the Conway-dual bridge's medial leg: builds the shared
@@ -456,13 +452,12 @@ public:
    * across the slerp. A degree-2 seed vertex makes the s=1 positions
    * many-to-one but leaves the faces well-formed.
    */
-  inline HS_FLASH_MEMBER
-  OpLeg(const PolyMesh &seed, const MedialSpec &spec, Arena &arena,
-        MorphDrawFn draw, const PaletteHandoff &handoff,
-        const BookendClasses &bookend = BookendClasses{.topology = nullptr,
-                                                       .faces = 0},
-        BlendWeightFn blend_fn = classic_blend,
-        EasingFn easing_fn = math::ease_in_out_sin);
+  inline HS_FLASH_MEMBER OpLeg(const PolyMesh &seed, const MedialSpec &spec,
+                               Arena &arena, MorphDrawFn draw,
+                               const PaletteHandoff &handoff,
+                               const BookendClasses &bookend = {},
+                               BlendWeightFn blend_fn = classic_blend,
+                               EasingFn easing_fn = math::ease_in_out_sin);
 
   /**
    * @brief Constructs the reconcile leg closing a smooth kis/needle path: slerps
@@ -483,13 +478,12 @@ public:
    * @note Connectivity is held fixed and only the positions move (the
    * MEDIAL_SLERP step path); the caller owns the nearest-vertex correspondence.
    */
-  inline HS_FLASH_MEMBER
-  OpLeg(const PolyMesh &from_mesh, const ReconcileSpec &spec, Arena &arena,
-        MorphDrawFn draw, const PaletteHandoff &handoff,
-        const BookendClasses &bookend = BookendClasses{.topology = nullptr,
-                                                       .faces = 0},
-        BlendWeightFn blend_fn = classic_blend,
-        EasingFn easing_fn = math::ease_in_out_sin);
+  inline HS_FLASH_MEMBER OpLeg(const PolyMesh &from_mesh,
+                               const ReconcileSpec &spec, Arena &arena,
+                               MorphDrawFn draw, const PaletteHandoff &handoff,
+                               const BookendClasses &bookend = {},
+                               BlendWeightFn blend_fn = classic_blend,
+                               EasingFn easing_fn = math::ease_in_out_sin);
 
   /**
    * @brief Constructs a gated-swap leg: a partition op with no sweep, drawn as
@@ -508,8 +502,7 @@ public:
   inline HS_FLASH_MEMBER OpLeg(const PolyMesh &seed, const GatedSwapSpec &spec,
                                Arena &arena, MorphDrawFn draw,
                                const PaletteHandoff &handoff,
-                               const BookendClasses &bookend = BookendClasses{
-                                   .topology = nullptr, .faces = 0});
+                               const BookendClasses &bookend = {});
 
   /**
    * @brief Draws the leg's current frame: an op sweep plus settle, hankin,

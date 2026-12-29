@@ -336,6 +336,10 @@ class OrderedModulationKernel {
     return Color4(finish_hue_lift_pixel(rgb, nullptr, lift, hue, 1.0f), alpha);
   }
 
+protected:
+  /** @brief Shades with the ordered layers bound for this frame.
+   * @param field Scalar field and sample provenance.
+   * @return Color after modulation and brightness. */
   HS_HOT_FLASH_MEMBER Color4 shade_ordered(const FieldSample &field) const {
     float previous_alpha;
     ColorSample result;
@@ -430,6 +434,7 @@ class OrderedModulationKernel {
     return finish_color_sample(result);
   }
 
+private:
   HS_HOT_INLINE bool
   bind_layers(std::span<const ModulationState *const> layers) {
     if (layers.size() > MAX_ORDERED_MODULATION_LAYERS || !base.palette ||
@@ -683,13 +688,6 @@ protected:
         current.alpha = hs::lerp(previous.alpha, current.alpha, fraction);
     return finish_simple(field, current.hue, current.lift, current.alpha);
   }
-
-  /** @brief Shades with the ordered layers bound for this frame.
-   * @param field Scalar field and sample provenance.
-   * @return Color after modulation and brightness. */
-  HS_HOT_INLINE Color4 shade_bound(const FieldSample &field) const {
-    return shade_ordered(field);
-  }
 };
 
 /** @brief Column binding for a typed sequence of modulation stages.
@@ -737,7 +735,7 @@ public:
       if (independent)
         return shade_independent<Layout...>(field,
                                             std::make_index_sequence<N>{});
-    return shade_bound(field);
+    return shade_ordered(field);
   }
 };
 

@@ -2,9 +2,6 @@
 # Licensed under the PolyForm Noncommercial License 1.0.0
 """Select measured private permutations and certify their combined placement."""
 
-from __future__ import annotations
-
-
 import hot_layout as hl
 import layout_audit
 import layout_cache as lc

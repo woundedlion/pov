@@ -52,8 +52,9 @@ struct ChainSnapshot {
   };
   static constexpr uint32_t SCHEMA_VERSION = 6; ///< Current snapshot schema.
   uint32_t schema_version = SCHEMA_VERSION;     ///< Schema this snapshot uses.
-  std::vector<Entry> chain;          ///< Program entries, in chain order.
-  std::vector<Parameter> parameters; ///< Values to restore, unique names.
+  std::vector<Entry> chain; ///< Program entries, in chain order.
+  /// Values have unique names. Omitted parameters take their defaults.
+  std::vector<Parameter> parameters;
   std::vector<ModulationRecipe> modulation; ///< Modulation recipes.
   /// Runtime state for stateful instances; absent starts them fresh.
   std::optional<std::vector<Runtime>> runtime;
