@@ -10,6 +10,8 @@
  * @brief Phase-modulated concentric shapes drawn across the sphere.
  */
 
+#include "core/math/periodic.h"
+#include "core/math/scalar_kernels.h"
 #include "core/platform/effect_identity.h"
 #include "core/animation/orientation.h"
 #include "core/control/choreography.h"
@@ -513,12 +515,12 @@ private:
    * @return Waveform value in [-1, 1].
    */
   static float evaluate(PhaseFunction function, float t) {
-    const float wrapped = t - floorf(t);
+    const float wrapped = math::wrap_t_closed(t);
     switch (function) {
     case PhaseFunction::SINE:
       return sinf(2.0f * math::PI_F * wrapped);
     case PhaseFunction::TRIANGLE:
-      return 1.0f - 4.0f * fabsf(wrapped - 0.5f);
+      return 1.0f - 2.0f * math::unit_cup(wrapped);
     case PhaseFunction::SAWTOOTH:
       return 2.0f * wrapped - 1.0f;
     case PhaseFunction::SQUARE:

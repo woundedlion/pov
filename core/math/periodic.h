@@ -108,6 +108,15 @@ inline std::common_type_t<T, U> wrap(T x, U m) {
 }
 
 /**
+ * @brief Wraps a phase into [0, 1], including a rounded upper endpoint.
+ * @param t Finite value to wrap.
+ * @return Fractional turn, strictly below one for nonnegative input.
+ */
+__attribute__((always_inline)) inline float wrap_t_closed(float t) {
+  return t - floorf(t);
+}
+
+/**
  * @brief Fast floating point modulo for 1.0.
  * @param t Finite value to wrap.
  * @return The wrapped value in the range [0.0, 1.0).
@@ -115,7 +124,7 @@ inline std::common_type_t<T, U> wrap(T x, U m) {
  *   the guard folds that boundary back to 0.
  */
 __attribute__((always_inline)) inline float wrap_t(float t) {
-  float r = t - floorf(t);
+  float r = wrap_t_closed(t);
   return r >= 1.0f ? 0.0f : r;
 }
 
