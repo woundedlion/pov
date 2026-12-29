@@ -22,7 +22,7 @@
  * @tparam W Framebuffer width in pixels.
  * @tparam H Framebuffer height in pixels.
  * @details Holds node positions and the cubemap lookup, the Languid
- * random-walk view orientation, the compact biweight kernel and blob seeding.
+ * random-walk view orientation and the compact biweight kernel.
  * draw_frame() forwards to Derived::render(); derived classes befriend this base
  * so render() can stay private.
  */
@@ -274,48 +274,6 @@ protected:
   }
 
   /**
-   * @brief Gathers a render stencil: the center node and its one-ring.
-   * @tparam OnSlot Callable accepting (slot, node_index).
-   * @param nodes Node positions in the query's frame, indexed by node id.
-   * @param center Center node id, already refined.
-   * @param positions Receives the RD_K + 1 stencil positions.
-   * @param on_slot Callable invoked as `on_slot(slot, node_index)` once per
-   * stencil slot, filling whatever per-node payload the caller interpolates.
-   * @note always_inline rather than HS_O3_FN: the mismatched optimize
-   * attribute would keep GCC from inlining this into the -O3 shader body.
-   */
-  template <typename OnSlot>
-  static HS_HOT_INLINE void gather_stencil(const math::Vector *nodes,
-                                           int center, math::Vector *positions,
-                                           OnSlot &&on_slot) {
-    positions[0] = nodes[center];
-    on_slot(0, center);
-    int k = 1;
-    for_each_neighbor(center, [&](int ni) {
-      positions[k] = nodes[ni];
-      on_slot(k, ni);
-      ++k;
-    });
-  }
-
-  /**
-   * @brief Runs the compact biweight kernel over a gathered stencil.
-   * @tparam OnWeight Callable accepting (slot, weight).
-   * @param rv Sub-sample direction (unit vector on the sphere).
-   * @param positions Stencil positions from gather_stencil.
-   * @param on_weight Callable invoked as `on_weight(slot, weight)` for every
-   * stencil slot inside the support radius.
-   */
-  template <typename OnWeight>
-  static HS_HOT_INLINE void accumulate_stencil(const math::Vector &rv,
-                                               const math::Vector *positions,
-                                               OnWeight &&on_weight) {
-    for (int j = 0; j < RD_K + 1; ++j)
-      with_biweight_weight(math::distance_squared(positions[j], rv),
-                           [&](float w) HS_HOT_INLINE { on_weight(j, w); });
-  }
-
-  /**
    * @brief Vertex-shader seed: tags a fragment with its cubemap-LUT node id.
    * @param frag Fragment whose pos seeds frag.v0 with the cubemap-LUT node id.
    * @details The fragment shader refines this face-quantized seed to the
@@ -488,23 +446,6 @@ protected:
     const auto &run = ReactionGraph::neighbor_run(node);
     for (int k = 0; k < RD_K; ++k)
       fn(node + run.delta[k]);
-  }
-
-  /**
-   * @brief Saturates `clusters` blobs — a random node plus its neighbors — in
-   *        one Q16 species field.
-   * @param field Per-node Q16 samples of one species, RD_N entries.
-   * @param clusters Blob count.
-   * @note Draws exactly one hs::rand_int(0, RD_N) per cluster from the global
-   *       deterministic RNG, so the blob count and the order fields are seeded
-   *       in are both part of the global-determinism contract.
-   */
-  HS_FLASH_MEMBER static void seed_blobs(uint16_t *field, int clusters) {
-    for (int i = 0; i < clusters; ++i) {
-      int center = hs::rand_int(0, RD_N);
-      field[center] = 65535;
-      for_each_neighbor(center, [&](int nb) { field[nb] = 65535; });
-    }
   }
 
 #if HS_ENABLE_TEST_ORACLES
