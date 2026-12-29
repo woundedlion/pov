@@ -275,10 +275,8 @@ class IntervalObservation:
     rpm: int
     mode: str
     resolved_range: tuple[int, int]
-    frame_count: int
     peak_us: int
     frames_by_number: Mapping[int, int]
-    complete: bool
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "frames_by_number", MappingProxyType(dict(self.frames_by_number)))
@@ -468,52 +466,31 @@ def read_focused(
 def slice_interval(
     slot_capture: SlotCapture,
     frame_range: tuple[int, int | None],
-    *,
-    strict: bool = True,
 ) -> IntervalObservation:
     """Slice `slot_capture` to inclusive `[start_frame, end_frame]` and compute the peak."""
     start_frame, end_frame = check_frame_range(frame_range)
 
-    context = dict(
+    if not slot_capture.has_contiguous_live_frames():
+        raise ValueError(f"{slot_capture.effect}: incomplete or non-contiguous slot frames")
+
+    max_frame = max(slot_capture.frames_by_number)
+    resolved_end = max_frame if end_frame is None else end_frame
+    if resolved_end < start_frame or max_frame < resolved_end:
+        raise ValueError(
+            f"{slot_capture.effect}: slot ended at frame {max_frame} before interval [{start_frame}, {resolved_end}]"
+        )
+
+    sliced = {frame: slot_capture.frames_by_number[frame] for frame in range(start_frame, resolved_end + 1)}
+    return IntervalObservation(
         effect=slot_capture.effect,
         slot_index=slot_capture.slot_index,
         observed_predecessor=slot_capture.observed_predecessor,
         segment=slot_capture.segment,
         rpm=slot_capture.rpm,
         mode=slot_capture.mode,
-    )
-
-    def incomplete(message: str) -> IntervalObservation:
-        if strict:
-            raise ValueError(message)
-        fallback_end = end_frame if end_frame is not None else max(slot_capture.frames_by_number, default=start_frame)
-        return IntervalObservation(
-            **context,
-            resolved_range=(start_frame, max(start_frame, fallback_end)),
-            frame_count=0,
-            peak_us=0,
-            frames_by_number={},
-            complete=False,
-        )
-
-    if not slot_capture.has_contiguous_live_frames():
-        return incomplete(f"{slot_capture.effect}: incomplete or non-contiguous slot frames")
-
-    max_frame = max(slot_capture.frames_by_number)
-    resolved_end = max_frame if end_frame is None else end_frame
-    if resolved_end < start_frame or max_frame < resolved_end:
-        return incomplete(
-            f"{slot_capture.effect}: slot ended at frame {max_frame} before interval [{start_frame}, {resolved_end}]"
-        )
-
-    sliced = {frame: slot_capture.frames_by_number[frame] for frame in range(start_frame, resolved_end + 1)}
-    return IntervalObservation(
-        **context,
         resolved_range=(start_frame, resolved_end),
-        frame_count=len(sliced),
         peak_us=max(sliced.values()),
         frames_by_number=sliced,
-        complete=True,
     )
 
 
@@ -1036,7 +1013,6 @@ def _group_by_context(
             obs.segment,
             obs.observed_predecessor,
             obs.resolved_range,
-            obs.frame_count,
             run.seed,
             obs.mode,
             obs.rpm,
@@ -1100,11 +1076,12 @@ def _workload_observations(
             if not workload.matches_predecessor(slot.observed_predecessor):
                 wrong_predecessors.add(slot.observed_predecessor)
                 continue
-            obs = slice_interval(slot, workload.frame_range, strict=False)
-            if obs.complete:
-                matched.append((run, obs))
-            else:
+            try:
+                obs = slice_interval(slot, workload.frame_range)
+            except ValueError:
                 incomplete.append((run, slot))
+            else:
+                matched.append((run, obs))
     matched.sort(key=lambda item: item[0].run_order)
     return matched, wrong_predecessors, incomplete
 

@@ -135,7 +135,7 @@ class CaptureParsingAndIntervalTests(TempDirCase):
     def test_slice_interval_finds_peak_and_rejects_truncated_slot(self) -> None:
         slot = make_slot("ForkFest", 0, "boot", end_frame=101, default_us=40_000, overrides={90: 58_500})
         obs = lq.slice_interval(slot, (2, 101))
-        self.assertEqual(obs.frame_count, 100)
+        self.assertEqual(len(obs.frames_by_number), 100)
         self.assertEqual(obs.peak_us, 58_500)
         with self.assertRaisesRegex(ValueError, "slot ended at frame 101"):
             lq.slice_interval(slot, (50, 120))
