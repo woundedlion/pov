@@ -474,12 +474,9 @@ public:
    */
   template <int H> Bounds get_vertical_bounds() const {
     PhiBand band = fold_phi_band(center_phi, target_angle);
-
-    float margin = max_thickness + BOUNDS_MARGIN_WIDE;
-    float f_phi_min = std::max(0.0f, band.phi_min - margin);
-    float f_phi_max = std::min(math::PI_F, band.phi_max + margin);
-
-    return phi_bounds_to_rows<H>(f_phi_min, f_phi_max);
+    return phi_bounds_to_rows<H>(
+        std::max(0.0f, band.phi_min - max_thickness),
+        std::min(math::PI_F, band.phi_max + max_thickness));
   }
 
   /**
@@ -840,6 +837,7 @@ private:
  */
 struct FlatDistortedRing : private DistortedRing {
   using DistortedRing::get_horizontal_intervals;
+  using DistortedRing::get_vertical_bounds;
   using DistortedRing::is_solid;
   using DistortedRing::suppress_pole_fill;
   using DistortedRing::thickness;
@@ -853,20 +851,6 @@ struct FlatDistortedRing : private DistortedRing {
       : DistortedRing(ring, th, 0.0f) {}
 
   /**
-   * @brief Maps the undisplaced ring's latitude band to its row range.
-   * @tparam H Canvas height in rows.
-   * @return Inclusive row bounds covering the stroke.
-   * @details distance() is the exact polar offset, so the band widened by
-   * `thickness` is tight.
-   */
-  template <int H> Bounds get_vertical_bounds() const {
-    PhiBand band = fold_phi_band(center_phi, target_angle);
-    return phi_bounds_to_rows<H>(
-        std::max(0.0f, band.phi_min - thickness),
-        std::min(math::PI_F, band.phi_max + thickness));
-  }
-
-  /**
    * @brief Bounds proxy covering the undisplaced ring swept by an arc.
    * @param arc Largest arc any point of the ring moves (radians).
    * @return Copy whose vertical bounds and intervals cover the stroke grown by
@@ -874,7 +858,7 @@ struct FlatDistortedRing : private DistortedRing {
    */
   FlatDistortedRing swept(float arc) const {
     FlatDistortedRing out = *this;
-    out.thickness = thickness + arc;
+    out.max_thickness = max_thickness + arc;
     widen_band_cosines(arc, out.cos_max_limit, out.cos_min_limit);
     return out;
   }
