@@ -1233,20 +1233,6 @@ inline OKLab oklch_to_oklab(OKLCH lch) {
 }
 
 /**
- * @brief Convenience: sRGB [0-255] channels to OKLCH.
- * @param r Red channel in [0, 255].
- * @param g Green channel in [0, 255].
- * @param b Blue channel in [0, 255].
- * @return The color in OKLCH space.
- */
-inline OKLCH srgb_to_oklch(uint8_t r, uint8_t g, uint8_t b) {
-  float rf = srgb_to_linear_lut[r] * Q16_TO_UNIT;
-  float gf = srgb_to_linear_lut[g] * Q16_TO_UNIT;
-  float bf = srgb_to_linear_lut[b] * Q16_TO_UNIT;
-  return oklab_to_oklch(linear_rgb_to_oklab(rf, gf, bf));
-}
-
-/**
  * @brief Converts a 16-bit linear Pixel to OKLCH.
  * @param p Source color in 16-bit linear space.
  * @return The color in OKLCH space.
@@ -1254,6 +1240,18 @@ inline OKLCH srgb_to_oklch(uint8_t r, uint8_t g, uint8_t b) {
 inline OKLCH pixel_to_oklch(const Pixel &p) {
   LinRGB rgb = pixel_to_linrgb(p);
   return oklab_to_oklch(linear_rgb_to_oklab(rgb.r, rgb.g, rgb.b));
+}
+
+/**
+ * @brief Convenience: sRGB [0-255] channels to OKLCH.
+ * @param r Red channel in [0, 255].
+ * @param g Green channel in [0, 255].
+ * @param b Blue channel in [0, 255].
+ * @return The color in OKLCH space.
+ */
+inline OKLCH srgb_to_oklch(uint8_t r, uint8_t g, uint8_t b) {
+  return pixel_to_oklch(
+      Pixel(srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b)));
 }
 
 /**
