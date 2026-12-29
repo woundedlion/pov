@@ -312,13 +312,17 @@ protected:
           continue;
         std::span<const char *const> options(field.value_ids,
                                              field.value_count);
-        if constexpr (Resource::KIND == ResourceKind::PROJECTION)
+        ParameterStage stage = resource_parameter_stage<Resource>();
+        if constexpr (Resource::KIND == ResourceKind::PROJECTION) {
           options = projection_topology_options(Metadata::PROJECTION, field.id,
                                                 options);
+          if (std::string_view(field.id) == "frame")
+            stage = ParameterStage::PROJECTION_FRAME;
+        }
         effect().register_animated_enum8_param(
             resource_parameter_name<Resource>(field.id),
             &(family.*field.member), options.data(), options.size());
-        set_parameter_stage(resource_parameter_stage<Resource>());
+        set_parameter_stage(stage);
       }
     if constexpr (requires {
                     T::EXTRA_SCHEMA;

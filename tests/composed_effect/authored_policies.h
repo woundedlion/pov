@@ -1206,6 +1206,21 @@ inline void test_authored_projection_frame_changes() {
   check(tilted, spinning);
 }
 
+/// The frame selector shares a folder with its motion controls.
+inline void test_authored_projection_frame_group() {
+  hs_test::reset_globals();
+  ProjectionSeedProbe effect;
+  effect.init();
+  for (const char *name :
+       {"frame", "Projection Spin Speed", "Projection Wander"}) {
+    HS_CONTEXT(name);
+    const auto *parameter = effect.getParameters().find(name);
+    HS_EXPECT_TRUE(parameter && parameter->group);
+    if (parameter && parameter->group)
+      HS_EXPECT_STREQ(parameter->group->name, "Projection Frame");
+  }
+}
+
 /// An authored identity frame exposes identity after projection motion.
 inline void test_authored_identity_projection_frame() {
   using Pullback::ProjectionFrame;
