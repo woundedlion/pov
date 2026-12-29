@@ -224,8 +224,19 @@ class SpilledFrames(unittest.TestCase):
         w = _window(wall_sum=13 * W, frames=10)
         self.assertEqual(pp.spilled_frames(w), 3)
 
-    def test_no_wall_and_no_rows_is_zero(self):
-        self.assertEqual(pp.spilled_frames(_window(frames=4)), 0)
+    def test_no_wall_and_no_rows_bounds_spills_by_frame_count(self):
+        self.assertEqual(pp.spilled_frames(_window(frames=4)), 4)
+
+    def test_lost_wall_and_frame_row_cannot_show_green(self):
+        window = _window([60_000], frames=2)
+        window.render = (60_000, 60_000)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(pp.cmd_windows([window], "fx_buffer_wait"), 0)
+        self.assertIn("n/a", output.getvalue().splitlines()[1])
+        self.assertIn("spilled 2/2 frames (upper bound)", output.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(pp.cmd_buckets([window], "fx_buffer_wait", None), 0)
+        self.assertIn("red=1", output.getvalue())
 
 
 class ShortFrameRows(unittest.TestCase):

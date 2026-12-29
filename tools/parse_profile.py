@@ -393,7 +393,7 @@ def frame_rows_complete(w):
 
 
 def spilled_frames(w):
-    """Frames of this window that took >1 display window (62.5 ms).
+    """Frames that took >1 display window, or an upper bound without render rows.
 
     Counts FRAMES, not missed flips: a 180 ms frame misses two flips but is one
     spilled frame.
@@ -403,7 +403,7 @@ def spilled_frames(w):
         # so a frame spills exactly when its render exceeds one window.
         return sum(1 for f in w.frame_rows if f[2] > DISPLAY_WINDOW_US)
     if not w.wall:
-        return 0
+        return w.frames
     # Without per-frame rows, the wall sum's extra windows (missed flips)
     # upper-bound spilled frames.
     extra = max(0, round(w.wall[3] / DISPLAY_WINDOW_US) - w.frames)
@@ -426,14 +426,14 @@ def cmd_windows(windows, scope):
     for w in windows:
         pf = w.per_frame_ms(scope)
         cf = w.calls_per_frame(scope)
-        wall = w.wall[3] / w.frames / 1000.0 if w.wall else 0.0
+        wall_s = f"{w.wall[3] / w.frames / 1000.0:7.2f}" if w.wall else "    n/a"
         peak, exact = w.peak_render_ms()
         spill = spilled_frames(w)
         pf_s = f"{pf:8.2f}" if pf is not None else "     n/a"
         cf_s = f"{cf:7.1f}" if cf is not None else "    n/a"
         peak_s = ("    n/a " if peak is None
                   else f"{peak:7.2f}" + (" " if exact else "~"))
-        print(f"{w.f_start:6d}-{w.f_end:<6d} {pf_s}  {cf_s}  {wall:7.2f}  "
+        print(f"{w.f_start:6d}-{w.f_end:<6d} {pf_s}  {cf_s}  {wall_s}  "
               f"{peak_s}{spill:5d}  {_marker_label(w.marker)}")
         if peak is not None and peak > worst_peak:
             worst_peak, worst_peak_w = peak, w
@@ -441,10 +441,10 @@ def cmd_windows(windows, scope):
         agg_frames += w.frames
     if short_windows:
         print(f"#   {short_windows} window(s) had incomplete frame telemetry. "
-              "Their spill counts are wall-derived.")
+              "Their spill counts are upper bounds.")
     spill_summary = f"spilled {agg_spill}/{agg_frames} frames"
     if not exact_run or short_windows:
-        spill_summary += " (wall-derived upper bound)"
+        spill_summary += " (wall-derived upper bound)" if all(w.wall for w in windows) else " (upper bound)"
     if worst_peak_w is None:
         print(f"# aggregate: peak render n/a, {spill_summary}")
         return 0
@@ -642,11 +642,11 @@ def cmd_buckets(windows, scope, gate):
               f"ms{mark}, spilled {sum(r[3] for r in sel)}")
     if not exact_run:
         print("#   ~ = window-mean placeholder (understates the true peak); "
-              "spilled is a wall-derived upper bound. Re-capture for exact peaks.")
+              "spilled is an upper bound. Re-capture for exact peaks.")
     if short_windows:
         print(f"#   {short_windows} window(s) had incomplete frame telemetry. "
               "Preset attribution is by window and spill counts for those "
-              "windows are wall-derived.")
+              "windows are upper bounds.")
     if any(count == 0 for count, _ in holds.values()):
         print("#   ~ after a scope time = window shared by multiple presets.")
     # 0.01 ms absorbs the printed rounding, nothing more.
