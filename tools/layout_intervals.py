@@ -150,6 +150,19 @@ def find_valid_anchor(
     return None
 
 
+@dataclass
+class _HoleFillBudget:
+    """DFS state allowance shared by both holes."""
+
+    remaining: int
+
+    def visit(self) -> bool:
+        if self.remaining <= 0:
+            return False
+        self.remaining -= 1
+        return True
+
+
 def find_aligned_hole_fill(
     pool_keys: Sequence[SectionKey],
     program: Any,
@@ -161,7 +174,25 @@ def find_aligned_hole_fill(
     complement_check: tuple[int, int] | None = None,
     max_states: int = 4096,
 ) -> tuple[SectionKey, ...] | None:
-    """Find an ordered subset (or full permutation) of `pool_keys` ending at `target_end`."""
+    """Find an ordered subset (or full permutation) of `pool_keys` ending at `target_end`.
+
+    The `max_states` DFS limit includes searches for a matching complement.
+    """
+    return _hole_fill(pool_keys, program, alignments, start_cursor, target_end, _HoleFillBudget(max_states),
+                      require_all=require_all, complement_check=complement_check)
+
+
+def _hole_fill(
+    pool_keys: Sequence[SectionKey],
+    program: Any,
+    alignments: Mapping[SectionKey, int],
+    start_cursor: int,
+    target_end: int,
+    budget: _HoleFillBudget,
+    *,
+    require_all: bool,
+    complement_check: tuple[int, int] | None = None,
+) -> tuple[SectionKey, ...] | None:
     keys = list(pool_keys)
     n = len(keys)
     if n == 0 or target_end <= start_cursor:
@@ -185,40 +216,28 @@ def find_aligned_hole_fill(
     full_mask = (1 << n) - 1
     raw_aligns = [alignments[k] for k in keys]
     visited: set[tuple[int, int]] = set()
-    states = 0
 
     def dfs(used_mask: int, cursor: int, rem_sum: int) -> list[int] | None:
-        nonlocal states
+        if require_all and cursor + rem_sum > target_end:
+            return None
+        state_key = (used_mask, cursor)
+        if state_key in visited or not budget.visit():
+            return None
+        visited.add(state_key)
         if cursor == target_end and (not require_all or used_mask == full_mask):
             if complement_check is not None:
                 comp_start, comp_end = complement_check
                 comp_keys = [keys[idx] for idx in range(n) if not ((used_mask >> idx) & 1)]
-                if not comp_keys:
-                    return None
-                comp_fit = find_aligned_hole_fill(
-                    comp_keys,
-                    program,
-                    alignments,
-                    comp_start,
-                    comp_end,
-                    require_all=True,
-                    max_states=max_states // 2,
+                comp_fit = _hole_fill(
+                    comp_keys, program, alignments, comp_start, comp_end, budget, require_all=True,
                 )
                 if comp_fit is None:
                     return None
             return []
 
-        if cursor >= target_end or states >= max_states:
-            return None
-        if require_all and cursor + rem_sum > target_end:
-            return None
-        state_key = (used_mask, cursor)
-        if state_key in visited:
-            return None
-        visited.add(state_key)
-        states += 1
-
         for idx in range(n):
+            if budget.remaining <= 0:
+                break
             if (used_mask >> idx) & 1:
                 continue
             nxt = hl.align_up(cursor, raw_aligns[idx]) + raw_sizes[idx]

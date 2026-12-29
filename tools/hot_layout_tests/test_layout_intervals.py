@@ -54,6 +54,34 @@ class IntervalTests(unittest.TestCase):
                 self.assertEqual(resolved.placement["gated_sec"], ref.reference_placement["gated_sec"])
         self.assertTrue(found_first_input)
 
+    def test_complement_searches_share_one_state_limit_and_skip_refused_sets(self) -> None:
+        names = [f"s{i}" for i in range(16)]
+        ref = lref.build_reference_zones(
+            {"hot": names}, dict.fromkeys(names, 64), dict.fromkeys(names, 4),
+        )
+        limit = 4096
+        visited = 0
+        visit = li._HoleFillBudget.visit
+
+        def count_visit(budget):
+            nonlocal visited
+            accepted = visit(budget)
+            visited += int(accepted)
+            self.assertLessEqual(visited, limit)
+            return accepted
+
+        with patch.object(li._HoleFillBudget, "visit", count_visit), patch.object(
+            li, "_hole_fill", wraps=li._hole_fill,
+        ) as fill:
+            self.assertIsNone(li.find_aligned_hole_fill(
+                ref.zones["hot"], ref.program, ref.alignments, 0, 512,
+                require_all=False, complement_check=(1024, 1540), max_states=limit,
+            ))
+        self.assertGreater(visited, 0)
+        complements = [frozenset(call.args[0]) for call in fill.call_args_list if call.kwargs["require_all"]]
+        self.assertTrue(complements)
+        self.assertEqual(len(complements), len(set(complements)))
+
     def test_chain_order_keeps_the_heaviest_edge_adjacent(self) -> None:
         ordered = li.cache_directed_chain_order(
             ["cb_ornament", "cb_common_2", "cb_common_1"],
