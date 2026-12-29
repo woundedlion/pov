@@ -488,6 +488,13 @@ struct BranchBlockHeader {
   float root_hue() const {
     return static_cast<float>(root_hue_u8) * (1.0f / 255.0f);
   }
+  /** @brief Normalizes branch depth against the block's hierarchy.
+   * @param generation Run generation.
+   * @return Depth in [0, 1]. */
+  HS_HOT_INLINE float depth_norm(uint8_t generation) const {
+    return fminf(1.0f, static_cast<float>(generation) /
+                           static_cast<float>(depth_norm_scale_u8));
+  }
 };
 static_assert(sizeof(BranchBlockHeader) == 28);
 

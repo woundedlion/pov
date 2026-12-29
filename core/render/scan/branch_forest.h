@@ -609,7 +609,6 @@ struct BranchForest {
       if (!b->is_live() || !b->is_scan())
         continue;
 
-      const float depth_scale = static_cast<float>(b->depth_norm_scale_u8);
       const Animation::BranchFadeCurve curve = b->fade_curve();
       const float root_hue = b->root_hue();
 
@@ -689,8 +688,7 @@ struct BranchForest {
         const uint32_t life_q8 = forest.run_life_q8(*b, gen);
         const float life_frames = Animation::branch_life_frames(life_q8);
         const float energy = rh.energy();
-        const float depth_norm =
-            fminf(1.0f, static_cast<float>(gen) / depth_scale);
+        const float depth_norm = b->depth_norm(gen);
         const uint32_t unit_q8 = rh.time_unit_q8();
 
         // Collect all nodes & member spans of this run (up to MAX_LINES).
@@ -952,9 +950,7 @@ struct BranchForest {
 
             const uint32_t clife_q8 = forest.run_life_q8(*cblk, cgen);
             members[settled_count] = cpm;
-            const float child_depth =
-                fminf(1.0f, static_cast<float>(cgen) /
-                                static_cast<float>(cblk->depth_norm_scale_u8));
+            const float child_depth = cblk->depth_norm(cgen);
             metas[settled_count] = member_meta(
                 cline, dm.birth_a, dm.birth_b, dm.noise_a_u7,
                 dm.end_sn.base.noise_u7(),
