@@ -383,11 +383,10 @@ public:
       prev.store(n, std::memory_order_release);
   }
 
-protected:
+private:
   /** @brief Whole-output transition envelope; 65535 is unattenuated. */
   uint16_t output_envelope = 65535u;
 
-private:
   /**
    * @brief Flag indicating if the previous frame's pixels should be copied to
    * the new buffer (for trails/decay).
