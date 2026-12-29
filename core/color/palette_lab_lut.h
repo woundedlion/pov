@@ -249,8 +249,6 @@ template <bool MidpointOnly> struct PaletteRgbHueLutImpl {
   std::array<OKLab, PaletteLabLut::VALUES>
       baked_midpoint{};         ///< Original baked midpoint key.
   bool midpoint_active = false; ///< Whether the middle RGB row has a baked key.
-  static constexpr bool APPROXIMATE =
-      true; ///< Samples a trilinear color table.
   std::array<Pixel, RGB_TIMES * HueRotationLutView::SIZE>
       nodes{}; ///< Quantized RGB16 code units by time, value and hue.
   std::array<HueRotationGamutMask, RGB_TIMES>

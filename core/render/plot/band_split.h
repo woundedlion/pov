@@ -7,6 +7,7 @@
 /** @file band_split.h
  * @brief Conservative clip bands and chart-straight polyline splitting. */
 
+#include <span>
 #include "core/memory.h"
 #include "core/math/display_geometry.h"
 #include "core/math/pixel_mapping.h"

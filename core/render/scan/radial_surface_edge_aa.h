@@ -7,6 +7,7 @@
 /** @file radial_surface_edge_aa.h
  * @brief Two-color area coverage at radial first-arrival discontinuities. */
 
+#include <algorithm>
 #include <type_traits>
 #include "core/math/periodic.h"
 #include "core/render/scan/radial_surface_boundary.h"

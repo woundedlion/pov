@@ -4,11 +4,9 @@
  */
 #pragma once
 
-#include "core/math/scalar_kernels.h"
 #include <algorithm>
 #include <cmath>
 #include "core/math/geometry.h"
-#include "core/platform/constants.h"
 #include "core/engine/concepts.h"
 #include "core/render/shapes.h"
 #include "core/render/sdf/common.h"

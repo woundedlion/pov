@@ -15,7 +15,7 @@
 #include <cstdint>
 
 #include "core/math/cube_projection.h"
-#include "core/math/scalar_kernels.h"
+#include "core/math/math_constants.h"
 #include "core/math/spherical.h"
 #include "core/memory.h"
 #include "core/mesh/mesh.h"

@@ -63,7 +63,8 @@ HS_HOT_FLASH_MEMBER RippleBand *ripple_bands(const Pool &pool, float leg_arc,
     const Animation::RippleParams &p = pool.active_params(k);
     if (p.step_arc() == 0.0f)
       continue;
-    const float reach = 2.0f * p.half_width() + leg_arc;
+    const float reach =
+        RippleKernel::SUPPORT_HALF_WIDTHS * p.half_width() + leg_arc;
     const float near = fminf(p.previous_phase, p.phase) - reach;
     const float far = fmaxf(p.previous_phase, p.phase) + reach;
     const float trim =

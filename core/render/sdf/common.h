@@ -13,7 +13,6 @@
 #include <utility>
 #include "core/math/geometry.h"
 #include "core/math/scalar_kernels.h"
-#include "core/platform/constants.h"
 #include "core/render/render_policy.h"
 #include "core/memory.h"
 #include "core/containers/static_circular_buffer.h"

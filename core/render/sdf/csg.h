@@ -9,7 +9,6 @@
 #include <cstddef>
 #include <type_traits>
 #include "core/math/geometry.h"
-#include "core/platform/constants.h"
 #include "core/memory.h"
 #include "core/containers/static_circular_buffer.h"
 #include "core/render/sdf/common.h"

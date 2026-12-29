@@ -294,16 +294,6 @@ public:
   }
 
   /**
-   * @brief Whether every field of @p value lies in its declared range.
-   * @param value Parameters to check.
-   * @return True if all fields are valid.
-   */
-  static constexpr bool preset_in_ranges(const Params &value) {
-    return Control::valid_fields(value, parameter_fields());
-  }
-  static_assert(preset_in_ranges(initial_params()));
-
-  /**
    * @brief Constructs the effect at the templated render dimensions.
    */
   HS_FLASH_MEMBER Raymarch()

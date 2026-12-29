@@ -173,8 +173,6 @@ HS_FLASH_INLINE inline float reduced_legendre_derivative(int l, int m,
                                                          float x) {
   HS_CHECK(l >= 0 && l <= MAX_POLYNOMIAL_DEGREE && m >= 0 && m <= l,
            "Legendre derivative: unsupported mode");
-  if (l == m)
-    return 0.0f;
   return reduced_legendre_and_slope(l, m, x).second;
 }
 

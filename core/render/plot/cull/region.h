@@ -4,11 +4,9 @@
  */
 #pragma once
 
-#include <utility>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstring>
 #include <array>
 #include "core/math/geometry.h"
 #include "core/math/pixel_mapping.h"

@@ -577,7 +577,7 @@ template <int W, int H>
 inline bool lit_cap(const math::Vector &axis, float radius,
                     const ColumnBasis &time, LitCap &lit) {
   constexpr int HALF = W / 2;
-  const float drift = sqrtf(math::dot(time.drift, time.drift));
+  const float drift = time.drift.length();
   int first, last;
   lit_columns<W>(axis, radius, time.sweep_arc + drift, first, last);
   const int m = (first + last) / 2;
@@ -625,7 +625,7 @@ template <int W> struct DriftColumns {
     std::fill_n(filled, HALF, false);
     view.azimuth = table;
     view.up = table + HALF;
-    const float drift = sqrtf(math::dot(time.drift, time.drift));
+    const float drift = time.drift.length();
     view.sweep_arc = time.sweep_arc + drift;
     view.sweep_rate = time.sweep_rate + drift;
     view.birth = time.birth;
@@ -689,7 +689,7 @@ template <int W, int H>
 HS_FLASH_MEMBER inline bool settle_drift(const ColumnBasis &time,
                                          const math::Vector &drift,
                                          float radius, math::Basis &basis) {
-  const float angle = sqrtf(math::dot(drift, drift));
+  const float angle = drift.length();
   ColumnBasis moving = time;
   moving.sweep_arc = time.sweep_arc + angle;
   moving.sweep_rate = time.sweep_rate + angle;

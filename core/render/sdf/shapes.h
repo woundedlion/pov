@@ -6,8 +6,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include "core/math/geometry.h"
-#include "core/platform/constants.h"
 #include "core/render/sdf/common.h"
 #include "core/render/shapes.h"
 

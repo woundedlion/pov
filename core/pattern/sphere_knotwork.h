@@ -25,7 +25,6 @@
 #include "core/pattern/ribbon.h"
 #include "core/pattern/knotwork_grid.h"
 #include "core/pattern/knotwork_weave.h"
-#include "core/pattern/solid_face_geometry.h"
 
 namespace Pattern {
 
@@ -284,7 +283,7 @@ struct VertexWeave {
     crossing = (u - lo < hi - u ? a.ribbon : b.ribbon) & 0x7fff;
     const float v = (u - lo) / (hi - lo);
     return ((a.ribbon & 0x8000) ? 1.0f : -1.0f) *
-           (1.0f - 2.0f * v * v * (3.0f - 2.0f * v));
+           (1.0f - math::unit_smoothstep(v, 2.0f));
   }
 };
 

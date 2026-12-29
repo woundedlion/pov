@@ -105,12 +105,6 @@ def analyze(root):
         if ra != rb:
             parent[ra] = rb
 
-    allpts = set(named) | set(junctions)
-    for a, b in wires:
-        allpts.add(a); allpts.add(b)
-    for p in allpts:
-        find(p)
-
     bridges = []
     label_points = {R(at) for kind in LABEL_KINDS
                     for node in F(root, kind)

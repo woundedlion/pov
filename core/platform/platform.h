@@ -12,10 +12,7 @@
 
 #include "core/platform/build_features.h"
 
-#if HS_ENABLE_TEST_HOOKS
-/// Source path reported in check sites.
-#define HS_SOURCE_FILE __FILE__
-#elif defined(__FILE_NAME__)
+#if defined(__FILE_NAME__) && !HS_ENABLE_TEST_HOOKS
 /// Source basename reported in check sites.
 #define HS_SOURCE_FILE __FILE_NAME__
 #else
@@ -147,7 +144,6 @@ inline void restore_interrupts(uint32_t primask) {
 #include <emscripten.h>
 #endif
 
-#include <cstdint>
 #include <cstdarg>
 #include <cmath>
 #include <algorithm>

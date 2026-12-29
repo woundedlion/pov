@@ -17,7 +17,6 @@
 #include "targets/wasm/wasm_predicates.h"
 
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <emscripten/bind.h>

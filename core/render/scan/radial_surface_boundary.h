@@ -7,7 +7,6 @@
 /** @file radial_surface_boundary.h
  * @brief Candidate first-arrival boundaries of similar-polygon families. */
 
-#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include "core/math/3dmath.h"

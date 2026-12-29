@@ -327,15 +327,12 @@ namespace IslamicStarPatterns {
 /** Degrees-to-radians conversion factor. */
 inline constexpr float D2R = math::RADIANS_PER_DEGREE;
 
-/** Truncation depth of the `*_truncate5d_*` recipes: bit-exactly 5.0f * D2R,
- * used as a dimensionless edge fraction short of the ambo pinch at t = 0.5. */
-inline constexpr float TRUNCATE_T_NEAR = 0.0872664601f;
-/** Truncation depth of the `*_truncate50d_*` recipes: bit-exactly 50.0f * D2R,
- * used as a dimensionless edge fraction past the ambo pinch, where the cut
- * faces self-intersect. */
-inline constexpr float TRUNCATE_T_FAR = 0.87266463f;
-static_assert(TRUNCATE_T_NEAR == 5.0f * D2R);
-static_assert(TRUNCATE_T_FAR == 50.0f * D2R);
+/** Dimensionless edge fraction for the `*_truncate5d_*` recipes, short of
+ * the ambo pinch at t = 0.5. */
+inline constexpr float TRUNCATE_T_NEAR = 5.0f * D2R;
+/** Dimensionless edge fraction for the `*_truncate50d_*` recipes, past the
+ * ambo pinch where the cut faces self-intersect. */
+inline constexpr float TRUNCATE_T_FAR = 50.0f * D2R;
 
 } // namespace IslamicStarPatterns
 

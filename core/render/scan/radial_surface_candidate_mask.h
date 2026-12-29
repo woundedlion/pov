@@ -7,6 +7,7 @@
 /** @file radial_surface_candidate_mask.h
  * @brief Conservative periodic candidate-interval masks for radial surfaces. */
 
+#include <algorithm>
 #include <bit>
 #include <type_traits>
 #include "core/math/periodic.h"
@@ -191,14 +192,14 @@ private:
     const Point nearest{a.x + t * d.x, a.y + t * d.y};
     const float min2 = square(nearest), max2 = fmaxf(square(a), square(b));
     const float upper = sqrtf(max2);
-    const float pad2 = 2 * upper * padding + padding * padding;
+    const float padding2 = padding * padding;
+    const float pad2 = 2 * upper * padding + padding2;
     const int first_row = std::clamp(
         radial_floor_int((min2 - pad2) * radial_scale), 0, RADIAL_BINS - 1);
     const int last_row = std::clamp(
         radial_floor_int((max2 + pad2) * radial_scale), 0, RADIAL_BINS - 1);
     constexpr Bits ALL = ~Bits(0) >> (sizeof(Bits) * 8 - ANGULAR_BINS);
     float first = start_angle, last = finish_angle;
-    const float padding2 = padding * padding;
     const bool bounded =
         min2 > padding2 + 32 * FLT_EPSILON * fmaxf(min2, padding2);
     if (bounded && !angles_known) {
@@ -211,8 +212,7 @@ private:
       last = first + delta;
     }
     const float pad =
-        bounded ? padding / sqrtf(min2 - padding * padding) + 8 * FLT_EPSILON
-                : 0;
+        bounded ? padding / sqrtf(min2 - padding2) + 8 * FLT_EPSILON : 0;
     const float radial_delta = square(b) - square(a);
     const float angular_rate =
         max2 > 0 ? fabsf(a.x * d.y - a.y * d.x) / max2 : 0;

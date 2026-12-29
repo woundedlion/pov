@@ -991,7 +991,7 @@ struct RippleParams : RippleWave {
   static constexpr float WAVELET_TAIL_START = 2.5f;
   /** @brief Bounds over the wavelet's tails. */
   static constexpr WaveletBounds WAVELET_TAIL{0.2307f, 0.3570f, 0.3488f};
-  /** @brief Wavelet magnitude `15 exp(-8)` where its support is cut. */
+  /** @brief Wavelet magnitude 15 exp(-8) at `RippleKernel::SUPPORT_HALF_WIDTHS`. */
   static constexpr float WAVELET_SUPPORT_STEP = 0.0050320f;
 
   /**

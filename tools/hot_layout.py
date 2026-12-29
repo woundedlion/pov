@@ -670,7 +670,7 @@ class Program:
                          if self.kind[callee] in TRAVERSED
                          and not FRAME_ENTRY.search(self.by_address[callee].name))
         keys = {self.section_of[f].key for f in reached
-                if self.kind[f] in (HOT, COLD) and self.section_of[f].output == FLASH_OUTPUT}
+                if self.kind[f] in (HOT, COLD)}
         if column_range:
             low, high = column_range
             keys.update(s.key for s in flash_sections(self.sections) if low <= s.address < high)

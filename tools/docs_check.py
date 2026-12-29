@@ -470,12 +470,6 @@ _REQUIRED_TREES = frozenset({
 })
 
 
-def _checkout_allowance(candidate: str, checkout: str,
-                        prefixes: tuple[str, ...],
-                        used: set[str] | None = None) -> bool:
-    return _prefix_allowance(candidate, prefixes, checkout, used)
-
-
 def tree_scope(directive: TreeDirective, entries: set[PurePosixPath],
                checkouts: dict[str, set[PurePosixPath]] | None,
                used: set[str] | None = None
@@ -486,8 +480,8 @@ def tree_scope(directive: TreeDirective, entries: set[PurePosixPath],
         if target is None:
             return None
         allowed = functools.partial(
-            _checkout_allowance, checkout=directive.checkout,
-            prefixes=CHECKOUT_UNTRACKED_ALLOWED.get(directive.checkout, ()), used=used)
+            _prefix_allowance, prefixes=CHECKOUT_UNTRACKED_ALLOWED.get(directive.checkout, ()),
+            namespace=directive.checkout, used=used)
         return target, allowed, ()
     return entries, functools.partial(_untracked_allowance, used=used), TREE_UNMAPPED
 

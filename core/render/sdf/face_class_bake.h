@@ -254,7 +254,6 @@ select_bake_grid(const CongruenceClass &cls, float target_diag, size_t budget) {
   size_t bytes = static_cast<size_t>(n) * n * sizeof(int16_t);
   if (bytes > budget) {
     n = static_cast<int>(sqrtf(static_cast<float>(budget) / sizeof(int16_t)));
-    n = std::min(n, CLASS_LUT_MAX_N); // staging buffer is CLASS_LUT_MAX_N²
     bytes = static_cast<size_t>(n) * n * sizeof(int16_t);
     if (n < CLASS_LUT_MIN_N)
       return {n, bytes, false};

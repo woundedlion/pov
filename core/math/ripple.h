@@ -19,6 +19,9 @@ inline constexpr float NEGLIGIBLE_AMPLITUDE = 0.001f;
  *         ends inside it is a pole crossing. */
 inline constexpr float POLE_EXCLUSION = 0.01f;
 
+/** @brief Wavelet support radius in half-widths. */
+inline constexpr float SUPPORT_HALF_WIDTHS = 2.0f;
+
 /** @brief Instantaneous wave parameters and cached cosine support. */
 struct Wave {
   math::Vector center;    ///< Unit source direction.
@@ -35,9 +38,9 @@ struct Wave {
 
   /** @brief Refreshes the cosine support bounds from phase and thickness. */
   void sync() {
-    float hw = half_width();
-    float d_min = hs::clamp(phase - hw * 2.0f, 0.0f, math::PI_F);
-    float d_max = hs::clamp(phase + hw * 2.0f, 0.0f, math::PI_F);
+    const float reach = half_width() * SUPPORT_HALF_WIDTHS;
+    float d_min = hs::clamp(phase - reach, 0.0f, math::PI_F);
+    float d_max = hs::clamp(phase + reach, 0.0f, math::PI_F);
     cos_near = cosf(d_min);
     cos_far = cosf(d_max);
   }
@@ -47,6 +50,8 @@ struct Wave {
 inline constexpr float SMALL_ANGLE_MAX = 0.15f;
 /** @brief Minimum squared radial axis length for grouped rotation. */
 inline constexpr float GROUP_MIN_AXIS_SQ = 1e-4f;
+/** @brief Maximum squared-length deviation from unity for grouped rotation. */
+inline constexpr float GROUP_UNIT_SLACK = 1e-4f;
 /** @brief Largest radial-group rotation evaluated with sine/cosine series. */
 inline constexpr float GROUP_ROTATION_POLYNOMIAL_MAX = 0.5f;
 
@@ -180,7 +185,8 @@ struct AngularSupport {
    * @return Support endpoints and half-width, in radians. */
   static AngularSupport prepare(const Wave &wave) {
     const float half = wave.half_width();
-    return {wave.phase - 2.0f * half, wave.phase + 2.0f * half, half};
+    const float reach = SUPPORT_HALF_WIDTHS * half;
+    return {wave.phase - reach, wave.phase + reach, half};
   }
 };
 
@@ -240,7 +246,7 @@ HS_HOT_ITCM_MEMBER inline bool rotate_group(const math::Vector &start,
   const math::Vector cross = math::cross(center, start);
   const float cross_sq = math::dot(cross, cross);
   if (!(cross_sq >= GROUP_MIN_AXIS_SQ) ||
-      !(fabsf(math::dot(start, start) - 1.0f) <= 1e-4f))
+      !(fabsf(math::dot(start, start) - 1.0f) <= GROUP_UNIT_SLACK))
     return false;
   const math::Vector axis = cross * (1.0f / sqrtf(cross_sq));
   if (fabsf(angle) <= GROUP_ROTATION_POLYNOMIAL_MAX) {
@@ -267,7 +273,7 @@ HS_HOT_INLINE inline bool rotate_radial_group(const math::Vector &start,
   if (fabsf(angle) > GROUP_ROTATION_POLYNOMIAL_MAX)
     return rotate_group(start, center, angle, output);
   const float start_sq = math::dot(start, start);
-  if (!(fabsf(start_sq - 1.0f) <= 1e-4f))
+  if (!(fabsf(start_sq - 1.0f) <= GROUP_UNIT_SLACK))
     return false;
   const auto tangent = start * distance_cos - center * start_sq;
   const float length_sq = math::dot(tangent, tangent);

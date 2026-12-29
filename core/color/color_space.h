@@ -137,7 +137,7 @@ inline constexpr float OKLAB_TO_LMS_CBRT[3][3] = {
     {1.0f, -0.0894841775f, -1.2914855480f}};
 
 /// Row-major cubed-LMS -> linear-RGB matrix (applied after cubing).
-inline constexpr float LMS_CBRT_TO_RGB[3][3] = {
+inline constexpr float LMS_TO_RGB[3][3] = {
     {4.0767416621f, -3.3077115913f, 0.2309699292f},
     {-1.2684380046f, 2.6097574011f, -0.3413193965f},
     {-0.0041960863f, -0.7034186147f, 1.7076147010f}};
@@ -174,12 +174,9 @@ inline void lms_cbrt_to_linear_rgb(float l_cbrt, float m_cbrt, float s_cbrt,
   float l = l_cbrt * l_cbrt * l_cbrt, m = m_cbrt * m_cbrt * m_cbrt,
         s = s_cbrt * s_cbrt * s_cbrt;
 
-  r = +LMS_CBRT_TO_RGB[0][0] * l + LMS_CBRT_TO_RGB[0][1] * m +
-      LMS_CBRT_TO_RGB[0][2] * s;
-  g = +LMS_CBRT_TO_RGB[1][0] * l + LMS_CBRT_TO_RGB[1][1] * m +
-      LMS_CBRT_TO_RGB[1][2] * s;
-  b = +LMS_CBRT_TO_RGB[2][0] * l + LMS_CBRT_TO_RGB[2][1] * m +
-      LMS_CBRT_TO_RGB[2][2] * s;
+  r = +LMS_TO_RGB[0][0] * l + LMS_TO_RGB[0][1] * m + LMS_TO_RGB[0][2] * s;
+  g = +LMS_TO_RGB[1][0] * l + LMS_TO_RGB[1][1] * m + LMS_TO_RGB[1][2] * s;
+  b = +LMS_TO_RGB[2][0] * l + LMS_TO_RGB[2][1] * m + LMS_TO_RGB[2][2] * s;
 }
 
 /**
@@ -418,30 +415,24 @@ gamut_bracket_refine(float L, float a, float b, float lo, float hi) {
   const float ks2 = ks * ks, ks3 = ks2 * ks;
   const float l3 = L * L * L, q = 3.0f * L * L, c = 3.0f * L;
 
-  const float r3 = LMS_CBRT_TO_RGB[0][0] * kl3 + LMS_CBRT_TO_RGB[0][1] * km3 +
-                   LMS_CBRT_TO_RGB[0][2] * ks3;
-  const float r2 =
-      c * (LMS_CBRT_TO_RGB[0][0] * kl2 + LMS_CBRT_TO_RGB[0][1] * km2 +
-           LMS_CBRT_TO_RGB[0][2] * ks2);
-  const float r1 =
-      q * (LMS_CBRT_TO_RGB[0][0] * kl + LMS_CBRT_TO_RGB[0][1] * km +
-           LMS_CBRT_TO_RGB[0][2] * ks);
-  const float g3 = LMS_CBRT_TO_RGB[1][0] * kl3 + LMS_CBRT_TO_RGB[1][1] * km3 +
-                   LMS_CBRT_TO_RGB[1][2] * ks3;
-  const float g2 =
-      c * (LMS_CBRT_TO_RGB[1][0] * kl2 + LMS_CBRT_TO_RGB[1][1] * km2 +
-           LMS_CBRT_TO_RGB[1][2] * ks2);
-  const float g1 =
-      q * (LMS_CBRT_TO_RGB[1][0] * kl + LMS_CBRT_TO_RGB[1][1] * km +
-           LMS_CBRT_TO_RGB[1][2] * ks);
-  const float b3 = LMS_CBRT_TO_RGB[2][0] * kl3 + LMS_CBRT_TO_RGB[2][1] * km3 +
-                   LMS_CBRT_TO_RGB[2][2] * ks3;
-  const float b2 =
-      c * (LMS_CBRT_TO_RGB[2][0] * kl2 + LMS_CBRT_TO_RGB[2][1] * km2 +
-           LMS_CBRT_TO_RGB[2][2] * ks2);
-  const float b1 =
-      q * (LMS_CBRT_TO_RGB[2][0] * kl + LMS_CBRT_TO_RGB[2][1] * km +
-           LMS_CBRT_TO_RGB[2][2] * ks);
+  const float r3 =
+      LMS_TO_RGB[0][0] * kl3 + LMS_TO_RGB[0][1] * km3 + LMS_TO_RGB[0][2] * ks3;
+  const float r2 = c * (LMS_TO_RGB[0][0] * kl2 + LMS_TO_RGB[0][1] * km2 +
+                        LMS_TO_RGB[0][2] * ks2);
+  const float r1 = q * (LMS_TO_RGB[0][0] * kl + LMS_TO_RGB[0][1] * km +
+                        LMS_TO_RGB[0][2] * ks);
+  const float g3 =
+      LMS_TO_RGB[1][0] * kl3 + LMS_TO_RGB[1][1] * km3 + LMS_TO_RGB[1][2] * ks3;
+  const float g2 = c * (LMS_TO_RGB[1][0] * kl2 + LMS_TO_RGB[1][1] * km2 +
+                        LMS_TO_RGB[1][2] * ks2);
+  const float g1 = q * (LMS_TO_RGB[1][0] * kl + LMS_TO_RGB[1][1] * km +
+                        LMS_TO_RGB[1][2] * ks);
+  const float b3 =
+      LMS_TO_RGB[2][0] * kl3 + LMS_TO_RGB[2][1] * km3 + LMS_TO_RGB[2][2] * ks3;
+  const float b2 = c * (LMS_TO_RGB[2][0] * kl2 + LMS_TO_RGB[2][1] * km2 +
+                        LMS_TO_RGB[2][2] * ks2);
+  const float b1 = q * (LMS_TO_RGB[2][0] * kl + LMS_TO_RGB[2][1] * km +
+                        LMS_TO_RGB[2][2] * ks);
 
   const auto inside = [&](float u) {
     const float rv = ((r3 * u + r2) * u + r1) * u + l3;

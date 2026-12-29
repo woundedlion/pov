@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <cstring>
 #include "core/math/pixel_mapping.h"
 #include "core/math/scalar_kernels.h"
 #include "core/render/plot/cull/region.h"

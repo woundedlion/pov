@@ -471,11 +471,11 @@ Feedback<W, H>::hold_lane(const FlushContext &ctx, int y, int arm, int x) {
   span.first = static_cast<int16_t>(std::min<int>(span.first, k));
   span.last = static_cast<int16_t>(std::max<int>(span.last, k));
   int lo = k, hi = k;
-  if (g.pairs && k >= HALF - 2) {
-    open(HALF - 3, TRANSMITTANCE_BITS);
+  if (g.pairs && k >= PAIR_END) {
+    open(PAIR_END - 1, TRANSMITTANCE_BITS);
   } else if (g.pairs) {
     lo = k - 1;
-    hi = std::min(k + 2, HALF - 3);
+    hi = std::min(k + 2, PAIR_END - 1);
   } else if (g.infill) {
     lo = std::max(k - g.reach, 0);
     hi = std::min(k + g.reach, HALF - 1);

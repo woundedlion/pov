@@ -140,7 +140,7 @@ registration_names_unique(const std::array<EffectRegistration, N> &entries) {
       return false;
     for (size_t j = 0; j < i; ++j)
       for (std::string_view key : identity.accepted_ids())
-        if (!key.empty() && entries[j].identity.matches(key))
+        if (entries[j].identity.matches(key))
           return false;
   }
   return true;

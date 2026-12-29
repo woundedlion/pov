@@ -196,13 +196,6 @@ struct DisplaceRipple : ValueStateModel<RipplePhaseState> {
              "sphere.displace.ripple: invalid burst size");
     SphereAnimation::advance_ripple(state, params);
   }
-  /** @brief Deterministic uniform center for a burst.
-   * @param seed Instance seed.
-   * @param burst Burst identity.
-   * @return Unit center direction. */
-  static math::Vector center(uint32_t seed, uint32_t burst) {
-    return SphereAnimation::ripple_center(seed, burst);
-  }
   static Prepared prepare(const FrameContext &, const Params &params,
                           const State &state) {
     return SphereAnimation::prepare_ripples(params, state);

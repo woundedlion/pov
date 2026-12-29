@@ -12,7 +12,10 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <optional>
+#include <span>
+#include <utility>
 
 #include "core/memory.h"
 #include "core/math/display_geometry.h"

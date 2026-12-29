@@ -25,7 +25,6 @@ namespace Animation {
 template <class Host, size_t MAX_BUILD_STEPS, size_t MAX_BUILD_FACES>
 class RecipeBuild {
   Host &host() { return static_cast<Host &>(*this); }
-  const Host &host() const { return static_cast<const Host &>(*this); }
 
   /** @brief Compacts retained build storage. */
   HS_FLASH_MEMBER void compact_build_arena() {

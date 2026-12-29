@@ -808,7 +808,7 @@ inline uint32_t PreparedFace::probe_flags() const {
          (sector_ok ? PROBE_SECTOR : 0u) | (linear_dist ? PROBE_LINEAR : 0u) |
          (!convex && linear_dist && !lut_data &&
                   (plane_max_x - plane_min_x) * (plane_max_y - plane_min_y) <
-                      2.5f * radius * radius
+                      PLANE_BOX_MAX_AREA_RATIO * radius * radius
               ? PROBE_PLANE_BOX
               : 0u);
 }

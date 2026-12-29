@@ -18,6 +18,9 @@
 #include <type_traits>
 
 namespace hs {
+/** @brief Default RNG seed and base for epoch and effect streams. */
+inline constexpr uint64_t IDENTITY_SEED = 1337u;
+
 /**
  * @brief Small deterministic PRNG (PCG XSH-RR 64/32) — the process-wide RNG.
  * @details Models a UniformRandomBitGenerator. Consume it only through hs::
@@ -37,7 +40,7 @@ public:
    * @brief Constructs the generator in the state seed() sets for `seed`.
    * @param seed Seed value.
    */
-  explicit Pcg32(uint64_t seed = 1337u) { this->seed(seed); }
+  explicit Pcg32(uint64_t seed = IDENTITY_SEED) { this->seed(seed); }
 
   /**
    * @brief Re-initializes the generator to the deterministic state for `s`.
@@ -78,14 +81,14 @@ constexpr uint64_t splitmix64_finalize(uint64_t z) {
 /**
  * @brief Derives the shared-RNG seed for effect epoch @p epoch.
  * @param epoch Epoch number. Zero selects the identity seed.
- * @return 1337 when epoch == 0 — the identity seed the determinism contract
- *         pins; otherwise a splitmix64-mixed value of (1337, epoch).
+ * @return `IDENTITY_SEED` at epoch zero, otherwise a splitmix64-derived seed.
  * @details Integer-only, so device and host agree bit-for-bit.
  */
 constexpr uint64_t epoch_seed(uint32_t epoch) {
   if (epoch == 0)
-    return 1337u;
-  return splitmix64_finalize(1337u + uint64_t{epoch} * 0x9E3779B97F4A7C15ULL);
+    return IDENTITY_SEED;
+  return splitmix64_finalize(IDENTITY_SEED +
+                             uint64_t{epoch} * 0x9E3779B97F4A7C15ULL);
 }
 
 /**
@@ -99,18 +102,18 @@ constexpr uint64_t stable_effect_seed(std::string_view rng_seed_key) {
     hash ^= static_cast<uint8_t>(value);
     hash *= FNV1A_64_PRIME;
   }
-  return splitmix64_finalize(hash ^ 1337u);
+  return splitmix64_finalize(hash ^ IDENTITY_SEED);
 }
 
 /**
  * @brief Returns the global deterministic random number generator.
- * @return Reference to the process-wide Pcg32, initially seeded with 1337.
+ * @return Process-wide Pcg32 initialized with `IDENTITY_SEED`.
  * @details Bit-identical between device and simulator, unlike the FastLED
  *          `random8()`/`random16()` and Arduino `random()` paths. Main-loop-only
  *          (non-atomic function-local static).
  */
 inline Pcg32 &random() {
-  static Pcg32 gen(1337);
+  static Pcg32 gen(IDENTITY_SEED);
   return gen;
 }
 

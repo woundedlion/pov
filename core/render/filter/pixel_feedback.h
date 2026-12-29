@@ -71,6 +71,8 @@ template <int W, int H> class Feedback : public Is2DWithHistory {
   using ColumnTime = FeedbackColumnTime<W>;
   using FadeTable = FeedbackFadeTable;
   static constexpr int HALF = ColumnTime::HALF;
+  /** @brief First unpaired tail column within a half-resolution arm. */
+  static constexpr int PAIR_END = HALF - 2;
   /** @brief A colour transform: one sample and its fade-table level to a
    *  pixel. */
   using PixelTransform = FunctionRef<::Pixel(float, float, float, int)>;
@@ -963,7 +965,7 @@ private:
   static HS_HOT_INLINE bool pair_lane(const FlushContext &ctx,
                                       const RowGeometry &g, int x) {
     return g.pairs &&
-           !(ctx.color.column_time && x - ColumnTime::arm_start(x) >= HALF - 2);
+           !(ctx.color.column_time && x - ColumnTime::arm_start(x) >= PAIR_END);
   }
 
   /**

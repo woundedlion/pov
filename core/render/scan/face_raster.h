@@ -742,7 +742,7 @@ HS_HOT_INLINE inline bool face_cap_axis(const math::Vector *vertices,
   math::Vector sum(0.0f, 0.0f, 0.0f);
   for (size_t k = 0; k < count; ++k)
     sum = sum + vertices[indices[k]];
-  const float length = sqrtf(math::dot(sum, sum));
+  const float length = sum.length();
   if (!(length > math::TOLERANCE))
     return false;
   axis = sum * (1.0f / length);
@@ -767,7 +767,7 @@ HS_HOT_INLINE inline float face_cap_cosine(const math::Vector *vertices,
     const float projection = math::dot(axis, v);
     if (!(projection > 0.0f))
       return UNBOUNDED_FACE_CAP;
-    min_cos = fminf(min_cos, projection / sqrtf(math::dot(v, v)));
+    min_cos = fminf(min_cos, projection / v.length());
   }
   return min_cos;
 }

@@ -75,7 +75,7 @@ Feedback<W, H>::behind_lane(const FlushContext &ctx,
                             PixelTransform transform_pixel, int y, int c,
                             SweepRow &row) {
   const RowGeometry &g = ctx.geometry.rows[y];
-  if (g.pairs && (c & 1) && c < HALF - 2)
+  if (g.pairs && (c & 1) && c < PAIR_END)
     return;
   for (int arm = 0; arm < W; arm += HALF) {
     const int x = arm + c;
@@ -106,13 +106,13 @@ Feedback<W, H>::sweep_ahead(const FlushContext &ctx,
   SweepRow *rows = sweep_rows(ctx, scope.get_arena());
   int count = 0, begin = HALF, end = -1;
   for (int y = band.y_begin; y < band.y_end; ++y) {
-    const AheadSpan span = ctx.coverage.ahead_span[y];
+    const AheadSpan span = spans[y];
     if (span.first > span.last)
       continue;
     const RowGeometry &g = ctx.geometry.rows[y];
     const int last =
         g.infill  ? std::min(HALF - 1, span.last + 2 * g.reach)
-        : g.pairs ? (span.last + 2 >= HALF - 2 ? HALF - 1 : span.last + 2)
+        : g.pairs ? (span.last + 2 >= PAIR_END ? PAIR_END + 1 : span.last + 2)
                   : span.last;
     visit_rows[count++] = static_cast<int16_t>(y);
     spans[y].last = static_cast<int16_t>(last);
@@ -125,7 +125,7 @@ Feedback<W, H>::sweep_ahead(const FlushContext &ctx,
       if (c < spans[y].first || c > spans[y].last)
         continue;
       const RowGeometry &g = ctx.geometry.rows[y];
-      if (g.pairs && (c & 1) && c < HALF - 2)
+      if (g.pairs && (c & 1) && c < PAIR_END)
         continue;
       for (int arm = 0, side = 0; arm < W; arm += HALF, ++side) {
         const int x = arm + c;
@@ -190,7 +190,7 @@ Feedback<W, H>::complete_columns(const FlushContext &ctx, int y,
         complete(x);
     return;
   }
-  if (g.pairs && c < HALF - 2) {
+  if (g.pairs && c < PAIR_END) {
     const ::Pixel previous = window[0];
     if (c > 0)
       add_under(ctx, y, arm, arm + c - 1, blend_quarter(previous, sample));
@@ -203,7 +203,7 @@ Feedback<W, H>::complete_columns(const FlushContext &ctx, int y,
     return;
   // The arm's last two columns are their own lanes; the pair column before
   // them blends toward their mean.
-  if (c == HALF - 2)
+  if (c == PAIR_END)
     window[1] = sample;
   else
     add_under(ctx, y, arm, arm + c - 2,

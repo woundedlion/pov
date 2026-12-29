@@ -17,7 +17,6 @@
 #include <type_traits>
 #include <utility>
 #include "core/math/geometry.h"
-#include "core/platform/constants.h"
 #include "core/render/clip.h"
 #include "core/render/sdf/common.h"
 #include "core/render/sdf/face_lut.h"
@@ -575,6 +574,9 @@ public:
 
   /** @brief Return distances in the gnomonic plane. */
   static constexpr uint32_t PROBE_LINEAR = 1u << 3;
+
+  /** @brief Exclusive projected box area limit in squared circumradii. */
+  static constexpr float PLANE_BOX_MAX_AREA_RATIO = 2.5f;
 
   /** @brief Reject against a compact projected rectangle. */
   static constexpr uint32_t PROBE_PLANE_BOX = 1u << 4;

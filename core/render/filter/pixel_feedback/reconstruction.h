@@ -34,7 +34,7 @@ Feedback<W, H>::row_lanes(const FlushContext &ctx, const RowGeometry &g, int y,
   ColumnRuns split{};
   for (int r = 0; r < runs.count; ++r) {
     const ColumnRun run = runs.items[r];
-    const int tail = ColumnTime::arm_start(run.end - 1) + HALF - 2;
+    const int tail = ColumnTime::arm_start(run.end - 1) + PAIR_END;
     if (run.begin < tail && run.end > tail) {
       split.items[split.count++] = {run.begin, tail};
       split.items[split.count++] = {tail, run.end};
@@ -189,12 +189,12 @@ Feedback<W, H>::expand_half_res_row(const FlushContext &ctx, ::Pixel *output,
         continue;
       }
       const int arm = ColumnTime::arm_start(run.begin);
-      const int end = std::min(run.end, arm + HALF - 2);
+      const int end = std::min(run.end, arm + PAIR_END);
       if (run.begin >= end)
         continue;
       if (run.end == arm + HALF) {
         const ::Pixel after =
-            pair_average(output[arm + HALF - 2], output[arm + HALF - 1]);
+            pair_average(output[arm + PAIR_END], output[arm + PAIR_END + 1]);
         reconstruct_half_res_run(output, run.begin, end, nullptr, &after);
       } else {
         reconstruct_half_res_run(output, run.begin, end);
@@ -205,11 +205,11 @@ Feedback<W, H>::expand_half_res_row(const FlushContext &ctx, ::Pixel *output,
   const ::Pixel *previous_row = ctx.frames.previous + y * W;
   for (int arm = 0; arm < W; arm += HALF) {
     const int other = arm == 0 ? HALF : 0;
-    const ::Pixel before = pair_average(previous_row[other + HALF - 2],
-                                        previous_row[other + HALF - 1]);
+    const ::Pixel before = pair_average(previous_row[other + PAIR_END],
+                                        previous_row[other + PAIR_END + 1]);
     const ::Pixel after =
-        pair_average(output[arm + HALF - 2], output[arm + HALF - 1]);
-    reconstruct_half_res_run(output, arm, arm + HALF - 2, &before, &after);
+        pair_average(output[arm + PAIR_END], output[arm + PAIR_END + 1]);
+    reconstruct_half_res_run(output, arm, arm + PAIR_END, &before, &after);
   }
 }
 

@@ -11,32 +11,6 @@
  *        stage Spec, with the engine's preset choreography and palette lifecycle.
  */
 
-#include "core/animation/orientation.h"
-#include "core/math/mobius.h"
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <cstdint>
-#include <cstring>
-#include <optional>
-#include <span>
-#include <type_traits>
-
-#include "core/control/choreography.h"
-#include "core/color/palette_cycler.h"
-#include "core/color/authored_palette.h"
-#include "core/control/registry.h"
-#include "core/memory.h"
-#include "core/render/scan.h"
-#include "core/render/spacetime.h"
-#include "core/math/noise_field.h"
-#include "core/render/pullback.h"
-#include "core/render/pullback/runtime_seeds.h"
-#include "core/render/pullback/tangent_surface.h"
-#include "core/render/pullback/authored_lens.h"
-#include "core/render/pullback/composed_resources.h"
-#include "core/render/spacetime/field.h"
-
 #include "core/render/pullback/composed_providers.h"
 #include "core/render/pullback/composed_parameters.h"
 #include "core/render/pullback/composed_policies.h"

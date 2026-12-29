@@ -12,7 +12,6 @@
 
 #include "core/animation/branch_growth.h"
 #include "core/math/geometry.h"
-#include "core/render/scan/raster.h"
 #include "core/render/sdf/common.h"
 #include "core/render/sdf/csg.h"
 #include "core/render/sdf/shapes.h"

@@ -95,8 +95,8 @@ HS_HOT_FLASH_MEMBER FaceKind polar_kind(const SweptMesh &d, size_t face,
       mesh_capture_counters.evaluations += 2;
 #endif
       const math::Vector bulge = middle - (start + end) * 0.5f;
-      vertex_motion = sqrtf(math::distance_squared(start, end)) +
-                      2.0f * sqrtf(math::dot(bulge, bulge));
+      vertex_motion =
+          sqrtf(math::distance_squared(start, end)) + 2.0f * bulge.length();
       motion_cache[i] = vertex_motion;
     }
     motion = fmaxf(motion, vertex_motion);

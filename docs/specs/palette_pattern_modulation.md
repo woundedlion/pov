@@ -1165,8 +1165,8 @@ by the gain. Unqualified chroma skips the RGB bake. Literal temporal endpoints,
 static draws and missing RGB views retain the ordinary color paths. The source
 document, controls and geometry are unchanged.
 
-`PaletteRgbHueLut::APPROXIMATE` marks this additional interpolation. The ordinary
-palette-base and modulation LUT metrics do not bound its additional RGB error.
+The ordinary palette-base and modulation LUT metrics do not bound the additional
+RGB error from interpolation in `PaletteRgbHueLut`.
 For AshCloud's authored defaults, an independent native RGB16 replay against the
 same pipeline with only this cache disabled measured max 1,440 and mean 21.96690
 channel codes over 2,080 frames at 96 by 20, and max 416 and mean 24.66234 over
