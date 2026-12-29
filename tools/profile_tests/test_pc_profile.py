@@ -98,12 +98,6 @@ class ParseDump(unittest.TestCase):
         with self.assertRaisesRegex(pc.DumpError, "duplicate pc bin 00001000"):
             pc.parse_dump(lines)
 
-    def test_elf_comes_from_provenance(self):
-        lines = dump_lines() + [
-            "profile provenance: artifact_profile_elf=build/prof/a/profile.elf"]
-        self.assertEqual(pc.elf_from_log(lines), "build/prof/a/profile.elf")
-        self.assertIsNone(pc.elf_from_log(dump_lines()))
-
 
 class Symbols(unittest.TestCase):
     def test_parse_nm_keeps_text_symbols_and_clears_thumb_bit(self):
@@ -260,6 +254,7 @@ class CommandLine(unittest.TestCase):
     def test_symbolizes_a_capture_from_an_nm_listing(self):
         code, out, err = self.run_main(dump_lines(), "--top", "2")
         self.assertEqual(code, 0, err)
+        self.assertIn("elf: None\n", out)
         table = out.split("hot bins")[0]
         self.assertIn("thumb_bit_symbol", table)
         self.assertNotIn("fast_fn()", table)
@@ -307,22 +302,30 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("pass --nm or set HS_ARM_NM", err.getvalue())
 
-    def test_sibling_provenance_supplies_the_elf_and_checks_overrides(self):
+    def test_sibling_provenance_supplies_missing_fields_and_checks_overrides(self):
         with tempfile.TemporaryDirectory() as directory:
             elf = Path(directory) / "profile.elf"
             elf.write_bytes(b"captured firmware")
             digest = hashlib.sha256(elf.read_bytes()).hexdigest()
             provenance = (f"profile provenance: artifact_profile_elf={elf}\n"
                           f"profile provenance: profile_elf_sha256={digest}\n")
-            code, out, err = self.run_main(dump_lines(), "--ranges", "0", provenance=provenance)
-            self.assertEqual(code, 0, err)
-            self.assertIn(f"elf: {elf}\n", out)
+            for lines in (dump_lines(), [*dump_lines(), "profile provenance: artifact_profile_elf="]):
+                code, out, err = self.run_main(lines, "--ranges", "0", provenance=provenance)
+                self.assertEqual(code, 0, err)
+                self.assertIn(f"elf: {elf}\n", out)
 
             other = elf.with_name("other.elf")
             other.write_bytes(b"another firmware")
             code, _, err = self.run_main(dump_lines(), "--elf", str(other), provenance=provenance)
             self.assertEqual(code, 1)
             self.assertIn("firmware ELF digest mismatch", err)
+
+            for field, path in ((f"artifact_profile_elf={other}", other), ("profile_elf_sha256=", elf)):
+                with self.subTest(field=field):
+                    lines = [*dump_lines(), f"profile provenance: {field}"]
+                    code, _, err = self.run_main(lines, provenance=provenance)
+                    self.assertEqual(code, 1)
+                    self.assertIn(f"firmware ELF digest mismatch for {path}", err)
 
     def test_explicit_elf_must_match_the_capture_digest(self):
         with tempfile.TemporaryDirectory() as directory:

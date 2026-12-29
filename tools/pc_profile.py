@@ -31,6 +31,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from parse_phantasm_profile import PROVENANCE
 from teensy_gate import arm_tool
 from teensy_memory import region_for_address
 
@@ -41,8 +42,6 @@ COUNTERS_RE = re.compile(r"^pc profile: (ticks=.*)$")
 LATENCY_RE = re.compile(r"^pc profile latency:((?: \d+)+)$")
 BIN_RE = re.compile(r"^pc ([0-9a-f]{8}) (\d+)$")
 END_LINE = "pc profile end"
-ELF_RE = re.compile(r"^profile provenance: artifact_profile_elf=(.+)$")
-ELF_SHA_RE = re.compile(r"^profile provenance: profile_elf_sha256=(.*)$")
 NM_RE = re.compile(
     r"^([0-9a-fA-F]{8})\s+(?:([0-9a-fA-F]{8})\s+)?([A-Za-z])\s+(.+)$")
 HEADER_KEYS = ("hz", "bin_bytes", "capacity", "defer_counts", "counts_per_us",
@@ -150,20 +149,6 @@ def parse_dump(lines):
         raise DumpError(f"{len(dump.bins)} pc bins listed, counters say "
                         f"{dump.counters['bins']}")
     return dump
-
-
-def provenance_from_log(lines, pattern):
-    """Return the first matching provenance value, or None."""
-    for line in lines:
-        m = pattern.match(line.rstrip("\r\n"))
-        if m:
-            return m.group(1)
-    return None
-
-
-def elf_from_log(lines):
-    """The profile ELF a capture's provenance names, or None."""
-    return provenance_from_log(lines, ELF_RE)
 
 
 def parse_nm(text):
@@ -449,18 +434,23 @@ def main(argv=None):
 
     try:
         log = Path(args.log)
-        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
-        dump = parse_dump(lines)
+        text = log.read_text(encoding="utf-8", errors="replace")
+        dump = parse_dump(text.splitlines())
+        fields = dict(PROVENANCE.findall(text))
+        if fields.get("artifact_profile_elf") == "":
+            del fields["artifact_profile_elf"]
         sidecar = log.with_suffix(".provenance")
-        if sidecar.is_file() and (not elf_from_log(lines)
-                                  or provenance_from_log(lines, ELF_SHA_RE) is None):
-            lines.extend(sidecar.read_text(encoding="utf-8", errors="replace").splitlines())
+        if sidecar.is_file() and ("artifact_profile_elf" not in fields
+                                  or "profile_elf_sha256" not in fields):
+            metadata = sidecar.read_text(encoding="utf-8", errors="replace")
+            sidecar_fields = dict(PROVENANCE.findall(metadata))
+            fields = {**sidecar_fields, **fields}
     except (OSError, DumpError) as exc:
         print(f"pc_profile: {args.log}: {exc}", file=sys.stderr)
         return 1
-    elf = args.elf or elf_from_log(lines)
+    elf = args.elf or fields.get("artifact_profile_elf") or None
     elf_available = elf and Path(elf).is_file()
-    expected_digest = provenance_from_log(lines, ELF_SHA_RE)
+    expected_digest = fields.get("profile_elf_sha256")
     if elf_available and expected_digest is not None:
         try:
             with Path(elf).open("rb") as stream:
