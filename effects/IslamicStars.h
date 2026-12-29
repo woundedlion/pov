@@ -168,7 +168,7 @@ public:
     Canvas canvas(*this);
     plateau_hold.step(anims_paused);
     if (plateau_hold.held() && ripple_gen.active_count() == 0) {
-      latch_ripple_timing(std::max(1.0f, params.trans_speed));
+      latch_ripple_timing(params.trans_speed);
       ripple();
     }
     {
@@ -807,7 +807,7 @@ private:
     // Per-shape choreography: segue in, hold, ripple, settle, segue out. Trans
     // Speed divides every stage length, floored at 1 frame (ripple duration
     // at 8).
-    const float sp = std::max(1.0f, params.trans_speed);
+    const float sp = params.trans_speed;
     int fade = std::max(1, static_cast<int>(SPRITE_FADE_FRAMES / sp));
     int still = std::max(1, static_cast<int>(STILL_FRAMES / sp));
     latch_ripple_timing(sp);

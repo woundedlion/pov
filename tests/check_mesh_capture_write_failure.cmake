@@ -35,7 +35,7 @@ foreach(preset IN ITEMS "six" "-1" "6x")
   expect_replay_failure(HS_REPLAY_PRESET "${preset}"
     "HS_REPLAY_PRESET must be a nonnegative integer")
 endforeach()
-foreach(speed IN ITEMS "fast" "4x" "nan" "inf")
+foreach(speed IN ITEMS "fast" "4x" "nan" "inf" "0.99" "8.01")
   expect_replay_failure(HS_REPLAY_TRANS_SPEED "${speed}"
     "HS_REPLAY_TRANS_SPEED must be a finite number")
 endforeach()

@@ -6,11 +6,11 @@
  * @brief Effects white-box suite. */
 #pragma once
 
-#include <cmath>
 #include <cstdlib>
 
 #include "tests/effects/fixture.h"
 #include "tests/effects/case_runners.h"
+#include "tests/effects/islamic_stars.h"
 #include "tests/effects/mesh_capture_cases.h"
 
 namespace hs_test {
@@ -63,8 +63,10 @@ inline int run_effects_tests() {
     if (const char *value = hs_test::env_var("HS_REPLAY_TRANS_SPEED")) {
       char *end = nullptr;
       speed = std::strtof(value, &end);
-      if (end == value || *end || !std::isfinite(speed)) {
-        HS_EXPECT(false, "HS_REPLAY_TRANS_SPEED must be a finite number");
+      if (end == value || *end ||
+          !IslamicBuildProbe::IS::valid_params({.trans_speed = speed})) {
+        HS_EXPECT(false,
+                  "HS_REPLAY_TRANS_SPEED must be a finite number in [1, 8]");
         return fixture.result();
       }
     }

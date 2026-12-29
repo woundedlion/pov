@@ -739,7 +739,7 @@ private:
       f.color = c;
     };
 
-    const int num_copies = std::max(COPIES_MIN, p.num_copies);
+    const int num_copies = p.num_copies;
     for (int copy = 0; copy < num_copies; ++copy) {
       const float copy_offset =
           (static_cast<float>(copy) / num_copies) * 2 * math::PI_F;
@@ -817,7 +817,7 @@ private:
       MeshOps::transform(solid.mesh_state, target, scratch_arena_a);
     }
 
-    const int num_copies = std::max(COPIES_MIN, p.num_copies);
+    const int num_copies = p.num_copies;
     for (int copy = 0; copy < num_copies; ++copy) {
       const float offset =
           (static_cast<float>(copy) / num_copies) * 2 * math::PI_F;
