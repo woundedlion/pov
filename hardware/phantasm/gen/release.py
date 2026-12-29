@@ -255,6 +255,7 @@ def preflight(project, revision, check_copper=True):
     board = fab.read_board(board_path)
     checks = {
         "fabrication_options": lambda: fabrication_options(project, revision, board=board),
+        "front_footprints": lambda: connectivity.validate_front_footprints(board),
         "mechanical_width": lambda: board_metadata.validate_mechanical_width(
             board_metadata.from_root(board)),
         "project_rules": lambda: fab.validate_project_rules(project / f"{PROJECT}.kicad_pro"),

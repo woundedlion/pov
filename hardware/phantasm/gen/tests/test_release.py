@@ -528,6 +528,19 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("fabrication_options: rev 1.2 requires", str(raised.exception))
         self.assertIn("mechanical_width: R-MECH-6", str(raised.exception))
 
+    def test_preflight_reports_all_back_side_footprints_before_refill(self):
+        project = committed_project("1.2")
+        board = fab.read_board(project / "phantasm.kicad_pcb")
+        flipped = {"C_IN", "J1"}
+        for footprint in release.F(board, "footprint"):
+            if release.connectivity.footprint_reference(footprint) in flipped:
+                release.F(footprint, "layer")[0][1] = "B.Cu"
+        with mock.patch.object(fab, "read_board", return_value=board):
+            with self.assertRaisesRegex(ValueError, "front_footprints:") as raised:
+                release.preflight(project, "1.2", check_copper=False)
+        for ref in flipped:
+            self.assertIn(f"{ref} layer is B.Cu", str(raised.exception))
+
     def test_rev_1_2_preflight_rejects_displaced_sync_filter(self):
         project = self.root / "moved-filter"
         release.snapshot(committed_project("1.2"), project)

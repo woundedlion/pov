@@ -441,21 +441,29 @@ def land_presence(node, land, stack, nonzone_copper):
     return declared.intersection(present)
 
 
+def validate_front_footprints(root):
+    """Pad placement supports rotation without mirroring."""
+    failures = []
+    for footprint in F(root, "footprint"):
+        layer = sexp.val(footprint, "layer")
+        if layer != ["F.Cu"]:
+            side = layer[0] if layer else "missing"
+            failures.append(f"footprint {footprint_reference(footprint)} layer is {side}, expected F.Cu")
+    if failures:
+        raise ValueError("; ".join(failures))
+
+
 def board_copper(root):
     """Returns copper and pads grouped by resolved net name."""
     if not isinstance(root, list) or not root or str(root[0]) != "kicad_pcb":
         raise ValueError("document is not a kicad_pcb")
+    validate_front_footprints(root)
     stack = copper_layers(root)
     copper, pads = {}, {}
     land_policies = []
     resolve_net = net_name_resolver(root)
     for footprint in F(root, "footprint"):
         reference = footprint_reference(footprint)
-        side = sexp.val(footprint, "layer", [None])[0]
-        if str(side) != "F.Cu":
-            raise ValueError(
-                f"footprint {reference} layer is {side or 'missing'}, not F.Cu; "
-                "pads are placed by rotation alone, never mirrored")
         x, y, rotation = footprint_pose(footprint)
         origin = (x, y)
         for pad in F(footprint, "pad"):
