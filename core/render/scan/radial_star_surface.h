@@ -47,7 +47,7 @@ struct SurfaceFrame {
  *        a first-arrival radial surface around both chart poles.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
- * @tparam SIDES Star lobe count.
+ * @tparam SIDES Star lobe count, from 3 through MAX_SIDES.
  * @details Holds no persistent storage; every table lives in scratch_arena_a
  * and scratch_arena_b for the duration of draw().
  */
@@ -55,13 +55,16 @@ template <int W, int H, int SIDES> class RadialStarSurface {
 public:
   /** @brief Most radial knot intervals per family. */
   static constexpr int MAX_INTERVALS = 240;
+  /** @brief Maximum lobe count supported by the radial kernel. */
+  static constexpr int MAX_SIDES = 16;
   /** @brief Knot density keeping adjacent rotations within one sector. */
   static constexpr int INTERVALS_PER_RADIAN = 24;
+  static_assert(SIDES >= 3 && SIDES <= MAX_SIDES);
   static_assert(SIDES < INTERVALS_PER_RADIAN);
   /** @brief Bins of the radius-to-interval table over [0, pi / 2]. */
   static constexpr int RADIUS_BINS = 256;
   /** @brief Kernel family queried at each pixel. */
-  using Family = RadialSurface<MAX_INTERVALS, 16>;
+  using Family = RadialSurface<MAX_INTERVALS, MAX_SIDES>;
 
   /** @brief Peak scratch_arena_a bytes draw() takes.
    *  @return Byte count. */
