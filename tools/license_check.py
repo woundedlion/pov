@@ -157,7 +157,7 @@ def check_staged(root: Path) -> int:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path("."),
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1],
                         help="repository root to check")
     parser.add_argument("--staged", action="store_true",
                         help="check only the staged headers of the paths read from stdin")

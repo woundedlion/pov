@@ -1418,7 +1418,7 @@ def retired_term_issues(root: Path, terms: list[str]) -> list[Issue]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Check tracked Markdown fences and repository links.")
-    parser.add_argument("--root", type=Path, default=Path("."))
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--sync", action="store_true",
                         help="refresh repository maps and derived counts before checking")
     parser.add_argument("--retired-term", action="append", default=[], metavar="TEXT",
