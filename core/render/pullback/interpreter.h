@@ -1071,7 +1071,7 @@ private:
       return uint8_t{0};
     };
     const auto live = [&](const ParamFieldInfo &info, const void *block) {
-      const uint16_t family = Source::planar_field_sources(info.id);
+      const uint16_t family = info.sources;
       if (family != 0 && (family & (1U << choice(block, "source"))) == 0)
         return false;
       return info.gated_by == nullptr ||
