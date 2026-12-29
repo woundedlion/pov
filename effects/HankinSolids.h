@@ -580,7 +580,7 @@ private:
       const float blend = is_strap ? strap_rim_blend : weights.star_close;
       const float previous_blend =
           is_strap ? previous_strap_rim_blend : previous.star_close;
-      if (blend < 1.0f || previous_blend < 1.0f) {
+      if (FacePaletteShader::needs_counterpart(blend, previous_blend)) {
         const uint8_t counterpart =
             is_strap ? host_face_palette[fi] : star_rim_palette[fi];
         fragment_shader.set_counterpart(

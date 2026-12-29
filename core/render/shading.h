@@ -233,6 +233,16 @@ public:
   }
 
   /**
+   * @brief Whether either frame endpoint samples the counterpart palette.
+   * @param weight Current weight of the face's own palette.
+   * @param previous_weight Its weight at the previous endpoint.
+   * @return True when either weight is below one.
+   */
+  static constexpr bool needs_counterpart(float weight, float previous_weight) {
+    return weight < 1.0f || previous_weight < 1.0f;
+  }
+
+  /**
    * @brief Sets or clears the palette the face's ramp blends toward.
    * @param value Counterpart palette, sampled at the same edge depth; null
    * clears it.
@@ -254,7 +264,7 @@ public:
   void set_counterpart(const BakedPalette *value, float weight,
                        float previous_weight) {
     const float current = hs::clamp(weight, 0.0f, 1.0f);
-    counterpart = weight < 1.0f || previous_weight < 1.0f ? value : nullptr;
+    counterpart = needs_counterpart(weight, previous_weight) ? value : nullptr;
     counterpart_weight = frac_to_q16(current);
     counterpart_current = current;
     counterpart_change = current - hs::clamp(previous_weight, 0.0f, 1.0f);
