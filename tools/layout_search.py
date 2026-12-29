@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import dataclass, field, replace
 from functools import cached_property, lru_cache, partial
 import hashlib
 from importlib import metadata
@@ -262,11 +262,6 @@ def _conflicting_sets_from_replay(st: lm.TwoWayReplayState) -> frozenset[int]:
         if rf > st.first_touches_by_set[set_idx]
         or st.first_touches_by_set[set_idx] > lm.CACHE_WAYS
     )
-
-
-def _floor_from_precomputed_dict(raw: Mapping[str, Any]) -> lm.WorkloadFloor:
-    """Rebuild a floor from its `asdict` form, which may also hold keys of an earlier version."""
-    return lm.WorkloadFloor(**{f.name: raw[f.name] for f in fields(lm.WorkloadFloor)})
 
 
 def _interval_signature(recipe: Mapping[str, Any]) -> frozenset[tuple[str, tuple[str, ...]]]:
@@ -823,10 +818,7 @@ def _prepare_search_baseline(
             result.ref_total_refills[wl.workload_id] = tot_refills
             result.ref_locality[wl.workload_id] = _trace_locality(wl.trace, ref_state.reference_placement)
 
-        result.floors[wl.workload_id] = (
-            floors.result() if pre_fl is None
-            else _floor_from_precomputed_dict(pre_fl)
-        )
+        result.floors[wl.workload_id] = floors.result() if pre_fl is None else lm.WorkloadFloor(**pre_fl)
 
     for wl in modeled_wls:
         max_ft = [0] * lm.CACHE_SETS

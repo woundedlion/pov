@@ -303,6 +303,8 @@ class SearchPhaseTests(TempDirCase):
         expected = floors(None)
         saved = json.loads(json.dumps({wid: asdict(floor) for wid, floor in expected.items()}))
         self.assertEqual(floors(saved), expected)
+        with self.assertRaisesRegex(TypeError, "unexpected_field"):
+            floors({**saved, "tight": {**saved["tight"], "unexpected_field": 1}})
         for name in saved["tight"]:
             damaged = {**saved, "tight": {k: v for k, v in saved["tight"].items() if k != name}}
             with self.subTest(missing=name), self.assertRaisesRegex((TypeError, KeyError), name):
@@ -354,12 +356,6 @@ class SearchPhaseTests(TempDirCase):
 
         self.assertEqual(disturbed("Tight"), ())
         self.assertEqual(disturbed("Unseen"), ("unseen",))
-
-    def test_stored_floor_keeps_its_counts_and_ignores_retired_keys(self):
-        workload = self.workloads[0]
-        floor = lm.trace_floor(workload.trace, self.ref.reference_placement, "round_robin", 10.0)
-        stored = floor | {"capacity_lines": 1024, "distinct_lines": 3, "vs_optimal": {"accesses": 1}}
-        self.assertEqual(vars(ls._floor_from_precomputed_dict(stored)), floor)
 
     def test_session_restores_candidates_and_keeps_pending_work_only_when_all_resolve(self):
         path = self.root / "search.json"
