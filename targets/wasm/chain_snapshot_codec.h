@@ -546,8 +546,7 @@ public:
             !integer(cycle, "nextSequence", clock.next_sequence) ||
             !boolean(cycle, "fadeActive", clock.fade_active) ||
             !boolean(cycle, "displayDirty", clock.display_dirty) ||
-            (!cycle["subFrame"].isUndefined() &&
-             !number(cycle, "subFrame", clock.sub_frame)))
+            !number(cycle, "subFrame", clock.sub_frame))
           return Result::INVALID_VALUE;
       }
       out.palette_bank = bank;

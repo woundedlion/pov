@@ -142,7 +142,7 @@ export interface ChainSnapshot {
   parameters: Array<{name: string; value: number}>;
   modulation: Array<{instance: string; recipe: ModulationRecipe}>;
   runtime?: ChainRuntimeState[];
-  paletteBank?: {chroma: number; hues: number[]; cycles: Array<{frame: number; nextSequence: number; fadeActive: boolean; displayDirty: boolean; subFrame?: number}>};
+  paletteBank?: {chroma: number; hues: number[]; cycles: Array<{frame: number; nextSequence: number; fadeActive: boolean; displayDirty: boolean; subFrame: number}>};
   animationsPaused: boolean;
 }
 
