@@ -45,7 +45,7 @@ struct SphereTruchetParams {
   float seed = 0.0f; ///< Rounded seed for deterministic tile orientation.
   float line_thickness = 0.10f; ///< Ribbon half-width in cell units.
   float line_softness = 0.3f;   ///< Fade fraction of the half-width.
-  float border = 0.0f;          ///< Trim width in ribbon radii.
+  float border = 0.0f;          ///< Trim amount in [0, 1].
   uint8_t profile =
       static_cast<uint8_t>(KnotworkProfile::SOLID); ///< Stroke profile.
   uint8_t solid =
@@ -76,7 +76,7 @@ struct SphereTruchet {
     float inner;             ///< Distance where inward fade starts.
     float outer;             ///< Ribbon half-width where coverage hits zero.
     float softness;          ///< Region fade width in cell units.
-    float border;            ///< Trim width in ribbon radii.
+    float border;            ///< Trim amount in [0, 1].
     float inv_span;          ///< Inverse crossing shadow span in cell units.
     float cell_angle;        ///< Nominal angular width of one tile in radians.
     float strands;           ///< Total strand count across the solid.

@@ -143,7 +143,7 @@ inline constexpr SourceRange TESSELLATION_LINE_THICKNESS{1.0f / 1024.0f, 0.25f};
 inline constexpr SourceRange TESSELLATION_LINE_SOFTNESS{1.0f / 1024.0f, 0.25f};
 /// Pattern layout seed.
 inline constexpr SourceRange PATTERN_SEED{0.0f, 65535.0f};
-/// Trim width in ribbon radii.
+/// Trim amount in [0, 1].
 inline constexpr SourceRange RIBBON_BORDER{0.0f, 1.0f};
 /// Spherical cell border half-width.
 inline constexpr SourceRange SPHERE_CELL_LINE_THICKNESS{0.0f, 1.0f};

@@ -51,8 +51,7 @@ struct SphereKnotworkParams {
   /// Scaled by 3 / (ports + 1).
   float line_thickness = 0.11f;
   float line_softness = 0.05f / 0.11f; ///< Fade fraction of the half-width.
-  float border =
-      0.0f; ///< Contrasting edge width as a fraction of ribbon half-width.
+  float border = 0.0f;                 ///< Trim amount in [0, 1].
   uint8_t solid =
       static_cast<uint8_t>(KnotworkSolid::DODECAHEDRON); ///< Registry solid.
   uint8_t ports =
@@ -479,7 +478,7 @@ struct SphereKnotwork {
     bool corner_glow_search = false; ///< Glow distances span adjacent faces.
     const knotwork_detail::VertexWeave *vertex_weave =
         nullptr;         ///< Shared vertex curves.
-    float border = 0.0f; ///< Fraction of the ribbon width reserved for edging.
+    float border = 0.0f; ///< Trim amount in [0, 1].
     /// Prepared face weaves borrowed from the caller's `FaceWeaveSlots`.
     std::array<const knotwork_detail::FaceWeave *, knotwork_detail::MAX_WEAVES>
         weaves{};

@@ -37,14 +37,15 @@ struct Sample {
 /** @brief Applies palette-relative ribbon trim.
  * @param style Stroke profile.
  * @param value Palette coordinate.
- * @param border Trim width.
+ * @param border Trim amount in [0, 1].
  * @param d Transverse distance in ribbon radii.
  * @return Trimmed palette coordinate. */
 HS_FLASH_MEMBER inline float border_value(KnotworkProfile style, float value,
                                           float border, float d) {
   const float accent = style == KnotworkProfile::CARVED ? 0.96f : 0.04f;
   const float edge = 0.89f - 0.72f * border;
-  const float mix = math::smooth_ramp(edge - 0.07f, edge + 0.07f, d);
+  const float mix = math::smooth_ramp(edge - 0.07f, edge + 0.07f, d) *
+                    fminf(1.0f, 10.0f * border);
   return value + (accent - value) * mix;
 }
 

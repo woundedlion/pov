@@ -1537,6 +1537,13 @@ inline void test_shader_chain_ribbon_trim_continuity() {
                      KnotworkProfile::CALLIGRAPHIC, KnotworkProfile::BEADED}) {
     HS_CONTEXT("profile", static_cast<int>(style));
     const auto stroke = ribbon::profile(style, 0.25f);
+    constexpr float RIM = 0.98f;
+    const float plain = ribbon::value(style, stroke, RIM);
+    const float trimmed = ribbon::border_value(style, plain, 0.1f, RIM);
+    HS_EXPECT_NEAR(ribbon::border_value(style, plain, 0.05f, RIM),
+                   (plain + trimmed) * 0.5f, 1.0e-6f);
+    HS_EXPECT_NEAR(ribbon::border_value(style, plain, 1.0e-7f, RIM), plain,
+                   1.0e-6f);
     for (int percent : {10, 30, 50, 75, 100}) {
       HS_CONTEXT("border_percent", percent);
       const float border = percent / 100.0f;
