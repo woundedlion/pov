@@ -87,8 +87,8 @@ def _rotatable(ref):
 
 
 def _column_height(refs, bxs, gap):
-    """Y extent of a rot-0 column of `refs` separated by `gap`."""
-    heights = [rotate_box(bxs[r], 0)[3] - rotate_box(bxs[r], 0)[1] for r in refs]
+    """Y extent of an unrotated or half-turned column of `refs` separated by `gap`."""
+    heights = [bxs[r][3] - bxs[r][1] for r in refs]
     return sum(heights) + gap * max(0, len(heights) - 1)
 
 
@@ -167,10 +167,9 @@ def _pack_interior(bxs, pinned, edge, gap, usable, sky, place):
             if choice is None or x < choice[0] - 1e-9:
                 choice = (x, yb, rot, rb, wg, hg)
         if choice is None:        # too tall even rotated — force rot 0 at the end
-            rb = rotate_box(bb, 0)
-            wg, hg = rb[2] - rb[0] + gap, rb[3] - rb[1] + gap
+            wg, hg = bb[2] - bb[0] + gap, bb[3] - bb[1] + gap
             x = max(s[2] for s in sky); yb = 0.0
-            choice = (x, yb, 0, rb, wg, hg)
+            choice = (x, yb, 0, bb, wg, hg)
         x, yb, rot, rb, wg, hg = choice
         place[ref] = (round(edge + x - rb[0], 3), round(edge + yb - rb[1], 3), rot)
         sky = _skyline_reserve(sky, yb, wg, hg, x)

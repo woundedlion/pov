@@ -82,12 +82,11 @@ class Geometry:
         # Preserve actual source and landing offsets on inter-section transfers.
         ends = raw[:-1, 1][mask].astype(np.int64) + raw[:-1, 2][mask] - 1
         entries = raw[1:, 1][mask].astype(np.int64)
-        period = RING
-        codes = (pairs * period + ends % period) * period + entries % period
+        codes = (pairs * RING + ends % RING) * RING + entries % RING
         codes, self.transitions = np.unique(codes, return_counts=True)
-        pair, self.end = np.divmod(codes // period, period)
+        pair, self.end = np.divmod(codes // RING, RING)
         self.src, self.dst = np.divmod(pair, n)
-        self.entry = codes % period
+        self.entry = codes % RING
         self.group = communities(edges)
         self.count = int(self.group.max()) + 1
         visits = np.bincount(ids, weights=raw[:, 3], minlength=n)

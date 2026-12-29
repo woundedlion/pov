@@ -30,9 +30,9 @@ def _add_with_carry(a: int, b: int, carry_in: int) -> tuple[int, int, int, int, 
     unsigned_sum = ua + ub + cin
     result = unsigned_sum & MASK32
     carry_out = 1 if unsigned_sum > MASK32 else 0
-    sa = ua - 0x100000000 if (ua & 0x80000000) else ua
-    sb = ub - 0x100000000 if (ub & 0x80000000) else ub
-    sr = result - 0x100000000 if (result & 0x80000000) else result
+    sa = _sign_extend(ua, 32)
+    sb = _sign_extend(ub, 32)
+    sr = _sign_extend(result, 32)
     overflow = 1 if (sa + sb + cin) != sr else 0
     neg = (result >> 31) & 1
     zero = 1 if result == 0 else 0
@@ -57,7 +57,7 @@ def _shift_c(value: int, shift_type: int, amount: int, carry_in: int) -> tuple[i
         return 0, 0
     if shift_type == 2:  # ASR
         sign = (val >> 31) & 1
-        sval = val - 0x100000000 if sign else val
+        sval = _sign_extend(val, 32)
         if amount < 32:
             return (sval >> amount) & MASK32, (val >> (amount - 1)) & 1
         return (MASK32 if sign else 0), sign

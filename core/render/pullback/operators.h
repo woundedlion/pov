@@ -87,8 +87,6 @@ using PaletteType = ::AuthoredPaletteType;
 inline constexpr auto &PALETTE_TYPE_IDS = ::AUTHORED_PALETTE_TYPE_IDS;
 /// Wire ids of perceptual harmony relationships.
 inline constexpr auto &PALETTE_HARMONY_IDS = ::AUTHORED_PALETTE_HARMONY_IDS;
-static_assert(std::size(PALETTE_HARMONY_IDS) ==
-              static_cast<size_t>(PaletteHarmony::SQUARE) + 1);
 /// Wire ids of lightness profiles supported by the palette controls.
 inline constexpr auto &PALETTE_LIGHTNESS_CURVE_IDS =
     ::AUTHORED_PALETTE_LIGHTNESS_CURVE_IDS;

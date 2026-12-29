@@ -14,7 +14,6 @@
 #include "core/memory.h"
 #include "core/platform/attributes.h"
 #include <cstddef>
-#include <cstdint>
 
 namespace Spacetime {
 

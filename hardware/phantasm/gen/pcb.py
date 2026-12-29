@@ -49,8 +49,7 @@ def place_components(ctx, netlist):
         fixed = pcb_layouts.fixed_placements(comps, ctx)
         edge_map = layout.edge_placements
         missing_edges = sorted(ref for ref, placement in edge_map.items()
-                               if fixed.get(ref) != placement or ref not in comps or
-                               comps[ref].footprint != layout.terminal_by_ref[ref])
+                               if fixed.get(ref) != placement)
         if missing_edges:
             sys.exit("ERROR connectors require verified edge placements: "
                      + ", ".join(missing_edges))

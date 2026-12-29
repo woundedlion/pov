@@ -658,9 +658,9 @@ private:
    * @param bounds_radius Bounding radius.
    * @param aa_width AA clearance width.
    * @param closest_d Nearest sampled clearance. */
-  template <typename Pipeline, typename Shape, typename Shade>
+  template <typename PipelineT, typename Shape, typename Shade>
   HS_HOT_INLINE static void
-  composite_volume_sample(Pipeline pipeline, Canvas &canvas, int px, int py,
+  composite_volume_sample(PipelineT pipeline, Canvas &canvas, int px, int py,
                           const Shape &shape, Shade &&shade,
                           const math::Vector &closest_local,
                           const math::Vector &local_vd, float bounds_radius,

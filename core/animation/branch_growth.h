@@ -1169,7 +1169,7 @@ private:
             drop = rh.parent_run;
         }
       }
-      const uint8_t newly_retired = drop - src->dropped_count;
+      const uint8_t newly_dropped = drop - src->dropped_count;
       const size_t actual_end_off =
           src->is_growing() ? src_bytes
                             : run_payload_offset(*src, src->run_count);
@@ -1182,7 +1182,7 @@ private:
           keep_payload_bytes;
       const size_t new_bytes = detail::align_pool_bytes(unaligned_new);
 
-      if (newly_retired == 0u && new_bytes == src_bytes) {
+      if (newly_dropped == 0u && new_bytes == src_bytes) {
         if (write_off != read_off)
           std::memmove(pool_buf + write_off, pool_buf + read_off, src_bytes);
         auto *dst = reinterpret_cast<BranchBlockHeader *>(pool_buf + write_off);
@@ -1192,7 +1192,7 @@ private:
         continue;
       }
 
-      // Slide live runs toward front of block, dropping the retired prefix and slack.
+      // Slide retained runs forward, dropping the unneeded run prefix and slack.
       BranchBlockHeader saved = *src;
       saved.dropped_count = drop;
       saved.size_words = static_cast<uint16_t>(new_bytes / 4u);
@@ -1201,7 +1201,7 @@ private:
       const uint8_t *src_ptr = pool_buf + read_off;
       std::memmove(dst_ptr + sizeof(BranchBlockHeader),
                    src_ptr + sizeof(BranchBlockHeader) +
-                       static_cast<size_t>(newly_retired) *
+                       static_cast<size_t>(newly_dropped) *
                            sizeof(BranchRunHeader),
                    static_cast<size_t>(new_live) * sizeof(BranchRunHeader));
       std::memmove(dst_ptr + sizeof(BranchBlockHeader) +
