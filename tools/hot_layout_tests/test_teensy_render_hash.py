@@ -216,12 +216,15 @@ class RenderHashCaptureTests(TempDirCase):
 
     def assert_claimed_flash_and_restore(self):
         """Check that the probe and then the restore image were flashed under one claim."""
+        wait = self.flash_env["HS_DEVICE_WAIT"]
+        restore_wait = wait or self.flash_env["HS_DEVICE_ABSENT_GRACE"]
         self.assertEqual(
             (self.root / "flash.log").read_text(encoding="utf-8").splitlines(),
-            ["claim", self.probe.name, self.restore.name, "release"],
+            ["claim", f"{self.probe.name}:{wait}", f"{self.restore.name}:{restore_wait}", "release"],
         )
 
-    def write_flash_stubs(self):
+    def write_flash_stubs(self, wait=""):
+        self.flash_env = self.enterContext(patch.dict("os.environ", HS_DEVICE_WAIT=wait, HS_DEVICE_ABSENT_GRACE="35"))
         tools = self.root / "tools"
         tools.mkdir()
         (tools / "device_lock.sh").write_text(
@@ -237,7 +240,7 @@ hs_device_release() { rm claimed; echo release >> flash.log; }
             """
 hs_teensy_flash() {
     [ -f claimed ] || return 2
-    printf '%s\n' "${1##*/}" >> flash.log
+    printf '%s:%s\n' "${1##*/}" "${HS_DEVICE_WAIT:-}" >> flash.log
     [ ! -f fail-probe ] || [ "${1##*/}" != 'image $probe' ] || return 1
     [ ! -f fail-restore ] || [ "${1##*/}" != 'image restore' ]
 }
@@ -261,7 +264,7 @@ hs_teensy_flash() {
 
     @unittest.skipUnless(shutil.which("bash"), "requires Bash")
     def test_failed_probe_flash_restores_before_releasing_claim(self):
-        self.write_flash_stubs()
+        self.write_flash_stubs(wait="15")
         (self.root / "fail-probe").touch()
         with patch.object(trh, "_open_serial") as open_serial:
             with self.assertRaisesRegex(RuntimeError, "Could not flash render-hash probe"):

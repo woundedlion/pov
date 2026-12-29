@@ -47,7 +47,7 @@ status=0
 hs_teensy_flash "$1" </dev/null >&2 || status=$?
 (printf '%d\n' "$status") || :
 IFS= read -r _ || :
-hs_teensy_flash "$2" </dev/null >&2
+HS_DEVICE_WAIT="${HS_DEVICE_WAIT:-$HS_DEVICE_ABSENT_GRACE}" hs_teensy_flash "$2" </dev/null >&2
 """,
             "render_hash",
             probe_dir.resolve().as_posix(),
@@ -201,7 +201,8 @@ def capture_device_render_hashes(
     stream: Any = None,
 ) -> dict[str, dict[str, Any]]:
     """Flash the render-hash probe on `port`, collect real Teensy SHA-256 digests,
-    and always restore `restore_image_dir` before returning.
+    and attempt to restore `restore_image_dir` under the same claim.
+    A failed restore raises RuntimeError.
     """
     if not (restore_image_dir / "firmware.hex").is_file():
         raise FileNotFoundError(restore_image_dir / "firmware.hex")
