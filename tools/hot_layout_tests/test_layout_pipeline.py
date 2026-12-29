@@ -2339,18 +2339,10 @@ class LayoutPipelineTests(PipelineCase):
                     self.assertEqual(lp.main([*flags, *enabler]), 0)
                     self.assertEqual(getattr(run.call_args.args[0], name), value)
 
-    def test_cli_rejects_a_worker_count_below_one(self) -> None:
-        for count in ("0", "-2"):
-            errors = io.StringIO()
-            with (self.subTest(count), mock.patch.object(sys, "stderr", errors),
-                  mock.patch.object(lp, "_run_pipeline_pass") as run):
-                self.assertEqual(lp.main(["--dry-run", "--workers", count]), lp.EXIT_USAGE)
-                self.assertIn("workers must be positive", errors.getvalue())
-                run.assert_not_called()
-
     def test_cli_rejects_invalid_budgets_before_starting_a_pass(self) -> None:
         for flag, *values in (
             ("--ports", "COM3", "com3"),
+            ("--workers", "0"), ("--workers", "-2"), ("--coverage-bins", "-1"),
             ("--min-gain-us", "-1"), ("--shortlist-size", "0"), ("--minimum-margin-us", "-1"),
             ("--max-added-padding-bytes", "-1"), ("--max-episodes-per-window", "0"),
             ("--cpsat-time-limit-s", "nan"), ("--max-candidates", "-1"), ("--time-limit", "-1"),

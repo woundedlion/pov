@@ -1910,7 +1910,7 @@ def _validate_budgets(config: PipelineConfig) -> None:
     if len(set(config.effects)) != len(config.effects):
         raise ValueError("--effects must not contain duplicates")
     for value, name in (
-        (config.workers, "workers"), (config.shortlist_size, "--shortlist-size"),
+        (config.workers, "--workers"), (config.shortlist_size, "--shortlist-size"),
         (config.max_episodes_per_window, "--max-episodes-per-window"), (config.coverage_frames, "--coverage-frames"),
     ):
         if value < 1:
@@ -1923,7 +1923,7 @@ def _validate_budgets(config: PipelineConfig) -> None:
             raise ValueError(f"{name} must be non-negative")
     lr.require_nonnegative(config.min_gain_us, "--min-gain-us")
     lr.require_nonnegative(config.cpsat_time_limit_s, "--cpsat-time-limit-s")
-    lr.require_nonnegative(config.coverage_bins, "coverage bins")
+    lr.require_nonnegative(config.coverage_bins, "--coverage-bins")
     lr.require_nonnegative(config.coverage_error_us, "--coverage-error-us")
     lr.require_nonnegative(config.max_capture_age_days, "--capture-max-age-days")
     if config.minimum_margin_us is not None:
