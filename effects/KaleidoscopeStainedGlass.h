@@ -24,6 +24,12 @@ struct KaleidoscopeStainedGlassSpec : Pullback::Spec {
       Pullback::TemporalPolicy::phase(Pullback::PaletteCache::LAB);
   static constexpr PaletteHarmony HARMONY = PaletteHarmony::TRIADIC;
   static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
+  /** @brief Folder title for a pipeline group.
+   * @param group Stable group name.
+   * @return Displayed title, or nullptr for the default title. */
+  static constexpr const char *parameter_group_title(std::string_view group) {
+    return group == "Planar Warp 2" ? "Mirror + Affine" : nullptr;
+  }
   static_assert(1.0f / Pullback::Projection::GNOMONIC_AXIS_EPS <=
                 math::NOISE_PLANE_LIMIT);
   /**

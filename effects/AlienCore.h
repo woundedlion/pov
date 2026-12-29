@@ -22,6 +22,12 @@ struct AlienCoreSpec : Pullback::Spec {
   static constexpr auto TEMPORAL = Pullback::TemporalPolicy::phase();
   static constexpr PaletteHarmony HARMONY = PaletteHarmony::TRIADIC;
   static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
+  /** @brief Folder title for a pipeline group.
+   * @param group Stable group name.
+   * @return Displayed title, or nullptr for the default title. */
+  static constexpr const char *parameter_group_title(std::string_view group) {
+    return group == "Planar Warp 1" ? "Mirror" : nullptr;
+  }
   /**
    * @brief Stage chain: camera rotation, glitch lens, projection, mirror warp,
    *  affine warp, edge-valued grid source, generated palette,
