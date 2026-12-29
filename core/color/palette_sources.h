@@ -41,43 +41,42 @@ public:
       prev_check = stop.first;
     }
 
+    const auto convert = [](CPixel color) {
+      return srgb_to_oklch(color.r, color.g, color.b);
+    };
     auto it = points.begin();
     float prev_pos = it->first;
-    CPixel prev_color = it->second;
+    OKLCH prev = convert(it->second);
 
     // Flat fills bake through the same OKLCH path as the segment endpoints, so
     // a flat region matches its adjacent segment at the shared stop.
     int first_stop = stop_index(prev_pos);
-    Pixel prev_solid =
-        oklch_to_pixel(srgb_to_oklch(prev_color.r, prev_color.g, prev_color.b));
+    Pixel prev_solid = oklch_to_pixel(prev);
     for (int i = 0; i <= first_stop; i++)
       entries[i] = prev_solid;
 
     it++;
     while (it != points.end()) {
       float next_pos = it->first;
-      CPixel next_color = it->second;
+      const OKLCH next = convert(it->second);
 
       int start = stop_index(prev_pos);
       int end = stop_index(next_pos);
 
       // end == start (two stops quantizing to the same index) is a hard stop.
       if (end > start) {
-        OKLCH a = srgb_to_oklch(prev_color.r, prev_color.g, prev_color.b);
-        OKLCH b = srgb_to_oklch(next_color.r, next_color.g, next_color.b);
         for (int i = start; i < end; i++) {
           float t = static_cast<float>(i - start) / (end - start);
-          entries[i] = oklch_to_pixel(lerp_oklch(a, b, t));
+          entries[i] = oklch_to_pixel(lerp_oklch(prev, next, t));
         }
       }
       prev_pos = next_pos;
-      prev_color = next_color;
+      prev = next;
       it++;
     }
 
     int last_stop = stop_index(prev_pos);
-    Pixel last_solid =
-        oklch_to_pixel(srgb_to_oklch(prev_color.r, prev_color.g, prev_color.b));
+    Pixel last_solid = oklch_to_pixel(prev);
     for (int i = last_stop; i < LUT_SIZE; i++)
       entries[i] = last_solid;
   }
