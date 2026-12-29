@@ -59,7 +59,7 @@ Feedback<W, H>::measure_reach(const CoarseGrid &grid, const WarpField &warp,
   // k + 1 may read behind it: whole cells whose sources may cross the cut.
   auto pair_reach = [&](int k, int y0, int y1) HS_FLASH_MEMBER {
     const bool north = k + 1 < polar.north_rings;
-    const bool polar_pair = north || k >= polar.south_ring;
+    const bool polar_pair = polar.brackets(k, k + 1);
     const int first = y0 + rows[y0].pole;
     const int last = y1 - rows[y1].pole;
     const float near =

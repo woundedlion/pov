@@ -223,6 +223,19 @@ private:
     int ring_count;
 
     constexpr int rows() const { return north_rings + ring_count - south_ring; }
+    /** @brief Whether both rings belong to the same cap.
+     * @param field_y0 First ring index.
+     * @param field_y1 Last ring index.
+     * @return True for a wholly polar interval. */
+    HS_HOT_INLINE constexpr bool brackets(int field_y0, int field_y1) const {
+      return field_y1 < north_rings || field_y0 >= south_ring;
+    }
+    /** @brief Tests one lattice ring for cap-plane storage.
+     * @param field_y Ring index.
+     * @return True for a polar ring. */
+    HS_HOT_INLINE constexpr bool contains(int field_y) const {
+      return brackets(field_y, field_y);
+    }
     /** @brief Compacted row of a polar ring. */
     int row(int field_y) const {
       return field_y < north_rings ? field_y

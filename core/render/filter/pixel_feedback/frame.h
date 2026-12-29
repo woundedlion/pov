@@ -354,8 +354,7 @@ inline __attribute__((always_inline)) void Feedback<W, H>::populate_warp_field(
             hs::clamp(offset_x * scale, -WRAP_PERIOD * 0.5f, forward_limit));
         warp.y_offsets[index] = static_cast<int16_t>(
             hs::clamp(offset_y * scale, -32767.0f, 32767.0f));
-        if (field_y < grid.polar.north_rings ||
-            field_y >= grid.polar.south_ring) {
+        if (grid.polar.contains(field_y)) {
           const CapOffset da = sample_caps[grid.polar.slot(longitude.left)];
           const CapOffset db = sample_caps[grid.polar.slot(longitude.right)];
           CapOffset cap = CapPlane::lerp_offset(da, db, longitude.mix);
@@ -467,8 +466,7 @@ Feedback<W, H>::blend_lit_times(const CoarseGrid &grid, const RenderBand &band,
                                 const WarpField &now, const WarpField &prior) {
   for (int field_y = band.field_y_begin; field_y <= band.field_y_end;
        ++field_y) {
-    const bool polar =
-        field_y < grid.polar.north_rings || field_y >= grid.polar.south_ring;
+    const bool polar = grid.polar.contains(field_y);
     for (int cx = 0; cx < grid.columns; ++cx) {
       const int column = cx * grid.downsample;
       const float lag = 1.0f - (column - ColumnTime::arm_start(column)) *
@@ -522,7 +520,7 @@ Feedback<W, H>::describe_rows(const FlushContext &ctx, float pole_half_res,
     g.field_y1 = static_cast<int16_t>(field_y1);
     const int height = ring1.y - ring0.y;
     g.wy1 = height > 0 ? static_cast<float>(y - ring0.y) / height : 0.0f;
-    g.polar = field_y1 < polar.north_rings || field_y0 >= polar.south_ring;
+    g.polar = polar.brackets(field_y0, field_y1);
     g.north = field_y1 < polar.north_rings;
     g.pole = is_pole_row(y);
     g.infill = !band.x_clip.active && filtered_infill(grid, y);
