@@ -2,14 +2,17 @@
 # Licensed under the PolyForm Noncommercial License 1.0.0
 """Receipt, fidelity and qualification boundaries for early-exit captures."""
 
+import io
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from hot_layout import LayoutError
 import layout_qualify
 import layout_screen
 import qualify_phantasm as qualify
@@ -54,6 +57,16 @@ class LayoutScreenTests(unittest.TestCase):
 
     def compare(self, **kwargs):
         return layout_screen.compare(self.full, self.screen, self.roster, **kwargs)
+
+    def test_empty_playlist_is_a_tooling_error(self):
+        command = ["layout_screen", "--continuous", str(self.full), "--screen", str(self.screen)]
+        with (patch.object(sys, "argv", command),
+              patch.object(layout_screen, "phantasm_playlist", side_effect=LayoutError("no show rows")),
+              patch.object(sys, "stderr", new_callable=io.StringIO) as errors,
+              self.assertRaises(SystemExit) as raised):
+            layout_screen.main()
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("no show rows", errors.getvalue())
 
     def test_gain_uses_the_targeted_frame_and_keeps_the_unobserved_tail_explicit(self):
         trial = self.capture("trial", image="new", times=(11600, 11400))

@@ -3,6 +3,7 @@
 """Independent paired experiments for the flash layout timing model."""
 
 import copy
+import io
 import json
 from pathlib import Path
 import sys
@@ -11,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fixtures import TempDirCase, write_capture, write_sweep_dir
+from hot_layout import LayoutError
 import layout_calibration as lc
 from layout_records import ModelRecord
 import qualify_phantasm as qp
@@ -259,6 +261,16 @@ class PredictionAuditTests(TempDirCase):
         write_sweep_dir(directory, self.build_meta, draws, {"hex": hex_content, "elf": b"elf", "map": b"map"},
                         later_draws_a=later_draws_a)
         return directory, self.build_meta["hex_sha256"]
+
+    def test_audit_empty_playlist_is_a_tooling_error(self):
+        with (patch.object(lc, "phantasm_playlist", side_effect=LayoutError("no show rows")),
+              patch.object(sys, "stderr", new_callable=io.StringIO) as errors,
+              self.assertRaises(SystemExit) as raised):
+            lc.main(["audit", "--baseline", "saved", "--baseline-hex", "a" * 64,
+                     "--candidate", "trial", "--candidate-hex", "b" * 64,
+                     "--predictions", "frames.csv", "--out", str(self.root / "audit.json")])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("no show rows", errors.getvalue())
 
     def test_prediction_audit_separates_trace_error_from_coverage(self):
         before, baseline_hex = self.sweep("saved", hex_content=b"control", later_draws_a=(51_000,))

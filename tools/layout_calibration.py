@@ -40,6 +40,7 @@ import math
 from pathlib import Path
 import statistics
 
+from hot_layout import LayoutError, phantasm_playlist
 import layout_cache as lc
 from layout_model import (
     OBJECTIVES, QUALIFICATION_LIMIT_US, control_allowance_us, identify_replacement_policy_abac, percentile,
@@ -51,7 +52,7 @@ from layout_qualify import (
 from layout_records import (
     ALL_LIVE_FRAMES, ModelRecord, SearchDefaults, check_keys, is_commit, is_sha256, record_digest,
 )
-from qualify_phantasm import ROOT, phantasm_playlist, require
+from qualify_phantasm import ROOT, require
 
 FIT_VERSION = 2
 DEFAULT_MODEL = Path(__file__).with_name("phantasm_icache_model.json")
@@ -554,7 +555,8 @@ def main(argv=None):
             json.dump(result, stream, indent=2, sort_keys=True, allow_nan=False)
             stream.write("\n")
         return status
-    except (ValueError, KeyError, AttributeError, TypeError, OSError, IndexError, OverflowError, csv.Error) as exc:
+    except (LayoutError, ValueError, KeyError, AttributeError, TypeError, OSError,
+            IndexError, OverflowError, csv.Error) as exc:
         parser.error(str(exc))
 
 

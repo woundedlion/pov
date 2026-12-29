@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 import re
 
-from hot_layout import phantasm_playlist
+from hot_layout import LayoutError, phantasm_playlist
 import layout_model as lm
 from layout_records import FIRST_LIVE_FRAME, SHIPPING_RPM, is_commit, is_sha256
 from parse_phantasm_profile import (
@@ -148,7 +148,7 @@ def main():
             report = plan(args.continuous, roster, targets=args.frames)
         else:
             report = compare(args.continuous, args.screen, roster, targets=args.frames, candidate=args.candidate)
-    except (KeyError, OSError, ValueError) as error:
+    except (KeyError, LayoutError, OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(report, indent=2))
     return 0 if args.plan or report["calibrated"] else 1
