@@ -179,22 +179,12 @@ hs_fw_pio() {
   PLATFORMIO_BUILD_DIR=$dir pio run -e "$env" ${HS_PIO_JOBS:+-j "$HS_PIO_JOBS"} "$@"
 }
 
-hs_fw_needs_map() {
-  case $1 in
-    phantasm|profile|profile_o3) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
 # rc 0 when <entry> is an intact image stored under <key>.
 hs_fw_cache_check_entry() {
-  local entry=$1 key=$2 env=$3 recorded actual ext
+  local entry=$1 key=$2 recorded actual ext
   [ -f "$entry/meta" ] && [ -f "$entry/build.log" ] || return 1
   [ "$(sed -n 's/^key //p' "$entry/meta")" = "$key" ] || return 1
   for ext in elf hex map; do
-    if [ "$ext" = map ] && ! hs_fw_needs_map "$env"; then
-      continue
-    fi
     [ -f "$entry/firmware.$ext" ] || return 1
     recorded=$(sed -n "s/^${ext}_sha256 //p" "$entry/meta")
     actual=$(sha256sum "$entry/firmware.$ext" 2>/dev/null | cut -d' ' -f1) || return 1
@@ -209,14 +199,11 @@ hs_fw_stage_image() {
     HS_FW_STAGE=$(mktemp -d .pio/hs-stage.XXXXXX) || return 1
   fi
   dest=$(mktemp -d "$HS_FW_STAGE/image.XXXXXX") || return 1
-  cp "$src/meta" "$src/build.log" "$src/firmware.elf" "$src/firmware.hex" "$dest/" || return 1
-  if hs_fw_needs_map "$env"; then
-    cp "$src/firmware.map" "$dest/" || return 1
-  fi
+  cp "$src/meta" "$src/build.log" "$src/firmware.elf" "$src/firmware.hex" "$src/firmware.map" "$dest/" || return 1
   if [ -f "$src/envdump.txt" ]; then
     cp "$src/envdump.txt" "$dest/" || return 1
   fi
-  hs_fw_cache_check_entry "$dest" "$key" "$env" || {
+  hs_fw_cache_check_entry "$dest" "$key" || {
     echo "fw_cache: $env image changed while staging" >&2
     return 1
   }
@@ -235,7 +222,7 @@ hs_fw_cache_lookup() {
   hs_fw_cache_key "$env" || return
   [ "${HS_FW_CACHE:-1}" != 0 ] || return 1
   entry=$(hs_fw_cache_root)/$HS_FW_KEY
-  if hs_fw_cache_check_entry "$entry" "$HS_FW_KEY" "$env"; then
+  if hs_fw_cache_check_entry "$entry" "$HS_FW_KEY"; then
     touch "$entry"
     HS_FW_ENTRY=$entry
     return 0
@@ -311,9 +298,8 @@ hs_fw_cache_store() {
   mkdir -p "$root" || return 2
   tmp=$(mktemp -d "$root/.hs-fw-store.XXXXXX") || return 2
   if ! touch "$tmp/.hs-fw-store" ||
-     ! cp "$dir/firmware.elf" "$dir/firmware.hex" "$tmp/" ||
+     ! cp "$dir/firmware.elf" "$dir/firmware.hex" "$dir/firmware.map" "$tmp/" ||
      ! cp "$log" "$tmp/build.log" ||
-     { { hs_fw_needs_map "$env" || [ -f "$dir/firmware.map" ]; } && ! cp "$dir/firmware.map" "$tmp/"; } ||
      { [ -n "$envdump" ] && ! cp "$envdump" "$tmp/envdump.txt"; }; then
     rm -rf "$tmp"
     return 2
@@ -323,17 +309,15 @@ hs_fw_cache_store() {
     printf 'commit %s\n' "$(git rev-parse HEAD)"
     printf 'hex_sha256 %s\n' "$(sha256sum "$tmp/firmware.hex" | cut -d' ' -f1)"
     printf 'elf_sha256 %s\n' "$(sha256sum "$tmp/firmware.elf" | cut -d' ' -f1)"
-    if [ -f "$tmp/firmware.map" ]; then
-      printf 'map_sha256 %s\n' "$(sha256sum "$tmp/firmware.map" | cut -d' ' -f1)"
-    fi
+    printf 'map_sha256 %s\n' "$(sha256sum "$tmp/firmware.map" | cut -d' ' -f1)"
   } >"$tmp/meta"
   entry=$root/$HS_FW_KEY
-  if ! hs_fw_cache_check_entry "$entry" "$HS_FW_KEY" "$env"; then
+  if ! hs_fw_cache_check_entry "$entry" "$HS_FW_KEY"; then
     rm -rf "$entry"
   fi
   if ! mv -T "$tmp" "$entry" 2>/dev/null; then
     rm -rf "$tmp"
-    hs_fw_cache_check_entry "$entry" "$HS_FW_KEY" "$env" || return 2
+    hs_fw_cache_check_entry "$entry" "$HS_FW_KEY" || return 2
   fi
   HS_FW_ENTRY=$entry
   hs_fw_cache_prune || echo "fw_cache: could not prune old entries" >&2

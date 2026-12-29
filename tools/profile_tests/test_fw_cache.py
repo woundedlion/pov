@@ -272,6 +272,15 @@ class CacheStore(FirmwareCacheFixture):
         (entry / "firmware.map").write_bytes(b"another map")
         self.assertEqual(self.fw("hs_fw_cache_lookup profile").returncode, 1)
 
+    def test_holosphere_stages_and_validates_the_map(self):
+        result = self.fw(
+            'hs_fw_cache_build holosphere && '
+            'hs_fw_stage_image "$HS_FW_ENTRY" holosphere "$HS_FW_KEY" && '
+            'cmp "$HS_FW_IMAGE/firmware.map" "$HS_FW_ENTRY/firmware.map" && '
+            'echo tampered > "$HS_FW_ENTRY/firmware.map"')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.fw("hs_fw_cache_lookup holosphere").returncode, 1)
+
     def test_a_corrupted_entry_is_a_miss(self):
         stored = self.build_and_store()
         self.assertEqual(stored.returncode, 0, stored.stdout + stored.stderr)
