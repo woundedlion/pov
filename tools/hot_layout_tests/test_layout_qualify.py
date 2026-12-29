@@ -96,7 +96,7 @@ class CaptureParsingAndIntervalTests(TempDirCase):
             ],
         )
 
-    def test_parse_hardware_capture_rejects_missing_closing_row_or_frame_gap(self) -> None:
+    def test_parse_hardware_capture_rejects_incomplete_slots_and_invalid_frames(self) -> None:
         unclosed = (
             "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n"
             "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
@@ -106,22 +106,19 @@ class CaptureParsingAndIntervalTests(TempDirCase):
             "build idx=1 build=30 window=40 budget=100 margin=60 us\n"
             "ft 63000 2\n"
         )
-        gapped = (
-            "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n"
-            "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
-            "ft 45000 2\n"
-            "ft 45500 4\n"
-            "build idx=1 build=30 window=40 budget=100 margin=60 us\n"
-        )
         bad_unclosed = write_capture(self.root / "unclosed.log", unclosed, with_receipt=False)
         bad_partial = write_capture(self.root / "partial.log", partial, with_receipt=False)
-        bad_gapped = write_capture(self.root / "gapped.log", gapped, with_receipt=False)
         with self.assertRaisesRegex(ValueError, "no completed show slots"):
             lq.parse_hardware_capture(bad_unclosed, ["A", "B"])
         with self.assertRaisesRegex(ValueError, "incomplete closing row"):
             lq.parse_hardware_capture(bad_partial, ["A", "B"])
-        with self.assertRaisesRegex(ValueError, "missing live frame"):
-            lq.parse_hardware_capture(bad_gapped, ["A", "B"])
+        for frame, reason in (("ft 45500 4", "missing live frame"), ("ft 0 3", "invalid draw duration")):
+            with self.subTest(frame=frame):
+                payload = unclosed + f"{frame}\nbuild idx=1 build=30 window=40 budget=100 margin=60 us\n"
+                path = write_capture(self.root / "invalid.log", payload, with_receipt=False)
+                with self.assertRaises(ValueError) as error:
+                    lq.parse_hardware_capture(path, ["A", "B"])
+                self.assertEqual(str(error.exception), f"{path}: A: {reason}")
 
     def test_stored_runs_must_state_overruns(self) -> None:
         run = make_run([make_slot()])

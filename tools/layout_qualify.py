@@ -365,11 +365,11 @@ def parse_hardware_capture(
                 qualify_phantasm.require(bool(active_frames), f"{log_path}: {prev_effect} has no live draws")
                 qualify_phantasm.require(
                     are_contiguous_live(active_frames),
-                    f"{prev_effect}: missing live frame",
+                    f"{log_path}: {prev_effect}: missing live frame",
                 )
                 qualify_phantasm.require(
                     all(duration > 0 for duration in active_frames.values()),
-                    f"{prev_effect}: invalid draw duration",
+                    f"{log_path}: {prev_effect}: invalid draw duration",
                 )
                 spills = sum(duration > DISPLAY_WINDOW_US for duration in active_frames.values())
                 slot_overruns = cumulative_overruns - active_overrun_start
