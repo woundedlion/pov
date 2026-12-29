@@ -284,7 +284,7 @@ resolve_joined(const ForestT &forest, const Animation::BranchBlockHeader &blk,
  * @brief Swept SDF polyline stroke over Scan-flagged blocks of BranchGrowth.
  */
 struct BranchForest {
-  /** @brief Maximum members per Scan group draw (`SCAN_RUN + JOIN_LIMIT`). */
+  /** @brief Default maximum members per Scan group draw. */
   static constexpr size_t DEFAULT_MAX_LINES =
       static_cast<size_t>(Animation::BRANCH_DEFAULT_SCAN_RUN) +
       static_cast<size_t>(Animation::BRANCH_DEFAULT_SCAN_JOIN_LIMIT);

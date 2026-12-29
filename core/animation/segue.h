@@ -33,8 +33,7 @@
  *   float  fill(&t, phase)  — coverage mask; may remap the edge-distance t
  *   Color4 grade(c, phase)  — color regrade after the palette lookup
  *
- * Optional hooks, detected per policy with `requires` by the draw path that
- * consumes them:
+ * `check_policy()` checks the signatures of these optional hooks.
  *
  *   void   retarget(v)               — re-randomize per-transition state
  *   Vector warp(v, phase)            — pre-ripple unit-sphere vertex warp

@@ -104,9 +104,9 @@ struct ParticleSystem {
    * @param system Particle system supplying the active pool and trail history.
    * @param fragment_shader Shader function.
    * @param vertex_shader Optional vertex shader (position pass).
-   * @param deferred_shader Optional second vertex pass, given each fragment and
-   *        its original pre-shader position. Under an active clip it runs only
-   *        for trails with at least one cull-surviving edge.
+   * @param deferred_shader Optional second vertex pass, given each fragment's
+   *        shading registers and original pre-shader position. Under an active
+   *        clip it runs only for trails with at least one cull-surviving edge.
    *        Put per-point work that only affects shading registers here.
    * @param particle_v2 Optional mapper from particle and pool index to v2.
    *        The default stores the pool index. Contract: called exactly once per

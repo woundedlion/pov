@@ -97,7 +97,7 @@ inline void test_config_timing_bounds() {
   Config plain = rd;
   rd.set_effect_revolutions(MIXED);
   expect_rejects(rd, "rejoin_bound_revs() <= rejoin_budget_revs");
-  // The boot repeats are the last beacon when the cadence never fires.
+  // Post-commit repeats outlast the lone cadence beacon at revolution 1.
   plain.revs_per_effect = 17;
   HS_EXPECT_EQ(plain.commit_beacon_gap_revs(0), 20u);
 

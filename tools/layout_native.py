@@ -365,7 +365,8 @@ def build(output: Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build", type=Path, required=True, metavar="LIBRARY")
+    parser.add_argument("--build", type=Path, required=True, metavar="LIBRARY",
+                        help=f"Build the shared library for {LIBRARY_ENV}.")
     try:
         build(parser.parse_args().build)
     except (OSError, subprocess.CalledProcessError) as exc:

@@ -667,7 +667,8 @@ struct Ring {
   }
 
   /** @brief Draws a ring from endpoint vertex motion at column time.
-   * @details The column-time route sets only v0 and v2.
+   * @details At column time v1 varies by route and does not hold the ring's
+   * cumulative arc length.
    * @tparam W,H Canvas dimensions.
    * @tparam PipelineT,ShaderT Pipeline and shader types.
    * @param pipeline Rendering pipeline.
@@ -951,7 +952,8 @@ template <typename Projection> struct Polygon {
 struct DistortedRing {
   /** @brief Draws a warped ring from constant-rate great-circle vertex paths
    * and world poses.
-   * @details The column-time route sets only v0 and v2.
+   * @details At column time v1 varies by route and does not hold the ring's
+   * cumulative arc length.
    * @tparam W,H Canvas dimensions.
    * @tparam PipelineT,ShaderT Pipeline and shader types.
    * @param pipeline Rendering pipeline.

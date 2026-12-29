@@ -41,8 +41,8 @@ struct SpriteOptions {
 /**
  * @brief An animation that draws a sprite while managing its fade-in/out
  * effects.
- * @details An indefinite sprite (duration -1) completes only when canceled; cancel()
- * fires its `.then()` callback.
+ * @details An indefinite sprite (duration -1) completes only when canceled.
+ * The next `Timeline::step()` runs its `.then()` callback.
  */
 class Sprite : public AnimationBase<Sprite> {
 public:
@@ -385,9 +385,8 @@ apply_signed_axis_attractor(uint16_t &life, math::Vector &velocity,
 /**
  * @brief A physics-based particle system with emitters and attractors.
  *
- * PERPETUAL (duration -1, no repeat): reaches done() only through cancel(),
- * which also fires any `.then()` callback. Drive follow-on behavior from a
- * finite animation, or cancel() it explicitly.
+ * This perpetual animation (duration -1, no repeat) completes only when
+ * canceled. The next `Timeline::step()` runs its `.then()` callback.
  *
  * @tparam W Display width in columns. The default `motion_cap` is
  *           2*PI/W radians per frame.

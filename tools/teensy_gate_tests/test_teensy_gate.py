@@ -112,7 +112,7 @@ HISTORICAL_BUDGETS = {
     }
 }
 
-# Verbatim toolchain output; all committed, so a missing one is a deleted fixture.
+# Captured toolchain output. A missing file indicates a deleted fixture.
 REAL_CAPTURES = (
     "holosphere_readelf_secs.txt",
     "holosphere_readelf_syms.txt",

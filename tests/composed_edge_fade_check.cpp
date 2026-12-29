@@ -2,6 +2,9 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief Compile-time check that edge-fade coverage requires a projection edge distance.
+ */
 #include "core/render/pullback/composed_effect.h"
 
 template <typename B>

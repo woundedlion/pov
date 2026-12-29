@@ -36,7 +36,7 @@ struct SurfaceFrame {
   float amplitude;  ///< Peak rotation (rad), magnitude <= `MAX_INTERVALS` / 24.
   bool opposite;    ///< Toggles the rotation sense past the equator.
   float opacity;    ///< Frame opacity.
-  const BakedPalette &palette;            ///< Palette sampled by radius.
+  const BakedPalette &palette;            ///< Radius palette mirrored at 0.5.
   const math::Orientation<> &orientation; ///< Surface orientation.
 };
 

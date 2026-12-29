@@ -424,7 +424,9 @@ public:
   }
 
   /** @brief Captures a live generated cycle in an independently owned cycle.
-   * @param source Generated cycle to copy. */
+   * @param source Generated cycle to copy.
+   * @pre This cycler was initialized by `init_generated()` with the source's
+   *      dwell and fade frame counts. */
   HS_FLASH_MEMBER void copy_generated(const PaletteCycler &source) {
     HS_CHECK(source.from_slot != nullptr && source.to_slot != nullptr,
              "PaletteCycler copy needs a generated source");

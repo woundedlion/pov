@@ -105,8 +105,8 @@ def evolve(ref, recipe, resolved, incumbent, metas, finalists, joint, screen, *,
            budget, seed, measured=(), max_members=8):
     """Return up to budget distinct new trials, including rejected screens for audit.
 
-    Finalists and joints have full replay scores. Measured seeds come from
-    layout_portfolio._measured_choices. The callback screens a batch in place.
+    Finalists and joints have full replay scores. Measured seeds are placements
+    with a verified hardware gain on one effect. The callback screens a batch in place.
     """
     if budget < 0 or max_members < 2:
         raise ValueError("evolution requires a nonnegative budget and a member limit >= 2")

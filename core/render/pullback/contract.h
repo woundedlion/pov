@@ -123,8 +123,8 @@ enum class CodeEmission : uint8_t {
 /** @brief Exact reference an approximate policy is measured against. */
 enum class ApproximationOracleId : uint8_t {
   NONE,                         ///< Exact; no oracle.
-  PEIRCE_FAST_SQUARE,           ///< Fast square-layout Peirce projection.
-  HUE_ROTATION_AND_NOISE_LUTS,  ///< LUT hue rotation and sphere modulation.
+  PEIRCE_FAST_SQUARE,           ///< Exact square-layout Peirce projection.
+  HUE_ROTATION_AND_NOISE_LUTS,  ///< Hue rotation and modulation without LUTs.
   PALETTE_RGB_BLEND_TO_LAB_LUT, ///< RGB-first temporal palette conversion.
   HEX_CELL_ENDPOINTS, ///< Analytic fixed hex-cell source sampled at both endpoints.
   RIPPLE_WAVE_KERNELS, ///< Grouped ripple kernels evaluated per sample.

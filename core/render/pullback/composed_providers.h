@@ -475,7 +475,8 @@ struct WarpProvider {
   /** @brief Reads the prepared affine translation for each source lattice.
    * @param frame Column frame carrying the morph state.
    * @param live Prepared affine transform with endpoint offsets.
-   * @return Offsets relative to the live plane, or zero offsets when unmixed. */
+   * @return Offsets relative to the live plane, or zero offsets when the
+   *         morph is unpaired. */
   static Source::EndpointOffsets
   endpoint_offsets(const FrameState &frame,
                    const Warp::PreparedEndpointAffineSlot &live)

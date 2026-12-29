@@ -1,6 +1,5 @@
-# Holosphere build tasks — thin wrappers over the canonical CMake presets
-# (CMakePresets.json). Run `just` with no arguments (or `just --list`) to see
-# the available recipes.
+# Holosphere build, check, documentation and device tasks.
+# Run `just` with no arguments (or `just --list`) to see the available recipes.
 #
 # WASM recipes load the SDK from EMSDK or the sibling ../emsdk checkout.
 

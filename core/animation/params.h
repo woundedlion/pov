@@ -732,8 +732,8 @@ public:
  * @brief Continuously modulates Mobius parameters to create an evolving warp.
  * @details Uses independently wrapped channel phases at multiple frequencies.
  *
- * PERPETUAL (duration -1, no repeat): reaches done() only through cancel(),
- * which also fires any `.then()` callback.
+ * This perpetual animation (duration -1, no repeat) completes only when
+ * canceled. The next `Timeline::step()` runs its `.then()` callback.
  */
 class MobiusWarpEvolving : public AnimationBase<MobiusWarpEvolving> {
 public:

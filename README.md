@@ -825,7 +825,7 @@ commits no writes.
 | `getShaderChainBindings()` | Acquire the loaded chain's authoring capability, or null for a fixed effect. Release it with `delete()` after use. |
 | `ShaderChainBindings.isValid()` → `bool` | Whether the handle still addresses the live chain incarnation. |
 | `ShaderChainBindings.getProgram()` | Read back the ordered chain entries as `[{instance, operator}]`. Returns `null` for a stale handle. |
-| `ShaderChainBindings.getSnapshot()` | Capture a schema-6 snapshot with program, named parameters, required per-modulation-stage recipes, typed clocks/noise/walk state, generated palette bank and pause flag. Returns `null` for a stale handle. `restoreSnapshot` accepts schema versions 5 and 6 and returns `UNSUPPORTED_VERSION` for other versions. Modulation fields travel in `modulation`, not named parameters; sending them as parameters returns `INVALID_VALUE`. |
+| `ShaderChainBindings.getSnapshot()` | Capture a schema-6 snapshot with program, named parameters, required per-modulation-stage recipes, typed clocks/noise/walk state, generated palette bank and pause flag. Returns `null` for a stale handle. `restoreSnapshot` accepts only schema version 6 and returns `UNSUPPORTED_VERSION` for any other version. Modulation fields travel in `modulation`, not named parameters; sending them as parameters returns `INVALID_VALUE`. |
 | `ShaderChainBindings.restoreSnapshot(snapshot)` | Restore atomically; a refusal commits no restoration writes. Side effects of caller accessors during payload cloning are not rolled back. Returns `Module.ChainSnapshotRestoreResult`. |
 | `getPixels()` | Return a zero-copy `Uint16Array` view into WASM linear memory, spanning the active resolution's prefix of the fixed backing buffer |
 | `getBufferLength()` → `int` | Length of the pixel buffer (`W × H × 3`) for sizing the view, and the staleness test for a cached one: a `setResolution` moves this length without detaching the outstanding view |
@@ -925,7 +925,7 @@ The `Daydream` class owns the entire render side. Features:
 | **Linear color pipeline** | `THREE.ColorManagement.enabled = true` and `setPixelRatio(min(devicePixelRatio, 1))`. Colors arriving from WASM are already linear, so no extra conversion. |
 | **OrbitControls camera** | A normal `PerspectiveCamera` plus `OrbitControls` for mouse/touch navigation. |
 | **Keyboard orbit** | A keyboard-focused canvas uses the arrow keys to orbit and `+`/`-` to dolly. During simulator playback, Left/Right select presets unless the canvas has keyboard focus, in which case they orbit. During shader workbench playback, use Left/Right to select presets and Shift+Left/Right to orbit. While paused, plain ArrowRight steps a frame and Shift+ArrowRight orbits right. Pointer focus does not claim those keys, preserving the preset and paused-frame shortcuts on the global handler. |
-| **On-demand repaint** | The animation loop repaints only after a simulation step, camera movement, or `invalidate()`. Any caller that changes visible scene state without either of the first two must call `invalidate()`, especially for changes that must appear while paused. |
+| **On-demand repaint** | The animation loop repaints only after a simulation step, camera movement, POV sweep progress, or `invalidate()`. Any caller that changes visible scene state without one of the first three must call `invalidate()`, especially for changes that must appear while paused. |
 | **Context-loss recovery** | `webglcontextlost` stops GL work, aborts recording, and presents an accessible reload prompt; `webglcontextrestored` clears the lost state and schedules a repaint. |
 | **Picture-in-picture** | A clone of the main camera, placed at the antipode of its orbit position each frame with the hemisphere cull re-aimed to match, renders the opposite hemisphere into a small square bottom-left viewport, or bottom-right in the shader and branching workbenches (`pipOnRight`). Suppressed when Show PiP is off, when `compactViewport` (canvas-container width, or window width when `pipOnRight`, ≤ `MOBILE_BREAKPOINT_PX`), under `navigator.webdriver`, and while recording. |
 | **Axes overlay** | Three `THREE.Line`s for X/Y/Z visible on toggle, plus a `CSS2DRenderer`-backed `LabelPool` for the six axis-direction labels ("X / Y / Z" and "-X / -Y / -Z") with zero allocation per frame. |
@@ -1053,7 +1053,7 @@ generates no code at runtime (asserted by `wasm_smoke.mjs`). `font-src` allows
 
 ### 7.9 Video Recording (`recorder.js`)
 
-A `VideoRecorder` wraps `MediaRecorder` over an offscreen capture canvas's `captureStream(0)`. A capture is due on a tick that advanced the simulation, and the driver issues at most one `recorder.captureFrame()` — which blits the source canvas into the offscreen canvas and requests a frame from the stream — per repaint, because several `requestFrame()` calls in one task carry a single timestamp and the stream cannot emit them as separate video frames. When a detached instance-color alias sends the repaint round again, the due capture joins a `heldCaptures` backlog that drains one frame per subsequent repaint. Manual requests select when images are offered to the track. Encoded timing follows real elapsed time. While the page is hidden, the encoder and elapsed readout pause, so the recording omits that interval. The segmented path captures only ticks where `captureReady()` reports that a composite landed, so a pool overrun can omit a captured image. Browsers without track `requestFrame()` use a wall-clock capture timer. A deterministic simulated image sequence does not guarantee a fixed-rate encoded timeline or byte-identical recordings; browser scheduling, codec behavior, and encoding metadata can differ.
+A `VideoRecorder` wraps `MediaRecorder` over an offscreen capture canvas's `captureStream(0)`. In single-engine mode, a capture is due on a tick that advanced the simulation. In segmented mode, a capture is due on the repaint where `captureReady()` reports a newly landed composite, including the repaint after a paused step. A pool overrun can omit a captured image. The driver issues at most one `recorder.captureFrame()` — which blits the source canvas into the offscreen canvas and requests a frame from the stream — per repaint, because several `requestFrame()` calls in one task carry a single timestamp and the stream cannot emit them as separate video frames. When a detached instance-color alias sends the repaint round again, the due capture joins a `heldCaptures` backlog that drains one frame per subsequent repaint. Manual requests select when images are offered to the track. Encoded timing follows real elapsed time. While the page is hidden, the encoder and elapsed readout pause, so the recording omits that interval. Browsers without track `requestFrame()` use a wall-clock capture timer. A deterministic simulated image sequence does not guarantee a fixed-rate encoded timeline or byte-identical recordings; browser scheduling, codec behavior, and encoding metadata can differ.
 
 Codec priority is MP4/H.264 → WebM/VP9 → WebM/VP8. Capture always goes through the offscreen canvas: it is either scaled to a target height for size-controlled exports, or pinned to the source's start-time size at native resolution. Either way the recorded track's frame size is fixed for the whole session, so a mid-recording resolution change cannot alter the encoded dimensions. The per-frame blit is a centered letterbox/pillarbox fit rather than a plain rescale: the source is scaled until it fills whichever offscreen dimension it reaches first, centered, and the leftover margin is cleared — so a source whose aspect no longer matches the pinned track is bordered, never stretched. A transient 0×0 source mid-resize is skipped and the offscreen keeps its last good frame.
 
@@ -1532,8 +1532,9 @@ baseline sweep, but not the frames to trace.
 protects the effects without a trace, which it compares with the full control
 sweeps before a recommendation.
 `--traces` replaces this tracing and rejects `--effects`, `--trace-frames` and a
-CSV `--profile`. Without adaptive coverage it also rejects `--rebuild traces` and
-`--rebuild render_hashes`. `--device-observations` rejects `--rebuild render_hashes`.
+CSV `--profile`. Without adaptive coverage it also rejects `--device-observations`,
+`--rebuild traces` and `--rebuild render_hashes`. `--device-observations` rejects
+`--rebuild render_hashes`.
 
 For individual offline stages, `tools/flash_layout.py` drives candidate
 exploration and qualification comparisons directly without modifying
@@ -1825,7 +1826,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   │   ├── sphere_tiling.h          Arena-built projected solid faces, edges and their cubemap indices
 │   │   │   ├── sphere_tiling_edges.h    Shared spherical edge query and coverage
 │   │   │   ├── sphere_tiling_derived.h  Tiling edges whose arc records are derived per sample
-│   │   │   ├── spherical_tiling_source.h  ShaderChain tiling parameters and scalar field
+│   │   │   ├── spherical_tiling_source.h  ShaderChain tiling parameter schema and edge-sample blending
 │   │   │   ├── composed_providers.h    Composed-effect provider bindings
 │   │   │   ├── composed_parameters.h   Composed-effect parameter interpolation and validation, runtime storage mixins and Spec kind enums
 │   │   │   ├── composed_planar.h       Composed planar source selection and morphing
@@ -1950,7 +1951,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── placement.h             Rigid and Mobius placement components, prepared maps and their composition
 │   │   ├── placement_binding.h     Single-valued placements bound from a pipeline's leading world stages
 │   │   ├── pipeline_ref.h          Borrowed PipelineRef, Plottable, and plot-provider dispatch
-│   │   ├── spacetime.h             Space-time umbrella (surface, worldlines, poses, fields); TemporalRotation, the Timed tag and geometry-callback work counters
+│   │   ├── spacetime.h             Space-time umbrella (surface, worldlines, poses, fields); TemporalRotation, the Timed tag and timed plot-route work counters
 │   │   ├── spacetime/              Space-time geometry and surface-time shading
 │   │   │   ├── surface.h               SamplingSurface, flat-surface selection and time-slab geometry
 │   │   │   ├── simulation.h            Canvas adapters for time-windowed simulation

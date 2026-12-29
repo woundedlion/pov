@@ -276,7 +276,8 @@ constexpr void for_each_affine_stage(Visit &&visit) {
 }
 
 /** @brief Whether @p FX's affine stage keyed @p Key reads field @p id.
- * @return True for any field of a key no affine stage carries.
+ * @return Whether the compiled stage reads the field. Defaults to true when
+ *         no affine stage carries the key or the field is independent of form.
  * @tparam Key Authored resource key.
  * @tparam FX Composed-effect specialization.
  * @param id Identifier of the parameter field.

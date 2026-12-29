@@ -437,10 +437,7 @@ inline constexpr Solids::Entry NEEDLE_ENTRY = {
     Solids::Category::COMPLEX,
     &TRUNCATED_ICOSAHEDRON_AMBO_RELAX_HK54_NEEDLE_RECIPE};
 
-/**
- * @brief Verifies the first recipe seed uses the Sprite envelope's fade-in
- *        and starts its build at the full-opacity boundary.
- */
+/** @brief The first recipe build starts when the seed's fade-in completes. */
 inline void test_islamicstars_seed_sprite_fade_in() {
   reset_globals();
   IslamicBuildProbe::IS effect;
@@ -457,7 +454,7 @@ inline void test_islamicstars_seed_sprite_fade_in() {
   HS_EXPECT_TRUE(IslamicBuildProbe::build_active(effect));
 }
 
-/** @brief A seed-only recipe displays the whole cube through fade-in. */
+/** @brief A seed-only recipe starts no build and ends fade-in with six faces. */
 inline void test_islamicstars_seed_only_recipe() {
   using P = IslamicBuildProbe;
   reset_globals();

@@ -143,7 +143,7 @@ class ReplayIndex:
         sections: tuple[_Section, ...] | None = None,
         changed_sets: frozenset[int] | None = None,
     ) -> _Snapshot:
-        """Create a full replay anchor for initialization or a crossover."""
+        """Create a full replay anchor for initialization, a crossover or a change of flash membership."""
         result = layout_replay.replay(
             self._runs, self._selectors, placement, policy=self._policy,
             warmup_lines=warm, initial_state=state,

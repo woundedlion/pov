@@ -482,7 +482,7 @@ struct StrandLoopIds {
  *         center curve.
  * @param key Routing and numbering.
  * @param table Solid connectivity table.
- * @param weaves Prepared per-weave crossing tables.
+ * @param weaves Prepared face weaves.
  * @param face_weave Face-to-weave map.
  * @param owner Face index for each half-edge.
  * @param values Destination holding one entry per ribbon loop in walk order,
@@ -702,7 +702,7 @@ struct SphereKnotwork {
     const knotwork_detail::VertexWeave *vertex_weave =
         nullptr;         ///< Shared vertex curves.
     float border = 0.0f; ///< Fraction of the ribbon width reserved for edging.
-    /// Crossing tables indexed by face weave (borrowed from FaceWeaveCache).
+    /// Prepared face weaves borrowed from the caller's `FaceWeaveSlots`.
     std::array<const knotwork_detail::FaceWeave *, knotwork_detail::MAX_WEAVES>
         weaves{};
     /// Cached Sector-0 grids by weave. Null or !grid_valid means full scan.
@@ -1057,7 +1057,7 @@ struct SphereKnotwork {
     Prepared() = default;
     /** @brief Validates and prepares knotwork controls backed by caller caches.
      * @param params Passive knotwork controls.
-     * @param crossings Instance-owned crossing cache.
+     * @param crossings Instance-owned face weave cache.
      * @param solids Instance-owned polyhedron table cache.
      * @param grid_cache Optional instance-owned Sector-0 segment grid cache. */
     template <size_t Endpoints>
@@ -1071,7 +1071,7 @@ struct SphereKnotwork {
 
     /** @brief Resets and prepares knotwork controls in place.
      * @param params Passive knotwork controls.
-     * @param crossings Instance-owned crossing cache.
+     * @param crossings Instance-owned face weave cache.
      * @param solids Instance-owned polyhedron table cache.
      * @param grid_cache Optional instance-owned Sector-0 segment grid cache.
      * @param keep Another prepared recipe borrowing from the same caches. */
@@ -1584,7 +1584,7 @@ struct SphereKnotwork {
    * can overwrite it. Each call with a vertex ornament replaces the
    * previous vertex weave.
    * @param params Knotwork controls.
-   * @param crossings Instance-owned crossing cache.
+   * @param crossings Instance-owned face weave cache.
    * @param solids Instance-owned polyhedron table cache.
    * @param grid_cache Optional Sector-0 segment grid cache.
    * @return Prepared knotwork pattern. */

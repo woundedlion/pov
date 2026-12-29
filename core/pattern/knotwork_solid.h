@@ -74,8 +74,8 @@ static_assert(
 /** @brief Face plane selector and unit-edge tangent basis for one K-gon. */
 struct PolygonFaceFrame {
   math::Vector selector{}; ///< Plane selector or Catalan centroid ray.
-  math::Vector ex{};       ///< Tangent x-axis scaled by 1 / edge_length.
-  math::Vector ey{};       ///< Tangent y-axis scaled by 1 / edge_length.
+  math::Vector ex{};       ///< X tangent / edge length, zero on Catalan solids.
+  math::Vector ey{};       ///< Y tangent / edge length, zero on Catalan solids.
   uint8_t sides = 3;       ///< Polygon side count K in [3, 10].
   uint8_t polar_q = 0;     ///< Quantized |normal.y| in [0, 255].
 };
@@ -233,6 +233,7 @@ struct PolygonSolidTable {
   bool ready = false; ///< Whether this table has been built.
 
   /** @brief Maps an edge-normalized face-local vector to the world.
+   * @pre The solid must be non-Catalan.
    * @param face Frame of a face of this solid.
    * @param v Local vector with z along the face normal.
    * @return World vector at the solid's scale. */

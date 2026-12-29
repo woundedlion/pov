@@ -443,7 +443,7 @@ struct PreparedEndpointAffineSlot : PreparedAffineSlot {
   math::Complex from_offset;  ///< Live translation minus the outgoing one.
   math::Complex to_offset;    ///< Live translation minus the incoming one.
   float mix = 0.0f;           ///< Eased morph position.
-  bool mixed = false;         ///< Whether both endpoints contribute.
+  bool mixed = false;         ///< Whether the morph has paired endpoint data.
 };
 
 /** @brief Vector-noise slot state: the rotation pair plus the loop point. */

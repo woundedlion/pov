@@ -121,7 +121,7 @@ public:
   static constexpr std::array<std::string_view, 2> PRESET_IDS{
       "grid", "second"}; ///< Probe preset IDs.
 
-  /** @brief Returns a probe endpoint and its timed departure.
+  /** @brief Returns a probe endpoint with a snap departure.
    * @param index Probe preset index.
    * @return The endpoint row. */
   static constexpr PresetEntry<Params> preset(size_t index) {

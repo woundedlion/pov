@@ -41,7 +41,7 @@ inline void test_feedback_style_binding() {
 /**
  * @brief Verifies Feedback::plot() forwards its input unchanged: one tap with
  *        the original coord, colour, age and alpha, no Canvas touched.
- * @details The feedback effect lives in flush, not plot.
+ * @details No split frame is held.
  */
 inline void test_feedback_plot_is_passthrough() {
   constexpr int W = 32, H = 32;

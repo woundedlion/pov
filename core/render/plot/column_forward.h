@@ -880,6 +880,7 @@ private:
 /** @brief Draws edges placed ahead of a pipeline's world stages, mapped point
  *         by point at column time, once per spatial copy.
  * @tparam W,H Canvas dimensions.
+ * @tparam GROUP_TIMES Groups history-free plots with column-local taps.
  * @tparam PipelineT Pipeline whose first screen stage anti-aliases.
  * @tparam Endpoints,Shader,Ahead ForwardEdges endpoint, sample and placement
  *         callables.
@@ -892,7 +893,6 @@ private:
  * @param source_positions Shades local rather than world positions.
  * @param chained Each edge leaves its end vertex to the next edge.
  * @param age Incoming age of every sample.
- * @tparam GROUP_TIMES Groups history-free plots with column-local taps.
  * @details Under HOISTS_PLACEMENT the pipeline's leading placement is
  * prepared once per column time, composed after @p ahead, and the draw plots
  * into the stages after it. */

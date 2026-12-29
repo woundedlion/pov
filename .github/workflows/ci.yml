@@ -470,6 +470,7 @@ jobs:
 
       - name: Regenerate reaction-graph table and diff the full file
         run: bash tools/ci/reaction_graph_provenance.sh
+
   # Standalone provenance checks validate bytes; required generator CTests also validate CTest wiring.
   gamut-lut-provenance:
     name: Generated gamut LUT matches committed file
@@ -661,7 +662,6 @@ jobs:
           mkdir -p "$HOME/.local/bin"
           tar -xzf actionlint.tar.gz -C "$HOME/.local/bin" actionlint
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
 
       - name: Lint
         run: just lint

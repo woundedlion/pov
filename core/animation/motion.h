@@ -584,8 +584,8 @@ step_random_walk(math::Vector &position, math::Vector &direction,
  * @details Uses OpenSimplex2 noise to create continuous, turbulent pivoting
  *          motion.
  *
- * PERPETUAL (duration -1, no repeat or self-reset): reaches done() only through
- * cancel(), which also fires any `.then()` callback.
+ * This perpetual animation (duration -1, no repeat or self-reset) completes
+ * only when canceled. The next `Timeline::step()` runs its `.then()` callback.
  * @tparam W The width of the LED display.
  * @tparam CAP Orientation sub-frame capacity.
  */

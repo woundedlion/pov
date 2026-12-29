@@ -313,7 +313,7 @@ inline void test_feedback_half_res_rows_interpolate_across_cuts() {
 }
 
 /**
- * @brief Verifies flush() honors the segment clip like every other rasterizer.
+ * @brief Verifies flush() honors the segment clip.
  * @details The prev frame is bright at every row but the clip restricts
  *          rendering to a sub-band; rows outside the margin-expanded render band
  *          must stay untouched.

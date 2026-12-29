@@ -106,7 +106,8 @@ enum class Reseed : uint8_t {
   ADOPT ///< Uses the arrived solid as the held family seed.
 };
 
-/** Sweep parameter floor for graph edges and recipe steps. */
+/** Sweep parameter floor for graph edges and non-truncate recipe steps.
+ * Truncate steps use `truncate_birth_floor()`. */
 inline constexpr float T_EPS = 0.02f;
 /** Truncate margin below t = 0.5 (ambo) and t = 1. */
 inline constexpr float T_EPS_AMBO = 0.005f;

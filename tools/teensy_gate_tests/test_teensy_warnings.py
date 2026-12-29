@@ -21,7 +21,7 @@ import teensy_warnings as tw      # noqa: E402
 FIX = Path(__file__).resolve().parent / "fixtures"
 REAL_DIR = FIX / "real"
 
-# Verbatim toolchain output; all committed, so a missing one is a deleted fixture.
+# Captured toolchain output. A missing file indicates a deleted fixture.
 REAL_CAPTURES = (
     "cold_env_section.txt",
     "verbose_build_log.txt",

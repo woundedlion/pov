@@ -92,7 +92,7 @@ def allocate(pool, budget, seed, adaptive=True, history=(), evaluate=None):
 
 
 def compare_allocations(pool, budget, seed, history, repeats=1):
-    """Paired offline replay benchmark. The union is available for the actual search."""
+    """Paired offline replay benchmark. The search uses every passing proposal in the pool, picked or not."""
     result = {}
     for name in ("fixed", "adaptive"):
         gains = []

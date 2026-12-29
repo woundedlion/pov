@@ -712,7 +712,7 @@ inline void test_sim_epoch_commit() {
   HS_EXPECT_LT(sim.boards[0].envelope, 1.0f);
 
   // Run to the train start. Through the announce phase (the first R revs of
-  // the B+R+K countdown) every board retains the outgoing effect at zero
+  // the R+K countdown) every board retains the outgoing effect at zero
   // envelope.
   HS_EXPECT_TRUE(sim.run_until(
       [](Sim &s) { return content(s.boards[0].board).commit_pending; },

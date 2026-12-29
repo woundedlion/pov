@@ -88,7 +88,7 @@ enum class BranchColorMode : uint8_t {
   LINEAGE, ///< Palette lookup by root hue, advanced per generation and wrapped.
 };
 
-/** @brief Workbench palette identifier. */
+/** @brief Branch color palette. */
 enum class BranchPalette : uint8_t {
   BIOLUMINESCENT, ///< Cyan-teal bioluminescence.
   PLASMA,         ///< Violet-white arc plasma.
