@@ -221,7 +221,7 @@ inline std::vector<Pixel> render_planar_chord_star(hs_test::StubEffect &fx,
     }
   }
   fx.advance_display();
-  std::vector<Pixel> frame(static_cast<size_t>(W) * H);
+  std::vector<Pixel> frame;
   hs_test::capture_frame<W, H>(fx, frame);
   return frame;
 }
@@ -345,7 +345,6 @@ render_band_split_flower(hs_test::StubEffect &fx, const PlanarShapeCase &flower,
     }
   }
   fx.advance_display();
-  frame.pixels.resize(static_cast<size_t>(W) * H);
   hs_test::capture_frame<W, H>(fx, frame.pixels);
   return frame;
 }

@@ -257,13 +257,8 @@ inline void test_pole_lod_runs_are_canvas_anchored() {
   check(ClipRegion::XClip{}, 0, W, full);
 
   for (int q = 0; q < 4; ++q) {
-    ClipRegion clip{};
-    clip.w = W;
-    clip.h = H;
-    clip.y_end = H;
-    clip.x_start = q * (W / 4);
-    clip.x_end = clip.x_start + (W / 4);
-    clip.margin = 0;
+    const int x0 = q * (W / 4);
+    const auto clip = column_clip<W, H>(x0, x0 + W / 4, 0);
     std::array<int, W> part{};
     check(clip.x_clip(), clip.x_start, clip.x_end, part);
   }

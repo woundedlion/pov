@@ -1434,7 +1434,7 @@ inline void test_scan_branch_forest_joins_forked_child() {
       }
     }
   }
-  HS_EXPECT_TRUE(false);
+  HS_EXPECT(false, "no settled joined child was found");
 }
 
 /** @brief Clipped Scan draws retain joined children outside the parent band. */

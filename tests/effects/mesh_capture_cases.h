@@ -11,6 +11,7 @@
 #include "tests/effects/fixture.h"
 #include "tests/effects/hankin.h"
 #include "tests/effects/islamic_stars.h"
+#include <bit>
 
 namespace hs_test::effects_tests {
 

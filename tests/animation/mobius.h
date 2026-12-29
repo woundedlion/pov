@@ -11,7 +11,9 @@
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include "tests/animation/canvas_fixture.h"
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <limits>
 #include <numbers>

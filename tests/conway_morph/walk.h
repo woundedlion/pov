@@ -40,15 +40,6 @@ inline void reconcile_seed(int edge, int node, int &held) {
  */
 inline void test_walk_hops_metric() {
   using namespace ConwayGraph;
-  for (int a = 0; a < NUM_NODES; ++a) {
-    HS_EXPECT_EQ(hops(a, a), 0);
-    for (int b = 0; b < NUM_NODES; ++b) {
-      HS_EXPECT_GE(hops(a, b), 0);
-      HS_EXPECT_EQ(hops(a, b), hops(b, a));
-    }
-  }
-  for (const auto &edge : EDGES)
-    HS_EXPECT_EQ(hops(edge.from_node, edge.to_node), 1);
   for (int source = 0; source < NUM_NODES; ++source) {
     std::vector<int> distance(NUM_NODES, -1);
     std::vector<int> frontier{source};

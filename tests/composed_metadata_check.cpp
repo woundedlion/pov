@@ -6,6 +6,8 @@
  * @brief Compile-time checks for composed-effect metadata and modulation.
  */
 #include "core/render/pullback/composed_effect.h"
+#include <array>
+#include <type_traits>
 
 static_assert(
     Pullback::ComposedDetail::PathTracked<Pullback::Warp::CurlFlow<

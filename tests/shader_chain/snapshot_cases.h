@@ -72,7 +72,7 @@ inline void test_shader_chain_snapshot_roundtrip() {
       HS_EXPECT_TRUE(op.op->runtime.restore_state(storage.data(), captured));
       op.op->runtime.destroy(storage.data());
     }
-    HS_EXPECT_TRUE(saved.palette_bank->cycles[0].next_sequence > 2);
+    HS_EXPECT_GT(saved.palette_bank->cycles[0].next_sequence, 2u);
     HS_EXPECT_TRUE(saved.palette_bank->cycles[1].display_dirty);
     for (size_t frame = 0; frame < frames.size(); ++frame) {
       effect.draw_frame();
@@ -401,6 +401,14 @@ inline void test_shader_chain_runtime_codec_refusals() {
     In::Op::FieldPhaseState field_state{0.5f};
     refused(field_state, value);
   }
+  In::Op::SourceClockState source_state{0.1f, 0.2f, 0.3f};
+  refused(source_state, In::SourceClockSnapshot{7.0f, 0.0f, 0.0f});
+  refused(source_state, In::SourceClockSnapshot{0.0f, 7.0f, 0.0f});
+  refused(source_state, In::SourceClockSnapshot{0.0f, 0.0f, 7.0f});
+  In::Op::TwistOrbitState twist_state{0.1f, 0.2f};
+  refused(twist_state, In::SourceClockSnapshot{7.0f, 0.0f, 0.0f});
+  refused(twist_state, In::SourceClockSnapshot{0.0f, 7.0f, 0.0f});
+  refused(twist_state, In::SourceClockSnapshot{0.0f, 0.0f, 1.0f});
   In::Op::PlanarSourceState planar_state;
   const In::PlanarSourceClockSnapshot planar{
       {0.25f, 0.5f, 0.75f}, {0.3f, 0.6f, 0.9f}, {0.5f, 42}};

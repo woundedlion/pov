@@ -61,11 +61,8 @@ struct PetalFlowWhiteBox {
         for (int i = 0; i < PF::NUM_SAMPLES; ++i) {
           vertices[i] = fx.ring_vertex(i, expf(travel), twist);
           if (displacement != 0.0f) {
-            const auto world = math::rotate(vertices[i], pose);
-            vertices[i] =
-                math::rotate(hs_test::displace_reference_rows<DEFAULT_H>(
-                                 world, displacement),
-                             pose.conjugate());
+            vertices[i] = hs_test::displace_reference_vertex<DEFAULT_H>(
+                vertices[i], pose, displacement);
           }
         }
         Color4 shade = fx.palette.get(ring.hue).color;

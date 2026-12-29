@@ -18,7 +18,6 @@
 #include "tests/effects/fixture.h"
 #include "tests/effects/mesh_seam_oracle.h"
 #include "tests/probe_test_util.h"
-#include "tests/effects/parameter_probe.h"
 
 namespace hs_test::effects_tests {
 

@@ -1226,16 +1226,12 @@ inline void test_meshstate_move_clears_source_views() {
 
 /** @brief Checks that cloning rebinds storage and copies the topology key.
  * @tparam Mesh Source and destination type.
- * @param src Mesh to classify and clone.
+ * @param src Mesh to clone.
  * @param src_arena Storage for the source and original clone.
  * @param dst_arena Storage for the replacement clone. */
 template <MeshLike Mesh>
 inline void check_clone_rebinds_bound_destination(Mesh &src, Arena &src_arena,
                                                   Arena &dst_arena) {
-  src.topology.bind(src_arena, src.face_counts.size());
-  for (size_t i = 0; i < src.face_counts.size(); ++i)
-    src.topology.push_back(static_cast<uint16_t>(100 + i));
-
   Mesh dst;
   MeshOps::clone(src, dst, src_arena);
   const auto *old_vertices = dst.vertices.data();

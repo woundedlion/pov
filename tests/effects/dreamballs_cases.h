@@ -643,7 +643,7 @@ inline void test_dreamballs_select_mid_fade_out_respawns() {
 }
 
 /** @brief Pose rotation per frame at the peak of a view spin, radians. */
-inline constexpr float FAST_SPIN = 0.12f;
+inline constexpr float DREAMBALLS_FAST_SPIN = 0.12f;
 
 /** @brief DreamBalls orbit, transported framing, pose and fade match frozen
  * columns within half of the frame error limit, and within the full limit
@@ -652,7 +652,7 @@ inline void test_dreamballs_temporal_source_oracle() {
   const ScopedTemporalSampling temporal_sampling(true);
   for (int scene = 0; scene < 4; ++scene) {
     const bool woven = scene == 1 || scene == 3, newborn = scene == 2;
-    const float spin = scene == 3 ? FAST_SPIN : 0.012f;
+    const float spin = scene == 3 ? DREAMBALLS_FAST_SPIN : 0.012f;
     auto render = [woven, newborn, spin](bool timed, float fraction,
                                          float displacement) {
       return DreamBallsWhiteBox::render_temporal_scene(
@@ -695,7 +695,8 @@ inline void test_dreamballs_column_work_is_bounded() {
       HS_EXPECT_LT(counts.column_boundary_samples * 8, counts.column_samples);
     }
   Spacetime::geometry_counters = {};
-  DreamBallsWhiteBox::render_temporal_scene({.woven = true, .spin = FAST_SPIN});
+  DreamBallsWhiteBox::render_temporal_scene(
+      {.woven = true, .spin = DREAMBALLS_FAST_SPIN});
   const auto &spun = Spacetime::geometry_counters;
   HS_EXPECT_GT(spun.column_path_evaluations, 0u);
   HS_EXPECT_GT(spun.endpoint_evaluations, 0u);

@@ -206,7 +206,7 @@ inline std::vector<Pixel> render_particle_trail(const StubParticle &particle,
   }
   fx.advance_display();
 
-  std::vector<Pixel> pixels(static_cast<size_t>(W) * H);
+  std::vector<Pixel> pixels;
   hs_test::capture_frame<W, H>(fx, pixels);
   return pixels;
 }
@@ -478,18 +478,19 @@ inline std::vector<Pixel> particle_reference_frame(StubSystem &sys, Shade shade,
     Plot::ParticleSystem::draw<W, H>(filters, c, sys, shade, combined);
   }
   fx.advance_display();
-  std::vector<Pixel> ref(static_cast<size_t>(W) * H);
+  std::vector<Pixel> ref;
   hs_test::capture_frame<W, H>(fx, ref);
   return ref;
 }
 
 /** @brief Renders a clipped particle band against a precomputed full frame. */
 template <int W, int H, typename Shade, typename... Shaders>
-inline RenderBandDiff particle_band_diff(StubSystem &sys, const int (&band)[4],
+inline RenderBandDiff particle_band_diff(StubSystem &sys,
+                                         const ClipWindow &band,
                                          const std::vector<Pixel> &reference,
                                          Shade shade, Shaders &&...shaders) {
   hs_test::StubEffect fx(W, H);
-  fx.set_clip(band[0], band[1], band[2], band[3]);
+  fx.set_clip(band.y0, band.y1, band.x0, band.x1);
   Pipeline<W, H> filters;
   {
     Canvas canvas(fx);
@@ -519,9 +520,8 @@ struct ParticleParityShaders {
   }
 };
 
-/** @brief Clip bands the 96x48 ParticleSystem parity sweeps run, as
- * {y0, y1, x0, x1}. */
-inline constexpr int PARTICLE_PARITY_BANDS[4][4] = {
+/** @brief Clip bands for 96x48 ParticleSystem parity sweeps. */
+inline constexpr ClipWindow PARTICLE_PARITY_BANDS[] = {
     {0, 24, 0, 48},   // quadrant; margin wraps rs past the seam
     {12, 36, 48, 96}, // opposite half
     {0, 48, 20, 70},  // interior wedge

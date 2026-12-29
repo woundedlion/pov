@@ -144,7 +144,8 @@ class RankTests(unittest.TestCase):
             objective="max_min",
         )
         self.assertTrue(result.frontier["empty_tested_pool"])
-        self.assertEqual(len(session.scorer.reference.layout.workload_evaluations["x"].assumption_peaks_us), 9)
+        peaks = session.scorer.reference.layout.workload_evaluations["x"].assumption_peaks_us
+        self.assertEqual(set(peaks), set(ls.required_assumptions(lr.ModelRecord())))
         self.assertFalse(result.shortlist)
 
     def test_search_separates_targeted_gains_from_untraced_margin(self):

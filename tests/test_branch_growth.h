@@ -538,6 +538,16 @@ inline void test_steered_births_track_tip_time() {
   }
 }
 
+/** @brief Finds the first active tip still growing.
+ * @param sim Simulation to inspect.
+ * @return Borrowed tip or null if none is growing. */
+inline const BranchTip *first_growing_tip(const TestSim &sim) {
+  for (const BranchTip &tip : sim.tip_pool())
+    if (tip.active() && tip.growing())
+      return &tip;
+  return nullptr;
+}
+
 /** @brief A steered node born before its run's decoded start lands on that
  *         start. */
 inline void test_steered_continuation_birth_after_slowdown() {
@@ -566,10 +576,7 @@ inline void test_steered_continuation_birth_after_slowdown() {
     p.growth_speed = 0.05f;
     sim.set_params(p);
 
-    const BranchTip *root = nullptr;
-    for (const BranchTip &tip : sim.tip_pool())
-      if (tip.active() && tip.growing())
-        root = &tip;
+    const BranchTip *root = first_growing_tip(sim);
     HS_EXPECT_TRUE(root != nullptr);
     if (!root)
       continue;
@@ -818,16 +825,6 @@ inline void test_regrow_resets_noise_phase_mapping() {
   HS_EXPECT_GT(nodes_compared, 1u);
 }
 
-/** @brief Finds the first active tip still growing.
- * @param sim Simulation to inspect.
- * @return Borrowed tip or null if none is growing. */
-inline const BranchTip *first_growing_tip(const TestSim &sim) {
-  for (const BranchTip &tip : sim.tip_pool())
-    if (tip.active() && tip.growing())
-      return &tip;
-  return nullptr;
-}
-
 /** @brief Steered chains agree closely between 16 fps and 32 fps simulation cadences. */
 inline void test_steered_frame_rate_invariance() {
   BranchingParams p = branch_configs::TENDRILS_PARAMS;
@@ -848,8 +845,7 @@ inline void test_steered_frame_rate_invariance() {
   HS_EXPECT_TRUE(tip16 != nullptr && tip32 != nullptr);
   if (!tip16 || !tip32)
     return;
-  const float arc_err =
-      acosf(hs::clamp(math::dot(tip16->pos, tip32->pos), -1.0f, 1.0f));
+  const double arc_err = chord_angle_between(tip16->pos, tip32->pos);
   HS_EXPECT_LT(arc_err, 0.05f);
   HS_EXPECT_NEAR(tip16->arc_since_split, tip32->arc_since_split, 0.03f);
 }
@@ -1480,10 +1476,11 @@ inline void test_clock_rebase() {
   const uint32_t root_time = sim.frame_end_q8() - Animation::BRANCH_REBASE_STEP;
   sim.advance(CROSSING_FRAMES);
   HS_EXPECT_EQ(sim.frame_end_q8(), root_time + delta);
-  uint16_t root_slot = BRANCH_NO_SLOT;
-  for (const auto &tip : sim.tip_pool())
-    if (tip.active() && tip.growing())
-      root_slot = tip.block_slot;
+  const BranchTip *root = first_growing_tip(sim);
+  HS_EXPECT_TRUE(root != nullptr);
+  if (!root)
+    return;
+  const uint16_t root_slot = root->block_slot;
   HS_EXPECT_NE(root_slot, BRANCH_NO_SLOT);
   for (int i = 0; i < 56; ++i)
     sim.advance(1.0f);
@@ -1813,8 +1810,7 @@ inline void test_scan_metadata_invariants() {
           have_join = true;
         }
         if (have_join) {
-          const float jd =
-              acosf(hs::clamp(math::dot(cap_axis, join_p), -1.0f, 1.0f));
+          const float jd = Animation::detail::unit_arc(cap_axis, join_p);
           HS_EXPECT_LE(jd, cap_rad);
         }
         auto member_start = join_p;
@@ -1824,8 +1820,8 @@ inline void test_scan_metadata_invariants() {
           const BranchScanNode sn = o.sim->read_scan_node(*b, r, k);
           if (sn.base.member_end()) {
             if (k > 0u || have_join) {
-              const float arc = acosf(hs::clamp(
-                  math::dot(member_start, sn.base.pos()), -1.0f, 1.0f));
+              const float arc =
+                  Animation::detail::unit_arc(member_start, sn.base.pos());
               HS_EXPECT_GE(sn.arc_units * unit, arc);
               HS_EXPECT_LT(sn.arc_units * unit - arc, unit);
             }
@@ -1833,8 +1829,7 @@ inline void test_scan_metadata_invariants() {
           }
           HS_EXPECT_GE(sn.lat_i16, grp.lat_min_i16 - 2);
           HS_EXPECT_LE(sn.lat_i16, grp.lat_max_i16 + 2);
-          const float d =
-              acosf(hs::clamp(math::dot(cap_axis, sn.base.pos()), -1.0f, 1.0f));
+          const float d = Animation::detail::unit_arc(cap_axis, sn.base.pos());
           HS_EXPECT_LE(d, cap_rad);
           checked_group = true;
         }
@@ -2544,7 +2539,7 @@ inline void test_planned_scan_terminal_continuation_heading() {
       return;
     }
   }
-  HS_EXPECT_TRUE(false);
+  HS_EXPECT(false, "no child block was found after the terminal run");
 }
 
 /** @brief Retiring a fork's first run releases its growth count during a tail. */
@@ -2958,7 +2953,7 @@ inline void test_compacted_steered_plot_origin() {
     }
     retained = true;
   }
-  HS_EXPECT_TRUE(false);
+  HS_EXPECT(false, "the second run never expired");
 }
 
 inline int run_branch_growth_tests() {

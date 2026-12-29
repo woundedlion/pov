@@ -108,22 +108,21 @@ class Main(unittest.TestCase):
         def wait(self):
             return self.rc
 
-    def _run(self, lines, rc):
-        for target, name, value in (
-                (tst.shutil, "which", "pio"),
-                (tst.subprocess, "Popen", self._FakePio(lines, rc))):
-            patcher = mock.patch.object(target, name, return_value=value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+    def _run(self, argv, process=None, *, on_build=None, on_snapshot=None, on_record=None):
         err = io.StringIO()
-        with contextlib.redirect_stdout(io.StringIO()):
-            with contextlib.redirect_stderr(err):
-                return tst.main(["holosphere"]), err.getvalue()
+        with (mock.patch.object(tst.shutil, "which", return_value="pio"),
+              mock.patch.object(tst.subprocess, "Popen", return_value=process, side_effect=on_build) as build,
+              mock.patch.object(tst.subprocess, "call", return_value=0, side_effect=on_record) as record,
+              mock.patch.object(tst.teensy_size_trail, "working_tree", return_value="pre-build",
+                                side_effect=on_snapshot) as snapshot,
+              contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err)):
+            rc = tst.main(argv)
+        return rc, err.getvalue(), build, record, snapshot
 
     def test_malformed_size_line_still_propagates_the_pio_exit_code(self):
         log = _env_chunk("holosphere", extra=[
             "teensy_size:   FLASH: unavailable   free for files: 1883136"])
-        rc, err = self._run(log, 3)
+        rc, err, *_ = self._run(["holosphere"], self._FakePio(log, 3))
         self.assertEqual(rc, 3)
         self.assertIn("unparsable teensy_size output", err)
 
@@ -147,7 +146,7 @@ class Main(unittest.TestCase):
 
     def test_a_clean_run_returns_the_pio_exit_code(self):
         log = _env_chunk("holosphere", "good_teensy_size.txt")
-        self.assertEqual(self._run(log, 0)[0], 0)
+        self.assertEqual(self._run(["holosphere"], self._FakePio(log, 0))[0], 0)
 
     def test_record_trail_runs_after_a_successful_build_and_is_nonfatal(self):
         for build_status in (0, 3):
@@ -155,13 +154,11 @@ class Main(unittest.TestCase):
                 events = []
                 process = self._FakePio(_env_chunk("phantasm"), build_status)
                 process.wait = lambda: events.append("built") or build_status
-                with mock.patch.object(tst.shutil, "which", return_value="pio"), \
-                        mock.patch.object(tst.teensy_size_trail, "working_tree",
-                                          side_effect=lambda: events.append("snapshot") or "pre-build") as snapshot, \
-                        mock.patch.object(tst.subprocess, "Popen", return_value=process) as build, \
-                        mock.patch.object(tst.subprocess, "call", side_effect=lambda argv: events.append(argv) or 1), \
-                        contextlib.redirect_stdout(io.StringIO()):
-                    self.assertEqual(tst.main(["--record-trail"]), build_status)
+                rc, _, build, _, snapshot = self._run(
+                    ["--record-trail"], process,
+                    on_snapshot=lambda: events.append("snapshot") or "pre-build",
+                    on_record=lambda argv: events.append(argv) or 1)
+                self.assertEqual(rc, build_status)
                 self.assertEqual(build.call_args.args[0], ["pio", "run"])
                 snapshot.assert_called_once_with()
                 expected = ["snapshot", "built"]
@@ -173,31 +170,21 @@ class Main(unittest.TestCase):
     def test_build_overrides_build_without_recording(self):
         for variable in tst.teensy_size_trail.BUILD_OVERRIDES:
             with self.subTest(variable=variable):
-                errors = io.StringIO()
-                with mock.patch.dict(tst.os.environ, {variable: "override"}, clear=True), \
-                        mock.patch.object(tst.shutil, "which", return_value="pio"), \
-                        mock.patch.object(tst.teensy_size_trail, "working_tree") as snapshot, \
-                        mock.patch.object(tst.subprocess, "Popen", return_value=self._FakePio([], 0)) as build, \
-                        mock.patch.object(tst.subprocess, "call") as record, \
-                        contextlib.redirect_stderr(errors):
-                    self.assertEqual(tst.main(["--record-trail"]), 0)
+                with mock.patch.dict(tst.os.environ, {variable: "override"}, clear=True):
+                    rc, err, build, record, snapshot = self._run(["--record-trail"], self._FakePio([], 0))
+                self.assertEqual(rc, 0)
                 build.assert_called_once()
                 snapshot.assert_not_called()
                 record.assert_not_called()
-                self.assertIn(f"{variable} overrides build inputs", errors.getvalue())
+                self.assertIn(f"{variable} overrides build inputs", err)
 
     def test_failed_snapshot_builds_without_recording(self):
-        errors = io.StringIO()
-        with mock.patch.object(tst.shutil, "which", return_value="pio"), \
-                mock.patch.object(tst.teensy_size_trail, "working_tree",
-                                  side_effect=tst.teensy_size_trail.GitError("no git tree")), \
-                mock.patch.object(tst.subprocess, "Popen", return_value=self._FakePio([], 0)) as build, \
-                mock.patch.object(tst.subprocess, "call") as record, \
-                contextlib.redirect_stderr(errors):
-            self.assertEqual(tst.main(["--record-trail"]), 0)
+        rc, err, build, record, _ = self._run(
+            ["--record-trail"], self._FakePio([], 0), on_snapshot=tst.teensy_size_trail.GitError("no git tree"))
+        self.assertEqual(rc, 0)
         build.assert_called_once()
         record.assert_not_called()
-        self.assertIn("recording skipped", errors.getvalue())
+        self.assertIn("recording skipped", err)
 
     def test_record_uses_the_snapshot_from_before_the_build(self):
         source_tree = "pre-build"
@@ -207,13 +194,9 @@ class Main(unittest.TestCase):
             source_tree = "edited-during-build"
             return self._FakePio(_env_chunk("bench"), 0)
 
-        with mock.patch.object(tst.shutil, "which", return_value="pio"), \
-                mock.patch.object(tst.teensy_size_trail, "working_tree",
-                                  side_effect=lambda: source_tree) as snapshot, \
-                mock.patch.object(tst.subprocess, "Popen", side_effect=build), \
-                mock.patch.object(tst.subprocess, "call", return_value=0) as record, \
-                contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(tst.main(["--record-trail"]), 0)
+        rc, _, _, record, snapshot = self._run(
+            ["--record-trail"], on_build=build, on_snapshot=lambda: source_tree)
+        self.assertEqual(rc, 0)
         snapshot.assert_called_once_with()
         self.assertEqual(source_tree, "edited-during-build")
         self.assertEqual(record.call_args.args[0], [
@@ -221,28 +204,20 @@ class Main(unittest.TestCase):
             "record", "--built", "--tree", "pre-build", "--env=bench"])
 
     def test_bare_run_leaves_environment_selection_to_platformio(self):
-        with mock.patch.object(tst.shutil, "which", return_value="pio"), \
-                mock.patch.object(tst.subprocess, "Popen", return_value=self._FakePio([], 0)) as build:
-            self.assertEqual(tst.main([]), 0)
+        rc, _, build, *_ = self._run([], self._FakePio([], 0))
+        self.assertEqual(rc, 0)
         self.assertEqual(build.call_args.args[0], ["pio", "run"])
 
     def test_default_build_without_environment_banners_skips_recording(self):
-        with mock.patch.object(tst.shutil, "which", return_value="pio"), \
-                mock.patch.object(tst.subprocess, "Popen", return_value=self._FakePio([], 0)) as build, \
-                mock.patch.object(tst.subprocess, "call") as record, \
-                mock.patch.object(tst.teensy_size_trail, "working_tree", return_value="pre-build"):
-            self.assertEqual(tst.main(["--record-trail"]), 0)
+        rc, _, build, record, _ = self._run(["--record-trail"], self._FakePio([], 0))
+        self.assertEqual(rc, 0)
         self.assertEqual(build.call_args.args[0], ["pio", "run"])
         record.assert_not_called()
 
     def test_record_trail_records_only_the_requested_environments(self):
         lines = _env_chunk("phantasm") + _env_chunk("bench") + _env_chunk("phantasm")
-        with mock.patch.object(tst.shutil, "which", return_value="pio"), \
-                mock.patch.object(tst.subprocess, "Popen", return_value=self._FakePio(lines, 0)) as build, \
-                mock.patch.object(tst.subprocess, "call", return_value=0) as record, \
-                mock.patch.object(tst.teensy_size_trail, "working_tree", return_value="pre-build"), \
-                contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(tst.main(["--record-trail", "phantasm", "bench"]), 0)
+        rc, _, build, record, _ = self._run(["--record-trail", "phantasm", "bench"], self._FakePio(lines, 0))
+        self.assertEqual(rc, 0)
         self.assertEqual(build.call_args.args[0], ["pio", "run", "-e", "phantasm", "-e", "bench"])
         self.assertEqual(record.call_args.args[0],
                          [sys.executable, str(TOOLS / "teensy_size_trail.py"),
@@ -251,18 +226,12 @@ class Main(unittest.TestCase):
     def test_record_trail_survives_a_malformed_size_summary(self):
         lines = _env_chunk("phantasm", extra=[
             "teensy_size:   FLASH: unavailable   free for files: 1883136"])
-        errors = io.StringIO()
-        with mock.patch.object(tst.shutil, "which", return_value="pio"), \
-                mock.patch.object(tst.subprocess, "Popen", return_value=self._FakePio(lines, 0)), \
-                mock.patch.object(tst.subprocess, "call", return_value=0) as record, \
-                mock.patch.object(tst.teensy_size_trail, "working_tree", return_value="pre-build"), \
-                contextlib.redirect_stdout(io.StringIO()), \
-                contextlib.redirect_stderr(errors):
-            self.assertEqual(tst.main(["--record-trail", "phantasm"]), 0)
+        rc, err, _, record, _ = self._run(["--record-trail", "phantasm"], self._FakePio(lines, 0))
+        self.assertEqual(rc, 0)
         record.assert_called_once_with([
             sys.executable, str(TOOLS / "teensy_size_trail.py"),
             "record", "--built", "--tree", "pre-build", "--env=phantasm"])
-        self.assertIn("table omitted", errors.getvalue())
+        self.assertIn("table omitted", err)
 
 
 if __name__ == "__main__":

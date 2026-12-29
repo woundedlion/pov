@@ -886,6 +886,21 @@ inline void score_phase_frame(PhaseRun &result, const PhaseEffect &effect,
     ++result.offband_kept;
 }
 
+/** @brief Waits for a handoff within the test deadline.
+ * @tparam Done Completion predicate type.
+ * @param done True once the wait can end.
+ * @return False on timeout. */
+template <typename Done> [[nodiscard]] bool spin_until(Done &&done) {
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(30);
+  while (!done()) {
+    if (std::chrono::steady_clock::now() >= deadline)
+      return false;
+    std::this_thread::yield();
+  }
+  return true;
+}
+
 inline PhaseRun run_phase_scheduler(bool post_wait, bool clipped_clear) {
   PhaseRun result;
   EffectHandoff<Effect> handoff;
@@ -910,7 +925,7 @@ inline PhaseRun run_phase_scheduler(bool post_wait, bool clipped_clear) {
 
   effect.advance_display();
   {
-    HS_CONTEXT("flip", 0LL);
+    HS_CONTEXT("flip", 0);
     score_phase_frame(result, effect, effect.last_stamp(), true, false,
                       clipped_clear);
   }
@@ -921,7 +936,7 @@ inline PhaseRun run_phase_scheduler(bool post_wait, bool clipped_clear) {
   effect.draw_frame();
 
   for (int flip = 1; flip < 16; ++flip) {
-    HS_CONTEXT("flip", static_cast<long long>(flip));
+    HS_CONTEXT("flip", flip);
     const uint16_t queued_stamp = effect.last_stamp();
     const bool queued_arm = selected_arm;
     selected_arm = !handoff.current_window().arm_a_left;
@@ -935,20 +950,10 @@ inline PhaseRun run_phase_scheduler(bool post_wait, bool clipped_clear) {
       draw_returned.store(true, std::memory_order_release);
     });
 
-    // The deadline turns an unsatisfiable predicate into a failure instead of
-    // a wait that runs to the shard timeout.
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(30);
-    bool wait_timed_out = false;
-    while (Canvas::buffer_free_spin_count() == spins_before &&
-           !draw_returned.load(std::memory_order_acquire)) {
-      if (std::chrono::steady_clock::now() >= deadline) {
-        wait_timed_out = true;
-        break;
-      }
-      std::this_thread::yield();
-    }
-    HS_EXPECT_FALSE(wait_timed_out);
+    HS_EXPECT_TRUE(spin_until([&] {
+      return Canvas::buffer_free_spin_count() != spins_before ||
+             draw_returned.load(std::memory_order_acquire);
+    }));
     HS_EXPECT_FALSE(draw_returned.load(std::memory_order_acquire));
 
     const bool zero_crossing = (flip % 2) == 0;
@@ -1157,7 +1162,7 @@ inline void test_skip_frame_targets_next_window() {
   for (int id = 0; id < SEGMENTS; ++id) {
     for (int missed = 0; missed <= 5; ++missed) {
       HS_CONTEXT("segment", id);
-      HS_CONTEXT("missed windows", static_cast<long long>(missed));
+      HS_CONTEXT("missed windows", missed);
       EffectHandoff<Effect> handoff;
       const PhaseSegmentScope phase(handoff, id, SEGMENTS);
       PhaseEffect effect(true, false, false, true);
@@ -1364,19 +1369,6 @@ inline HandoffRun run_concurrent_handoff(int generations) {
     }
   });
 
-  // Bound a broken handshake below the test shard's timeout.
-  const auto spin_until = [&result](auto &&done) {
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(30);
-    while (!done()) {
-      if (std::chrono::steady_clock::now() >= deadline) {
-        result.timed_out = true;
-        return;
-      }
-      std::this_thread::yield();
-    }
-  };
-
   for (int g = 1; g <= generations && !result.timed_out; ++g) {
     const uint32_t gen = static_cast<uint32_t>(g);
     const auto deadline =
@@ -1396,7 +1388,8 @@ inline HandoffRun run_concurrent_handoff(int generations) {
           return &cell;
         },
         [](auto &&publish) { publish(); });
-    spin_until([&] { return handoff.consumed(gen); });
+    if (!spin_until([&] { return handoff.consumed(gen); }))
+      result.timed_out = true;
   }
 
   stop.store(true, std::memory_order_relaxed);

@@ -26,6 +26,7 @@
 #include "core/render/shading.h"
 #include "tests/mesh_test_util.h"
 #include "tests/pixel_test_util.h"
+#include "tests/scan/context.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 
@@ -54,31 +55,26 @@ constexpr int DEEP_THRESH = FILL / 5;
 constexpr int VERT_RADIUS = 3;
 
 /**
- * @brief Renders one compiled mesh through a fragment shader and captures the
- *        frame.
- * @param out Receives the PS_W x PS_H frame, row-major.
+ * @brief Renders one compiled mesh through a fragment shader.
  * @param mesh Compiled mesh.
  * @param shader Fragment shader body, `void(const Vector &, Fragment &)`.
+ * @return Displayed PS_W x PS_H frame in row-major order.
  */
 template <typename ShaderFn>
-inline void render(std::vector<Pixel> &out, const MeshState &mesh,
-                   ShaderFn &&shader) {
-  hs_test::StubEffect fx(PS_W, PS_H);
-  {
-    Canvas c(fx);
-    Pipeline<PS_W, PS_H> pipe;
+inline std::vector<Pixel> render(const MeshState &mesh, ShaderFn &&shader) {
+  return scan_tests::render_stub_frame<PS_W, PS_H>([&](auto &pipe, Canvas &c) {
     Arena scan_scratch(ps_scan_buf, sizeof(ps_scan_buf));
     Scan::Mesh::draw<PS_W, PS_H>(pipe, c, mesh, shader, scan_scratch);
-  }
-  fx.advance_display();
-  capture_frame<PS_W, PS_H>(fx, out);
+  });
 }
 
 /**
  * @brief Renders a mesh filled flat with FILL on every face.
+ * @param mesh Compiled mesh.
+ * @return Displayed frame.
  */
-inline void render_flat(std::vector<Pixel> &out, const MeshState &mesh) {
-  render(out, mesh, [](const math::Vector &, Fragment &f) {
+inline std::vector<Pixel> render_flat(const MeshState &mesh) {
+  return render(mesh, [](const math::Vector &, Fragment &f) {
     f.color = Color4(Pixel(FILL, FILL, FILL), 1.0f);
   });
 }
@@ -86,10 +82,12 @@ inline void render_flat(std::vector<Pixel> &out, const MeshState &mesh) {
 /**
  * @brief Renders a mesh with the shipping inset gradient (grey ramp, no
  *        palette) at the given gain.
+ * @param mesh Compiled mesh.
+ * @param gain Edge-distance multiplier.
+ * @return Displayed frame.
  */
-inline void render_gradient(std::vector<Pixel> &out, const MeshState &mesh,
-                            float gain) {
-  render(out, mesh, [gain](const math::Vector &, Fragment &f) {
+inline std::vector<Pixel> render_gradient(const MeshState &mesh, float gain) {
+  return render(mesh, [gain](const math::Vector &, Fragment &f) {
     const float t = hs::clamp(fragment_edge_dist(f) * gain, 0.0f, 1.0f);
     const uint16_t v = static_cast<uint16_t>(t * FILL);
     f.color = Color4(Pixel(v, v, v), 1.0f);
@@ -498,9 +496,8 @@ inline SeamStats measure_swap(const char *name, const char *op_name, Op op,
   MeshState base_ms, changed_ms;
   MeshOps::compile(base, base_ms, aux, temp);
   MeshOps::compile(changed, changed_ms, aux, temp);
-  std::vector<Pixel> a, b;
-  render_flat(a, base_ms);
-  render_flat(b, changed_ms);
+  const auto a = render_flat(base_ms);
+  const auto b = render_flat(changed_ms);
   char tag[128], degree[32] = {};
   if (include_degree)
     std::snprintf(degree, sizeof(degree), " deg=%d", base.face_counts[0]);
@@ -572,10 +569,9 @@ template <typename Solid> inline void measure_gradient(const char *name) {
 
   const float GAINS[] = {1.0f, 0.5f, 0.25f, 0.15f, 0.1f, 0.05f, 0.02f};
   for (float g : GAINS) {
-    std::vector<Pixel> a, b, c;
-    render_gradient(a, base_ms, g);
-    render_gradient(b, kis_ms, g);
-    render_gradient(c, dual_ms, g);
+    const auto a = render_gradient(base_ms, g);
+    const auto b = render_gradient(kis_ms, g);
+    const auto c = render_gradient(dual_ms, g);
     char tag[128];
     std::snprintf(tag, sizeof(tag), "kis %s gradient gain=%.2f", name, g);
     report(tag, compare(a, b, {}));

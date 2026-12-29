@@ -328,15 +328,8 @@ inline void test_rasterize_second_backstop_stops_and_plots_terminal() {
 
 /** @brief SELECTABLE with balanced sampling off matches DEFAULT within floating-point tolerance. */
 inline void test_rasterize_default_sampling_policy_parity() {
-  static_assert(
-      std::is_same_v<
-          std::integral_constant<Plot::RasterConfig,
-                                 Plot::RasterConfig{.single_pass = true}>,
-          std::integral_constant<
-              Plot::RasterConfig,
-              Plot::RasterConfig{.single_pass = true,
-                                 .sampling_policy =
-                                     Plot::RasterSamplingPolicy::DEFAULT}>>);
+  static_assert(Plot::RasterConfig{}.sampling_policy ==
+                Plot::RasterSamplingPolicy::DEFAULT);
   constexpr int W = 128, H = 64;
   constexpr float POLICY_TOL = 1e-4f;
   ScratchScope sc(plot_arena());
@@ -419,11 +412,9 @@ inline void test_rasterize_replay_sampling_policy_matches_single_pass() {
     }
     for (size_t i = 0; i < replay.plotted.size(); ++i) {
       replay_mass += replay.alphas[i];
-      size_t nearest = 0;
-      for (size_t k = 1; k < single.plotted.size(); ++k)
-        if (math::angle_between(replay.plotted[i], single.plotted[k]) <
-            math::angle_between(replay.plotted[i], single.plotted[nearest]))
-          nearest = k;
+      const size_t nearest =
+          nearest_point(replay.plotted[i], single.plotted).index;
+      HS_EXPECT_MIN_SIZE_OR_RETURN(single.plotted, nearest + 1);
       HS_EXPECT_LE(
           math::angle_between(replay.plotted[i], single.plotted[nearest]),
           math::RADIANS_PER_COLUMN<W>);
@@ -758,7 +749,6 @@ inline void test_rasterize_balanced_star_visual_budget() {
     frame.backstops = hs::g_scan_metrics.plot_backstop_hits;
     frame.full_samples = Plot::g_planar_full_samples;
     frame.position_samples = Plot::g_planar_position_samples;
-    frame.pixels.resize(static_cast<size_t>(W) * H);
     hs_test::capture_frame<W, H>(fx, frame.pixels);
     return frame;
   };

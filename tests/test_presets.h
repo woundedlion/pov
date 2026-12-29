@@ -757,14 +757,10 @@ struct ChoreoProbeParams {
 /**
  * @brief Probe pinning a Segue::Preset::Fade departure.
  * @details Records every set_preset_opacity sample and the parameter level.
- * @tparam W Canvas width.
- * @tparam H Canvas height.
  */
-template <int W, int H>
 class FadeChoreoProbe
-    : public ChoreographedEffect<FadeChoreoProbe<W, H>, ChoreoProbeParams> {
-  using Choreography =
-      ChoreographedEffect<FadeChoreoProbe<W, H>, ChoreoProbeParams>;
+    : public ChoreographedEffect<FadeChoreoProbe, ChoreoProbeParams> {
+  using Choreography = ChoreographedEffect<FadeChoreoProbe, ChoreoProbeParams>;
   friend Choreography;
 
 public:
@@ -789,22 +785,22 @@ public:
   }
 
   /** @brief Constructs the fade choreography probe. */
-  FadeChoreoProbe() : Choreography(W, H) {}
+  FadeChoreoProbe() : Choreography(8, 8) {}
 
   /** @brief Starts the probe choreography. */
-  void init() override { this->begin_choreography(); }
+  void init() override { begin_choreography(); }
 
   /** @brief Steps the probe timeline and preset choreography. */
   void draw_frame() override {
     Canvas canvas(*this);
-    this->timeline.step(canvas);
-    this->step_choreography();
+    timeline.step(canvas);
+    step_choreography();
   }
 
   /** @brief Live level, which a preset change snaps.
    * @return Current normalized choreography level.
    */
-  float level() const { return this->params.level; }
+  float level() const { return params.level; }
 
   int opacity_samples = 0;     /**< Opacity samples the base fed. */
   float min_opacity = 2.0f;    /**< Lowest opacity sample seen. */
@@ -816,9 +812,9 @@ private:
   void set_preset_opacity(float value) {
     ++opacity_samples;
     if (value < last_opacity && value > 0.0f)
-      dimming_level = this->params.level;
+      dimming_level = params.level;
     else if (value > last_opacity)
-      rising_level = this->params.level;
+      rising_level = params.level;
     last_opacity = value;
     min_opacity = std::min(min_opacity, value);
   }
@@ -840,17 +836,14 @@ public:
  * @brief Probe pinning the Segue::Preset::Lerp transition hooks.
  * @details Counts transition_armed and blend_params calls and writes the blend
  * itself, so a cancelled crossfade shows up as a blend that stops writing.
- * @tparam W Canvas width.
- * @tparam H Canvas height.
  * @tparam Animated Whether to register "Level" as an animated parameter so
  *         manual edits pause animations.
  */
-template <int W, int H, bool Animated = true>
+template <bool Animated = true>
 class LerpChoreoProbe
-    : public ChoreographedEffect<LerpChoreoProbe<W, H, Animated>,
-                                 ChoreoProbeParams> {
+    : public ChoreographedEffect<LerpChoreoProbe<Animated>, ChoreoProbeParams> {
   using Choreography =
-      ChoreographedEffect<LerpChoreoProbe<W, H, Animated>, ChoreoProbeParams>;
+      ChoreographedEffect<LerpChoreoProbe<Animated>, ChoreoProbeParams>;
   friend Choreography;
 
 public:
@@ -875,7 +868,7 @@ public:
   }
 
   /** @brief Constructs the lerp choreography probe. */
-  LerpChoreoProbe() : Choreography(W, H) {}
+  LerpChoreoProbe() : Choreography(8, 8) {}
 
   /** @brief Starts the probe choreography. */
   void init() override {
@@ -936,7 +929,7 @@ public:
  * full, the cadence wraps the table, and a pause shows full opacity.
  */
 inline void test_choreography_fade_departure() {
-  using FX = FadeChoreoProbe<8, 8>;
+  using FX = FadeChoreoProbe;
   constexpr int DWELL = FX::PRESET_DWELL_FRAMES;
   constexpr int FADE = FX::DEPARTURE.frames;
 
@@ -987,7 +980,7 @@ inline void test_choreography_fade_departure() {
 
 /** @brief A paused fade resumes its opacity samples and adopts its target. */
 inline void test_choreography_fade_resumes_after_pause() {
-  using FX = FadeChoreoProbe<8, 8>;
+  using FX = FadeChoreoProbe;
   reset_globals();
   FX effect;
   effect.init();
@@ -1014,7 +1007,7 @@ inline void test_choreography_fade_resumes_after_pause() {
  */
 inline void test_choreography_lerp_transition_hooks() {
   const auto check = []<bool Animated>() {
-    using FX = LerpChoreoProbe<8, 8, Animated>;
+    using FX = LerpChoreoProbe<Animated>;
     reset_globals();
     FX effect;
     effect.init();
@@ -1049,7 +1042,7 @@ inline void test_choreography_lerp_transition_hooks() {
 
 /** @brief Capture settles a running Lerp but preserves paused and edited values. */
 inline void test_settle_preset_blend() {
-  using FX = LerpChoreoProbe<8, 8, false>;
+  using FX = LerpChoreoProbe<false>;
   reset_globals();
   FX effect;
   effect.init();
@@ -1078,7 +1071,7 @@ inline void test_settle_preset_blend() {
 
 /** @brief Pausing holds an in-flight preset blend and permits manual tuning. */
 inline void test_choreography_lerp_pause_policy() {
-  using FX = LerpChoreoProbe<8, 8>;
+  using FX = LerpChoreoProbe<>;
   reset_globals();
   FX effect;
   effect.init();

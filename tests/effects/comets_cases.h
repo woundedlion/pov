@@ -15,18 +15,23 @@ namespace hs_test::effects_tests {
  * @brief White-box accessor for Comets paths, palette wipes and trail rendering.
  */
 struct CometsWhiteBox {
+  using FullComets = Comets<DEFAULT_W, DEFAULT_H>;
+
+  /** @brief Parameter validation rejects paths whose closing domain overflows. */
+  static void test_rejects_unclosable_path() {
+    auto params = FullComets::initial_params();
+    HS_EXPECT_TRUE(FullComets::valid_params(params));
+    params.function.m2 = 1.2e-38f;
+    params.function.domain = 1.0f;
+    HS_EXPECT_FALSE(FullComets::valid_params(params));
+  }
+
   /**
    * @brief Verifies every authored function table entry closes its loop.
    * @details The snapped endpoint must coincide with the t=0 start (0,1,0),
    *          and the snap must stay positive.
    */
   static void test_paths_close() {
-    using FullComets = Comets<DEFAULT_W, DEFAULT_H>;
-    auto params = FullComets::initial_params();
-    HS_EXPECT_TRUE(FullComets::valid_params(params));
-    params.function.m2 = 1.2e-38f;
-    params.function.domain = 1.0f;
-    HS_EXPECT_FALSE(FullComets::valid_params(params));
     int idx = 0;
     for (const PresetEntry<math::LissajousParams> &entry :
          FullComets::PRESETS) {

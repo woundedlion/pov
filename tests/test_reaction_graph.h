@@ -405,28 +405,7 @@ inline void test_cubemap_coherent_seeds() {
       for (int x = 0; x < RES; ++x) {
         const float u = (x + 0.5f) / RES * 2.0f - 1.0f;
         const float v = (y + 0.5f) / RES * 2.0f - 1.0f;
-        math::Vector q;
-        switch (face) {
-        case 0:
-          q = {1, v, u};
-          break;
-        case 1:
-          q = {-1, v, -u};
-          break;
-        case 2:
-          q = {u, 1, v};
-          break;
-        case 3:
-          q = {u, -1, -v};
-          break;
-        case 4:
-          q = {u, v, 1};
-          break;
-        default:
-          q = {-u, v, -1};
-          break;
-        }
-        q = q.normalized();
+        const auto q = cube_face_reference(face, u, v).normalized();
         int baseline =
             static_cast<int>(hs::clamp((1.0f - q.y) * 0.5f * (RD_N - 1) + 0.5f,
                                        0.0f, static_cast<float>(RD_N - 1)));
@@ -486,6 +465,8 @@ inline void test_conductive_diffusion() {
     HS_EXPECT_EQ(field.density(i), i == 0 ? 450 : is_adjacent(i, 0) ? 25 : 0);
     HS_EXPECT_EQ(field.excitation(i), i == 0 ? 255 : 0);
   }
+  HS_EXPECT_EQ(Diffusion(1, 0).next(0, RD_K / 2), 1);
+  HS_EXPECT_EQ(Diffusion(1, 0).next(0, RD_K / 2 - 1), 0);
   HS_EXPECT_EQ(Diffusion(1, 0).next(0, UINT16_MAX * RD_K), UINT16_MAX);
   HS_EXPECT_EQ(Diffusion(0, 1).next(UINT16_MAX, 0), 0);
 }

@@ -18,6 +18,18 @@ namespace hs_test::filter_tests {
 // rotation oracle and arm-cut seams
 // ============================================================================
 
+/** @brief Publishes a split feedback frame without source plots.
+ * @param fx Effect holding the feedback history.
+ * @param pipe Pipeline to flush. */
+inline void split_flush_once(StubEffect &fx, auto &pipe) {
+  {
+    Canvas canvas(fx);
+    pipe.begin_split_frame(canvas, 1.0f);
+    pipe.finish_frame(canvas);
+  }
+  fx.advance_display();
+}
+
 /** @brief Split feedback renders custom offsets across the backward clamp. */
 inline void test_feedback_split_frame_clamps_custom_backward_warp() {
   constexpr int W = 288, H = 32;
@@ -45,12 +57,7 @@ inline void test_feedback_split_frame_clamps_custom_backward_warp() {
           Filter::Pixel::Feedback<W, H>(style)};
       publish_solid(effect, Pixel(12000, 24000, 36000));
       for (int frame = 0; frame < 3; ++frame) {
-        {
-          Canvas canvas(effect);
-          pipe.begin_split_frame(canvas, 1.0f);
-          pipe.finish_frame(canvas);
-        }
-        effect.advance_display();
+        split_flush_once(effect, pipe);
         std::array<int, 2> lit{};
         for (int x = downsample / 2; x < W; x += downsample)
           for (int y = 1; y < H - 1; ++y)
@@ -119,12 +126,7 @@ inline void test_feedback_split_frame_reads_straddled_cell() {
   const Pixel back(12000, 0, 0), previous(0, 24000, 0);
   publish_solid(effect, back);
   publish_solid(effect, previous);
-  {
-    Canvas canvas(effect);
-    pipe.begin_split_frame(canvas, 1.0f);
-    pipe.finish_frame(canvas);
-  }
-  effect.advance_display();
+  split_flush_once(effect, pipe);
   const Pixel seam = effect.get_pixel(W / 2, ROW);
   HS_EXPECT_EQ(seam.r, back.r);
   HS_EXPECT_EQ(seam.g, back.g);
@@ -232,12 +234,7 @@ inline void test_feedback_fractional_hue_turn() {
   Pipeline<W, H, Terminal> pipe{Terminal(style)};
   const Pixel source(60000, 0, 0);
   publish_solid(effect, source);
-  {
-    Canvas c(effect);
-    pipe.begin_split_frame(c, 1.0f);
-    pipe.finish_frame(c);
-  }
-  effect.advance_display();
+  split_flush_once(effect, pipe);
 
   float k[9];
   hue_rotate_lms_matrix(0.0f, -1.0f, k);
@@ -580,12 +577,7 @@ run_column_time_oracle(const RotatingFeedbackScene<W, H> &scene, int frames,
   std::vector<Pixel> previous;
   for (int frame = 1; frame <= frames; ++frame) {
     capture_frame<W, H>(fx, previous);
-    {
-      Canvas c(fx);
-      (void)pipe.begin_split_frame(c, 1.0f);
-      pipe.finish_frame(c);
-    }
-    fx.advance_display();
+    split_flush_once(fx, pipe);
   }
 
   return column_time_oracle_error<W>(
@@ -653,10 +645,7 @@ template <int W, int H> struct SourcedFeedbackScene {
 };
 
 /** @brief Errors of a sourced feedback run against its steady state. */
-struct SourcedOracleError {
-  float bulk; ///< Mean channel error away from the arm cuts.
-  float cut;  ///< Mean channel error of the columns beside the cuts.
-  float seam; ///< Step across the cuts over the steps beside them.
+struct SourcedOracleError : ColumnTimeOracleError {
   float ramp; ///< Brightness of each arm's first twelve columns over its last
               ///< twelve, each relative to the steady state.
 };
@@ -727,7 +716,7 @@ SourcedOracleError run_sourced_oracle(const SourcedFeedbackScene<W, H> &scene,
     else if (column >= HALF - RAMP_COLUMNS)
       end += shown / wanted;
   }
-  return {error.bulk, error.cut, error.seam, static_cast<float>(start / end)};
+  return {error, static_cast<float>(start / end)};
 }
 
 /**

@@ -10,6 +10,8 @@
 #include "core/render/sdf/face_class_bake.h"
 #include "tests/death/context.h"
 #include "tests/death/fixtures.h"
+#include <algorithm>
+#include <array>
 
 namespace hs_test::death_tests {
 
@@ -436,16 +438,20 @@ inline void case_face_handle_lut_bind_retargeted() {
 
 /** @brief Reads a prepared face after another face reuses its scratch buffer.
  * @param verts Shared vertex pool.
- * @param second Indices of the second face. */
+ * @param second Indices of the second face.
+ * @param clip Optional clip that must cull the second face. */
 inline void scan_retargeted_face(std::span<const math::Vector> verts,
-                                 std::span<const uint16_t> second) {
-  constexpr int H = 16, HV = H + hs::H_OFFSET;
+                                 std::span<const uint16_t> second,
+                                 const ClipRegion *clip = nullptr) {
+  constexpr int H = 16;
+  const math::LatitudeGeometry geometry(H);
   static SDF::FaceScratchBuffer scratch;
-  SDF::PreparedFace first(verts, DEATH_TRIANGLE_INDICES, scratch, HV, H,
+  SDF::PreparedFace first(verts, DEATH_TRIANGLE_INDICES, scratch, geometry, H,
                           nullptr, nullptr, SDF::BOUNDS_MARGIN);
-  SDF::PreparedFace next(verts, second, scratch, HV, H, nullptr, nullptr,
+  SDF::PreparedFace next(verts, second, scratch, geometry, H, clip, nullptr,
                          SDF::BOUNDS_MARGIN);
-  (void)next;
+  if (clip && !next.culled())
+    death_fixture_failed("second face escaped the clip");
   (void)first.get_vertical_bounds<H>();
 }
 
@@ -494,6 +500,38 @@ inline void case_face_scratch_retargeted_by_culled_face() {
   verts[3] = math::Y_AXIS;
   constexpr uint16_t SECOND[] = {3, 3, 3};
   scan_retargeted_face(verts, SECOND);
+}
+
+/** @brief Scans a stale face after clipping a triangle opposite the render columns.
+ * @param triangle Second face on the positive X hemisphere. */
+inline void scan_after_clip_cull(const std::array<math::Vector, 3> &triangle) {
+  math::Vector verts[6];
+  death_cap_ring(verts, 3);
+  std::copy(triangle.begin(), triangle.end(), verts + 3);
+  constexpr uint16_t SECOND[] = {3, 4, 5};
+  constexpr ClipRegion CLIP{.y_start = 1,
+                            .y_end = 15,
+                            .x_start = 44,
+                            .x_end = 52,
+                            .margin = 0,
+                            .w = 96,
+                            .h = 16};
+  scan_retargeted_face(verts, SECOND, &CLIP);
+}
+
+/** @brief The azimuth cull retires the previous scratch claim. */
+inline void case_face_scratch_retargeted_by_azimuth_cull() {
+  scan_after_clip_cull({math::Vector(1, 0, -0.2f).normalized(),
+                        math::Vector(1, 0, 0.2f).normalized(),
+                        math::Vector(1, 0.3f, 0).normalized()});
+}
+
+/** @brief The whole-face cull retires the previous scratch claim. */
+inline void case_face_scratch_retargeted_by_whole_face_cull() {
+  // The pole lies inside the circumcircle but outside the polygon.
+  scan_after_clip_cull({math::Vector(0.2f, 1, -0.6f).normalized(),
+                        math::Vector(0.2f, 1, 0.6f).normalized(),
+                        math::Vector(0.45f, 1, 0).normalized()});
 }
 
 /** @brief Lattice preparation rejects a shell count equal to MAX_SHELLS. */

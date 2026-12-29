@@ -41,6 +41,7 @@ from kicad_env import (  # noqa: E402
     refill_board, zone_polygon,
 )
 from courtyard_bounds import courtyard_box, courtyard_overlaps  # noqa: E402
+from pin_landing import reachable  # noqa: E402
 from kicad_common import (  # noqa: E402
     F, export_netlist, footprint_pose, is_copper_pour, kicad_cli, rotate_point,
 )
@@ -376,7 +377,7 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
         self.assertEqual(self.metadata.track_segments, 0)
         self.assertEqual(self.metadata.vias, 0)
 
-    def test_sync_transmit_is_isolated_and_pulled_low_on_every_board(self):
+    def test_sync_transmit_is_isolated_and_pulled_low(self):
         nets = board_nets(self.root)
         self.assertEqual(nets["FRAME_SYNC"], {"U_MCU.3", "R1", "R2", "C_SYNC"})
         self.assertEqual(nets["SYNC_TX"], {"U_MCU.4", "U1.9", "R_TX"})
@@ -529,13 +530,9 @@ class TerminalEdgePlacementChecks:
 
         vias = {point(sexp.val(via, "at")) for via in F(self.root, "via")
                 if locked_ground(via) and "F.Cu" in sexp.val(via, "layers")}
-        neighbors = {}
-        for track in F(self.root, "segment"):
-            if locked_ground(track) and sexp.val(track, "layer") == ["F.Cu"]:
-                a = point(sexp.val(track, "start"))
-                b = point(sexp.val(track, "end"))
-                neighbors.setdefault(a, set()).add(b)
-                neighbors.setdefault(b, set()).add(a)
+        edges = [(point(sexp.val(track, "start")), point(sexp.val(track, "end")))
+                 for track in F(self.root, "segment")
+                 if locked_ground(track) and sexp.val(track, "layer") == ["F.Cu"]]
 
         used = set()
         for ref in ("C_DEC1", "C_SYNC", "R2"):
@@ -543,13 +540,8 @@ class TerminalEdgePlacementChecks:
             pads = [pad for pad in F(footprint, "pad")
                     if sexp.val(pad, "net")[:1] == [ground]]
             self.assertEqual(len(pads), 1, ref)
-            pending = {point(pad_position(footprint, str(pads[0][1])))}
-            reached = set()
-            while pending:
-                here = pending.pop()
-                reached.add(here)
-                pending.update(neighbors.get(here, set()) - reached)
-            local = vias & reached
+            start = point(pad_position(footprint, str(pads[0][1])))
+            local = vias & reachable(start, edges)
             self.assertEqual(len(local), 1, ref)
             self.assertTrue(used.isdisjoint(local), ref)
             used.update(local)

@@ -30,6 +30,7 @@ inline int run_pov_sync_tests() {
   HS_RUN(test_mailbox);
   HS_RUN(test_mailbox_overlong_burst);
   HS_RUN(test_mailbox_prior_staleness);
+  HS_RUN(test_board_ages_timestamps_before_wrap);
   HS_RUN(test_mailbox_rejects_backward_clock);
   HS_RUN(test_seed_clears_mailbox);
   HS_RUN(test_build_request_reset);

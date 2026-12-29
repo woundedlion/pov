@@ -8,7 +8,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path
 from unittest import mock
@@ -34,7 +33,7 @@ from constraints import (  # noqa: E402
     GENERATION_REVISIONS, GROUND_PLANE_LAYERS, NEW_LAYOUT_RULES, SCHEMATIC_REVISIONS,
 )
 from courtyard_bounds import courtyard_box, courtyard_overlaps  # noqa: E402
-from pin_landing import dangling_pins, pin_positions  # noqa: E402
+from pin_landing import dangling_pins, pin_positions, reachable  # noqa: E402
 from kicad_env import (  # noqa: E402
     GENERATES, GENERATES_REASON, STOCK_SYMBOLS, assert_board_id_label, committed_board_nets,
     footprints_by_ref, generate, pad_position, parity_context, read,
@@ -107,23 +106,17 @@ class TerminalEdgeTests(unittest.TestCase):
 
 
 class SchematicLegibilityTests(unittest.TestCase):
-    def test_connector_ground_glyphs_clear_adjacent_wires(self):
+    def test_ground_glyphs_clear_adjacent_wires(self):
         for revision in ("1.1", *GENERATION_REVISIONS):
             path = committed_project(revision) / "phantasm.kicad_sch"
             schematic = read(path)
-            rows = {58.42, 165.1, 204.47, 232.41} if revision == "1.3" else {58.42, 165.1, 205.74, 233.68}
-            if revision == "1.1":
-                rows.add(266.7)
             wires = [[tuple(map(float, xy[1:])) for xy in F(F(wire, "pts")[0], "xy")]
                      for wire in F(schematic, "wire")]
-            checked = set()
-            for symbol in F(schematic, "symbol"):
-                if sexp.val(symbol, "lib_id") != ["power:GND"]:
-                    continue
+            grounds = [symbol for symbol in F(schematic, "symbol")
+                       if sexp.val(symbol, "lib_id") == ["power:GND"]]
+            self.assertTrue(grounds, revision)
+            for symbol in grounds:
                 x, y, rotation = map(float, sexp.val(symbol, "at"))
-                if y not in rows or 40 < x < 240:
-                    continue
-                checked.add(y)
                 low, high = sorted((y, y + (-2.54 if rotation == 180 else 2.54)))
                 for a, b in wires:
                     if (x, y) in (a, b):
@@ -131,7 +124,6 @@ class SchematicLegibilityTests(unittest.TestCase):
                     with self.subTest(revision=revision, ground=(x, y), wire=(a, b)):
                         self.assertTrue(max(a[0], b[0]) < x - 1.27 or min(a[0], b[0]) > x + 1.27
                                         or max(a[1], b[1]) < low or min(a[1], b[1]) > high)
-            self.assertEqual(checked, rows)
 
     def test_teensy_supply_values_clear_adjacent_rows(self):
         for revision in ("1.1", *GENERATION_REVISIONS):
@@ -261,7 +253,6 @@ class PrototypeContractTests(unittest.TestCase):
         self.assertEqual(properties["ki_fp_filters"][2], "SOT?23*")
         self.assertTrue(properties["Description"][2])
         self.assertEqual(sexp.val(F(properties["Footprint"], "effects")[0], "hide"), ["yes"])
-        self.assertEqual(list(map(float, sexp.val(properties["Value"], "at")[:2])), [2.54, -7.62])
 
     def test_teensy_usb_end_has_a_fabricated_orientation_mark(self):
         for source, footprint in (
@@ -401,19 +392,9 @@ class PrototypeContractTests(unittest.TestCase):
     def test_bypass_caps_are_wired_directly_to_their_parent_pins(self):
         positions = pin_positions(self.schematic)
         _, wires, _ = shorts.geometry(self.schematic)
-        neighbors = defaultdict(set)
-        for a, b in wires:
-            neighbors[a].add(b)
-            neighbors[b].add(a)
         for cap, parent, pin in self.BYPASS_PINS:
             with self.subTest(cap=cap):
-                pending = {positions[cap, "1"]}
-                reached = set()
-                while pending:
-                    point = pending.pop()
-                    reached.add(point)
-                    pending.update(neighbors[point] - reached)
-                self.assertIn(positions[parent, pin], reached)
+                self.assertIn(positions[parent, pin], reachable(positions[cap, "1"], wires))
 
     def test_connector_pad_swap_is_rejected(self):
         nets = committed_board_nets("1.3")

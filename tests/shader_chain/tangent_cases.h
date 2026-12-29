@@ -106,6 +106,7 @@ struct RotationTestField {
 inline void test_symmetric_sectoral_phase() {
   constexpr uint8_t SYMMETRIES[] = {0, 4, 5, 6, 7, 8};
   constexpr int ORDERS[] = {6, 3, 4, 5, 6, 8};
+  constexpr float PEAK_MARGIN = 1.01f;
   for (size_t i = 0; i < std::size(SYMMETRIES); ++i) {
     const float longitude = math::PI_F / (2 * ORDERS[i]);
     const math::Vector p(cosf(longitude), 0, sinf(longitude));
@@ -116,7 +117,7 @@ inline void test_symmetric_sectoral_phase() {
       params.kind = kind;
       const auto field = In::Op::DisplaceSymmetric::field(params, 0);
       const math::Vector expected =
-          (kind == 0 ? math::Y_AXIS : -azimuth) / 1.01f;
+          (kind == 0 ? math::Y_AXIS : -azimuth) / PEAK_MARGIN;
       const auto velocity = field.velocity(p);
       HS_EXPECT_VEC(velocity, expected, 2e-5f);
     }
@@ -129,10 +130,7 @@ inline void test_symmetric_single_strength() {
   const auto *op = require_operator(Symmetric::ID);
   if (!op)
     return;
-  const In::ParamFieldInfo *strength = nullptr;
-  for (const auto &field : op->schema_span())
-    if (std::string_view(field.id) == "strength")
-      strength = &field;
+  const auto *strength = schema_field(*op, "strength");
   HS_EXPECT_TRUE(strength != nullptr);
   if (!strength)
     return;

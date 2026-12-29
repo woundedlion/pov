@@ -60,10 +60,8 @@ struct MeshFeedbackWhiteBox {
         fx.orientation.set(pose);
         if (displacement != 0.0f) {
           for (auto &v : fx.mesh.vertices) {
-            const auto world = math::rotate(v, pose);
-            v = math::rotate(hs_test::displace_reference_rows<DEFAULT_H>(
-                                 world, displacement),
-                             pose.conjugate());
+            v = hs_test::displace_reference_vertex<DEFAULT_H>(v, pose,
+                                                              displacement);
           }
         }
       }

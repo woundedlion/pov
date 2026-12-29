@@ -231,6 +231,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_ribbon_trim_continuity);
   HS_RUN(test_shader_chain_spherical_truchet_border);
   HS_RUN(test_shader_chain_spherical_truchet_solids);
+  HS_RUN(test_shader_chain_truchet_ribbon_registers);
   HS_RUN(test_shader_chain_spherical_truchet_symmetry);
   HS_RUN(test_shader_chain_spherical_truchet_seed_symmetry);
   HS_RUN(test_shader_chain_spherical_knotwork_policy);
@@ -245,7 +246,8 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_knotwork_lobed_turns);
   HS_RUN(test_shader_chain_knotwork_lotus_midpoints);
   HS_RUN(test_shader_chain_knotwork_route_endpoint_phases);
-  HS_RUN(test_shader_chain_knotwork_arc_metrics_and_cache_reuse);
+  HS_RUN(test_shader_chain_knotwork_arc_metrics);
+  HS_RUN(test_shader_chain_knotwork_metric_cache_reuse);
   HS_RUN(test_shader_chain_knotwork_ornament_ids);
   HS_RUN(test_shader_chain_knotwork_trefoil_containment);
   HS_RUN(test_shader_chain_knotwork_solid_reset);
@@ -256,6 +258,9 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_knotwork_cell_glow_corner);
   HS_RUN(test_shader_chain_knotwork_weave_cache_clock_wrap);
   HS_RUN(test_shader_chain_knotwork_grid_matches_scan);
+  HS_RUN(test_shader_chain_knotwork_plain_scan_metrics);
+  HS_RUN(test_shader_chain_knotwork_fold_layers);
+  HS_RUN(test_shader_chain_knotwork_fold_cap);
   HS_RUN(test_shader_chain_knotwork_folded_exit_join);
   HS_RUN(test_shader_chain_knotwork_ring_crossings);
   HS_RUN(test_shader_chain_knotwork_medallion_cull);
@@ -263,7 +268,10 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_knotwork_vertex_crossings);
   HS_RUN(test_shader_chain_knotwork_catalog_motif_sweep);
   HS_RUN(test_shader_chain_spherical_knotwork_crossings_alternate);
-  HS_RUN(test_shader_chain_spherical_knotwork_strand_and_topology_ids);
+  HS_RUN(test_shader_chain_knotwork_routed_ids);
+  HS_RUN(test_shader_chain_knotwork_identity_counts);
+  HS_RUN(test_shader_chain_knotwork_ring_classes);
+  HS_RUN(test_shader_chain_knotwork_strand_id_seam);
   HS_RUN(test_shader_chain_knotwork_id_cache_solid_key);
   HS_RUN(test_shader_chain_knotwork_join_limit_matches_full_reach);
   HS_RUN(test_shader_chain_knotwork_store_retains_live_tables);
@@ -280,7 +288,8 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_knotwork_strand_half_width);
   HS_RUN(test_shader_chain_knotwork_ringed_star_half_width);
   HS_RUN(test_shader_chain_knotwork_center_half_width);
-  HS_RUN(test_shader_chain_knotwork_vertex_loop_width_and_seam);
+  HS_RUN(test_shader_chain_knotwork_vertex_loop_half_width);
+  HS_RUN(test_shader_chain_knotwork_vertex_loop_seam);
   HS_RUN(test_shader_chain_knotwork_grid_parity);
   HS_RUN(test_shader_chain_knotwork_mixed_face_seams);
   HS_RUN(test_shader_chain_knotwork_preset_seams);

@@ -19,6 +19,7 @@
 #include "tests/shapeshifter_oracle/context.h"
 #include "tests/shader_chain_fixture.h"
 #include "tests/test_hyper_lattice.h"
+#include <string_view>
 
 namespace hs_test::death_tests {
 

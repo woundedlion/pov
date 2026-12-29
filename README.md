@@ -152,7 +152,7 @@ The compiler specializes these templates for each supported resolution: `<96, 20
 
 ### 2.3 Platform Abstraction
 
-`platform.h` hides the target-specific differences:
+`core/platform/platform.h` hides the target-specific differences:
 
 | Symbol | Arduino/Teensy | WASM/Desktop |
 |---|---|---|
@@ -163,7 +163,7 @@ The compiler specializes these templates for each supported resolution: `<96, 20
 | `hs::disable_interrupts()` | `noInterrupts()` | No-op |
 | `CRGB`, `CHSV` | FastLED types | Struct mocks |
 
-The host-side mocks — the `CRGB`/`CHSV` structs plus the rest of the emulated Arduino/FastLED surface (`random8`, `beatsin8`, `SerialMock`, …) — live in `platform/arduino_mocks.h`, included from `platform.h`'s non-Arduino branch.
+The host-side mocks — the `CRGB`/`CHSV` structs plus the rest of the emulated Arduino/FastLED surface (`random8`, `beatsin8`, `SerialMock`, …) — live in `platform/arduino_mocks.h`, included from `core/platform/platform.h`'s non-Arduino branch.
 
 ### 2.4 Coordinate Conventions
 
@@ -225,7 +225,7 @@ Pixel data must be ready before each column interval fires ([§1.3](#13-how-the-
 
 On an unattended board, a corrupted arena can ship garbage to the LEDs with no debugger or serial monitor to expose the cause. So invariant violations *trap at the violation site* instead of being masked by bounded fallbacks.
 
-**How it works.** `HS_CHECK(cond, fmt, ...)` (`platform.h`) takes a mandatory condition and an optional printf-style message saying *what* went wrong — on a headless board that message is the whole post-mortem, so a bare `HS_CHECK(cond)` is the degenerate case. On failure, `hs::check_fail()` formats the message into a fixed stack buffer (no heap, so it is safe from a corrupted-arena or OOM context), logs `HS_CHECK failed: <basename>:<line> <message>` on the device, adds `(<cond>)` on host builds, **flushes** the log so a release build emits it, and calls `__builtin_trap()`. The device path uses newlib's integer-only `vsniprintf` to keep the float formatter out of ITCM. When the condition holds, the check is a single predicted-not-taken branch. Unlike `assert()` it is **not** stripped by `NDEBUG`; the device build defines `NDEBUG` only to keep newlib's `__assert_func`→`fprintf` (and all of stdio) out of the image.
+**How it works.** `HS_CHECK(cond, fmt, ...)` (`core/platform/platform.h`) takes a mandatory condition and an optional printf-style message saying *what* went wrong — on a headless board that message is the whole post-mortem, so a bare `HS_CHECK(cond)` is the degenerate case. On failure, `hs::check_fail()` formats the message into a fixed stack buffer (no heap, so it is safe from a corrupted-arena or OOM context), logs `HS_CHECK failed: <basename>:<line> <message>` on the device, adds `(<cond>)` on host builds, **flushes** the log so a release build emits it, and calls `__builtin_trap()`. The device path uses newlib's integer-only `vsniprintf` to keep the float formatter out of ITCM. When the condition holds, the check is a single predicted-not-taken branch. Unlike `assert()` it is **not** stripped by `NDEBUG`; the device build defines `NDEBUG` only to keep newlib's `__assert_func`→`fprintf` (and all of stdio) out of the image.
 
 **Where it goes.** `HS_CHECK` guards seams where a violation is a logic or sizing bug with no valid recovery: container growth, arena OOM, capacity and bounds guards at allocation, registration and configuration sites, and checked accessors that run per control point (such as `StaticCircularBuffer::operator[]`). It stays out of per-pixel loops, which index raw storage directly; hot paths that need a check use `HS_AUDIT_CHECK`, backed by an `HS_CHECK` at the corresponding bind or setup site. The audit traps on failure when `HS_ENABLE_STRUCTURAL_AUDITS=1`, as in targets using `hs_test_support`. Otherwise it compiles out, including on device. Guarded math helpers with no bind seam keep an `HS_CHECK` on the hot path to catch degenerate inputs before they produce NaNs. These include `Vector::normalized()`, `Quaternion::normalized()`, `parallel_transport()`, `angle_between()` and the polyhedral kaleidoscope lenses' unconverged-fold fallthrough. Raw `assert` is rejected in engine sources (`tests/check_death_pins.py`).
 
@@ -2153,7 +2153,6 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── reaction_diffusion_gs_whitebox.h Gray-Scott accessors and reference shaders
 │   │   ├── gnomonic_stars.h Gnomonic stars cases
 │   │   ├── hopf.h Hopf cases
-│   │   ├── lens_cases.h Glitch lens numeric invariants
 │   │   ├── mesh_capture_cases.h Mesh effect capture and profile cases
 │   │   ├── mobius_rings.h Mobius rings cases
 │   │   ├── petal_flow.h Petal flow cases

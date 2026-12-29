@@ -123,71 +123,71 @@ inline void test_noise_field_hoisted_loop_offsets() {
   }
 }
 
-/** @brief Simplex, FBM and ridged octave samples match independent goldens. */
+/** @brief Simplex, FBM and ridged samples match weighted single octaves. */
 inline void test_noise_field_octave_formulas() {
   const FastNoiseLite noise = make_noise(-317);
   constexpr std::array<math::Vector, 4> POINTS = {
       math::Vector(0.0f, 0.0f, 0.0f), math::Vector(3.25f, -7.5f, 11.0f),
       math::Vector(-31.75f, 0.125f, 2.5f), math::Vector(64.0f, 32.0f, -16.0f)};
-  constexpr std::array<std::array<float, 4>, 3> EXPECTED = {{
-      {0.0f, 0.111684620f, 0.477153748f, -0.110211231f},
-      {0.0f, -0.00533447927f, 0.00685898308f, -0.173915580f},
-      {1.0f, 0.734051824f, -0.0769191384f, 0.208394766f},
-  }};
-  size_t basis_index = 0;
-  for (math::NoiseBasis basis :
-       {math::NoiseBasis::SIMPLEX, math::NoiseBasis::FBM3,
-        math::NoiseBasis::RIDGED3}) {
-    for (size_t point = 0; point < POINTS.size(); ++point)
-      HS_EXPECT_NEAR(math::sample_noise_octaves(noise, basis, POINTS[point]),
-                     EXPECTED[basis_index][point], 2e-6f);
-    ++basis_index;
+  using math::NoiseBasis;
+  for (const auto &q : POINTS) {
+    const auto octave = [&](float frequency) {
+      const auto p = q * frequency;
+      return noise.GetNoiseSingle(p.x, p.y, p.z);
+    };
+    const float a = octave(1), b = octave(2), c = octave(4);
+    const float fbm = (a + 0.5f * b + 0.25f * c) / 1.75f;
+    const float ridged =
+        1.0f -
+        2.0f * (std::abs(a) + 0.5f * std::abs(b) + 0.25f * std::abs(c)) / 1.75f;
+    HS_EXPECT_NEAR(math::sample_noise_octaves(noise, NoiseBasis::SIMPLEX, q), a,
+                   2e-6f);
+    HS_EXPECT_NEAR(math::sample_noise_octaves(noise, NoiseBasis::FBM3, q), fbm,
+                   2e-6f);
+    HS_EXPECT_NEAR(math::sample_noise_octaves(noise, NoiseBasis::RIDGED3, q),
+                   ridged, 2e-6f);
   }
 }
 
-/** @brief Vector channels match offset octave samples and basis-specific goldens. */
+/** @brief Vector channels use distinct offsets and paired ridged stacks. */
 inline void test_noise_field_vector_channels() {
+  using math::NoiseBasis;
   const FastNoiseLite noise = make_noise(991);
-  const math::Vector Q(-3.0f, 8.5f, 29.0f);
-  constexpr std::array<math::Vector, 3> OFFSETS = {math::Vector(0, 0, 0),
-                                                   math::Vector(17, -29, 43),
-                                                   math::Vector(-47, 11, -23)};
-  constexpr float TOLERANCE = 2e-6f;
-  for (auto basis : {math::NoiseBasis::SIMPLEX, math::NoiseBasis::FBM3}) {
-    bool separated = false;
-    for (const auto &point :
-         {Q, math::Vector(.25f, -.5f, 1.25f), math::Vector(-2, 3, 5)}) {
-      std::array<float, 3> expected;
-      for (size_t channel = 0; channel < 3; ++channel) {
-        expected[channel] =
-            math::sample_noise_octaves(noise, basis, point + OFFSETS[channel]);
-        HS_EXPECT_NEAR(
-            math::sample_noise_vector_channel(noise, basis, point, channel),
-            expected[channel], TOLERANCE);
-      }
-      separated |= fabsf(expected[1] - expected[2]) > 2 * TOLERANCE;
-    }
-    HS_EXPECT_TRUE(separated);
-  }
-  constexpr std::array<float, 3> RIDGED = {0.216791987f, -0.152162731f,
-                                           -0.0796125233f};
-  constexpr std::array<float, 3> SIMPLEX = {0.00326943118f, 0.439077944f,
-                                            0.439079434f};
+  constexpr math::Vector POINTS[] = {
+      {-3.0f, 8.5f, 29.0f}, {.25f, -.5f, 1.25f}, {-2, 3, 5}};
+  constexpr math::Vector OFFSETS[] = {{0, 0, 0}, {17, -29, 43}, {-47, 11, -23}};
+  constexpr math::Vector RIDGED_OFFSETS[] = {{-73.271f, 19.119f, 5.0f},
+                                             {61.731f, 89.417f, -7.0f},
+                                             {13.571f, -59.213f, 97.331f}};
 #if defined(HS_TEST_FAST_MATH)
-  // Fast-math reorders the lattice arithmetic; third-octave ridged
-  // coordinates reach ~505, where one float ulp is 3e-5. The channels stay
-  // more than 0.07 apart.
+  // Third-octave ridged coordinates reach ~505, where one float ulp is 3e-5.
   constexpr float RIDGED_TOLERANCE = 1e-4f;
 #else
   constexpr float RIDGED_TOLERANCE = 2e-6f;
 #endif
-  for (size_t channel = 0; channel < 3; ++channel) {
-    HS_EXPECT_NEAR(math::sample_noise_vector_channel(
-                       noise, math::NoiseBasis::RIDGED3, Q, channel),
-                   RIDGED[channel], RIDGED_TOLERANCE);
-    HS_EXPECT_NEAR(math::sample_noise_vector_channel(
-                       noise, math::NoiseBasis::SIMPLEX, Q, channel),
-                   SIMPLEX[channel], 2e-6f);
+  for (auto basis :
+       {NoiseBasis::SIMPLEX, NoiseBasis::FBM3, NoiseBasis::RIDGED3}) {
+    const float tolerance =
+        basis == NoiseBasis::RIDGED3 ? RIDGED_TOLERANCE : 2e-6f;
+    bool separated = false;
+    for (const auto &point : POINTS) {
+      std::array<float, 3> expected;
+      for (size_t channel = 0; channel < expected.size(); ++channel) {
+        const float first =
+            math::sample_noise_octaves(noise, basis, point + OFFSETS[channel]);
+        expected[channel] = first;
+        if (basis == NoiseBasis::RIDGED3) {
+          const float second = math::sample_noise_octaves(
+              noise, basis, point + RIDGED_OFFSETS[channel]);
+          expected[channel] = 0.5f * (first - second);
+        }
+        HS_EXPECT_NEAR(
+            math::sample_noise_vector_channel(noise, basis, point, channel),
+            expected[channel], tolerance);
+      }
+      separated |= fabsf(expected[1] - expected[2]) > 2 * tolerance;
+    }
+    HS_EXPECT_TRUE(separated);
   }
 }
 

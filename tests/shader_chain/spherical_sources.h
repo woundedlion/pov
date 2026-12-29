@@ -313,41 +313,55 @@ inline void test_shader_chain_tiling_compact_store_admission() {
   HS_EXPECT_FALSE(Store::admits(Solids::NUM_ENTRIES));
 }
 
-/** @brief Every registry solid builds in the compact store with engine
- *         scratch and draws edges at thin and wide show bands. */
+/** @brief Checks the build protocol and edge coverage for one show band.
+ * @tparam Store Tiling store.
+ * @tparam Inspect View checker.
+ * @param store Store to refresh.
+ * @param solid Registry index.
+ * @param show Stroke controls.
+ * @param inspect Checks the edge view and its sampling band. */
+template <typename Store, typename Inspect>
+void check_tiling_store_build(Store &store, unsigned solid,
+                              const TilingShowBand &show, Inspect inspect) {
+  using namespace PB::Source;
+  HS_CONTEXT("solid", static_cast<int>(solid));
+  HS_CONTEXT("thickness", static_cast<int>(show.thickness));
+  SphericalTilingSourceParams params;
+  params.solid = static_cast<uint8_t>(solid);
+  params.line_thickness = show.thickness;
+  params.line_softness = show.softness;
+  store.refresh(params);
+  store.refresh(params);
+  HS_EXPECT_FALSE(store.refresh(params));
+  HS_EXPECT_EQ(scratch_arena_a.get_offset(), size_t{0});
+  HS_EXPECT_EQ(scratch_arena_b.get_offset(), size_t{0});
+  HS_EXPECT_EQ(store.built_solid(), params.solid);
+  const auto view = store.edges();
+  const SphereTilingEdgeBand band(show.thickness, show.softness);
+  inspect(view, band);
+  int covered = 0;
+  for (int i = 0; i < 4096; ++i) {
+    const auto direction = math::fib_spiral(4096, 0.47f, i);
+    const auto projection = math::project_cube_face(direction);
+    covered += view.sample(direction, band, projection,
+                           SphereTilingNarrowIndex::cell_for(projection))
+                   .coverage > 0.0f;
+  }
+  HS_EXPECT_GT(covered, 0);
+}
+
+/** @brief The compact store draws edges on every solid at both show bands. */
 inline void test_shader_chain_tiling_compact_store_builds_every_solid() {
   using namespace PB::Source;
   reset_globals();
   auto store = std::make_unique<SphereTilingCompactStore>();
-  for (unsigned solid = 0; solid < Solids::NUM_ENTRIES; ++solid) {
-    HS_CONTEXT("solid", static_cast<int>(solid));
-    for (const auto &show : TILING_SHOW_BANDS) {
-      HS_CONTEXT("thickness", static_cast<int>(show.thickness));
-      SphericalTilingSourceParams params;
-      params.solid = static_cast<uint8_t>(solid);
-      params.line_thickness = show.thickness;
-      params.line_softness = show.softness;
-      store->refresh(params);
-      store->refresh(params);
-      HS_EXPECT_FALSE(store->refresh(params));
-      HS_EXPECT_EQ(scratch_arena_a.get_offset(), size_t{0});
-      HS_EXPECT_EQ(scratch_arena_b.get_offset(), size_t{0});
-      HS_EXPECT_EQ(store->built_solid(), params.solid);
-      const auto view = store->edges();
-      HS_EXPECT_EQ(view.is_derived, SphereTilingCompactStore::encoding(solid) !=
-                                        EdgeEncoding::STORED);
-      const SphereTilingEdgeBand band(show.thickness, show.softness);
-      int covered = 0;
-      for (int i = 0; i < 4096; ++i) {
-        const auto direction = math::fib_spiral(4096, 0.47f, i);
-        const auto projection = math::project_cube_face(direction);
-        covered += view.sample(direction, band, projection,
-                               SphereTilingNarrowIndex::cell_for(projection))
-                       .coverage > 0.0f;
-      }
-      HS_EXPECT_GT(covered, 0);
-    }
-  }
+  for (unsigned solid = 0; solid < Solids::NUM_ENTRIES; ++solid)
+    for (const auto &show : TILING_SHOW_BANDS)
+      check_tiling_store_build(
+          *store, solid, show, [&](const auto &view, const auto &) {
+            HS_EXPECT_EQ(view.is_derived, SphereTilingCompactStore::encoding(
+                                              solid) != EdgeEncoding::STORED);
+          });
 }
 
 /** @brief Derived arc records, with plain or packed candidate IDs, keep every
@@ -401,9 +415,7 @@ inline void test_shader_chain_tiling_derived_records_match_stored() {
   }
 }
 
-/** @brief Every admitted solid builds in the edge store with engine scratch,
- *         holding only the index its band reads, and draws edges at thin and
- *         wide show bands. */
+/** @brief The edge store draws admitted solids with only the active band index. */
 inline void test_shader_chain_tiling_edge_store_builds_admitted() {
   using namespace PB::Source;
   reset_globals();
@@ -411,33 +423,17 @@ inline void test_shader_chain_tiling_edge_store_builds_admitted() {
   for (unsigned solid = 0; solid < Solids::NUM_ENTRIES; ++solid) {
     if (!SphereTilingEdgeStore::admits(solid))
       continue;
-    HS_CONTEXT("solid", static_cast<int>(solid));
-    for (const auto &show : TILING_SHOW_BANDS) {
-      HS_CONTEXT("thickness", static_cast<int>(show.thickness));
-      SphericalTilingSourceParams params;
-      params.solid = static_cast<uint8_t>(solid);
-      params.line_thickness = show.thickness;
-      params.line_softness = show.softness;
-      store->refresh(params);
-      store->refresh(params);
-      HS_EXPECT_FALSE(store->refresh(params));
-      HS_EXPECT_LE(store->bytes(), size_t{SPHERE_TILING_EDGE_BYTES[solid]});
-      HS_EXPECT_EQ(scratch_arena_a.get_offset(), size_t{0});
-      HS_EXPECT_EQ(scratch_arena_b.get_offset(), size_t{0});
-      HS_EXPECT_EQ(store->built_solid(), params.solid);
-      const auto view = store->edges();
-      const SphereTilingEdgeBand band(show.thickness, show.softness);
-      const bool narrow =
-          band.outer <= SphereTilingNarrowIndex::OUTER &&
-          SphereTilingGeometry::narrow_indexed(view.edges.size());
-      HS_EXPECT_EQ(view.narrow.cells.empty(), !narrow);
-      HS_EXPECT_EQ(view.offsets.empty(), narrow);
-      int covered = 0;
-      for (int i = 0; i < 4096; ++i)
-        covered +=
-            view.sample(math::fib_spiral(4096, 0.47f, i), band).coverage > 0.0f;
-      HS_EXPECT_GT(covered, 0);
-    }
+    for (const auto &show : TILING_SHOW_BANDS)
+      check_tiling_store_build(
+          *store, solid, show, [&](const auto &view, const auto &band) {
+            HS_EXPECT_LE(store->bytes(),
+                         size_t{SPHERE_TILING_EDGE_BYTES[solid]});
+            const bool narrow =
+                band.outer <= SphereTilingNarrowIndex::OUTER &&
+                SphereTilingGeometry::narrow_indexed(view.edges.size());
+            HS_EXPECT_EQ(view.narrow.cells.empty(), !narrow);
+            HS_EXPECT_EQ(view.offsets.empty(), narrow);
+          });
   }
 }
 
@@ -1206,8 +1202,8 @@ inline void test_shader_chain_spherical_tiling_faces() {
                1.0f);
   const auto &geometry = *prepared.geometry;
   const uint16_t front = geometry.face_at(math::X_AXIS);
-  HS_EXPECT_TRUE(front != Geometry::NO_FACE);
-  HS_EXPECT_TRUE(geometry.face_at(math::Y_AXIS) != front);
+  HS_EXPECT_NE(front, Geometry::NO_FACE);
+  HS_EXPECT_NE(geometry.face_at(math::Y_AXIS), front);
 }
 
 /** @brief Every registered solid assigns a covered face to each sample. */
@@ -1230,7 +1226,7 @@ inline void test_shader_chain_spherical_tiling_registry() {
       HS_CONTEXT("sample", sample);
       const auto direction = math::fib_spiral(192, 0.5f, sample);
       const uint16_t owner = tiled.geometry->face_at(direction);
-      HS_EXPECT_TRUE(owner != Geometry::NO_FACE);
+      HS_EXPECT_NE(owner, Geometry::NO_FACE);
       const auto field = Model::run({direction, 0.0f}, context, params, tiled);
       HS_EXPECT_TRUE(field.value >= 0.0f && field.value <= 1.0f);
       HS_EXPECT_TRUE(field.coverage > 0.0f && field.coverage <= 1.0f);
@@ -1445,7 +1441,7 @@ inline void test_shader_chain_spherical_source_pipeline() {
   const auto center_field = run_entry<PB::FieldSample>(program, ctx, 0, CENTER);
   const auto edge_field = run_entry<PB::FieldSample>(program, ctx, 0, edge);
   HS_EXPECT_NEAR(center_field.value, 1.0f, 1.0e-6f);
-  HS_EXPECT_TRUE(edge_field.value < 0.75f);
+  HS_EXPECT_LT(edge_field.value, 0.75f);
   const auto visible =
       run_entry<PB::FieldSample>(program, ctx, 1, center_field);
   const auto hidden = run_entry<PB::FieldSample>(program, ctx, 1, edge_field);
@@ -1504,7 +1500,7 @@ inline void test_shader_chain_spherical_noise_lifecycle() {
   if (!expect_compiled(program.compile(RENAMED)))
     return;
   HS_EXPECT_EQ(state_as<Model::State>(program, 0).phase, 0.0f);
-  HS_EXPECT_TRUE(state_as<Model::State>(program, 0).noise_seed != seed);
+  HS_EXPECT_NE(state_as<Model::State>(program, 0).noise_seed, seed);
 }
 
 /** @brief Equiangular cube grid is exact at edges and continuous under D4 fold. */
@@ -1517,7 +1513,7 @@ inline void test_shader_chain_equiangular_cube_grid() {
     const float t = static_cast<float>(i) / 40.0f;
     const float approx = math::equiangular_cube_coord(t);
     const float exact = (4.0f / math::PI_F) * atanf(t);
-    HS_EXPECT_TRUE(approx > previous);
+    HS_EXPECT_GT(approx, previous);
     HS_EXPECT_NEAR(approx, exact, 0.005f);
     previous = approx;
   }
@@ -1526,7 +1522,7 @@ inline void test_shader_chain_equiangular_cube_grid() {
   for_each_cube_edge_straddle(eps, samples, [](const auto &a, const auto &b) {
     const auto fa = math::project_equiangular_cube_face(a);
     const auto fb = math::project_equiangular_cube_face(b);
-    HS_EXPECT_TRUE(fa.face != fb.face);
+    HS_EXPECT_NE(fa.face, fb.face);
     const auto da = math::fold_unit_square_d4(fa.u, fa.v);
     const auto db = math::fold_unit_square_d4(fb.u, fb.v);
     HS_EXPECT_NEAR(da.u, db.u, 2.0e-3f);

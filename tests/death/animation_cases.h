@@ -692,6 +692,15 @@ inline void case_driver_nonfinite_scale() {
   Animation::Driver driver(mutant, &SPEED, opaque(NAN));
 }
 
+/** @brief A live speed source excludes manual speed changes. */
+inline void case_driver_set_speed_live_source() {
+  float mutant = 0.0f;
+  const float SPEED = 1.0f;
+  Animation::Driver driver(mutant, &SPEED, 1.0f);
+  death_admitted();
+  driver.set_speed(opaque(0.5f));
+}
+
 /** @brief MobiusWarp rejects a nonfinite scale. */
 inline void case_mobiuswarp_nonfinite_scale() {
   math::MobiusParams params;
@@ -882,12 +891,8 @@ inline void case_mesh_carousel_live_segue_slot_out_of_range() {
 
 /** @brief Death case: fill_face_phases on an unclassified mesh must trap. */
 inline void case_mesh_carousel_unclassified_face_phases() {
-  static uint8_t buf[1 << 14];
-  Arena arena(buf, sizeof(buf));
-  PolyMesh poly;
-  build_solid<Solids::Octahedron>(poly, arena);
   MeshState mesh;
-  MeshOps::compile(poly, mesh, persistent_arena, scratch_arena_a);
+  compile_solid<Solids::Octahedron>(mesh, persistent_arena, scratch_arena_a);
   ArenaVector<float> phases;
   phases.bind(persistent_arena, mesh.num_faces());
   MeshCarousel<Segue::Breakdown> carousel;
@@ -921,6 +926,20 @@ inline void case_timeline_required_no_event_slot() {
   death_fill_timeline(tl);
   float sink = 0.0f;
   tl.add_required(0, Animation::Transition(sink, 1.0f, 10, math::ease_linear));
+}
+
+/** @brief Ripple rejects a one-frame duration. */
+inline void case_ripple_short_duration() {
+  Animation::RippleParams params;
+  Animation::Ripple ripple(params, math::Y_AXIS, 0.2f, opaque(1));
+}
+
+/** @brief BallDrop rejects a one-frame duration. */
+inline void case_ball_drop_short_duration() {
+  Animation::BumpParams params;
+  params.radius = 0.5f;
+  math::Orientation<4> orientation;
+  Animation::BallDrop drop(params, orientation, math::Y_AXIS, 0.0f, opaque(1));
 }
 
 /** @brief Traps on a nonfinite captured ripple peak. */

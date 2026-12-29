@@ -14,20 +14,24 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
+#include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "targets/effects.h"
-#include "core/render/pullback/catalog_export.h"
 #include "core/render/pullback/composed_effect.h"
 #include "core/render/pullback/operators/table.h"
 #include "tests/test_fixture.h"
@@ -35,10 +39,8 @@
 #include "tests/composed_effect/float_bits.h"
 #include "tests/pixel_test_util.h"
 #include "tests/test_harness.h"
-#include "tests/json_test_util.h"
 #include "tests/shader_chain_fixture.h"
 #include "tests/vec_test_util.h"
-#include "targets/wasm/document_parameters.h"
 
 namespace hs_test::composed_chain_tests {
 /** @brief Callback that leaves export comparisons unchanged. */
@@ -48,24 +50,6 @@ struct ExportNoop {
    */
   template <typename... Args> void operator()(Args &&...) const {}
 };
-/** @brief Compares a preset render with its exported interpreter chain.
- * @tparam AfterStatic Post-static-comparison callback type.
- * @tparam BeforeCompare Pre-comparison callback type.
- * @tparam FX Composed-effect specialization.
- * @param preset Preset index to compare.
- * @param channel_tolerance Maximum channel-code difference accepted by the render comparison.
- * @param alpha_tolerance Maximum opacity difference accepted by the render comparison.
- * @param before_compare Called as `before_compare(own)` with the mutable
- *        composed frame before comparing rendered frames.
- * @param after_static Called as `after_static(program, context, own, effect,
- *        channel_tolerance, alpha_tolerance)` after comparing static shading.
- */
-template <typename FX, typename BeforeCompare = ExportNoop,
-          typename AfterStatic = ExportNoop>
-void verify_export(size_t preset, int channel_tolerance = 1,
-                   float alpha_tolerance = 1e-6f,
-                   BeforeCompare before_compare = BeforeCompare(),
-                   AfterStatic after_static = AfterStatic());
 } // namespace hs_test::composed_chain_tests
 
 namespace hs_test::composed_effect_tests {

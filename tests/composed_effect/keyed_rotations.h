@@ -10,6 +10,8 @@
 #include "core/render/pullback/composed_effect.h"
 #include "core/render/pullback/operators/table.h"
 #include "tests/composed_frame_fixture.h"
+#include <array>
+#include <string_view>
 
 namespace hs_test::keyed_rotation_tests {
 

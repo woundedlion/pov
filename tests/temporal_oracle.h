@@ -108,6 +108,21 @@ math::Vector displace_reference_rows(const math::Vector &point, float rows) {
           float(double(point.z) * scale)};
 }
 
+/** @brief Applies a world-space row shift to a model vertex.
+ * @tparam H Display height.
+ * @param vertex Unit model-space vertex.
+ * @param pose Model-to-world rotation.
+ * @param rows Signed colatitude shift in display rows.
+ * @return Displaced vertex in model space. */
+template <int H>
+math::Vector displace_reference_vertex(const math::Vector &vertex,
+                                       const math::Quaternion &pose,
+                                       float rows) {
+  const auto world = math::rotate(vertex, pose);
+  return math::rotate(displace_reference_rows<H>(world, rows),
+                      pose.conjugate());
+}
+
 /** @brief Reference row shifts match analytic colatitude and preserve identity. */
 inline void test_reference_row_displacement_is_analytic() {
   constexpr int H = 144;

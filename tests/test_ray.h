@@ -137,6 +137,42 @@ inline void test_surface_boundaries() {
   HS_EXPECT_TRUE(!result.has_surface);
 }
 
+/** @brief Direct and placed searches report the material and feature at the hit. */
+inline void test_surface_hit_identity() {
+  struct TwoBalls {
+    math::Vector first_center;
+
+    Raycast::QueryCapabilities capabilities() const {
+      return {true, true, true};
+    }
+    Raycast::QuerySample sample(const math::Vector &p) const {
+      const float first = (p - first_center).length() - 0.1f;
+      const float second = (p - math::Vector(3, 0, 0)).length() - 1.0f;
+      if (first < second)
+        return {first, fabsf(first), first == 0.0f, 1, 11};
+      return {second, fabsf(second), second == 0.0f, 2, 22};
+    }
+  };
+  const TwoBalls balls{math::Vector(0, 1.2f, 0)};
+  const Raycast::PlacedQuery placed{balls, math::Vector(1, 0, 0),
+                                    math::Quaternion(), 2.0f};
+  const auto check = [](const auto &query, float start, float expected_t) {
+    const Raycast::Ray ray{math::Vector(), math::X_AXIS, {start, 6}};
+    HS_EXPECT_EQ(query.sample(ray.at(start)).material, 1u);
+    const auto result = Raycast::surface_search(query, ray, {});
+    HS_EXPECT_EQ(result.status, Raycast::TraceStatus::SURFACE);
+    HS_EXPECT_NEAR(result.contribution.t, expected_t, 1e-4f);
+    HS_EXPECT_EQ(result.contribution.material, 2u);
+    HS_EXPECT_EQ(result.contribution.feature, 22u);
+  };
+  check(balls, 0.0f, 2.0f);
+  check(placed, 0.0f, 5.0f);
+
+  // The nearest ball changes within a single refinement step.
+  const TwoBalls near_miss{math::Vector(2, 0.10001f, 0)};
+  check(near_miss, 1.99995f, 2.0f);
+}
+
 /** @brief Search failures preserve query and step budgets and reject invalid samples. */
 inline void test_bounded_failures() {
   const Raycast::Ray RAY{math::Vector(), math::Vector(1, 0, 0), {0, 6}};
@@ -429,6 +465,7 @@ inline int run_ray_tests() {
   HS_RUN(test_closest_approach_near_interval_end);
   HS_RUN(test_unverified_boundaries_remain_unresolved);
   HS_RUN(test_surface_boundaries);
+  HS_RUN(test_surface_hit_identity);
   HS_RUN(test_bounded_failures);
   HS_RUN(test_slice_no_phantom);
   HS_RUN(test_placement_and_shapes);

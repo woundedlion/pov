@@ -13,6 +13,7 @@
 #include "core/math/spherical_harmonics.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
+#include "tests/vec_test_util.h"
 
 namespace hs_test {
 namespace spherical_harmonics_tests {
@@ -38,27 +39,11 @@ inline double factorial_reference(int n) {
  * @return P_l^m(x).
  */
 inline double legendre_reference(int l, int m, double x) {
-  double pmm = 1.0;
-  if (m > 0) {
-    const double somx2 = std::sqrt((1.0 - x) * (1.0 + x));
-    double fact = 1.0;
-    for (int i = 1; i <= m; ++i) {
-      pmm *= -fact * somx2;
-      fact += 2.0;
-    }
-  }
-  if (l == m)
-    return pmm;
-  double pmmp1 = x * (2.0 * m + 1.0) * pmm;
-  if (l == m + 1)
-    return pmmp1;
-  double pll = 0.0;
-  for (int ll = m + 2; ll <= l; ++ll) {
-    pll = ((2.0 * ll - 1.0) * x * pmmp1 - (ll + m - 1.0) * pmm) / (ll - m);
-    pmm = pmmp1;
-    pmmp1 = pll;
-  }
-  return pll;
+  const double sine = std::sqrt((1.0 - x) * (1.0 + x));
+  double seed = 1.0;
+  for (int i = 1; i <= m; ++i)
+    seed *= -(2 * i - 1) * sine;
+  return seed * reduced_legendre_reference(l, m, x).first;
 }
 
 /**

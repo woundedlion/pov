@@ -10,6 +10,7 @@
 #include "core/animation/animation.h"
 #include "tests/test_harness.h"
 #include "tests/animation/canvas_fixture.h"
+#include <cmath>
 #include <limits>
 
 namespace hs_test::animation_tests {

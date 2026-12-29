@@ -8,6 +8,7 @@
  * @brief Composed effect module cases. */
 
 #include "core/math/spherical.h"
+#include "tests/composed_chain_fixture.h"
 #include "tests/composed_effect/context.h"
 
 namespace hs_test::composed_effect_tests {

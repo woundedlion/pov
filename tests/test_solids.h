@@ -245,40 +245,13 @@ inline void test_registry_global_index_layout() {
 // ---------------------------------------------------------------------------
 
 /**
- * @brief Checks paired half-edges and the Euler characteristic.
- * @param m Registry mesh.
- * @param expected_V,expected_E,expected_F Optional exact vertex, edge and face counts.
- */
-inline void check_euler(const PolyMesh &m, int expected_V = -1,
-                        int expected_E = -1, int expected_F = -1) {
-  Arena he_arena(solids_geom_b, sizeof(solids_geom_b));
-  HalfEdgeMesh he(he_arena, m);
-  size_t unpaired = 0;
-  for (const HalfEdge &edge : he.half_edges)
-    unpaired += edge.pair == HE_NONE;
-  HS_EXPECT_EQ(unpaired, size_t(0));
-
-  int v = static_cast<int>(m.vertices.size());
-  int e = static_cast<int>(he.half_edges.size()) / 2;
-  int f = static_cast<int>(he.faces.size());
-  HS_EXPECT_EQ(v - e + f, 2);
-
-  if (expected_V >= 0)
-    HS_EXPECT_EQ(v, expected_V);
-  if (expected_E >= 0)
-    HS_EXPECT_EQ(e, expected_E);
-  if (expected_F >= 0)
-    HS_EXPECT_EQ(f, expected_F);
-}
-
-/**
  * @brief Verifies the Euler characteristic and the exact (V, E, F) counts for
  *        each Platonic solid (closed manifolds).
  */
 inline void test_euler_platonic_solids() {
   // simple_registry indices 0-4 are the Platonic solids, in this fixed order.
   struct Counts {
-    int v, e, f;
+    size_t v, e, f;
   };
   static constexpr Counts PLATONIC[] = {
       {4, 6, 4},    // tetrahedron
@@ -292,8 +265,11 @@ inline void test_euler_platonic_solids() {
   for (size_t i = 0; i < platonic.size(); ++i) {
     HS_CONTEXT(platonic[i].name);
     Arena geom(solids_geom_a, sizeof(solids_geom_a));
-    check_euler(build_index(i, geom), PLATONIC[i].v, PLATONIC[i].e,
-                PLATONIC[i].f);
+    const PolyMesh m = build_index(i, geom);
+    conway_tests::check_euler_characteristic_two(m);
+    HS_EXPECT_EQ(m.vertices.size(), PLATONIC[i].v);
+    HS_EXPECT_EQ(m.faces.size() / 2, PLATONIC[i].e);
+    HS_EXPECT_EQ(m.face_counts.size(), PLATONIC[i].f);
   }
 }
 
@@ -325,7 +301,7 @@ inline void test_registry_mesh_invariants() {
     Arena geom(solids_geom_a, sizeof(solids_geom_a));
     const PolyMesh m = build_index(i, geom);
     conway_tests::check_basic_invariants(m);
-    check_euler(m);
+    conway_tests::check_euler_characteristic_two(m);
     if (i >= first_islamic)
       check_no_sliver_edges(m);
   }

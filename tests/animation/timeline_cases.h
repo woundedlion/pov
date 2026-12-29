@@ -14,6 +14,7 @@
 #include "tests/fd_capture_util.h"
 #include <array>
 #include <limits>
+#include <type_traits>
 
 namespace hs_test::animation_tests {
 

@@ -112,6 +112,13 @@ class MeasuredTests(unittest.TestCase):
         rejected = dict(first, hex="d", target_gain_us=12000, eligible=False)
         self.assertEqual(measured._choose([rejected, second, other, first]), [first, other])
 
+    def test_equal_target_gains_favor_the_lowest_worst_peak(self):
+        first = dict(measured._measurement(self.base, self.trial, 0, 0), hex="a")
+        second = dict(first, hex="b", peak_us=first["peak_us"] - 1)
+        self.assertEqual(measured._choose([first, second]), [second])
+        repeat = dict(second, peak_us=first["peak_us"] + 1)
+        self.assertEqual(measured._choose([first, second, repeat]), [first])
+
     def test_no_cherry_picking_repeat_measurements(self):
         first = dict(measured._measurement(self.base, self.trial, 0, 0), hex="a")
         other = dict(first, hex="b", target_gain_us=9900)

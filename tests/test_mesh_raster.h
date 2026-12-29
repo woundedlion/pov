@@ -832,6 +832,44 @@ inline void test_class_bake_budget_accounting() {
   HS_EXPECT_EQ(low_quality.lut_bytes, size_t{0});
 }
 
+/** @brief A one-LUT budget goes to the largest eligible class. */
+inline void test_class_bake_budget_priority() {
+  MeshRasterArenas arenas;
+  std::vector<math::Vector> vertices;
+  std::vector<uint8_t> counts;
+  std::vector<uint16_t> faces;
+  const auto basis = math::make_basis(math::Quaternion(), math::X_AXIS);
+  auto add_star = [&](uint8_t tips, int copies) {
+    const auto start = static_cast<uint16_t>(vertices.size());
+    const uint8_t points = 2 * tips;
+    vertices.resize(start + points);
+    build_regular_face(basis, tips, 0.5f, 0.2f,
+                       std::span(vertices).subspan(start));
+    for (int face = 0; face < copies; ++face) {
+      counts.push_back(points);
+      for (uint16_t i = 0; i < points; ++i)
+        faces.push_back(start + i);
+    }
+  };
+  add_star(3, 2);
+  add_star(4, 3);
+  MeshState mesh;
+  build_meshstate(mesh, arenas.geom, vertices, counts, faces);
+  constexpr size_t BUDGET =
+      MeshOps::CLASS_LUT_MIN_N * MeshOps::CLASS_LUT_MIN_N * sizeof(int16_t);
+  MeshOps::MeshClassBake bake;
+  MeshOps::build_mesh_class_bake(mesh, arenas.scratch, arenas.geom, 0.5f, bake,
+                                 BUDGET);
+  HS_EXPECT_SIZE_OR_RETURN(bake.classes, size_t{2});
+  HS_EXPECT_EQ(bake.lowq_classes, uint16_t{0});
+  HS_EXPECT_EQ(bake.luts_built, uint16_t{1});
+  HS_EXPECT_EQ(bake.classes[0].members, uint16_t{2});
+  HS_EXPECT_EQ(bake.classes[1].members, uint16_t{3});
+  HS_EXPECT_TRUE(bake.classes[0].lut.data == nullptr);
+  HS_EXPECT_TRUE(bake.classes[1].lut.data != nullptr);
+  HS_EXPECT_EQ(bake.dropped_faces, uint16_t{2});
+}
+
 // ============================================================================
 // Face concavity
 // ============================================================================
@@ -1244,6 +1282,7 @@ inline int run_mesh_raster_tests() {
   HS_RUN(test_class_bake_registry_capacity);
   HS_RUN(test_class_bake_borrowed_mode);
   HS_RUN(test_class_bake_budget_accounting);
+  HS_RUN(test_class_bake_budget_priority);
   HS_RUN(test_class_lut_render_matches_exact);
   HS_RUN(test_class_lut_render_matches_exact_rippled);
   HS_RUN(test_polygon_is_concave);

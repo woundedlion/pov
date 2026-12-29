@@ -31,13 +31,9 @@ inline void test_kaleidoscope_melt_cache_controls() {
   effect.init();
   const auto initial = ComposedFrameWhiteBox::params(effect);
   const auto draw = [&](int frame) {
-    pin_frame_clock(frame);
-    effect.draw_frame();
+    draw_pinned_frame(effect, frame);
     const auto &current = ComposedFrameWhiteBox::current_frame(effect);
-    const bool cached =
-        current.palette_lab_lut && current.palette_lab_lut->active;
-    effect.advance_display();
-    return cached;
+    return current.palette_lab_lut && current.palette_lab_lut->active;
   };
   HS_EXPECT_TRUE(draw(1));
   for (int control = 0; control < 4; ++control) {

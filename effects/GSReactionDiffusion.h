@@ -399,17 +399,6 @@ private:
                             t * (PALETTE_SIZE - 1));
   }
 
-#if HS_ENABLE_TEST_ORACLES
-  struct SeedPalette {
-    const Pixel *colors;
-
-    Color4 get(float t) const {
-      return Color4(
-          lut_sample_pixel(colors, PALETTE_SIZE, t * (PALETTE_SIZE - 1)), 1.0f);
-    }
-  };
-#endif
-
   HS_HOT_FLASH_MEMBER Pixel modified_palette_color(int seed, float t,
                                                    float shift,
                                                    float lightness) const {

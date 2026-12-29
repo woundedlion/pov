@@ -191,7 +191,8 @@ inline void lint_animated_pause(FX &effect, const char *name);
  * @details Renders smoke_frames() frames and reads back every pixel, checks
  * get_pixel aliases the displayed buffer, runs the parameter lints at
  * <SMALL_W,SMALL_H>, and requires no dropped timeline event. The pause lint
- * leaves the effect paused.
+ * leaves the effect paused. The final smoke frame must be lit, and runs of
+ * four or more frames must show motion after warm-up.
  */
 template <template <int, int> class E, int W = DEFAULT_W, int H = DEFAULT_H>
 inline void smoke_one(const char *name) {
@@ -233,13 +234,11 @@ inline void smoke_one(const char *name) {
   std::printf("  [ok] %-20s rendered %d frames @ %dx%d (sum=%llu)\n", name,
               frames, W, H, static_cast<unsigned long long>(acc));
 
-  {
-    if (acc == 0)
-      std::printf("  ALL-BLACK %-20s final frame (of %d) has no lit pixel "
-                  "@ %dx%d\n",
-                  name, frames, W, H);
-    HS_EXPECT(acc > 0, "effect must produce non-black output");
-  }
+  if (acc == 0)
+    std::printf("  ALL-BLACK %-20s final frame (of %d) has no lit pixel "
+                "@ %dx%d\n",
+                name, frames, W, H);
+  HS_EXPECT(acc > 0, "effect must produce non-black output");
 
   // get_pixel must stay the row-major view of display_buffer() after a flip.
   effect.draw_frame();

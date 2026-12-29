@@ -138,7 +138,7 @@ inline void test_shader_chain_spherical_truchet_crossing() {
   const auto edge_mid =
       Model::run({math::Vector(1.0f, 0.199f, 0.0f).normalized(), 0.0f}, {},
                  params, weave_prepared);
-  HS_EXPECT_TRUE(edge_mid.coverage > 0.9f);
+  HS_EXPECT_GT(edge_mid.coverage, 0.9f);
   const auto corner_gap =
       Model::run({math::Vector(1.0f, 0.02f, 0.02f).normalized(), 0.0f}, {},
                  params, weave_prepared);
@@ -219,6 +219,40 @@ inline void test_shader_chain_spherical_truchet_solids() {
     params.solid = solid;
     const auto solid_prep = Model::prepare({}, params, {});
     expect_bounded_with_gaps<Model>(params, solid_prep, 256, 0.5f);
+  }
+}
+
+/** @brief Ribbon registers scale arc length and strand number to the solid's grid. */
+inline void test_shader_chain_truchet_ribbon_registers() {
+  using Model = In::Op::SampleSphericalTruchet;
+  constexpr int FACES[] = {6, 12, 12, 24, 30, 60};
+  static_assert(std::size(FACES) == std::size(Pattern::QUAD_GRID_SOLID_IDS));
+  auto params = truchet_ribbon_params();
+  std::vector<Fragment> hits;
+  for (uint8_t solid = 0; solid < std::size(FACES); ++solid) {
+    HS_CONTEXT(Pattern::QUAD_GRID_SOLID_IDS[solid]);
+    params.solid = solid;
+    for (int n : {3, 4}) {
+      HS_CONTEXT("density", n);
+      params.density = static_cast<float>(n);
+      const int cells = FACES[solid] * n * n;
+      const float tile = sqrtf(4.0f * math::PI_F / static_cast<float>(cells));
+      for (float weave : {0.0f, 1.0f}) {
+        HS_CONTEXT("weave", static_cast<int>(weave));
+        params.weave = weave;
+        const auto prepared = Model::prepare({}, params, {});
+        const float length = weave == 1.0f ? tile : tile * math::PI_F / 4.0f;
+        hits.clear();
+        for (int i = 0; i < 256; ++i)
+          run_fragments<Model>({math::fib_spiral(256, 0.37f, i), 0.0f}, {},
+                               params, prepared, true, hits);
+        HS_EXPECT_GT(hits.size(), 0u);
+        for (const auto &hit : hits) {
+          HS_EXPECT_NEAR(hit.v1, hit.v0 * length, 1e-6f);
+          HS_EXPECT_NEAR(hit.v3 * (2 * cells - 1), floorf(hit.v2), 2e-4f);
+        }
+      }
+    }
   }
 }
 

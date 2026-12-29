@@ -152,7 +152,14 @@ class LayoutAudit(unittest.TestCase):
         self.new["playlist"].append("D")
         self.assertEqual(compare(self.old, self.new)["affected"], ["A", "B", "C", "D"])
 
-    def test_unattributed_or_itcm_change(self):
+    def test_unattributed_flash_change_requires_full_roster(self):
+        self.new["regions"][".text.code"][2] = "ghi"
+        delta = compare(self.old, self.new)
+        self.assertEqual(delta["affected"], ["A", "B", "C"])
+        self.assertTrue(delta["full_roster"])
+
+    def test_itcm_change_requires_full_roster_even_with_known_input_change(self):
+        self.new["inputs"]["object"]["sha256"] = "ghi"
         self.new["regions"][".text.itcm"] = [0, 8, "abc"]
         delta = compare(self.old, self.new)
         self.assertEqual(delta["affected"], ["A", "B", "C"])

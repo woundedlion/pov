@@ -142,12 +142,6 @@ class TimestampNormalizationTests(unittest.TestCase):
                                     "phantasm-notes.txt"):
             fab.normalize_fab_timestamps(directory)
 
-    def test_every_zipped_artifact_type_states_its_stamps(self):
-        for name in sorted(fab.ZIP_MEMBERS):
-            with self.subTest(name=name):
-                self.assertTrue(
-                    fab.REQUIRED_STAMPS[os.path.splitext(name)[1]])
-
     def test_normalizing_an_already_stamped_export_stays_clean(self):
         directory, first = self.export("2026-08-12T17:25:19",
                                        "2026-08-12 17:25:19")

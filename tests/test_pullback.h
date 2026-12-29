@@ -17,6 +17,7 @@
 #include <type_traits>
 
 #include "core/render/pullback.h"
+#include "core/render/pullback/authored_lens.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include "tests/vec_test_util.h"
@@ -210,8 +211,8 @@ struct ForeignBinding {
   using Instrumentation = Pullback::NoInstrumentation;
 };
 
-struct ForeignValueState {
-  using Binding = ForeignBinding;
+template <typename B> struct CutoutState {
+  using Binding = B;
   using FrameState = TestFrame;
 
   static float cutout_threshold(const FrameState &frame) {
@@ -222,17 +223,10 @@ struct ForeignValueState {
   }
 };
 
-struct ValueState {
-  using Binding = TestBinding;
-  using FrameState = TestFrame;
+using ForeignValueState = CutoutState<ForeignBinding>;
 
+struct ValueState : CutoutState<TestBinding> {
   static float edge_width(const FrameState &frame) { return frame.edge_width; }
-  static float cutout_threshold(const FrameState &frame) {
-    return frame.cutout_threshold;
-  }
-  static float cutout_softness(const FrameState &frame) {
-    return frame.cutout_softness;
-  }
 };
 
 struct NoiseLookalike {
@@ -858,17 +852,7 @@ struct CountingSphericalSourcePolicy : Pullback::ApproximationDefaults {
   }
 };
 
-struct CountingValueState {
-  using Binding = CountingBinding;
-  using FrameState = TestFrame;
-
-  static float cutout_threshold(const FrameState &frame) {
-    return frame.cutout_threshold;
-  }
-  static float cutout_softness(const FrameState &frame) {
-    return frame.cutout_softness;
-  }
-};
+using CountingValueState = CutoutState<CountingBinding>;
 
 struct CountingColorPolicy : Pullback::ApproximationDefaults {
   static Color4 apply(const Pullback::FieldSample &input, const TestFrame &) {
@@ -2060,6 +2044,30 @@ struct DirectionColorStage
   }
 };
 
+/** @brief Authored glitch multipliers preserve identity, continuity and unit length. */
+inline void test_configured_glitch_general_path() {
+  using namespace Pullback::Lens;
+  for (float polar : {0.2f, 0.6f, 1.1f, 1.8f, 2.5f, 2.9f}) {
+    for (float azimuth : {-2.7f, -1.4f, -0.2f, 0.8f, 2.1f, 3.0f}) {
+      const math::Vector input(sinf(polar) * cosf(azimuth), cosf(polar),
+                               sinf(polar) * sinf(azimuth));
+      const math::Vector identity = configured_glitch(
+          input, {.polar_multiplier = 1.0f, .azimuth_multiplier = 1.0f});
+      HS_EXPECT_VEC(identity, input, 1e-5f);
+      const math::Vector nearby =
+          configured_glitch(input, {.polar_multiplier = 2.0f,
+                                    .azimuth_multiplier = 3.0f + 1e-6f});
+      HS_EXPECT_VEC(nearby, lenses::glitch_lens(input), 1e-3f);
+      for (const GlitchParams params :
+           {GlitchParams{.polar_multiplier = 1.0f, .azimuth_multiplier = 1.0f},
+            GlitchParams{.polar_multiplier = 2.0f,
+                         .azimuth_multiplier = 3.0f + 1e-6f},
+            GlitchParams{.polar_multiplier = 1.3f, .azimuth_multiplier = 2.4f}})
+        HS_EXPECT_NEAR(configured_glitch(input, params).length(), 1.0f, 1e-5f);
+    }
+  }
+}
+
 /** @brief Stacked lens stages apply their transforms in order. */
 inline void test_pullback_lens_stack() {
   using Stacked =
@@ -2334,6 +2342,7 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_grouped_ripple_parameter_grid);
   HS_RUN(test_pullback_grouped_ripple_guards);
   HS_RUN(test_pullback_grouped_ripple_path_continuity);
+  HS_RUN(test_configured_glitch_general_path);
   HS_RUN(test_pullback_lens_stack);
   HS_RUN(test_pullback_rank_skip_crossing);
   HS_RUN(test_pullback_field_curves);

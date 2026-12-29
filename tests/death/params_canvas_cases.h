@@ -10,6 +10,7 @@
 #include "tests/death/context.h"
 #include "tests/death/fixtures.h"
 #include "workbench/shader/chain_host.h"
+#include <string>
 
 namespace hs_test::death_tests {
 

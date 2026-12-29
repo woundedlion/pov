@@ -8,6 +8,7 @@
  * @brief Death-case metadata and selectors. */
 
 #include "tests/death/cases.h"
+#include "tests/death/platform.h"
 #include <span>
 
 namespace hs_test::death_tests {
@@ -74,6 +75,12 @@ inline std::span<const Case> all_cases() {
               {"timeline_add_into_live_slot", case_timeline_add_into_live_slot,
                "core/animation/timeline.h",
                "(!e.manager) add_get would overwrite a live animation"},
+              {"ripple_short_duration", case_ripple_short_duration,
+               "core/animation/params.h",
+               "(duration >= 2) Ripple duration must be >= 2"},
+              {"ball_drop_short_duration", case_ball_drop_short_duration,
+               "core/animation/params.h",
+               "(duration >= 2) BallDrop duration must be >= 2"},
               {"ripple_nonfinite_peak", case_ripple_nonfinite_peak,
                "core/animation/params.h",
                "(std::isfinite(params.amplitude)) Ripple peak amplitude must be finite"},
@@ -193,6 +200,10 @@ inline std::span<const Case> all_cases() {
               {"driver_nonfinite_scale", case_driver_nonfinite_scale,
                "core/animation/params.h",
                "(std::isfinite(scale)) Driver: live speed scale must be finite"},
+              {"driver_set_speed_live_source", case_driver_set_speed_live_source,
+               "core/animation/params.h",
+               "(!speed_src) Driver::set_speed with a live speed_src bound",
+               false, ADMITTED_MARKER},
               {"mobiuswarp_nonfinite_scale", case_mobiuswarp_nonfinite_scale,
                "core/animation/params.h",
                "(std::isfinite(scale)) Mobius warp scale must be finite"},
@@ -477,13 +488,14 @@ inline std::span<const Case> all_cases() {
                "core/engine/static_storage.cpp",
                "(thunk != empty_thunk) empty FunctionRef called"},
               // color
-              {"shader_palette_invalid_named_index",
-               case_shader_palette_invalid_named_index,
+              {"shader_palette_invalid_second_name",
+               case_shader_palette_invalid_second_name,
                "core/color/authored_palette.h",
                "(params.palette_name < std::size(COEFFICIENTS) && "
                "params.palette_name_b < std::size(COEFFICIENTS)) invalid named palette index",
                false, ADMITTED_MARKER},
-              {"shader_palette_invalid_name", case_shader_palette_invalid_name,
+              {"shader_palette_invalid_first_name",
+               case_shader_palette_invalid_first_name,
                "core/color/authored_palette.h",
                "(params.palette_name < std::size(COEFFICIENTS) && "
                "params.palette_name_b < std::size(COEFFICIENTS)) invalid named palette index",
@@ -3266,6 +3278,16 @@ inline std::span<const Case> all_cases() {
                "PreparedFace: virtual height must match the display geometry"},
               {"face_scratch_retargeted_by_culled_face",
                case_face_scratch_retargeted_by_culled_face,
+               "core/render/sdf/face_geometry.h",
+               "(!scratch_owner || scratch_owner->claim_seq == scratch_claim) "
+               "SDF::PreparedFace scanned after a later PreparedFace claimed its scratch buffer"},
+              {"face_scratch_retargeted_by_azimuth_cull",
+               case_face_scratch_retargeted_by_azimuth_cull,
+               "core/render/sdf/face_geometry.h",
+               "(!scratch_owner || scratch_owner->claim_seq == scratch_claim) "
+               "SDF::PreparedFace scanned after a later PreparedFace claimed its scratch buffer"},
+              {"face_scratch_retargeted_by_whole_face_cull",
+               case_face_scratch_retargeted_by_whole_face_cull,
                "core/render/sdf/face_geometry.h",
                "(!scratch_owner || scratch_owner->claim_seq == scratch_claim) "
                "SDF::PreparedFace scanned after a later PreparedFace claimed its scratch buffer"},

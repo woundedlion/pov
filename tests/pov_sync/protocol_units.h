@@ -481,6 +481,40 @@ inline void test_mailbox_prior_staleness() {
   }
 }
 
+/** @brief A silent counter wrap cannot alias a prior edge or burst. */
+inline void test_board_ages_timestamps_before_wrap() {
+  const Config cfg = test_config();
+  constexpr uint32_t T = 1000u;
+  {
+    SyncBoard board(cfg);
+    board.seed(T, false);
+    board.on_sync_edge(T);
+    BurstSnapshot claimed{};
+    HS_EXPECT_TRUE(
+        board.claim_sync_burst(T + cfg.gap_timeout_cycles(), &claimed));
+    HS_EXPECT_EQ(claimed.count, 1u);
+
+    const uint32_t wrapped = T + cfg.glitch_filter_cycles / 2;
+    board.on_sync_edge(wrapped);
+    HS_EXPECT_TRUE(
+        board.claim_sync_burst(wrapped + cfg.gap_timeout_cycles(), &claimed));
+    HS_EXPECT_EQ(claimed.count, 1u);
+    HS_EXPECT_EQ(claimed.first_cycles, wrapped);
+  }
+  {
+    SyncBoard board(cfg);
+    board.seed(T, false);
+    const uint32_t col = cfg.cycles_per_column();
+    board.tick(T + 21 * col, nullptr);
+    const uint32_t wrapped = T + 8 * col;
+    const BurstSnapshot half{1, wrapped, wrapped};
+    board.tick(T + 12 * col, &half);
+    HS_EXPECT_EQ(lock(board), LockState::ACQUIRE);
+    board.tick(T + 24 * col, nullptr);
+    HS_EXPECT_EQ(lock(board), LockState::LOCKED);
+  }
+}
+
 /**
  * @brief Verifies the consumer's gap tests reject a clock sampled before an
  *        edge the publisher went on to accept.
@@ -667,7 +701,7 @@ inline void test_multi_boundary_tick_window() {
  */
 inline void test_beacon_codec() {
   const Config cfg = test_config();
-  uint8_t d[5];
+  uint8_t d[BEACON_DIGITS];
   encode_beacon_digits(27, 45, d);
   HS_EXPECT_EQ(d[0], 3);
   HS_EXPECT_EQ(d[1], 3);
@@ -676,16 +710,17 @@ inline void test_beacon_codec() {
   HS_EXPECT_EQ(d[4], 0);
 
   // Each frame starts with a fresh parser.
-  auto feed_frame = [&cfg](const uint8_t digits[5], BeaconFrame *out) {
+  auto feed_frame = [&cfg](const uint8_t digits[BEACON_DIGITS],
+                           BeaconFrame *out) {
     BeaconParser parser;
     bool got = false;
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < BEACON_DIGITS; ++i) {
       const uint32_t first = 1000u + i * 12u * COL;
       const BurstSnapshot burst{static_cast<uint32_t>(digits[i]) + 1u, first,
                                 first + digits[i] * COL};
       bool rejected = false;
       got = parser.feed(burst, cfg, out, &rejected);
-      if (i < 4) {
+      if (i < BEACON_DIGITS - 1) {
         HS_EXPECT_FALSE(got);
         HS_EXPECT_FALSE(rejected);
       } else {
@@ -703,7 +738,7 @@ inline void test_beacon_codec() {
       HS_EXPECT_TRUE(feed_frame(d, &frame));
       HS_EXPECT_EQ(frame.effect_index, idx);
       HS_EXPECT_EQ(frame.rev_count, rev);
-      for (int position = 0; position < 5; ++position) {
+      for (int position = 0; position < BEACON_DIGITS; ++position) {
         const uint8_t original = d[position];
         for (uint8_t replacement = 0; replacement < 8; ++replacement) {
           if (replacement == original)
@@ -752,7 +787,7 @@ inline void test_beacon_codec() {
     encode_beacon_digits(5, 7, d);
     uint32_t t = 1000 + 200 * COL; // far past the interdigit timeout
     bool got = false;
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < BEACON_DIGITS; ++i) {
       BurstSnapshot s{static_cast<uint32_t>(d[i]) + 1u, t, t + d[i] * COL};
       bool rr = false;
       got = p.feed(s, cfg, &g, &rr);
@@ -791,7 +826,7 @@ inline void test_beacon_partial_frame_ages_out() {
   HS_EXPECT_EQ(board.telemetry_snapshot().beacons_rejected, 1u);
 
   // A complete frame from column 90 on.
-  uint8_t d[5];
+  uint8_t d[BEACON_DIGITS];
   encode_beacon_digits(2, 3, d);
   const auto end = feed_beacon_train(board, cfg, 1000u + 90u * col, d);
   board.tick(end + cfg.acquire_quiet_cycles(), nullptr);
@@ -829,28 +864,29 @@ inline void test_beacon_shift_needs_confirmation() {
     board.tick(t, nullptr);
     return t;
   };
-  auto feed_digits = [&](uint32_t start, const uint8_t d[5]) {
+  auto feed_digits = [&](uint32_t start, const uint8_t d[BEACON_DIGITS]) {
     feed_beacon_train(board, cfg, start, d);
   };
   auto feed_frame = [&](int32_t index) {
     const uint32_t start = open_frame();
-    uint8_t d[5];
+    uint8_t d[BEACON_DIGITS];
     encode_beacon_digits(index, content(board).rev_in_effect, d);
     feed_digits(start, d);
   };
 
   // The shift: [emi, d0, d1, d2, d3] with the real d3 read as the checksum.
   const uint32_t shift_start = open_frame();
-  uint8_t truth[5];
+  uint8_t truth[BEACON_DIGITS];
   encode_beacon_digits(1, content(board).rev_in_effect, truth);
   int passing = 0;
-  uint8_t shifted[5] = {};
+  uint8_t shifted[BEACON_DIGITS] = {};
   for (uint8_t emi = 0; emi < 8; ++emi) {
-    const uint8_t s[5] = {emi, truth[0], truth[1], truth[2], truth[3]};
+    const uint8_t s[BEACON_DIGITS] = {emi, truth[0], truth[1], truth[2],
+                                      truth[3]};
     if ((s[0] ^ s[1] ^ s[2] ^ s[3]) != s[4])
       continue;
     ++passing;
-    for (int i = 0; i < 5; ++i)
+    for (int i = 0; i < BEACON_DIGITS; ++i)
       shifted[i] = s[i];
   }
   HS_EXPECT_EQ(passing, 1);
@@ -931,7 +967,7 @@ inline void test_beacon_out_of_range_index_rejected() {
   // Frames start at column 40 of a half-rev: far from both boundaries, so the
   // demarcation routes every burst to the beacon parser.
   auto feed_frame = [&](int32_t index, uint32_t start) {
-    uint8_t d[5];
+    uint8_t d[BEACON_DIGITS];
     encode_beacon_digits(index, 3, d);
     const auto end = feed_beacon_train(board, cfg, start, d);
     board.tick(end + cfg.acquire_quiet_cycles(), nullptr);
@@ -966,7 +1002,7 @@ inline void test_rev_resync_underflow() {
   tracker.effect_index = 0;
   tracker.rev_in_effect = 3;
   const uint32_t build = board.build_word();
-  uint8_t digits[5];
+  uint8_t digits[BEACON_DIGITS];
   encode_beacon_digits(0, 50, digits);
   feed_beacon_train(board, cfg, T0 + 40u * col, digits);
   HS_EXPECT_EQ(tracker.rev_in_effect, 50u);
@@ -1254,7 +1290,7 @@ inline void test_construction_window_predicates() {
   const uint32_t k = cfg.commit_revs;
 
   for (uint32_t j = 0; j <= r; ++j) {
-    HS_CONTEXT("copy", static_cast<long long>(j));
+    HS_CONTEXT("copy", j);
     ContentTracker c;
     c.identity_known = true;
     c.effect_index = 0;
@@ -1377,7 +1413,7 @@ inline void test_joined_board_dark_through_commit_window() {
   bool synced_committed = false;
   bool joined_committed = false;
   for (uint32_t step = 0; step < r + k; ++step) {
-    HS_CONTEXT("window rev", static_cast<long long>(step));
+    HS_CONTEXT("window rev", step);
     for (int x = 0; x < WIDTH; x += 37) {
       HS_CONTEXT("column", x);
       HS_EXPECT_EQ(synced.output_envelope(cfg, x, WIDTH), 0.0f);

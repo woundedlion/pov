@@ -14,6 +14,7 @@
 #include <cstring>
 #include <limits>
 #include <span>
+#include <utility>
 
 #include "core/math/3dmath.h"
 #include "core/math/lenses.h"
@@ -46,6 +47,40 @@ inline NearestPoint nearest_point(const math::Vector &query,
     }
   }
   return {index, std::sqrt(best_sq)};
+}
+
+/** @brief Cube-face direction before normalization.
+ * @param face Index in +X, -X, +Y, -Y, +Z, -Z order.
+ * @param u,v Coordinates on the face.
+ * @return Point on the cube. */
+inline math::Vector cube_face_reference(int face, float u, float v) {
+  const math::Vector directions[] = {{1, v, u},   {-1, v, -u}, {u, 1, v},
+                                     {u, -1, -v}, {u, v, 1},   {-u, v, -1}};
+  return directions[face];
+}
+
+/** @brief Independent double-precision reduced Legendre recurrence.
+ * @param l Harmonic degree.
+ * @param m Harmonic order.
+ * @param y Cosine of the polar angle.
+ * @return Reduced polynomial and its derivative with respect to y. */
+inline std::pair<double, double> reduced_legendre_reference(int l, int m,
+                                                            double y) {
+  double previous = 0, value = 1, previous_derivative = 0, derivative = 0;
+  for (int degree = m; degree < l; ++degree) {
+    const double next =
+        ((2 * degree + 1) * y * value - (degree + m) * previous) /
+        (degree + 1 - m);
+    const double next_derivative =
+        ((2 * degree + 1) * (value + y * derivative) -
+         (degree + m) * previous_derivative) /
+        (degree + 1 - m);
+    previous = value;
+    value = next;
+    previous_derivative = derivative;
+    derivative = next_derivative;
+  }
+  return {value, derivative};
 }
 
 namespace reference3d {

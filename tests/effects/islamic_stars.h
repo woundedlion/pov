@@ -15,7 +15,7 @@
 namespace hs_test::effects_tests {
 
 /** @brief Ricker wavelet's steepest-slope offset in half-widths, sqrt(3 - sqrt(6)) / 2. */
-inline constexpr float RIPPLE_STEEPEST_REACH = .37f;
+inline constexpr float ISLAMIC_RIPPLE_STEEPEST_REACH = .37f;
 
 /**
  * @brief White-box accessor for IslamicStars' private build-chain state.
@@ -432,7 +432,7 @@ inline PolyMesh generate_needle_recipe_solid(Arena &a, Arena &b) {
 }
 
 /** The needle-ending recipe as a spawnable entry. */
-inline constexpr Solids::Entry NEEDLE_ENTRY = {
+inline constexpr Solids::Entry ISLAMIC_NEEDLE_ENTRY = {
     "truncatedIcosahedron_ambo_relax_hk54_needle", generate_needle_recipe_solid,
     Solids::Category::COMPLEX,
     &TRUNCATED_ICOSAHEDRON_AMBO_RELAX_HK54_NEEDLE_RECIPE};
@@ -914,7 +914,7 @@ inline void test_islamicstars_roster_cycle_fits_budget() {
     IslamicStars<288, 144> effect;
     IslamicBuildProbe::set_trans_speed(effect, 2.0f);
     effect.init();
-    IslamicBuildProbe::spawn_entry(effect, NEEDLE_ENTRY);
+    IslamicBuildProbe::spawn_entry(effect, ISLAMIC_NEEDLE_ENTRY);
     bool was_building = false;
     while (needle_frames < NEEDLE_MAX_FRAMES) {
       effect.draw_frame();
@@ -1174,7 +1174,7 @@ inline void test_islamicstars_ripple_motion_is_seam_free() {
   HS_EXPECT_GT(P::fire_ripple(effect), 0);
   Animation::RippleParams &ripple = P::ripple(effect, 0);
   const auto &vertices = P::front_vertices(effect);
-  const float reach = RIPPLE_STEEPEST_REACH * ripple.half_width();
+  const float reach = ISLAMIC_RIPPLE_STEEPEST_REACH * ripple.half_width();
   const float distance = math::fast_acos(hs::clamp(
       math::dot(vertices[0].normalized(), ripple.center), -1.0f, 1.0f));
   ripple.amplitude = RIPPLE_SMALL_ANGLE_MAX;
@@ -1229,7 +1229,7 @@ inline void test_islamicstars_seam_copies_are_one_polygon() {
       math::rotate(math::Vector(0.0f, 0.0f, 1.0f), cameras[1].conjugate());
   constexpr float STEP = math::PI_F / 40.0f;
   const float steepest =
-      math::PI_F / 2.0f - RIPPLE_STEEPEST_REACH * ripple.half_width();
+      math::PI_F / 2.0f - ISLAMIC_RIPPLE_STEEPEST_REACH * ripple.half_width();
   const float phases[3] = {steepest - STEP, steepest, steepest + STEP};
   const float AMPLITUDES[3] = {RIPPLE_SMALL_ANGLE_MAX,
                                0.97f * RIPPLE_SMALL_ANGLE_MAX,

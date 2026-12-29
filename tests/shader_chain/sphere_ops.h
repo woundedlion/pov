@@ -299,7 +299,7 @@ inline void test_shader_chain_ripple_bursts() {
   prepared = Ripple::prepare(ctx, params, state);
   HS_EXPECT_EQ(prepared.count, active_waves(next_burst));
   const auto next_center = prepared.waves[prepared.count - 1].ripple.center;
-  HS_EXPECT_TRUE((next_center - center).magnitude() > 0.01f);
+  HS_EXPECT_GT((next_center - center).magnitude(), 0.01f);
   params.random_center = 0;
   params.center_azimuth = 0.7f;
   params.center_polar = 1.2f;
@@ -518,8 +518,8 @@ inline void test_shader_chain_twist_animation() {
   const Twist::State START{math::TWO_PI_F - 0.02f, math::TWO_PI_F - 0.006f};
   auto end = START;
   Twist::advance(end, params);
-  HS_EXPECT_TRUE(end.phi < 0.03f);
-  HS_EXPECT_TRUE(end.lambda < 0.01f);
+  HS_EXPECT_LT(end.phi, 0.03f);
+  HS_EXPECT_LT(end.lambda, 0.01f);
   const auto interval = In::Op::temporal_interval(START, end);
   for (const float fraction : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
     auto column = end;

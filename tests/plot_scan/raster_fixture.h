@@ -310,7 +310,7 @@ inline RenderBandDiff
 expect_clip_band_parity(const char *label, Render &&render,
                         const std::array<ClipWindow, N> &clips,
                         int minimum_lit = -1) {
-  std::vector<Pixel> reference(static_cast<size_t>(W) * H);
+  std::vector<Pixel> reference;
   {
     hs_test::StubEffect fx(W, H);
     render(fx);

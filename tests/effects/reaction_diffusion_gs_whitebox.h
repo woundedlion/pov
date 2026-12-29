@@ -480,9 +480,8 @@ struct GSWhiteBox {
   }
   static Pixel wrapped_palette(const GS &gs, int seed, float t, float shift,
                                float lightness) {
-    typename GS::SeedPalette source{gs.palettes + seed * GS::PALETTE_SIZE};
-    const auto shifted =
-        ColorModulation::HueRotation::apply(source.get(t), shift, {1.0f});
+    const auto shifted = ColorModulation::HueRotation::apply(
+        palette_sample(gs, t, seed), shift, {1.0f});
     return ColorModulation::PositiveLightnessLift::apply(shifted, lightness,
                                                          {1.0f})
         .color;

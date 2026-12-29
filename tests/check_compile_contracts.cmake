@@ -68,7 +68,8 @@ if(GROUP STREQUAL "companions")
     -DHS_EDGE_FADE_AUTHORED -DHS_HOOK_PRESET_ROW)
   check_edge_fade(PASS -DHS_EDGE_FADE_AUTHORED -DHS_EDGE_FADE_NO_DISTANCE
     -DHS_EDGE_FADE_DISABLED)
-  hs_check_compile_fixture(${RING} ring_columns PASS -DHS_RING_COLUMN_WORLD)
+  hs_check_compile_fixture("${EDGE_FADE};${RING}"
+    "edge-fade or ring_columns" PASS -DHS_EDGE_FADE_SQUARED -DHS_RING_COLUMN_WORLD)
   check_hooks(PASS -DHS_HOOK_CRUMBLE)
   check_hooks(PASS -DHS_HOOK_CIRCLE)
   check_metadata(PASS -DHS_METADATA_PALETTE_CHANGE
@@ -79,6 +80,8 @@ elseif(GROUP STREQUAL "edge-fade")
     -DHS_EDGE_FADE_NO_DISTANCE)
   check_edge_fade("edge-fade coverage requires projection edge distance"
     -DHS_EDGE_FADE_AUTHORED -DHS_EDGE_FADE_NO_DISTANCE)
+  check_edge_fade("edge-fade coverage requires projection edge distance"
+    -DHS_EDGE_FADE_NO_DISTANCE -DHS_EDGE_FADE_SQUARED)
   message(STATUS "composed edge-fade controls passed")
 elseif(GROUP STREQUAL "hooks")
   check_hooks("preset row is outside its parameter fields"

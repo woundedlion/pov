@@ -129,6 +129,10 @@ class CodeListTests(unittest.TestCase):
                 "layout_calibration.py": "validates calibration models independently of capture parsing",
                 "teensy_memory.py": "defines memory regions for placement records",
             }),
+            ("archived placements", layout_experiments.PLACEMENT_CODE, ("layout_audit.py", "layout_model.py"), {
+                **_MANIFEST_READERS,
+                "layout_native.py": "replays traces without reading placements from a manifest",
+            }),
             ("render hashes", layout_pipeline.RENDER_HASH_CODE, ("teensy_render_hash.py", "teensy_upload.py"), {
                 "layout_calibration.py": "validates cost models independently of device hashes",
                 "teensy_memory.py": "defines memory regions for placement records",

@@ -127,6 +127,23 @@ inline void test_warped_ball_distance_and_normal() {
                 ball.normal(exterior - math::Y_AXIS * 0.25f), 1e-6f);
 }
 
+/** @brief A precision band wider than the twist amplitude retains corrected distances. */
+inline void test_twisted_torus_precision_above_amplitude() {
+  const SDF::Torus torus{0.45f, 0.14f};
+  const SDF::Warp::Twist warp{2, 0.35f, torus.R};
+  const SDF::WarpedVolume wide{torus, warp, 0.6f};
+  const SDF::WarpedVolume coarse{torus, warp, 0.0f};
+  for (float theta : {0.0f, 0.4f, 0.8f, 2.0f}) {
+    const math::Vector p(1.05f * cosf(theta), 0.0f, 1.05f * sinf(theta));
+    const float bound = wide.bounding_distance(p);
+    HS_EXPECT_GT(bound, warp.amplitude);
+    HS_EXPECT_LT(bound, wide.precision);
+    const float lip = warp.lipschitz(p, warp.make_ctx(p));
+    HS_EXPECT_NEAR(wide.distance(p), wide.raw_distance(p) / lip, 1e-6f);
+    HS_EXPECT_NEAR(coarse.distance(p), bound, 1e-6f);
+  }
+}
+
 /** @brief Compares twist kernels with the unspecialized harmonic recurrence:
  *  the interior distance, the normal and the precision-gated distance. */
 inline void test_twisted_torus_matches_recurrence() {

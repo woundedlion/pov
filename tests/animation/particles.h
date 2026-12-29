@@ -12,7 +12,9 @@
 #include "tests/vec_test_util.h"
 #include "tests/test_harness.h"
 #include "tests/animation/canvas_fixture.h"
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
 
 namespace hs_test::animation_tests {

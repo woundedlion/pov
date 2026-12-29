@@ -44,28 +44,34 @@ struct FourStrokeStarsWhiteBox {
 inline void test_four_stroke_stars_fixed_geometry() {
   constexpr int W = 96, H = 20;
   using Frame = std::vector<Pixel>;
-  const auto render = [](float strength, bool reverse, uint64_t final_time,
-                         int width = 1, bool black_background = false,
-                         bool reference = true) {
+  struct RenderOptions {
+    float strength = 1.0f;
+    bool reverse = false;
+    uint64_t final_time = 0;
+    int width = 1;
+    bool black_background = false;
+    bool reference = true;
+  };
+  const auto render = [](RenderOptions options) {
     reset_globals();
     FourStrokeStars<W, H> effect;
     effect.init();
-    HS_EXPECT_EQ(effect.updateParameter("Strength", strength),
+    HS_EXPECT_EQ(effect.updateParameter("Strength", options.strength),
                  ParamSetResult::APPLIED);
-    HS_EXPECT_EQ(effect.updateParameter("Edge Width", width),
+    HS_EXPECT_EQ(effect.updateParameter("Edge Width", options.width),
                  ParamSetResult::APPLIED);
-    if (!reference)
+    if (!options.reference)
       HS_EXPECT_EQ(effect.updateParameter("Reference Polarity", false),
                    ParamSetResult::APPLIED);
-    if (reverse)
+    if (options.reverse)
       HS_EXPECT_EQ(effect.updateParameter("Reverse Direction", true),
                    ParamSetResult::APPLIED);
-    if (black_background)
+    if (options.black_background)
       HS_EXPECT_EQ(effect.updateParameter("Black Background", true),
                    ParamSetResult::APPLIED);
     std::vector<Frame> frames(7);
     for (size_t i = 0; i < frames.size(); ++i) {
-      const uint64_t time = i + 1 == frames.size() ? final_time : 0;
+      const uint64_t time = i + 1 == frames.size() ? options.final_time : 0;
       effect.set_presentation_interval({time, time});
       effect.draw_frame();
       effect.advance_display();
@@ -74,7 +80,7 @@ inline void test_four_stroke_stars_fixed_geometry() {
     return frames;
   };
 
-  const auto stationary = render(0.0f, false, 0);
+  const auto stationary = render({.strength = 0.0f});
   int occupied = 0;
   for (const auto &pixel : stationary.front())
     occupied += !(pixel == FourStroke::GRAY);
@@ -83,18 +89,22 @@ inline void test_four_stroke_stars_fixed_geometry() {
   for (const auto &frame : stationary)
     HS_EXPECT_TRUE(frame == stationary.front());
 
-  const auto forward = render(1.0f, false, 0);
-  const auto reverse = render(1.0f, true, 0);
-  const auto beat = render(1.0f, true, FourStroke::BEAT_US);
+  const auto forward = render({});
+  const auto reverse = render({.reverse = true});
+  const auto beat =
+      render({.reverse = true, .final_time = FourStroke::BEAT_US});
   HS_EXPECT_TRUE(forward.front() != forward.back());
   HS_EXPECT_TRUE(forward.back() != reverse.back());
-  const auto directional = render(1.0f, false, 0, 1, false, false);
-  const auto reversed = render(1.0f, true, 0, 1, false, false);
+  const auto directional = render({.reference = false});
+  const auto reversed = render({.reverse = true, .reference = false});
   HS_EXPECT_TRUE(directional.back() != reversed.back());
   HS_EXPECT_TRUE(reverse.back() != beat.back());
-  const auto wide = render(1.0f, true, FourStroke::BEAT_US, 2);
+  const auto wide =
+      render({.reverse = true, .final_time = FourStroke::BEAT_US, .width = 2});
   HS_EXPECT_TRUE(wide.back() != beat.back());
-  const auto black = render(1.0f, true, FourStroke::BEAT_US, 1, true);
+  const auto black = render({.reverse = true,
+                             .final_time = FourStroke::BEAT_US,
+                             .black_background = true});
   HS_EXPECT_TRUE(black.front() != black.back());
   const Pixel first_fill = FourStroke::colors(0).fill;
   const Pixel second_fill = FourStroke::colors(FourStroke::BEAT_US).fill;

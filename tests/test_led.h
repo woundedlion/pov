@@ -20,12 +20,12 @@ namespace led_tests {
  *        and clears it on scope exit.
  */
 inline void test_color_guard_balances() {
-  HS_EXPECT_EQ(correction_guard_live(), false);
+  HS_EXPECT_FALSE(correction_guard_live());
   {
     NoColorCorrection guard;
-    HS_EXPECT_EQ(correction_guard_live(), true);
+    HS_EXPECT_TRUE(correction_guard_live());
   }
-  HS_EXPECT_EQ(correction_guard_live(), false);
+  HS_EXPECT_FALSE(correction_guard_live());
 }
 
 /**
@@ -33,12 +33,12 @@ inline void test_color_guard_balances() {
  *        and clears it on scope exit.
  */
 inline void test_temp_guard_balances() {
-  HS_EXPECT_EQ(correction_guard_live(), false);
+  HS_EXPECT_FALSE(correction_guard_live());
   {
     NoTempCorrection guard;
-    HS_EXPECT_EQ(correction_guard_live(), true);
+    HS_EXPECT_TRUE(correction_guard_live());
   }
-  HS_EXPECT_EQ(correction_guard_live(), false);
+  HS_EXPECT_FALSE(correction_guard_live());
 }
 
 /**

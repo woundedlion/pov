@@ -6,6 +6,8 @@
  */
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <iterator>
 
 #include "core/render/filter/feedback_style.h"
@@ -248,8 +250,8 @@ inline void test_hue_fade_zero_shift_preserves_gray() {
   HS_EXPECT_LT(out.r, gray.r);
   HS_EXPECT_GT(out.r, 0);
   // Stays gray within the cbrt-LMS round-trip tolerance.
-  HS_EXPECT_LT(std::abs((int)out.r - (int)out.g), 64);
-  HS_EXPECT_LT(std::abs((int)out.g - (int)out.b), 64);
+  HS_EXPECT_LT(channel_gap(out.r, out.g), 64);
+  HS_EXPECT_LT(channel_gap(out.g, out.b), 64);
 }
 
 /**
@@ -309,9 +311,7 @@ inline void test_hue_fade_nonzero_shift_rotates_saturated() {
   Pixel rotated = Feedback::hue_fade(red, FADE, s);
 
   Pixel plain = red * FADE;
-  const int delta = std::abs((int)rotated.r - (int)plain.r) +
-                    std::abs((int)rotated.g - (int)plain.g) +
-                    std::abs((int)rotated.b - (int)plain.b);
+  const int delta = channel_gap_sum(rotated, plain);
   HS_EXPECT_GT(delta, 1000);
 }
 

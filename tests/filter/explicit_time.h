@@ -164,12 +164,13 @@ inline void test_world_orient_explicit_time() {
       HS_EXPECT_EQ(at_end.x, end.x);
       HS_EXPECT_EQ(at_end.y, end.y);
       HS_EXPECT_EQ(at_end.z, end.z);
-      Spacetime::set_flat_surface(true);
-      const math::Vector disabled = orient.at_time(canvas, V, 0.13f);
-      Spacetime::set_flat_surface(false);
-      HS_EXPECT_EQ(disabled.x, end.x);
-      HS_EXPECT_EQ(disabled.y, end.y);
-      HS_EXPECT_EQ(disabled.z, end.z);
+      {
+        const ScopedTemporalSampling flat(false);
+        const math::Vector disabled = orient.at_time(canvas, V, 0.13f);
+        HS_EXPECT_EQ(disabled.x, end.x);
+        HS_EXPECT_EQ(disabled.y, end.y);
+        HS_EXPECT_EQ(disabled.z, end.z);
+      }
     }
     effect.advance_display();
     history = spin_history(0.7f, 0.12f, 3);
@@ -561,14 +562,15 @@ inline void test_world_orient_sample_cache() {
       compare(B, 0.73f);
       compare(A, 0.13f);
       compare(A, 1.0f);
-      Spacetime::set_flat_surface(true);
-      compare(A, 0.13f);
-      const auto *flat_poses = cached.pose_table(canvas);
-      HS_EXPECT_TRUE(flat_poses->stationary());
-      HS_EXPECT_NEAR(math::distance_between(flat_poses->rotate(A, 0.13f),
-                                            math::rotate(A, history.get())),
-                     0.0f, 1e-6f);
-      Spacetime::set_flat_surface(false);
+      {
+        const ScopedTemporalSampling flat(false);
+        compare(A, 0.13f);
+        const auto *flat_poses = cached.pose_table(canvas);
+        HS_EXPECT_TRUE(flat_poses->stationary());
+        HS_EXPECT_NEAR(math::distance_between(flat_poses->rotate(A, 0.13f),
+                                              math::rotate(A, history.get())),
+                       0.0f, 1e-6f);
+      }
       HS_EXPECT_FALSE(cached.pose_table(canvas)->stationary());
       compare(A, 0.13f);
       if (frame == 0) {
@@ -654,7 +656,7 @@ inline void test_temporal_orientation_bound_is_conservative() {
   history.set(math::Quaternion{});
   history.push(math::make_rotation(math::Y_AXIS, .5f));
   Filter::World::Orient orient(history);
-  Spacetime::set_flat_surface(true);
+  const ScopedTemporalSampling flat(false);
   HS_EXPECT_NEAR(orient.sweep_arc(), 0.0f, 0.0f);
 }
 

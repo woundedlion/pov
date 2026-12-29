@@ -1372,8 +1372,7 @@ inline void test_millefiori_palette_lab_lifetime() {
   pin_frame_clock(0);
   FX effect;
   effect.init();
-  pin_frame_clock(1);
-  effect.draw_frame();
+  draw_pinned_frame(effect, 1);
   const auto first = ComposedFrameWhiteBox::current_frame(effect);
   HS_EXPECT_TRUE(first.palette_lab_lut && first.palette_lab_lut->active);
   if (!first.palette_lab_lut)
@@ -1381,11 +1380,9 @@ inline void test_millefiori_palette_lab_lifetime() {
   const auto *first_cache =
       static_cast<const PaletteLabLut *>(first.palette_lab_lut);
   const auto first_nodes = first_cache->nodes;
-  effect.advance_display();
   ComposedFrameWhiteBox::advance_palette(effect,
                                          GeneratedPaletteBank::FADE_FRAMES / 2);
-  pin_frame_clock(2);
-  effect.draw_frame();
+  draw_pinned_frame(effect, 2);
   const auto second = ComposedFrameWhiteBox::current_frame(effect);
   HS_EXPECT_TRUE(second.palette_lab_lut != first.palette_lab_lut);
   HS_EXPECT_EQ(std::memcmp(first_nodes.data(), first_cache->nodes.data(),
@@ -1399,11 +1396,9 @@ inline void test_millefiori_palette_lab_lifetime() {
   const auto second_nodes = second_cache->nodes;
   HS_EXPECT_TRUE(std::memcmp(first_nodes.data(), second_nodes.data(),
                              sizeof(first_nodes)) != 0);
-  effect.advance_display();
   ComposedFrameWhiteBox::advance_palette(effect,
                                          GeneratedPaletteBank::FADE_FRAMES / 2);
-  pin_frame_clock(3);
-  effect.draw_frame();
+  draw_pinned_frame(effect, 3);
   const auto third = ComposedFrameWhiteBox::current_frame(effect);
   HS_EXPECT_TRUE(third.palette_lab_lut == first.palette_lab_lut);
   HS_EXPECT_EQ(std::memcmp(second_nodes.data(), second_cache->nodes.data(),
@@ -1418,9 +1413,7 @@ inline void test_millefiori_palette_lab_lifetime() {
   auto params = third.params;
   params.template get<"color">().palette_chroma += 0.01f;
   ComposedFrameWhiteBox::set_params(effect, params);
-  effect.advance_display();
-  pin_frame_clock(4);
-  effect.draw_frame();
+  draw_pinned_frame(effect, 4);
   HS_EXPECT_TRUE(ComposedFrameWhiteBox::current_frame(effect).palette_lab_lut ==
                  nullptr);
   HS_EXPECT_EQ(std::memcmp(third_nodes.data(), third_cache->nodes.data(),

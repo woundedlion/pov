@@ -139,13 +139,17 @@ foreach(_dir IN LISTS HS_GUARD_DIRS)
        "${HS_ROOT}/${_dir}/*.ino")
   list(APPEND _guard_sources ${_found})
 endforeach()
+list(SORT _guard_sources)
+set(_guard_manifest "${CMAKE_CURRENT_BINARY_DIR}/death_guard_sources.txt")
+file(CONFIGURE OUTPUT "${_guard_manifest}" CONTENT "@_guard_sources@" @ONLY)
 set(_guard_output "${CMAKE_CURRENT_BINARY_DIR}/death_guard_sites.h")
 add_custom_command(OUTPUT "${_guard_output}"
   COMMAND "${CMAKE_COMMAND}" "-DHS_ROOT=${HS_ROOT}"
           "-DHS_GUARD_OUTPUT=${_guard_output}"
           "-DHS_GUARD_DIRS=${HS_GUARD_DIRS}"
           -P "${CMAKE_CURRENT_SOURCE_DIR}/count_guard_sites.cmake"
-  DEPENDS ${_guard_sources} guard_directories.txt count_guard_sites.cmake header_sections.cmake death_guard_sites.h.in
+  DEPENDS "${_guard_manifest}" ${_guard_sources} guard_directories.txt
+          count_guard_sites.cmake header_sections.cmake death_guard_sites.h.in
   VERBATIM)
 add_custom_target(death_guard_census DEPENDS "${_guard_output}")
 add_dependencies(run_tests death_guard_census)

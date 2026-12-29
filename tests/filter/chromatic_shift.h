@@ -26,25 +26,29 @@ inline void test_chromatic_shift_fanout() {
   Filter::Pixel::ChromaticShift<W> cs;
 
   /**
-   * @brief One recorded fan-out tap: position, colour, and alpha.
+   * @brief One recorded fan-out tap.
    */
   struct Tap {
     float x, y;  /**< Emitted pixel coordinate. */
     Pixel c;     /**< Emitted colour. */
+    float age;   /**< Sample age in frames. */
     float alpha; /**< Emitted alpha. */
   };
   Tap taps[8]{};
   int count = 0;
   Pixel src(100, 150, 200);
-  const auto record = [&](float x, float y, const Pixel &c, float, float a) {
+  const auto record = [&](float x, float y, const Pixel &c, float age,
+                          float a) {
     if (count < 8)
-      taps[count] = {x, y, c, a};
+      taps[count] = {x, y, c, age, a};
     ++count;
   };
-  cs.plot(10.0f, 5.0f, src, 0.0f, 1.0f, record);
+  cs.plot(10.0f, 5.0f, src, 2.0f, 1.0f, record);
 
   // Original + 3 channel-shifted copies.
   HS_EXPECT_EQ(count, 4);
+  for (int i = 0; i < 4; ++i)
+    HS_EXPECT_EQ(taps[i].age, 2.0f);
 
   // First tap is the unmodified colour at the original coordinate.
   HS_EXPECT_NEAR(taps[0].x, 10.0f, 1e-5f);

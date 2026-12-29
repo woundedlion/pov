@@ -9,6 +9,7 @@
 
 #include "core/animation/animation.h"
 #include "tests/test_harness.h"
+#include <cmath>
 
 namespace hs_test::animation_tests {
 

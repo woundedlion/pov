@@ -406,7 +406,8 @@ inline void verify_authored_projection() {
     params.hemisphere = 2;
     HS_EXPECT_FALSE(valid_projection_topology(Kind, params));
   }
-  if constexpr (Kind == ProjectionKind::AIROCEAN) {
+  if constexpr (Kind == ProjectionKind::AIROCEAN ||
+                Kind == ProjectionKind::CUBED_SPHERE) {
     params.layout = 2;
     HS_EXPECT_FALSE(valid_projection_topology(Kind, params));
   }

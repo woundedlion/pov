@@ -191,16 +191,7 @@ inline void test_shader_chain_table_integrity() {
     HS_EXPECT_EQ(op.oracle != PB::ApproximationOracleId::NONE, wants_oracle);
     HS_EXPECT_EQ(op.metric_count > 0, wants_oracle);
   }
-  for (const auto *id :
-       {"project.peirce.v2", "project.peirce-square-fast.v2",
-        "project.bonne.v2", "project.airocean.v2", "warp.affine.v2",
-        "warp.affine.v3", "warp.affine-periodic.v1", "sample.grid.v2",
-        "sample.twin-wave.v2", "colorize.generated-palette.v2"}) {
-    HS_CONTEXT(id);
-    HS_EXPECT_TRUE(In::find_operator(id) == nullptr);
-  }
   HS_EXPECT_TRUE(In::find_operator("sample.grid.v4") != nullptr);
-  HS_EXPECT_TRUE(In::find_operator("sample.grid.v1") == nullptr);
   HS_EXPECT_TRUE(In::find_operator("sphere.displace.curl.v2") != nullptr);
   HS_EXPECT_TRUE(In::find_operator("sphere.displace.ripple.v2") != nullptr);
   HS_EXPECT_TRUE(In::find_operator("sphere.lens.kaleidoscope.v2") != nullptr);

@@ -38,13 +38,13 @@ template <typename Mutate> inline void reject_authored_palette(Mutate mutate) {
 }
 
 /** @brief Authored named palettes reject an out-of-range second roster index. */
-inline void case_shader_palette_invalid_named_index() {
+inline void case_shader_palette_invalid_second_name() {
   reject_authored_palette(
       [](auto &params) { params.palette_name_b = opaque<uint8_t>(255); });
 }
 
-/** @brief Authored palette baking rejects an unknown named palette. */
-inline void case_shader_palette_invalid_name() {
+/** @brief Authored named palettes reject an out-of-range first roster index. */
+inline void case_shader_palette_invalid_first_name() {
   reject_authored_palette(
       [](auto &params) { params.palette_name = opaque<uint8_t>(255); });
 }

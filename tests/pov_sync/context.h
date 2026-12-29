@@ -114,18 +114,19 @@ constexpr uint32_t COL = PERIOD / 144u; /**< Cycles per column at full rate. */
 constexpr uint64_t REV = 2ull * PERIOD; /**< Cycles per rev at full rate. */
 
 /**
- * @brief Feeds a five-digit beacon train into a board, spaced exactly as
+ * @brief Feeds a beacon train into a board, spaced exactly as
  *        SymbolEmitter::schedule_beacon emits it.
  * @param board Board under test.
  * @param cfg Protocol configuration.
  * @param start Cycle at which digit 0 opens.
- * @param d The five encoded digits.
+ * @param d Encoded beacon digits.
  * @return The cycle just past the last digit's trailing gap.
  */
 inline uint32_t feed_beacon_train(SyncBoard &board, const Config &cfg,
-                                  uint32_t start, const uint8_t d[5]) {
+                                  uint32_t start,
+                                  const uint8_t d[BEACON_DIGITS]) {
   uint32_t f = start;
-  for (int i = 0; i < 5; ++i) {
+  for (int i = 0; i < BEACON_DIGITS; ++i) {
     const uint32_t span = cfg.col_cycles(d[i] * cfg.beacon_pitch_cols);
     const BurstSnapshot s{static_cast<uint32_t>(d[i]) + 1u, f, f + span};
     board.tick(f + span + cfg.gap_timeout_cycles(), &s);

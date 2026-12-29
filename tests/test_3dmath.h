@@ -1520,6 +1520,19 @@ inline void test_scaled_rotation_delta() {
   }
 }
 
+/** @brief World-space deltas turn the already rotated direction. */
+inline void test_absorb_rotation_delta() {
+  constexpr float ANGLE = 0.5f * math::PI_F;
+  const auto first = math::make_rotation(math::X_AXIS, ANGLE);
+  const auto second = math::make_rotation(math::Y_AXIS, ANGLE);
+  for (float amount : {1.0f, 0.25f}) {
+    const auto combined = math::absorb_rotation_delta(second, amount, first);
+    const auto turn = math::make_rotation(math::Y_AXIS, amount * ANGLE);
+    HS_EXPECT_VEC(math::rotate(math::Y_AXIS, combined),
+                  math::rotate(math::rotate(math::Y_AXIS, first), turn), 1e-5f);
+  }
+}
+
 // ============================================================================
 // Stereographic projection
 // ============================================================================
@@ -2157,6 +2170,54 @@ template <typename Visit> inline void for_each_sphere_direction(Visit visit) {
   }
 }
 
+/** @brief The glitch lens doubles latitude and stays smooth at its equatorial fold. */
+inline void test_glitch_lens_doubles_latitude_and_stays_smooth_at_fold() {
+  for (float polar : {0.4f, 0.9f, 2.0f}) {
+    for (float azimuth : {-2.1f, -0.4f, 0.7f, 1.8f}) {
+      const math::Vector input(sinf(polar) * cosf(azimuth), cosf(polar),
+                               sinf(polar) * sinf(azimuth));
+      const math::Vector mapped = lenses::glitch_lens(input);
+      HS_EXPECT_VEC(mapped,
+                    math::Vector(sinf(2 * polar) * cosf(3 * azimuth),
+                                 cosf(2 * polar),
+                                 sinf(2 * polar) * sinf(3 * azimuth)),
+                    2e-6f);
+    }
+  }
+  const math::Vector dirs[] = {math::Vector(1, 0, 0),
+                               math::Vector(0, 0, 1),
+                               math::Vector(-1, 0, 0),
+                               math::Vector(0, 0, -1),
+                               math::Vector(1, 1, 1).normalized(),
+                               math::Vector(-1, 2, -3).normalized(),
+                               math::Vector(3, -1, 2).normalized(),
+                               math::Vector(0.2f, -0.9f, 0.4f).normalized(),
+                               math::Vector(-0.7f, 0.1f, 0.7f).normalized()};
+  for (const math::Vector &v : dirs) {
+    HS_EXPECT_NEAR(lenses::glitch_lens(v).length(), 1.0f, 1e-3f);
+  }
+
+  const math::Vector equator_x = lenses::glitch_lens(math::Vector(1, 0, 0));
+  HS_EXPECT_VEC(equator_x, math::Vector(0, -1, 0), 1e-6f);
+
+  const math::Vector north = lenses::glitch_lens(math::Vector(0, 1, 0));
+  HS_EXPECT_NEAR(north.y, 1.0f, 1e-6f);
+  const math::Vector south = lenses::glitch_lens(math::Vector(0, -1, 0));
+  HS_EXPECT_NEAR(south.y, 1.0f, 1e-6f);
+
+  constexpr float EPSILON = 1e-4f;
+  const float radial = sqrtf(1.0f - EPSILON * EPSILON);
+  const math::Vector center =
+      lenses::glitch_lens(math::Vector(0.8f, 0.0f, 0.6f));
+  const math::Vector above =
+      lenses::glitch_lens(math::Vector(0.8f * radial, EPSILON, 0.6f * radial));
+  const math::Vector below =
+      lenses::glitch_lens(math::Vector(0.8f * radial, -EPSILON, 0.6f * radial));
+  const math::Vector forward = above - center;
+  const math::Vector backward = center - below;
+  HS_EXPECT_VEC(forward, backward, 1e-6f);
+}
+
 /** @brief Azimuthal kaleidoscope sectors fold onto the same spherical wedge. */
 inline void test_kaleidoscope_lens() {
   for_each_sphere_direction([](const math::Vector &input) {
@@ -2267,10 +2328,7 @@ inline void test_dodecahedral_classifier_generation() {
         HS_CONTEXT("cube cell", face * N * N + y * N + x);
         const float u = (x + .5f) * (2.0f / N) - 1.0f;
         const float v = (y + .5f) * (2.0f / N) - 1.0f;
-        const math::Vector directions[] = {{1, v, u}, {-1, v, -u},
-                                           {u, 1, v}, {u, -1, -v},
-                                           {u, v, 1}, {-u, v, -1}};
-        const auto input = directions[face];
+        const auto input = cube_face_reference(face, u, v);
         const auto expected = lenses::polyhedral_kaleidoscope_lens(
             input, lenses::DODECAHEDRAL_MIRRORS);
         HS_EXPECT_LT(row[x], table::GROUP.count);
@@ -2656,6 +2714,7 @@ inline int run_3dmath_tests() {
   HS_RUN(test_value_noise);
   HS_RUN(test_twist_lens);
   HS_RUN(test_twist_lens_lookup_error);
+  HS_RUN(test_glitch_lens_doubles_latitude_and_stays_smooth_at_fold);
   HS_RUN(test_kaleidoscope_lens);
   HS_RUN(test_polyhedral_kaleidoscope_chambers);
   HS_RUN(test_dodecahedral_kaleidoscope_specialization);
@@ -2716,6 +2775,7 @@ inline int run_3dmath_tests() {
   HS_RUN(test_vector_nlerp_unit);
   HS_RUN(test_quaternion_slerp);
   HS_RUN(test_scaled_rotation_delta);
+  HS_RUN(test_absorb_rotation_delta);
 
   HS_RUN(test_stereo_roundtrip);
   HS_RUN(test_cube_grid_projection);

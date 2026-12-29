@@ -33,21 +33,21 @@ inline void test_exact_integer() {
   HS_EXPECT_EQ(small, 255u);
   for (const double rejected :
        {-1.0, 256.0, 2.5, double(NAN), double(INFINITY)}) {
-    HS_EXPECT_TRUE(!hs_wasm::exact_integer(rejected, small));
+    HS_EXPECT_FALSE(hs_wasm::exact_integer(rejected, small));
     HS_EXPECT_EQ(small, 255u);
   }
 
   int64_t wide = 0;
   HS_EXPECT_TRUE(hs_wasm::exact_integer(-0x1p63, wide));
   HS_EXPECT_EQ(wide, std::numeric_limits<int64_t>::min());
-  HS_EXPECT_TRUE(!hs_wasm::exact_integer(0x1p63, wide));
+  HS_EXPECT_FALSE(hs_wasm::exact_integer(0x1p63, wide));
   HS_EXPECT_TRUE(
       !hs_wasm::exact_integer(std::nextafter(-0x1p63, -INFINITY), wide));
 
   uint64_t unsigned_wide = 0;
   HS_EXPECT_TRUE(hs_wasm::exact_integer(0x1p63, unsigned_wide));
   HS_EXPECT_EQ(unsigned_wide, uint64_t{1} << 63);
-  HS_EXPECT_TRUE(!hs_wasm::exact_integer(0x1p64, unsigned_wide));
+  HS_EXPECT_FALSE(hs_wasm::exact_integer(0x1p64, unsigned_wide));
 }
 
 /**
@@ -74,31 +74,31 @@ inline void test_clip_bounds() {
   HS_EXPECT_TRUE(hs_wasm::clip_bounds_valid(0, W, 0, H, W, H));
   HS_EXPECT_TRUE(hs_wasm::clip_bounds_valid(5, 5, 3, 3, W, H));
 
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(-1, 10, 0, 10, W, H));
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(0, 10, -1, 10, W, H));
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(10, 5, 0, 10, W, H));
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(0, 10, 10, 5, W, H));
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(0, W + 1, 0, 10, W, H));
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(0, 10, 0, H + 1, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(-1, 10, 0, 10, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(0, 10, -1, 10, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(10, 5, 0, 10, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(0, 10, 10, 5, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(0, W + 1, 0, 10, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(0, 10, 0, H + 1, W, H));
   // A transposed (y-first) call that swaps the extents must fail the check
   // rather than clip the wrong axis.
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(0, H, 0, W, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(0, H, 0, W, W, H));
 
   // NaN is rejected on every position: an i32 parameter would coerce it to 0,
   // which can turn invalid input into valid bounds.
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(NAN, 48, 0, 10, W, H));
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(0, NAN, 0, 10, W, H));
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(0, 48, NAN, 10, W, H));
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(0, 48, 0, NAN, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(NAN, 48, 0, 10, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(0, NAN, 0, 10, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(0, 48, NAN, 10, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(0, 48, 0, NAN, W, H));
   // Infinities are rejected rather than saturating to the canvas extent.
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(0, INFINITY, 0, 10, W, H));
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(-INFINITY, 48, 0, 10, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(0, INFINITY, 0, 10, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(-INFINITY, 48, 0, 10, W, H));
   // Fractional bounds are rejected; truncating them would move the band edge.
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(0.5, 48, 0, 10, W, H));
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(0, 47.5, 0, 10, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(0.5, 48, 0, 10, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(0, 47.5, 0, 10, W, H));
   // A JS number past the i32 range is rejected, not wrapped into the canvas.
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(0, 4294967296.0, 0, 10, W, H));
-  HS_EXPECT_TRUE(!hs_wasm::clip_bounds_valid(0, 48, 0, 2147483648.0, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(0, 4294967296.0, 0, 10, W, H));
+  HS_EXPECT_FALSE(hs_wasm::clip_bounds_valid(0, 48, 0, 2147483648.0, W, H));
 }
 
 /**
@@ -110,21 +110,21 @@ inline void test_preset_index_valid() {
   HS_EXPECT_TRUE(hs_wasm::preset_index_valid(0, COUNT));
   HS_EXPECT_TRUE(hs_wasm::preset_index_valid(COUNT - 1, COUNT));
 
-  HS_EXPECT_TRUE(!hs_wasm::preset_index_valid(COUNT, COUNT));
-  HS_EXPECT_TRUE(!hs_wasm::preset_index_valid(-1, COUNT));
-  HS_EXPECT_TRUE(!hs_wasm::preset_index_valid(0, 0));
+  HS_EXPECT_FALSE(hs_wasm::preset_index_valid(COUNT, COUNT));
+  HS_EXPECT_FALSE(hs_wasm::preset_index_valid(-1, COUNT));
+  HS_EXPECT_FALSE(hs_wasm::preset_index_valid(0, 0));
 
   // Fractional indices are rejected rather than truncated onto a neighbour.
-  HS_EXPECT_TRUE(!hs_wasm::preset_index_valid(1.5, COUNT));
+  HS_EXPECT_FALSE(hs_wasm::preset_index_valid(1.5, COUNT));
   // NaN and infinities are rejected; a uint32_t parameter would coerce them to
   // 0 and select preset 0 under a true result.
-  HS_EXPECT_TRUE(!hs_wasm::preset_index_valid(NAN, COUNT));
-  HS_EXPECT_TRUE(!hs_wasm::preset_index_valid(INFINITY, COUNT));
-  HS_EXPECT_TRUE(!hs_wasm::preset_index_valid(-INFINITY, COUNT));
+  HS_EXPECT_FALSE(hs_wasm::preset_index_valid(NAN, COUNT));
+  HS_EXPECT_FALSE(hs_wasm::preset_index_valid(INFINITY, COUNT));
+  HS_EXPECT_FALSE(hs_wasm::preset_index_valid(-INFINITY, COUNT));
   // Indices past the 32-bit range are rejected, not wrapped into the roster.
-  HS_EXPECT_TRUE(!hs_wasm::preset_index_valid(4294967296.0, COUNT));
-  HS_EXPECT_TRUE(!hs_wasm::preset_index_valid(4294967299.0, COUNT));
-  HS_EXPECT_TRUE(!hs_wasm::preset_index_valid(1e300, COUNT));
+  HS_EXPECT_FALSE(hs_wasm::preset_index_valid(4294967296.0, COUNT));
+  HS_EXPECT_FALSE(hs_wasm::preset_index_valid(4294967299.0, COUNT));
+  HS_EXPECT_FALSE(hs_wasm::preset_index_valid(1e300, COUNT));
 }
 
 /**
@@ -162,9 +162,9 @@ inline void test_unit_fraction_clamp() {
   const float NAN_VALUE = std::numeric_limits<float>::quiet_NaN();
   HS_EXPECT_FALSE(hs_wasm::unit_fraction_out_of_range(NAN_VALUE));
   HS_EXPECT_TRUE(std::isnan(hs_wasm::clamp_unit_fraction(NAN_VALUE)));
-  HS_EXPECT_TRUE(!hs_wasm::unit_fraction_out_of_range(0.0f));
-  HS_EXPECT_TRUE(!hs_wasm::unit_fraction_out_of_range(0.5f));
-  HS_EXPECT_TRUE(!hs_wasm::unit_fraction_out_of_range(1.0f));
+  HS_EXPECT_FALSE(hs_wasm::unit_fraction_out_of_range(0.0f));
+  HS_EXPECT_FALSE(hs_wasm::unit_fraction_out_of_range(0.5f));
+  HS_EXPECT_FALSE(hs_wasm::unit_fraction_out_of_range(1.0f));
   HS_EXPECT_EQ(hs_wasm::clamp_unit_fraction(0.0f), 0.0f);
   HS_EXPECT_EQ(hs_wasm::clamp_unit_fraction(0.5f), 0.5f);
   HS_EXPECT_EQ(hs_wasm::clamp_unit_fraction(1.0f), 1.0f);
@@ -189,8 +189,8 @@ inline void test_half_open_fraction_clamp() {
   HS_EXPECT_FALSE(hs_wasm::half_open_fraction_out_of_range(NAN_VALUE));
   HS_EXPECT_TRUE(std::isnan(hs_wasm::clamp_half_open_fraction(NAN_VALUE)));
   // 1 is outside a half-open domain, unlike the inclusive clamp's.
-  HS_EXPECT_TRUE(!hs_wasm::half_open_fraction_out_of_range(0.0f));
-  HS_EXPECT_TRUE(!hs_wasm::half_open_fraction_out_of_range(0.5f));
+  HS_EXPECT_FALSE(hs_wasm::half_open_fraction_out_of_range(0.0f));
+  HS_EXPECT_FALSE(hs_wasm::half_open_fraction_out_of_range(0.5f));
   HS_EXPECT_TRUE(hs_wasm::half_open_fraction_out_of_range(1.0f));
   HS_EXPECT_TRUE(hs_wasm::half_open_fraction_out_of_range(-0.001f));
   HS_EXPECT_TRUE(hs_wasm::half_open_fraction_out_of_range(1e30f));
@@ -231,11 +231,11 @@ inline void test_mesh_op_expansion_ceiling() {
 
   for (size_t e :
        {size_t(1), size_t(2), size_t(3), size_t(4), size_t(5), size_t(6)}) {
-    HS_EXPECT_TRUE(!hs_wasm::mesh_op_expansion_over_ceiling(8, 6, 24, e, MAX));
+    HS_EXPECT_FALSE(hs_wasm::mesh_op_expansion_over_ceiling(8, 6, 24, e, MAX));
   }
 
   // A non-expanding operator (dual, relax) admits a mesh right at the ceiling.
-  HS_EXPECT_TRUE(!hs_wasm::mesh_op_expansion_over_ceiling(1, 1, MAX, 1, MAX));
+  HS_EXPECT_FALSE(hs_wasm::mesh_op_expansion_over_ceiling(1, 1, MAX, 1, MAX));
   HS_EXPECT_TRUE(
       hs_wasm::mesh_op_expansion_over_ceiling(1, 1, MAX + 1, 1, MAX));
 
@@ -269,19 +269,19 @@ inline void test_mesh_op_arena_room() {
   constexpr size_t CAP = 8 * 1024 * 1024;
   constexpr size_t PER = 16;
 
-  HS_EXPECT_TRUE(!hs_wasm::mesh_op_output_over_arena(8, 6, 24, 6, PER, 0, CAP));
+  HS_EXPECT_FALSE(hs_wasm::mesh_op_output_over_arena(8, 6, 24, 6, PER, 0, CAP));
   // Priced at expansion * bytes_per_element, a whole-arena mesh still fits.
   HS_EXPECT_TRUE(
       !hs_wasm::mesh_op_output_over_arena(1, 1, CAP / PER, 1, PER, 0, CAP));
   HS_EXPECT_TRUE(
       hs_wasm::mesh_op_output_over_arena(1, 1, CAP / PER + 1, 1, PER, 0, CAP));
   // The same mesh no longer fits once the arena is mostly spent.
-  HS_EXPECT_TRUE(!hs_wasm::mesh_op_output_over_arena(1, 1, 1024, 1, PER,
+  HS_EXPECT_FALSE(hs_wasm::mesh_op_output_over_arena(1, 1, 1024, 1, PER,
                                                      CAP - 1024 * PER, CAP));
   HS_EXPECT_TRUE(hs_wasm::mesh_op_output_over_arena(1, 1, 1024, 1, PER,
                                                     CAP - 1024 * PER + 1, CAP));
   // Expansion scales the price, so a 6x operator is rejected where 1x fits.
-  HS_EXPECT_TRUE(!hs_wasm::mesh_op_output_over_arena(1, 1, 1024, 1, PER,
+  HS_EXPECT_FALSE(hs_wasm::mesh_op_output_over_arena(1, 1, 1024, 1, PER,
                                                      CAP - 2048 * PER, CAP));
   HS_EXPECT_TRUE(hs_wasm::mesh_op_output_over_arena(1, 1, 1024, 6, PER,
                                                     CAP - 2048 * PER, CAP));
@@ -331,34 +331,34 @@ inline void test_mesh_degree_measurements() {
 inline void test_mesh_op_face_degree() {
   constexpr size_t MAX = 255; // PolyMesh's uint8_t per-face side count
 
-  HS_EXPECT_TRUE(!hs_wasm::mesh_op_face_degree_overflows(4, 3, 2, 2, MAX));
+  HS_EXPECT_FALSE(hs_wasm::mesh_op_face_degree_overflows(4, 3, 2, 2, MAX));
   // kis measures nothing and can never overflow: it emits only triangles.
   HS_EXPECT_TRUE(
       !hs_wasm::mesh_op_face_degree_overflows(255, 100000, 0, 0, MAX));
 
   // A vertex-orbit operator (dual, needle) turns valence into a side count.
-  HS_EXPECT_TRUE(!hs_wasm::mesh_op_face_degree_overflows(0, MAX, 0, 1, MAX));
+  HS_EXPECT_FALSE(hs_wasm::mesh_op_face_degree_overflows(0, MAX, 0, 1, MAX));
   HS_EXPECT_TRUE(hs_wasm::mesh_op_face_degree_overflows(0, MAX + 1, 0, 1, MAX));
   // The kis x7 cube that trips narrow_face_count: valence 384 through dual.
   HS_EXPECT_TRUE(hs_wasm::mesh_op_face_degree_overflows(3, 384, 0, 1, MAX));
 
   // A doubling operator (zip's valence, truncate's face degree) halves the room.
-  HS_EXPECT_TRUE(!hs_wasm::mesh_op_face_degree_overflows(0, 127, 0, 2, MAX));
+  HS_EXPECT_FALSE(hs_wasm::mesh_op_face_degree_overflows(0, 127, 0, 2, MAX));
   HS_EXPECT_TRUE(hs_wasm::mesh_op_face_degree_overflows(0, 128, 0, 2, MAX));
-  HS_EXPECT_TRUE(!hs_wasm::mesh_op_face_degree_overflows(127, 3, 2, 1, MAX));
+  HS_EXPECT_FALSE(hs_wasm::mesh_op_face_degree_overflows(127, 3, 2, 1, MAX));
   HS_EXPECT_TRUE(hs_wasm::mesh_op_face_degree_overflows(128, 3, 2, 1, MAX));
 
   // The two axes are independent: a wide face passes an operator that only
   // widens valence, and vice versa.
-  HS_EXPECT_TRUE(!hs_wasm::mesh_op_face_degree_overflows(200, 3, 0, 2, MAX));
-  HS_EXPECT_TRUE(!hs_wasm::mesh_op_face_degree_overflows(3, 200, 1, 0, MAX));
+  HS_EXPECT_FALSE(hs_wasm::mesh_op_face_degree_overflows(200, 3, 0, 2, MAX));
+  HS_EXPECT_FALSE(hs_wasm::mesh_op_face_degree_overflows(3, 200, 1, 0, MAX));
   // Hankin doubles both, so either axis alone can reject it.
   HS_EXPECT_TRUE(hs_wasm::mesh_op_face_degree_overflows(200, 3, 2, 2, MAX));
   HS_EXPECT_TRUE(hs_wasm::mesh_op_face_degree_overflows(3, 200, 2, 2, MAX));
 
   // A factor of 1 on the face degree cannot fire: PolyMesh stores side counts
   // in a uint8_t, so the input's widest face is already within the ceiling.
-  HS_EXPECT_TRUE(!hs_wasm::mesh_op_face_degree_overflows(MAX, 3, 1, 1, MAX));
+  HS_EXPECT_FALSE(hs_wasm::mesh_op_face_degree_overflows(MAX, 3, 1, 1, MAX));
 }
 
 // ---------------------------------------------------------------------------
@@ -708,9 +708,9 @@ inline void test_hankin_angle_domain() {
   constexpr float FIFTY_FOUR_DEG = 0.9424778f;
 
   // In-domain angles, including both endpoints, are accepted.
-  HS_EXPECT_TRUE(!hs_wasm::hankin_angle_out_of_range(0.0f, MAX));
-  HS_EXPECT_TRUE(!hs_wasm::hankin_angle_out_of_range(FIFTY_FOUR_DEG, MAX));
-  HS_EXPECT_TRUE(!hs_wasm::hankin_angle_out_of_range(MAX, MAX));
+  HS_EXPECT_FALSE(hs_wasm::hankin_angle_out_of_range(0.0f, MAX));
+  HS_EXPECT_FALSE(hs_wasm::hankin_angle_out_of_range(FIFTY_FOUR_DEG, MAX));
+  HS_EXPECT_FALSE(hs_wasm::hankin_angle_out_of_range(MAX, MAX));
 
   // Negative and past-pi/2 angles are rejected rather than mirroring an
   // in-domain pattern.

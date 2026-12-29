@@ -11,7 +11,9 @@
 #include "tests/composed_frame_fixture.h"
 #include "effects/AlienCore.h"
 #include "effects/Knotwork.h"
+#include <cmath>
 #include <concepts>
+#include <cstdio>
 
 namespace hs_test::shader_chain_tests {
 
@@ -473,7 +475,7 @@ void check_composed_frame_parity(typename FX::Params params) {
   reset_globals();
   ShaderChainWhiteBox::FX chain;
   chain.init();
-  const In::ChainEntryRequest WARP_FIRST[] = {
+  In::ChainEntryRequest entries[] = {
       {"camera", "sphere.rotate.v2"},
       {"lens", "sphere.lens.glitch.v2"},
       {"project", "project.gnomonic.v2"},
@@ -482,17 +484,9 @@ void check_composed_frame_parity(typename FX::Params params) {
       {"sample", "sample.grid.v4"},
       {"colorize", "colorize.generated-palette.v4"},
   };
-  const In::ChainEntryRequest AFFINE_FIRST[] = {
-      {"camera", "sphere.rotate.v2"},
-      {"lens", "sphere.lens.glitch.v2"},
-      {"project", "project.gnomonic.v2"},
-      {"affine", "warp.affine.v4"},
-      {"warp", "warp.mirror-tile.v2"},
-      {"sample", "sample.grid.v4"},
-      {"colorize", "colorize.generated-palette.v4"},
-  };
-  if (!expect_compiled(
-          chain.set_chain(AffineFirst ? AFFINE_FIRST : WARP_FIRST))) {
+  if constexpr (AffineFirst)
+    std::swap(entries[MIRROR], entries[AFFINE]);
+  if (!expect_compiled(chain.set_chain(entries))) {
     hs::clear_mock_time();
     return;
   }
@@ -519,11 +513,12 @@ void check_composed_frame_parity(typename FX::Params params) {
       static_cast<uint8_t>(params.template get<"color">().palette_mapping);
 
   size_t visible = 0;
-  for (int frame = 1; frame <= 5; ++frame) {
+  for (size_t index = 0; index < references.size(); ++index) {
+    const int frame = static_cast<int>(index) + 1;
     HS_CONTEXT("frame", frame);
     draw_pinned_frame(chain, frame);
     const In::FrameContext ctx = ShaderChainWhiteBox::frame_context(chain);
-    auto reference = references[static_cast<size_t>(frame - 1)];
+    auto reference = references[index];
     reference.palette = ctx.palettes[color.palette_mode];
     reference.hue_rotation_lut = ctx.hue_rotation_lut;
     reference.hue_rotation_gamut = ctx.hue_rotation_gamut;
@@ -1188,6 +1183,7 @@ inline void test_shader_chain_departure_replay() {
   };
   draw(0);
   const size_t warmed = persistent_arena.get_offset();
+  uint64_t frozen_crumble = 0;
   for (const auto kind : {Kind::CRUMBLE, Kind::MELT, Kind::FADE, Kind::COLLAPSE,
                           Kind::LERP, Kind::CIRCLE}) {
     for (const bool freeze : {false, true}) {
@@ -1238,6 +1234,13 @@ inline void test_shader_chain_departure_replay() {
           HS_EXPECT_FALSE(WB::program(chain).history_continuous());
         if (step < 10)
           HS_EXPECT_EQ(draw(step), reference[step]);
+      }
+      if (freeze && edge.polar()) {
+        HS_EXPECT_NE(reference[4], reference[0]);
+        if (kind == Kind::CRUMBLE)
+          frozen_crumble = reference[4];
+        else if (kind == Kind::MELT)
+          HS_EXPECT_NE(reference[4], frozen_crumble);
       }
       for (const int seek : {3, 6, 9, 10}) {
         HS_CONTEXT("seek", seek);

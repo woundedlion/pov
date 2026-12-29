@@ -512,7 +512,7 @@ inline void test_sh_manual_preset_replaces_inflight_morph() {
   HS_EXPECT_EQ(WB::morph_alpha(fx), 0.0f);
 
   fx.setAnimationsPaused(false);
-  for (int frame = 0; frame < 64; ++frame) {
+  for (int frame = 0; frame < WB::SH::MORPH_FRAMES; ++frame) {
     draw_pinned_frame(fx, frame + 9);
   }
   hs::clear_mock_time();

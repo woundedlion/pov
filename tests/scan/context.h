@@ -257,6 +257,18 @@ inline std::vector<Pixel> render_stub_frame(DrawFn &&draw) {
                                  std::forward<DrawFn>(draw));
 }
 
+/** @brief Full-height column band for a scan test.
+ * @tparam W,H Canvas dimensions.
+ * @param x0 Inclusive first column.
+ * @param x1 Exclusive end column.
+ * @param margin Render margin in pixels.
+ * @return Clip region on the specified canvas. */
+template <int W, int H>
+constexpr ClipRegion column_clip(int x0, int x1, int margin) {
+  return {
+      .y_end = H, .x_start = x0, .x_end = x1, .margin = margin, .w = W, .h = H};
+}
+
 /**
  * @brief Applies the common partial scan clip without a margin.
  * @param effect Effect whose clip and margin are set.

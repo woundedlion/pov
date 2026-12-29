@@ -186,6 +186,8 @@ template <typename FX> inline bool layout_scroll_registered() {
 template <template <typename> class Typed, Pullback::ProjectionKind Kind>
 inline void
 verify_typed_projection(const Pullback::AtlasProjectionParams &projection) {
+  HS_CONTEXT("projection kind / layout", static_cast<int>(Kind),
+             int(projection.layout));
   using TypedFX = ProjectionProbe<Typed>;
   using AuthoredFX = ProjectionProbe<Authored<Kind>::template Policy>;
   static_assert(TypedFX::Metadata::PROJECTION == Kind);
@@ -267,6 +269,8 @@ struct EdgeAdmissionProbe
  * @tparam Fixed Whether the grid has fixed edge coverage. */
 template <Pullback::ProjectionKind Kind, bool Fixed = false>
 inline void check_edge_admission() {
+  HS_CONTEXT("projection kind / fixed edge", static_cast<int>(Kind),
+             int(Fixed));
   using FX = EdgeAdmissionProbe<EdgeAdmissionSpec<Kind, Fixed>>;
   reset_globals();
   FX effect;

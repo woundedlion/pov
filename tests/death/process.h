@@ -8,6 +8,7 @@
  * @brief Death child processes, coverage and shard records. */
 
 #include "tests/death/registry.h"
+#include "tests/death/platform.h"
 #include <charconv>
 #include <span>
 #include <string>

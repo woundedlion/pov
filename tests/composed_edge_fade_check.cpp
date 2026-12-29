@@ -32,6 +32,10 @@ struct EdgeFadeSpec : Pullback::Spec {
                               Pullback::Weight::Projection,
 #ifdef HS_EDGE_FADE_DISABLED
                               Pullback::ProjectionCoverage::None>,
+#elif defined(HS_EDGE_FADE_SQUARED)
+                              Pullback::ProjectionCoverage::EdgeFadeSquared<
+                                  Pullback::ValueProvider<
+                                      B, Pullback::EdgeValueParams>>>,
 #else
                               Pullback::ProjectionCoverage::EdgeFade<
                                   Pullback::ValueProvider<

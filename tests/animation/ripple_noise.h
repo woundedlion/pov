@@ -13,7 +13,9 @@
 #include "tests/vec_test_util.h"
 #include "tests/test_harness.h"
 #include "tests/animation/canvas_fixture.h"
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <vector>
 #include <limits>
 #include <type_traits>
@@ -582,13 +584,11 @@ inline void test_bump_cover_contains_swept_footprint() {
           path.reach_from + (path.reach_to - path.reach_from) * t;
       const auto offset = math::cross(centre, direction()).normalized();
       const auto p = centre * cosf(reach) + offset * sinf(reach);
-      const float distance =
-          acosf(hs::clamp(math::dot(p, cover.centre), -1.0f, 1.0f));
-      HS_EXPECT_LE(distance, cover.reach + 3e-4f);
-      const float centre_distance =
-          acosf(hs::clamp(math::dot(centre, cover.centre), -1.0f, 1.0f));
+      const double distance = chord_angle_between(cover.centre, p);
+      HS_EXPECT_LE(distance, cover.reach + 1e-5);
+      const double centre_distance = chord_angle_between(cover.centre, centre);
       if (cover.reach < math::PI_F)
-        HS_EXPECT_LE(centre_distance + reach, cover.reach + 3e-4f);
+        HS_EXPECT_LE(centre_distance + reach, cover.reach + 1e-5);
     }
   }
 }

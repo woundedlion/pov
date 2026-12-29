@@ -97,17 +97,6 @@ inline constexpr Solids::Recipe
                             TRUNCATED_ICOSAHEDRON_AMBO_RELAX_HK54_NEEDLE_STEPS);
 
 /**
- * @brief Adapts the plain dodecahedron to the seed function-pointer signature
- *        the mesh probe site tables hold.
- * @param a Output arena for the built mesh.
- * @param b Scratch arena for the intermediate meshes.
- * @return The dodecahedron, allocated in @p a.
- */
-inline PolyMesh probe_dodecahedron(Arena &a, Arena &b) {
-  return Solids::Platonic::dodecahedron(a, b);
-}
-
-/**
  * @brief Builds the needle partition-probe seed: the ambo /
  *        relax(100) / hankin(54 deg) prefix of
  *        TRUNCATED_ICOSAHEDRON_AMBO_RELAX_HK54_NEEDLE_STEPS.
@@ -347,6 +336,26 @@ inline math::Vector face_centroid_pos(const PolyMesh &m, size_t face_idx_offset,
 inline math::Vector face_centroid_unit(const PolyMesh &m,
                                        size_t face_idx_offset, int count) {
   return face_vertex_sum(m, face_idx_offset, count).normalized();
+}
+
+/** @brief Minimum signed face area projected onto a radial vector.
+ * @param m Mesh to measure.
+ * @param centroid Radial vector for each face, unit length by default.
+ * @return Smallest projected area, or zero for a nonfinite projection. */
+inline float
+min_outward_area(const PolyMesh &m,
+                 decltype(face_centroid_pos) *centroid = face_centroid_unit) {
+  float min_area = 1e9f;
+  size_t offset = 0;
+  for (uint8_t count : m.face_counts) {
+    const auto area = face_area_vector(m, offset, count);
+    const float projection = math::dot(area, centroid(m, offset, count));
+    if (!hs::finite(projection))
+      return 0.0f;
+    min_area = std::min(min_area, projection);
+    offset += count;
+  }
+  return min_area;
 }
 
 /** @brief Projects a compiled face's centroid onto the unit sphere.

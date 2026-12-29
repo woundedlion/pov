@@ -205,7 +205,14 @@ class Experiments(TempDirCase):
         self.audit.return_value = moved
         self.assertEqual(self.scan()["reused"], 1)
         self.assertEqual(next(experiments.captures(self.db))["placement"], self.spans)
-        with patch.object(experiments.lc, "code_digest", return_value="edited"):
+        code_digest = experiments.lc.code_digest
+
+        def edited_digest(files):
+            return "edited" if files == experiments.PLACEMENT_CODE else code_digest(files)
+
+        with patch.object(experiments.lc, "code_digest", side_effect=edited_digest):
+            self.assertEqual(self.scan()["reused"], 1)
+            self.assertEqual(next(experiments.captures(self.db))["placement"], moved)
             self.write("repeat", 1, focused=True)
             self.assertEqual(self.scan()["reused"], 1)
             self.assertEqual([row["placement"] for row in experiments.captures(self.db)], [moved, moved])

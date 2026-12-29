@@ -377,21 +377,16 @@ inline void test_shader_chain_column_states_outlive_evaluation() {
  *  @param runs Counter that must outlive the table.
  *  @return Operator table with the selected entry instrumented. */
 template <typename Model> inline auto run_counting_table(int &runs) {
-  static int *counter = nullptr;
-  static decltype(In::OperatorRuntime::run) forward = nullptr;
-  counter = &runs;
-  auto operators = In::OPERATOR_TABLE;
-  for (auto &entry : operators)
-    if (std::string_view(entry.operator_id) == Model::ID) {
-      forward = entry.runtime.run;
-      entry.runtime.run = [](const void *in, void *out,
-                             const In::FrameContext &ctx, const void *params,
-                             const uint8_t *prepared) {
-        ++*counter;
-        forward(in, out, ctx, params, prepared);
-      };
-    }
-  return operators;
+  return edited_operator_table<Model>([&](In::OperatorRuntime &runtime) {
+    static int *counter = nullptr;
+    static const auto forward = runtime.run;
+    counter = &runs;
+    runtime.run = [](const void *in, void *out, const In::FrameContext &ctx,
+                     const void *params, const uint8_t *prepared) {
+      ++*counter;
+      forward(in, out, ctx, params, prepared);
+    };
+  });
 }
 
 /** @brief A discrete change on a non-source entry evaluates the suffix from

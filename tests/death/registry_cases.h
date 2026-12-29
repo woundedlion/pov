@@ -8,6 +8,7 @@
  * @brief Death cases for effect registration guards. */
 
 #include "tests/death/context.h"
+#include <string_view>
 
 namespace hs_test::death_tests {
 

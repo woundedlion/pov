@@ -376,18 +376,36 @@ inline void test_generative_palette_recipe_validation() {
     axes.lightness.curve = axes.chroma.axis.curve = AxisCurve::ASCENDING;
     GenerativePalette compiled;
     PaletteRecipe clamped;
-    const auto check_clamp = [&](float &value, Field field) {
-      const float saved = value;
-      value = -0.2f;
+    const auto check_clamp = [&](Field field, auto member) {
+      HS_CONTEXT("field", static_cast<int>(field));
+      auto recipe = axes;
+      member(recipe) = -0.2f;
       HS_EXPECT_TRUE(
-          GenerativePalette::try_compile(axes, compiled, clamped, status));
+          GenerativePalette::try_compile(recipe, compiled, clamped, status));
       HS_EXPECT_EQ(status.adjustments.clamped_fields, bit(field));
-      value = saved;
+      HS_EXPECT_EQ(member(clamped), 0.0f);
     };
-    check_clamp(axes.lightness.center, Field::LIGHTNESS_CENTER);
-    check_clamp(axes.lightness.range, Field::LIGHTNESS_RANGE);
-    check_clamp(axes.chroma.axis.center, Field::CHROMA_CENTER);
-    check_clamp(axes.chroma.axis.range, Field::CHROMA_RANGE);
+    check_clamp(Field::LIGHTNESS_CENTER,
+                [](PaletteRecipe &r) -> float & { return r.lightness.center; });
+    check_clamp(Field::LIGHTNESS_RANGE,
+                [](PaletteRecipe &r) -> float & { return r.lightness.range; });
+    check_clamp(Field::CHROMA_CENTER, [](PaletteRecipe &r) -> float & {
+      return r.chroma.axis.center;
+    });
+    check_clamp(Field::CHROMA_RANGE, [](PaletteRecipe &r) -> float & {
+      return r.chroma.axis.range;
+    });
+    check_clamp(Field::INPUT_OFFSET,
+                [](PaletteRecipe &r) -> float & { return r.input.offset; });
+    check_clamp(Field::CHROMA_HEADROOM,
+                [](PaletteRecipe &r) -> float & { return r.chroma.headroom; });
+    axes.lightness.curve = axes.chroma.axis.curve = AxisCurve::CUSTOM;
+    check_clamp(Field::LIGHTNESS_CUSTOM_0, [](PaletteRecipe &r) -> float & {
+      return r.lightness.custom[0];
+    });
+    check_clamp(Field::CHROMA_CUSTOM_0, [](PaletteRecipe &r) -> float & {
+      return r.chroma.axis.custom[0];
+    });
   }
 
   {

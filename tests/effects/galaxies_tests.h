@@ -41,13 +41,6 @@ struct GalaxiesWhiteBox {
   template <int W, int H> static void emit(Galaxies<W, H> &fx, int galaxy) {
     fx.emit(fx.galaxies[galaxy], galaxy);
   }
-  template <int W, int H>
-  static const math::Vector &core(const Galaxies<W, H> &fx, int galaxy) {
-    return fx.galaxies[galaxy].core;
-  }
-  template <int W, int H> static int arm(const Galaxies<W, H> &fx, int galaxy) {
-    return fx.galaxies[galaxy].arm;
-  }
   template <int W, int H> static auto &system(Galaxies<W, H> &fx) {
     return fx.particle_system;
   }
@@ -306,18 +299,18 @@ inline void test_galaxies_spawn_along_spiral_with_orbital_velocity() {
   WB::set_pitch(fx, PITCH);
 
   const auto &ps = WB::system(fx);
-  HS_EXPECT_EQ(WB::NUM_GALAXIES, Solids::Octahedron::NUM_VERTS);
   int radial_bins[4] = {};
   for (int sample = 0; sample < 600; ++sample) {
     const int g = sample % WB::NUM_GALAXIES;
-    const int before = WB::arm(fx, g);
+    const auto &galaxy = WB::galaxy(fx, g);
+    const int before = galaxy.arm;
     const uint16_t index = ps.active();
     WB::emit(fx, g);
     HS_EXPECT_EQ(static_cast<int>(ps.active()), index + 1);
-    HS_EXPECT_EQ(WB::arm(fx, g), (before + 1) % 3);
+    HS_EXPECT_EQ(galaxy.arm, (before + 1) % 3);
 
     const auto &p = ps.pool[index];
-    const math::Vector &core = WB::core(fx, g);
+    const math::Vector &core = galaxy.core;
     HS_EXPECT_NEAR(math::dot(core, Solids::Octahedron::vertices[g]), 1.0f,
                    1e-5f);
     HS_EXPECT_EQ(static_cast<int>(p.color_seed & 0xff), g);
@@ -330,7 +323,6 @@ inline void test_galaxies_spawn_along_spiral_with_orbital_velocity() {
     const float BIN_WIDTH = (WB::RING_RADIUS - WB::INNER_RADIUS) / 4.0f;
     ++radial_bins[hs::clamp(
         static_cast<int>((ring - WB::INNER_RADIUS) / BIN_WIDTH), 0, 3)];
-    const auto &galaxy = WB::galaxy(fx, g);
     const float azimuth = atan2f(math::dot(p.get_position(), galaxy.w),
                                  math::dot(p.get_position(), galaxy.u));
     const float expected = WB::arm_azimuth(galaxy, ring, PITCH) +

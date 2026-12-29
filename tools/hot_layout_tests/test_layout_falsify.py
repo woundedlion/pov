@@ -97,6 +97,20 @@ class FalsificationEvaluationTests(unittest.TestCase):
         dev_only = lf.evaluate_falsification([dev_case], shortlist_size=1)
         self.assertEqual(dev_only.verdict, "inconclusive")
 
+    def test_higher_gain_rate_requires_qualification_and_no_extra_harm(self) -> None:
+        case = self._build_case("heldout", "ashcloud_sampler")
+        win, regression, _, neutral = case.layouts
+        for qualified, picks in ((True, ("win", "masked_regression")), (False, ("win",))):
+            with self.subTest(qualified=qualified, picks=picks):
+                ranked = replace(case, layouts=(replace(win, independently_qualified=qualified),
+                                                regression, neutral),
+                                 strategy_rankings={"temporal": picks, "planner": ("neutral",)})
+                report = lf.evaluate_falsification([ranked], strategies=("temporal", "planner"),
+                                                   shortlist_size=2)
+                self.assertGreater(report.summaries["temporal"].safe_gains_per_device_minute,
+                                   report.summaries["planner"].safe_gains_per_device_minute)
+                self.assertEqual(report.verdict, "retain_manual")
+
     def test_explicit_families_override_held_out_flags(self) -> None:
         cases = [
             self._build_case("dev_forkfest", "forkfest_writer", held_out=False),

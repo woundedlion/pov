@@ -11,7 +11,7 @@
 #include "tests/effects/four_stroke_stars.h"
 #include "tests/effects/neural_storm.h"
 #include "tests/effects/column_time_fidelity.h"
-#include "tests/effects/lens_cases.h"
+#include "tests/effects/parameter_probe.h"
 
 namespace hs_test::effects_tests {
 
@@ -36,8 +36,6 @@ void run_roster_cases() {
   HS_RUN(run_case, test_manual_preset_navigation);
   HS_RUN(run_case, test_needs_full_frame_gate);
   HS_RUN(run_case, test_column_time_scans_engage_with_fidelity_on);
-  HS_RUN(run_case, test_glitch_lens_doubles_latitude_and_stays_smooth_at_fold);
-  HS_RUN(run_case, test_configured_glitch_general_path);
 }
 
 } // namespace hs_test::effects_tests

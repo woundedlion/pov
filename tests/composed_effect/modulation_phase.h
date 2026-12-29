@@ -754,6 +754,7 @@ inline int modulated_pixels(const typename FX::FrameState &state) {
 template <typename FX, Pullback::ResourceKey Key>
 inline void check_single_layer_stack() {
   using namespace Pullback;
+  HS_CONTEXT(FX::EFFECT_ID.data());
   static_assert(FX::RenderPipeline::MODULATION_STACK &&
                 FX::RenderPipeline::MODULATION_LAYERS == 1);
   reset_globals();

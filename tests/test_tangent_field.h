@@ -35,29 +35,6 @@ inline math::Vector direction(int index, int count = 1000) {
           float(radius * std::sin(angle))};
 }
 
-/** @brief Independent double-precision reduced Legendre recurrence.
- * @param l Harmonic degree.
- * @param m Harmonic order.
- * @param y Cosine of the polar angle.
- * @return Reduced polynomial and its derivative with respect to y. */
-inline std::pair<double, double> legendre_reference(int l, int m, double y) {
-  double previous = 0, value = 1, previous_derivative = 0, derivative = 0;
-  for (int degree = m; degree < l; ++degree) {
-    const double next =
-        ((2 * degree + 1) * y * value - (degree + m) * previous) /
-        (degree + 1 - m);
-    const double next_derivative =
-        ((2 * degree + 1) * (value + y * derivative) -
-         (degree + m) * previous_derivative) /
-        (degree + 1 - m);
-    previous = value;
-    value = next;
-    previous_derivative = derivative;
-    derivative = next_derivative;
-  }
-  return {value, derivative};
-}
-
 /** @brief Runtime recurrence reproduces the compiled Legendre table. */
 inline void test_legendre_coefficient_table() {
   auto *volatile build = &SHMath::make_legendre_coefficients;
@@ -74,7 +51,7 @@ inline void test_horner_values_and_phased_gradients() {
     for (int m = 0; m <= l; ++m)
       for (int index = 0; index <= 128; ++index) {
         const float y = -1.0f + index / 64.0f;
-        const auto expected = legendre_reference(l, m, y);
+        const auto expected = reduced_legendre_reference(l, m, y);
         HS_EXPECT_NEAR(SHMath::reduced_legendre(l, m, y), expected.first,
                        2e-5 * std::max(1.0, std::abs(expected.first)));
         HS_EXPECT_NEAR(SHMath::reduced_legendre_derivative(l, m, y),
@@ -90,7 +67,7 @@ inline void test_horner_values_and_phased_gradients() {
         const auto gradient =
             SHMath::spherical_harmonic_gradient(l, m, p, norm, phase);
         const auto value = [=](math::Vector v) {
-          const auto q = legendre_reference(l, m, v.y).first;
+          const auto q = reduced_legendre_reference(l, m, v.y).first;
           return double(norm) * q *
                  (std::complex<double>(phase.re, phase.im) *
                   std::pow(std::complex<double>(v.x, v.z), m))
@@ -429,7 +406,7 @@ inline void test_normalized_terms_have_tight_speed_bounds() {
       for (int index = 0; index <= 10000; ++index) {
         const double latitude = index * (std::numbers::pi / 20000.0);
         const double y = std::sin(latitude), radius = std::cos(latitude);
-        const auto q = legendre_reference(term.l, term.m, y);
+        const auto q = reduced_legendre_reference(term.l, term.m, y);
         const double power = std::pow(radius, std::max(0, int(term.m) - 1));
         const double meridional = q.second * std::pow(radius, term.m + 1) -
                                   term.m * y * q.first * power;

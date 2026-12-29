@@ -1,11 +1,26 @@
-"""Placed schematic pins and their wiring anchors for generator tests."""
+"""Pin locations and wiring connectivity for generator tests."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 
 import builder
 import sexp
 import shorts
 from kicad_common import F, property_value
+
+
+def reachable(start, edges):
+    """Points connected to start by undirected edges, including start."""
+    neighbors = defaultdict(set)
+    for a, b in edges:
+        neighbors[a].add(b)
+        neighbors[b].add(a)
+    pending = {start}
+    reached = set()
+    while pending:
+        point = pending.pop()
+        reached.add(point)
+        pending.update(neighbors[point] - reached)
+    return reached
 
 
 def placed_pins(root):

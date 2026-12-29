@@ -57,20 +57,6 @@ inline void face_offsets(const PolyMesh &m, std::vector<size_t> &out) {
   }
 }
 
-/** @brief Minimum signed face area along the outward radial direction.
- * @param m Mesh to measure.
- * @param off Starting index of each face.
- * @return Smallest projected face area. */
-inline float min_outward_area(const PolyMesh &m, std::span<const size_t> off) {
-  float min_area = 1e9f;
-  for (size_t f = 0; f < m.face_counts.size(); ++f) {
-    const math::Vector n = face_area_vector(m, off[f], m.face_counts[f]);
-    const math::Vector c = face_centroid_unit(m, off[f], m.face_counts[f]);
-    min_area = std::min(min_area, math::dot(n, c));
-  }
-  return min_area;
-}
-
 /** @brief Unit vertex-average centroid of every face, in emission order. */
 inline void face_centroids(const PolyMesh &m, std::vector<math::Vector> &out) {
   out.resize(m.face_counts.size());
@@ -100,21 +86,15 @@ struct SeedSite {
                    Arena &b); /**< Chain prefix up to the probed leg. */
 };
 
-inline PolyMesh probe_cube(Arena &a, Arena &b) {
-  return Solids::Platonic::cube(a, b);
-}
-inline PolyMesh probe_ticosa(Arena &a, Arena &b) {
-  return Solids::Archimedean::truncated_icosahedron(a, b);
-}
 inline PolyMesh probe_ticosa_hk58(Arena &a, Arena &b) {
   return recipe_step_seed<Solids::TRUNCATED_ICOSAHEDRON_HK58_CHAMFER63_RECIPE,
                           Solids::Op::CHAMFER>(a, b);
 }
 
 inline constexpr SeedSite CHAMFER_SITES[] = {
-    {"cube", probe_cube},
-    {"dodecahedron", probe_dodecahedron},
-    {"truncatedIcosahedron", probe_ticosa},
+    {"cube", Solids::Platonic::cube},
+    {"dodecahedron", Solids::Platonic::dodecahedron},
+    {"truncatedIcosahedron", Solids::Archimedean::truncated_icosahedron},
     {"truncatedIcosahedron_hk58", probe_ticosa_hk58},
 };
 
@@ -383,13 +363,11 @@ inline void test_truncate001_birth_sweep_holds_topology() {
 // self-intersect, so positive outward face area only holds on the near side.
 // ---------------------------------------------------------------------------
 
-inline PolyMesh probe_ticosidodeca(Arena &a, Arena &b) {
-  return Solids::Archimedean::truncated_icosidodecahedron(a, b);
-}
-
 inline constexpr SeedSite FAR_TRUNCATE_SITES[] = {
-    {"truncatedIcosahedron_truncate50d_ambo_dual", probe_ticosa},
-    {"truncatedIcosidodecahedron_truncate50d_ambo_dual", probe_ticosidodeca},
+    {"truncatedIcosahedron_truncate50d_ambo_dual",
+     Solids::Archimedean::truncated_icosahedron},
+    {"truncatedIcosidodecahedron_truncate50d_ambo_dual",
+     Solids::Archimedean::truncated_icosidodecahedron},
 };
 
 /** Arrival parameter of the truncate50d recipes, past the pinch. */
@@ -413,7 +391,7 @@ inline void test_truncate50d_far_side_sweep_holds_topology() {
   HS_EXPECT_LE(TRUNCATE50D_T_STAR, ConwayGraph::T_TRUNCATE_FAR_MAX);
   HS_EXPECT_TRUE(Solids::is_morphable_step({Op::TRUNCATE, TRUNCATE50D_T_STAR}));
   // The guard moves an exact-0.5 sample onto the truncate branch.
-  HS_EXPECT_TRUE(ConwayGraph::truncate_off_pinch(0.5f) != 0.5f);
+  HS_EXPECT_NE(ConwayGraph::truncate_off_pinch(0.5f), 0.5f);
 
   for (const SeedSite &site : FAR_TRUNCATE_SITES) {
     HS_CONTEXT(site.name);
@@ -426,7 +404,6 @@ inline void test_truncate50d_far_side_sweep_holds_topology() {
 
     SweepFingerprint first;
     conway_morph_tests::SweepOpening opening;
-    std::vector<size_t> off;
     float min_area_near = 1e9f;
     for (int s = 0; s < SAMPLES; ++s) {
       // Linear birth -> arrival, with the middle sample replaced by the exact pinch.
@@ -435,7 +412,7 @@ inline void test_truncate50d_far_side_sweep_holds_topology() {
                       : BIRTH + (TRUNCATE50D_T_STAR - BIRTH) *
                                     (static_cast<float>(s) / (SAMPLES - 1));
       const float t = ConwayGraph::truncate_off_pinch(raw);
-      HS_EXPECT_TRUE(t != 0.5f);
+      HS_EXPECT_NE(t, 0.5f);
 
       ScratchScope fa(a);
       ScratchScope fb(b);
@@ -451,10 +428,8 @@ inline void test_truncate50d_far_side_sweep_holds_topology() {
       }
 
       // Positive area holds only on the near side of the pinch.
-      if (t <= FAR_SIDE_NEAR_LIMIT) {
-        face_offsets(swept, off);
-        min_area_near = std::min(min_area_near, min_outward_area(swept, off));
-      }
+      if (t <= FAR_SIDE_NEAR_LIMIT)
+        min_area_near = std::min(min_area_near, min_outward_area(swept));
     }
 
     HS_EXPECT_GT(min_area_near, 0.0f);
@@ -692,9 +667,7 @@ inline bool check_manifold_landing(const PolyMesh &m, Arena &a, Arena &b,
     return false;
   check_all_unit_vertices(m, 1e-3f);
   conway_tests::check_euler_characteristic_two(m);
-  std::vector<size_t> off;
-  face_offsets(m, off);
-  HS_EXPECT_GT(min_outward_area(m, off), 0.0f);
+  HS_EXPECT_GT(min_outward_area(m), 0.0f);
   MeshState compiled;
   MeshOps::compile(m, compiled, a, b);
   face_count = compiled.face_counts.size();

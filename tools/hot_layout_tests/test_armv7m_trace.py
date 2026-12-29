@@ -24,6 +24,8 @@ import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
 import stub_order  # noqa: E402
 
+SEGMENT_ID_SYMBOL = "_ZN12POVSegmentedILi288ELi4ELi480EE10segment_idE"
+
 
 def _encode_bl(pc: int, target: int) -> bytes:
     return struct.pack("<HH", *stub_order.encode_branch(pc, target, 0xD000))
@@ -515,7 +517,7 @@ class Armv7mTraceHarnessTests(TempDirCase):
 
     def test_unicorn_checks_segment_and_rpm_against_the_elf(self) -> None:
         tracer = object.__new__(at.UnicornPhantasmTracer)
-        tracer.symbols = {"_ZN12POVSegmentedILi288ELi4ELi480EE10segment_idE": (0x20000100, 4)}
+        tracer.symbols = {SEGMENT_ID_SYMBOL: (0x20000100, 4)}
         tracer.segment, tracer.rpm = 3, 480
         self.assertEqual(tracer._resolve_segment_id(), 0x20000100)
         for segment, rpm, reason in ((4, 480, "segment 4"), (3, 600, "rpm 600")):
@@ -604,6 +606,79 @@ class Armv7mTraceHarnessTests(TempDirCase):
         tracer._install_runtime_hooks()
         with self.assertRaisesRegex(at.TraceCaptureError, "HS_CHECK failed at canvas.h:123: 'width %d'"):
             tracer._call(base, r0=base + 0x100, r1=base + 0x200)
+
+    def _unicorn_image(self) -> tuple[Path, dict]:
+        flash, effect, vtable = at._FLASH_BASE, at._RAM2_BASE, at._DTCM_BASE
+        factory = pack_thumb16(
+            0x4801,          # ldr r0, [pc, #4] (effect)
+            0x69C1, 0x6181,  # copy systick to canvas[2] at construction
+            0x4770,          # bx lr
+        ) + struct.pack("<I", effect)
+        draw = pack_thumb16(
+            0x6901, 0x3101, 0x6101,  # increment canvas[0] in RAM2
+            0x6B81, 0x6141,          # copy handoff + 24 to canvas[1]
+            0x4770,                  # bx lr
+        )
+        draw_addr = flash + len(factory)
+        free = pack_thumb16(0xF8D0, 0x1004, 0xF8D0, 0x2008, 0x4770)  # prev/next at +4/+8
+        stub = draw_addr + len(draw) + len(free)
+        image = self.root / "counter.elf"
+        image.write_bytes(build_minimal_elf32([
+            (hl.FLASH_OUTPUT, flash, factory + draw + free + pack_thumb16(0x4770)),
+            (".data", vtable + 28, struct.pack("<I", draw_addr | 1)),
+            (".data.ram2", effect, struct.pack("<I", vtable)),
+        ]))
+        symbols = {
+            "_estack": (vtable + 4096, 0),
+            "__init_array_start": (flash, 0), "__init_array_end": (flash, 0),
+            "init_geometry_luts": (stub, 2), "POVSegmented::configure_segment": (stub, 2),
+            SEGMENT_ID_SYMBOL: (vtable + 32, 4),
+            "POVSegmented::handoff": (effect + 32, 28),
+            "EFFECT_FACTORIES": (flash, 4), "HS_PHANTASM_EFFECT_SEEDS": (flash, 4),
+            "POVSegmented::build_show_effect": (flash, len(factory)),
+            "_ZN7Counter10draw_frameEv": (draw_addr | 1, len(draw)),
+            "_ZNK6Effect11buffer_freeEv": (draw_addr + len(draw), len(free)),
+            "_ZN6Effect8buffer_aE": (effect + 16, 16), "_ZN6Effect8buffer_bE": (effect + 64, 16),
+            "systick_millis_count": (effect + 28, 4),
+        }
+        self.enterContext(patch.object(at, "read_elf_symbols", return_value=symbols))
+        return image, {"schema": 1, "playlist": ["Counter"], "inputs": {
+            "draw": {"address": draw_addr, "size": len(draw), "sha256": hashlib.sha256(draw).hexdigest()},
+        }}
+
+    @unittest.skipUnless(at.unicorn_available(), "Unicorn is optional")
+    def test_unicorn_restores_state_and_advances_untraced_frames(self) -> None:
+        image, manifest = self._unicorn_image()
+        tracer = at.UnicornPhantasmTracer(image, manifest)
+        single = tracer.trace_effect(0, frames=[4])
+        tracer._write_u32(at._DTCM_BASE + 28, 0)  # overwrite the saved object's draw slot
+        repeat = tracer.trace_effect(0, frames=[4])
+        pair = tracer.trace_effect(0, frames=[2, 4])
+        self.assertEqual(single.trace.windows, repeat.trace.windows)
+        self.assertEqual(single.frame_records, repeat.frame_records)
+        self.assertEqual(pair.frame_records[-1], single.frame_records[0])
+        odd = tracer.trace_effect(0, frames=[3])
+        draw_size = manifest["inputs"]["draw"]["size"]
+        for frame, record in zip((2, 4, 3), pair.frame_records + odd.frame_records, strict=True):
+            self.assertEqual(record.frame, frame)
+            self.assertEqual(record.window.runs, (lr.ByteRun("draw", 0, draw_size),))
+            handoff = ((frame - 2) << 1) | (frame % 2 == 0)
+            millis = (frame - 1) * lr.frame_period_us(lr.SHIPPING_RPM) // 1000
+            canvas = struct.pack("<4I", frame - 1, handoff, 0, millis)
+            self.assertEqual(record.render_hash, hashlib.sha256(canvas).hexdigest())
+
+    @unittest.skipUnless(at.unicorn_available(), "Unicorn is optional")
+    def test_unicorn_cli_writes_only_requested_live_frames(self) -> None:
+        image, manifest = self._unicorn_image()
+        spec, output = self.root / "spec.json", self.root / "trace.json"
+        spec.write_text(json.dumps({
+            "mode": "unicorn", "elf": str(image), "manifest": manifest,
+            "effect": "Counter", "frame_numbers": [2, 4],
+        }), encoding="utf-8")
+        self.assertEqual(fl_cli.main(["trace", "--input", str(spec), "--output", str(output)]), 0)
+        trace = lr.TraceRecord.from_dict(at.read_trace_json(output))
+        self.assertEqual([w.frame for w in trace.windows], [2, 4])
+        self.assertEqual(trace.sampling_method, lr.UNICORN_SAMPLING_METHOD)
 
     def test_unicorn_requires_external_branch_and_instruction_counts(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=None)

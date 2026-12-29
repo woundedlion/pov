@@ -16,11 +16,12 @@
 #include <array>
 #include <chrono>
 #include <cstring>
-#include <cstdint>
 #include <cstdio>
+#include <ratio>
 
 #include "targets/effects.h"
 #include "core/memory.h"
+#include "hardware/pov_segment_map.h"
 #include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"
 
@@ -46,10 +47,13 @@ template <typename Effect> constexpr int WARM_FRAMES = WARM;
 /** @brief Galaxies fills its particle pool over its particle lifetime. */
 template <> constexpr int WARM_FRAMES<Galaxies<W, H>> = 900;
 
-/** @brief Applies the first board's segment clip.
+/** @brief Applies the first board's segment clip when the driver would.
  * @tparam Effect Benchmark effect type.
  * @param effect Effect to clip. */
 template <typename Effect> void apply_segment_clip(Effect &effect) {
+  if (!pov::segment_clip_applies(effect.needs_full_frame(),
+                                 effect.persists_pixels()))
+    return;
   const auto clip = hs_test::device_segment_clip<W, H>(0);
   effect.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
 }
@@ -68,8 +72,7 @@ double bench(const char *name, bool temporal = true, bool clipped = false) {
   hs_test::pin_frame_clock(0);
   Effect effect;
   effect.init();
-  if (clipped && pov::segment_clip_applies(effect.needs_full_frame(),
-                                           effect.persists_pixels()))
+  if (clipped)
     apply_segment_clip(effect);
   for (int i = 0; i < WARM_FRAMES<Effect>; ++i) {
     hs_test::draw_pinned_frame(effect, i);
@@ -132,23 +135,22 @@ struct GalaxiesWhiteBox {
     for (int i = 0; i < warm; ++i) {
       hs_test::draw_pinned_frame(effect, i);
     }
-    double best = 1e30;
+    using Clock = std::chrono::steady_clock;
+    auto best = Clock::duration::max();
     for (int block = 0; block < BLOCKS; ++block) {
-      const auto t0 = std::chrono::steady_clock::now();
+      auto elapsed = Clock::duration::zero();
       for (int i = 0; i < DRAWS; ++i) {
         {
           Canvas canvas(effect);
+          const auto start = Clock::now();
           effect.draw_particles(canvas);
+          elapsed += Clock::now() - start;
         }
         effect.advance_display();
       }
-      const auto t1 = std::chrono::steady_clock::now();
-      best = std::min(
-          best, std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0)
-                        .count() /
-                    1000.0 / DRAWS);
+      best = std::min(best, elapsed);
     }
-    return best;
+    return std::chrono::duration<double, std::micro>(best).count() / DRAWS;
   }
 };
 } // namespace hs_test::effects_tests

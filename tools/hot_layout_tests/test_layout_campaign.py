@@ -23,9 +23,8 @@ import layout_learning as learning
 import layout_portfolio as portfolio
 
 
-def sample(gain, stress=None):
-    return dict(replay_gain_us=gain, stress32_gain_us=gain if stress is None else stress,
-                stress64_gain_us=gain)
+def sample(gain):
+    return dict(replay_gain_us=gain, stress32_gain_us=gain, stress64_gain_us=gain)
 
 
 class CampaignTests(unittest.TestCase):
@@ -39,10 +38,21 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(result["gain_us"], 10000)
         self.assertEqual(result["worst_us"], 57500)
         self.assertTrue(result["eligible"])
-        rows = {100: sample(10000), 101: sample(0, -700)}
-        self.assertFalse(portfolio.score_window(self.before["frames"], rows, self.model, False, 0)["eligible"])
         with self.assertRaisesRegex(ValueError, "missing"):
             portfolio.score_window({100: 58000, 101: 58000}, {100: sample(1)}, self.model, False, 0)
+
+    def test_stress_replays_and_trusted_prediction_can_each_reject_a_window(self):
+        model = SimpleNamespace(predict=lambda x: (-700, 1))
+        for stress, trust, eligible in (
+            ({"stress32_gain_us": -700}, False, False),
+            ({"stress64_gain_us": -700}, False, False),
+            ({}, True, False),
+            ({}, False, True),
+        ):
+            with self.subTest(stress=stress, trust=trust):
+                rows = {100: sample(10000), 101: sample(0) | stress}
+                result = portfolio.score_window(self.before["frames"], rows, model, trust, 0)
+                self.assertEqual(result["eligible"], eligible)
 
     def test_every_frame_must_keep_the_required_margin(self):
         limit = portfolio.lm.QUALIFICATION_LIMIT_US
@@ -123,6 +133,24 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(d["condition_mismatch"], 1)
         with self.assertRaises(ValueError):
             campaign.reference_slots([dict(self.before, margin_us=0)], "base", self.before["placement"], ["E"])
+
+    def test_slower_or_incomplete_trials_are_ineligible_even_within_allowance(self):
+        ceiling = campaign.lm.regression_ceiling_us(58000)
+        cache = SimpleNamespace(compare=lambda m, layouts: {101: [sample(0)]})
+        for frames, eligible, failure in (
+            ({100: 58000, 101: 57500}, True, False),
+            ({100: 58001, 101: 57500}, False, False),
+            ({100: ceiling, 101: 57500}, False, False),
+            ({100: ceiling + 1, 101: 57500}, False, True),
+            ({101: 57500}, False, False),
+        ):
+            with self.subTest(frames=frames):
+                trial = dict(self.after, frames=frames)
+                rows, _ = campaign.measurements([trial], {"E": self.before}, {"E": self.meta},
+                                                {"A": {"E"}}, cache)
+                row, = rows
+                self.assertEqual(row["eligible"], eligible)
+                self.assertEqual(row["allowance_failure"], failure)
 
     def test_shared_stub_moves_are_attributed_across_island_labels(self):
         """The trace, control and trial links may each label one stub's island differently."""

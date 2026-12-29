@@ -248,10 +248,14 @@ int compare(const char *pa, const char *pb) {
     int worst = 0, worst_frame = 0;
     long worst_count = 0, spikes = 0;
     uint64_t spike_chans = 0;
-    long sp_first = 0, sp_second = 0;
-    int sp_first_max = 0, sp_second_max = 0;
-    double base_first = 0.0, base_second = 0.0;
-    long nf_first = 0, nf_second = 0;
+    struct Half {
+      long spikes = 0;
+      int max = 0;
+      double differing = 0.0;
+      long frames = 0;
+
+      double mean() const { return frames ? differing / frames : 0.0; }
+    } halves[2];
 
     for (int i = 0; i < fa; ++i) {
       const size_t off = ((size_t)p * fa + i) * CHANS;
@@ -275,27 +279,16 @@ int compare(const char *pa, const char *pb) {
       }
       if (differing > worst_count)
         worst_count = differing;
-      const bool second = i >= fa / 2;
+      Half &half = halves[i >= fa / 2];
       if (maxd > 1) {
         ++spikes;
         spike_chans += static_cast<uint64_t>(over1);
-        if (second) {
-          ++sp_second;
-          if (maxd > sp_second_max)
-            sp_second_max = maxd;
-        } else {
-          ++sp_first;
-          if (maxd > sp_first_max)
-            sp_first_max = maxd;
-        }
+        ++half.spikes;
+        if (maxd > half.max)
+          half.max = maxd;
       }
-      if (second) {
-        base_second += differing;
-        ++nf_second;
-      } else {
-        base_first += differing;
-        ++nf_first;
-      }
+      half.differing += differing;
+      ++half.frames;
       if (i < 5 || (i + 1) % 100 == 0 || i == fa - 1)
         printf("%6d %12ld %10d %10.3f\n", i + 1, differing, maxd,
                differing ? sum / differing : 0.0);
@@ -304,13 +297,12 @@ int compare(const char *pa, const char *pb) {
            "(%.3f%%)\n",
            worst, worst_frame, worst_count, CHANS, 100.0 * worst_count / CHANS);
     printf("  differing/frame: first half %.1f, second half %.1f\n",
-           nf_first ? base_first / nf_first : 0.0,
-           nf_second ? base_second / nf_second : 0.0);
+           halves[0].mean(), halves[1].mean());
     printf("  frames with max|d|>1: %ld of %d; mean %.1f channels each\n",
            spikes, fa, spikes ? (double)spike_chans / spikes : 0.0);
     printf("  trend: first half %ld (max %d LSB), second half %ld (max %d "
            "LSB)\n",
-           sp_first, sp_first_max, sp_second, sp_second_max);
+           halves[0].spikes, halves[0].max, halves[1].spikes, halves[1].max);
   }
   return equal ? 0 : 1;
 }

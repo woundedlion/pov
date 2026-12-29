@@ -65,19 +65,16 @@ inline void test_min_alpha_boundary() {
  */
 inline void test_shader_constant_fills_canvas() {
   constexpr int W = 32, H = 16;
-  hs_test::StubEffect fx(W, H);
-  {
-    Canvas c(fx);
+  const auto frame = render_stub_frame<W, H>([](auto &, Canvas &c) {
     Scan::Shader::draw<W, H, 1>(c, [](const math::Vector &) {
       return Color4(Pixel(40000, 20000, 10000), 1.0f);
     });
-  }
-  fx.advance_display();
+  });
 
   // At alpha 1 the premultiplied color is the color itself.
   for (int y = 0; y < H; ++y)
     for (int x = 0; x < W; ++x)
-      HS_EXPECT_EQ(fx.get_pixel(x, y), Pixel(40000, 20000, 10000));
+      HS_EXPECT_EQ(frame[y * W + x], Pixel(40000, 20000, 10000));
 }
 
 /**
@@ -100,21 +97,18 @@ template <int W> inline bool in_leading_half_column(const math::Vector &v) {
  */
 inline void test_shader_ssaa_premultiplies_partial_coverage() {
   constexpr int W = 16, H = 8;
-  hs_test::StubEffect fx(W, H);
-  {
-    Canvas c(fx);
+  const auto frame = render_stub_frame<W, H>([](auto &, Canvas &c) {
     Scan::Shader::draw<W, H, 4>(c, [](const math::Vector &v) -> Color4 {
       const bool opaque = in_leading_half_column<W>(v);
       return opaque ? Color4(Pixel(60000, 0, 0), 1.0f)
-                    : Color4(Pixel(0, 0, 0), 0.0f);
+                    : Color4(Pixel(0, 60000, 0), 0.0f);
     });
-  }
-  fx.advance_display();
+  });
 
   // Premultiplied: (60000*1 + 60000*1 + 0 + 0) / 4 = 30000.
   for (int y = 0; y < H; ++y) {
     for (int x = 0; x < W; ++x) {
-      const Pixel &p = fx.get_pixel(x, y);
+      const Pixel &p = frame[y * W + x];
       HS_EXPECT_NEAR((int)p.r, 30000, 2);
       HS_EXPECT_EQ((int)p.g, 0);
       HS_EXPECT_EQ((int)p.b, 0);
@@ -168,9 +162,7 @@ inline void test_shader_split_ssaa_averages_subsamples() {
   constexpr int W = 16, H = 8;
   int vertex_calls = 0;
   int fragment_calls = 0;
-  hs_test::StubEffect fx(W, H);
-  {
-    Canvas c(fx);
+  const auto frame = render_stub_frame<W, H>([&](auto &, Canvas &c) {
     Scan::Shader::draw<W, H, 4>(
         c,
         [&](const math::Vector &v, Fragment &f) {
@@ -179,14 +171,13 @@ inline void test_shader_split_ssaa_averages_subsamples() {
           // Green carries the vertex seed: a sub-fragment that missed it reads 0.
           f.color = opaque
                         ? Color4(Pixel(0, static_cast<uint16_t>(f.v0), 0), 1.0f)
-                        : Color4(Pixel(0, 0, 0), 0.0f);
+                        : Color4(Pixel(60000, 0, 0), 0.0f);
         },
         [&](Fragment &f) {
           ++vertex_calls;
           f.v0 = 60000.0f;
         });
-  }
-  fx.advance_display();
+  });
 
   HS_EXPECT_EQ(vertex_calls, W * H);
   HS_EXPECT_EQ(fragment_calls, 4 * W * H);
@@ -195,7 +186,7 @@ inline void test_shader_split_ssaa_averages_subsamples() {
   for (int y = 0; y < H; ++y) {
     for (int x = 0; x < W; ++x) {
       HS_CONTEXT("px", x, y);
-      const Pixel &p = fx.get_pixel(x, y);
+      const Pixel &p = frame[y * W + x];
       HS_EXPECT_NEAR((int)p.g, 30000, 2);
       HS_EXPECT_EQ((int)p.r, 0);
       HS_EXPECT_EQ((int)p.b, 0);
@@ -236,20 +227,17 @@ inline void test_shader_split_grid_directions() {
  */
 inline void test_shader_positional_maps_latitude() {
   constexpr int W = 32, H = 32;
-  hs_test::StubEffect fx(W, H);
-  {
-    Canvas c(fx);
+  const auto frame = render_stub_frame<W, H>([](auto &, Canvas &c) {
     // Green encodes latitude: north pole (v.y≈+1) bright, south (v.y≈-1) dark.
     Scan::Shader::draw<W, H, 1>(c, [](const math::Vector &v) {
       uint16_t g = (uint16_t)((v.y * 0.5f + 0.5f) * 60000.0f);
       return Color4(Pixel(0, g, 0), 1.0f);
     });
-  }
-  fx.advance_display();
+  });
 
-  HS_EXPECT_GT((int)fx.get_pixel(0, 0).g, (int)fx.get_pixel(0, H - 1).g);
-  HS_EXPECT_GT((int)fx.get_pixel(0, 0).g, 40000);
-  HS_EXPECT_LT((int)fx.get_pixel(0, H - 1).g, 20000);
+  HS_EXPECT_GT((int)frame[0].g, (int)frame[(H - 1) * W].g);
+  HS_EXPECT_GT((int)frame[0].g, 40000);
+  HS_EXPECT_LT((int)frame[(H - 1) * W].g, 20000);
 }
 
 /**
@@ -257,21 +245,20 @@ inline void test_shader_positional_maps_latitude() {
  */
 inline void test_shader_respects_clip_band() {
   constexpr int W = 32, H = 16;
-  hs_test::StubEffect fx(W, H);
-  fx.set_clip(5, 10, 0, W); // rows [5,10)
-  fx.set_margin(0);         // no render-margin expansion
-
-  {
-    Canvas c(fx);
-    Scan::Shader::draw<W, H, 1>(c, [](const math::Vector &) {
-      return Color4(Pixel(0, 0, 50000), 1.0f);
-    });
-  }
-  fx.advance_display();
+  const auto frame = render_stub_frame<W, H>(
+      [](StubEffect &fx) {
+        fx.set_clip(5, 10, 0, W);
+        fx.set_margin(0);
+      },
+      [](auto &, Canvas &c) {
+        Scan::Shader::draw<W, H, 1>(c, [](const math::Vector &) {
+          return Color4(Pixel(0, 0, 50000), 1.0f);
+        });
+      });
 
   for (int y = 0; y < H; ++y)
     for (int x = 0; x < W; ++x)
-      HS_EXPECT_EQ(!is_black(fx.get_pixel(x, y)), y >= 5 && y < 10);
+      HS_EXPECT_EQ(!is_black(frame[y * W + x]), y >= 5 && y < 10);
 }
 
 /** @brief Polar scans preserve column time and destination ownership. */
@@ -1072,13 +1059,7 @@ inline void test_shader_clip_arc_matches_predicate() {
 
     for (const Band &b : BANDS) {
       HS_CONTEXT("band", b.x0, b.margin);
-      ClipRegion cr;
-      cr.w = W;
-      cr.h = H;
-      cr.y_end = H;
-      cr.x_start = b.x0;
-      cr.x_end = b.x1;
-      cr.margin = b.margin;
+      const auto cr = column_clip<W, H>(b.x0, b.x1, b.margin);
       const ClipRegion::XClip xc = cr.x_clip();
       HS_EXPECT_TRUE(xc.active);
 
@@ -1147,18 +1128,10 @@ inline void test_shader_render_x_window_matches_predicate() {
 
   for (bool fragments : {false, true}) {
     HS_CONTEXT("draw_grid", fragments);
-    ClipRegion full;
-    full.w = W;
-    full.h = H;
-    full.y_end = H;
-    full.x_end = W;
-    full.margin = 0;
+    const auto full = column_clip<W, H>(0, W, 0);
     const auto reference = render(fragments, full, {});
     for (const Band &b : BANDS) {
-      ClipRegion cr = full;
-      cr.x_start = b.x0;
-      cr.x_end = b.x1;
-      cr.margin = b.margin;
+      const auto cr = column_clip<W, H>(b.x0, b.x1, b.margin);
       const ClipRegion::XClip xc = cr.x_clip();
       for (const Spacetime::TimeWindow &window : WINDOWS) {
         HS_CONTEXT("band", b.x0, b.margin);

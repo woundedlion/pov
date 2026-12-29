@@ -46,17 +46,7 @@ inline void test_hankin_sweep_on_islamic_seeds_holds_topology() {
       "hankin-sweep", HANKIN_SWEEP_SITES, SAMPLES, Animation::OpLeg::THETA_EPS,
       [](const PolyMesh &seed, Arena &a, Arena &b, float angle) {
         PolyMesh out = MeshOps::hankin(seed, a, b, angle);
-        int inward_or_flat = 0;
-        size_t offset = 0;
-        for (uint8_t count : out.face_counts) {
-          const auto normal = face_newell_normal(out, offset, count);
-          const auto centroid = face_centroid_pos(out, offset, count);
-          const float signed_area = math::dot(normal, centroid);
-          if (!(signed_area > 1e-6f))
-            ++inward_or_flat;
-          offset += count;
-        }
-        HS_EXPECT_EQ(inward_or_flat, 0);
+        HS_EXPECT_GT(min_outward_area(out, face_centroid_pos), 5e-7f);
         return out;
       },
       hankin_op_counts);

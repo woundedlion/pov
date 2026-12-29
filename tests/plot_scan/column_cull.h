@@ -200,11 +200,11 @@ inline void test_column_edge_cull_is_conservative() {
   uint32_t rejected = 0, checked = 0;
   hs::random().seed(20261021u);
   for (const auto band :
-       {std::array<int, 4>{0, 72, 0, 144}, std::array<int, 4>{0, 72, 144, 288},
-        std::array<int, 4>{36, 72, 100, 136}, std::array<int, 4>{0, H, 30, 230},
-        std::array<int, 4>{0, 30, 0, W}, std::array<int, 4>{110, H, 0, 144}}) {
+       {ClipWindow{0, 72, 0, 144}, ClipWindow{0, 72, 144, 288},
+        ClipWindow{36, 72, 100, 136}, ClipWindow{0, H, 30, 230},
+        ClipWindow{0, 30, 0, W}, ClipWindow{110, H, 0, 144}}) {
     hs_test::StubEffect effect(W, H);
-    effect.set_clip(band[0], band[1], band[2], band[3]);
+    effect.set_clip(band.y0, band.y1, band.x0, band.x1);
     Canvas canvas(effect);
     const float top = Plot::SweptEdgeCull<W>::top_of<H>(canvas);
     const float bottom = Plot::SweptEdgeCull<W>::bottom_of<H>(canvas);
@@ -298,17 +298,17 @@ inline void test_column_edge_cull_keeps_padded_point_sets() {
   uint32_t rejected = 0, cap_rejected = 0, reachable = 0;
   hs::random().seed(20261022u);
   for (const auto band :
-       {std::array<int, 4>{36, 72, 0, 144}, std::array<int, 4>{0, 72, 144, 288},
-        std::array<int, 4>{110, H, 30, 230}}) {
+       {ClipWindow{36, 72, 0, 144}, ClipWindow{0, 72, 144, 288},
+        ClipWindow{110, H, 30, 230}}) {
     hs_test::StubEffect effect(W, H);
-    effect.set_clip(band[0], band[1], band[2], band[3]);
+    effect.set_clip(band.y0, band.y1, band.x0, band.x1);
     Canvas canvas(effect);
     const auto cull = Plot::SweptEdgeCull<W>::of<H>(canvas);
     const float top = Plot::SweptEdgeCull<W>::top_of<H>(canvas);
     const float bottom = Plot::SweptEdgeCull<W>::bottom_of<H>(canvas);
     HS_EXPECT_NEAR(top,
                    cosf(fmaxf(0.0f, math::DisplayGeometry<H>::row_to_phi(
-                                        float(band[0] - 2)))),
+                                        float(band.y0 - 2)))),
                    1e-6f);
     const auto &columns = canvas.render_x_clip();
     for (float pad : {0.0f, 0.02f, 0.06f}) {

@@ -12,6 +12,7 @@
 #include "core/render/pullback/modulation_stack.h"
 #include "core/pattern/polyhedron_quad_grid.h"
 #include "core/render/pullback/operators/project.h"
+#include <cstring>
 
 namespace hs_test::death_tests {
 

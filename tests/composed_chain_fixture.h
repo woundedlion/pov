@@ -178,9 +178,24 @@ bool mirror_runtime_state(shader_chain_tests::In::ChainProgram &program,
   return true;
 }
 
-template <typename FX, typename BeforeCompare, typename AfterStatic>
-void verify_export(size_t preset, int channel_tolerance, float alpha_tolerance,
-                   BeforeCompare before_compare, AfterStatic after_static) {
+/** @brief Compares a preset render with its exported interpreter chain.
+ * @tparam AfterStatic Post-static-comparison callback type.
+ * @tparam BeforeCompare Pre-comparison callback type.
+ * @tparam FX Composed-effect specialization.
+ * @param preset Preset index to compare.
+ * @param channel_tolerance Maximum channel-code difference accepted by the render comparison.
+ * @param alpha_tolerance Maximum opacity difference accepted by the render comparison.
+ * @param before_compare Called as `before_compare(own)` with the mutable
+ *        composed frame before comparing rendered frames.
+ * @param after_static Called as `after_static(program, context, own, effect,
+ *        channel_tolerance, alpha_tolerance)` after comparing static shading.
+ */
+template <typename FX, typename BeforeCompare = ExportNoop,
+          typename AfterStatic = ExportNoop>
+void verify_export(size_t preset, int channel_tolerance = 1,
+                   float alpha_tolerance = 1e-6f,
+                   BeforeCompare before_compare = BeforeCompare(),
+                   AfterStatic after_static = AfterStatic()) {
   using namespace composed_effect_tests;
   using namespace shader_chain_tests;
   HS_CONTEXT(FX::EFFECT_ID.data());

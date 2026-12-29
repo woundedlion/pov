@@ -477,10 +477,11 @@ inline void test_medial_dual_bridge_wellformed() {
  */
 inline std::vector<uint8_t> topology_palettes(const PolyMesh &mesh) {
   const size_t nf = mesh.face_counts.size();
-  std::vector<uint8_t> pal2(nf);
+  std::vector<uint8_t> palettes(nf);
   for (size_t f = 0; f < nf; ++f)
-    pal2[f] = static_cast<uint8_t>(MeshPaletteBank::slot_of(mesh.topology[f]));
-  return pal2;
+    palettes[f] =
+        static_cast<uint8_t>(MeshPaletteBank::slot_of(mesh.topology[f]));
+  return palettes;
 }
 
 /**

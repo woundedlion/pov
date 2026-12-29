@@ -9,6 +9,8 @@
 
 #include "tests/pullback/color/fixture.h"
 #include "core/render/pullback/stationary_cubic_noise.h"
+#include <algorithm>
+#include <cmath>
 
 namespace hs_test::pullback_tests {
 

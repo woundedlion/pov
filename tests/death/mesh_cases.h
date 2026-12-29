@@ -8,6 +8,7 @@
  * @brief Death cases for mesh topology and operator guards. */
 
 #include "tests/death/context.h"
+#include "tests/mesh_test_util.h"
 
 namespace hs_test::death_tests {
 
@@ -163,10 +164,8 @@ inline void case_mesh_transform_borrowed_source() {
   static uint8_t scratch_buf[16384];
   Arena arena(buf, sizeof(buf));
   Arena scratch(scratch_buf, sizeof(scratch_buf));
-  PolyMesh cube;
-  build_solid<Solids::Cube>(cube, arena);
   MeshState owned, borrowed, again;
-  MeshOps::compile(cube, owned, arena, scratch);
+  compile_solid<Solids::Cube>(owned, arena, scratch);
   MeshOps::transform(owned, borrowed, arena);
   death_admitted();
   MeshOps::transform(borrowed, again, arena);

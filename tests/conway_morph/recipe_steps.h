@@ -377,16 +377,11 @@ inline void check_step_leg_smoke(
 
   switch (kind) {
   case StepLegKind::TRUNCATE:
-    run(OpLeg(seed,
-              OpLeg::ParamSweepSpec{.op = ConwayGraph::MorphOp::TRUNCATE,
-                                    .t_start = 0.0f,
-                                    .t_end = site.param,
-                                    .sweep_frames = frames},
-              leg_arena, cb, handoff, bookend, OpLeg::classic_blend, easing));
-    break;
   case StepLegKind::SNUB:
     run(OpLeg(seed,
-              OpLeg::ParamSweepSpec{.op = ConwayGraph::MorphOp::SNUB,
+              OpLeg::ParamSweepSpec{.op = kind == StepLegKind::SNUB
+                                              ? ConwayGraph::MorphOp::SNUB
+                                              : ConwayGraph::MorphOp::TRUNCATE,
                                     .t_start = 0.0f,
                                     .t_end = site.param,
                                     .sweep_frames = frames},

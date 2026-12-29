@@ -73,7 +73,6 @@ inline SurfaceMotionCase surface_reset_pose() {
     OracleEffect effect;
     effect.init();
     effect.profile_select_preset(0);
-    effect.set_clip(0, ORACLE_H / 2, 0, ORACLE_W / 2);
     for (int frame = 1; frame <= RESET_POSE_FRAME; ++frame) {
       replay_frame(effect, frame);
     }
@@ -555,11 +554,10 @@ inline void test_surface_footprint_darkening() {
   {
     OracleEffect effect;
     effect.init();
+    effect.set_clip(0, ORACLE_H, 0, ORACLE_W);
     for (int frame = 1; frame <= NATURAL_P1_FRAMES; ++frame) {
-      effect.set_clip(0, ORACLE_H / 2, 0, ORACLE_W / 2);
       replay_frame(effect, frame);
       HS_EXPECT_EQ(effect.getPresetIndex(), size_t{0});
-      effect.set_clip(0, ORACLE_H, 0, ORACLE_W);
       SurfaceFootprintAudit audit;
       SurfaceFootprintAudit::AA::observer = &SurfaceFootprintAudit::inspect;
       SurfaceFootprintAudit::AA::observer_data = &audit;

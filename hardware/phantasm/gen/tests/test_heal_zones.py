@@ -81,13 +81,17 @@ class HealZoneTests(unittest.TestCase):
             with self.subTest(replacement=replacement), self.assertRaises(ValueError):
                 heal_zones.heal_zones(BOARD.replace("(min_thickness 0.0254)", replacement))
 
-    def test_rejects_disabled_or_solid_pours_and_missing_plane(self):
+    def test_rejects_disabled_or_solid_pours_and_invalid_documents(self):
         for source in (BOARD.replace("(fill yes", "(fill no"),
                        BOARD.replace("(connect_pads ", "(connect_pads yes "),
-                       '(kicad_pcb ' + ZONE + ')', '(kicad_sch)',
-                       BOARD + BOARD):
+                       '(kicad_sch)', BOARD + BOARD):
             with self.subTest(source=source), self.assertRaises(ValueError):
                 heal_zones.heal_zones(source)
+
+    def test_rejects_missing_ground_plane(self):
+        source = '(kicad_pcb ' + STACK + ZONE + ZONE + ')'
+        with self.assertRaisesRegex(ValueError, r"required plane In2\.Cu has no GND pour"):
+            heal_zones.heal_zones(source)
 
 
 class HealZoneCliTests(unittest.TestCase):

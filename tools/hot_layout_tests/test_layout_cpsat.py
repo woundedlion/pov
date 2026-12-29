@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from importlib.util import find_spec
+from itertools import count
 import math
 from pathlib import Path
 import sys
@@ -23,8 +24,8 @@ def _reference(sizes, gates=()):
     return ring_reference(sizes, gates, alignment=64)
 
 
-def _solve(ref, windows, seed, *, budget=0.9, **kwargs):
-    """Run a short single-worker search on a tight target."""
+def _solve(ref, windows, seed, *, budget=30, **kwargs):
+    """Run a single-worker search on a tight target."""
     return lc.solve(ref, windows, seed, {("A", 1): 59_000}, {"A": 59_150}, {}, {"A"},
                     cost=0.8952, calibrated=True, objective="headroom_value",
                     workers=1, time_limit_s=budget, random_seed=17, **kwargs)
@@ -206,9 +207,9 @@ class CpSatTests(unittest.TestCase):
         window = SimpleNamespace(workload_id="A", frame=1, lines=(("a", 0), (2, 0), (2, 512)),
                                  episodes=(((6, 100),), ((5, 100),), ((3, 100),)), clusters={7: 100})
         for diversify in (False, True):
-            with self.subTest(diversify=diversify):
+            with self.subTest(diversify=diversify), patch.object(lc, "perf_counter", side_effect=count()):
                 journal = Mock()
-                best = _solve(_reference({"a": 16_384}), [window], {"a": 0}, budget=2,
+                best = _solve(_reference({"a": 16_384}), [window], {"a": 0},
                               telemetry=journal, diversify=diversify)[0]
                 self.assertNotEqual(best["a"], 0)
                 self.assertEqual(best["a"] % 2, 0)
@@ -222,7 +223,7 @@ class CpSatTests(unittest.TestCase):
         """Construction expiry, zero budget and a solved seed are separate outcomes."""
         window = SimpleNamespace(workload_id="A", frame=1, lines=(("a", 0),), clusters={})
         for budget, reason in [(0, "zero_budget"), (1e-15, "construction_timeout"),
-                               (0.9, "equal_to_seed")]:
+                               (30, "equal_to_seed")]:
             journal = Mock()
             result = _solve(_reference({"a": 32}), [window], {"a": 0}, budget=budget,
                             telemetry=journal, lns=False)

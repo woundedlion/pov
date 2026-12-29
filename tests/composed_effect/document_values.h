@@ -8,9 +8,12 @@
  * @brief Document values test cases and fixtures. */
 
 #include "core/math/easing.h"
+#include "core/render/pullback/catalog_export.h"
 #include "core/render/pullback/operators/sample.h"
+#include "targets/wasm/document_parameters.h"
 #include "tests/composed_effect/context.h"
 #include "tests/composed_effect/derivation_reach.h"
+#include "tests/json_test_util.h"
 
 namespace hs_test::composed_effect_tests {
 

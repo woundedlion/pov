@@ -242,7 +242,7 @@ inline void test_acquire_beacon_train_joins() {
   HS_EXPECT_FALSE(content(board).identity_known);
 
   // A full train from column 40 on.
-  uint8_t d[5];
+  uint8_t d[BEACON_DIGITS];
   encode_beacon_digits(9, 5, d);
   HS_EXPECT_EQ(static_cast<int>(d[0]) + 1, 2); // head: no valid symbol count
   uint32_t f = feed_beacon_train(board, cfg, 1000u + 40u * col, d);
@@ -382,7 +382,7 @@ inline void test_emitter_drop_reporting() {
   {
     SymbolEmitter e;
     HS_EXPECT_EQ(e.drop_pending_emission(), Dropped::NONE); // idle
-    uint8_t d[5];
+    uint8_t d[BEACON_DIGITS];
     encode_beacon_digits(3, 9, d);
     HS_EXPECT_TRUE(e.schedule_beacon(d, 2000000u, cfg));
     HS_EXPECT_FALSE(e.schedule_beacon(d, 2000000u, cfg));
@@ -401,7 +401,7 @@ inline void test_emitter_drop_reporting() {
   // that follows it look like a beacon drop.
   {
     SymbolEmitter e;
-    uint8_t d[5];
+    uint8_t d[BEACON_DIGITS];
     encode_beacon_digits(3, 9, d);
     e.schedule_beacon(d, 2000000u, cfg);
     bool aborted = false;
@@ -422,7 +422,7 @@ inline void test_emitter_beacon_loopback() {
   EdgeMailbox m;
   BurstSnapshot claimed{};
   BeaconParser p;
-  uint8_t d[5];
+  uint8_t d[BEACON_DIGITS];
   encode_beacon_digits(13, 22, d);
   const uint32_t T0 = 5000000u;
   e.schedule_beacon(d, T0, cfg);
@@ -558,10 +558,10 @@ inline void test_beacon_late_coast() {
   };
 
   // The rev-1 beacon of effect 0.
-  uint8_t digits[5];
+  uint8_t digits[BEACON_DIGITS];
   encode_beacon_digits(0, 1, digits);
   int32_t digit_sum = 0;
-  for (int i = 0; i < 5; ++i)
+  for (int i = 0; i < BEACON_DIGITS; ++i)
     digit_sum += digits[i];
   const int32_t last_start = cfg.W / 2 - cfg.beacon_frame_cols(digit_sum) - 1;
   // The payload-sized window spans more than one column.
@@ -569,11 +569,12 @@ inline void test_beacon_late_coast() {
 
   // On-time at the beacon point: the frame schedules and emits fully.
   const PulseCounts on_time = run(cfg.W / 4);
-  HS_EXPECT_EQ(on_time.beacon, static_cast<uint32_t>(digit_sum + 5));
+  HS_EXPECT_EQ(on_time.beacon,
+               static_cast<uint32_t>(digit_sum + BEACON_DIGITS));
   HS_EXPECT_EQ(on_time.half, symbol_pulse_count(Symbol::HALF));
   // The last admissible start still emits.
   const PulseCounts last = run(last_start);
-  HS_EXPECT_EQ(last.beacon, static_cast<uint32_t>(digit_sum + 5));
+  HS_EXPECT_EQ(last.beacon, static_cast<uint32_t>(digit_sum + BEACON_DIGITS));
   HS_EXPECT_EQ(last.half, symbol_pulse_count(Symbol::HALF));
   HS_EXPECT_EQ(late_dropped, 0u);
   // A late start is censored; the HALF boundary still emits.

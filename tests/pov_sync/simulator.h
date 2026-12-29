@@ -457,8 +457,8 @@ private:
  * @param s The simulation to inspect.
  * @return True iff no board is still pre-live.
  */
-inline bool all_boards_live(Sim &s) {
-  for (auto &b : s.boards)
+inline bool all_boards_live(const Sim &s) {
+  for (const auto &b : s.boards)
     if (!b.live)
       return false;
   return true;
@@ -476,8 +476,8 @@ inline bool run_to_master_column(Sim &sim, int column) {
 /** @brief Whether every simulated board has acquired lock.
  * @param sim Simulation to inspect.
  * @return True if all flywheels are locked. */
-inline bool all_boards_locked(Sim &sim) {
-  for (auto &board : sim.boards)
+inline bool all_boards_locked(const Sim &sim) {
+  for (const auto &board : sim.boards)
     if (lock(board.board) != LockState::LOCKED)
       return false;
   return true;
@@ -1248,10 +1248,10 @@ inline void test_sim_forged_burst() {
  * @param sim The simulation to inspect.
  * @param deaf Index of the board deafened for the primary copy.
  */
-inline void expect_refractory_ignored(Sim &sim, int deaf) {
+inline void expect_refractory_ignored(const Sim &sim, int deaf) {
   const uint32_t repeats = static_cast<uint32_t>(sim.cfg.epoch_repeats);
   for (int i = 1; i < static_cast<int>(sim.boards.size()); ++i) {
-    HS_CONTEXT("board", static_cast<long long>(i));
+    HS_CONTEXT("board", i);
     HS_EXPECT_EQ(
         sim.boards[i].board.telemetry_snapshot().epochs_refractory_ignored,
         i == deaf ? repeats - 1 : repeats);

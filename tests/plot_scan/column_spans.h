@@ -252,6 +252,12 @@ static_assert(!Pipeline<96, 48, Filter::World::Hole,
 static_assert(Pipeline<96, 48, Filter::World::Orient,
                        Filter::Screen::AntiAlias<96, 48>>::table_world_stages);
 
+inline constexpr std::array<ClipWindow, 3> ARC_BANDS = {{
+    {0, 72, 0, 144},
+    {36, 108, 144, 288},
+    {0, 144, 60, 200},
+}};
+
 /**
  * @brief Verifies edge_visible_in_clip never culls an edge whose densely
  *        sampled arc lands an anti-alias tap in the clip, and still culls.
@@ -276,16 +282,13 @@ inline void test_edge_visible_in_clip_is_conservative() {
   }
 
   hs::random().seed(20260716);
-  const int bands[][4] = {
-      {0, 72, 0, 144},     // segment quadrant; margin wraps rs past the seam
-      {36, 108, 144, 288}, // opposite half; also seam-wrapping via margin
-      {0, 144, 60, 200},   // interior wedge, non-wrapping
-      {100, 144, 0, 288},  // full-width x: XClip inactive, y-only cull
-      {0, 144, 0, 288},    // full canvas
+  constexpr ClipWindow BANDS[] = {
+      ARC_BANDS[0],       ARC_BANDS[1],     ARC_BANDS[2],
+      {100, 144, 0, 288}, {0, 144, 0, 288},
   };
   int visible = 0, culled = 0;
-  for (const auto &bd : bands) {
-    const ClipRegion cr{bd[0], bd[1], bd[2], bd[3], 1, TW, TH};
+  for (const auto &band : BANDS) {
+    const ClipRegion cr{band.y0, band.y1, band.x0, band.x1, 1, TW, TH};
     const auto xc = cr.x_clip();
     constexpr int SAMPLES = 512;
 
@@ -703,13 +706,14 @@ inline void test_raw_geodesic_edge_gate_parity() {
                Plot::RawGeodesicGateResult::EXACT_FALLBACK);
 
   hs::random().seed(0xC2055);
-  const int CLIPS[][4] = {
-      {0, H / 2, 0, W / 2}, {0, H / 2, W / 2, W}, {H / 2, H, 0, W / 2},
-      {H / 2, H, W / 2, W}, {24, 120, 250, W},    {0, H, 40, 112},
+  constexpr auto QUADRANTS = quadrant_clips<W, H>();
+  constexpr ClipWindow CLIPS[] = {
+      QUADRANTS[0], QUADRANTS[1],      QUADRANTS[2],
+      QUADRANTS[3], {24, 120, 250, W}, {0, H, 40, 112},
   };
   int raw_count = 0;
   for (const auto &bounds : CLIPS) {
-    cr = ClipRegion{bounds[0], bounds[1], bounds[2], bounds[3], 1, W, H};
+    cr = ClipRegion{bounds.y0, bounds.y1, bounds.x0, bounds.x1, 1, W, H};
     for (int trial = 0; trial < 5000; ++trial) {
       const math::Vector p = rand_unit();
       math::Vector tangent;
@@ -938,13 +942,12 @@ inline void test_cartesian_quadrant_gate_full_row_margin_falls_back() {
     HS_EXPECT_EQ(clip.latitude_threshold, -1.0f);
     ScratchScope scope(plot_arena());
     Fragments trail;
-    trail.bind(plot_arena(), 2);
-    for (float x : {0.0001f, 0.0002f}) {
-      Fragment fragment;
-      fragment.pos =
-          math::Vector(x, north ? -1.0f : 1.0f, 0.0001f).normalized();
-      trail.push_back(fragment);
-    }
+    const float y = north ? -1.0f : 1.0f;
+    const math::Vector points[] = {
+        math::Vector(0.0001f, y, 0.0001f).normalized(),
+        math::Vector(0.0002f, y, 0.0001f).normalized(),
+    };
+    bind_trail(trail, points);
     HS_EXPECT_EQ(Plot::cartesian_quadrant_trail_gate(clip, trail),
                  Plot::CartesianTrailGateResult::EXACT_FALLBACK);
   }
@@ -1033,29 +1036,28 @@ inline void test_gate_trail_edges_matches_edge_visible() {
       Filter::Screen::AntiAlias<TW, TH>()};
   hs::random().seed(0x60FE);
 
-  const int BANDS[][4] = {
-      {0, 72, 0, 144},
-      {36, 108, 144, 288},
-      {0, 144, 60, 200},
+  constexpr ClipWindow BANDS[] = {
+      ARC_BANDS[0],
+      ARC_BANDS[1],
+      ARC_BANDS[2],
       {100, 144, 0, 288},
   };
   int rejects = 0, visible = 0, culled = 0;
-  for (const auto &bd : BANDS) {
-    const ClipRegion cr{bd[0], bd[1], bd[2], bd[3], 1, TW, TH};
+  for (const auto &band : BANDS) {
+    const ClipRegion cr{band.y0, band.y1, band.x0, band.x1, 1, TW, TH};
     const auto xc = cr.x_clip();
 
     for (int trial = 0; trial < 500; ++trial) {
       ScratchScope sc(plot_arena());
       const size_t n = 2 + static_cast<size_t>(hs::rand_f(0.0f, 38.0f));
-      Fragments trail;
-      trail.bind(plot_arena(), n);
+      std::vector<math::Vector> points(n);
       math::Vector p = rand_unit();
-      for (size_t k = 0; k < n; ++k) {
-        Fragment f;
-        f.pos = p;
-        trail.push_back(f);
+      for (auto &point : points) {
+        point = p;
         p = random_hop(p, 0.005f, 0.4f);
       }
+      Fragments trail;
+      bind_trail(trail, points);
 
       uint8_t bits[40];
       const bool any =
@@ -1090,16 +1092,16 @@ inline void test_mesh_clip_cut_separates_band() {
       Filter::Screen::AntiAlias<TW, TH>()};
   hs::random().seed(0xC07);
 
-  const int BANDS[][4] = {
-      {0, 72, 0, 144},
-      {36, 108, 144, 288},
-      {0, 144, 60, 200},
+  constexpr ClipWindow BANDS[] = {
+      ARC_BANDS[0],
+      ARC_BANDS[1],
+      ARC_BANDS[2],
       {40, 100, 2, 30},
   };
   int cuts = 0, kept = 0, culled = 0;
   long shown_arc = 0, drawn_arc = 0;
-  for (const auto &bd : BANDS) {
-    const ClipRegion cr{bd[0], bd[1], bd[2], bd[3], 1, TW, TH};
+  for (const auto &band : BANDS) {
+    const ClipRegion cr{band.y0, band.y1, band.x0, band.x1, 1, TW, TH};
     const auto xc = cr.x_clip();
     const Plot::ClipCutBounds cb = Plot::make_clip_cut_bounds<TW, TH>(cr, xc);
 
@@ -1164,8 +1166,7 @@ inline void test_rasterize_gate_bits_pixel_parity() {
   auto shade = white_shader(0.9f);
   hs::random().seed(0x617E);
 
-  const int CLIPS[3][4] = {
-      {0, H / 2, 0, W / 2}, {H / 2, H, W / 2, W}, {0, H, 10, 34}};
+  constexpr auto CLIPS = quadrant_wedge_clips<W, H>();
   int lit_total = 0;
 
   for (int trial = 0; trial < 40; ++trial) {
@@ -1176,7 +1177,7 @@ inline void test_rasterize_gate_bits_pixel_parity() {
       walk[i] = random_hop(walk[i - 1], 0.05f, 0.6f);
     }
 
-    for (auto &cl : CLIPS) {
+    for (const auto &clip : CLIPS) {
       auto render = [&](hs_test::StubEffect &fx, bool use_bits) {
         Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> filters{
             Filter::Screen::AntiAlias<W, H>()};
@@ -1198,10 +1199,10 @@ inline void test_rasterize_gate_bits_pixel_parity() {
             {.projection = Plot::RasterProjection::geodesic(vis)});
       };
 
-      std::vector<Pixel> ref(static_cast<size_t>(W) * H);
+      std::vector<Pixel> ref;
       {
         hs_test::StubEffect fx(W, H);
-        fx.set_clip(cl[0], cl[1], cl[2], cl[3]);
+        fx.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
         render(fx, false);
         fx.advance_display();
         hs_test::capture_frame<W, H>(fx, ref);
@@ -1209,7 +1210,7 @@ inline void test_rasterize_gate_bits_pixel_parity() {
       }
       {
         hs_test::StubEffect fx(W, H);
-        fx.set_clip(cl[0], cl[1], cl[2], cl[3]);
+        fx.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
         render(fx, true);
         fx.advance_display();
         std::vector<Pixel> actual;

@@ -249,6 +249,12 @@ class AnalyzeTests(unittest.TestCase):
         self.assertEqual(result["netvias"], {"GND": 1, "DATA": 1})
         self.assertEqual(result["crit_vias_stitched"], 1)
 
+    def test_ground_via_two_mm_away_does_not_stitch_a_data_via(self):
+        source = SYNTHETIC_BOARD.rstrip()[:-1] + '(via (at 5 4) (size 0.6) (drill 0.3) (net "/DATA")))'
+        result = self.analyze_source(source)
+        self.assertEqual(result["crit_vias"], 1)
+        self.assertEqual(result["crit_vias_stitched"], 0)
+
     def test_rejects_a_board_whose_nets_are_ids_only(self):
         source = SYNTHETIC_BOARD
         for net in analyze_candidates.CRIT:
@@ -376,6 +382,15 @@ class MainTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertIn(">> best by signal integrity: Candidate 2", output)
         self.assertNotIn("top geometric scorer", output)
+
+    def test_pair_skew_reports_absolute_data_and_clock_length_differences(self):
+        longer_clocks = (SYNTHETIC_BOARD.replace("(end 1 1)", "(end 12 1)")
+                         .replace("(end 1 3)", "(end 4 3)"))
+        result, output = self.rank_sources([SYNTHETIC_BOARD, longer_clocks], [self.CLEAN_DRC] * 2)
+        self.assertEqual(result, 0)
+        self.assertRegex(output, r"(?m)^ +Cand +DATA-CLK +DATA_IN-CLK_IN\n"
+                                 r" +1 +9\.0 +0\.0\n"
+                                 r" +2 +2\.0 +3\.0$")
 
     def test_signal_via_penalty_is_higher_for_spi_than_sync(self):
         def with_via(net, y):

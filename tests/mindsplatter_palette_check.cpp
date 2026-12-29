@@ -7,13 +7,12 @@
 // committed table within a per-channel and a mean tolerance. The recipe's
 // powf/cbrtf last bits differ between libm builds, so entries cannot be
 // byte-diffed.
-#include <algorithm>
 #include <cstdio>
-#include <cstdlib>
 
 #include "effects/common/palette_recipes.h"
 #include "effects/generated/mind_splatter_palette_bank.h"
 #include "core/engine/engine.h"
+#include "tests/pixel_test_util.h"
 
 namespace {
 
@@ -24,19 +23,6 @@ constexpr int MAX_CHANNEL_DELTA = 4;
 // linear unit; catches a drift that moves every channel by less than
 // MAX_CHANNEL_DELTA.
 constexpr long long MAX_MEAN_DELTA_MILLI = 30;
-
-/** @brief Per-channel differences between two bank entries. */
-struct ChannelDelta {
-  int worst; /**< Largest single-channel difference. */
-  int total; /**< Sum over the three channels. */
-};
-
-ChannelDelta channel_delta(const Pixel &a, const Pixel &b) {
-  const int dr = std::abs(static_cast<int>(a.r) - static_cast<int>(b.r));
-  const int dg = std::abs(static_cast<int>(a.g) - static_cast<int>(b.g));
-  const int db = std::abs(static_cast<int>(a.b) - static_cast<int>(b.b));
-  return {std::max({dr, dg, db}), dr + dg + db};
-}
 
 } // namespace
 
@@ -65,12 +51,12 @@ int main() {
                                 .get(static_cast<float>(index) /
                                      (MINDSPLATTER_PALETTE_LUT_SIZE - 1))
                                 .color;
-      const ChannelDelta delta =
-          channel_delta(derived, MINDSPLATTER_PALETTES[hue][index]);
-      delta_sum += delta.total;
+      const Pixel &entry = MINDSPLATTER_PALETTES[hue][index];
+      const int delta = hs_test::max_channel_gap(derived, entry);
+      delta_sum += hs_test::channel_gap_sum(derived, entry);
       channels += 3;
-      if (delta.worst > worst) {
-        worst = delta.worst;
+      if (delta > worst) {
+        worst = delta;
         worst_palette = hue;
         worst_index = index;
       }

@@ -91,6 +91,22 @@ inline const In::OperatorDescriptor *require_operator(std::string_view id) {
   return op;
 }
 
+/** @brief Copies the operator table with one runtime instrumented.
+ * @tparam Model Operator to instrument.
+ * @tparam Edit Runtime editor.
+ * @param edit Callback that modifies the selected runtime.
+ * @return Instrumented table. */
+template <typename Model, typename Edit>
+inline auto edited_operator_table(Edit edit) {
+  auto operators = In::OPERATOR_TABLE;
+  for (auto &entry : operators)
+    if (std::string_view(entry.operator_id) == Model::ID) {
+      edit(entry.runtime);
+      break;
+    }
+  return operators;
+}
+
 /** @brief Reads a required requested value, returning NaN on a missing parameter. */
 template <typename FX>
 inline float requested_param(const FX &effect, const char *name) {
