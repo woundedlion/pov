@@ -35,6 +35,11 @@ class SearchWorkload:
     warmup_path: Path | None = None
     warmup_frame: int | None = None
 
+    @property
+    def is_cold(self) -> bool:
+        """Whether replay can start with an empty cache and no predecessor."""
+        return not (self.warmup_lines or self.warmup_runs or self.warmup_path or self.is_transition)
+
 
 def workload_anchor_for_window(
     wl: SearchWorkload,

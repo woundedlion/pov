@@ -389,10 +389,8 @@ def _private_scores(wl, meta, layouts, model, workers, measured_frames):
             raise ValueError(f"{wl.workload_id}: missing measured frames {sorted(missing)}")
         anchors = [measured_frames[w.frame] for w in meta.windows]
     target_us = max(a for w, a in zip(meta.windows, anchors, strict=True) if w.frame in target_frames)
-    if wl.warmup_runs or wl.warmup_path or wl.is_transition:
-        raise ValueError("isolated search requires standalone traces")
-    if wl.warmup_lines:
-        raise ValueError("isolated search requires cold frame anchors")
+    if not wl.is_cold:
+        raise ValueError("isolated search requires standalone traces with cold frame anchors")
     width = len(layouts)
     scenarios = (0, *lm.FETCH_EXTENSIONS)
     peaks = [[0.0] * width for _ in scenarios]

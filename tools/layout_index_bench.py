@@ -50,7 +50,7 @@ class _Window:
 def _certified_windows(work, cache):
     """Return the compact trace of `work` once every benchmark requirement on its windows holds."""
     wid = work.workload_id
-    if work.warmup_lines or work.warmup_runs or work.warmup_path or work.is_transition:
+    if not work.is_cold:
         raise ValueError(f"{wid}: benchmarks require cold windows")
     meta = compact.ensure_compact_trace(work.trace_path, cache)
     if (meta.workload_id != wid or meta.trace_source != lr.EMULATOR_TRACE_SOURCE

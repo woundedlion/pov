@@ -224,7 +224,7 @@ def run(args):
                               args.control_dir, refining=bool(args.refine))
     source = flash.load_json(args.traces)["workloads"] if args.traces else spec["workloads"]
     workloads = flash.parse_search_workloads(source)
-    if any(w.warmup_lines or w.warmup_runs or w.warmup_path or w.is_transition for w in workloads):
+    if not all(w.is_cold for w in workloads):
         raise ValueError("campaign needs standalone cold traces")
     evidence, users = neighborhood.private_evidence(workloads, args.trace_cache or out / "compact")
     users = control_users(users, incumbent)
