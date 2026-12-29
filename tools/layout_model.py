@@ -516,6 +516,19 @@ def selector_sets(
     return {line % CACHE_SETS for line in lines}
 
 
+def moved_sets(
+    changed: Iterable[str],
+    before: Mapping[str, tuple[int, int]],
+    after: Mapping[str, tuple[int, int]],
+) -> frozenset[int]:
+    """Return cache sets touched by either placement of the changed selectors."""
+    dirty: set[int] = set()
+    for sel in changed:
+        dirty.update(selector_sets(sel, before))
+        dirty.update(selector_sets(sel, after))
+    return frozenset(dirty)
+
+
 def changed_selectors(
     before: Mapping[str, tuple[int, int]], after: Mapping[str, tuple[int, int]],
 ) -> set[str]:
@@ -538,11 +551,8 @@ def incremental_replay_two_way(
     if old_placement is None:
         raise ValueError("incremental_replay_two_way requires a placement-backed previous_state")
 
-    dirty_sets_mut: set[int] = set()
-    for sel in changed_selectors(old_placement, new_placement):
-        dirty_sets_mut.update(selector_sets(sel, old_placement))
-        dirty_sets_mut.update(selector_sets(sel, new_placement))
-    dirty_sets = frozenset(dirty_sets_mut)
+    changed = changed_selectors(old_placement, new_placement)
+    dirty_sets = moved_sets(changed, old_placement, new_placement)
 
     if not dirty_sets:
         return replace(

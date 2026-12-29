@@ -333,11 +333,7 @@ def incremental_replay_compact_two_way(
 
     sel_set = set(selectors)
     dirty_sels = sel_set & set(changed_selectors)
-    dirty_sets_mut: set[int] = set()
-    for sel in dirty_sels:
-        dirty_sets_mut.update(lm.selector_sets(sel, old_placement))
-        dirty_sets_mut.update(lm.selector_sets(sel, new_placement))
-    dirty_sets = frozenset(dirty_sets_mut)
+    dirty_sets = lm.moved_sets(dirty_sels, old_placement, new_placement)
 
     if not dirty_sets and not compute_locality:
         return previous_state, 0, 0
