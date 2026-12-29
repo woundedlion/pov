@@ -395,7 +395,7 @@ public:
     }
     if constexpr (ANIMATED_PROJECTION &&
                   requires { params.template get<"projection">().frame; })
-      projection_frame_paused = !projection_frame_active();
+      projection_frame_paused = !projection_frame_active(params);
     {
       HS_PROFILE(fx_timeline_step);
       timeline.step(canvas);
@@ -1518,15 +1518,6 @@ private:
    * @return Arena-owned names, or null before init(). */
   typename Registration::Storage *modulation_control_storage() { return state; }
 
-  /** @brief Whether the current authored projection frame advances.
-   * @return False for an identity projection frame. */
-  bool projection_frame_active() const {
-    if constexpr (requires { params.template get<"projection">().frame; })
-      return params.template get<"projection">().frame !=
-             static_cast<uint8_t>(ProjectionFrame::IDENTITY);
-    return true;
-  }
-
   /** @brief Whether the projection frame is the tilted spin-wander frame.
    * @return Whether the authored frame is `SPIN_WANDER_TILTED` when the
    *         frame is a parameter, else `TILTED_PROJECTION_FRAME`. */
@@ -1548,7 +1539,7 @@ private:
     else
       clocks.advance();
     if constexpr (ANIMATED_PROJECTION)
-      if (projection_frame_active())
+      if (projection_frame_active(params))
         this->projection_spin = advance_frame_spin(
             this->projection_spin,
             this->params.template get<"projection">().spin_rate);
@@ -1561,7 +1552,7 @@ private:
 
   HS_FLASH_MEMBER void update_spatial_frames() {
     if constexpr (ANIMATED_PROJECTION)
-      if (projection_frame_active())
+      if (projection_frame_active(params))
         this->update_projection_frame(
             this->params.template get<"projection">().wander,
             projection_frame_tilted());
@@ -1618,7 +1609,7 @@ private:
     refresh_source_store();
     HS_PROFILE(fx_prepare_frame);
     palette.prepare(frame, *state, hue_rotation_lut_needed(params));
-    frame.projection_conjugate = projection_frame_active()
+    frame.projection_conjugate = projection_frame_active(params)
                                      ? this->frame_conjugate()
                                      : math::Quaternion{};
     frame.outer_conjugate = this->camera_conjugate();

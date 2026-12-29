@@ -543,6 +543,18 @@ struct AtlasProjectionParams : ProjectionParams {
           "hemisphere", &AtlasProjectionParams::hemisphere, HEMISPHERE_IDS, 0}};
 };
 
+/** @brief Checks whether projection topology permits motion.
+ * @tparam Params Keyed parameter set.
+ * @param params Authored controls.
+ * @return False for an identity projection frame. */
+template <typename Params>
+constexpr bool projection_frame_active(const Params &params) {
+  if constexpr (requires { params.template get<"projection">().frame; })
+    return params.template get<"projection">().frame !=
+           static_cast<uint8_t>(ProjectionFrame::IDENTITY);
+  return true;
+}
+
 /** @brief Selects topology options for a composed projection field.
  * @param kind Composed projection kind.
  * @param field Topology field identifier.

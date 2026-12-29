@@ -821,16 +821,6 @@ struct AuthoredProjection
     else
       return std::array<ApproximationMetric, 0>{};
   }(); ///< Approximation error bounds.
-  /** @brief Selects the authored projection-frame behavior.
-   * @param frame Bound frame.
-   * @return Identity or animated conjugate rotation. */
-  static const math::Quaternion &frame_conjugate(const FrameState &frame) {
-    static const math::Quaternion identity;
-    return frame.params.template get<"projection">().frame ==
-                   static_cast<uint8_t>(ProjectionFrame::IDENTITY)
-               ? identity
-               : State::conjugate(frame);
-  }
   /** @brief Checks the bound projection provider.
    * @tparam CandidateBinding Candidate pipeline binding. */
   template <typename CandidateBinding>
