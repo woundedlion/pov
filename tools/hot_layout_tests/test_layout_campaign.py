@@ -57,16 +57,21 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(campaign.trace_queue([self.before, bad], {"E": self.meta}), {"E": [101]})
         self.assertEqual(campaign.trace_queue([bad], {"E": self.meta}, 5), {"E": [101, 102]})
 
-    def test_command_reports_a_missing_input(self):
+    def test_command_reports_input_errors(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             argv = ["campaign", "--input", str(root / "missing.json"), "--db", str(root / "archive.sqlite"),
                     "--output-dir", directory]
-            with patch.object(sys, "argv", argv), redirect_stderr(io.StringIO()) as errors, \
-                    self.assertRaises(SystemExit) as exit_code:
-                campaign.main()
-        self.assertEqual(exit_code.exception.code, 2)
-        self.assertRegex(errors.getvalue(), r"^layout_campaign failed: .*missing\.json")
+            for options, message in (
+                ([], r"^layout_campaign failed: .*missing\.json"),
+                (["--trace-elf", "elf", "--trace-manifest", "manifest"], "HS_LAYOUT_NATIVE"),
+            ):
+                with self.subTest(options=options), patch.dict(os.environ, {"HS_LAYOUT_NATIVE": ""}), \
+                        patch.object(sys, "argv", argv + options), redirect_stderr(io.StringIO()) as errors, \
+                        self.assertRaises(SystemExit) as exit_code:
+                    campaign.main()
+                self.assertEqual(exit_code.exception.code, 2)
+                self.assertRegex(errors.getvalue(), message)
 
     def test_inputs_the_campaign_cannot_honor_are_rejected(self):
         model = dict(calibration_report=dict(quarantined_workloads=["E"]))

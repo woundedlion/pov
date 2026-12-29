@@ -435,9 +435,12 @@ def main():
     if args.limit < 0 or args.within_us < 0 or min(args.workers, args.budget, args.max_effects, args.repeats,
                                                  args.finalists, args.batch) < 1:
         parser.error("invalid campaign budget")
+    if args.trace_elf and not native.enabled():
+        parser.error(f"--trace-elf requires {native.LIBRARY_ENV} to name a compatible shared library")
     try:
         run(args)
-    except (OSError, LookupError, ValueError, TypeError, hl.LayoutError, subprocess.CalledProcessError, sqlite3.Error) as exc:
+    except (OSError, LookupError, RuntimeError, ValueError, TypeError, hl.LayoutError,
+            subprocess.CalledProcessError, sqlite3.Error) as exc:
         parser.exit(2, f"layout_campaign failed: {exc}\n")
 
 

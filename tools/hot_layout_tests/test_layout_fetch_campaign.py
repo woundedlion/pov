@@ -33,7 +33,7 @@ def measured(name, actual, demand, stall, frame=10):
 class FetchCampaignTests(unittest.TestCase):
     def test_opt_in_requires_branch_inputs(self):
         argv = ["layout_campaign", "--input", "in", "--db", "trials", "--output-dir", "out"]
-        with patch.object(campaign, "run") as run:
+        with patch.object(campaign, "run") as run, patch.object(campaign.native, "enabled", return_value=True):
             with patch.object(sys, "argv", argv):
                 campaign.main()
                 self.assertFalse(run.call_args.args[0].fetch_stalls)
@@ -53,7 +53,7 @@ class FetchCampaignTests(unittest.TestCase):
         args = ["layout_campaign", "--input", "in", "--db", "trials", "--output-dir", "out",
                 "--trace-elf", "elf", "--trace-manifest", "manifest", "--limit", "8",
                 "--fetch-stalls", "--prefetch-moves", "--prefetch-bytes"]
-        with patch.object(campaign, "run") as run:
+        with patch.object(campaign, "run") as run, patch.object(campaign.native, "enabled", return_value=True):
             with patch.object(sys, "argv", args + ["0"]), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 campaign.main()
             with patch.object(sys, "argv", args + ["128"]):

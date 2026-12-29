@@ -6,7 +6,11 @@ Use `tools/layout_campaign.py` from a checkout whose linker inputs and playlist 
 
 Set `$INPUT` to the shipping search input with its measured HEX, manifest, recipe, model and frozen toolchain paths. Set `$DB` to the verified experiment database, `$LIB` to a published trace library and `$CACHE` to a writable feature cache. The control must include a healthy full sweep for every effect. Supply `--control-dir` when several full sweeps share the same HEX. With `--refine`, repeat the option to select separate sweep directories for the seed and refined images. An image with no full sweep in those directories uses its archived sweeps. A directory without an archived full sweep of any of these images is an error.
 
+The baseline command uses branch prediction. Set `HS_LAYOUT_NATIVE` to a compatible library built from this checkout (use a DLL on Windows).
+
 ```bash
+python tools/layout_native.py --build "$RUN/fetch.so"
+export HS_LAYOUT_NATIVE="$RUN/fetch.so"
 campaign=(python tools/layout_campaign.py --input "$INPUT" --db "$DB"
   --traces "$LIB/traces_index.json" --trace-cache "$LIB/compact"
   --trace-elf "$LIB/inputs/firmware.elf" --trace-manifest "$LIB/inputs/manifest.json"
@@ -104,16 +108,14 @@ control-prefix.log` to calibrate on that board. Supply a trial prefix with
 
 ## Experimental prediction and flash replay
 
-Set `HS_LAYOUT_NATIVE` to a library built from this checkout and supply the trace ELF and manifest as in the baseline command. The following command ranks proposals for a hypothetical 128-byte forward read. It has no effect on controller registers or shipping firmware.
+Use the native library and trace inputs from the baseline command. The following command ranks proposals for a hypothetical 128-byte forward read. It has no effect on controller registers or shipping firmware.
 
 ```bash
-python tools/layout_native.py --build "$RUN/fetch.so"
-export HS_LAYOUT_NATIVE="$RUN/fetch.so"
 "${campaign[@]}" --fetch-stalls --prefetch-bytes 128 --effect Involution \
   --scout 32 --limit 8 --active 1 --output-dir "$RUN/fetch128"
 ```
 
-Use a DLL on Windows. The prefetch choices are 1024 (default with `--fetch-stalls`), 256, 128 and 0 (disabled). Use separate output directories. The feature cache key includes the configuration, native binary, memory map and cache geometry. Keep the same measured control for offline comparisons. Labels measured at one prefetch setting cannot validate the effect of changing the hardware setting.
+The prefetch choices are 1024 (default with `--fetch-stalls`), 256, 128 and 0 (disabled). Use separate output directories. The feature cache key includes the configuration, native binary, memory map and cache geometry. Keep the same measured control for offline comparisons. Labels measured at one prefetch setting cannot validate the effect of changing the hardware setting.
 
 The native model walks compact flash runs in order, including repeats and conditional transfers inside merged spans. It relocates branch PCs and direct destinations in the window's selector map. Direct taken transfers to unknown destinations and the final unknown successor are excluded from prediction. Indirect destinations use the next recorded flash PC and can omit ITCM detours. Static prediction uses a backward-taken approximation. Dynamic prediction adds a tagged table with two-bit direction counters. These are experimental assumptions.
 
