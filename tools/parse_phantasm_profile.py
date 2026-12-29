@@ -24,7 +24,6 @@ RECEIPT_SUFFIX = ".run.log"
 PREVIOUS_COLUMNS = {
     'New peak ms': ('New spills/live',),
     'Peak ms': ('Spills', 'Draws'),
-    'Current peak ms': ('Current spills', 'Current live draws'),
 }
 
 

@@ -68,9 +68,9 @@ class FullPlaylistReportTests(unittest.TestCase):
                          [('B', '-1.600', '3/20'), ('A', '+1.500', '0/10')])
 
     def test_report_csv_can_be_the_next_baseline(self):
-        previous = self.directory / 'legacy.csv'
+        previous = self.directory / 'sweep.csv'
         previous.write_text(
-            'Effect,Current peak ms,Current spills,Current live draws\nA,48.5,0,1\nB,65.1,1,2\n',
+            'Effect,Peak ms,Spills,Draws\nA,48.5,0,1\nB,65.1,1,2\n',
             encoding='utf-8')
         first = self.directory / 'first.csv'
         self.run_report(previous, first, self.make_log(0, 1, 50000, dirty=True),
