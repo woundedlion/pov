@@ -71,7 +71,8 @@ Test headers own their namespaces and include their dependencies at file scope.
 Shared fixtures contain support declarations; case headers include only the
 fixtures and sibling declarations they use. `cmake --build --preset tests --target
 test_header_contracts` compiles each header independently with the host test
-configuration, and native CI runs that target.
+configuration. Native CI runs that target directly. The `excluded_targets`
+build includes it for `just test` and `just remote-test`.
 
 Use `HS_FLASH_MEMBER` for internal cold inline, template and COMDAT functions.
 `HS_ITCM_MEMBER` marks a
