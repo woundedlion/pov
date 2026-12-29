@@ -248,11 +248,7 @@ def scan(db_path, roots, compiler, records=()):
     added = reused = 0
     with closing(sqlite3.connect(db_path)) as db, db:
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        require(version in (0, 1, 2, 3), "unknown experiment schema")
-        if version == 1:
-            db.execute("ALTER TABLE image ADD COLUMN code TEXT")
-        if version in (1, 2):
-            db.execute("ALTER TABLE capture ADD COLUMN parser TEXT")
+        require(version in (0, 3), f"unknown experiment schema {version}, rescan the logs into a new archive")
         db.execute("PRAGMA foreign_keys = ON")
         db.executescript(_SCHEMA)
         for image, key in groups.items():

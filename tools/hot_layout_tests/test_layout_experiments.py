@@ -217,38 +217,30 @@ class Experiments(TempDirCase):
             with self.assertRaisesRegex(ValueError, "inconsistent placement"):
                 self.scan()
 
-    def test_archive_without_code_digests_is_upgraded(self):
-        self.write("run", 0, focused=True)
-        self.scan()
-        with closing(sqlite3.connect(self.db)) as db, db:
-            db.execute("ALTER TABLE image DROP COLUMN code")
-            db.execute("ALTER TABLE capture DROP COLUMN parser")
-            db.execute("PRAGMA user_version = 1")
-        moved = dict(self.spans, section=(12, 8))
-        self.audit.return_value = moved
-        for _ in range(2):
-            self.assertEqual(self.scan()["reused"], 1)
-            self.assertEqual(self.audit.call_count, 2)
-        self.assertEqual(next(experiments.captures(self.db))["placement"], moved)
+    def test_scan_rejects_unsupported_archive_versions(self):
+        for version in (1, 2, 4):
+            with self.subTest(version=version):
+                with closing(sqlite3.connect(self.db)) as db, db:
+                    db.execute(f"PRAGMA user_version = {version}")
+                with self.assertRaisesRegex(ValueError, "unknown experiment schema"):
+                    self.scan()
 
     def test_capture_of_another_parser_is_read_again(self):
         self.write("run", 0, focused=True)
         self.write("other", 1, focused=True, firmware="two")
         totals = self.scan()["totals"]
         parsed = list(experiments.captures(self.db))
-        for name, outdate in (("edited", ("UPDATE capture SET parser='old'",)),
-                              ("unversioned", ("ALTER TABLE capture DROP COLUMN parser", "PRAGMA user_version = 2"))):
-            with self.subTest(name):
-                with closing(sqlite3.connect(self.db)) as db, db:
-                    for statement in (*outdate, "UPDATE frame SET us=1", "UPDATE slot SET spills=9"):
-                        db.execute(statement)
-                summary = self.scan()
-                self.assertEqual((summary["reused"], summary["totals"]), (2, totals))
-                rows = list(experiments.captures(self.db))
-                self.assertEqual([dict(row, id=0) for row in rows], [dict(row, id=0) for row in parsed])
-                calls = self.audit.call_count
-                self.scan()
-                self.assertEqual(self.audit.call_count, calls)
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("UPDATE capture SET parser='old'")
+            db.execute("UPDATE frame SET us=1")
+            db.execute("UPDATE slot SET spills=9")
+        summary = self.scan()
+        self.assertEqual((summary["reused"], summary["totals"]), (2, totals))
+        rows = list(experiments.captures(self.db))
+        self.assertEqual([dict(row, id=0) for row in rows], [dict(row, id=0) for row in parsed])
+        calls = self.audit.call_count
+        self.scan()
+        self.assertEqual(self.audit.call_count, calls)
 
     def test_roster_change_revalidates_and_reuses_archived_sweep(self):
         for index in range(2):
