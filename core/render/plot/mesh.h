@@ -1097,9 +1097,7 @@ struct Mesh {
                 !pipeline.has_temporal_motion;
     }
     if (Spacetime::flat_surface() || still) {
-      auto still_shader =
-          [&](const math::Vector &p, Fragment &f)
-              HS_HOT_INLINE { Spacetime::shade_at_time(shader, 1.0f, p, f); };
+      auto still_shader = detail::frame_end_shader(shader);
       draw<W, H>(pipeline, canvas, mesh, edges,
                  FragmentShaderRef(still_shader));
       return;

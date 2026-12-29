@@ -419,6 +419,16 @@ HS_HOT_INLINE math::Vector ring_vertex(const math::Basis &basis, float polar,
 }
 
 namespace detail {
+/** @brief Adapts a timed shader for a still draw at frame end.
+ * @tparam ShaderT Fragment shader type.
+ * @param shader Shader borrowed for the duration of the draw.
+ * @return Fragment shader bound to time 1. */
+template <typename ShaderT>
+HS_HOT_INLINE auto frame_end_shader(ShaderT &shader) {
+  return [&shader](const math::Vector &p, Fragment &f)
+             HS_HOT_INLINE { Spacetime::shade_at_time(shader, 1.0f, p, f); };
+}
+
 /** @brief Makes the endpoint evaluator for a ring's material-grid edges.
  * @param geometry Evaluates vertices at material-grid indices.
  * @param stride Grid vertices per edge.
@@ -685,9 +695,7 @@ struct Ring {
              ShaderT shader, const GeometryCallback &geometry,
              float start_radius) {
     if (Spacetime::flat_surface()) {
-      auto still = [&](const math::Vector &p, Fragment &f) HS_HOT_INLINE {
-        Spacetime::shade_at_time(shader, 1.0f, p, f);
-      };
+      auto still = detail::frame_end_shader(shader);
       draw<W, H>(pipeline, canvas, ring, still);
       return;
     }
@@ -972,9 +980,7 @@ struct DistortedRing {
              const GeometryCallback &geometry,
              const Spacetime::PoseTable *poses, float spin) {
     if (Spacetime::flat_surface()) {
-      auto still = [&](const math::Vector &p, Fragment &f) HS_HOT_INLINE {
-        Spacetime::shade_at_time(shader, 1.0f, p, f);
-      };
+      auto still = detail::frame_end_shader(shader);
       draw<W, H>(pipeline, canvas, shape, still);
       return;
     }
