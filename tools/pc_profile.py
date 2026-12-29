@@ -475,8 +475,8 @@ def main(argv=None):
     if args.nm_file:
         try:
             nm_text = Path(args.nm_file).read_text(encoding="utf-8")
-        except OSError as exc:
-            print(f"pc_profile: {exc}", file=sys.stderr)
+        except (OSError, UnicodeError) as exc:
+            print(f"pc_profile: {args.nm_file}: {exc}", file=sys.stderr)
             return 1
     else:
         if not elf_available:

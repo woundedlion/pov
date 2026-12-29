@@ -269,7 +269,7 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("no pc profile dump", err)
 
-    def test_missing_files_are_reported_as_input_errors(self):
+    def test_unreadable_files_are_reported_as_input_errors(self):
         with tempfile.TemporaryDirectory() as directory:
             missing = Path(directory) / "missing"
             err = io.StringIO()
@@ -278,11 +278,14 @@ class CommandLine(unittest.TestCase):
             self.assertIn("pc_profile:", err.getvalue())
             self.assertIn("missing", err.getvalue())
 
-            code, out, err = self.run_main(dump_lines(), "--nm-file", str(missing))
-            self.assertEqual(code, 1)
-            self.assertIn("pc_profile:", err)
-            self.assertIn("missing", err)
-            self.assertEqual(out, "")
+            listing = Path(directory) / "symbols.nm"
+            listing.write_text(NM, encoding="utf-16")
+            for path in (missing, listing):
+                with self.subTest(path=path):
+                    code, out, err = self.run_main(dump_lines(), "--nm-file", str(path))
+                    self.assertEqual(code, 1)
+                    self.assertIn(f"pc_profile: {path}", err)
+                    self.assertEqual(out, "")
 
     def test_a_toolchain_on_path_needs_no_override(self):
         with tempfile.TemporaryDirectory() as directory:
