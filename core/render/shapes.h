@@ -98,7 +98,9 @@ struct Polygon : RegularShape {
  * phase_origin + iπ/sides and carries progress i/(2·sides). Even corners are
  * tips at colatitude corner_polar(); odd corners are inner corners at
  * corner_polar()·STAR_INNER_RATIO. The continuous Plot levels instead use the
- * supplied basis at every radius, with tips at colatitude radius·π/2.
+ * supplied basis at every radius, with tips at colatitude radius·π/2. Their
+ * inner colatitude increases linearly from STAR_INNER_RATIO·π/2 at radius 1
+ * to π at radius 2.
  */
 struct Star : RegularShape {
   using RegularShape::RegularShape;

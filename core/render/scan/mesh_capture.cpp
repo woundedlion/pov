@@ -60,8 +60,8 @@ constexpr float SWEEP_STEP_AREA = 20.0f;
  * @brief How a face reaching a pole draws.
  * @param d Deformation scan, its pool at the current endpoint.
  * @param face Face index.
- * @param span Its vertices' azimuth span in half turns; 2 for a face that
- *        winds about the pole.
+ * @param span Azimuth span in half turns, including scan reach when it
+ *        extends the span to a half turn. A winding face has span 2.
  * @param motion_cache Per-vertex frame motion, negative until evaluated.
  * @return SWEPT_FACE when one placement per half arm would show a step of
  *         more than SWEEP_STEP_AREA, else POLAR_FACE.

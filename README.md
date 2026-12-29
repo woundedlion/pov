@@ -2496,12 +2496,12 @@ This README and the screenshots remain mirrored from Holosphere.
 │   │   ├── display_caps.js     Pole-cap percentages held until the engine loads, then published as display geometry
 │   │   ├── dot_detail.js       Dot mesh tessellation from display pixel count
 │   │   ├── driver.js           Daydream driver, animation clock, and render orchestration
-│   │   ├── driver_capture.js   Frame capture and render statistics
+│   │   ├── driver_capture.js   Frame capture
 │   │   ├── driver_context.js   WebGL context-loss and restoration handlers
 │   │   ├── driver_dots.js      Instanced LED mesh assembly and lazy material creation
 │   │   ├── driver_input.js     Keyboard orbit, view reset, playback and preset shortcuts
 │   │   ├── driver_labels.js    Axis label placement and refresh
-│   │   ├── driver_pov.js       POV sweep phase, updates and reset, and the column-layout setter
+│   │   ├── driver_pov.js       POV sweep phase, updates and reset
 │   │   ├── driver_views.js     Main and picture-in-picture display rendering
 │   │   ├── frame_constants.js  Simulation FPS, slow-frame threshold, and the Phantasm lattice and dot size
 │   │   ├── geometry.js         Pixel-to-spherical mapping matching the engine's pixel_to_vector, sphere radius, and LED instance transforms

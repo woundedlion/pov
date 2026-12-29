@@ -278,8 +278,8 @@ struct ScopedArenaSplit {
 /**
  * @brief Concrete Effect that draws nothing, for tests that only need a Canvas.
  * @details A fresh effect's buffer_free() is true, so a Canvas built over it
- * does not spin in its constructor. Shows no background, so the canvas starts
- * black and holds only what the test explicitly plots.
+ * does not spin in its constructor. The canvas starts black and holds only
+ * what the test plots.
  */
 struct StubEffect : public Effect {
   /**

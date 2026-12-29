@@ -14,8 +14,8 @@
 /**
  * @brief Accumulates partially covering layers front to back into one Color4.
  * @details Each add() weights its color by the transmittance still left in
- * front of it. finish() un-premultiplies the sum: the returned color is the
- * blended hue and the returned alpha its coverage.
+ * front of it. finish() returns the blended straight-alpha color and its
+ * coverage.
  */
 struct LayerComposite {
   float red = 0.0f;       ///< Coverage-weighted red sum, Pixel channel units.

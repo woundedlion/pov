@@ -746,7 +746,8 @@ public:
    * @brief Constructs a MobiusWarpEvolving animation.
    * @param params The params to animate.
    * @param scale Magnitude of modulation.
-   * @param speed Speed of the animation.
+   * @param speed Phase advance in radians per frame before scaling by
+   *        FREQUENCIES.
    * @note `base` snapshots `params` at construction and is latched at spawn;
    * live edits require a respawn (live `scale`/`speed` go through the setters).
    * @details Channel phases occupy 64 bytes in persistent_arena until its next
@@ -829,8 +830,9 @@ public:
   }
 
   /**
-   * @brief Sets the modulation speed (radians of phase per frame unit).
-   * @param speed New speed; a non-finite value is ignored.
+   * @brief Sets the modulation speed. Non-finite values are ignored.
+   * @param speed Phase advance in radians per frame before scaling by
+   *        FREQUENCIES.
    */
   void set_speed(float speed) {
     if (std::isfinite(speed))
@@ -897,7 +899,7 @@ public:
 private:
   std::reference_wrapper<math::MobiusParams>
       params;  /**< Mobius params to animate. */
-  float speed; /**< Animation speed (radians of phase per frame unit). */
+  float speed; /**< Radians per frame before scaling by FREQUENCIES. */
   float scale; /**< Magnitude of the per-channel modulation. */
   math::MobiusParams base; /**< Baseline params captured at construction. */
   uint32_t seed;           /**< Seed for the per-channel phase offsets. */

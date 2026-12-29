@@ -161,7 +161,7 @@ OpLeg::DepartedPalettes::for_face(size_t f, uint8_t to) const {
     from = handoff.prev_face_palette[f];
   } else if (full_correspondence) {
     from = claim_nearest(f);
-  } else if (start_centroid) { // prev_faces == survivors
+  } else if (start_centroid) { // prev_faces is an emission-order prefix
     if (f < handoff.prev_faces)
       from = handoff.prev_face_palette[f];
     else

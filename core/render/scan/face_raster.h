@@ -725,7 +725,7 @@ template <int W, int H> struct FaceClipPlanes {
   }
 };
 
-/// Cap radius of a face that no cap about its vertex mean bounds.
+/// Sentinel radius or cosine when no cap about the vertex mean bounds the face.
 inline constexpr float UNBOUNDED_FACE_CAP = -1.0f;
 
 /**

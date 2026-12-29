@@ -242,8 +242,11 @@ HS_HOT_FLASH_MEMBER ShadedTrace shade_surface(const Query &query,
  * @tparam Trace Callable `ShadedTrace(const math::Vector&)`.
  * @param directions Subray directions.
  * @param trace Shades one subray.
- * @return Alpha-weighted mean colour, summed counters, and hit-fraction
- * coverage.
+ * @return Alpha-weighted mean colour, summed counters and the first verified
+ * hit's contribution in direction order, with coverage set to the hit fraction.
+ * Any INVALID_QUERY wins. Otherwise the last status other than SURFACE or
+ * RANGE_COMPLETE wins. In their absence the status is SURFACE for any verified
+ * hit and RANGE_COMPLETE for none.
  */
 template <size_t COUNT, typename Trace>
 ShadedTrace verified_filter(const std::array<math::Vector, COUNT> &directions,

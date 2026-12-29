@@ -17,8 +17,6 @@
 
 namespace hs_test::animation_tests {
 
-// Timeline scheduling, cancellation and storage lifecycle.
-
 /** @brief Callback edits to an event gate apply to both rotation passes next frame. */
 inline void test_timeline_pause_changes_during_dispatch() {
   for (const bool HOLD : {false, true}) {

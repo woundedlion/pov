@@ -223,7 +223,7 @@ template <int W, int H> struct RadialSurfaceRows {
  * @tparam W,H Canvas dimensions.
  * @tparam Surface Prepared similar-polygon family.
  * @tparam Area Pixel integrator receiving a deferred footprint callable.
- * @tparam Prepare Per-column-time family preparation callable.
+ * @tparam Prepare Per-column-time state callable.
  * @tparam Ensure Lazy family preparation callable.
  * @tparam LowerBound Conservative radial interval lookup callable.
  * @tparam Shade First-arrival color callable.
@@ -232,9 +232,9 @@ template <int W, int H> struct RadialSurfaceRows {
  * @param area Pixel integrator.
  * @param basis Frame-end chart basis.
  * @param columns Exact column-time pullback, or empty for a frozen frame.
- * @param prepare Prepares both families for an absolute first-arm column.
+ * @param prepare Sets time-dependent state for an absolute first-arm column.
  * @param ensure Prepares the near or far family before its first query in a column.
- * @param lower_bound Maps footprint radius to its first possible interval.
+ * @param lower_bound Maps a chart radius to its first possible interval.
  * @param shade Maps a hit to a linear color.
  * @param stats Optional coverage census.
  * @param row_displacement Vertical offset in rows, positive downward.

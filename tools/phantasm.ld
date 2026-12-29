@@ -4,18 +4,21 @@
  * Custom Teensy 4.0 linker script for the Phantasm environments.
  * FORKED FROM: framework-arduinoteensy 1.162.0
  *
- * FLASH routing covers the generated hot and warm code layouts, cold
- * libraries and effect factories, const rodata, spawn-time init, cold-attribute
- * and hot-leaf sections, cold constructors/destructors and mesh builders, and
- * framework one-time setup.
- * Libgcc arithmetic helpers use cached flash, retaining ITCM capacity.
- * The Teensy core USB/serial stack and one-time setup objects also use flash.
+ * FLASH routing covers the generated hot, warm and cold layouts, cold
+ * libraries, effect factories, const rodata, spawn-time initialization,
+ * cold functions, constructors and destructors, mesh builders, preset and
+ * palette templates, per-frame animation steps and frame bookkeeping.
+ * Column-rate routes include hot leaves, pulled-back scans, effect-specific
+ * code and .text.late sections. Libgcc arithmetic helpers, the Teensy core
+ * USB/serial stack and one-time setup objects also use cached flash.
  * .fini is placed explicitly. Function/data sections allow individual matches
  * before the ITCM catch-all; _etext and _itcm_block_count exclude .ARM.exidx.
  *
- * tests/check_linker_patches.cmake pins the fork version and selected library,
- * factory and rodata routes. A framework update requires comparing the full
- * script against the new stock imxrt1062.ld and preserving all routing rules.
+ * tests/check_linker_patches.cmake pins the fork version, selected library,
+ * factory, rodata, animation-step, state-initialization and frame-bookkeeping
+ * routes, the exact column and startup-constructor ranges and the hot, warm
+ * and cold layout INCLUDE order. On framework updates, compare the full
+ * script with the new stock imxrt1062.ld and preserve all routing rules.
  * ============================================================================ */
 MEMORY
 {
@@ -75,7 +78,8 @@ SECTIONS
 		*(.text.hot*)
 		/* Out-of-line HyperLattice column dispatch. */
 		*(.text._ZZN4Scan6Shader12draw_columnsI*HyperLattice*ENKUliE_clEi*)
-		/* Authored topology specializations execute from cached flash. */
+		/* Authored palette and pullback types, their template instantiations
+		 * and the Involution effect. */
 		*(.text.*Authored*)
 		*(.text.*Involution*)
 		/* Scans pulled back through moving world stages. */

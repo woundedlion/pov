@@ -106,9 +106,9 @@ enum class Reseed : uint8_t {
   ADOPT ///< Uses the arrived solid as the held family seed.
 };
 
-/** Graph-edge sweep floor. */
+/** Sweep parameter floor for graph edges and recipe steps. */
 inline constexpr float T_EPS = 0.02f;
-/** Truncate clamp at the ambo (t = 0.5) end. */
+/** Truncate margin below t = 0.5 (ambo) and t = 1. */
 inline constexpr float T_EPS_AMBO = 0.005f;
 /** Snub clamp at the jitterbug bridge's octahedron end (t = 0.5), where the
  * collapsing edge measures 0.02 chord. */
@@ -196,7 +196,7 @@ struct EdgeSpec {
 
 /** The 23 edges; every simple-registry solid is a node. */
 inline constexpr EdgeSpec EDGES[] = {
-    // Octahedral family (seed: cube, octahedron)
+    // Octahedral family
     {CUBE, TRUNCATED_CUBE, CUBE, MorphOp::TRUNCATE, 0.0f, Solids::T_TRUNC_CUBE,
      0.0f, 0.0f, false, Reseed::NONE, false},
     {CUBE, CUBOCTAHEDRON, CUBE, MorphOp::TRUNCATE, 0.0f, 0.5f, 0.0f, 0.0f,
@@ -216,7 +216,7 @@ inline constexpr EdgeSpec EDGES[] = {
     {OCTAHEDRON, CUBOCTAHEDRON, OCTAHEDRON, MorphOp::TRUNCATE, 0.0f, 0.5f, 0.0f,
      0.0f, false, Reseed::NONE, false},
 
-    // Icosahedral family (seed: dodecahedron, icosahedron)
+    // Icosahedral family
     {DODECAHEDRON, TRUNCATED_DODECAHEDRON, DODECAHEDRON, MorphOp::TRUNCATE,
      0.0f, Solids::T_TRUNC_ICOS, 0.0f, 0.0f, false, Reseed::NONE, false},
     {DODECAHEDRON, ICOSIDODECAHEDRON, DODECAHEDRON, MorphOp::TRUNCATE, 0.0f,

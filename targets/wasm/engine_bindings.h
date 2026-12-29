@@ -521,7 +521,9 @@ public:
   /** @brief Applies a complete branching record and pauses preset transitions.
    * @param params Workbench controls in UI units.
    * @param regrow Restart growth from the supplied seed.
-   * @return APPLIED or the reason the record was rejected. */
+   * @return APPLIED on success, MALFORMED_PAYLOAD for a non-object or array,
+   *         NO_EFFECT when ForkFest is not loaded, or INADMISSIBLE if
+   *         ForkFest rejects the record. */
   ParamSetResult setBranchingParams(const ObjectValue &params, bool regrow) {
     const PayloadDecodeGuard guard;
     const auto input = clone_payload(params);

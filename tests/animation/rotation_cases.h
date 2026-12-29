@@ -16,8 +16,6 @@
 
 namespace hs_test::animation_tests {
 
-// Rotation subdivision and accumulated frame deltas.
-
 /**
  * @brief Verifies rotation_substeps returns a tight ceil with each sub-interval
  * within MAX.

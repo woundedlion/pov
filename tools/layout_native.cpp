@@ -241,12 +241,12 @@ LAYOUT_API int layout_set(uint64_t *events, size_t count, unsigned flags,
   }
 }
 
-/// Mark measured Belady hits after a warm prefix of the same physical stream.
+/// Mark Belady hits for the lines after a warm prefix.
 /// @param lines Incoming and measured lines.
 /// @param count Total number of lines.
 /// @param prefix Warmup length.
 /// @param capacity Fully associative cache capacity in lines.
-/// @param[out] hits Hit bit per measured byte-stream access.
+/// @param[out] hits Hit flag (0 or 1) per line after the prefix.
 /// @return Zero on success or negative on allocation failure.
 LAYOUT_API int layout_belady(const uint32_t *lines, size_t count, size_t prefix,
                              size_t capacity, uint8_t *hits) noexcept {

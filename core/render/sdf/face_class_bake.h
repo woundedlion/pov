@@ -29,8 +29,9 @@ namespace MeshOps {
 
 /** Coarse Procrustes RMS prefilter; runtime-bind deviation also gates admission. */
 inline constexpr float CONGRUENCE_EPS_PX = 0.25f;
-/** Target LUT cell diagonal in pixels: the sign-unsafe fallback band is one
- *  cell diagonal, so this pins it to a small fraction of a pixel. */
+/** Target LUT cell diagonal in pixels. Probes within one diagonal plus the
+ * bind deviation of an edge use the exact path. Grid size limits and the byte
+ * budget can increase the diagonal. */
 inline constexpr float LUT_TARGET_DIAG_PX = 0.35f;
 /** Per-class LUT grid resolution bounds. */
 inline constexpr int CLASS_LUT_MIN_N = 32;

@@ -1246,7 +1246,8 @@ inline OKLCH srgb_to_oklch(uint8_t r, uint8_t g, uint8_t b) {
 }
 
 /**
- * @brief Converts OKLCH to a 16-bit linear Pixel (gamut-clamped).
+ * @brief Converts OKLCH to a 16-bit linear Pixel, reducing chroma to fit the
+ * gamut.
  * @param lch Source color in OKLCH space.
  * @return The color as a linear-space Pixel.
  */

@@ -10,8 +10,8 @@
 
 /**
  * @file trails.h
- * @brief Animation fragment: the fixed-capacity Trail history and its
- * OrientationTrail, VectorTrail and QuantizedVectorTrail forms.
+ * @brief Trail histories, the TrailBody aggregate, the TrailAge progress
+ * transform and the tween, deep_tween_frames and deep_tween traversals.
  */
 
 namespace Animation {

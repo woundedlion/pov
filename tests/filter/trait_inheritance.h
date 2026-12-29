@@ -254,7 +254,7 @@ inline void test_history_domain_folds() {
   HS_EXPECT_TRUE((TraitMeshStack::any_2d_history));
   HS_EXPECT_FALSE((TraitMeshStack::any_2d_trails));
 
-  // The direct sink publishes the same folds as a Pipeline.
+  // The direct sink keeps no history in either domain.
   using Direct = Filter::Screen::DirectAntiAliasSink<W, H>;
   HS_EXPECT_FALSE(Direct::any_2d_history);
   HS_EXPECT_FALSE(Direct::any_3d_history);

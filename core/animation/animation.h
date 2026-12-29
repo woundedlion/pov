@@ -96,14 +96,14 @@ public:
   virtual void post_callback() = 0;
 
   /**
-   * @brief Collapses the owned Orientation's motion-blur history.
-   * @details Override in types that own an Orientation to collapse it.
+   * @brief Collapses the bound Orientation's motion-blur history.
+   * @details Override in types that drive an Orientation.
    */
   virtual void collapse_orientation() {}
 
   /**
-   * @brief Identity of the owned Orientation.
-   * @return Pointer identifying the owned Orientation, or nullptr if none.
+   * @brief Identity of the bound Orientation.
+   * @return Pointer to the bound Orientation, or nullptr if none.
    * @details Animations sharing one Orientation return the same id, so it is
    * collapsed once per frame.
    */
@@ -240,8 +240,7 @@ private:
 /**
  * @brief Base class for all animations, providing core timing and state
  * management.
- * @tparam Derived The class inheriting from Animation (Curiously Recurring
- * Template Pattern).
+ * @tparam Derived The class inheriting from AnimationBase.
  */
 template <typename Derived> class AnimationBase : public AnimationCommon {
 public:

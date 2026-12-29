@@ -302,9 +302,9 @@ struct BranchForest {
    * @param canvas Destination canvas.
    * @param shade_sample Shading callback for a vertex at a column time.
    * @param prepared_poses Optional pose table selecting the rigid column-chain
-   *        path. Without it, pipelines composing several pose tables
-   *        use forward column evaluation, as do all pipelines recording world
-   *        history.
+   *        path. Without it, the rigid path requires an identity world
+   *        transform or a single pose table. Otherwise evaluation runs
+   *        forward per column, as it always does with world history.
    * @param prepared_sweep Bound on the prepared rotation in radians.
    */
   template <int W, int H, size_t CHUNK_CAP = 256, size_t PIECE_MAX_NODES = 64,

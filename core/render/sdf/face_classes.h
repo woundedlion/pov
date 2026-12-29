@@ -54,8 +54,9 @@ struct CongruenceClass {
 /**
  * @brief Congruence-class bake for one spawned mesh (persistent-arena owned).
  * @details Rebake after every persistent-arena reset, including compaction.
- * Access to stale vectors traps only with structural audits enabled and
- * NDEBUG undefined. Otherwise it reads overwritten storage.
+ * Access through stale vectors traps when NDEBUG is undefined. The raw
+ * pointers `canon_xy` and `lut.data` have no lifetime checks. Unchecked
+ * accesses can read overwritten storage.
  */
 struct MeshClassBake {
   ArenaVector<CongruenceClass> classes; /**< Congruence classes, dense ids. */

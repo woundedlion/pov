@@ -56,9 +56,8 @@ inline void test_config_timing_bounds() {
   bp.beacon_period_revs = 31;
   HS_EXPECT_STREQ(bp.valid(), nullptr);
 
-  // §9.1 rejoin budget: what must fit is the achieved bound — the widest
-  // beacon-to-beacon gap (a cadence plus the commit window's blackout) plus the
-  // join-grid wait — not the cadence alone. Boundary is inclusive.
+  // §9.1 bounds rejoin by the longer of one cadence and the widest gap
+  // across a commit, plus the join-grid wait. The budget is inclusive.
   Config rb = test_config();
   HS_EXPECT_EQ(rb.rejoin_bound_revs(), 17u);
   rb.rejoin_budget_revs = 17;
