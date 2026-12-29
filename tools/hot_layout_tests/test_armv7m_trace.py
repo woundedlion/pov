@@ -502,6 +502,14 @@ class Armv7mTraceHarnessTests(TempDirCase):
         self.assertEqual(at._find_symbol(tracer.symbols, contains=("delay", "micros")),
                          ("delay_micros", 0x60010001, 8))
 
+    def test_tracer_requires_sized_canvas_and_factory_symbols(self) -> None:
+        tracer = object.__new__(at.UnicornPhantasmTracer)
+        tracer.symbols = {}
+        for symbol, size in (("Effect::buffer_a", 0), ("EFFECT_FACTORIES", 3)):
+            with self.subTest(symbol=symbol), self.assertRaisesRegex(at.TraceCaptureError, symbol):
+                tracer._must_find = lambda label, **kwargs: (0, size if label == symbol else 28)
+                tracer._resolve_required_symbols()
+
     def test_unicorn_requires_cortex_m7_and_translation_cache_control(self) -> None:
         for name in ("UC_CPU_ARM_CORTEX_M7", "ctl_set_cpu_model", "ctl_remove_cache"):
             module = MagicMock()

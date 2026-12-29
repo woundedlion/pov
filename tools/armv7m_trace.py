@@ -1882,8 +1882,6 @@ _SCS_SIZE = 0x00100000
 _CPACR_ADDR = 0xE000ED88
 _MMIO_BASE = 0x40000000
 _MMIO_END = 0x40500000
-# Pixel is 3 x uint16_t (6 bytes); 288 x 144 x 6 = 248,832 B.
-_CANVAS_BYTES = 288 * 144 * 6
 _DEFAULT_CALL_TIMEOUT_S = 120.0
 DEFAULT_TRACE_FRAMES: tuple[int, ...] = (2, 16, 48)
 
@@ -2152,28 +2150,31 @@ class UnicornPhantasmTracer:
         )
         if handoff_size != 28:
             raise TraceCaptureError(f"unexpected POVSegmented handoff size: {handoff_size} bytes")
-        self._sym_factories, self._factories_size = self._must_find(
+        self._sym_factories, factories_size = self._must_find(
             "EFFECT_FACTORIES", contains=("EFFECT_FACTORIES",)
         )
+        if factories_size < 4:
+            raise TraceCaptureError(f"unexpected EFFECT_FACTORIES size: {factories_size} bytes")
+        self.roster_count = factories_size // 4
         self._sym_seeds, _ = self._must_find(
             "HS_PHANTASM_EFFECT_SEEDS", contains=("HS_PHANTASM_EFFECT_SEEDS",)
         )
         self._sym_build_show_effect, _ = self._must_find(
             "build_show_effect", contains=("POVSegmented", "build_show_effect")
         )
-        self._sym_buffer_a, buf_a_size = self._must_find(
+        self._sym_buffer_a, self._canvas_bytes = self._must_find(
             "Effect::buffer_a", exact=("_ZN6Effect8buffer_aE",)
         )
+        if not self._canvas_bytes:
+            raise TraceCaptureError("unexpected Effect::buffer_a size: 0 bytes")
         self._sym_buffer_b, _ = self._must_find(
             "Effect::buffer_b", exact=("_ZN6Effect8buffer_bE",)
         )
-        self._canvas_bytes = buf_a_size if buf_a_size > 0 else _CANVAS_BYTES
         self._sym_buffer_free, _ = self._must_find(
             "Effect::buffer_free", exact=("_ZNK6Effect11buffer_freeEv",)
         )
         systick_hit = _find_symbol(self.symbols, exact=("systick_millis_count",))
         self._sym_systick_millis = systick_hit[1] if systick_hit is not None else None
-        self.roster_count = self._factories_size // 4 if self._factories_size >= 4 else len(self.playlist)
 
     def _read_u32(self, addr: int) -> int:
         return struct.unpack("<I", bytes(self._uc.mem_read(addr, 4)))[0]
