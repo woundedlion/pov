@@ -77,7 +77,7 @@ geodesic_row_span_rows(float ra, float rb, const math::Vector &a,
  * @param row_hi Output: maximum screen row touched by the edge.
  */
 template <int H>
-static inline void
+static HS_HOT_INLINE inline void
 geodesic_row_span(const math::Vector &a, const math::Vector &b,
                   const GeodesicEdgeSpan &es, float &row_lo, float &row_hi) {
   geodesic_row_span_rows<H>(y_to_screen_row<H>(a.y), y_to_screen_row<H>(b.y), a,

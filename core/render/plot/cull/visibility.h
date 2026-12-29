@@ -73,8 +73,7 @@ HS_HOT_FLASH_MEMBER bool geodesic_reaches_region(const CullRegion &region,
                                                  const math::Vector &b) {
   const auto span = make_geodesic_edge_span(a, b);
   float lo, hi;
-  geodesic_row_span_rows<H>(y_to_screen_row<H>(a.y), y_to_screen_row<H>(b.y), a,
-                            b, span, lo, hi);
+  geodesic_row_span<H>(a, b, span, lo, hi);
   if (!region.could_intersect_rows<H>(lo, hi + GEODESIC_ROW_AA_PAD))
     return false;
   if (!region.x_clip().active)
