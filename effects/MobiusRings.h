@@ -13,6 +13,7 @@
 
 #include "core/platform/effect_identity.h"
 #include "core/animation/orientation.h"
+#include "core/math/periodic.h"
 #include "effects/common/palette_recipes.h"
 #include "core/engine/engine.h"
 #include "core/render/placement.h"
@@ -483,7 +484,7 @@ private:
     }
     const bool wraps = axis == 0 && fabsf(wrap_last - wrap_first) > 0.5f;
     if (wraps)
-      wrap_last = wrap_first + std::remainder(wrap_last - wrap_first, 1.0f);
+      wrap_last = math::nearest_copy(wrap_last, wrap_first, 1.0f);
     for (int part = 0; part < (wraps ? 2 : 1); ++part) {
       ScratchScope curve_scope(scratch_arena_a);
       const float offset = part == 0                ? 0.0f

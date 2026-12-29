@@ -7,6 +7,7 @@
 /** @file four_stroke_star.h
  * @brief Projected exposed edges of a stationary spherical star. */
 
+#include "core/math/periodic.h"
 #include "core/render/four_stroke.h"
 #include "core/render/sdf/shapes.h"
 
@@ -43,9 +44,8 @@ template <int W, int H> class ProjectedStar {
     const auto p = star.basis.v * std::cos(r) +
                    (star.basis.u * local.x + star.basis.w * local.y) * s;
     const float x = std::atan2(p.z, p.x) * (W / math::TWO_PI_F);
-    return {anchor + std::remainder(x - anchor, float(W)),
-            math::DisplayGeometry<H>::phi_to_row(
-                std::atan2(std::hypot(p.x, p.z), p.y))};
+    return {unwrap(x), math::DisplayGeometry<H>::phi_to_row(
+                           std::atan2(std::hypot(p.x, p.z), p.y))};
   }
 
   /** @brief Subdivides an edge to a projected midpoint error of at most 1/64 pixel.
@@ -137,7 +137,7 @@ public:
    * @param x Output column.
    * @return Unwrapped column. */
   float unwrap(float x) const {
-    return anchor + std::remainder(x - anchor, float(W));
+    return math::nearest_copy(x, anchor, float(W));
   }
   /** @brief Tests a pixel footprint against the contour's horizontal extent.
    * @param x Unwrapped column center.
