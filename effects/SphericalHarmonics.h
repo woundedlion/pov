@@ -83,14 +83,12 @@ public:
      * @param m1 Order of the first harmonic.
      * @param l2 Degree of the second harmonic.
      * @param m2 Order of the second harmonic.
-     * @param blend Morph fraction in [0, 1] from the first toward the second;
-     * folded to 0 when both modes are the same.
+     * @param blend Morph fraction in [0, 1] from the first toward the second.
      * @param q Orientation quaternion of the shape.
      */
     HarmonicField(int l1, int m1, int l2, int m2, float blend,
                   math::Quaternion q)
-        : l1(l1), m1(m1), l2(l2), m2(m2),
-          blend(l1 == l2 && m1 == m2 ? 0.0f : blend),
+        : l1(l1), m1(m1), l2(l2), m2(m2), blend(blend),
           orientation_conj(q.conjugate()),
           scale_1(SHMath::harmonic_scale(l1, m1)),
           scale_2(SHMath::harmonic_scale(l2, m2)) {}
@@ -298,8 +296,12 @@ private:
 
     HS_FLASH_INLINE static Prepared prepare(const HarmonicFrameState &frame) {
       const HarmonicSourceState &source = frame.source;
-      return {source.l1, source.m1,    source.l2,
-              source.m2, source.blend, source.orientation};
+      return {source.l1,
+              source.m1,
+              source.l2,
+              source.m2,
+              source.effective_blend(),
+              source.orientation};
     }
 
     HS_HOT_INLINE static float sample(const Pullback::SphereSample &input,
