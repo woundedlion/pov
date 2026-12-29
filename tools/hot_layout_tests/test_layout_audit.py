@@ -1,18 +1,29 @@
 """Final-link drift and ownership checks."""
 
+from contextlib import redirect_stderr
 import copy
 import hashlib
+from io import StringIO
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
 from fixtures import TempDirCase, build_minimal_elf32
-from layout_audit import _veneer_name, compare, manifest, placement_digest
+from layout_audit import _veneer_name, compare, main, manifest, placement_digest
 
 
 class LinkedManifest(TempDirCase):
+    def test_compare_reports_a_non_object_as_an_audit_failure(self):
+        path = self.root / "records.json"
+        path.write_text("[]", encoding="utf-8")
+        argv = ["audit", "compare", str(path), str(path), "--strict", "--output", str(self.root / "diff.json")]
+        with patch.object(sys, "argv", argv), redirect_stderr(StringIO()) as errors:
+            self.assertEqual(main(), 2)
+        self.assertIn(f"{path}: expected top-level JSON object", errors.getvalue())
+
     def test_flash_owners_and_instruction_hashes(self):
         base = hl.FLASH_START
         a, b, driver, stub, leaf = range(base, base + 20, 4)

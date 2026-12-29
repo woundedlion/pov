@@ -232,7 +232,7 @@ def main():
                 print("\n".join(lines), file=sys.stderr)
                 return 1
             return 0
-        result = compare(*(json.loads(p.read_bytes()) for p in (args.before, args.after)))
+        result = compare(lc.read_json_object(args.before), lc.read_json_object(args.after))
         write(args.output, result)
         print(" ".join(f"{key}={len(result[key])}" for key in ("inputs", "veneers", "gates", "regions")))
         print("Affected effects", ", ".join(result["affected"]) or "none identified")
