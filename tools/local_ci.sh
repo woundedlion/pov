@@ -411,7 +411,7 @@ run_commit_jobs() {
 # Prepares the dedicated worktree for each commit and runs the commit's own copy
 # of this script there. Only full runs use the passed-commit record.
 run_commits() {
-  local common main dir lock passed sha entry npm_stamp lock_blob env_dir
+  local common main dir lock passed sha entry npm_stamp lock_blob env_dir env_target
   local commits=() jobs=() pids=()
   while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
     commits+=("$1")
@@ -464,9 +464,12 @@ run_commits() {
     git -C "$dir" clean -ffdq
     for env_dir in "$main/.pio/libdeps/"*/; do
       [ -d "$env_dir" ] || continue
-      if [ ! -d "$dir/.pio/libdeps/$(basename "$env_dir")" ]; then
+      env_target="$dir/.pio/libdeps/$(basename "$env_dir")"
+      if [ ! -d "$env_target" ]; then
         mkdir -p "$dir/.pio/libdeps"
-        cp -r "$env_dir" "$dir/.pio/libdeps/"
+        rm -rf "$dir/.pio/libdeps-copy"
+        cp -r "$env_dir" "$dir/.pio/libdeps-copy"
+        mv "$dir/.pio/libdeps-copy" "$env_target"
       fi
     done
     npm_stamp="$dir/build/local-ci/package-lock.blob"

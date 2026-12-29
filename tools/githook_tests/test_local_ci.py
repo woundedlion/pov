@@ -402,6 +402,25 @@ class CommitJobs(unittest.TestCase):
         self.assertEqual((self.tree / ".pio/libdeps/existing/library").read_text(), "retained")
         self.assertEqual(self.passed.read_text(), self.sha + "\n")
 
+    def test_failed_libdeps_copy_is_retried_without_stale_files(self):
+        source = self.repo / ".pio/libdeps/board"
+        target = self.tree / ".pio/libdeps/board"
+        source.mkdir(parents=True)
+        (source / "stale").touch()
+        stub = self.root / "fail-copy.sh"
+        stub.write_text('cp() { command cp "$@" && return 17; }\n', encoding="utf-8", newline="\n")
+        self.env["BASH_ENV"] = stub.as_posix()
+        failed = self.run_ci(self.sha, "--", "lint")
+        self.assertEqual(failed.returncode, 17, failed.stdout + failed.stderr)
+        self.assertFalse(target.exists())
+
+        del self.env["BASH_ENV"]
+        (source / "stale").unlink()
+        (source / "library").touch()
+        retry = self.run_ci(self.sha, "--", "lint")
+        self.assertEqual(retry.returncode, 0, retry.stdout + retry.stderr)
+        self.assertEqual(list(target.iterdir()), [target / "library"])
+
     def test_named_jobs_run_each_commit_without_creating_passed_record(self):
         (self.repo / "marker").write_text("next", encoding="utf-8")
         self.commit("next", "marker")
