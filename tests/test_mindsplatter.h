@@ -92,7 +92,7 @@ inline void test_mindsplatter_warp_interval() {
  */
 inline void test_mindsplatter_warp_episode_interval() {
   using WB = MindSplatterWhiteBox;
-  constexpr int EPISODE_FRAMES = 160;
+  constexpr int EPISODE_FRAMES = MindSplatter<SMALL_W, SMALL_H>::WARP_FRAMES;
   const ScopedTemporalSampling timed(true);
   reset_globals();
   MindSplatter<SMALL_W, SMALL_H> effect;

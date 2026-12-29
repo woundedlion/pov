@@ -75,6 +75,8 @@ public:
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
   /// Initial particle lifetime in frames.
   static constexpr float PARTICLE_LIFETIME_FRAMES = 160.0f;
+  /// Duration of a single Mobius warp in frames.
+  static constexpr int WARP_FRAMES = 160;
   /** Frames each preset holds before its departure blend. */
   static constexpr uint16_t PRESET_DWELL_FRAMES = 112;
   /** Frames the initial preset holds before its departure blend. */
@@ -960,8 +962,8 @@ private:
    * @brief Runs one Mobius warp animation, then re-arms the timer for the next.
    */
   void perform_warp() {
-    auto warp_animation = Animation::MobiusWarp(mobius, params.warp_scale, 160,
-                                                {.repeat = false});
+    auto warp_animation = Animation::MobiusWarp(mobius, params.warp_scale,
+                                                WARP_FRAMES, {.repeat = false});
     warp_animation.bind_scale(params.warp_scale);
     warp_animation.then([this]() { schedule_warp(); });
     timeline.add(0, warp_animation);
