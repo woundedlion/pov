@@ -20,6 +20,7 @@ from fab_gates import finite_mm
 from pcb_layouts import REVISION_LAYOUTS
 import pcb_model
 import pcb_pack
+import revision_policy
 import sexp
 from kicad_common import F, footprint_pose, is_copper_pour, net_name_resolver, rotate_point
 
@@ -28,7 +29,7 @@ EXCLUDED_DIRS = {".history", "out", ".git", "releases", "routed", "candidates"}
 SOURCE_SUFFIXES = {".kicad_pcb", ".kicad_pro", ".kicad_sch", ".kicad_sym",
                    ".kicad_mod", ".kicad_dru", ".kicad_wks", ".wrl", ".step", ".stp"}
 TABLES = {"fp-lib-table", "sym-lib-table"}
-PHANTASM_ROOT = Path(__file__).resolve().parents[1]
+PHANTASM_ROOT = Path(revision_policy.PHANTASM_ROOT)
 
 GENERATOR_STACKUP = sexp.parse_one("(stackup " + " ".join(pcb_model.STACKUP) + ")")
 GENERATOR_COPPER_STACKUP = board_metadata.copper_stackup(GENERATOR_STACKUP)

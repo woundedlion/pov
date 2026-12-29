@@ -8,8 +8,8 @@ from parts_rev13 import PARTS as REV13_PARTS
 
 GENERATION_REVISIONS = ("1.2", "1.3")
 DEFAULT_REVISION = "1.2"
-DEFAULT_OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                           DEFAULT_REVISION)
+PHANTASM_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_OUT = os.path.join(PHANTASM_ROOT, DEFAULT_REVISION)
 DEFAULT_SCH = os.path.join(DEFAULT_OUT, "phantasm.kicad_sch")
 
 REV12_BUFFER = "SN74LV125AT"

@@ -23,8 +23,8 @@ from pathlib import Path
 
 from constraints import apply_project_floors, project_floors, rule_shortfalls
 from kicad_common import atomic_write_text, is_manifested
+from revision_policy import PHANTASM_ROOT
 
-PHANTASM_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def project_files(paths=()):
     if paths:

@@ -17,6 +17,7 @@ import sexp
 from constraints import ROUTED_REVISION
 from kicad_common import (F, circle_arc, footprint_pose, is_copper_pour, net_name, net_name_resolver,
                           property_value, rotate_point)
+from revision_policy import PHANTASM_ROOT
 
 # Copper that lands this close counts as touching. KiCad snaps track ends to
 # pad and via anchors, so the slack absorbs export rounding, not a real gap.
@@ -569,9 +570,7 @@ def report(broken):
 
 
 def main(argv=None):
-    default = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ROUTED_REVISION,
-        "phantasm.kicad_pcb")
+    default = os.path.join(PHANTASM_ROOT, ROUTED_REVISION, "phantasm.kicad_pcb")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("board", nargs="?", default=default)
     args = parser.parse_args(argv)
