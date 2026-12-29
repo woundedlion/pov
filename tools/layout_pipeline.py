@@ -1940,6 +1940,7 @@ def run_pipeline(
     """Continue through committed coverage revisions until terminal or blocked."""
     _validate_budgets(config)
     ports = sorted(map(qp.normalize_port, config.ports), key=lambda port: (len(port), port))
+    qp.require(len(set(ports)) == len(ports), "--ports must name distinct ports")
     config = replace(config, ports=tuple(ports))
     if config.coverage_phases or config.coverage_failures:
         config = replace(config, adaptive_coverage=True)

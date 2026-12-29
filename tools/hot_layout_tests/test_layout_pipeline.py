@@ -2350,6 +2350,7 @@ class LayoutPipelineTests(PipelineCase):
 
     def test_cli_rejects_invalid_budgets_before_starting_a_pass(self) -> None:
         for flag, *values in (
+            ("--ports", "COM3", "com3"),
             ("--min-gain-us", "-1"), ("--shortlist-size", "0"), ("--minimum-margin-us", "-1"),
             ("--max-added-padding-bytes", "-1"), ("--max-episodes-per-window", "0"),
             ("--cpsat-time-limit-s", "nan"), ("--max-candidates", "-1"), ("--time-limit", "-1"),
