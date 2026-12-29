@@ -699,7 +699,7 @@ def cmd_metrics(windows):
     print(f"{'# aggregate':<13} " + _metrics_row(agg, agg_frames, agg_shade)
           + f"  {agg_frames} frames")
     if agg["backstop"]:
-        print(f"{agg['backstop']} plot capacity backstop trips", file=sys.stderr)
+        print(f"{agg['backstop']} plot backstop trips", file=sys.stderr)
     return 0
 
 
