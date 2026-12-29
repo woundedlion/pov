@@ -1021,9 +1021,12 @@ private:
   ///< Largest spline stencil reach in bake columns.
   static_assert(W % OCTAVE_GRID == 0 && LUT_MIN_SAMPLES % OCTAVE_GRID == 0,
                 "rounding lut_n up to the octave grid must stay within W");
-  static constexpr float THICKNESS_PX = math::RADIANS_PER_COLUMN<
-      W>; /**< One pixel of azimuth in ring-space; the Thickness
-                            slider range is authored in multiples of it. */
+  /** @brief Angular width of one ring-space column, in radians. */
+  static constexpr float THICKNESS_PX = math::RADIANS_PER_COLUMN<W>;
+  /** @brief Minimum ring thickness in radians. */
+  static constexpr float THICKNESS_MIN = 0.4f * THICKNESS_PX;
+  /** @brief Maximum ring thickness in radians. */
+  static constexpr float THICKNESS_MAX = 6.0f * THICKNESS_PX;
   static constexpr int HUE_TABLE_SIZE =
       64; /**< Hue-turn interpolation cells per ring. */
   static constexpr int BAKE_CHUNKS =
@@ -1772,8 +1775,8 @@ private:
         Control::Field<Params, float>{.id = "thickness",
                                       .member = &Params::thickness,
                                       .name = "Thickness",
-                                      .spec = {.min = 0.4f * THICKNESS_PX,
-                                               .max = 6.0f * THICKNESS_PX,
+                                      .spec = {.min = THICKNESS_MIN,
+                                               .max = THICKNESS_MAX,
                                                .animated = true}},
         Control::Field<Params, float>{
             .id = "ball_amp",
@@ -1832,8 +1835,8 @@ private:
             .spec = {.min = 0.1f, .max = 3.0f, .animated = true}}};
   }
 
-  static_assert(Params{}.thickness >= 0.4f * THICKNESS_PX &&
-                    Params{}.thickness <= 6.0f * THICKNESS_PX,
+  static_assert(Params{}.thickness >= THICKNESS_MIN &&
+                    Params{}.thickness <= THICKNESS_MAX,
                 "DisplacementField Thickness default falls outside its "
                 "W-scaled slider range at this build resolution");
 

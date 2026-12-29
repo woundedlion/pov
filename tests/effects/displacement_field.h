@@ -29,7 +29,7 @@ struct DisplacementFieldWhiteBox {
     effect.orientation.set(math::Quaternion());
     effect.params.noise_amp = 0.01f;
     effect.params.flow_speed = 0.15f;
-    effect.params.thickness = 0.4f * math::RADIANS_PER_COLUMN<W>;
+    effect.params.thickness = DisplacementField<W, H>::THICKNESS_MIN;
   }
 
   /** @brief Swept bake selector of a DisplacementField instantiation. */
@@ -319,7 +319,7 @@ struct DisplacementFieldWhiteBox {
   static void configure_max_footprint(DisplacementField<W, H> &effect) {
     using Effect = DisplacementField<W, H>;
     effect.params.num_rings = Effect::RING_SLOTS;
-    effect.params.thickness = 6.0f * Effect::THICKNESS_PX;
+    effect.params.thickness = Effect::THICKNESS_MAX;
     effect.params.ball_amp = 0.8f;
     effect.params.noise_amp = 0.8f;
     effect.params.ball_min = effect.params.ball_max = 1.0f;
