@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 import hashlib
 import math
 from pathlib import Path
@@ -1850,7 +1850,7 @@ class ShortlistFinalist:
     candidate_id: str
     hex_sha256: str
     affected_workloads: tuple[str, ...]
-    predicted_headroom_us: Mapping[str, float | int | None] = MappingProxyType({})
+    predicted_headroom_us: Mapping[str, float | int | None] = field(default_factory=dict)
     required_unknown_workloads: tuple[str, ...] = ()
     recipe: Mapping[str, Any] | None = None
 
