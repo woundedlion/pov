@@ -330,7 +330,11 @@ protected:
     // Handoff arrays are ctor-scoped: scratch-backed under this scope, alive
     // through the OpLeg constructor's own LIFO-stacked scratch scopes.
     ScratchScope handoff_guard(scratch_arena_a);
-    Animation::OpLeg::PaletteHandoff handoff = seed_handoff(scratch_arena_a);
+    using Correspondence = Animation::OpLeg::FaceCorrespondence;
+    Animation::OpLeg::PaletteHandoff handoff =
+        seed_handoff(scratch_arena_a, step.op == Solids::Op::RELAX
+                                          ? Correspondence::IDENTITY
+                                          : Correspondence::GEOMETRIC);
 
     const int frames = build_leg_frames[k];
     HS_CHECK(frames > 0, "RecipeBuild: build leg on a step plan_build_legs "
