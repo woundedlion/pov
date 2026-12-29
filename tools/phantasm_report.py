@@ -103,6 +103,8 @@ def instrumented(path):
     """Keep separate counter windows. Never attribute these costs to a shipping frame."""
     body = path.read_text(encoding="utf-8", errors="replace")
     header = re.search(rf"^profile harness: effect=(\S+) config=ship .*?\brpm={SHIPPING_RPM}\b", body, re.M)
+    if any(int(segment) != 0 for segment in re.findall(r"^profile role: segment=(\d+)\b", body, re.M)):
+        return None
     provenance = dict(PROVENANCE.findall(body))
     sidecar = path.with_suffix(".provenance")
     if "source_sha" not in provenance and sidecar.is_file():

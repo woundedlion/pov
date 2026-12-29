@@ -212,6 +212,19 @@ class Qualification(unittest.TestCase):
         profiles = report.hotspots(self.root, ["A"], self.revision)
         self.assertEqual(profiles["A"]["source"], self.revision)
 
+    def test_report_ignores_longer_hotspot_from_another_segment(self):
+        provenance = f"profile provenance: source_sha={self.revision}\n"
+        master = self.write_hotspot(provenance + "profile role: segment=0 timing=standalone\n")
+        other = self.root / "other_ship.log"
+        other.write_text(master.read_text(encoding="utf-8").replace("segment=0", "segment=2")
+                         + "f 3 w=90 r=86\nf 4 w=110 r=104\n"
+                         "=== profile A [288x144] frames 3-4 window=200 us ===\n"
+                         "frame 200 us (100%) 2 calls 120000 cyc\n"
+                         "ISR window=200 us\n", encoding="utf-8")
+        profiles = report.hotspots(self.root, ["A"], self.revision)
+        self.assertEqual(profiles["A"]["file"], master.name)
+        self.assertIsNone(report.instrumented(other))
+
     def test_report_never_matches_an_uncommitted_source(self):
         dirty = (f"profile provenance: source_sha={self.revision}\n"
                  "profile provenance: source_dirty=1\n")
