@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
+import armv7m_emulator as ae  # noqa: E402
 import armv7m_trace as at  # noqa: E402
 import elf32  # noqa: E402
 from fixtures import TempDirCase, build_minimal_elf32, make_trace, pack_thumb16  # noqa: E402
@@ -130,7 +131,7 @@ class Armv7mTraceHarnessTests(TempDirCase):
         elf_blob, manifest = self._build_shipping_fixture()
         memory = at.MemoryHarness.from_elf(elf_blob)
         sel_map = at.SelectorAddressMap.from_manifest(manifest)
-        emu = at.Armv7mEmulator(memory, sel_map)
+        emu = ae.Armv7mEmulator(memory, sel_map)
 
         return emu.capture_workload_trace(
             diagnostic_image_sha256="1" * 64,
@@ -259,7 +260,7 @@ class Armv7mTraceHarnessTests(TempDirCase):
         base = 0x60010000
         code = pack_thumb16(0xEA5F, 0x0030, 0x4770)  # movs.w r0, r0, rrx; bx lr
         address_map = at.SelectorAddressMap((at.MappedRange(base, base + len(code), "rrx"),))
-        emu = at.Armv7mEmulator(at.MemoryHarness({base: code}), address_map)
+        emu = ae.Armv7mEmulator(at.MemoryHarness({base: code}), address_map)
         for carry_in, operand, expected, carry_out in ((0, 3, 1, 1), (1, 2, 0x80000001, 0)):
             with self.subTest(carry_in=carry_in):
                 emu.flag_c = carry_in
@@ -274,7 +275,7 @@ class Armv7mTraceHarnessTests(TempDirCase):
             with self.subTest(hw1=hw1):
                 code = pack_thumb16(hw1, 0xF000, 0x4770)
                 address_map = at.SelectorAddressMap((at.MappedRange(base, base + len(code), "hint"),))
-                emu = at.Armv7mEmulator(at.MemoryHarness({base: code}), address_map)
+                emu = ae.Armv7mEmulator(at.MemoryHarness({base: code}), address_map)
                 result = emu.run_function(base, args=(operand,))
                 self.assertEqual(result.return_value, operand)
                 self.assertEqual(result.step_count, 2)
@@ -293,7 +294,7 @@ class Armv7mTraceHarnessTests(TempDirCase):
             with self.subTest(hw1=hw1, hw2=hw2):
                 code = pack_thumb16(hw1, hw2, 0x4770)
                 address_map = at.SelectorAddressMap((at.MappedRange(base, base + len(code), "reserved"),))
-                emu = at.Armv7mEmulator(at.MemoryHarness({base: code}), address_map)
+                emu = ae.Armv7mEmulator(at.MemoryHarness({base: code}), address_map)
                 with self.assertRaisesRegex(at.TraceCaptureError, "unsupported 32-bit Thumb-2 instruction"):
                     emu.run_function(base, args=(0x20000100,))
 
@@ -310,7 +311,7 @@ class Armv7mTraceHarnessTests(TempDirCase):
         )
         memory = at.MemoryHarness({base: code})
         address_map = at.SelectorAddressMap((at.MappedRange(base, base + len(code), "caller"),))
-        emu = at.Armv7mEmulator(memory, address_map)
+        emu = ae.Armv7mEmulator(memory, address_map)
         emu.regs[4] = 17
         result = emu.run_function(base, sp=sp)
         self.assertEqual(result.return_value, 42)

@@ -12,6 +12,7 @@ from pathlib import Path
 import sys
 from typing import Any
 
+import armv7m_emulator as ae
 import armv7m_trace as at
 import hot_layout as hl
 import layout_audit
@@ -347,7 +348,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         memory = _build_memory_from_spec(spec)
         manifest = load_manifest(spec["manifest"])
         sel_map = at.SelectorAddressMap.from_manifest(manifest, itcm_ranges=_parse_itcm_ranges(spec))
-        emu = at.Armv7mEmulator(
+        emu = ae.Armv7mEmulator(
             memory,
             sel_map,
             verify_digests=_flag(spec, "verify_digests", True),
@@ -378,7 +379,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             anchor_us_by_frame=anchors,
             symbols=spec.get("symbols", ()),
             max_steps_per_frame=lr.require_int(
-                spec.get("max_steps_per_frame", at.DEFAULT_MAX_STEPS), "max_steps_per_frame"),
+                spec.get("max_steps_per_frame", ae.DEFAULT_MAX_STEPS), "max_steps_per_frame"),
             render_buffer=render_buf,
         )
     elif mode == "unicorn":

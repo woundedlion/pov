@@ -1552,8 +1552,9 @@ python tools/flash_layout.py recommend --input challenge.json --output decision.
 ```
 
 `trace` records ordered per-frame byte runs from shipping ELF instruction bytes
-through `tools/armv7m_trace.py` or on-board DebugMonitor single-stepping, and
-checks control-flow counts and render digests against device observations. An
+through `tools/armv7m_emulator.py`, Unicorn in `tools/armv7m_trace.py`, or
+on-board DebugMonitor single-stepping. It checks control-flow counts and render
+digests against device observations. An
 observation's `source` is `teensy40_hardware` (the default) or a simulator name, which
 never validates a trace; any other name, or an unknown observation key,
 is an error. A
@@ -2307,7 +2308,8 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── hot_layout.py           Instruction-cache layout planner and per-effect set-occupancy gate for hot flash code
 │   ├── layout_alias.py         Private flash exchanges for recurrent address conflicts
 │   ├── layout_audit.py         Final Phantasm layout manifest, image drift and affected effects
-│   ├── armv7m_trace.py         Shipping-object ARMv7E-M Thumb trace harness, DebugMonitor importer and device validator
+│   ├── armv7m_emulator.py      Integer Thumb and Thumb-2 interpreter for ordered execution traces
+│   ├── armv7m_trace.py         Unicorn Cortex-M7 trace harness, DebugMonitor importer and device validator
 │   ├── layout_records.py       Immutable flash layout records and byte-run trace transfer
 │   ├── layout_model.py         Incremental 512x2 instruction-cache replay, Belady floors and headroom ranker
 │   ├── layout_falsify.py       Held-out comparison of ranking strategies

@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
+import armv7m_emulator as ae  # noqa: E402
 import armv7m_trace as at  # noqa: E402
 from fixtures import (  # noqa: E402
     conflict_trace, conflict_zones, make_run, make_slot, make_trace, search_session,
@@ -133,7 +134,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             "gates": {},
         }
         mem = at.MemoryHarness({base: left_code + right_code})
-        emu = at.Armv7mEmulator(mem, at.SelectorAddressMap.from_manifest(manifest))
+        emu = ae.Armv7mEmulator(mem, at.SelectorAddressMap.from_manifest(manifest))
         frame_res = emu.run_function(base, frame=2)
         self.assertEqual(frame_res.return_value, 1)
 

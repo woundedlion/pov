@@ -14,6 +14,7 @@ import unittest
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
+import armv7m_emulator as ae  # noqa: E402
 import armv7m_trace as at  # noqa: E402
 
 CODE = 0x62000000
@@ -268,7 +269,7 @@ class Armv7mOracleTests(unittest.TestCase):
         """Map `image` at `CODE` in a fresh emulator and a fresh Unicorn."""
         unicorn, self.arm = at._import_unicorn()
         self.memory = at.MemoryHarness({CODE: image})
-        self.emulator = at.Armv7mEmulator(
+        self.emulator = ae.Armv7mEmulator(
             self.memory, at.SelectorAddressMap((at.MappedRange(CODE, CODE + len(image), "code"),)))
         self.uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_THUMB)
         self.uc.ctl_set_cpu_model(self.arm.UC_CPU_ARM_CORTEX_M7)
@@ -294,7 +295,7 @@ class Armv7mOracleTests(unittest.TestCase):
         with self.assertRaisesRegex(at.TraceCaptureError, "step limit"):
             emulator.run_function(pc, args=regs[:4], sp=SP, max_steps=case.steps)
 
-        for reg_id, initial in zip(self.reg_ids, (*regs, SP, at.SENTINEL_LR | 1), strict=False):
+        for reg_id, initial in zip(self.reg_ids, (*regs, SP, ae.SENTINEL_LR | 1), strict=False):
             self.uc.reg_write(reg_id, initial)
         self.uc.reg_write(self.arm.UC_ARM_REG_APSR_NZCV, flags << 28)
         # Unicorn leaves predicated-out instructions out of its count.

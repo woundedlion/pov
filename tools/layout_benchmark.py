@@ -36,7 +36,7 @@ from layout_records import SearchDefaults
 import layout_search as ls
 
 CAMPAIGN_CODE = sorted({
-    "flash_layout.py", "hot_layout.py", "armv7m_trace.py", "elf32.py",
+    "flash_layout.py", "hot_layout.py", "armv7m_emulator.py", "armv7m_trace.py", "elf32.py",
     "cpp_roster.py", "teensy_gate.py", "qualify_phantasm.py",
     "parse_phantasm_profile.py", "parse_profile.py",
     *ls.SEARCH_CODE, *(p.name for p in lc.TOOLS_DIR.glob("layout_*.py")),
