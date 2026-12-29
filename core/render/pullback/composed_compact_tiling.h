@@ -95,6 +95,50 @@ struct SphereTilingAnyEdgeView {
   }
 };
 
+namespace tiling_layout {
+/** @brief Rounds a geometry block up to the next endpoint offset.
+ * @param bytes Geometry size.
+ * @return Size padded to maximum alignment. */
+constexpr size_t align(size_t bytes) {
+  constexpr size_t ALIGN = alignof(std::max_align_t);
+  return (bytes + ALIGN - 1) & ~(ALIGN - 1);
+}
+
+/** @brief Block bytes one encoding of a solid may need.
+ * @param solid Registry solid ordinal.
+ * @param records Encoding.
+ * @return Its larger build with rounding slack and alignment padding. */
+constexpr size_t encoded_bytes(unsigned solid, EdgeEncoding records) {
+  const uint32_t bytes = records == EdgeEncoding::STORED
+                             ? SPHERE_TILING_EDGE_BYTES[solid]
+                         : records == EdgeEncoding::DERIVED
+                             ? SPHERE_TILING_DERIVED_EDGE_BYTES[solid]
+                             : SPHERE_TILING_PACKED_EDGE_BYTES[solid];
+  return align(bytes + SphereTilingEdgeStore::ROUNDING_SLACK);
+}
+
+/** @brief Block bytes a solid needs at least.
+ * @param solid Registry solid ordinal.
+ * @return Its smallest encoding's need. */
+constexpr size_t least_bytes(unsigned solid) {
+  return std::min({encoded_bytes(solid, EdgeEncoding::STORED),
+                   encoded_bytes(solid, EdgeEncoding::DERIVED),
+                   encoded_bytes(solid, EdgeEncoding::PACKED)});
+}
+
+/** @brief Chooses an encoding for a geometry block.
+ * @param solid Registry solid ordinal.
+ * @param room Available bytes, sufficient for at least one encoding.
+ * @return First fitting encoding in stored, derived, packed order. */
+constexpr EdgeEncoding fitting(unsigned solid, size_t room) {
+  for (const auto records : {EdgeEncoding::STORED, EdgeEncoding::DERIVED})
+    if (encoded_bytes(solid, records) <= room)
+      return records;
+  return EdgeEncoding::PACKED;
+}
+
+} // namespace tiling_layout
+
 /**
  * @brief One solid's edge geometry for the compiled compact Tiling source,
  *        which admits every registry solid.
@@ -113,20 +157,14 @@ public:
    * BYTES less ROUNDING_SLACK. */
   static constexpr bool admits(unsigned solid) {
     return solid < Solids::NUM_ENTRIES &&
-           (fits(SPHERE_TILING_EDGE_BYTES[solid]) ||
-            fits(SPHERE_TILING_DERIVED_EDGE_BYTES[solid]) ||
-            fits(SPHERE_TILING_PACKED_EDGE_BYTES[solid]));
+           tiling_layout::least_bytes(solid) <= BYTES;
   }
 
   /** @brief The first encoding of a solid that fits the block.
    * @param solid Admitted registry solid ordinal.
    * @return STORED, else DERIVED, else PACKED. */
   static constexpr EdgeEncoding encoding(unsigned solid) {
-    if (fits(SPHERE_TILING_EDGE_BYTES[solid]))
-      return EdgeEncoding::STORED;
-    if (fits(SPHERE_TILING_DERIVED_EDGE_BYTES[solid]))
-      return EdgeEncoding::DERIVED;
-    return EdgeEncoding::PACKED;
+    return tiling_layout::fitting(solid, BYTES);
   }
 
   /** @brief The built solid's edges, which every frame samples.
@@ -156,11 +194,6 @@ public:
     return Geometry::build(solid, room, scratch_arena_a, scratch_arena_b,
                            narrow ? Indices::NARROW : Indices::COARSE);
   }
-
-private:
-  static constexpr bool fits(uint32_t bytes) {
-    return bytes + ROUNDING_SLACK <= BYTES;
-  }
 };
 
 /**
@@ -180,34 +213,13 @@ public:
 
   using Params = SphericalTilingSourceParams; ///< Tiling parameters.
 
-  /** @brief Block bytes one encoding of a solid may need.
-   * @param solid Admitted registry solid ordinal.
-   * @param records Encoding.
-   * @return Its larger build with rounding slack and alignment padding. */
-  static constexpr size_t encoded_bytes(unsigned solid, EdgeEncoding records) {
-    const uint32_t bytes = records == EdgeEncoding::STORED
-                               ? SPHERE_TILING_EDGE_BYTES[solid]
-                           : records == EdgeEncoding::DERIVED
-                               ? SPHERE_TILING_DERIVED_EDGE_BYTES[solid]
-                               : SPHERE_TILING_PACKED_EDGE_BYTES[solid];
-    return align(bytes + SphereTilingEdgeStore::ROUNDING_SLACK);
-  }
-
-  /** @brief Block bytes a solid needs at least.
-   * @param solid Admitted registry solid ordinal.
-   * @return Its smallest encoding's need. */
-  static constexpr size_t least_bytes(unsigned solid) {
-    return std::min({encoded_bytes(solid, EdgeEncoding::STORED),
-                     encoded_bytes(solid, EdgeEncoding::DERIVED),
-                     encoded_bytes(solid, EdgeEncoding::PACKED)});
-  }
-
   /** @brief Block bytes two endpoints need together at least.
    * @param from Outgoing tiling parameters.
    * @param to Incoming tiling parameters.
    * @return Sum of both admitted solids' smallest needs. */
   static constexpr size_t pair_bytes(const Params &from, const Params &to) {
-    return least_bytes(from.solid) + least_bytes(to.solid);
+    return tiling_layout::least_bytes(from.solid) +
+           tiling_layout::least_bytes(to.solid);
   }
 
   /** @brief Keeps the live parameters' geometry, as the single store does.
@@ -220,7 +232,8 @@ public:
         slots[1 - current].solid == live.solid)
       current = 1 - current;
     Slot &slot = slots[current];
-    const EdgeEncoding records = fitting(live.solid, block.size());
+    const EdgeEncoding records =
+        tiling_layout::fitting(live.solid, block.size());
     const bool thin = SphereTilingEdgeStore::thin_band(live);
     const bool narrow = thin &&
                         (slot.previous_thin || slot.solid == NO_SOLID) &&
@@ -287,11 +300,14 @@ private:
       target = source;
     bool rebuilt = false;
     if (source < 0 && target >= 0 &&
-        align(slots[target].geometry.bytes()) + least_bytes(from.solid) <=
+        tiling_layout::align(slots[target].geometry.bytes()) +
+                tiling_layout::least_bytes(from.solid) <=
             block.size()) {
       move(slots[target], 0);
-      const size_t offset = align(slots[target].geometry.bytes());
-      const EdgeEncoding records = fitting(from.solid, block.size() - offset);
+      const size_t offset =
+          tiling_layout::align(slots[target].geometry.bytes());
+      const EdgeEncoding records =
+          tiling_layout::fitting(from.solid, block.size() - offset);
       source = 1 - target;
       build(slots[source], from, narrow_for(from, records), records, offset);
       rebuilt = true;
@@ -300,16 +316,18 @@ private:
       size_t offset = 0;
       if (source >= 0) {
         move(slots[source], 0);
-        offset = align(slots[source].geometry.bytes());
+        offset = tiling_layout::align(slots[source].geometry.bytes());
       }
-      if (source < 0 || least_bytes(to.solid) > block.size() - offset) {
+      if (source < 0 ||
+          tiling_layout::least_bytes(to.solid) > block.size() - offset) {
         source = 1 - other;
-        const EdgeEncoding records =
-            fitting(from.solid, block.size() - least_bytes(to.solid));
+        const EdgeEncoding records = tiling_layout::fitting(
+            from.solid, block.size() - tiling_layout::least_bytes(to.solid));
         build(slots[source], from, narrow_for(from, records), records, 0);
-        offset = align(slots[source].geometry.bytes());
+        offset = tiling_layout::align(slots[source].geometry.bytes());
       }
-      const EdgeEncoding records = fitting(to.solid, block.size() - offset);
+      const EdgeEncoding records =
+          tiling_layout::fitting(to.solid, block.size() - offset);
       build(slots[other], to, narrow_for(to, records), records, offset);
       target = other;
       rebuilt = true;
@@ -331,22 +349,9 @@ private:
     bool previous_thin = false;
   };
 
-  static constexpr size_t align(size_t bytes) {
-    constexpr size_t ALIGN = alignof(std::max_align_t);
-    return (bytes + ALIGN - 1) & ~(ALIGN - 1);
-  }
-
   static bool narrow_for(const Params &params, EdgeEncoding records) {
     return records == EdgeEncoding::STORED &&
            SphereTilingEdgeStore::thin_band(params);
-  }
-
-  // The first encoding of a solid within a room, or its smallest.
-  static constexpr EdgeEncoding fitting(unsigned solid, size_t room) {
-    for (const auto records : {EdgeEncoding::STORED, EdgeEncoding::DERIVED})
-      if (encoded_bytes(solid, records) <= room)
-        return records;
-    return EdgeEncoding::PACKED;
   }
 
   static bool serves(const Slot &slot, const SphereTilingEdgeBand &band) {
