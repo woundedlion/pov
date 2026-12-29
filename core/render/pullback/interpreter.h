@@ -23,6 +23,7 @@
 
 #include "core/engine/concepts.h"
 #include "core/math/easing.h"
+#include "core/render/pullback/authored_sample.h"
 #include "core/render/pullback/operators/table.h"
 
 /**
@@ -1062,10 +1063,6 @@ private:
     bool distinct = false;
   };
 
-  static bool crossing_field(std::string_view id) {
-    return id == "weight-mode" || id == "coverage-mode" || id == "edge-width";
-  }
-
   static bool same_source_fields(const ChainOp &op, const void *from,
                                  const void *to) {
     const auto &runtime = op.op->runtime;
@@ -1088,7 +1085,8 @@ private:
     };
     for (uint16_t field = 0; field < op.op->schema_count; ++field) {
       const auto &info = op.op->schema[field];
-      if (crossing_field(info.id) || (!live(info, from) && !live(info, to)))
+      if (is_sample_crossing_field(info.id) ||
+          (!live(info, from) && !live(info, to)))
         continue;
       const auto *a = param(from, field);
       const auto *b = param(to, field);
@@ -1117,7 +1115,7 @@ private:
     const ParamFieldInfo &info = op.op->schema[field];
     if (op.stride == 2 ||
         (info.enum_count == 0 && info.curve != FieldCurve::SNAP) ||
-        (source_morph.index == index && !crossing_field(info.id)))
+        (source_morph.index == index && !is_sample_crossing_field(info.id)))
       return false;
     const auto &runtime = op.op->runtime;
     uint8_t *const current =

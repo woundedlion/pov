@@ -7,6 +7,7 @@
 /** @file authored_sample.h
  * @brief Authored planar source crossing and material selectors. */
 
+#include <string_view>
 #include <tuple>
 
 #include "core/render/pullback/authored_source.h"
@@ -72,6 +73,21 @@ sample_crossing_topology(const Extra &...extra) {
               "coverage-mode", &Params::coverage_mode, COVERAGE_MODE_IDS,
               static_cast<uint8_t>(ProjectionCoverageMode::WEIGHT)},
           extra...};
+}
+
+/** @brief Identifies fields shared by the Sample crossing families.
+ * @param id Catalog field id.
+ * @return Whether the id names a crossing control. */
+constexpr bool is_sample_crossing_field(std::string_view id) {
+  constexpr auto FIELDS = sample_crossing_fields<SampleCrossingParams>();
+  constexpr auto TOPOLOGY = sample_crossing_topology<SampleCrossingParams>();
+  for (const auto &field : FIELDS)
+    if (id == field.id)
+      return true;
+  for (const auto &field : TOPOLOGY)
+    if (id == field.id)
+      return true;
+  return false;
 }
 
 } // namespace Pullback
