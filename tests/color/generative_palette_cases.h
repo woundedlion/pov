@@ -763,6 +763,36 @@ inline void test_generative_palette_domain_invariants() {
   const Color4 last = baked.get(1.0f);
   HS_EXPECT_EQ(first.color, last.color);
   HS_EXPECT_EQ(first.alpha, last.alpha);
+
+  auto recipe = PaletteRecipes::profile(PaletteDomain::VIGNETTE,
+                                        PaletteHarmony::ANALOGOUS,
+                                        AxisCurve::CONSTANT, 0.31f);
+  recipe.easing = SegmentEase::COSINE;
+  const GenerativePalette vignette(recipe);
+  HS_EXPECT_NEAR(vignette.diagnose(0.05f).L, 0.5f * vignette.diagnose(0.1f).L,
+                 1e-5f);
+  HS_EXPECT_NEAR(vignette.diagnose(0.95f).L, 0.5f * vignette.diagnose(0.9f).L,
+                 1e-5f);
+
+  recipe.domain = PaletteDomain::FALLOFF;
+  constexpr float FADE_BEGIN = 2.0f / 3.0f;
+  for (int percent : {80, 90}) {
+    HS_CONTEXT("falloff_start_percent", percent);
+    const float end = percent / 100.0f;
+    recipe.falloff_start = end;
+    const GenerativePalette falloff(recipe);
+    float previous = falloff.diagnose(FADE_BEGIN).L;
+    HS_EXPECT_GT(previous, 0.0f);
+    HS_EXPECT_NEAR(falloff.diagnose((FADE_BEGIN + end) * 0.5f).L,
+                   0.5f * previous, 1e-5f);
+    for (int i = 1; i <= 32; ++i) {
+      const float t = FADE_BEGIN + (end - FADE_BEGIN) * (i / 32.0f);
+      const float current = falloff.diagnose(t).L;
+      HS_EXPECT_LE(current, previous);
+      previous = current;
+    }
+    HS_EXPECT_NEAR(falloff.diagnose(end - 1e-5f).L, 0.0f, 1e-5f);
+  }
 }
 
 /** @brief Morph policies expose the expected interpolation capabilities. */

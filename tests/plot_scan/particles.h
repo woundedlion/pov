@@ -52,7 +52,7 @@ struct ParticleDrawCapture {
   size_t plotted = 0;
 };
 
-/** @brief Optional fused deferred shaders preserve absent output. */
+/** @brief Fused trails pass original positions to the optional deferred shader. */
 inline void test_particle_system_fused_optional_deferred_shader() {
   constexpr int W = 96, H = 48;
   StubParticle particle;
@@ -70,8 +70,9 @@ inline void test_particle_system_fused_optional_deferred_shader() {
       ++fragments;
       HS_EXPECT_EQ(f.v3, form == 3 ? 0.25f : 0.5f);
     };
-    auto vertex = [](Fragment &) {};
-    auto deferred = [&](FragmentRegisters f, const math::Vector &) {
+    auto vertex = [](Fragment &f) { f.pos = -f.pos; };
+    auto deferred = [&](FragmentRegisters f, const math::Vector &orig) {
+      HS_EXPECT_VEC(orig, particle.history.get(f.v0 == 0.0f ? 0 : 1), 0.0f);
       ++deferred_calls;
       f.v3 = 0.25f;
     };

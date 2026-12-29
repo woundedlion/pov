@@ -295,6 +295,14 @@ class FabricationWiringTests(unittest.TestCase):
             fab.fabricate(revision, validate_only=True)
             return fab.validate_assembly_metadata.call_args
 
+    def test_centroid_export_uses_millimeters(self):
+        with tempfile.TemporaryDirectory() as directory, contextlib.ExitStack() as stack:
+            patch_fab_run(stack, Path(directory), fixture_export)
+            fab.fabricate(validate_only=True)
+            args, = [args for (stage, args), _ in fab.run_export.call_args_list if stage == "centroid"]
+            self.assertIn("--units", args)
+            self.assertEqual(args[args.index("--units") + 1], "mm")
+
     def test_rev12_validates_buffer_and_selects_revision_metadata(self):
         board = sexp.parse_one('(kicad_pcb (title_block (rev "1.2")))')
         comps = {"U1": {"value": "74AHCT125", "footprint": fab.REV12_BUFFER_FOOTPRINT, "dnp": False}}

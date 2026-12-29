@@ -410,14 +410,12 @@ inline void test_solid_builder_reclaims_intermediates() {
 constexpr Solids::OpStep META_STEP = {Solids::Op::META};
 
 /** Lowered-step buffer capacity: longest registered recipe or one-composite chain. */
-constexpr size_t MAX_LOWERED_STEPS = [] {
-  size_t longest = Solids::lowered_step_count(Solids::Recipe{0, &META_STEP, 1});
-  for (auto registry : Solids::all_registries())
-    for (const auto &entry : registry)
-      if (entry.recipe)
-        longest = std::max(longest, Solids::lowered_step_count(*entry.recipe));
-  return longest;
-}();
+constexpr size_t MAX_LOWERED_STEPS = std::max({
+    Solids::lowered_step_count(Solids::Recipe{0, &META_STEP, 1}),
+    Solids::max_lowered_step_count(Solids::simple_registry),
+    Solids::max_lowered_step_count(Solids::catalan_registry),
+    Solids::max_lowered_step_count(Solids::islamic_registry),
+});
 
 /**
  * @brief Asserts lowered replay equals authored recipe replay bitwise.

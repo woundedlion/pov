@@ -86,6 +86,16 @@ class MoveTests(unittest.TestCase):
             with self.assertRaises(error):
                 self.replay(move)
 
+    def test_replay_rejects_changed_slot_neighborhood(self):
+        slot = next(s for s in moves._slots(self.ref, self.ref.zones)
+                    if s.before == tuple(self.ref.zones["hot"][:2]))
+        record = moves._record(self.ref, [(slot, slot.before[::-1])])
+        self.assertEqual(set(self.replay([record])), {"a", "x"})
+        self.configure({"hot": ["a", "n", "x", "b", "c", "d", 64], "warm": ["y"], "cold": ["z"]},
+                       {"A": ["a"]})
+        with self.assertRaisesRegex(hl.RecipeDrift, "neighborhood"):
+            self.replay([record])
+
     def test_collateral_gate_checked_on_generation_and_replay(self):
         self.configure({"hot": ["a", 16352, "b", 16352, "x", "d"]}, {"B": ["a", "b", "d"]})
         conflict = {"d": self.base.placement["x"], "x": self.base.placement["d"]}

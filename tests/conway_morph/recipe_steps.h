@@ -11,6 +11,7 @@
 #include "tests/conway_morph/fixture.h"
 #include "tests/conway_morph/oracles.h"
 #include "tests/conway_morph/topology.h"
+#include "tests/vec_test_util.h"
 
 #include <algorithm>
 #include <array>
@@ -641,12 +642,7 @@ inline void test_opleg_step_paused_holds_frame() {
 
   auto identical = [](const std::vector<math::Vector> &a,
                       const std::vector<math::Vector> &b) {
-    if (a.size() != b.size() || a.empty())
-      return false;
-    for (size_t i = 0; i < a.size(); ++i)
-      if (a[i].x != b[i].x || a[i].y != b[i].y || a[i].z != b[i].z)
-        return false;
-    return true;
+    return !a.empty() && std::ranges::equal(a, b, vec_identical);
   };
 
   // Every paused draw repeats the frame the leg was holding.

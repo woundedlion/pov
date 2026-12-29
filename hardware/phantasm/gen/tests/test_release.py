@@ -512,6 +512,17 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "J2: expected terminal"):
             release.validate_fixed_placements(board)
 
+    def test_rev_1_2_checks_terminal_rotation_modulo_full_turn(self):
+        board = fab.read_board(self.fabrication_board())
+        terminal = next(fp for fp in F(board, "footprint")
+                        if connectivity.footprint_reference(fp) == "J2")
+        at = F(terminal, "at")[0]
+        at[3] = 90
+        with self.assertRaisesRegex(ValueError, "J2 at"):
+            release.validate_fixed_placements(board)
+        at[3] = -90
+        release.validate_fixed_placements(board)
+
     def test_rev_1_2_checks_mounting_pad_centers(self):
         board = fab.read_board(self.fabrication_board())
         hole = next(fp for fp in F(board, "footprint")

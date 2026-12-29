@@ -159,37 +159,35 @@ inline void test_underpass_alpha_fades_edge_tail() {
  *        sweep against std::atan2.
  */
 inline void test_fast_atan2() {
-  HS_EXPECT_NEAR(math::fast_atan2(0.0f, 0.0f), math::PI_F * 0.5f, 4e-3f);
-  HS_EXPECT_NEAR(math::fast_atan2(-0.0f, -1.0f), math::PI_F, 4e-3f);
-  HS_EXPECT_NEAR(math::fast_atan2(0.0f, 1.0f), 0.0f, 4e-3f);
-  HS_EXPECT_NEAR(math::fast_atan2(1.0f, 0.0f), math::PI_F * 0.5f, 4e-3f);
-  HS_EXPECT_NEAR(math::fast_atan2(0.0f, -1.0f), math::PI_F, 4e-3f);
-  HS_EXPECT_NEAR(math::fast_atan2(-1.0f, 0.0f), -math::PI_F * 0.5f, 4e-3f);
+  constexpr float ERROR_BOUND = 4e-3f;
+  static_assert(ERROR_BOUND <= math::FAST_ATAN2_MAX_ERROR);
+  HS_EXPECT_NEAR(math::fast_atan2(0.0f, 0.0f), math::PI_F * 0.5f, ERROR_BOUND);
+  HS_EXPECT_NEAR(math::fast_atan2(-0.0f, -1.0f), math::PI_F, ERROR_BOUND);
+  HS_EXPECT_NEAR(math::fast_atan2(0.0f, 1.0f), 0.0f, ERROR_BOUND);
+  HS_EXPECT_NEAR(math::fast_atan2(1.0f, 0.0f), math::PI_F * 0.5f, ERROR_BOUND);
+  HS_EXPECT_NEAR(math::fast_atan2(0.0f, -1.0f), math::PI_F, ERROR_BOUND);
+  HS_EXPECT_NEAR(math::fast_atan2(-1.0f, 0.0f), -math::PI_F * 0.5f,
+                 ERROR_BOUND);
 
   for (int i = 0; i < 64; ++i) {
     float a = -math::PI_F + (i * 2.0f * math::PI_F) / 64.0f;
     float y = std::sin(a);
     float x = std::cos(a);
-    HS_EXPECT_NEAR(math::fast_atan2(y, x), std::atan2(y, x), 4e-3f);
+    HS_EXPECT_NEAR(math::fast_atan2(y, x), std::atan2(y, x), ERROR_BOUND);
   }
 
   // Peak-error point, between the sweep's samples.
   {
     float a = -2.5702f, y = std::sin(a), x = std::cos(a);
-    HS_EXPECT_NEAR(math::fast_atan2(y, x), std::atan2(y, x), 4e-3f);
+    HS_EXPECT_NEAR(math::fast_atan2(y, x), std::atan2(y, x), ERROR_BOUND);
   }
 }
 
-/** @brief Shared azimuth units and conservative angular error bounds. */
-inline void test_shared_angle_helpers() {
+/** @brief Azimuth is measured in signed half turns. */
+inline void test_half_turns() {
   HS_EXPECT_EQ(math::half_turns(math::Vector(1, 0, 1)), 0.25f);
   HS_EXPECT_EQ(math::half_turns(math::Vector(-1, 0, 0)), 1.0f);
   HS_EXPECT_EQ(math::half_turns(math::Vector(0, 0, -1)), -0.5f);
-  HS_EXPECT_TRUE(std::abs(math::fast_acos(0.0807f) - std::acos(0.0807f)) <=
-                 math::FAST_ACOS_MAX_ERROR);
-  const float ANGLE = -2.5702f;
-  HS_EXPECT_TRUE(std::abs(math::fast_atan2(std::sin(ANGLE), std::cos(ANGLE)) -
-                          ANGLE) <= math::FAST_ATAN2_MAX_ERROR);
 }
 
 /**
@@ -310,6 +308,7 @@ inline void test_constexpr_sqrt() {
  * @brief Checks fast_acos's peak error, clamping and NaN result.
  */
 inline void test_fast_acos() {
+  static_assert(math::FAST_ACOS_PEAK_ERROR <= math::FAST_ACOS_MAX_ERROR);
   HS_EXPECT_NEAR(math::fast_acos(1.0f), 0.0f, 2e-4f);
   HS_EXPECT_NEAR(math::fast_acos(-1.0f), math::PI_F, 2e-4f);
   HS_EXPECT_NEAR(math::fast_acos(0.0f), math::PI_F * 0.5f, 2e-4f);
@@ -2724,7 +2723,7 @@ inline int run_3dmath_tests() {
   HS_RUN(test_tetrahedral_after_dodecahedral);
 
   HS_RUN(test_fast_atan2);
-  HS_RUN(test_shared_angle_helpers);
+  HS_RUN(test_half_turns);
   HS_RUN(test_diamond_angle);
   HS_RUN(test_fast_reciprocal);
   HS_RUN(test_fast_rsqrt);

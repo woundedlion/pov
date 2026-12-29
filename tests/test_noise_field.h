@@ -460,6 +460,27 @@ inline void for_each_curl_sample(int longitudes, Sample sample) {
   }
 }
 
+/** @brief Clamped curl from a finite-difference noise gradient.
+ * @param noise Prepared noise generator.
+ * @param basis Noise octave structure.
+ * @param q Noise coordinate.
+ * @param v Unit sphere direction.
+ * @return Curl tangent with length at most one. */
+inline math::Vector reference_curl_tangent(const FastNoiseLite &noise,
+                                           math::NoiseBasis basis,
+                                           const math::Vector &q,
+                                           const math::Vector &v) {
+  const auto gradient =
+      math::tetrahedral_gradient(q, [&](const math::Vector &point) {
+        return math::sample_noise_octaves(noise, basis, point);
+      });
+  math::Vector tangent = math::cross(v, gradient);
+  const float length = tangent.length();
+  if (length > 1.0f)
+    tangent /= length;
+  return tangent;
+}
+
 /** @brief Analytic simplex curl stays within the finite-difference reference error bounds. */
 inline void test_noise_field_simplex_curl_approximation() {
   const FastNoiseLite noise = make_noise(7127);
@@ -469,15 +490,8 @@ inline void test_noise_field_simplex_curl_approximation() {
   for_each_curl_sample(48, [&](const math::Vector &v, const math::Vector &q) {
     const math::Vector analytic = math::sample_simplex_curl_tangent(
         noise, q, v, math::TangentLimit::CLAMP);
-    const math::Vector reference_gradient =
-        math::tetrahedral_gradient(q, [&](const math::Vector &point) {
-          return math::sample_noise_octaves(noise, math::NoiseBasis::SIMPLEX,
-                                            point);
-        });
-    math::Vector reference = math::cross(v, reference_gradient);
-    const float length = reference.length();
-    if (length > 1.0f)
-      reference /= length;
+    const auto reference =
+        reference_curl_tangent(noise, math::NoiseBasis::SIMPLEX, q, v);
     const float error = (analytic - reference).length();
     max_error = hs_test::fold_worst(max_error, error);
     total_error += error;
@@ -489,8 +503,7 @@ inline void test_noise_field_simplex_curl_approximation() {
   HS_EXPECT_LT(total_error / samples, 0.03f);
 }
 
-/** @brief Clamped curl tangents are finite and orthogonal, with length at most
- *  one and mean length above one half. */
+/** @brief Clamped octave curl tangents match the finite-difference reference. */
 inline void test_noise_field_curl_tangent() {
   const FastNoiseLite noise = make_noise(7127);
   for (math::NoiseBasis basis :
@@ -501,6 +514,7 @@ inline void test_noise_field_curl_tangent() {
     for_each_curl_sample(24, [&](const math::Vector &v, const math::Vector &q) {
       const math::Vector u = math::sample_curl_tangent(
           noise, basis, q, v, math::TangentLimit::CLAMP);
+      HS_EXPECT_VEC(u, reference_curl_tangent(noise, basis, q, v), 1e-4f);
       magnitude_sum += u.length();
       ++samples;
       HS_EXPECT_TRUE(math::finite(u));
@@ -570,12 +584,8 @@ inline void test_half_radian_exp_map_approximation() {
         const math::Vector exact = sphere_exp_reference(v, displacement);
         const math::Vector approximate =
             math::sphere_exp_map_half_radian(v, displacement);
-        max_error =
-            hs_test::fold_worst(max_error, fabsf(exact.x - approximate.x));
-        max_error =
-            hs_test::fold_worst(max_error, fabsf(exact.y - approximate.y));
-        max_error =
-            hs_test::fold_worst(max_error, fabsf(exact.z - approximate.z));
+        max_error = hs_test::fold_worst(
+            max_error, max_component_delta(exact, approximate));
       }
     }
   }

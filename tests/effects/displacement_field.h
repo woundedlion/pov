@@ -8,6 +8,7 @@
 
 #include "core/math/spherical.h"
 #include "effects/DisplacementField.h"
+#include "effects/common/palette_recipes.h"
 #include "tests/color_test_util.h"
 #include "tests/effects/fixture.h"
 
@@ -417,8 +418,7 @@ inline void test_displacement_field_hue_table_fidelity() {
   int default_srgb_delta = 0;
   int cyclic_srgb_delta = 0;
   for (uint32_t seed = 0; seed < 12; ++seed) {
-    GenerativePalette palette(PaletteRecipes::profile(
-        PaletteDomain::MIRROR, PaletteHarmony::ANALOGOUS, AxisCurve::CONSTANT,
+    GenerativePalette palette(EffectPaletteRecipes::displacement_field(
         PaletteRecipes::hue_turns(seed * 17u)));
     for (int color_index = 0; color_index < 48; ++color_index) {
       Color4 base = palette.get((color_index + 0.5f) / 48.0f);

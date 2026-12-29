@@ -702,6 +702,7 @@ inline void test_palette_wrappers() {
   HS_EXPECT_EQ(vig.get(0.0f).color.r, 0);
   HS_EXPECT_EQ(vig.get(1.0f).color.r, 0);
   HS_EXPECT_NEAR(vig.get(0.1f).color.r, 32768, 2);
+  HS_EXPECT_NEAR(vig.get(0.9f).color.r, 32768, 2);
   HS_EXPECT_EQ(vig.get(0.5f).color.r, white.get(0.5f).color.r);
 
   // Transparent vignette = InsetModifier + EdgeAlphaShade: alpha (not color)
@@ -714,6 +715,8 @@ inline void test_palette_wrappers() {
   HS_EXPECT_NEAR(tv.get(0.0f).alpha, 0.0f, 1e-3f); // edge -> transparent
   HS_EXPECT_NEAR(tv.get(0.1f).alpha, 0.5f, 1e-2f); // quintic(0.5) = 0.5
   HS_EXPECT_NEAR(tv.get(0.5f).alpha, 1.0f, 1e-3f); // middle -> opaque
+  HS_EXPECT_NEAR(tv.get(0.9f).alpha, 0.5f, 1e-2f);
+  HS_EXPECT_NEAR(tv.get(1.0f).alpha, 0.0f, 1e-3f);
 
   // AlphaFalloffShade scales alpha by the falloff function.
   AlphaFalloffShade afs(half_falloff);

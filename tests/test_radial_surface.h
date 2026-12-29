@@ -64,21 +64,16 @@ inline std::array<Surface::Knot, N + 1> balanced_sine_sweep(float offset) {
   return knots;
 }
 
-/** @brief Double-precision chart point for the independent intersection oracle. */
-struct ReferencePoint {
-  double x, y;
-};
-
 /** @param a,b Chart vectors.
  * @return Signed determinant. */
-inline double reference_cross(ReferencePoint a, ReferencePoint b) {
+inline double reference_cross(OraclePoint2D a, OraclePoint2D b) {
   return a.x * b.y - a.y * b.x;
 }
 
 /** @param c Similarity multiplier.
  * @param v Unit-star vertex.
  * @return Vertex after the similarity transform. */
-inline ReferencePoint reference_multiply(Surface::Knot c, ReferencePoint v) {
+inline OraclePoint2D reference_multiply(Surface::Knot c, OraclePoint2D v) {
   return {c.real * v.x - c.imag * v.y, c.imag * v.x + c.real * v.y};
 }
 
@@ -113,7 +108,7 @@ inline double area_reference(const Surface &surface, Surface::Point p,
  * @param sides Outer tip count.
  * @param ratio Inner-to-outer radius ratio.
  * @return Earliest knot coordinate, or -1 for an uncovered point. */
-inline double reference_hit(ReferencePoint p,
+inline double reference_hit(OraclePoint2D p,
                             std::span<const Surface::Knot> knots, int sides,
                             double ratio) {
   constexpr double TAU = 2.0 * std::numbers::pi;
@@ -124,18 +119,18 @@ inline double reference_hit(ReferencePoint p,
       const double angle_b = TAU * (edge + 1) / (2 * sides);
       const double ra = (edge & 1) ? ratio : 1.0;
       const double rb = (edge & 1) ? 1.0 : ratio;
-      const ReferencePoint unit_a{ra * std::cos(angle_a),
-                                  ra * std::sin(angle_a)};
-      const ReferencePoint unit_b{rb * std::cos(angle_b),
-                                  rb * std::sin(angle_b)};
+      const OraclePoint2D unit_a{ra * std::cos(angle_a),
+                                 ra * std::sin(angle_a)};
+      const OraclePoint2D unit_b{rb * std::cos(angle_b),
+                                 rb * std::sin(angle_b)};
       const auto a = reference_multiply(knots[i], unit_a);
       const auto b = reference_multiply(knots[i], unit_b);
       const auto end_a = reference_multiply(knots[i + 1], unit_a);
       const auto end_b = reference_multiply(knots[i + 1], unit_b);
-      const ReferencePoint da{end_a.x - a.x, end_a.y - a.y};
-      const ReferencePoint e{b.x - a.x, b.y - a.y};
-      const ReferencePoint de{end_b.x - end_a.x - e.x, end_b.y - end_a.y - e.y};
-      const ReferencePoint pa{p.x - a.x, p.y - a.y};
+      const OraclePoint2D da{end_a.x - a.x, end_a.y - a.y};
+      const OraclePoint2D e{b.x - a.x, b.y - a.y};
+      const OraclePoint2D de{end_b.x - end_a.x - e.x, end_b.y - end_a.y - e.y};
+      const OraclePoint2D pa{p.x - a.x, p.y - a.y};
       const double c = reference_cross(pa, e);
       const double l = reference_cross(pa, de) - reference_cross(da, e);
       const double q = -reference_cross(da, de);
@@ -153,7 +148,7 @@ inline double reference_hit(ReferencePoint p,
       for (double t : roots) {
         if (t < -1e-8 || t > 1 + 1e-8)
           continue;
-        const ReferencePoint edge_at_root{e.x + t * de.x, e.y + t * de.y};
+        const OraclePoint2D edge_at_root{e.x + t * de.x, e.y + t * de.y};
         const double length2 =
             edge_at_root.x * edge_at_root.x + edge_at_root.y * edge_at_root.y;
         if (length2 < 1e-24)
@@ -224,9 +219,9 @@ inline void test_radial_surface_descending_root_cancellation() {
   const auto vertex = surface.vertex(0);
   const auto edge = surface.edge(0);
   Surface::Point p{vertex.x + 0.5f * edge.x, vertex.y + 0.5f * edge.y};
-  const ReferencePoint delta{double(knots[1].real) - 1, knots[1].imag};
-  const ReferencePoint edge_delta{delta.x * edge.x - delta.y * edge.y,
-                                  delta.y * edge.x + delta.x * edge.y};
+  const OraclePoint2D delta{double(knots[1].real) - 1, knots[1].imag};
+  const OraclePoint2D edge_delta{delta.x * edge.x - delta.y * edge.y,
+                                 delta.y * edge.x + delta.x * edge.y};
   const double determinant =
       reference_cross({vertex.x, vertex.y}, {edge.x, edge.y});
   const double quadratic =
@@ -525,17 +520,13 @@ inline void test_radial_surface_footprint_witness() {
   const std::array knots{polar_knot<Surface::Knot>(0, PHASE),
                          polar_knot<Surface::Knot>(1, PHASE)};
   surface.prepare(scratch_arena_a, 7, .382f, knots);
-  auto inside = [&](ReferencePoint p) {
-    bool result = false;
-    for (int i = 0; i < 14; ++i) {
-      const auto va = surface.vertex(i), vb = surface.vertex((i + 1) % 14);
-      const auto a = reference_multiply(knots[1], {va.x, va.y});
-      const auto b = reference_multiply(knots[1], {vb.x, vb.y});
-      if ((a.y > p.y) != (b.y > p.y) &&
-          p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x)
-        result = !result;
-    }
-    return result;
+  std::array<OraclePoint2D, 14> outline;
+  for (int i = 0; i < 14; ++i) {
+    const auto v = surface.vertex(i);
+    outline[i] = reference_multiply(knots[1], {v.x, v.y});
+  }
+  auto inside = [&](OraclePoint2D corner) {
+    return polygon_distance_oracle(outline, corner) <= 0;
   };
   uint32_t certificates = 0, failures = 0;
   auto check = [&](Surface::Point p, Surface::Point dx, Surface::Point dy) {
@@ -557,8 +548,8 @@ inline void test_radial_surface_footprint_witness() {
             {-.011f * sinf(angle), .011f * cosf(angle)});
     }
   for (int edge = 0; edge < 14; ++edge) {
-    const auto va = surface.vertex(edge), ve = surface.edge(edge);
-    const auto a = reference_multiply(knots[1], {va.x, va.y});
+    const auto ve = surface.edge(edge);
+    const auto a = outline[edge];
     const auto e = reference_multiply(knots[1], {ve.x, ve.y});
     for (int i = 0; i <= 100; ++i)
       for (float epsilon : {-1e-5f, -1e-7f, 0.0f, 1e-7f, 1e-5f}) {

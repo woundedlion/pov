@@ -13,6 +13,14 @@
 
 namespace hs_test::composed_effect_tests {
 
+/** @brief Source selector for planar morph probes.
+ * @tparam B Effect binding. */
+template <typename B>
+using PlanarMorphSource =
+    Pullback::Source::Planar<B, Pullback::Source::PlanarKind::GRID,
+                             Pullback::Source::PlanarKind::SPIRAL,
+                             Pullback::Source::PlanarKind::BANDS>;
+
 /** @brief Rebinds the grid sample to the planar selector. */
 template <typename Pipeline> struct PlanarMorphPipeline;
 
@@ -23,11 +31,9 @@ struct PlanarMorphPipeline<
     Pullback::Pipeline<B, Rotate, Displace, Project, Sample, Tail...>> {
   using Type = Pullback::Pipeline<
       B, Rotate, Displace, Project,
-      Pullback::Stage::Sample<
-          Pullback::Source::Planar<B, Pullback::Source::PlanarKind::GRID,
-                                   Pullback::Source::PlanarKind::SPIRAL,
-                                   Pullback::Source::PlanarKind::BANDS>,
-          typename Sample::WeightPolicy, typename Sample::CoveragePolicy>,
+      Pullback::Stage::Sample<PlanarMorphSource<B>,
+                              typename Sample::WeightPolicy,
+                              typename Sample::CoveragePolicy>,
       Tail...>;
 };
 
@@ -147,9 +153,7 @@ inline void test_cross_kind_source_morph() {
   using namespace Pullback;
   using FX = PlanarMorphProbe;
   using Selector = FX::Params::Family<"source">;
-  using Planar =
-      Source::Planar<FX::Binding, Source::PlanarKind::GRID,
-                     Source::PlanarKind::SPIRAL, Source::PlanarKind::BANDS>;
+  using Planar = PlanarMorphSource<FX::Binding>;
   using Grid = Source::Grid<
       SourceProvider<FX::Binding, GridSourceParams, "source_grid">>;
   using Spiral = Source::Spiral<
@@ -236,9 +240,7 @@ inline void test_same_kind_source_morph() {
   using FX = PlanarMorphProbe;
   using Grid = Source::Grid<
       SourceProvider<FX::Binding, GridSourceParams, "source_grid">>;
-  using Planar =
-      Source::Planar<FX::Binding, Source::PlanarKind::GRID,
-                     Source::PlanarKind::SPIRAL, Source::PlanarKind::BANDS>;
+  using Planar = PlanarMorphSource<FX::Binding>;
   reset_globals();
   FX effect;
   effect.init();
@@ -272,9 +274,7 @@ inline void test_rounded_easing_keeps_incoming_spiral() {
   using FX = PlanarMorphProbe;
   using Spiral = Source::Spiral<
       SourceProvider<FX::Binding, SpiralSourceParams, "source_spiral">>;
-  using Planar =
-      Source::Planar<FX::Binding, Source::PlanarKind::GRID,
-                     Source::PlanarKind::SPIRAL, Source::PlanarKind::BANDS>;
+  using Planar = PlanarMorphSource<FX::Binding>;
   reset_globals();
   FX effect;
   effect.init();

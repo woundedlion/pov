@@ -2118,25 +2118,22 @@ inline void test_shader_chain_knotwork_ring_crossings() {
   using namespace Pattern::knotwork_detail;
   auto weaves = std::make_unique<FaceWeaveCache>();
   auto solids = std::make_unique<PolygonSolidCache>();
-  SphereKnotwork::Params maximal;
-  maximal.solid =
+  SphereKnotwork::Params params;
+  params.solid =
       static_cast<uint8_t>(KnotworkSolid::TRUNCATED_ICOSIDODECAHEDRON);
-  maximal.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
+  params.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
+  params.weave = 1.0f;
   auto lines = std::make_unique<FaceWeave::Lines>();
   for (uint8_t center = static_cast<uint8_t>(KnotworkCenter::RING);
        center < std::size(KnotworkCatalog::CENTER_IDS); ++center) {
     HS_CONTEXT("center", center);
     int ring_visits = 0;
-    maximal.center = center;
-    maximal.output = static_cast<uint8_t>(KnotworkOutput::RIBBONS);
-    maximal.vertex = 0;
-    maximal.weave = 1.0f;
-    maximal.curve = static_cast<uint8_t>(KnotworkCurve::CELTIC);
+    params.center = center;
     for (uint8_t motif = 0; motif < std::size(KnotworkCatalog::MOTIF_IDS);
          ++motif) {
       HS_CONTEXT("motif", motif);
-      maximal.motif = motif;
-      const auto prepared = SphereKnotwork::prepare(maximal, *weaves, *solids);
+      params.motif = motif;
+      const auto prepared = SphereKnotwork::prepare(params, *weaves, *solids);
       for (const auto *weave : prepared.weaves) {
         if (!weave)
           break;
