@@ -281,6 +281,36 @@ class RemoteBuildTests(unittest.TestCase):
         self.assertNotIn("error", record)
         self.assertEqual((directory / archive.name).read_bytes(), good)
 
+    def test_status_retries_zip_without_overwriting_local_outcome(self):
+        archive = self.root / "engine.zip"
+        good = b"verified bundle"
+        for job, state, error in (("install", "remote-unknown", None), ("check", "failed", "local checks failed")):
+            with self.subTest(job=job):
+                request = self.make_interrupted_build(
+                    "passed", 0, request_job=job, state=state,
+                    artifact=archive.name, sha256=hashlib.sha256(good).hexdigest())
+                if error:
+                    record = self.latest_request()
+                    record["error"] = error
+                    request.write_text(json.dumps(record), encoding="utf-8")
+
+                for payload in (b"incomplete", good):
+                    archive.write_bytes(payload)
+                    result = self.run_harness(self.root, "-Status")
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    record = self.latest_request()
+                    self.assertEqual(record["state"], "failed" if error else "remote-completed")
+                    if error:
+                        self.assertEqual(record["error"], error)
+                    else:
+                        self.assertNotIn("error", record)
+                    staged = request.parent / archive.name
+                    if payload == good:
+                        self.assertEqual(staged.read_bytes(), good)
+                    else:
+                        self.assertIn("Worker ZIP SHA-256 mismatch", result.stderr)
+                        self.assertFalse(staged.exists())
+
     def test_extracts_valid_engine_bundle(self):
         path = self.make_bundle("valid", "engine/", "engine/module.wasm")
         result = self.run_harness(path)

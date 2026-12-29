@@ -535,7 +535,7 @@ try {
                 throw "Worker ZIP is unavailable for $($record.workerRunId)."
             }
         } catch {
-            if ($Action -eq 'status') { Save-Failure $record $_.Exception.Message }
+            if ($Action -eq 'status' -and $workerOnly) { Save-Failure $record $_.Exception.Message }
             throw
         }
         if ($workerOnly) {
