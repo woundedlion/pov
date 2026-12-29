@@ -579,9 +579,8 @@ public:
     const float life0_frames =
         static_cast<float>(block.life0_16) * (1.0f / 16.0f);
     const float life0_sec = life0_frames / fps_value;
-    const float gen_life_sec = fmaxf(
-        fade_floor_seconds,
-        life0_sec * powf(block.fork_ttl(), static_cast<float>(generation)));
+    const float gen_life_sec =
+        generation_life_seconds(life0_sec, block.fork_ttl(), generation);
     return static_cast<uint32_t>(
         std::max(1l, lroundf(gen_life_sec * fps_value *
                              static_cast<float>(BRANCH_TIME_SCALE))));
@@ -1356,12 +1355,15 @@ private:
     }
   }
 
+  HS_HOT_INLINE float generation_life_seconds(float base_seconds, float ttl,
+                                              uint8_t generation) const {
+    return fmaxf(fade_floor_seconds,
+                 base_seconds * powf(ttl, static_cast<float>(generation)));
+  }
+
   HS_FLASH_MEMBER uint32_t compute_gen_life_q8(uint8_t generation) const {
-    const float sec =
-        fmaxf(fade_floor_seconds,
-              params.fade_seconds *
-                  powf(params.fork_ttl, static_cast<float>(generation)));
-    return seconds_to_q8(sec);
+    return seconds_to_q8(generation_life_seconds(params.fade_seconds,
+                                                 params.fork_ttl, generation));
   }
 
   HS_FLASH_MEMBER void
