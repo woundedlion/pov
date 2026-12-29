@@ -7,6 +7,7 @@
 #include "core/math/cube_projection.h"
 #include "core/math/math_constants.h"
 #include "core/math/polyhedral_atlas.h"
+#include "core/math/projection_patterns.h"
 #include "core/math/projections.h"
 #include "core/mesh/solid_tables.h"
 #include "core/pattern/polyhedron_quad_grid.h"
@@ -163,24 +164,7 @@ inline constexpr uint8_t FOLDED_FLAG = 1U << 0;
 /** Render-space divisor floor that caps gnomonic coordinates near 1000. */
 inline constexpr float GNOMONIC_AXIS_EPS = 1e-3f;
 
-/**
- * @brief Rational singularity weight f^2 r / (f^2 r + s), with r and s the
- *        squared distances and f the fade sharpness floored at 1e-3.
- * @param regular_distance_sq Squared-distance term that vanishes at the
- *                            singularity.
- * @param singular_distance_sq Squared-distance term that vanishes at the
- *                             regular locus.
- * @param singularity_fade Attenuation sharpness: 1 reaches the regular locus;
- *                         20 confines the fade to a narrow cap.
- * @return Weight in [0, 1]: 0 at the singularity, 1 on the regular locus.
- */
-__attribute__((always_inline)) inline float
-singularity_attenuation(float regular_distance_sq, float singular_distance_sq,
-                        float singularity_fade) {
-  const float pf = singularity_fade > 1e-3f ? singularity_fade : 1e-3f;
-  const float scaled_distance_sq = pf * pf * regular_distance_sq;
-  return scaled_distance_sq / (scaled_distance_sq + singular_distance_sq);
-}
+using projections::singularity_attenuation;
 
 /**
  * @brief Singularity weight of the equirectangular projection, singular at the
