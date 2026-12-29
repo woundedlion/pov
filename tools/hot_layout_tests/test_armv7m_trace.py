@@ -649,6 +649,21 @@ class Armv7mTraceHarnessTests(TempDirCase):
         }}
 
     @unittest.skipUnless(at.unicorn_available(), "Unicorn is optional")
+    def test_unicorn_propagates_fpu_setup_errors(self) -> None:
+        image, manifest = self._unicorn_image()
+        unicorn, arm = at._import_unicorn()
+        reg_write = unicorn.Uc.reg_write
+        for register in (arm.UC_ARM_REG_C1_C0_2, arm.UC_ARM_REG_FPEXC):
+            def write(uc, reg, value):
+                if reg == register:
+                    raise RuntimeError("FPU register write failed")
+                reg_write(uc, reg, value)
+
+            with self.subTest(register=register), patch.object(unicorn.Uc, "reg_write", write):
+                with self.assertRaisesRegex(RuntimeError, "FPU register write failed"):
+                    at.UnicornPhantasmTracer(image, manifest)
+
+    @unittest.skipUnless(at.unicorn_available(), "Unicorn is optional")
     def test_unicorn_restores_state_and_advances_untraced_frames(self) -> None:
         image, manifest = self._unicorn_image()
         tracer = at.UnicornPhantasmTracer(image, manifest)

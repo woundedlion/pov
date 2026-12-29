@@ -2078,16 +2078,8 @@ class UnicornPhantasmTracer:
 
         # Enable Cortex-M7 VFPv5-D16 (CP10 + CP11 full access).
         self._write_u32(_CPACR_ADDR, 0x00F00000)
-        if hasattr(arm_const, "UC_ARM_REG_C1_C0_2"):
-            try:
-                self._uc.reg_write(arm_const.UC_ARM_REG_C1_C0_2, 0x00F00000)
-            except Exception:
-                pass
-        if hasattr(arm_const, "UC_ARM_REG_FPEXC"):
-            try:
-                self._uc.reg_write(arm_const.UC_ARM_REG_FPEXC, 0x40000000)
-            except Exception:
-                pass
+        self._uc.reg_write(arm_const.UC_ARM_REG_C1_C0_2, 0x00F00000)
+        self._uc.reg_write(arm_const.UC_ARM_REG_FPEXC, 0x40000000)
 
         self._resolve_required_symbols()
         self._sym_segment_id = self._resolve_segment_id()
@@ -2318,22 +2310,19 @@ class UnicornPhantasmTracer:
         arm = self._arm
         self._uc.mem_write(_DTCM_BASE, self._dtcm_snapshot)
         self._uc.mem_write(_RAM2_BASE, self._ram2_snapshot)
-        for reg_name in (
-            "UC_ARM_REG_R0", "UC_ARM_REG_R1", "UC_ARM_REG_R2", "UC_ARM_REG_R3",
-            "UC_ARM_REG_R4", "UC_ARM_REG_R5", "UC_ARM_REG_R6", "UC_ARM_REG_R7",
-            "UC_ARM_REG_R8", "UC_ARM_REG_R9", "UC_ARM_REG_R10", "UC_ARM_REG_R11",
-            "UC_ARM_REG_R12", "UC_ARM_REG_FPSCR",
+        for reg in (
+            arm.UC_ARM_REG_R0, arm.UC_ARM_REG_R1, arm.UC_ARM_REG_R2, arm.UC_ARM_REG_R3,
+            arm.UC_ARM_REG_R4, arm.UC_ARM_REG_R5, arm.UC_ARM_REG_R6, arm.UC_ARM_REG_R7,
+            arm.UC_ARM_REG_R8, arm.UC_ARM_REG_R9, arm.UC_ARM_REG_R10, arm.UC_ARM_REG_R11,
+            arm.UC_ARM_REG_R12, arm.UC_ARM_REG_FPSCR,
+            arm.UC_ARM_REG_D0, arm.UC_ARM_REG_D1, arm.UC_ARM_REG_D2, arm.UC_ARM_REG_D3,
+            arm.UC_ARM_REG_D4, arm.UC_ARM_REG_D5, arm.UC_ARM_REG_D6, arm.UC_ARM_REG_D7,
+            arm.UC_ARM_REG_D8, arm.UC_ARM_REG_D9, arm.UC_ARM_REG_D10, arm.UC_ARM_REG_D11,
+            arm.UC_ARM_REG_D12, arm.UC_ARM_REG_D13, arm.UC_ARM_REG_D14, arm.UC_ARM_REG_D15,
         ):
-            reg = getattr(arm, reg_name, None)
-            if reg is not None:
-                self._uc.reg_write(reg, 0)
-        for idx in range(16):
-            dreg = getattr(arm, f"UC_ARM_REG_D{idx}", None)
-            if dreg is not None:
-                self._uc.reg_write(dreg, 0)
-        if hasattr(arm, "UC_ARM_REG_CPSR"):
-            # Clear NZCV flags while preserving Thumb mode bit (T=0x20).
-            self._uc.reg_write(arm.UC_ARM_REG_CPSR, 0x30)
+            self._uc.reg_write(reg, 0)
+        # Clear NZCV flags while preserving Thumb mode bit (T=0x20).
+        self._uc.reg_write(arm.UC_ARM_REG_CPSR, 0x30)
         self._uc.reg_write(arm.UC_ARM_REG_SP, self._estack & ~7)
         self._sim_us = 0
         self._sync_sim_clocks()
