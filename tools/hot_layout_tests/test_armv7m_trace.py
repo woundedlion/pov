@@ -282,6 +282,8 @@ class Armv7mTraceHarnessTests(TempDirCase):
     def test_reserved_load_store_encodings_are_unsupported(self) -> None:
         base = 0x60010000
         for hw1, hw2 in (
+            (0xE810, 0x0006),  # multiple transfer with P=0, U=0
+            (0xE980, 0x0006),  # multiple transfer with P=1, U=1
             (0xF8F0, 0x1000),  # size 3
             (0xF9D0, 0x1000),  # signed word load
             (0xF980, 0x1000),  # signed store

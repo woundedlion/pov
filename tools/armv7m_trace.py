@@ -1096,7 +1096,7 @@ class Armv7mEmulator:
             return next_pc, False
 
         # Load/store multiple: LDMIA.W, STMIA.W, LDMDB.W, STMDB.W (PUSH.W / POP.W)
-        if (hw1 & 0xFE40) == 0xE800:
+        if (hw1 & 0xFFC0) in (0xE880, 0xE900):
             increment_after = not (hw1 & 0x0100)
             wback = bool((hw1 >> 5) & 1)
             is_load = bool((hw1 >> 4) & 1)
