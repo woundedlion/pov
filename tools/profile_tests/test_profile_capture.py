@@ -435,18 +435,20 @@ class TestMain(unittest.TestCase):
             self.assertIn("ok", handle.read())
 
     def test_a_serial_drop_removes_the_partial_capture(self):
-        opened = FakeSerial("COM3")
-        stderr = io.StringIO()
-        with mock.patch.object(opened, "read", side_effect=[
-                b"HS_CHECK failed: breadcrumb\n", _SerialException("USB disconnected")]), \
-                contextlib.redirect_stderr(stderr):
-            with self.assertRaises(SystemExit) as caught:
-                self._run(opened)
-        self.assertIn("HS_CHECK failed: breadcrumb", stderr.getvalue())
-        self.assertIn("COM3 dropped after 1 lines: USB disconnected",
-                      str(caught.exception))
-        self.assertFalse(os.path.exists(self.out))
-        self.assertTrue(opened.closed)
+        line = b"HS_CHECK failed: breadcrumb\n"
+        for operation, failure in (
+            ("read", mock.patch.object(FakeSerial, "read", side_effect=[line, _SerialException("USB disconnected")])),
+            ("in_waiting", mock.patch.object(FakeSerial, "in_waiting", new_callable=mock.PropertyMock,
+                                             side_effect=[len(line), OSError("USB disconnected")])),
+        ):
+            with self.subTest(operation=operation), failure, contextlib.redirect_stderr(io.StringIO()) as stderr:
+                opened = FakeSerial("COM3", [line], self.clock)
+                with self.assertRaises(SystemExit) as caught:
+                    self._run(opened)
+                self.assertIn("HS_CHECK failed: breadcrumb", stderr.getvalue())
+                self.assertIn("COM3 dropped after 1 lines: USB disconnected", str(caught.exception))
+                self.assertFalse(os.path.exists(self.out))
+                self.assertTrue(opened.closed)
 
     def test_a_silent_board_leaves_no_log_behind(self):
         # A wrong or hung image enumerates and streams nothing; an empty log

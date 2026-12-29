@@ -121,7 +121,11 @@ class LineReader:
 
     def read(self):
         """Returns the lines one bulk read completes; [] on a read timeout."""
-        chunk = self.ser.read(max(1, self.ser.in_waiting))
+        try:
+            waiting = self.ser.in_waiting
+        except OSError as exc:
+            raise serial.SerialException(str(exc)) from exc
+        chunk = self.ser.read(max(1, waiting))
         if not chunk:
             return []
         lines = (self.pending + chunk).split(b"\n")
