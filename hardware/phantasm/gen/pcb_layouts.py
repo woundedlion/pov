@@ -163,9 +163,9 @@ REVISION_LAYOUTS = {
 }
 
 
-def fixed_placements(comps, ctx=None):
+def fixed_placements(comps, ctx):
     """Verified fixed origins for the context's component records."""
-    layout = (ctx or generation_context()).layout
+    layout = ctx.layout
     fixed = {ref: placement for ref, placement in layout.fixed.items()
              if ref in comps}
     fixed.update({ref: placement for ref, placement in layout.edge_placements.items()

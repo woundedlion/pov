@@ -144,7 +144,7 @@ class IdStrapSilkscreenTests(unittest.TestCase):
         libid = "Test:Jumper"
         with mock.patch.dict(pcb_footprints._MOD_CACHE, {(os.path.join(pcb_footprints.FP_DIR, "Test.pretty"), libid): source}):
             generated = pcb_footprints.embed(libid, "JP_ID2", "Jumper", 0, 0, 0,
-                                             {}, {})
+                                             {}, {}, ctx=pcb.generation_context("1.2"))
         self.assertEqual(len(_silk_outline(generated)), 8)
 
     def test_boards_describe_the_id2_half_of_the_truth_table(self):

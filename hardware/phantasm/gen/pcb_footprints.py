@@ -9,7 +9,7 @@ import sexp
 from constraints import KEEPOUT_FLOORS, NEW_LAYOUT_RULES, is_hand_assembled
 from kicad_common import F, arc_points, fmt, footprint_pose, rotate_point, uid
 from pcb_emit import zone_sexpr
-from pcb_layouts import generation_context, terminal_edge_distances
+from pcb_layouts import terminal_edge_distances
 from pcb_model import (
     COURTYARD_LAYERS,
     HERE,
@@ -95,7 +95,7 @@ def component_keepout(name, x0, y0, x1, y1, uuid):
         " (copperpour allowed) (footprints not_allowed)")
 
 
-def teensy_footprint(ctx=None):
+def teensy_footprint(ctx):
     """2x14 THT module, pads named by Teensy pin label; long axis along X.
     Pad map is the top view (component side up) with the USB end at -X:
     top row (-Y) VIN,GND,3V3,23..13 / bottom row (+Y) GND,0..12."""
@@ -109,7 +109,7 @@ def teensy_footprint(ctx=None):
     for i, nm in enumerate(BOTTOM):
         pads.append(f'\t(pad "{nm}" thru_hole oval (at {fmt(x0 + i*2.54)} 7.62) '
                     f'(size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask"))')
-    outline_layer = 'F.Fab' if (ctx or generation_context()).front_fixed_layout else 'F.SilkS'
+    outline_layer = 'F.Fab' if ctx.front_fixed_layout else 'F.SilkS'
     body = ('\t(fp_rect (start -18.5 -9.5) (end 18.5 9.5) (stroke (width 0.12) (type solid))'
             f' (fill none) (layer "{outline_layer}"))\n'
             '\t(fp_rect (start -18.5 -9.5) (end 18.5 9.5) (stroke (width 0.05) (type solid))'
@@ -137,7 +137,7 @@ def teensy_footprint(ctx=None):
     return sexp.parse(text)[0]
 
 
-def embedded_footprint(ref, libid, ctx=None):
+def embedded_footprint(ref, libid, ctx):
     """A fresh footprint node carrying the land `embed` emits for `ref`,
     including any per-reference land override."""
     node = teensy_footprint(ctx) if libid == TEENSY_LIBID else \
@@ -236,7 +236,7 @@ def rotate_text(node, rotation):
 
 def embed(libid, ref, value, x, y, rot, pad_net, netid, path=None, locked=False,
           dnp=False, hand_assembled=False, hide_reference=False,
-          consumed=None, ctx=None):
+          consumed=None, *, ctx):
     """Return a placed footprint node with zones in board coordinates.
 
     locked prevents footprint movement. dnp marks it do-not-populate.
@@ -244,7 +244,6 @@ def embed(libid, ref, value, x, y, rot, pad_net, netid, path=None, locked=False,
     hide_reference hides the reference text. If supplied, consumed collects
     the (reference, pad) keys matched in pad_net.
     """
-    ctx = ctx or generation_context()
     node = embedded_footprint(ref, libid, ctx)
     if ctx.unplaced and libid in TERMINAL_LIBIDS:
         reserve_terminal_wire_access(node)

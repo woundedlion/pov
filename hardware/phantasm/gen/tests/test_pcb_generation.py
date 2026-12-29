@@ -224,10 +224,11 @@ class TerminalFootprintTests(unittest.TestCase):
         local_points = [(-3.75, -1.97), (3.75, -1.97), (3.75, 4.51), (-3.75, 4.51)]
         transforms = {0: lambda x, y: (x, y), 90: lambda x, y: (y, -x),
                       180: lambda x, y: (-x, -y), 270: lambda x, y: (-y, x)}
+        ctx = pcb.generation_context("1.2")
         for angle, transform in transforms.items():
             with self.subTest(angle=angle):
                 fp = pcb_footprints.embed(pcb_model.TERMINAL_LIBIDS[0], "J1", "power", 20, 30,
-                                          angle, {}, {"": 0})
+                                          angle, {}, {"": 0}, ctx=ctx)
                 expected = {(round(20 + x, 6), round(30 + y, 6))
                             for x, y in map(lambda point: transform(*point), local_points)}
                 self.assertEqual(set(zone_polygon(F(fp, "zone")[0])), expected)
@@ -240,12 +241,13 @@ class TerminalFootprintTests(unittest.TestCase):
                     for at in F(text, "at")}
 
         libid = pcb_model.TERMINAL_LIBIDS[0]
-        local = text_angles(pcb.embedded_footprint("J1", libid))
+        ctx = pcb.generation_context("1.2")
+        local = text_angles(pcb.embedded_footprint("J1", libid, ctx))
         self.assertIn(("fp_text", "+"), local)
         for angle in (0, 90, 180, 270):
             with self.subTest(angle=angle):
                 placed = text_angles(pcb_footprints.embed(libid, "J1", "power", 20, 30,
-                                                          angle, {}, {"": 0}))
+                                                          angle, {}, {"": 0}, ctx=ctx))
                 self.assertEqual({key: placed[key] for key in local},
                                  {key: (value + angle) % 360 for key, value in local.items()})
 
@@ -709,7 +711,7 @@ class UnplacedBoardTests(TerminalBodyChecks, TerminalEdgePlacementChecks, unitte
             if sexp.val(footprint, "locked", []) == ["yes"]:
                 locked.add(ref)
             placed[ref] = footprint_pose(footprint)
-        fixed = pcb_layouts.fixed_placements(comps)
+        fixed = pcb_layouts.fixed_placements(comps, pcb.generation_context("1.2"))
         self.assertEqual(locked - {"H1", "H2", "H3", "H4"}, set(fixed))
         for ref, (x, y, rot) in fixed.items():
             with self.subTest(ref=ref):

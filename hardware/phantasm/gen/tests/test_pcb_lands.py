@@ -123,11 +123,11 @@ class EmbedLandTests(unittest.TestCase):
 
     def test_embedded_footprint_leaves_the_cached_library_node_alone(self):
         before = sexp.dumps(pcb_footprints._MOD_CACHE[self.cache_key])
-        node = pcb.embedded_footprint("R1", CHIP_LIBID)
+        ctx = pcb.generation_context("1.2")
+        node = pcb.embedded_footprint("R1", CHIP_LIBID, ctx)
         node.append([sexp.Sym("scratch")])
         self.assertEqual(sexp.dumps(pcb_footprints._MOD_CACHE[self.cache_key]), before)
-        self.assertEqual(sexp.dumps(pcb.embedded_footprint("R1", CHIP_LIBID)),
-                         before)
+        self.assertEqual(sexp.dumps(pcb.embedded_footprint("R1", CHIP_LIBID, ctx)), before)
 
     def test_embed_keeps_the_library_land(self):
         def angles(footprint, rotation=0):
@@ -140,10 +140,11 @@ class EmbedLandTests(unittest.TestCase):
 
         library = sexp.parse(CHIP_MOD)[0]
         expected = pad_lands(library)
+        ctx = pcb.generation_context("1.2")
         for ref in LIBRARY_LAND_REFS:
             for rot in (0, 90, 180):
                 node = pcb_footprints.embed(CHIP_LIBID, ref, "10k", 10.0, 20.0, rot,
-                                            {}, {"": 0})
+                                            {}, {"": 0}, ctx=ctx)
                 self.assertEqual(pad_lands(node), expected, f"{ref} at {rot}")
                 self.assertEqual(angles(node, rot), angles(library), f"{ref} at {rot}")
 
@@ -209,7 +210,7 @@ class TeensyLibraryTests(unittest.TestCase):
         committed = read(TEENSY_LIBRARY)
         zone_uuid = str(F(F(committed, "zone")[0], "uuid")[0][1])
         with unittest.mock.patch.object(pcb_footprints, "uid", return_value=zone_uuid):
-            generated = pcb.teensy_footprint()
+            generated = pcb.teensy_footprint(pcb.generation_context("1.2"))
         self.assertEqual(pad_lands(generated), self.library_lands())
         generated[1] = "Teensy4.0"
         generated.insert(2, [sexp.Sym("version"), sexp.Sym(sexp.FOOTPRINT_FORMAT)])
