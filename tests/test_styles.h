@@ -9,6 +9,7 @@
 #include <iterator>
 
 #include "core/render/filter/feedback_style.h"
+#include "tests/color_test_util.h"
 #include "tests/feedback_style_fixture.h"
 #include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"
@@ -24,10 +25,9 @@ namespace styles_tests {
  * @brief Verifies preset parameter domains and their space/color transforms.
  */
 inline void test_named_presets() {
-  for (size_t index = 0; index < std::size(PRESETS); ++index) {
-    const auto &style = PRESETS[index].style;
-    HS_CONTEXT(PRESETS[index].name);
-    HS_CONTEXT("style", static_cast<long long>(index));
+  for (const auto &preset : PRESETS) {
+    const auto &style = preset.style;
+    HS_CONTEXT(preset.name);
     HS_EXPECT_TRUE(std::isfinite(style.fade) && style.fade >= 0.0f &&
                    style.fade <= 1.0f);
     HS_EXPECT_TRUE(std::isfinite(style.hue_shift));
@@ -339,8 +339,7 @@ inline float hue_parity_tolerance(const Pixel &reference) {
  */
 inline void test_hue_fade_matches_rotate_reference() {
   const auto rotate_reference = [](const Pixel &faded, float ca, float sa) {
-    const LinRGB in = pixel_to_linrgb(faded);
-    const OKLab lab = linear_rgb_to_oklab(in.r, in.g, in.b);
+    const OKLab lab = pixel_to_oklab(faded);
     const OKLab rotated{lab.L, lab.a * ca - lab.b * sa,
                         lab.a * sa + lab.b * ca};
     LinRGB out = oklab_to_linear_rgb(rotated);

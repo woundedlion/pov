@@ -13,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <numbers>
 #include <optional>
 #include <functional>
 #include <span>
@@ -20,6 +21,10 @@
 #include <vector>
 
 namespace hs_test {
+
+/** @brief Row or column component of a unit diagonal reference shift. */
+inline constexpr double DIAGONAL_SHARE = std::numbers::sqrt2 / 2;
+
 /** @brief Captures row-major normalized mean RGB channels from a displayed frame.
  * @tparam W Canvas width.
  * @tparam H Canvas height.

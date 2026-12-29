@@ -196,9 +196,8 @@ inline float root_rounding_tolerance(const Surface::Hit &hit,
 inline void test_radial_surface_tip_sweep() {
   ScratchScope scope(scratch_arena_a);
   Surface surface;
-  const std::array<Surface::Knot, 2> knots{
-      Surface::Knot{cosf(-.1f), sinf(-.1f), -.1f},
-      Surface::Knot{cosf(.1f), sinf(.1f), .1f}};
+  const std::array<Surface::Knot, 2> knots{polar_knot<Surface::Knot>(1, -.1f),
+                                           polar_knot<Surface::Knot>(1, .1f)};
   surface.prepare(scratch_arena_a, 7, .382f, knots);
   HS_EXPECT_FALSE(surface.strictly_increasing_radius());
   Surface::Stats stats;
@@ -218,9 +217,8 @@ inline void test_radial_surface_descending_root_cancellation() {
   ScratchScope scope(scratch_arena_a);
   Surface surface;
   const float PHASE = -0.3f;
-  const std::array knots{
-      Surface::Knot{1, 0, 0},
-      Surface::Knot{30 * cosf(PHASE), 30 * sinf(PHASE), PHASE}};
+  const std::array knots{Surface::Knot{1, 0, 0},
+                         polar_knot<Surface::Knot>(30, PHASE)};
   surface.prepare(scratch_arena_a, 4, 0.01f, knots);
   const auto vertex = surface.vertex(0);
   const auto edge = surface.edge(0);
@@ -523,8 +521,8 @@ inline void test_radial_surface_footprint_witness() {
   ScratchScope scope(scratch_arena_a);
   Surface surface;
   const float PHASE = .231f;
-  const std::array knots{Surface::Knot{0, 0, PHASE},
-                         Surface::Knot{cosf(PHASE), sinf(PHASE), PHASE}};
+  const std::array knots{polar_knot<Surface::Knot>(0, PHASE),
+                         polar_knot<Surface::Knot>(1, PHASE)};
   surface.prepare(scratch_arena_a, 7, .382f, knots);
   auto inside = [&](ReferencePoint p) {
     bool result = false;

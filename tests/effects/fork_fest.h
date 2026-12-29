@@ -20,6 +20,20 @@
 
 namespace hs_test::effects_tests {
 
+/** @brief Only Width and Taper belong to the Scan strokes group. */
+inline void test_fork_fest_parameter_groups() {
+  ForkFest<SMALL_W, SMALL_H> fx;
+  fx.init();
+  for (const auto &param : fx.getParameters()) {
+    const std::string_view name = param.name;
+    const bool scan = name == "Width" || name == "Taper";
+    HS_EXPECT_TRUE(param.group != nullptr);
+    if (param.group)
+      HS_EXPECT_EQ(std::string_view(param.group->title),
+                   scan ? "Scan strokes" : "General");
+  }
+}
+
 /** @brief ForkFest renders lit frames on both flat and temporal surfaces. */
 inline void test_fork_fest_renders_lit_frames() {
   for (bool flat : {false, true}) {
@@ -28,15 +42,6 @@ inline void test_fork_fest_renders_lit_frames() {
     pin_frame_clock(0);
     ForkFest<SMALL_W, SMALL_H> fx;
     fx.init();
-    for (const auto &param : fx.getParameters()) {
-      const std::string_view name = param.name;
-      const bool scan = name == "Width" || name == "Taper";
-      HS_EXPECT_TRUE(param.group != nullptr);
-      if (param.group)
-        HS_EXPECT_EQ(std::string_view(param.group->title),
-                     scan ? "Scan strokes" : "General");
-    }
-
     uint64_t total_energy = 0;
     for (int f = 0; f < 16; ++f) {
       draw_pinned_frame(fx, f);
@@ -197,14 +202,10 @@ inline void test_fork_fest_capacities_zero_drops() {
     for (int f = 0; f < 960; ++f) {
       sim->advance(1.0f);
       const auto &st = sim->stats();
-      if (st.live_blocks > peak_blocks)
-        peak_blocks = st.live_blocks;
-      if (st.live_runs > peak_runs)
-        peak_runs = st.live_runs;
-      if (st.live_nodes > peak_nodes)
-        peak_nodes = st.live_nodes;
-      if (st.active_tips > peak_tips)
-        peak_tips = st.active_tips;
+      peak_blocks = std::max(peak_blocks, st.live_blocks);
+      peak_runs = std::max(peak_runs, st.live_runs);
+      peak_nodes = std::max(peak_nodes, st.live_nodes);
+      peak_tips = std::max(peak_tips, st.active_tips);
       if ((f % 16) == 15) {
         uint32_t live_b = 0u;
         const Animation::BranchBlockHeader *b = sim->first_block();
@@ -213,8 +214,7 @@ inline void test_fork_fest_capacities_zero_drops() {
             live_b += static_cast<uint32_t>(b->byte_size());
           b = sim->next_block(b);
         }
-        if (live_b > peak_live_bytes)
-          peak_live_bytes = live_b;
+        peak_live_bytes = std::max(peak_live_bytes, live_b);
       }
     }
     const auto &load_stats = sim->stats();

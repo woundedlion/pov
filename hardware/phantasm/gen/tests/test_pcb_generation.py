@@ -37,12 +37,14 @@ from rev11_placements import QUILTER_FIXED, QUILTER_FIXED_FOOTPRINTS  # noqa: E4
 import sexp             # noqa: E402
 from committed_boards import committed_board  # noqa: E402
 from kicad_env import (  # noqa: E402
-    GENERATES, GENERATES_REASON, assert_board_id_label, board_nets, footprint_pose,
+    GENERATES, GENERATES_REASON, assert_board_id_label, board_nets,
     footprints_by_ref, generate, generate_schematic, pad_position, parity_context, read,
     refill_board, zone_polygon,
 )
 from courtyard_bounds import courtyard_box  # noqa: E402
-from kicad_common import F, export_netlist, is_copper_pour, kicad_cli, rotate_point  # noqa: E402
+from kicad_common import (  # noqa: E402
+    F, export_netlist, footprint_pose, is_copper_pour, kicad_cli, rotate_point,
+)
 
 COMMITTED_PCB = committed_board()
 

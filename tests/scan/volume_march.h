@@ -157,27 +157,9 @@ inline void test_volume_dense_reference() {
   HS_EXPECT_GE(soft_entries, 10);
 }
 
-/**
- * @brief Records plotted pixel coordinates, red channel and alpha.
- * @details Only the integer-coordinate plot() records.
- */
-struct VolumeSink {
-  /** Pixel coordinates handed to the integer plot(). */
-  std::vector<std::pair<int, int>> plotted;
-  std::vector<float> alpha;  /**< Composited alpha per plotted pixel. */
-  std::vector<uint16_t> red; /**< Red channel per plotted pixel. */
-  /**
-   * @brief Records a pixel sample.
-   * @param x Column index.
-   * @param y Row index.
-   * @param color Pixel supplying the red channel.
-   * @param a Composited alpha.
-   */
-  void plot(Canvas &, int x, int y, const Pixel &color, float, float a) {
-    red.push_back(color.r);
-    plotted.push_back({x, y});
-    alpha.push_back(a);
-  }
+/** @brief Captures integer-coordinate volume samples. */
+struct VolumeSink : EpilogueCapture {
+  using EpilogueCapture::plot;
   /** @brief Ignores subpixel samples. */
   void plot(Canvas &, float, float, const Pixel &, float, float) {}
   /** @brief Ignores samples in direction space. */
@@ -271,15 +253,15 @@ inline void test_volume_raymarch_silhouette_and_registers() {
   // Real silhouette: some fragments, never the whole canvas; plotted ⊆ shaded.
   HS_EXPECT_GT(hits, 0);
   HS_EXPECT_LT((size_t)hits, (size_t)(W * H));
-  HS_EXPECT_GT(sink.plotted.size(), (size_t)0);
-  HS_EXPECT_LE(sink.plotted.size(), (size_t)hits);
+  HS_EXPECT_GT(sink.points.size(), (size_t)0);
+  HS_EXPECT_LE(sink.points.size(), (size_t)hits);
   const float PROJECTED_DISC_PIXELS =
       math::PI_F * SPHERE_R * SPHERE_R /
       ((math::TWO_PI_F / W) * (math::RADIANS_PER_ROW<H>));
-  HS_EXPECT_GT(sink.plotted.size(),
+  HS_EXPECT_GT(sink.points.size(),
                static_cast<size_t>(PROJECTED_DISC_PIXELS * 0.5f));
-  for (const auto &[x, y] : sink.plotted) {
-    const math::Vector point = math::pixel_to_vector<W, H>(x, y);
+  for (const auto &sample : sink.points) {
+    const math::Vector point = math::pixel_to_vector<W, H>(sample.x, sample.y);
     HS_EXPECT_GT(point.z, 0.0f);
     HS_EXPECT_LT(std::hypot(point.x, point.y), SPHERE_R + AA_WIDTH + 1e-5f);
   }
@@ -323,17 +305,18 @@ inline void test_volume_draw_occluded_edge_blends_over_background() {
 
   int occ_pairs = 0;
   int solid_pairs = 0, soft_pairs = 0;
-  for (size_t i = 1; i < sink.plotted.size(); ++i) {
-    if (sink.plotted[i] == sink.plotted[i - 1]) {
+  for (size_t i = 1; i < sink.points.size(); ++i) {
+    const auto &bg = sink.points[i - 1];
+    const auto &fg = sink.points[i];
+    if (bg.x == fg.x && bg.y == fg.y) {
       ++occ_pairs;
-      const float bg = sink.alpha[i - 1], fg = sink.alpha[i];
-      HS_EXPECT_GT(sink.red[i - 1], sink.red[i]);
-      HS_EXPECT_GT(bg, 0.0f);
-      HS_EXPECT_LE(bg, 1.0f);
-      HS_EXPECT_GT(fg, 0.0f);
-      HS_EXPECT_LT(fg, 1.0f);
-      solid_pairs += bg == 1.0f;
-      soft_pairs += bg < 1.0f;
+      HS_EXPECT_GT(bg.color.r, fg.color.r);
+      HS_EXPECT_GT(bg.alpha, 0.0f);
+      HS_EXPECT_LE(bg.alpha, 1.0f);
+      HS_EXPECT_GT(fg.alpha, 0.0f);
+      HS_EXPECT_LT(fg.alpha, 1.0f);
+      solid_pairs += bg.alpha == 1.0f;
+      soft_pairs += bg.alpha < 1.0f;
     }
   }
 

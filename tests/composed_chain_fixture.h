@@ -246,8 +246,7 @@ void verify_export(size_t preset, int channel_tolerance, float alpha_tolerance,
   if constexpr (requires { typename Selector::PlanarWeights; })
     HS_EXPECT_TRUE(effect.selectPreset(preset));
   else
-    ComposedFrameWhiteBox::set_params(effect,
-                                      effects_tests::preset_params<FX>(preset));
+    ComposedFrameWhiteBox::set_params(effect, FX::test_preset_params(preset));
   for (int frame = 0; frame < 3; ++frame)
     ComposedFrameWhiteBox::advance(effect);
   auto own = effect.frame_for_test();

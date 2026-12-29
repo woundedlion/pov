@@ -398,7 +398,6 @@ inline OracleFrame render_oracle_frame(const OracleState &state,
   reset_globals();
   const ScopedTemporalSampling sampling(false);
   hs::set_mock_time(0, 0);
-  hs::g_scan_metrics.reset();
 
   OracleFrame frame;
   {

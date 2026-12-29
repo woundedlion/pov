@@ -206,8 +206,6 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_geodesic_edge_gate_keeps_upper_antialias_tap);
   HS_RUN(test_antialiased_dot_gate_matches_antialias_taps);
 
-  HS_RUN(test_ring_count_sampling_matches_phase_and_arc);
-  HS_RUN(test_ring_sample_lut_matches_direct);
   HS_RUN(test_ring_draw_stride_tracks_full_grid);
   HS_RUN(test_ring_draw_accepts_direct_sink);
   HS_RUN(test_ring_samplers_follow_supplied_basis);

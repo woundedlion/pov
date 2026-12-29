@@ -38,14 +38,12 @@ inline void test_row_span_covers_arc_bulge() {
     const bool planar = (trial & 1);
     math::Vector a, b;
     math::Basis basis;
-    const math::Basis *pb = nullptr;
 
     if (planar) {
       math::Vector center = rand_cube_vector();
       if (center.length() < 0.1f)
         continue;
       basis = math::make_basis(math::Quaternion(), center.normalized());
-      pb = &basis;
       random_disk_edge(basis, a, b);
     } else {
       math::Vector ra = rand_cube_vector();
@@ -83,8 +81,8 @@ inline void test_row_span_covers_arc_bulge() {
     }
 
     float n_lo, n_hi;
-    if (pb != nullptr)
-      Plot::planar_row_span<TH>(a, b, Plot::make_planar_edge_span(a, b, *pb),
+    if (planar)
+      Plot::planar_row_span<TH>(a, b, Plot::make_planar_edge_span(a, b, basis),
                                 n_lo, n_hi);
     else
       Plot::geodesic_row_span<TH>(a, b, Plot::make_geodesic_edge_span(a, b),

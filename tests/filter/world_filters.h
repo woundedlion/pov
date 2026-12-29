@@ -398,6 +398,14 @@ inline void test_world_orient_slice_selects_by_projection() {
   HS_EXPECT_VEC(only_tap(slice, math::Y_AXIS),
                 math::rotate(math::Y_AXIS, oris[2].get()), 1e-3f);
 
+  slice.set_axis(math::X_AXIS * 4.0f);
+  HS_EXPECT_VEC(slice.get_axis(), math::X_AXIS, 1e-6f);
+  HS_EXPECT_VEC(only_tap(slice, math::Y_AXIS),
+                math::rotate(math::Y_AXIS, oris[1].get()), 1e-3f);
+  const math::Vector probe(0.3f, std::sqrt(0.91f), 0.0f);
+  HS_EXPECT_VEC(only_tap(slice, probe), math::rotate(probe, oris[1].get()),
+                1e-3f);
+
   slice.set_enabled(false);
   math::Vector pass = only_tap(slice, near_pos);
   HS_EXPECT_VEC(pass, near_pos, 1e-6f);

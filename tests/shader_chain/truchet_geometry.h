@@ -9,7 +9,10 @@
  * @brief Spherical Truchet geometry tests.
  */
 
+#include "tests/shader_chain/spherical_sources.h"
 #include "tests/shader_chain_fixture.h"
+#include <array>
+#include <string_view>
 
 namespace hs_test::shader_chain_tests {
 
@@ -23,6 +26,291 @@ inline math::Vector quad_face_ray(const Pattern::QuadFaceHomography &quad,
   if (math::dot(ray, quad.hw) < 0.0f)
     ray = ray * -1.0f;
   return ray.normalized();
+}
+
+/** @brief Seeded Truchet ribbons for spherical sampling.
+ * @return Ribbon parameters on a four-cell grid. */
+inline In::Op::SampleSphericalTruchet::Params truchet_ribbon_params() {
+  In::Op::SampleSphericalTruchet::Params params{};
+  params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS);
+  params.density = 4.0f;
+  params.weave = 0.5f;
+  params.seed = 17.0f;
+  params.line_thickness = 0.12f;
+  params.line_softness = 0.04f;
+  return params;
+}
+
+/** @brief Typed and runtime Truchet agree for each output and ignore gated fields. */
+inline void test_shader_chain_spherical_truchet_policy() {
+  using Model = In::Op::SampleSphericalTruchet;
+  using Fixture = SphericalSourceFrame<Model::Params>;
+  using Binding = Fixture::Binding;
+  typename Fixture::Frame frame{};
+  auto &params = frame.params.template get<"source">();
+  params = truchet_ribbon_params();
+  params.line_softness = 1.0f;
+  constexpr auto OP = In::make_operator_descriptor<Model>();
+  for (uint8_t output = 0; output < std::size(Model::Params::OUTPUT_IDS);
+       ++output) {
+    params.output = output;
+    const auto prepared = Model::prepare({}, params, {});
+    const auto typed = Fixture::Stage::template prepare<Binding>(frame);
+    for (const auto &view : sweep_views()) {
+      const PB::SphereSample input{view, 0.25f};
+      const auto actual = Model::run(input, {}, params, prepared);
+      const auto composed =
+          Fixture::Stage::template run<Binding>(input, frame, typed);
+      HS_EXPECT_TRUE(layered_field_identical(actual, composed));
+      HS_EXPECT_TRUE(actual.value >= 0.0f && actual.value <= 1.0f);
+      HS_EXPECT_TRUE(actual.coverage >= 0.0f && actual.coverage <= 1.0f);
+      if (output == static_cast<uint8_t>(Pattern::SphereTruchetOutput::REGIONS))
+        HS_EXPECT_EQ(actual.coverage, 1.0f);
+      HS_EXPECT_EQ(actual.path_length, 0.25f);
+    }
+    for (uint16_t i = 0; i < OP.schema_count; ++i) {
+      const auto &field = OP.schema[i];
+      if (!field.gated_by || std::string_view(field.gated_by) != "output" ||
+          (field.gate_values & (1U << output)))
+        continue;
+      HS_CONTEXT(field.id);
+      auto changed = params;
+      PB::store_field_value(field, OP.runtime.param_address(&changed, i),
+                            field.topology ? field.enum_count - 1 : field.max);
+      const auto variant = Model::prepare({}, changed, {});
+      for (const auto &view : sweep_views()) {
+        const PB::SphereSample input{view, 0.25f};
+        HS_EXPECT_TRUE(
+            layered_field_identical(Model::run(input, {}, params, prepared),
+                                    Model::run(input, {}, changed, variant)));
+      }
+    }
+  }
+}
+
+/** @brief Truchet ribbon coverage is continuous across cube edges. */
+inline void test_shader_chain_spherical_truchet_edges() {
+  using Model = In::Op::SampleSphericalTruchet;
+  const auto params = truchet_ribbon_params();
+  const auto prepared = Model::prepare({}, params, {});
+  const float eps = 5.0e-4f;
+  std::array<float, 15> samples;
+  for (int k = -7; k <= 7; ++k)
+    samples[k + 7] = static_cast<float>(k) * 0.12f;
+  for_each_cube_edge_straddle(eps, samples, [&](const auto &a, const auto &b) {
+    const auto ra = Model::run({a, 0.0f}, {}, params, prepared);
+    const auto rb = Model::run({b, 0.0f}, {}, params, prepared);
+    HS_EXPECT_NEAR(ra.coverage, rb.coverage, 0.06f);
+  });
+}
+
+/** @brief A solid Truchet stroke softens inside the authored radius. */
+inline void test_shader_chain_spherical_truchet_profile() {
+  for (float radius : {0.0625f, 0.125f}) {
+    auto stroke_params = truchet_ribbon_params();
+    stroke_params.line_thickness = radius;
+    stroke_params.profile =
+        static_cast<uint8_t>(Pattern::KnotworkProfile::SOLID);
+    const auto coverage = [&](float softness, float distance) {
+      stroke_params.line_softness = softness;
+      const Pattern::SphereTruchet::Prepared stroke(stroke_params);
+      return Pattern::ribbon::coverage(stroke.inner, stroke.outer,
+                                       distance * radius);
+    };
+    HS_EXPECT_EQ(coverage(0.0f, 0.99f), 1.0f);
+    HS_EXPECT_EQ(coverage(0.0f, 1.0f), 0.0f);
+    HS_EXPECT_EQ(coverage(0.5f, 0.50f), 1.0f);
+    HS_EXPECT_EQ(coverage(0.5f, 0.75f), 0.5f);
+    HS_EXPECT_EQ(coverage(1.0f, 0.0f), 1.0f);
+    HS_EXPECT_EQ(coverage(1.0f, 0.75f), 0.103515625f);
+    HS_EXPECT_EQ(coverage(1.0f, 1.0f), 0.0f);
+  }
+}
+
+/** @brief A Truchet crossing covers the cell edge and leaves a gap at the corner. */
+inline void test_shader_chain_spherical_truchet_crossing() {
+  using Model = In::Op::SampleSphericalTruchet;
+  auto params = truchet_ribbon_params();
+  params.weave = 1.0f;
+  params.line_thickness = 0.14f;
+  const auto weave_prepared = Model::prepare({}, params, {});
+  const auto edge_mid =
+      Model::run({math::Vector(1.0f, 0.199f, 0.0f).normalized(), 0.0f}, {},
+                 params, weave_prepared);
+  HS_EXPECT_TRUE(edge_mid.coverage > 0.9f);
+  const auto corner_gap =
+      Model::run({math::Vector(1.0f, 0.02f, 0.02f).normalized(), 0.0f}, {},
+                 params, weave_prepared);
+  HS_EXPECT_EQ(corner_gap.coverage, 0.0f);
+  params.line_softness = 1.0f;
+  const auto soft_prepared = Model::prepare({}, params, {});
+  const auto soft_corner =
+      Model::run({math::Vector(1.0f, 0.02f, 0.02f).normalized(), 0.0f}, {},
+                 params, soft_prepared);
+  HS_EXPECT_EQ(soft_corner.coverage, 0.0f);
+}
+
+/** @brief Truchet crossings preserve the underlay and trim the ribbon border. */
+inline void test_shader_chain_spherical_truchet_border() {
+  using Model = In::Op::SampleSphericalTruchet;
+  using Fixture = SphericalSourceFrame<Model::Params>;
+  using Binding = Fixture::Binding;
+  typename Fixture::Frame frame{};
+  auto &params = frame.params.template get<"source">();
+  params = truchet_ribbon_params();
+  params.weave = 1.0f;
+  params.line_thickness = 0.14f;
+  params.density = 1.0f;
+  params.symmetry =
+      static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::RANDOM);
+  params.line_softness = 0.04f / params.line_thickness;
+  const float edge = tanf(0.125f * math::PI_F * 0.5f);
+  const PB::SphereSample taps[] = {
+      {math::Vector(1.0f, edge, 0.0f).normalized(), 0.0f},
+      {math::Vector(1.0f, 0.0f, edge).normalized(), 0.0f}};
+  const auto crossing = Model::prepare({}, params, {});
+  const auto typed = Fixture::Stage::template prepare<Binding>(frame);
+  bool overlap = false;
+  for (const auto &tap : taps) {
+    const auto hit = Model::run(tap, {}, params, crossing);
+    HS_EXPECT_TRUE(layered_field_identical(
+        hit, Fixture::Stage::template run<Binding>(tap, frame, typed)));
+    if (hit.has_underlay()) {
+      HS_EXPECT_GT(hit.coverage, 0.0f);
+      HS_EXPECT_LE(hit.coverage, 1.0f);
+      const auto strands = Pattern::SphereTruchet::sample(
+          Pattern::SphereDirection::admit(tap.dir), crossing,
+          [](float, const Pattern::SphereTruchet::Registers &registers) {
+            return registers.v3;
+          });
+      HS_EXPECT_GT(strands.under_coverage, 0.0f);
+      HS_EXPECT_NE(strands.value, strands.under_value);
+      overlap |= hit.coverage < 1.0f;
+    }
+  }
+  HS_EXPECT_TRUE(overlap);
+  params.profile = static_cast<uint8_t>(Pattern::KnotworkProfile::CARVED);
+  const float r = tanf(0.8f * params.line_thickness * math::PI_F * 0.5f);
+  const PB::SphereSample flank{math::Vector(1.0f, r, r).normalized(), 0.0f};
+  params.border = 0.0f;
+  const auto plain =
+      Model::run(flank, {}, params, Model::prepare({}, params, {}));
+  HS_EXPECT_GT(plain.coverage, 0.0f);
+  HS_EXPECT_LT(plain.value, 0.5f);
+  params.border = 0.5f;
+  const auto bordered = Model::prepare({}, params, {});
+  const auto trimmed =
+      Model::run({math::Vector(1.0f, 0.0f, 0.0f), 0.0f}, {}, params, bordered);
+  HS_EXPECT_NEAR(trimmed.value, 1.0f, 1.0e-5f);
+  const auto border = Model::run(flank, {}, params, bordered);
+  HS_EXPECT_EQ(border.coverage, plain.coverage);
+  HS_EXPECT_GT(border.value, 0.5f);
+}
+
+/** @brief Truchet samples stay bounded on each quadrilateral solid. */
+inline void test_shader_chain_spherical_truchet_solids() {
+  using Model = In::Op::SampleSphericalTruchet;
+  auto params = truchet_ribbon_params();
+  params.density = 2.0f;
+  for (uint8_t solid = 0; solid < std::size(Pattern::QUAD_GRID_SOLID_IDS);
+       ++solid) {
+    HS_CONTEXT("quad_solid", static_cast<int>(solid));
+    params.solid = solid;
+    const auto solid_prep = Model::prepare({}, params, {});
+    expect_bounded_with_gaps<Model>(params, solid_prep, 256, 0.5f);
+  }
+}
+
+/** @brief Symmetric Truchet styles preserve quarter turns and match opposite faces. */
+inline void test_shader_chain_spherical_truchet_symmetry() {
+  using Model = In::Op::SampleSphericalTruchet;
+  auto params = truchet_ribbon_params();
+  params.solid = static_cast<uint8_t>(Pattern::QuadGridSolid::CUBE);
+  params.symmetry =
+      static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::SYMMETRIC);
+  constexpr int DENSITY = 4;
+  constexpr float TOLERANCE = 1.0e-4f;
+  params.density = DENSITY;
+  params.line_softness = 1.0f;
+  for (uint8_t style = 0; style < std::size(Model::Params::STYLE_IDS);
+       ++style) {
+    HS_CONTEXT("truchet_style", static_cast<int>(style));
+    params.style = style;
+    bool saw_arc = false, saw_crossing = false;
+    for (const float weave : {0.25f, 0.5f, 0.75f}) {
+      HS_CONTEXT("weave percent", static_cast<int>(100.0f * weave));
+      params.weave = weave;
+      const auto sym_prep = Model::prepare({}, params, {});
+      const auto sample = [&](float x, float y, float z) {
+        return Model::run({math::Vector(x, y, z).normalized(), 0.0f}, {},
+                          params, sym_prep);
+      };
+      for (int row = 0; row < DENSITY; ++row) {
+        for (int column = 0; column < DENSITY; ++column) {
+          HS_CONTEXT("cell", column, row);
+          for (const float v : {0.25f, 0.5f, 0.75f}) {
+            for (const float u : {0.25f, 0.5f, 0.75f}) {
+              const float y = cube_face_ratio((row + v) / DENSITY);
+              const float z = cube_face_ratio((column + u) / DENSITY);
+              const auto first = sample(1.0f, y, z);
+              if (u == 0.5f && v == 0.5f) {
+                saw_arc |= first.coverage == 0.0f;
+                saw_crossing |= first.coverage > 0.9f;
+              }
+              for (const auto &other :
+                   {sample(1.0f, -z, y), sample(1.0f, -y, -z),
+                    sample(1.0f, z, -y), sample(-1.0f, y, -z)}) {
+                HS_EXPECT_NEAR(first.coverage, other.coverage, TOLERANCE);
+                HS_EXPECT_NEAR(first.value, other.value, TOLERANCE);
+                HS_EXPECT_NEAR(first.under_coverage(), other.under_coverage(),
+                               TOLERANCE);
+                HS_EXPECT_NEAR(first.under_value(), other.under_value(),
+                               TOLERANCE);
+              }
+            }
+          }
+        }
+      }
+    }
+    HS_EXPECT_TRUE(saw_arc);
+    HS_EXPECT_TRUE(saw_crossing);
+  }
+}
+
+/** @brief Seeded Truchet preserves face symmetry across seeds. */
+inline void test_shader_chain_spherical_truchet_seed_symmetry() {
+  using Model = In::Op::SampleSphericalTruchet;
+  auto params = truchet_ribbon_params();
+  params.solid = static_cast<uint8_t>(Pattern::QuadGridSolid::CUBE);
+  params.symmetry =
+      static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::SYMMETRIC);
+  params.style = static_cast<uint8_t>(Pattern::SphereTruchetStyle::SEEDED);
+  params.density = 3.0f;
+  bool saw_arc = false, saw_crossing = false;
+  for (const float weave : {0.0f, 0.5f}) {
+    HS_CONTEXT("weave percent", static_cast<int>(100.0f * weave));
+    params.weave = weave;
+    for (int seed = 0; seed < 16; ++seed) {
+      HS_CONTEXT("truchet_seed", seed);
+      params.seed = static_cast<float>(seed);
+      const auto sym_prep = Model::prepare({}, params, {});
+      const auto coverage_at = [&](float y, float z) {
+        return Model::run({math::Vector(1.0f, y, z).normalized(), 0.0f}, {},
+                          params, sym_prep)
+            .coverage;
+      };
+      const float first = coverage_at(0.05f, 0.6f);
+      HS_EXPECT_NEAR(first, coverage_at(-0.6f, 0.05f), 1.0e-5f);
+      HS_EXPECT_NEAR(first, coverage_at(-0.05f, -0.6f), 1.0e-5f);
+      HS_EXPECT_NEAR(first, coverage_at(0.6f, -0.05f), 1.0e-5f);
+      if (weave > 0.0f) {
+        saw_arc |= first < 0.1f;
+        saw_crossing |= first > 0.9f;
+      }
+    }
+  }
+  HS_EXPECT_TRUE(saw_arc);
+  HS_EXPECT_TRUE(saw_crossing);
 }
 
 /** @brief Random Truchet crossings track weave independently of arc orientation. */

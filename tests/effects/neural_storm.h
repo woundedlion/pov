@@ -12,7 +12,6 @@
 #include "tests/effects/fixture.h"
 
 #include <algorithm>
-#include <array>
 #include <initializer_list>
 
 namespace hs_test::effects_tests {
@@ -68,7 +67,7 @@ struct NeuralStormWhiteBox {
     uint32_t total = 0;
     for (int i = 0; i < ReactionGraph::RD_N; ++i)
       total += fx.field.density(i);
-    HS_EXPECT_EQ(total, POPULATION * 1024u);
+    HS_EXPECT_EQ(total, static_cast<uint32_t>(POPULATION) * fx.DEPOSIT);
     const auto &walker = fx.particles.pool[0];
     const auto START = walker.position;
     const auto VIEW = fx.orientation.orient(math::Y_AXIS);
@@ -79,7 +78,7 @@ struct NeuralStormWhiteBox {
                                  return (p.color_seed & 0xff00u) != TINT_SEED;
                                }));
     const int SOURCE = fx.nodes.lookup(START);
-    HS_EXPECT_GE(fx.field.density(SOURCE), 1024);
+    HS_EXPECT_GE(fx.field.density(SOURCE), fx.DEPOSIT);
     HS_EXPECT_NEAR(walker.velocity.magnitude(), fx.params.speed, 1e-6f);
     fx.field.step({0, 0}, {6, 24}, 0,
                   [SOURCE](int node) { return node == SOURCE; });
@@ -96,7 +95,18 @@ struct NeuralStormWhiteBox {
                    .9f, 1e-6f);
   }
 
-  /** @brief Population edits preserve paths and respect the slider limit. */
+  /** @brief Each preset fits the registered parameter ranges. */
+  static void test_presets_in_range() {
+    NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
+    fx.init();
+    for (size_t i = 0; i < fx.PRESET_IDS.size(); ++i) {
+      HS_CONTEXT("preset", static_cast<int>(i));
+      HS_EXPECT_TRUE(fx.synchronizePreset(i));
+      hs_test::expect_params_in_range(fx, "preset");
+    }
+  }
+
+  /** @brief Population edits preserve paths within slider and device arena limits. */
   static void test_population() {
     constexpr int MAX_POPULATION = neural_storm::CAPACITY;
     NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
@@ -105,10 +115,6 @@ struct NeuralStormWhiteBox {
     HS_EXPECT_TRUE(population);
     if (population)
       HS_EXPECT_EQ(population->max, static_cast<float>(MAX_POPULATION));
-    for (size_t i = 0; i < fx.PRESET_IDS.size(); ++i) {
-      HS_EXPECT_TRUE(fx.synchronizePreset(i));
-      hs_test::expect_params_in_range(fx, "preset");
-    }
     HS_EXPECT_TRUE(fx.synchronizePreset(0));
     auto snapshot = fx.serialize_parameters();
     snapshot.params.population = MAX_POPULATION + 1;
@@ -126,7 +132,7 @@ struct NeuralStormWhiteBox {
     uint32_t total = 0;
     for (int i = 0; i < ReactionGraph::RD_N; ++i)
       total += fx.field.density(i);
-    HS_EXPECT_GT(total, MAX_POPULATION * 1024u);
+    HS_EXPECT_GT(total, static_cast<uint32_t>(MAX_POPULATION) * fx.DEPOSIT);
     for (int i = 0; i < 8; ++i) {
       const auto START = fx.particles.pool[0].position;
       fx.draw_frame();
@@ -136,7 +142,7 @@ struct NeuralStormWhiteBox {
       HS_EXPECT_EQ(walker.trail.front().x, EXPECTED.x);
       HS_EXPECT_EQ(walker.trail.front().y, EXPECTED.y);
       HS_EXPECT_EQ(walker.trail.front().z, EXPECTED.z);
-      HS_EXPECT_EQ(history_length(walker), size_t(std::min(i + 5, 7)));
+      HS_EXPECT_EQ(history_length(walker), size_t(std::min(i + 5, fx.HISTORY)));
     }
     HS_EXPECT_LE(persistent_arena.get_high_water_mark() +
                      scratch_arena_a.get_capacity() +
@@ -173,15 +179,7 @@ struct NeuralStormWhiteBox {
         fx.render(canvas);
       }
       fx.advance_display();
-      std::array<uint32_t, 3> sum{};
-      for (int y = 0; y < DEFAULT_H; ++y)
-        for (int x = 0; x < DEFAULT_W; ++x) {
-          const auto &pixel = fx.get_pixel(x, y);
-          sum[0] += pixel.r;
-          sum[1] += pixel.g;
-          sum[2] += pixel.b;
-        }
-      return sum;
+      return frame_channel_totals(fx);
     };
     const auto cool = emission(0, 32.f, .5f);
     const auto warm = emission(48, 32.f, .5f);

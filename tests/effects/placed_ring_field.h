@@ -197,6 +197,9 @@ public:
     const ScopedTemporalSampling sampling(false);
     FX effect;
     effect.init();
+    HS_EXPECT_EQ(effect.updateParameter(
+                     "Base Mesh", static_cast<float>(Solids::BaseMesh::CUBE)),
+                 ParamSetResult::APPLIED);
     effect.setAnimationsPaused(false);
     draw_pinned_frame(effect, 0);
     const auto &edges = effect.weave_edges;
@@ -281,6 +284,9 @@ public:
     const ScopedTemporalSampling sampling(false);
     FX effect;
     effect.init();
+    HS_EXPECT_EQ(effect.updateParameter(
+                     "Base Mesh", static_cast<float>(Solids::BaseMesh::CUBE)),
+                 ParamSetResult::APPLIED);
     draw_pinned_frame(effect, 0);
 
     constexpr float half_diagonal = 0.7071067811865475f;
@@ -298,7 +304,6 @@ public:
         {-half_diagonal, half_diagonal, 0},
         {-half_diagonal, -half_diagonal, 0},
     }};
-    HS_EXPECT_EQ(effect.prepared_solid, Solids::BaseMesh::CUBE);
     HS_EXPECT_EQ(effect.weave_vertices.size(), crossings.size());
     HS_EXPECT_EQ(effect.weave_edges.size(), size_t{24});
     for (const math::Vector &crossing : crossings) {
@@ -327,6 +332,9 @@ public:
     const ScopedTemporalSampling sampling(false);
     FX effect;
     effect.init();
+    HS_EXPECT_EQ(effect.updateParameter(
+                     "Base Mesh", static_cast<float>(Solids::BaseMesh::CUBE)),
+                 ParamSetResult::APPLIED);
     draw_pinned_frame(effect, 0);
 
     constexpr Pixel pigment{1200, 24000, 38000};
@@ -367,6 +375,9 @@ public:
     const ScopedTemporalSampling sampling(false);
     FX effect;
     effect.init();
+    HS_EXPECT_EQ(effect.updateParameter(
+                     "Base Mesh", static_cast<float>(Solids::BaseMesh::CUBE)),
+                 ParamSetResult::APPLIED);
 
     constexpr Pixel pigment{1200, 24000, 38000};
     const Color4 material(pigment, 0.95f);
@@ -455,7 +466,7 @@ public:
     effect.profile_select_preset(0);
     draw_pinned_frame(effect, static_cast<int>(Solids::BASE_MESH_COUNT));
     HS_EXPECT_EQ(effect.prepared_solid,
-                 Solids::BaseMesh::PENTAGONAL_HEXECONTAHEDRON);
+                 static_cast<Solids::BaseMesh>(Solids::BASE_MESH_COUNT - 1));
     HS_EXPECT_GT((count_lit_region<W, H>(effect)), size_t{0});
 
     HS_EXPECT_EQ(effect.updateParameter(

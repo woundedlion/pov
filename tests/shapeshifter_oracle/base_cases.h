@@ -635,11 +635,7 @@ inline void test_timed_contours_match_frozen_columns() {
     state.amplitude = test.amplitude;
     state.phase = 0.37f;
     uint32_t walked = 0;
-    render_timed_contours(state, {.step = test.step,
-                                  .timed = true,
-                                  .fraction = 1.0f,
-                                  .displacement = 0.0f,
-                                  .walked = &walked});
+    render_timed_contours(state, {.step = test.step, .walked = &walked});
     const bool geodesic = test.shape == ShapeType::SPHERICAL_POLYGON ||
                           test.shape == ShapeType::SPHERICAL_STAR;
     HS_CONTEXT("shape", static_cast<int>(test.shape));
@@ -746,14 +742,10 @@ inline void test_timed_flower_clip_culls_anchor_intervals() {
   state.count = 70;
   state.sides = 3;
   state.phase = 0.37f;
-  const auto full = render_timed_contours(
-      state,
-      {.step = 0.0186f, .timed = true, .fraction = 1.0f, .displacement = 0.0f});
+  const auto full = render_timed_contours(state, {.step = 0.0186f});
   const auto full_counts = Spacetime::geometry_counters;
   state.clip = {0, ORACLE_H / 2, 0, ORACLE_W / 2};
-  const auto clipped = render_timed_contours(
-      state,
-      {.step = 0.0186f, .timed = true, .fraction = 1.0f, .displacement = 0.0f});
+  const auto clipped = render_timed_contours(state, {.step = 0.0186f});
   const auto clipped_counts = Spacetime::geometry_counters;
   HS_EXPECT_GT(clipped_counts.chord_fast_samples, 0u);
   HS_EXPECT_GT(clipped_counts.chord_intervals_culled, 0u);
@@ -889,9 +881,7 @@ inline void test_timed_dense_star_clip_samples_polar_columns() {
   state.count = 288;
   state.sides = 7;
   state.spacing = OracleEffect::RadiusSpacing::SCREEN_BALANCED;
-  render_timed_contours(
-      state,
-      {.step = 0.016f, .timed = true, .fraction = 1.0f, .displacement = 0.0f});
+  render_timed_contours(state, {.step = 0.016f});
   const auto star_counts = Spacetime::geometry_counters;
   HS_EXPECT_GT(star_counts.polar_column_samples, 0u);
   std::printf("  dense star clip: intervals=%u culled=%u coherent=%u screen=%u "

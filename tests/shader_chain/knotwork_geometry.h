@@ -40,6 +40,60 @@ first_faces_by_size(const Pattern::PolygonSolidTable &table) {
   return faces;
 }
 
+/** @brief Solid face tables pair opposite selectors and knotwork fits the weave budget. */
+inline void test_shader_chain_spherical_knotwork_tables() {
+  const auto expected_pairs = [](size_t count, auto selector) -> size_t {
+    for (size_t f = 0; f < count; ++f) {
+      const auto face = selector(f);
+      const float tolerance = 1e-2f * face.length();
+      bool paired = false;
+      for (size_t g = 0; g < count; ++g) {
+        if ((face + selector(g)).length() < tolerance) {
+          paired = true;
+          break;
+        }
+      }
+      if (!paired)
+        return 0;
+    }
+    return count / 2;
+  };
+  using Model = In::Op::SampleSphericalKnotwork;
+  for (uint8_t solid = 0; solid < std::size(Model::Params::SOLID_IDS);
+       ++solid) {
+    HS_CONTEXT("knotwork_solid", static_cast<int>(solid));
+    const auto *tbl = Pattern::polygon_solid_table(
+        static_cast<Pattern::KnotworkSolid>(solid));
+    size_t all_orders = 0;
+    for (uint8_t f : first_faces_by_size(*tbl))
+      all_orders += tbl->faces[f].sides;
+    HS_EXPECT_LE(all_orders, Pattern::knotwork_detail::MAX_WEAVES);
+    HS_EXPECT_EQ(tbl->pair_count,
+                 expected_pairs(tbl->face_count, [&](size_t f) {
+                   return tbl->faces[f].selector;
+                 }));
+    for (uint8_t p = 0; p < tbl->pair_count; ++p) {
+      const auto &fa = tbl->faces[tbl->antipodes[p][0]];
+      const auto &fb = tbl->faces[tbl->antipodes[p][1]];
+      HS_EXPECT_EQ(fa.sides, fb.sides);
+      HS_EXPECT_LT((fa.selector + fb.selector).length(), 1.0e-3f);
+    }
+  }
+  HS_EXPECT_EQ(Pattern::polygon_solid_table(
+                   Pattern::KnotworkSolid::TRUNCATED_TETRAHEDRON)
+                   ->pair_count,
+               uint8_t{0});
+  for (size_t solid = 1; solid < std::size(Pattern::QUAD_GRID_SOLID_IDS);
+       ++solid) {
+    HS_CONTEXT("quad_solid", static_cast<int>(solid));
+    const auto *tbl =
+        Pattern::quad_solid_table(static_cast<Pattern::QuadGridSolid>(solid));
+    HS_EXPECT_EQ(tbl->pair_count,
+                 expected_pairs(tbl->parent_count,
+                                [&](size_t f) { return tbl->selectors[f]; }));
+  }
+}
+
 /**
  * @brief Converts a knotwork face coordinate to a sphere ray.
  * @param face Polygon face frame.
@@ -727,6 +781,15 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
   HS_EXPECT_GT(checked_diamonds, 20);
 }
 
+/** @param layers Knotwork layers under an opaque palette.
+ * @return Total opacity after crossing shadows. */
+inline float knotwork_opacity(const Pattern::SphereKnotwork::Sample &layers) {
+  return 1.0f - (1.0f - layers.coverage) *
+                    (1.0f - layers.under_coverage * layers.under_transmission) *
+                    (1.0f - layers.under2_coverage * layers.under2_trans0 *
+                                layers.under2_trans1);
+}
+
 /** @brief Adjacent non-crossing strands cast no underpass shadow on each
  *         other. */
 inline void test_shader_chain_knotwork_parallel_strands_cast_no_shadow() {
@@ -755,8 +818,7 @@ inline void test_shader_chain_knotwork_parallel_strands_cast_no_shadow() {
   const auto check_opacity = [&](FacePoint2D pt) {
     const auto s =
         SphereKnotwork::sample(knotwork_face_ray(face, pt), prepared);
-    const float under = s.under_coverage * s.under_transmission;
-    HS_EXPECT_GT(s.coverage + (1.0f - s.coverage) * under, 0.99f);
+    HS_EXPECT_GT(knotwork_opacity(s), 0.99f);
   };
   check_opacity({-0.434f, 0.368f});
   int checked_parallel = 0;
@@ -1594,15 +1656,6 @@ inline void test_shader_chain_knotwork_cell_glow_scale() {
                  prepared.cell_denom, 1e-6f);
 }
 
-/** @param layers Knotwork layers under an opaque palette.
- * @return Total opacity after crossing shadows. */
-inline float knotwork_opacity(const Pattern::SphereKnotwork::Sample &layers) {
-  return 1.0f - (1.0f - layers.coverage) *
-                    (1.0f - layers.under_coverage * layers.under_transmission) *
-                    (1.0f - layers.under2_coverage * layers.under2_trans0 *
-                                layers.under2_trans1);
-}
-
 /** @brief Compares adjacent faces along every shared edge.
  * @param params Knotwork recipe. */
 inline void
@@ -2352,9 +2405,8 @@ inline void test_shader_chain_knotwork_grid_capacity() {
   }
 }
 
-/** @brief Nested return bands stay separated and multi-strand overlaps preserve coverage and z-tie continuity. */
-inline void
-test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
+/** @brief Nested return bands stay separated across curve families. */
+inline void test_shader_chain_knotwork_nested_return_separation() {
   using namespace Pattern;
   using namespace Pattern::knotwork_detail;
 
@@ -2398,6 +2450,12 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
       }
     }
   }
+}
+
+/** @brief Ring coverage stays continuous through multi-strand overlaps. */
+inline void test_shader_chain_knotwork_multistrand_overlap() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
 
   SphereKnotwork::Params params{};
   params.solid = static_cast<uint8_t>(KnotworkSolid::OCTAHEDRON);
@@ -2477,6 +2535,30 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
 
 /// Clear-flank probe distance in ribbon half-widths.
 inline constexpr float FLANK_PROBE_REACH = 1.45f;
+
+/** @brief Nominal ribbon half-width.
+ * @param params Knotwork stroke parameters.
+ * @param edge_arc Edge angle in radians.
+ * @return Half-coverage angle in radians. */
+inline float ribbon_half_width(const KnotworkCatalog &params, float edge_arc) {
+  return params.line_thickness * (1.0f - 0.5f * params.line_softness) *
+         edge_arc;
+}
+
+/** @brief Nominal ornament half-width after scaling to fit.
+ * @param params Knotwork stroke parameters.
+ * @param edge_arc Edge angle in radians.
+ * @param max_scale Maximum stroke scale.
+ * @param max_outer Sine of the outer angular limit.
+ * @return Half-coverage angle in radians. */
+inline float ornament_half_width(const KnotworkCatalog &params, float edge_arc,
+                                 float max_scale, float max_outer) {
+  const float outer_rad = params.line_thickness * edge_arc;
+  const float inner_rad =
+      params.line_thickness * (1.0f - params.line_softness) * edge_arc;
+  const float scale = fminf(max_scale, max_outer / sinf(outer_rad));
+  return asinf(0.5f * scale * (sinf(inner_rad) + sinf(outer_rad)));
+}
 
 /** @brief Checks the geodesic half-width of a ribbon.
  * @param measured Half-coverage distance in radians.
@@ -2686,9 +2768,7 @@ inline void test_shader_chain_knotwork_strand_half_width() {
 
       const auto prep = Model::prepare({}, params, *grid_state);
       const auto &tbl = *prep.table;
-      const float expected_rad =
-          (params.line_thickness * (1.0f - 0.5f * params.line_softness)) *
-          tbl.edge_arc;
+      const float expected_rad = ribbon_half_width(params, tbl.edge_arc);
       const float iso_limit = sinf(2.2f * expected_rad);
 
       for (uint8_t f : first_faces_by_size(tbl)) {
@@ -2796,9 +2876,7 @@ inline void test_shader_chain_knotwork_ringed_star_half_width() {
 
     const auto prep = Model::prepare({}, params, *grid_state);
     const auto &tbl = *prep.table;
-    const float expected_rad =
-        (params.line_thickness * (1.0f - 0.5f * params.line_softness)) *
-        tbl.edge_arc;
+    const float expected_rad = ribbon_half_width(params, tbl.edge_arc);
 
     int checked_rings = 0;
     for (uint8_t f : first_faces_by_size(tbl)) {
@@ -2843,15 +2921,9 @@ inline void test_shader_chain_knotwork_center_half_width() {
     const size_t side_k = static_cast<size_t>(face.sides - MIN_POLYGON_SIDES);
     const auto &weave = *prep.weaves[prep.face_weave[0]];
     const float h_e = tbl.side_h_over_edge[side_k];
-    const float outer_rad = params.line_thickness * tbl.edge_arc;
-    const float inner_rad =
-        (params.line_thickness * (1.0f - params.line_softness)) * tbl.edge_arc;
-    const float prof_scale =
-        fminf(SphereKnotwork::MAX_CENTER_SCALE,
-              SphereKnotwork::CENTER_INRADIUS_SHARE *
-                  tbl.side_sin_inradius[side_k] / sinf(outer_rad));
-    const float expected_rad =
-        asinf(0.5f * prof_scale * (sinf(inner_rad) + sinf(outer_rad)));
+    const float expected_rad = ornament_half_width(
+        params, tbl.edge_arc, SphereKnotwork::MAX_CENTER_SCALE,
+        SphereKnotwork::CENTER_INRADIUS_SHARE * tbl.side_sin_inradius[side_k]);
 
     if (center_kind == KnotworkCenter::CONCENTRIC) {
       for (int c : {0, 1}) {
@@ -2908,13 +2980,9 @@ inline void test_shader_chain_knotwork_vertex_loop_width_and_seam() {
 
   const auto prep = Model::prepare({}, params, *grid_state);
   const auto &tbl = *prep.table;
-  const float outer_rad = params.line_thickness * tbl.edge_arc;
-  const float inner_rad =
-      (params.line_thickness * (1.0f - params.line_softness)) * tbl.edge_arc;
-  const float vert_scale = fminf(SphereKnotwork::MAX_VERTEX_SCALE,
-                                 prep.vertex_max_outer / sinf(outer_rad));
-  const float expected_rad =
-      asinf(0.5f * vert_scale * (sinf(inner_rad) + sinf(outer_rad)));
+  const float expected_rad = ornament_half_width(
+      params, tbl.edge_arc, SphereKnotwork::MAX_VERTEX_SCALE,
+      prep.vertex_max_outer);
   const auto &loop = prep.vertex_weave->curves[0];
   const float psi_loop = atan2f(loop.radius, loop.depth);
 

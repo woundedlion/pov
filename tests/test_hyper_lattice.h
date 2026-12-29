@@ -429,6 +429,8 @@ inline void test_iridescent_controls_drive_palette() {
   HyperLatticeWhiteBox::Effect effect;
   effect.init();
   effect.setAnimationsPaused(true);
+  HS_EXPECT_EQ(effect.updateParameter("Iridescence", .6f),
+               ParamSetResult::APPLIED);
   HS_EXPECT_EQ(effect.updateParameter("Iridescent Speed", 0.0f),
                ParamSetResult::APPLIED);
   HS_EXPECT_EQ(effect.updateParameter("Iridescent Frequency", 1.0f),
@@ -453,6 +455,7 @@ inline void test_iridescent_controls_drive_palette() {
                ParamSetResult::APPLIED);
   HS_EXPECT_EQ(effect.updateParameter("View", 1.0f), ParamSetResult::APPLIED);
   const auto saved = effect.serialize_parameters();
+  HS_EXPECT_EQ(saved.params.iridescence, .6f);
   HS_EXPECT_EQ(saved.params.iridescent_frequency, 2.0f);
   HS_EXPECT_EQ(saved.params.iridescent_speed, -.1f);
 }
@@ -1107,9 +1110,7 @@ inline std::vector<Pixel> column_time_band(size_t preset, int x0, int x1,
     effect.advance_display();
   }
   std::vector<Pixel> band;
-  for (int y = y0; y < y1; ++y)
-    for (int x = x0; x < x1; ++x)
-      band.push_back(effect.get_pixel(x, y));
+  append_window_pixels(effect, {y0, y1, x0, x1}, band);
   return band;
 }
 
@@ -1470,15 +1471,29 @@ inline void test_near_fade_control() {
   }
 }
 
-inline void test_dimension_dropdown() {
+/** @brief The Cell Size maximum is inclusive for edits and snapshots. */
+inline void test_cell_size_range() {
   reset_globals();
   using Effect = HyperLatticeWhiteBox::Effect;
   Effect effect;
   effect.init();
   HS_REQUIRED_PARAM(cell_size, effect, "Cell Size");
   HS_EXPECT_EQ(cell_size->max, Effect::CELL_SIZE_MAX);
-  HS_REQUIRED_PARAM(far_distance, effect, "Far Distance");
+  HS_EXPECT_EQ(effect.updateParameter("Cell Size", Effect::CELL_SIZE_MAX),
+               ParamSetResult::APPLIED);
+  auto snapshot = effect.serialize_parameters();
+  HS_EXPECT_EQ(snapshot.params.cell_size, Effect::CELL_SIZE_MAX);
+  HS_EXPECT_TRUE(effect.restore_parameters(snapshot));
+  snapshot.params.cell_size =
+      std::nextafter(Effect::CELL_SIZE_MAX, Effect::CELL_SIZE_MAX + 1);
+  HS_EXPECT_FALSE(effect.restore_parameters(snapshot));
+}
 
+/** @brief The View dropdown selects the 4D slice mode. */
+inline void test_dimension_dropdown() {
+  reset_globals();
+  HyperLatticeWhiteBox::Effect effect;
+  effect.init();
   HS_REQUIRED_PARAM(dimension, effect, "View");
   HS_EXPECT_TRUE(dimension->is_enum());
   HS_EXPECT_EQ(dimension->option_count, 2);
@@ -2173,6 +2188,7 @@ inline int run_hyper_lattice_tests() {
   HS_RUN(test_presets_are_valid_and_distinct);
   HS_RUN(test_configuration_adoption_and_snapshots);
   HS_RUN(test_near_fade_control);
+  HS_RUN(test_cell_size_range);
   HS_RUN(test_dimension_dropdown);
   HS_RUN(test_single_shell);
   HS_RUN(test_family_segues);

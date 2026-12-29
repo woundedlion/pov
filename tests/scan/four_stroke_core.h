@@ -218,6 +218,12 @@ inline void test_four_stroke_contour() {
   HS_EXPECT_FALSE(tile.contains(0.125f, 0.125f));
   tile.prepare([](int x, int) { return x < 0 ? NAN : -1.0f; });
   HS_EXPECT_TRUE(std::isinf(tile.query(0, 0, east).depth));
+  tile.prepare([](int x, int y) {
+    if (x == 1 && y == 1)
+      return NAN;
+    return x == 0 && y == 0 ? -1.0f : 1.0f;
+  });
+  HS_EXPECT_FALSE(tile.contains(0.125f, 0.125f));
 }
 
 /** @brief Subpixel resolve averages premultiplied RGB and alpha over the same footprint. */

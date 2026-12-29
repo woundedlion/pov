@@ -28,7 +28,7 @@ import pcb_pack  # noqa: E402
 import revision_policy  # noqa: E402
 import sexp  # noqa: E402
 import shorts  # noqa: E402
-from kicad_common import F, export_netlist, kicad_cli  # noqa: E402
+from kicad_common import F, export_netlist, footprint_pose, kicad_cli  # noqa: E402
 from committed_boards import committed_board, committed_project  # noqa: E402
 from constraints import (  # noqa: E402
     GENERATION_REVISIONS, GROUND_PLANE_LAYERS, NEW_LAYOUT_RULES, SCHEMATIC_REVISIONS,
@@ -37,7 +37,7 @@ from courtyard_bounds import courtyard_box  # noqa: E402
 from pin_landing import dangling_pins  # noqa: E402
 from kicad_env import (  # noqa: E402
     GENERATES, GENERATES_REASON, STOCK_SYMBOLS, assert_board_id_label, committed_board_nets,
-    footprint_pose, footprints_by_ref, generate, pad_position, parity_context, read,
+    footprints_by_ref, generate, pad_position, parity_context, read,
     refill_board, zone_polygon,
 )
 

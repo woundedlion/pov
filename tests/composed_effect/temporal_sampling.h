@@ -593,7 +593,10 @@ inline void test_temporal_clock_sampling() {
                  1e-6f);
   const float last = Spacetime::sample_clock(0.98f, 0.0f, 143.0f / 144, 1.0f);
   HS_EXPECT_NEAR(1.0f - last, 0.02f / 144, 1e-6f);
+}
 
+/** @brief Frame intervals match reference interpolation across columns. */
+inline void test_temporal_interval_matches_reference() {
   using FX = GridSpace<96, 20>;
   typename FX::FrameState from{}, to{};
   from.params = FX::initial_params();
@@ -1378,19 +1381,6 @@ inline void test_millefiori_palette_lab_lifetime() {
   const auto *first_cache =
       static_cast<const PaletteLabLut *>(first.palette_lab_lut);
   const auto first_nodes = first_cache->nodes;
-  PaletteLabLutStorage<256> dense;
-  dense.bake(*first.palette, *first.palette);
-  const auto dense_view = dense.view(0.37f);
-  HS_EXPECT_EQ(dense_view.value_steps, 256);
-  constexpr float DENSE_COORDINATE = 127.0f / 255.0f;
-  const auto linear =
-      pixel_to_linrgb(first.palette->get_color(DENSE_COORDINATE));
-  const auto expected_dense =
-      linear_rgb_to_oklab_fast(linear.r, linear.g, linear.b);
-  const auto actual_dense = PaletteLabLut::sample(dense_view, DENSE_COORDINATE);
-  HS_EXPECT_NEAR(actual_dense.L, expected_dense.L, 1e-6f);
-  HS_EXPECT_NEAR(actual_dense.a, expected_dense.a, 1e-6f);
-  HS_EXPECT_NEAR(actual_dense.b, expected_dense.b, 1e-6f);
   effect.advance_display();
   ComposedFrameWhiteBox::advance_palette(effect,
                                          GeneratedPaletteBank::FADE_FRAMES / 2);

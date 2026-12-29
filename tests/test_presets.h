@@ -268,8 +268,7 @@ struct SaturatedPresetEffect
   float value() const { return params.value; }
   bool blending() const { return transition.active; }
   void blend_params(float t) {
-    params.value = transition.from.value +
-                   (transition.to.value - transition.from.value) * t;
+    params.value = hs::lerp(transition.from.value, transition.to.value, t);
   }
   void saturate() {
     for (size_t i = 0; i < Timeline::MAX_EVENTS; ++i)
@@ -340,8 +339,7 @@ struct AdmissionPresetEffect
   float value() const { return params.value; }
   bool blending() const { return transition.active; }
   void blend_params(float t) {
-    params.value = transition.from.value +
-                   (transition.to.value - transition.from.value) * t;
+    params.value = hs::lerp(transition.from.value, transition.to.value, t);
   }
 
   /** @brief Explicit choreography customization bindings.
@@ -704,8 +702,7 @@ struct FinishBlendProbe
   }
   void blend_params(float value) {
     this->params.value =
-        this->transition.from.value +
-        (this->transition.to.value - this->transition.from.value) * value;
+        hs::lerp(this->transition.from.value, this->transition.to.value, value);
   }
   void set_preset_opacity(float) {}
   static consteval auto choreography_hooks() {
@@ -952,7 +949,7 @@ inline void test_choreography_fade_departure() {
   HS_EXPECT_EQ(effect.level(), 0.25f);
 
   hs_test::run_frames(effect, FADE / 4);
-  HS_EXPECT_LT(fabsf(effect.last_opacity - 0.70710678f), 1e-5f);
+  HS_EXPECT_NEAR(effect.last_opacity, 0.70710678f, 1e-5f);
   hs_test::run_frames(effect, FADE + 1 - FADE / 4);
   HS_EXPECT_EQ(effect.opacity_samples, FADE);
   HS_EXPECT_EQ(effect.dimming_level, 0.25f);

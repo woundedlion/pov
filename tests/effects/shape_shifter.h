@@ -58,7 +58,6 @@ inline void test_shapeshifter_preset_defaults() {
   const auto *falloff = hs_test::required_param(ss, "Alpha Falloff");
   const auto *spacing = hs_test::required_param(ss, "Spacing");
   const auto *count = hs_test::required_param(ss, "Count");
-  HS_EXPECT_TRUE(hs_test::required_param(ss, "Speed") != nullptr);
   if (count)
     HS_EXPECT_EQ(count->max, static_cast<float>(SS::DRAW_LIMIT));
   if (alpha)
@@ -96,8 +95,6 @@ inline void test_shapeshifter_preset_defaults() {
     hs_test::expect_params_in_range(ss, "preset row");
     HS_EXPECT_EQ(value("Alpha"), 0.37f); // a preset never writes a non-preset
     HS_EXPECT_TRUE(ss.animations_paused());
-    if (shape)
-      HS_EXPECT_LT(value("Shape"), static_cast<float>(shape->option_count));
     rows.push_back(preset_row());
   }
   HS_EXPECT_TRUE(rows.front() == boot_row);

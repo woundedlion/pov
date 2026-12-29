@@ -220,13 +220,7 @@ inline void test_galaxies_white_star_stays_white() {
     ps.pool[0].life = ps.max_life - AGES[stage];
     WB::render(fx);
     fx.advance_display();
-    for (int y = 0; y < DEFAULT_H; ++y)
-      for (int x = 0; x < DEFAULT_W; ++x) {
-        const Pixel &pixel = fx.get_pixel(x, y);
-        colors[stage][0] += pixel.r;
-        colors[stage][1] += pixel.g;
-        colors[stage][2] += pixel.b;
-      }
+    colors[stage] = frame_channel_totals(fx);
     HS_EXPECT(colors[stage][0] > 0, "star is visible");
   }
   for (const auto &color : colors) {

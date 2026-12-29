@@ -201,14 +201,13 @@ inline void test_random_degenerate_range() {
 
 /** Pins empty-range draw consumption and unsigned wide-span arithmetic. */
 inline void test_rand_int_contract() {
-  hs::random().seed(1337u);
+  const ScopedRng saved_rng(1337u);
   HS_EXPECT_EQ(hs::rand_int(5, 5), 5);
   HS_EXPECT_EQ(hs::rand_int(9, 4), 9);
   HS_EXPECT_EQ(hs::random()(), 0x4127FA43u);
 
   hs::random().seed(1337u);
   HS_EXPECT_EQ(hs::rand_int(INT_MIN, INT_MAX), static_cast<int>(0xC127FA43u));
-  hs::random().seed(1337u);
 }
 
 /**
@@ -545,7 +544,7 @@ inline void test_pcg32_golden_stream() {
  *          yields j = 3, 1, 5, 0, 2, 2, 1.
  */
 inline void test_shuffle_golden_permutation() {
-  hs::random().seed(1337u);
+  const ScopedRng saved_rng(1337u);
   int values[8] = {0, 1, 2, 3, 4, 5, 6, 7};
   hs::shuffle(values, values + 8);
   static constexpr int GOLDEN[8] = {4, 6, 7, 2, 0, 5, 1, 3};
@@ -554,8 +553,6 @@ inline void test_shuffle_golden_permutation() {
 
   // Exactly n-1 draws consumed, so the next one is the seeded stream's 8th.
   HS_EXPECT_EQ(hs::random()(), 0x3BF984CCu);
-
-  hs::random().seed(1337u); // leave the shared stream at the fixture baseline
 }
 
 /**

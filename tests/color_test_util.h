@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 
+#include "core/color/color_space.h"
 #include "core/color/palettes.h"
 #include "core/math/3dmath.h"
 
@@ -38,6 +39,14 @@ inline constexpr auto NAMED_PALETTE_COEFFICIENTS =
  * that conversion plus float -> uint16 rounding is the whole residue.
  */
 inline constexpr float OKLAB_ROUND_TRIP_TOL = 16.0f;
+
+/** @brief Converts a linear RGB16 pixel to OKLab with precise cube roots.
+ * @param pixel Linear RGB16 input.
+ * @return Perceptual color coordinates. */
+inline OKLab pixel_to_oklab(const Pixel &pixel) {
+  const auto rgb = pixel_to_linrgb(pixel);
+  return linear_rgb_to_oklab(rgb.r, rgb.g, rgb.b);
+}
 
 /**
  * @brief Wraps a hue difference into [-PI, PI] for circular comparison.

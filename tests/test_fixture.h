@@ -463,16 +463,6 @@ constexpr int SMALL_W = 96;
  */
 constexpr int SMALL_H = 20;
 
-/**
- * @brief Params from a choreographed effect's production preset row.
- * @tparam E The effect type.
- * @param index Preset index.
- * @return The resolved row's parameters.
- */
-template <typename E> typename E::Params preset_params(size_t index) {
-  return E::test_preset_params(index);
-}
-
 } // namespace effects_tests
 
 } // namespace hs_test

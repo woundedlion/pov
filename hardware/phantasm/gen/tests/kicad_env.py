@@ -21,7 +21,8 @@ import kicad_common  # noqa: E402
 from kicad_common import F, footprint_pose, kicad_cli, rotate_point  # noqa: E402
 from kicad_environment import generation_blockers  # noqa: E402
 from revision_policy import DEFAULT_REVISION  # noqa: E402
-from committed_boards import ROUTED_REVISION, committed_board  # noqa: E402
+from committed_boards import committed_board  # noqa: E402
+from constraints import ROUTED_REVISION  # noqa: E402
 
 STOCK_SYMBOLS = os.path.isdir(sexp.KICAD_SHARE)
 

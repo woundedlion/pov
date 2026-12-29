@@ -213,4 +213,17 @@ inline void test_feedback_cache_storage_matches_lattice_samples() {
               (CELLS - FIELD.sample_count()) * sizeof(Layout::Coordinates));
 }
 
+/**
+ * @brief Verifies Feedback's persistent footprint from init_storage matches
+ * STORAGE_BYTES up to alignment padding.
+ */
+inline void test_feedback_init_storage_matches_storage_bytes() {
+  constexpr int W = 64, H = 64;
+  ::Feedback::Style style{};
+
+  ScratchScope persistent_scope(persistent_arena);
+  Filter::Pixel::Feedback<W, H> storage_probe(style);
+  check_feedback_storage_footprint(storage_probe, persistent_arena);
+}
+
 } // namespace hs_test::filter_tests

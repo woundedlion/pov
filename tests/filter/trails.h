@@ -53,12 +53,6 @@ inline void test_world_trails_int16_quantization_roundtrip() {
       [&](const math::Vector &, const Pixel &, float, float) { ++passthru; });
   HS_EXPECT_EQ(passthru, 1);
   HS_EXPECT_EQ(trails.size(), (size_t)1);
-  trails.plot(
-      v0, Pixel(100, 100, 100), 0x1p31f, 1.0f,
-      [&](const math::Vector &, const Pixel &, float, float) { ++passthru; });
-  HS_EXPECT_EQ(passthru, 2);
-  HS_EXPECT_EQ(trails.size(), (size_t)1);
-  HS_EXPECT_EQ(trails.records(), 2u);
 
   // flush() decodes the int16 entry and re-emits it, then ages (10->9, alive).
   math::Vector decoded(0, 0, 0);
@@ -752,9 +746,10 @@ inline void test_world_trails_expired_seed_is_not_stored() {
     ++emitted;
   };
   uint32_t submitted = 0;
-  for (const float age : {1.0f, 0.75f}) {
+  for (const float age : {1.0f, 0.75f, 0x1p31f}) {
     trails.plot(math::Y_AXIS, Pixel{}, age, 1.0f, collect);
     HS_EXPECT_EQ(trails.records(), ++submitted);
+    HS_EXPECT_EQ(emitted, static_cast<int>(submitted));
     HS_EXPECT_EQ(trails.size(), size_t{0});
   }
   emitted = 0;

@@ -304,8 +304,7 @@ inline bool color4_identical(const Color4 &a, const Color4 &b) {
 inline bool sphere_identical(const PB::SphereSample &a,
                              const PB::SphereSample &b) {
   const auto &[dir, path_length] = a;
-  return float_identical(dir.x, b.dir.x) && float_identical(dir.y, b.dir.y) &&
-         float_identical(dir.z, b.dir.z) &&
+  return vec_identical(dir, b.dir) &&
          float_identical(path_length, b.path_length);
 }
 
@@ -326,9 +325,7 @@ inline bool plane_identical(const PB::PlaneSample &a,
          flags == b.provenance.flags && traits == b.provenance.traits &&
          edge_class == b.provenance.edge_class &&
          float_identical(domain_coverage, b.provenance.domain_coverage) &&
-         float_identical(sphere.x, b.sphere.x) &&
-         float_identical(sphere.y, b.sphere.y) &&
-         float_identical(sphere.z, b.sphere.z) &&
+         vec_identical(sphere, b.sphere) &&
          float_identical(path_length, b.path_length);
 }
 
@@ -338,9 +335,7 @@ inline bool field_identical(const PB::FieldSample &a,
   static_assert(sizeof(PB::FieldSample) == 6 * sizeof(float));
   return float_identical(a.value, b.value) &&
          float_identical(a.coverage, b.coverage) &&
-         float_identical(a.sphere.x, b.sphere.x) &&
-         float_identical(a.sphere.y, b.sphere.y) &&
-         float_identical(a.sphere.z, b.sphere.z) &&
+         vec_identical(a.sphere, b.sphere) &&
          float_identical(a.path_length, b.path_length);
 }
 

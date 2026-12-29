@@ -80,8 +80,6 @@ inline bool skips_are_errors() {
 
 /** Project seed for the FNV-1a 64-bit fold. */
 inline constexpr uint64_t HASH_SEED64 = hs::FNV1A_64_PROJECT_SEED;
-/** FNV-1a 64-bit prime. */
-inline constexpr uint64_t FNV1A64_PRIME = hs::FNV1A_64_PRIME;
 
 /**
  * @brief Folds one byte into a running FNV-1a 64-bit hash.
@@ -90,7 +88,7 @@ inline constexpr uint64_t FNV1A64_PRIME = hs::FNV1A_64_PRIME;
  * @return The updated hash.
  */
 inline constexpr uint64_t fnv1a64_byte(uint64_t hash, uint8_t byte) {
-  return (hash ^ byte) * FNV1A64_PRIME;
+  return (hash ^ byte) * hs::FNV1A_64_PRIME;
 }
 
 /**

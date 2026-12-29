@@ -2154,6 +2154,18 @@ inline void test_pullback_cubed_sphere_negative_scale() {
   HS_EXPECT_EQ(edge_fade(reverse.provenance, 0.1f), 1.0f);
 }
 
+/** @brief Smooth bands follow a phase-shifted inverted cosine. */
+inline void test_pullback_smooth_bands() {
+  for (float count : {1.0f, 2.5f, 7.0f})
+    for (float phase : {0.0f, 0.7f, -1.2f})
+      for (float value : {0.0f, 0.13f, 0.5f, 0.8f, 1.0f}) {
+        const float expected =
+            0.5f - 0.5f * std::cos(math::TWO_PI_F * count * value + phase);
+        HS_EXPECT_NEAR(Pullback::Transfer::smooth_bands(value, count, phase),
+                       expected, 1e-3f);
+      }
+}
+
 /** @brief Zero-width edge kernels select the defined hard-step endpoints. */
 inline void test_pullback_hard_edge_kernels() {
   using Pullback::Detail::smooth_ramp_or_step;
@@ -2300,7 +2312,8 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_ripple_supplied_center);
   HS_RUN(test_pullback_ripple_clock_wrap);
   HS_RUN(test_pullback_ripple_burst_centers);
-  HS_RUN(test_pullback_single_center_ripple_support);
+  HS_RUN(test_pullback_ripple_group_support);
+  HS_RUN(test_pullback_ripple_group_support_fallbacks);
   HS_RUN(test_pullback_radial_ripple_endpoint_reuse);
   HS_RUN(test_pullback_radial_endpoint_shift_reuse);
   HS_RUN(test_pullback_radial_curve_key_matches);
@@ -2324,6 +2337,7 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_rank_skip_crossing);
   HS_RUN(test_pullback_field_curves);
   HS_RUN(test_pullback_cubed_sphere_negative_scale);
+  HS_RUN(test_pullback_smooth_bands);
   HS_RUN(test_pullback_hard_edge_kernels);
   HS_RUN(test_pullback_temporal_palette);
   HS_RUN(test_pullback_phase_tail_dispatch);

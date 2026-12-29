@@ -106,7 +106,7 @@ inline void test_knotwork_collapse() {
           HS_EXPECT_NEAR(cosine, cosf(phi), 1e-5f);
         }
         const Pixel pixel = effect->display_buffer()[y * SMALL_W + x];
-        if (pixel.r || pixel.g || pixel.b) {
+        if (!is_black(pixel)) {
           HS_EXPECT_TRUE(visible);
           lit = true;
           outer_lit |= fabsf(offset) > 0.5f * EQUATOR;

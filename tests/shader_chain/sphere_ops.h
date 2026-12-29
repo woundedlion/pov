@@ -466,10 +466,8 @@ inline void test_shader_chain_twist_axis_short_arc() {
     to.axis_lambda = -from.axis_lambda;
     for (const float fraction : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
       Twist::Params sampled;
-      op->runtime.sample_params(reinterpret_cast<uint8_t *>(&sampled),
-                                reinterpret_cast<const uint8_t *>(&from),
-                                reinterpret_cast<const uint8_t *>(&to),
-                                fraction);
+      op->runtime.sample_params(reinterpret_cast<uint8_t *>(&sampled), &from,
+                                &to, fraction);
       HS_EXPECT_TRUE(Pullback::Fields::valid(sampled));
       const float expected =
           direction * (3.0f + fraction * (math::TWO_PI_F - 6.0f));

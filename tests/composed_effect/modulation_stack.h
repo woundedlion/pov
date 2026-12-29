@@ -283,87 +283,115 @@ inline void test_modulation_stack_required_endpoints() {
   }
 }
 
+/** @brief Editable byte cubes and layers sharing a temporal palette. */
+struct ModulationCubeFixture : FreshGlobals {
+  using FX = RiverStones<SMALL_W, SMALL_H>; ///< Resource owner.
+  FX effect; ///< Source of the palette and modulation settings.
+  /** @brief Prepared bindings for the editable layers. */
+  const FX::RenderPipeline::Frame frame = [this] {
+    effect.init();
+    return FX::RenderPipeline::prepare(effect.frame_for_test());
+  }();
+  /// Palette shared across endpoints.
+  Pullback::Color::TemporalGeneratedPaletteState palette =
+      std::get<RIVER_STONES_PALETTE>(frame.prepared);
+  /// Lightness layer.
+  Pullback::Color::ModulationState lift =
+      std::get<RIVER_STONES_PALETTE + 2>(frame.prepared);
+  /// Opacity layer.
+  Pullback::Color::ModulationState mask =
+      std::get<RIVER_STONES_PALETTE + 3>(frame.prepared);
+  Pullback::Modulation::Prepared retained = *mask.current; ///< Previous source.
+  Pullback::Modulation::Prepared current = retained;       ///< Current source.
+  /// Retained cube samples.
+  std::array<int8_t, Pattern::SphereLutView::SIZE> first{};
+  /// Current cube samples.
+  std::array<int8_t, Pattern::SphereLutView::SIZE> second{};
+  /// Sample on the positive Z face.
+  const Pullback::FieldSample field{0.47f, 0.61f, math::Z_AXIS, 0.0f};
+
+  /** @brief Binds both layers to the editable cubes. */
+  ModulationCubeFixture() {
+    palette.previous = palette.current;
+    palette.fraction = 0.37f;
+    retained.cube = {first.data(), true};
+    current.cube = {second.data(), true};
+    lift.previous = lift.current = mask.previous = &retained;
+    mask.current = &current;
+    lift.paired_cube_ready = mask.paired_cube_ready = true;
+  }
+};
+
 /** @brief Independent byte cubes can differ at any one corner of a shared tap. */
 inline void test_modulation_stack_cube_corners() {
   using namespace Pullback;
-  using FX = RiverStones<SMALL_W, SMALL_H>;
-  reset_globals();
-  FX effect;
-  effect.init();
-  const auto frame = FX::RenderPipeline::prepare(effect.frame_for_test());
-  auto palette = std::get<RIVER_STONES_PALETTE>(frame.prepared);
-  palette.previous = palette.current;
-  palette.fraction = 0.37f;
-  auto lift = std::get<RIVER_STONES_PALETTE + 2>(frame.prepared);
-  auto mask = std::get<RIVER_STONES_PALETTE + 3>(frame.prepared);
-  auto retained = *mask.current;
-  auto current = retained;
-  std::array<int8_t, Pattern::SphereLutView::SIZE> first{}, second{};
-  retained.cube = {first.data(), true};
-  current.cube = {second.data(), true};
-  lift.previous = lift.current = mask.previous = &retained;
-  mask.current = &current;
-  lift.paired_cube_ready = mask.paired_cube_ready = true;
-  const std::array<const Color::ModulationState *, 2> layers{&lift, &mask};
-  const FieldSample field{0.47f, 0.61f, math::Z_AXIS, 0.0f};
+  ModulationCubeFixture f;
+  const std::array<const Color::ModulationState *, 2> layers{&f.lift, &f.mask};
   const auto tap = Pattern::prepare_sphere_lut_sample(
-      Pattern::SphereDirection::from_unit(field.sphere));
+      Pattern::SphereDirection::from_unit(f.field.sphere));
   constexpr int STRIDE = Pattern::SphereLutView::FACE_STEPS;
   for (int corner : {0, 1, STRIDE, STRIDE + 1}) {
-    second.fill(0);
-    second[tap.offset + corner] = 100;
-    const auto a = ordered_endpoint(field, palette, layers, true);
-    const auto b = ordered_endpoint(field, palette, layers, false);
+    f.second.fill(0);
+    f.second[tap.offset + corner] = 100;
+    const auto a = ordered_endpoint(f.field, f.palette, layers, true);
+    const auto b = ordered_endpoint(f.field, f.palette, layers, false);
     HS_EXPECT_TRUE(a.color.alpha != b.color.alpha);
-    const auto expected = ordered_reference(field, palette, layers);
-    const Color::ModulationStack<2> stack(palette, true, layers);
-    const auto actual = stack.shade(field);
+    const auto expected = ordered_reference(f.field, f.palette, layers);
+    const Color::ModulationStack<2> stack(f.palette, true, layers);
+    const auto actual = stack.shade(f.field);
     HS_EXPECT_EQ(actual.color, expected.color);
     HS_EXPECT_EQ(actual.alpha, expected.alpha);
   }
+}
 
-  // A shared cube can feed a signed mechanic even when its peer only feeds lift.
-  first.fill(-110);
-  second.fill(-110);
-  lift.current = &retained;
-  lift.previous = &current;
-  auto hue = mask;
+/** @brief Shared cube taps preserve signed samples in every layer order. */
+inline void test_modulation_stack_shared_cube_layer_orders() {
+  using namespace Pullback;
+  ModulationCubeFixture f;
+  f.first.fill(-110);
+  f.second.fill(-110);
+  f.lift.previous = &f.current;
+  auto hue = f.mask;
   hue.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 0.41f};
-  hue.current = hue.previous = &current;
-  const std::array<const Color::ModulationState *, 3> inputs{&lift, &mask,
+  hue.current = hue.previous = &f.current;
+  const std::array<const Color::ModulationState *, 3> inputs{&f.lift, &f.mask,
                                                              &hue};
   std::array<unsigned, 3> order{0, 1, 2};
   do {
     const std::array<const Color::ModulationState *, 3> ordered{
         inputs[order[0]], inputs[order[1]], inputs[order[2]]};
-    const auto expected = ordered_reference(field, palette, ordered);
+    const auto expected = ordered_reference(f.field, f.palette, ordered);
     const auto actual =
-        Color::ModulationStack<3>(palette, true, ordered).shade(field);
+        Color::ModulationStack<3>(f.palette, true, ordered).shade(f.field);
     HS_EXPECT_EQ(actual.color, expected.color);
     HS_EXPECT_EQ(actual.alpha, expected.alpha);
   } while (std::next_permutation(order.begin(), order.end()));
+}
 
-  // Repeated mechanics must accumulate each endpoint before temporal blending.
+/** @brief Repeated mechanics accumulate at each endpoint before blending. */
+inline void test_modulation_stack_repeated_mechanics() {
+  using namespace Pullback;
+  ModulationCubeFixture f;
+  const std::array<const Color::ModulationState *, 2> layers{&f.lift, &f.mask};
   std::array<int8_t, Pattern::SphereLutView::SIZE> third{}, fourth{};
   third.fill(85);
   fourth.fill(-45);
-  first.fill(105);
-  second.fill(-80);
-  auto other_retained = retained, other_current = current;
+  f.first.fill(105);
+  f.second.fill(-80);
+  auto other_retained = f.retained, other_current = f.current;
   other_retained.cube = {third.data(), true};
   other_current.cube = {fourth.data(), true};
-  lift.previous = &retained;
-  lift.current = &current;
-  mask.previous = &other_retained;
-  mask.current = &other_current;
+  f.lift.current = &f.current;
+  f.mask.previous = &other_retained;
+  f.mask.current = &other_current;
   const auto compare_repeated = [&]<ColorModulation::Mechanic M>() {
     constexpr Color::LayerLayout KIND{Color::LayerSampling::BYTE_CUBE, M};
-    lift.mechanic = {M, 0.6f};
-    mask.mechanic = {M, 0.4f};
+    f.lift.mechanic = {M, 0.6f};
+    f.mask.mechanic = {M, 0.4f};
     const auto stack =
-        Color::ModulationStack<2, KIND, KIND>(palette, true, layers);
-    const auto expected = ordered_reference(field, palette, layers);
-    const auto actual = stack.shade(field);
+        Color::ModulationStack<2, KIND, KIND>(f.palette, true, layers);
+    const auto expected = ordered_reference(f.field, f.palette, layers);
+    const auto actual = stack.shade(f.field);
     HS_EXPECT_EQ(actual.color, expected.color);
     HS_EXPECT_EQ(actual.alpha, expected.alpha);
   };

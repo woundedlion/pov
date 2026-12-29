@@ -63,13 +63,13 @@ inline void test_four_stroke_stars_fixed_geometry() {
     if (black_background)
       HS_EXPECT_EQ(effect.updateParameter("Black Background", true),
                    ParamSetResult::APPLIED);
-    std::vector<Frame> frames(7, Frame(W * H));
+    std::vector<Frame> frames(7);
     for (size_t i = 0; i < frames.size(); ++i) {
       const uint64_t time = i + 1 == frames.size() ? final_time : 0;
       effect.set_presentation_interval({time, time});
       effect.draw_frame();
       effect.advance_display();
-      std::copy_n(effect.display_buffer(), frames[i].size(), frames[i].begin());
+      capture_frame<W, H>(effect, frames[i]);
     }
     return frames;
   };
@@ -134,8 +134,8 @@ inline void test_four_stroke_stars_skipped_window() {
       effect.draw_frame();
       effect.advance_display();
     }
-    std::array<Pixel, W * H> pixels;
-    std::copy_n(effect.display_buffer(), pixels.size(), pixels.begin());
+    std::vector<Pixel> pixels;
+    capture_frame<W, H>(effect, pixels);
     return pixels;
   };
   HS_EXPECT_TRUE(render(false) == render(true));

@@ -7,29 +7,10 @@
  */
 #pragma once
 
-#include <array>
-#include <bit>
 #include <cmath>
-#include <numbers>
-#include <cstddef>
-#include <cstdint>
 #include <cstring>
-#include <limits>
-#include <type_traits>
 
 #include "core/color/color.h"
-#include "core/color/composition.h"
-#include "effects/common/palette_recipes.h"
-#include "core/color/generative_palette.h"
-#include "core/color/modulation.h"
-#include "core/color/hue_rotation_lut.h"
-#include "core/pattern/noise.h"
-#include "core/pattern/sphere_lut.h"
-#include "core/color/palette_cycler.h"
-#include "core/color/srgb_decode.h"
-#include "core/memory.h"
-#include "tests/color_test_util.h"
-#include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 
@@ -244,6 +225,7 @@ inline int run_color_tests() {
   HS_RUN(test_effect_palette_recipe_roster);
   HS_RUN(test_generative_palette_recipe_rejections);
   HS_RUN(test_generative_palette_recipe_validation);
+  HS_RUN(test_generative_palette_harmony_key_counts);
   HS_RUN(test_generative_palette_canonical_ignores_inactive_fields);
   HS_RUN(test_generative_palette_input_window);
   HS_RUN(test_generative_palette_resolves_axes_and_harmony);
@@ -252,13 +234,13 @@ inline int run_color_tests() {
   HS_RUN(test_generative_palette_local_gamut_stays_in_gamut);
   HS_RUN(test_generative_palette_domain_invariants);
   HS_RUN(test_generative_palette_morph_policy_contracts);
-  HS_RUN(test_generative_palette_snapshot_lerp);
-  HS_RUN(test_generative_palette_lerp_accumulates_segment_deltas);
+  HS_RUN(test_generative_palette_snapshot_morph);
+  HS_RUN(test_generative_palette_morph_accumulates_segment_deltas);
   HS_RUN(test_generative_palette_snapshot_keeps_faint_chroma_chromatic);
   HS_RUN(test_generative_palette_morph_gray_key_is_continuous);
-  HS_RUN(test_generative_palette_lerp_gray_key_keeps_neighbor_hue);
-  HS_RUN(test_generative_palette_lerp_target_aliases_this);
-  HS_RUN(test_generative_palette_snapshot_lerp_closes_loop);
+  HS_RUN(test_generative_palette_morph_gray_key_keeps_neighbor_hue);
+  HS_RUN(test_generative_palette_morph_target_aliases_this);
+  HS_RUN(test_generative_palette_snapshot_morph_closes_loop);
   HS_RUN(test_generative_palette_cartesian_path_neutralizes_midpoint);
   HS_RUN(test_generative_palette_rejects_unavailable_path_minimum);
   HS_RUN(test_generative_palette_absolute_basis_canonicalizes_headroom);
@@ -268,8 +250,8 @@ inline int run_color_tests() {
   HS_RUN(test_generative_palette_morph_requires_equal_policy);
   HS_RUN(test_generative_palette_custom_loop_closure);
   HS_RUN(test_generative_palette_harmony_loop_closure);
-  HS_RUN(test_generative_palette_lerp_mixed_curves_continuous);
-  HS_RUN(test_generative_palette_lerp_interpolates_loop_seam);
+  HS_RUN(test_generative_palette_morph_mixed_curves_continuous);
+  HS_RUN(test_generative_palette_morph_interpolates_loop_seam);
   HS_RUN(test_palette_cycler_arena_components);
   HS_RUN(test_palette_cycler_key_morph_cycle);
   HS_RUN(test_palette_cycler_heterogeneous_crossfade);

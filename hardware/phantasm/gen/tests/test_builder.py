@@ -44,6 +44,27 @@ PIN_DIR_HAND_CHECKED = [
     (0, 90, (0, 1)),   # left stub turned a quarter CCW: down
 ]
 
+LANDED = """(kicad_sch
+\t(lib_symbols
+\t\t(symbol "Device:R"
+\t\t\t(symbol "R_1_1"
+\t\t\t\t(pin passive line (at 0 3.81 270) (length 1.27)
+\t\t\t\t\t(name "~") (number "1"))
+\t\t\t\t(pin passive line (at 0 -3.81 90) (length 1.27)
+\t\t\t\t\t(name "~") (number "2")))))
+\t(symbol (lib_id "Device:R") (at 100 100 0) (unit 1)
+\t\t(property "Reference" "R1") (property "Value" "10k"))
+\t(wire (pts (xy 100 96.19) (xy 110 96.19)))
+\t(label "NET_A" (at 110 96.19 0))
+\t(label "NET_B" (at 100 103.81 0))
+)"""
+
+DANGLING = LANDED.replace('\t(label "NET_B" (at 100 103.81 0))\n', "")
+WIRE_OVER_PIN = DANGLING.replace(
+    '\t(label "NET_A" (at 110 96.19 0))\n',
+    '\t(label "NET_A" (at 110 96.19 0))\n'
+    '\t(wire (pts (xy 95 103.81) (xy 105 103.81)))\n')
+
 
 def stub_symbol(angle, rot):
     sym = builder.Symbol("Test:Stub", "U1", "stub", 0, 0, rot=rot)
@@ -115,19 +136,63 @@ class PlacedPinTests(unittest.TestCase):
         self.assertEqual(list(placed_pins(root)), expected)
         self.assertEqual(pin_positions(root), {(ref, number): point for ref, number, point in expected})
 
-    def test_dangling_pins_respect_anchors_and_coincident_pins(self):
-        root = self.fixture()
-        root.extend(sexp.parse('''
-            (wire (pts (xy 10 19) (xy 9 18)))
-            (no_connect (at 8 16))
-            (label "L" (at 31 40))
-            (global_label "G" (at 32 39))
-            (hierarchical_label "H" (at 34 38))
-            (junction (at 49 60))
-            (symbol (lib_id "Test:Single") (at 50 60) (property "Reference" "U4"))'''))
-        F(root, "lib_symbols")[0].append(sexp.parse_one('''(symbol "Test:Single"
-            (symbol "Single_0_1" (pin passive line (at 0 0) (name "single") (number "0"))))'''))
-        self.assertEqual(dangling_pins(root), [("U3", "3", (44.0, 63.0))])
+
+class DanglingPinTests(unittest.TestCase):
+    def test_a_connected_pin_is_not_reported(self):
+        self.assertEqual(dangling_pins(sexp.parse(LANDED)[0]), [])
+
+    def test_an_unconnected_pin_is_reported(self):
+        self.assertEqual(dangling_pins(sexp.parse(DANGLING)[0]),
+                         [("R1", "2", (100.0, 103.81))])
+
+    def test_an_explicit_no_connect_is_not_reported(self):
+        root = sexp.parse(DANGLING)[0]
+        root.append(["no_connect", ["at", "100", "103.81"]])
+        self.assertEqual(dangling_pins(root), [])
+
+    def test_global_and_hierarchical_labels_are_anchors(self):
+        for kind in ("global_label", "hierarchical_label"):
+            with self.subTest(kind=kind):
+                root = sexp.parse(DANGLING)[0]
+                root.append([kind, "NET_B", ["at", "100", "103.81", "0"]])
+                self.assertEqual(dangling_pins(root), [])
+
+    def test_a_wire_crossing_a_pin_does_not_connect_it(self):
+        self.assertEqual(dangling_pins(sexp.parse(WIRE_OVER_PIN)[0]),
+                         [("R1", "2", (100.0, 103.81))])
+
+    def test_a_junction_is_an_anchor(self):
+        root = sexp.parse_one(DANGLING)
+        root.append(["junction", ["at", "100", "103.81"]])
+        self.assertEqual(dangling_pins(root), [])
+
+    def test_floating_power_pin_is_reported(self):
+        root = sexp.parse_one('''(kicad_sch
+            (lib_symbols (symbol "power:GND" (symbol "GND_1_1"
+                (pin power_in line (at 0 0 90) (length 0)
+                    (name "GND") (number "1")))))
+            (symbol (lib_id "power:GND") (at 100 100 0) (unit 1)
+                (property "Reference" "#PWR1") (property "Value" "GND")))''')
+        self.assertEqual(dangling_pins(root), [("#PWR1", "1", (100.0, 100.0))])
+
+    def test_coincident_pins_from_other_symbols_are_anchors(self):
+        root = sexp.parse_one(LANDED.replace(
+            '(label "NET_B" (at 100 103.81 0))',
+            '(symbol (lib_id "Device:R") (at 100 107.62 0) (unit 1)'
+            ' (property "Reference" "R2"))'
+            ' (label "NET_C" (at 100 111.43 0))'))
+        self.assertEqual(dangling_pins(root), [])
+
+    def test_coincident_pins_on_one_symbol_are_anchors(self):
+        root = sexp.parse_one('''(kicad_sch
+            (lib_symbols (symbol "Test:Pair" (symbol "Pair_1_1"
+                (pin passive line (at 0 0 0) (length 1)
+                    (name "A") (number "1"))
+                (pin passive line (at 0 0 180) (length 1)
+                    (name "B") (number "2")))))
+            (symbol (lib_id "Test:Pair") (at 100 100 0) (unit 1)
+                (property "Reference" "U1")))''')
+        self.assertEqual(dangling_pins(root), [])
 
 
 class DumpsTests(unittest.TestCase):
@@ -147,6 +212,8 @@ class DumpsTests(unittest.TestCase):
     def test_repeated_junctions_collapse_to_one(self):
         self.assertEqual(self.build().dumps().count("\t(junction\n"), 1)
 
+
+class SymbolResolutionTests(unittest.TestCase):
     def test_derived_properties_override_and_extend_the_base(self):
         base = ['symbol', 'Base', ['property', 'Value', 'base'],
                 ['symbol', 'Base_1_1']]

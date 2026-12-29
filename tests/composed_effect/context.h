@@ -153,7 +153,6 @@ using CollidingWarpNames = Pullback::ComposedDetail::ResourceList<
     Pullback::ParameterResource<"inner_warp", Pullback::VectorNoiseParams,
                                 Pullback::ResourceKind::WARP>>;
 
-using effects_tests::preset_params;
 using effects_tests::SMALL_H;
 using effects_tests::SMALL_W;
 
@@ -895,12 +894,12 @@ inline void check_preset_choreography(const char *name) {
     HS_EXPECT_FALSE(FX::PRESET_IDS[index].empty());
     for (size_t earlier = 0; earlier < index; ++earlier)
       HS_EXPECT_TRUE(FX::PRESET_IDS[index] != FX::PRESET_IDS[earlier]);
-    HS_EXPECT_TRUE(FX::valid_params(preset_params<FX>(index)));
+    HS_EXPECT_TRUE(FX::valid_params(FX::test_preset_params(index)));
 
     HS_EXPECT_TRUE(effect.selectPreset(index));
     HS_EXPECT_EQ(effect.getPresetIndex(), index);
     verify_params_equal(effect.serialize_parameters().params,
-                        preset_params<FX>(index));
+                        FX::test_preset_params(index));
   }
   HS_EXPECT_FALSE(effect.selectPreset(FX::PRESET_IDS.size()));
 }
@@ -923,8 +922,8 @@ inline void check_preset_interpolation(const char *name) {
   for (size_t from = 0; from < FX::PRESET_IDS.size(); ++from) {
     for (size_t to = 0; to < FX::PRESET_IDS.size(); ++to) {
       HS_CONTEXT("preset pair", static_cast<int>(from), static_cast<int>(to));
-      const Params a = preset_params<FX>(from);
-      Params b = preset_params<FX>(to);
+      const Params a = FX::test_preset_params(from);
+      Params b = FX::test_preset_params(to);
       if constexpr (FX::PRESET_IDS.size() == 1) {
         b.template get<"color">().opacity_low =
             a.template get<"color">().opacity_low == 0.0f ? 1.0f : 0.0f;

@@ -14,6 +14,13 @@
 namespace hs_test {
 namespace plot_scan_tests {
 
+/** @brief Tilted frame for star sampling.
+ * @return Rotated X-axis basis. */
+inline math::Basis tilted_star_basis() {
+  return math::make_basis(
+      math::Quaternion(0.91f, 0.13f, -0.27f, 0.28f).normalized(), math::X_AXIS);
+}
+
 /** @brief Absolute drift of sample_positions()' unnormalized angle-addition recurrence. */
 constexpr float STAR_RECURRENCE_DRIFT =
     32.0f * std::numeric_limits<float>::epsilon();
@@ -33,8 +40,7 @@ inline void test_star_sample_radius_trig_parity() {
 #endif
   constexpr double ARC_TOTAL_REL_TOL = 4e-6;
   ScratchScope sc(plot_arena());
-  const math::Basis b = math::make_basis(
-      math::Quaternion(0.91f, 0.13f, -0.27f, 0.28f).normalized(), math::X_AXIS);
+  const math::Basis b = tilted_star_basis();
 
   for (int sides : {3, 7, 16}) {
     for (float radius : {0.01f, 0.57f, 1.0f, 1.73f, 1.99f}) {
@@ -103,8 +109,7 @@ inline void test_star_sample_radius_trig_parity() {
 inline void test_star_continuous_matches_standard_near_side() {
   constexpr float NEAR_SIDE_TOL = 1e-5f;
   ScratchScope sc(plot_arena());
-  const math::Basis basis = math::make_basis(
-      math::Quaternion(0.91f, 0.13f, -0.27f, 0.28f).normalized(), math::X_AXIS);
+  const math::Basis basis = tilted_star_basis();
   for (float radius : {0.0f, 0.31f, 0.87f, 1.0f}) {
     ScratchScope iteration(plot_arena());
     Fragments standard;
@@ -151,8 +156,7 @@ inline void test_star_continuous_crosses_equator() {
 /** @brief The final continuous Star level collapses to the opposite pole. */
 inline void test_star_continuous_collapses_at_antipode() {
   ScratchScope sc(plot_arena());
-  const math::Basis basis = math::make_basis(
-      math::Quaternion(0.91f, 0.13f, -0.27f, 0.28f).normalized(), math::X_AXIS);
+  const math::Basis basis = tilted_star_basis();
   Fragments points;
   points.bind(plot_arena(), 16);
   const int SIDES = 7;

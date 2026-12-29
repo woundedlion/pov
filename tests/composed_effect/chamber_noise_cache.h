@@ -830,6 +830,8 @@ inline void test_chamber_noise_cache_octahedral_effect() {
   using Traits = Pullback::ComposedTraits<
       SMALL_W, OctahedralNoiseSpec<Pullback::PhaseNoise::CHAMBER_CACHE>>;
   static_assert(Traits::PHASE_NOISE_CACHE);
+  static_assert(
+      !Pullback::ComposedTraits<SMALL_W, Direct::Spec>::PHASE_NOISE_CACHE);
   static_assert(Traits::NOISE_CHAMBER ==
                 &Pullback::Modulation::OCTAHEDRAL_CHAMBER);
   using Chart = Pullback::ComposedDetail::PhaseNoiseChartOf<Cached::Spec>::Type;
@@ -854,9 +856,7 @@ inline void test_chamber_noise_cache_octahedral_effect() {
     if (palette && palette->active)
       rgb_bound = sampled_palette_hue_error(*palette, HUE_BOUND);
   });
-  bool direct_cached = false, table = false;
-  const auto b = render_noise_probe<Direct>(direct_cached, table);
-  HS_EXPECT_FALSE(direct_cached);
+  const auto b = render_probe<Direct>(4);
   HS_EXPECT_EQ(a.size(), b.size());
   uint16_t worst = 0;
   for (size_t i = 0; i < a.size() && i < b.size(); ++i)

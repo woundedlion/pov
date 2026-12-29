@@ -737,7 +737,7 @@ inline void test_shader_chain_palette_gap_knotwork() {
   }
 }
 
-/** @brief Gap snapshots default legacy widths to zero and modulation preserves transparency. */
+/** @brief Restoring a legacy snapshot defaults the palette gap to zero. */
 inline void test_shader_chain_palette_gap_restore() {
   using WB = ShaderChainWhiteBox;
   reset_globals();
@@ -755,6 +755,14 @@ inline void test_shader_chain_palette_gap_restore() {
   HS_EXPECT_EQ(effect.restore_snapshot(saved),
                ChainSnapshotRestoreResult::APPLIED);
   HS_EXPECT_NEAR(WB::color_params(effect).mapping_gap, 1.0f, 1e-6f);
+}
+
+/** @brief Lightness lift preserves palette gap transparency. */
+inline void test_shader_chain_palette_gap_modulation() {
+  using WB = ShaderChainWhiteBox;
+  reset_globals();
+  WB::FX effect;
+  prepare_palette_gap(effect);
 
   WB::ensure_modulation(effect, "lift");
   WB::color_params(effect).mapping_frequency = 1.0f;

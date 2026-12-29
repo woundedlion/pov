@@ -458,6 +458,36 @@ inline void test_fast_hops_accumulate_at_unit_precision() {
   HS_EXPECT_GT(cumulative, start);
 }
 
+/** @brief Packed parent births stay within half a time unit of planned run starts. */
+inline void test_planned_hops_match_child_starts() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  BranchingParams params = ForkFestFixture::STORM_PARAMS;
+  params.subdivisions = 5;
+  params.growth_speed = 0.3f;
+  sim.regrow(params);
+
+  bool checked_coarse_unit = false;
+  for (const auto *block = sim.first_block(); block;
+       block = sim.next_block(block)) {
+    for (uint8_t r = 0; r < block->run_count; ++r) {
+      const auto &run = sim.run_header(*block, r);
+      if (run.parent_run == 0xFFu)
+        continue;
+      HS_CONTEXT("run", r);
+      const auto &parent = sim.run_header(*block, run.parent_run);
+      uint32_t birth = 0;
+      sim.read_plot_node(*block, run.parent_run, run.parent_node, birth);
+      const int32_t error =
+          static_cast<int32_t>(birth - sim.run_start_q8(*block, run));
+      HS_EXPECT_LE(std::abs(error),
+                   static_cast<int32_t>(parent.time_unit_q8() / 2u));
+      checked_coarse_unit |= parent.time_unit_q8() > 1u;
+    }
+  }
+  HS_EXPECT_TRUE(checked_coarse_unit);
+}
+
 /** @brief Steered Scan member births follow the analytic tip clock. */
 inline void test_steered_births_track_tip_time() {
   OwnedSim<ForkFestFixture::Forest> owned(ForkFestFixture::FOREST_ALLOC_BYTES +
@@ -2010,6 +2040,25 @@ inline void test_adaptive_subdivisions() {
   HS_EXPECT_GT(count_nodes_for_arc(BranchMidpointMode::KOCH, 4u, 1.57f), 200u);
 }
 
+/**
+ * @brief Advances a growing root while its handle remains valid.
+ * @param sim Simulator owning the root.
+ * @param root Live root block.
+ * @param max_frames Maximum number of simulation steps.
+ * @return The finished root, or null on timeout or retirement.
+ */
+inline const BranchBlockHeader *
+finish_root(TestSim &sim, const BranchBlockHeader *root, int max_frames) {
+  const uint16_t slot = root->slot;
+  const uint8_t generation = sim.handle(slot).generation;
+  for (int f = 0; f < max_frames && root && root->is_growing(); ++f) {
+    sim.advance(1.0f);
+    root = sim.block_by_slot(slot, generation);
+  }
+  HS_EXPECT_TRUE(root && !root->is_growing());
+  return root && !root->is_growing() ? root : nullptr;
+}
+
 /** @brief A steered Scan chain that stops one hop early joins every apical child. */
 inline void test_steered_scan_early_stop_joins_apical_children() {
   OwnedSim<TestSim> o;
@@ -2039,14 +2088,8 @@ inline void test_steered_scan_early_stop_joins_apical_children() {
   if (!root || !root->is_scan() || !root->is_steered())
     return;
   HS_EXPECT_EQ(root->run_count, 2u);
-  const uint16_t slot = root->slot;
-  const uint8_t generation = sim.handle(slot).generation;
-  for (int f = 0; f < 240 && root && root->is_growing(); ++f) {
-    sim.advance(1.0f);
-    root = sim.block_by_slot(slot, generation);
-  }
-  HS_EXPECT_TRUE(root && !root->is_growing());
-  if (!root || root->is_growing())
+  root = finish_root(sim, root, 240);
+  if (!root)
     return;
   HS_EXPECT_EQ(sim.run_header(*root, 0u).node_count, BRANCH_DEFAULT_SCAN_RUN);
   HS_EXPECT_EQ(sim.run_header(*root, 1u).node_count, 0u);
@@ -2085,16 +2128,10 @@ inline void test_steered_scan_limit_change_keeps_layout() {
     return;
   HS_EXPECT_GT(root->run_count, 2u);
   HS_EXPECT_LT(sim.run_header(*root, 0u).node_count, 8u);
-  const uint16_t slot = root->slot;
-  const uint8_t generation = sim.handle(slot).generation;
   sim.set_scan_limits(8u, BRANCH_DEFAULT_SCAN_JOIN_LIMIT,
                       BRANCH_DEFAULT_SCAN_SIDESHOOT_RESERVE);
-  for (int f = 0; f < 480 && root && root->is_growing(); ++f) {
-    sim.advance(1.0f);
-    root = sim.block_by_slot(slot, generation);
-  }
-  HS_EXPECT_TRUE(root && !root->is_growing());
-  if (!root || root->is_growing())
+  root = finish_root(sim, root, 480);
+  if (!root)
     return;
   HS_EXPECT_LE(sim.run_payload_offset(*root, root->run_count),
                root->byte_size());
@@ -2145,15 +2182,11 @@ inline const BranchBlockHeader *grow_forced_side_shoot_root(TestSim &sim) {
   HS_EXPECT_TRUE(root && root->is_scan() && root->is_steered());
   if (!root || !root->is_scan() || !root->is_steered())
     return nullptr;
+  root = finish_root(sim, root, 480);
+  if (!root)
+    return nullptr;
   const uint16_t slot = root->slot;
   const uint8_t generation = sim.handle(slot).generation;
-  for (int f = 0; f < 480 && root && root->is_growing(); ++f) {
-    sim.advance(1.0f);
-    root = sim.block_by_slot(slot, generation);
-  }
-  HS_EXPECT_TRUE(root && !root->is_growing());
-  if (!root || root->is_growing())
-    return nullptr;
   // The chain-end event that splits the root can land on a later frame.
   for (int f = 0; f < 4; ++f)
     sim.advance(1.0f);
@@ -2938,6 +2971,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_octahedral_round_trip);
   HS_RUN(test_event_total_order);
   HS_RUN(test_fast_hops_accumulate_at_unit_precision);
+  HS_RUN(test_planned_hops_match_child_starts);
   HS_RUN(test_steered_births_track_tip_time);
   HS_RUN(test_steered_continuation_birth_after_slowdown);
   HS_RUN(test_steered_speed_edit);

@@ -927,39 +927,59 @@ inline void test_column_walks_record_into_world_trails() {
   }
 }
 
+/** @brief Polyline crossing a held Mobius map. */
+struct ForwardPolylineScene {
+  static constexpr int W = 144;               ///< Canvas width.
+  static constexpr int H = 30;                ///< Canvas height.
+  using AA = Filter::Screen::AntiAlias<W, H>; ///< Screen splat stage.
+  /// Coefficients borrowed by the placement.
+  const math::MobiusParams map =
+      math::mobius_exp({{0.3f, 0.2f}, {0.1f, -0.1f}, {-0.1f, 0.2f}}, 0.1f);
+  Render::MobiusPlacement placement{map}; ///< Held map interval.
+  /// Column pipeline bound to the placement.
+  Pipeline<W, H, Filter::World::Mobius, AA> timed{
+      Filter::World::Mobius(placement), AA()};
+  const Pixel color{62000, 32000, 16000}; ///< Endpoint color.
+
+  /** @brief Seeds both ends of the placement interval. */
+  ForwardPolylineScene() { placement.reset(); }
+  ForwardPolylineScene(const ForwardPolylineScene &) = delete;
+  ForwardPolylineScene &operator=(const ForwardPolylineScene &) = delete;
+
+  /** @brief Source polyline for one arm.
+   * @param arm Arm index.
+   * @return Three vertices in draw order. */
+  static std::array<math::Vector, 3> vertices(int arm) {
+    const float x = 18.4f + static_cast<float>(arm * W / 2);
+    return {math::pixel_to_vector<W, H>(x - 7.0f, 12.4f),
+            math::pixel_to_vector<W, H>(x - 3.0f, 14.6f),
+            math::pixel_to_vector<W, H>(x, 14.6f)};
+  }
+};
+
 /** @brief Each endpoint dot contributes one anti-aliased splat on either arm. */
 inline void test_forward_polyline_vertex_taps_cover_both_arms() {
-  constexpr int W = 144;
-  constexpr int H = 30;
-  const math::MobiusGenerator flow{{0.3f, 0.2f}, {0.1f, -0.1f}, {-0.1f, 0.2f}};
-  const math::MobiusParams map = math::mobius_exp(flow, 0.1f);
-  Render::MobiusPlacement placement(map);
-  placement.reset();
-
-  using AA = Filter::Screen::AntiAlias<W, H>;
-  using MobiusPipe = Pipeline<W, H, Filter::World::Mobius, AA>;
-  MobiusPipe timed{Filter::World::Mobius(placement), AA()};
-  const Pixel color(62000, 32000, 16000);
+  ForwardPolylineScene scene;
+  constexpr int W = ForwardPolylineScene::W, H = ForwardPolylineScene::H;
   constexpr float ALPHA = 0.72f;
   auto shade = [&](size_t head, size_t tail, float, float) {
-    return Color4(color, head == tail ? ALPHA : 0.0f);
+    return Color4(scene.color, head == tail ? ALPHA : 0.0f);
   };
 
   for (int arm = 0; arm < 2; ++arm) {
-    const float x = 18.4f + static_cast<float>(arm * W / 2);
-    const math::Vector end = math::pixel_to_vector<W, H>(x, 14.6f);
-    const math::Vector start = math::pixel_to_vector<W, H>(x - 3.0f, 14.6f);
-    const math::Vector vertices[] = {start, end};
+    const auto chain = scene.vertices(arm);
 
     std::vector<Pixel> pixels;
     {
       StubEffect ref_effect(W, H);
       Canvas ref(ref_effect);
-      const math::Vector mapped = placement.at(0.0f).to_display(end);
+      const math::Vector mapped =
+          scene.placement.at(0.0f).to_display(chain.back());
       const math::PixelCoords coords = math::vector_to_pixel<W, H>(mapped);
       HS_EXPECT_EQ(static_cast<int>(coords.x) / (W / 2), arm);
-      Pipeline<W, H, AA> screen{AA()};
-      screen.plot(ref, mapped, color, 0.0f, ALPHA);
+      Pipeline<W, H, ForwardPolylineScene::AA> screen{
+          ForwardPolylineScene::AA()};
+      screen.plot(ref, mapped, scene.color, 0.0f, ALPHA);
       pixels = canvas_pixels<W, H>(ref);
     }
     HS_EXPECT_GT(frame_energy(pixels), uint64_t{0});
@@ -968,7 +988,7 @@ inline void test_forward_polyline_vertex_taps_cover_both_arms() {
       StubEffect effect(W, H);
       Canvas canvas(effect);
       Plot::Polyline::draw_forward_polyline_piece<W, H>(
-          timed, canvas, std::span(vertices + 2u - size, size), shade, false);
+          scene.timed, canvas, std::span(chain).last(size), shade, false);
       for (int row = 0; row < H; ++row) {
         for (int col = 0; col < W; ++col)
           HS_EXPECT_TRUE(canvas(col, row) == pixels[size_t(row) * W + col]);
@@ -979,27 +999,14 @@ inline void test_forward_polyline_vertex_taps_cover_both_arms() {
 
 /** @brief A forward polyline piece matches its indexed edges plus the end vertex. */
 inline void test_forward_polyline_piece_matches_indexed_mesh() {
-  constexpr int W = 144;
-  constexpr int H = 30;
-  const math::MobiusGenerator flow{{0.3f, 0.2f}, {0.1f, -0.1f}, {-0.1f, 0.2f}};
-  const math::MobiusParams map = math::mobius_exp(flow, 0.1f);
-  Render::MobiusPlacement placement(map);
-  placement.reset();
-
-  using AA = Filter::Screen::AntiAlias<W, H>;
-  using MobiusPipe = Pipeline<W, H, Filter::World::Mobius, AA>;
-  MobiusPipe timed{Filter::World::Mobius(placement), AA()};
-  const Pixel color(62000, 32000, 16000);
+  ForwardPolylineScene scene;
+  constexpr int W = ForwardPolylineScene::W, H = ForwardPolylineScene::H;
 
   for (int arm = 0; arm < 2; ++arm) {
     HS_CONTEXT("arm", arm);
-    const float x = 18.4f + static_cast<float>(arm * W / 2);
-    const math::Vector end = math::pixel_to_vector<W, H>(x, 14.6f);
-    const math::Vector start = math::pixel_to_vector<W, H>(x - 3.0f, 14.6f);
+    const auto chain = scene.vertices(arm);
     StubEffect effect(W, H);
     Canvas canvas(effect);
-    const math::Vector chain[] = {math::pixel_to_vector<W, H>(x - 7.0f, 12.4f),
-                                  start, end};
     ScratchScope scope(scratch_arena_a);
     ArenaVector<Plot::Mesh::Edge> edges(scratch_arena_a, 2);
     edges.push_back({0, 1});
@@ -1009,9 +1016,10 @@ inline void test_forward_polyline_piece_matches_indexed_mesh() {
     geometry.source_positions = false;
     geometry.chained = true;
     const auto paint = [&](size_t head, size_t tail, float s, float) {
-      return Color4(
-          head == tail ? color : Pixel(12000, head == 0 ? 30000 : 50000, 7000),
-          0.3f + 0.6f * s);
+      return Color4(head == tail
+                        ? scene.color
+                        : Pixel(12000, head == 0 ? 30000 : 50000, 7000),
+                    0.3f + 0.6f * s);
     };
     auto indexed = [&](const math::Vector &, Fragment &f, float t) {
       const auto i = static_cast<size_t>(f.v2);
@@ -1022,14 +1030,15 @@ inline void test_forward_polyline_piece_matches_indexed_mesh() {
     };
     for (bool omit_end : {false, true}) {
       const auto expected = forward_frame<W, H>(canvas, [&] {
-        Plot::Mesh::draw_forward_columns<W, H>(timed, canvas, mesh, edges,
+        Plot::Mesh::draw_forward_columns<W, H>(scene.timed, canvas, mesh, edges,
                                                indexed, geometry);
         if (!omit_end)
-          Plot::draw_forward_vertex<W, H>(timed, canvas, end, last);
+          Plot::draw_forward_vertex<W, H>(scene.timed, canvas, chain.back(),
+                                          last);
       });
       const auto result = forward_frame<W, H>(canvas, [&] {
-        Plot::Polyline::draw_forward_polyline_piece<W, H>(timed, canvas, chain,
-                                                          paint, omit_end);
+        Plot::Polyline::draw_forward_polyline_piece<W, H>(
+            scene.timed, canvas, chain, paint, omit_end);
       });
       HS_EXPECT_GT(count_lit(expected), size_t{4});
       HS_EXPECT_TRUE(expected == result);

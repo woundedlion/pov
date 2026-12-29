@@ -90,10 +90,8 @@ inline void test_color_modulation_lift_accuracy() {
     const Color4 source(color, .37f);
     const auto raised =
         ColorModulation::PositiveLightnessLift::apply(source, .5f, {.8f});
-    const auto rgb = pixel_to_linrgb(source.color);
-    const auto base = linear_rgb_to_oklab(rgb.r, rgb.g, rgb.b);
-    const auto output = pixel_to_linrgb(raised.color);
-    const auto lab = linear_rgb_to_oklab(output.r, output.g, output.b);
+    const auto base = pixel_to_oklab(source.color);
+    const auto lab = pixel_to_oklab(raised.color);
     HS_EXPECT_NEAR(lab.L, base.L + (1 - base.L) * .4f, .005f);
     if (color == Pixel(65535, 0, 0))
       HS_EXPECT_NEAR(
@@ -112,13 +110,11 @@ inline void test_color_modulation_hue_rotation_accuracy() {
   const Color4 INPUT(Pixel(4000, 8000, 12000), .37f);
   for (float amount : {-2.25f, -0.37f, 0.17f, 1.31f, 2.63f}) {
     const auto result = ColorModulation::HueRotation::apply(INPUT, 1, {amount});
-    const auto input = pixel_to_linrgb(INPUT.color);
-    const auto base = linear_rgb_to_oklab(input.r, input.g, input.b);
+    const auto base = pixel_to_oklab(INPUT.color);
     const float angle = amount * 2.0f * math::PI_F;
     const OKLab expected{base.L, base.a * cosf(angle) - base.b * sinf(angle),
                          base.a * sinf(angle) + base.b * cosf(angle)};
-    const auto rgb = pixel_to_linrgb(result.color);
-    const auto lab = linear_rgb_to_oklab(rgb.r, rgb.g, rgb.b);
+    const auto lab = pixel_to_oklab(result.color);
     HS_EXPECT_NEAR(lab.L, expected.L, .002f);
     HS_EXPECT_NEAR(lab.a, expected.a, .002f);
     HS_EXPECT_NEAR(lab.b, expected.b, .002f);

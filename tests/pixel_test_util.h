@@ -364,6 +364,19 @@ struct ClipWindow {
   int x1; /**< Exclusive right column. */
 };
 
+/** @brief Appends the displayed window in row-major order.
+ * @tparam Fx Effect type.
+ * @param fx Effect to read.
+ * @param window Half-open row and column bounds.
+ * @param out Destination pixel sequence. */
+template <typename Fx>
+inline void append_window_pixels(const Fx &fx, const ClipWindow &window,
+                                 std::vector<Pixel> &out) {
+  for (int y = window.y0; y < window.y1; ++y)
+    for (int x = window.x0; x < window.x1; ++x)
+      out.push_back(fx.get_pixel(x, y));
+}
+
 /** @brief Checks that a clipped run equals an unclipped run inside each
  *         frame's clip window, over the clipped run's frames.
  * @tparam W Frame width.

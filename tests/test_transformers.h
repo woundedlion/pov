@@ -47,8 +47,6 @@ inline int run_transformers_tests() {
   HS_RUN(test_ripple_small_angle_series_matches_exact);
   HS_RUN(test_ripple_threshold_collapses_past_pi);
   HS_RUN(test_transforms_nonfinite_passes_through_identity);
-  HS_RUN(test_noise_zero_amplitude_is_identity);
-  HS_RUN(test_noise_active_stays_on_sphere);
   HS_RUN(test_feedback_warp_inputs_preserve_fold_contract);
   HS_RUN(test_noise_cross_hemisphere_cap);
   HS_RUN(test_transformer_no_entities_is_identity);

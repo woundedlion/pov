@@ -12,29 +12,6 @@
 
 namespace hs_test::transformers_tests {
 
-/**
- * @brief Verifies an active noise warp keeps every sample finite and on the
- *        unit sphere, and actually displaces the points.
- * @details Displacement is summed across samples so a single noise
- *          zero-crossing cannot make the test flaky.
- */
-inline void test_noise_active_stays_on_sphere() {
-  Animation::NoiseParams p;
-  p.amplitude = 0.5f;
-  p.scale = 4.0f;
-  p.time = 1.0f;
-  const math::Vector samples[] = {math::Vector(1, 0, 0), math::Vector(0, 1, 0),
-                                  math::Vector(0.4f, 0.6f, 0.7f).normalized()};
-  float total_moved = 0.0f;
-  for (const math::Vector &v : samples) {
-    math::Vector r = noise_transform(v, p);
-    HS_EXPECT_TRUE(math::finite(r));
-    HS_EXPECT_NEAR(r.length(), 1.0f, 1e-3f);
-    total_moved += manhattan_delta(r, v);
-  }
-  HS_EXPECT_GT(total_moved, 1e-2f);
-}
-
 /** @brief Authored feedback warp sweeps supply finite unit fold directions. */
 inline void test_feedback_warp_inputs_preserve_fold_contract() {
   using Style = Feedback::Style;
@@ -148,17 +125,6 @@ inline void test_noise_params_seed_mirrors_generator() {
   b.set_seed(4243);
   HS_EXPECT_EQ(b.seed, 4243);
   HS_EXPECT_TRUE(a.noise.GetNoise(SX, SY, SZ) != b.noise.GetNoise(SX, SY, SZ));
-}
-
-/**
- * @brief Verifies zero amplitude short-circuits the noise warp to a no-op.
- */
-inline void test_noise_zero_amplitude_is_identity() {
-  Animation::NoiseParams p;
-  p.amplitude = 0.0f;
-  math::Vector v = math::Vector(0.2f, 0.5f, 0.84f).normalized();
-  math::Vector r = noise_transform(v, p);
-  HS_EXPECT_VEC(r, v, 1e-6f);
 }
 
 } // namespace hs_test::transformers_tests

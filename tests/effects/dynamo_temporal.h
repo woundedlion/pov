@@ -228,12 +228,11 @@ struct DynamoTemporalOracle {
                           double(math::TWO_PI_F) * copy / effect.STRAND_COPIES);
             v = turn(v, math::X_AXIS, 0.27);
             v = turn(v, axis, double(spin) * (fresh ? 1.0 : fraction));
-            constexpr double DIAGONAL = 0.7071067811865475;
             v = turn(v, math::Y_AXIS,
-                     -double(displacement) * DIAGONAL *
+                     -double(displacement) * DIAGONAL_SHARE *
                          math::RADIANS_PER_COLUMN<W>);
             vertices[i] = hs_test::displace_reference_rows<H>(
-                v, float(displacement * DIAGONAL));
+                v, float(displacement * DIAGONAL_SHARE));
           }
           if (!replay)
             Plot::Mesh::draw_column_edges<W, H>(

@@ -13,6 +13,7 @@
 namespace hs_test::effects_tests {
 
 void run_fork_fest_cases() {
+  HS_RUN(run_case, test_fork_fest_parameter_groups);
   HS_RUN(run_case, test_fork_fest_renders_lit_frames);
   HS_RUN(run_case, test_fork_fest_param_edits_and_color_modes);
   HS_RUN(run_case, test_fork_fest_scan_depth_color);

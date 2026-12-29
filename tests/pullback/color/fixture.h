@@ -340,8 +340,7 @@ struct CoordinatePalette {
  * @return The transformed color. */
 inline Color4 composed_modulation_reference(Color4 base, float turns,
                                             float lift, float gain = 1.0f) {
-  const LinRGB rgb = pixel_to_linrgb(base.color);
-  OKLab lab = linear_rgb_to_oklab_fast(rgb.r, rgb.g, rgb.b);
+  OKLab lab = pixel_to_oklab_fast(base.color);
   lab.L += (1.0f - lab.L) * lift;
   float cosine, sine;
   hue_cos_sin(turns, cosine, sine);

@@ -469,14 +469,9 @@ inline void test_rasterize_window_preserves_terminal_sample() {
   for (const auto &[start, end] : EDGES) {
     ScratchScope sc(plot_arena());
     Fragments points;
-    points.bind(plot_arena(), 2);
-    Fragment a, b;
-    a.pos = start;
-    b.pos = end;
-    a.v0 = 0.0f;
-    b.v0 = 1.0f;
-    points.push_back(a);
-    points.push_back(b);
+    const math::Vector ends[] = {start, end};
+    bind_trail(points, ends);
+    points.back().v0 = 1.0f;
 
     auto check = [&]<bool SinglePass>() {
       hs_test::StubEffect fx(W, H);
@@ -916,13 +911,11 @@ inline void test_cartesian_latitude_gate_covers_row_map_error() {
       const float ring = sqrtf(1.0f - y * y) / azimuth_norm;
       ScratchScope sc(plot_arena());
       Fragments trail;
-      trail.bind(plot_arena(), 2);
-      Fragment f;
-      f.pos = math::Vector(mid.x * ring, y, mid.z * ring);
-      trail.push_back(f);
-      trail.push_back(f);
+      const math::Vector position(mid.x * ring, y, mid.z * ring);
+      const math::Vector ends[] = {position, position};
+      bind_trail(trail, ends);
       const int row =
-          static_cast<int>(floorf(math::vector_to_pixel<W, H>(f.pos).y));
+          static_cast<int>(floorf(math::vector_to_pixel<W, H>(position).y));
       const bool tap_in_clip = cr.contains_y(row) || cr.contains_y(row + 1);
       near_misses += tap_in_clip;
       if (Plot::cartesian_quadrant_trail_gate(clip, trail) ==

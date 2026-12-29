@@ -395,7 +395,7 @@ inline void test_replicated_clip_matches_full_frame() {
           const Pixel actual = effect.get_pixel(x, y);
           if (band < 0) {
             expected[y * W + x] = actual;
-            if (x < W / 2 && (actual.r || actual.g || actual.b))
+            if (x < W / 2 && !is_black(actual))
               ++lit;
           } else {
             const Pixel want =

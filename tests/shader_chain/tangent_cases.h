@@ -526,10 +526,8 @@ inline void test_tangent_periodic_samples_are_admissible() {
       HS_EXPECT_TRUE(In::Op::DisplacePotential::validate(to) == nullptr);
       for (float fraction : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
         In::Op::PotentialDisplaceParams sampled;
-        op->runtime.sample_params(reinterpret_cast<uint8_t *>(&sampled),
-                                  reinterpret_cast<const uint8_t *>(&from),
-                                  reinterpret_cast<const uint8_t *>(&to),
-                                  fraction);
+        op->runtime.sample_params(reinterpret_cast<uint8_t *>(&sampled), &from,
+                                  &to, fraction);
         HS_EXPECT_TRUE(In::Op::DisplacePotential::validate(sampled) == nullptr);
         const float expected = Control::apply_curve(
             Control::FieldCurve::SHORTEST_PERIODIC, start, end, fraction);

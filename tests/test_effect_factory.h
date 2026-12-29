@@ -213,10 +213,10 @@ template <int W, int H> inline void verify_factory_table() {
 
   for (size_t index = 0; index < table.size(); ++index) {
     const FactoryEntry &entry = table[index];
-    HS_EXPECT_TRUE(!entry.identity.display_name.empty());
-    HS_EXPECT_TRUE(!entry.identity.machine_id.empty());
-    HS_EXPECT_TRUE(entry.identity.machine_id ==
-                   hs_wasm::EFFECT_REGISTRATIONS[index].identity.machine_id);
+    HS_EXPECT_FALSE(entry.identity.display_name.empty());
+    HS_EXPECT_FALSE(entry.identity.machine_id.empty());
+    HS_EXPECT_EQ(entry.identity.machine_id,
+                 hs_wasm::EFFECT_REGISTRATIONS[index].identity.machine_id);
     HS_EXPECT_TRUE(static_cast<bool>(entry.creator));
     HS_EXPECT_TRUE(entry.type_key != nullptr);
     HS_EXPECT_TRUE(entry.size > 0);
@@ -318,14 +318,14 @@ inline void test_resolution_dispatch() {
   HS_EXPECT_FALSE(hs_wasm::wasm_resolution_supported(
       std::numeric_limits<double>::quiet_NaN(), 144));
   HS_EXPECT_FALSE(hs_wasm::wasm_resolution_supported(4294967584.0, 144));
-  HS_EXPECT_TRUE(!hs_wasm::wasm_resolution_supported(0, 0));
-  HS_EXPECT_TRUE(!hs_wasm::wasm_resolution_supported(-1, -1));
-  HS_EXPECT_TRUE(!hs_wasm::wasm_resolution_supported(
+  HS_EXPECT_FALSE(hs_wasm::wasm_resolution_supported(0, 0));
+  HS_EXPECT_FALSE(hs_wasm::wasm_resolution_supported(-1, -1));
+  HS_EXPECT_FALSE(hs_wasm::wasm_resolution_supported(
       hs_wasm::WASM_RESOLUTIONS[0].w, hs_wasm::WASM_RESOLUTIONS[0].h + 1));
   int spurious = 0;
   const bool off_list =
       hs_wasm::dispatch_resolution(97, 21, [&]<int W, int H>() { ++spurious; });
-  HS_EXPECT_TRUE(!off_list);
+  HS_EXPECT_FALSE(off_list);
   HS_EXPECT_EQ(spurious, 0);
 }
 

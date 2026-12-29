@@ -8,7 +8,6 @@
  * @brief Feedback flush test cases and fixtures. */
 
 #include "tests/filter/context.h"
-#include "tests/filter/feedback.h"
 #include "tests/filter/feedback_white_box.h"
 
 namespace hs_test::filter_tests {
@@ -725,19 +724,6 @@ inline void test_feedback_spherical_ring_control_rows() {
 }
 
 /**
- * @brief Verifies Feedback's persistent footprint from init_storage matches
- * STORAGE_BYTES up to alignment padding.
- */
-inline void test_feedback_init_storage_matches_storage_bytes() {
-  constexpr int W = 64, H = 64;
-  ::Feedback::Style style{};
-
-  ScratchScope persistent_scope(persistent_arena);
-  Filter::Pixel::Feedback<W, H> storage_probe(style);
-  check_feedback_storage_footprint(storage_probe, persistent_arena);
-}
-
-/**
  * @brief Verifies equirectangular-offset interpolation on the compact ring field.
  * @details Models bilinear offsets, including polar rows; Feedback uses cap-plane
  * offsets there. The baseline steps sin(phi)-scaled rows without the ring table.
@@ -1164,9 +1150,8 @@ inline void test_feedback_warp_cache_matches_uncached() {
   auto ref = run(false);
   auto got = run(true);
   for (int frame = 0; frame < FRAMES; ++frame) {
-    HS_EXPECT_TRUE(
-        std::any_of(ref[frame].begin(), ref[frame].end(),
-                    [](const Pixel &p) { return p.r || p.g || p.b; }));
+    HS_EXPECT_TRUE(std::any_of(ref[frame].begin(), ref[frame].end(),
+                               [](const Pixel &p) { return !is_black(p); }));
     int mismatches = 0;
     for (size_t i = 0; i < ref[frame].size(); ++i)
       if (!(ref[frame][i] == got[frame][i]))

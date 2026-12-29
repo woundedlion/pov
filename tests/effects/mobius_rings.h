@@ -106,11 +106,9 @@ struct MobiusRingsWhiteBox {
       Canvas canvas(fx);
       fx.draw_timed_grid(canvas, start, end, false);
     } else {
-      constexpr float DIAGONAL = 0.70710678118f;
-      fx.orientation.set(
-          displaced_reference_rotation<W, H>(t, displacement * DIAGONAL,
-                                             displacement * DIAGONAL) *
-          math::slerp(first_pose, last_pose, t));
+      const float SHIFT = displacement * static_cast<float>(DIAGONAL_SHARE);
+      fx.orientation.set(displaced_reference_rotation<W, H>(t, SHIFT, SHIFT) *
+                         math::slerp(first_pose, last_pose, t));
       const double real =
           double(start_offset.re) + t * double(end_offset.re - start_offset.re);
       const double imag =

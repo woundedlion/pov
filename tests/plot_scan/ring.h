@@ -23,66 +23,6 @@ inline float ring_arc_scale(float radius) {
   return sinf(radius * (math::PI_F / 2.0f));
 }
 
-/** @brief Explicit-count ring sampling preserves phase and arc registers. */
-inline void test_ring_count_sampling_matches_phase_and_arc() {
-  constexpr int N = 32;
-  const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
-  const float PHASE = 0.7f;
-  const float STEP = math::TWO_PI_F / N;
-  for (float radius : {0.5f, 1.3f}) {
-    ScratchScope scope(plot_arena());
-    Fragments points;
-    points.bind(plot_arena(), N + 2);
-    Plot::Ring::sample(points, Render::Ring(basis, radius, PHASE), N);
-    HS_EXPECT_SIZE_OR_RETURN(points, size_t{N + 1});
-    for (int i = 0; i < N; ++i) {
-      const auto expected =
-          ring_reference_point(basis, radius, PHASE, double(i) / N);
-      HS_EXPECT_VEC(points[i].pos, expected, 1e-5f);
-      HS_EXPECT_NEAR(points[i].v1, i * STEP * ring_arc_scale(radius), 1e-5f);
-    }
-  }
-}
-
-/**
- * @brief Verifies Ring::sample<W,H> built from the TrigLUT angle-addition
- *        identity matches a direct cos/sin(theta+phase) construction of the same
- *        ring, in both position and the analytic arc-length register.
- */
-inline void test_ring_sample_lut_matches_direct() {
-  constexpr int W = 64;
-  constexpr int H = 64;
-
-  ScratchScope sc(plot_arena());
-  Fragments points;
-  points.bind(plot_arena(), W + 2);
-
-  math::Basis b =
-      math::make_basis(math::Quaternion(1, 0, 0, 0), math::Vector(0, 1, 0));
-  const float RADIUS = 0.5f;
-  const float PHASE = 0.7f;
-  Plot::Ring::sample<W, H>(points, Render::Ring(b, RADIUS, PHASE));
-
-  HS_EXPECT_SIZE_OR_RETURN(points, (size_t)(W + 1));
-
-  const float r_val = ring_arc_scale(RADIUS);
-  const float STEP = 2.0f * math::PI_F / W;
-
-  for (int i = 0; i < W; ++i) {
-    const auto expected = ring_reference_point(b, RADIUS, PHASE, double(i) / W);
-    HS_EXPECT_VEC(points[i].pos, expected, 2e-3f);
-    HS_EXPECT_NEAR(points[i].pos.length(), 1.0f, 1e-3f);
-    HS_EXPECT_NEAR(points[i].v1, i * STEP * r_val, 2e-3f);
-  }
-
-  HS_EXPECT_VEC(points.back().pos, points[0].pos, 1e-3f);
-  HS_EXPECT_NEAR(points.back().v0, 1.0f, 1e-6f);
-
-  // Close vertex carries the full-perimeter arc length: the ring's true
-  // circumference 2*pi*sin(theta_eq).
-  HS_EXPECT_NEAR(points.back().v1, 2.0f * math::PI_F * r_val, 2e-3f);
-}
-
 /**
  * @brief Verifies a ring drawn on the strided LUT grid stays an unbroken curve
  *        tracking the full-W control grid, for radii where the stride thins.
@@ -198,24 +138,28 @@ inline void test_ring_draw_accepts_direct_sink() {
 }
 
 /**
- * @brief Checks one sampled ring against the supplied-basis rule: v0 is the
- *        sample fraction, the position is the analytic point at that progress,
- *        and the close vertex repeats vertex 0 with progress 1.
+ * @brief Checks positions, progress, arc length and indices on a closed ring.
  * @param points Samples from one Ring::sample call.
  * @param b Ring frame.
  * @param radius Ring radius in hemisphere units.
  * @param origin Phase origin in radians.
  * @param grid Denominator of the sample fraction.
  * @param tol Position tolerance.
+ * @param arc_tol Arc-length tolerance.
  */
 inline void expect_supplied_basis_samples(const Fragments &points,
                                           const math::Basis &b, float radius,
-                                          float origin, int grid, float tol) {
-  HS_EXPECT_MIN_SIZE_OR_RETURN(points, 2);
+                                          float origin, int grid, float tol,
+                                          float arc_tol) {
+  HS_EXPECT_SIZE_OR_RETURN(points, static_cast<size_t>(grid + 1));
   const size_t close = points.size() - 1;
+  const float circumference = math::TWO_PI_F * ring_arc_scale(radius);
   for (size_t i = 0; i < close; ++i) {
     HS_CONTEXT("radius (x100) / sample", int(radius * 100), int(i));
-    const double fraction = double(points[i].v2) / grid;
+    const double fraction = double(i) / grid;
+    HS_EXPECT_EQ(points[i].v2, static_cast<float>(i));
+    HS_EXPECT_NEAR(points[i].v1, fraction * circumference, arc_tol);
+    HS_EXPECT_NEAR(points[i].pos.length(), 1.0f, 1e-3f);
     HS_EXPECT_NEAR(double(points[i].v0), fraction, 1e-7);
     HS_EXPECT_VEC(points[i].pos,
                   ring_reference_point(b, radius, origin, fraction), tol);
@@ -225,6 +169,8 @@ inline void expect_supplied_basis_samples(const Fragments &points,
         1e-4);
   }
   HS_EXPECT_EQ(points[close].v0, 1.0f);
+  HS_EXPECT_NEAR(points[close].v1, circumference, arc_tol);
+  HS_EXPECT_EQ(points[close].v2, static_cast<float>(grid));
   HS_EXPECT_VEC(points[close].pos, points[0].pos, 1e-6f);
 }
 
@@ -239,13 +185,13 @@ inline void test_ring_samplers_follow_supplied_basis() {
       Fragments counted;
       counted.bind(plot_arena(), N + 2);
       Plot::Ring::sample(counted, Render::Ring(b, radius, origin), N);
-      HS_EXPECT_SIZE_OR_RETURN(counted, size_t{N + 1});
-      expect_supplied_basis_samples(counted, b, radius, origin, N, 2e-6f);
+      expect_supplied_basis_samples(counted, b, radius, origin, N, 2e-6f,
+                                    1e-5f);
 
       Fragments grid;
       grid.bind(plot_arena(), W + 2);
       Plot::Ring::sample<W, H>(grid, Render::Ring(b, radius, origin));
-      expect_supplied_basis_samples(grid, b, radius, origin, W, 2e-5f);
+      expect_supplied_basis_samples(grid, b, radius, origin, W, 2e-5f, 2e-3f);
     }
 }
 

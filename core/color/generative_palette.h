@@ -43,8 +43,8 @@ public:
 
   /**
    * @brief The morphable subset of a palette's state, in 48 bytes.
-   * @details Carries the keys and both axes, not the evaluation policy and not
-   * the loop-closing hue: a snapshot lerp keeps the receiving palette's own.
+   * @details Carries the keys and both axes. `morph_snapshots()` preserves
+   * the receiving palette's evaluation policy and loop-closing hue.
    */
   struct Snapshot {
     /** Quantized lightness and chroma plus the raw hue bits. */

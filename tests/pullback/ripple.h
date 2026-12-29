@@ -17,6 +17,7 @@
 #include "tests/vec_test_util.h"
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 namespace hs_test::pullback_tests {
 
@@ -193,8 +194,10 @@ ripple_test_wave(const math::Vector &center, float phase, float amplitude) {
   return {wave};
 }
 
-/** @brief Cached group support preserves angular composition at support edges. */
-inline void test_pullback_single_center_ripple_support() {
+/** @brief Builds a ripple support case.
+ * @param overlap Include a second burst with an independent center.
+ * @return Burst controls and clock state. */
+inline auto ripple_support_case(bool overlap) {
   using namespace Pullback::SphereAnimation;
   BurstRippleParams params;
   params.period = 97.46764f;
@@ -206,11 +209,18 @@ inline void test_pullback_single_center_ripple_support() {
   clock.waves[4] = {46.0f, 1};
   clock.waves[5] = {30.0f, 1};
   clock.waves[6] = {14.0f, 1};
+  if (overlap) {
+    params.random_center = 1;
+    clock.waves[0] = {78.0f, 0};
+  }
+  return std::pair{params, clock};
+}
+
+/** @brief Cached group support preserves angular composition at support edges. */
+inline void test_pullback_ripple_group_support() {
+  using namespace Pullback::SphereAnimation;
   for (bool overlap : {false, true}) {
-    if (overlap) {
-      params.random_center = 1;
-      clock.waves[0] = {78.0f, 0};
-    }
+    const auto [params, clock] = ripple_support_case(overlap);
     const SupportedRipples cached{prepare_ripples(params, clock)};
     const SupportedRipples deferred{prepare_ripples(params, clock, true)};
     HS_EXPECT_EQ(cached.support.count, overlap ? 2 : 1);
@@ -248,6 +258,12 @@ inline void test_pullback_single_center_ripple_support() {
           }
       }
   }
+}
+
+/** @brief Unordered, polar and oversized wave groups fall back to grouped or sequential evaluation. */
+inline void test_pullback_ripple_group_support_fallbacks() {
+  using namespace Pullback::SphereAnimation;
+  const auto [params, clock] = ripple_support_case(true);
   auto merged = prepare_ripples(params, clock);
   merged.waves[2] = merged.waves[1];
   HS_EXPECT_EQ(ripple_group_bands(merged).inverse_width, 0.0);

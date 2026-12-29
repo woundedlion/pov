@@ -93,11 +93,9 @@ struct MetadataEffect
                                Control::HookOwnership::INHERITED> {};
 static_assert(sizeof(MetadataEffect) > 0);
 
-/// Pipeline specification for the preset modulation bank.
-struct ModulationBankSpec : MetadataSpec {};
 /// Two-preset effect for modulation compatibility checks.
 struct ModulationBankEffect
-    : Pullback::ComposedEffect<8, 8, ModulationBankEffect, ModulationBankSpec,
+    : Pullback::ComposedEffect<8, 8, ModulationBankEffect, MetadataSpec,
                                Control::HookOwnership::INHERITED> {
   /// Schema version for the test parameters.
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;

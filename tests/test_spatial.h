@@ -267,12 +267,8 @@ inline void test_kdtree_k_nearest_brute_force_random() {
   math::Vector pts[N];
 
   hs::Pcg32 rng(20240611u);
-  for (int i = 0; i < N; ++i) {
-    const float x = rand_uniform(rng, -10.0f, 10.0f);
-    const float y = rand_uniform(rng, -10.0f, 10.0f);
-    const float z = rand_uniform(rng, -10.0f, 10.0f);
-    pts[i] = math::Vector(x, y, z);
-  }
+  for (int i = 0; i < N; ++i)
+    pts[i] = rand_cube_vector(rng) * 10.0f;
 
   std::span<math::Vector> sp(pts, N);
   KDTree tree(arena, sp);
@@ -320,10 +316,7 @@ inline void test_kdtree_nearest_moved_matches_brute_force() {
   math::Vector offsets[N];
   hs::Pcg32 rng(20261018u);
   for (int i = 0; i < N; ++i) {
-    const float x = rand_uniform(rng, -10.0f, 10.0f);
-    const float y = rand_uniform(rng, -10.0f, 10.0f);
-    const float z = rand_uniform(rng, -10.0f, 10.0f);
-    built[i] = math::Vector(x, y, z);
+    built[i] = rand_cube_vector(rng) * 10.0f;
     offsets[i] = rand_cube_vector(rng).normalized();
   }
   KDTree tree(arena, std::span<math::Vector>(built, N));
@@ -334,10 +327,7 @@ inline void test_kdtree_nearest_moved_matches_brute_force() {
     for (int i = 0; i < N; ++i)
       moved[i] = built[i] + offsets[i] * (drift * (i % 3) / 2.0f);
     for (int query = 0; query < 200; ++query) {
-      const float x = rand_uniform(rng, -11.0f, 11.0f);
-      const float y = rand_uniform(rng, -11.0f, 11.0f);
-      const float z = rand_uniform(rng, -11.0f, 11.0f);
-      const math::Vector target(x, y, z);
+      const math::Vector target = rand_cube_vector(rng) * 11.0f;
       const auto result = tree.nearest_moved(target, K, drift, [&](uint16_t i) {
         return math::distance_squared(moved[i], target);
       });
@@ -410,10 +400,7 @@ inline void test_kdtree_bounded_search_matches_unbounded() {
   math::Vector moved[N];
   hs::Pcg32 rng(20261019u);
   for (int i = 0; i < N; ++i) {
-    const float x = rand_uniform(rng, -10.0f, 10.0f);
-    const float y = rand_uniform(rng, -10.0f, 10.0f);
-    const float z = rand_uniform(rng, -10.0f, 10.0f);
-    built[i] = math::Vector(x, y, z);
+    built[i] = rand_cube_vector(rng) * 10.0f;
     moved[i] = built[i] + rand_cube_vector(rng).normalized() * DRIFT;
   }
   KDTree tree(arena, std::span<math::Vector>(built, N));
@@ -426,10 +413,7 @@ inline void test_kdtree_bounded_search_matches_unbounded() {
   };
   for (int query = 0; query < 200; ++query) {
     HS_CONTEXT("query", query);
-    const float x = rand_uniform(rng, -11.0f, 11.0f);
-    const float y = rand_uniform(rng, -11.0f, 11.0f);
-    const float z = rand_uniform(rng, -11.0f, 11.0f);
-    const math::Vector target(x, y, z);
+    const math::Vector target = rand_cube_vector(rng) * 11.0f;
     // Two arbitrary points bound the search; the nearest pair bounds it
     // exactly.
     const int a = query % N;

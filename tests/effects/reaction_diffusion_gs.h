@@ -5,6 +5,7 @@
 #pragma once
 
 #include "effects/GSReactionDiffusion.h"
+#include "tests/color_test_util.h"
 #include "tests/effects/fixture.h"
 #include "tests/effects/reaction_diffusion_gs_whitebox.h"
 
@@ -89,10 +90,7 @@ inline void test_gs_shared_noise_palette_modifiers() {
     HS_EXPECT_EQ(hue, expected);
     rotated += hue != base;
     Pixel shimmer = GSWhiteBox::modified_palette(gs, seed, 0.5f, 0.0f, 0.5f);
-    const LinRGB before = pixel_to_linrgb(base);
-    const LinRGB after = pixel_to_linrgb(shimmer);
-    HS_EXPECT_GT(linear_rgb_to_oklab(after.r, after.g, after.b).L,
-                 linear_rgb_to_oklab(before.r, before.g, before.b).L);
+    HS_EXPECT_GT(pixel_to_oklab(shimmer).L, pixel_to_oklab(base).L);
   }
   HS_EXPECT_EQ(rotated, GSWhiteBox::SEEDS);
 
@@ -1188,57 +1186,18 @@ inline void test_gs_untimed_band_matches_full_render() {
   expect_untimed_rd_render_properties<GSReactionDiffusion>("GS");
 }
 
-/**
- * @brief Each column of a GS frame shaded through the lattice basis matches the
- *        lattice oriented at that column's sweep time and shaded at the fixed
- *        meridian, within a fixed maximum and mean channel error.
- */
+/** @brief GS lattice basis shading matches the lattice rotated at each column time. */
 inline void test_gs_lattice_basis_matches_rotated_lattice() {
-  using WhiteBox = GSWhiteBox;
-  constexpr int W = SMALL_W, H = SMALL_H;
   reset_globals();
-  WhiteBox::GS gs;
+  GSWhiteBox::GS gs;
   gs.init();
   run_frames(gs, 120);
-  const math::Quaternion previous =
-      math::make_rotation(math::Vector(0.3f, 0.8f, -0.5f).normalized(), 0.7f);
-  const math::Quaternion current =
-      (math::make_rotation(math::Vector(-0.6f, 0.2f, 0.7f).normalized(),
-                           0.35f) *
-       previous)
-          .normalized();
-  auto capture = [&](auto &&shade) {
-    shade();
-    std::vector<Pixel> frame;
-    capture_frame<W, H>(gs, frame);
-    return frame;
-  };
-
-  WhiteBox::set_orientation(gs, current, current);
-  const std::vector<Pixel> oriented =
-      capture([&] { WhiteBox::shade_field(gs, false); });
-  const FrameErrorStats still = compare_buffers(
-      oriented, capture([&] { WhiteBox::shade_field(gs, true); }));
-
-  WhiteBox::set_orientation(gs, previous, current);
-  const std::vector<Pixel> actual =
-      capture([&] { WhiteBox::shade_field(gs, true); });
-  const auto expected = column_time_oracle<W, H>([&](float u) {
-    const math::Quaternion at = math::slerp(previous, current, u).normalized();
-    WhiteBox::set_orientation(gs, at, at);
-    return capture([&] { WhiteBox::shade_field(gs, false); });
-  });
-  const FrameErrorStats moving = compare_buffers(expected, actual);
-  std::printf("  [info] GS lattice basis: still mean=%.5f max=%u; "
-              "moving lit=%zu mean=%.5f max=%u\n",
-              still.mean_absolute_error(), still.max_absolute_error,
-              moving.lit_reference_pixels, moving.mean_absolute_error(),
-              moving.max_absolute_error);
-  HS_EXPECT_GT(moving.lit_reference_pixels, static_cast<size_t>(W * H / 8));
-  for (const FrameErrorStats *stats : {&still, &moving}) {
-    HS_EXPECT_LE(stats->max_absolute_error, 16u);
-    HS_EXPECT_LE(stats->mean_absolute_error(), 0.15);
-  }
+  expect_rd_lattice_basis(
+      "GS", gs, GSWhiteBox::set_orientation,
+      [](auto &fx) { GSWhiteBox::shade_field(fx, true); },
+      [](auto &fx) { GSWhiteBox::shade_field(fx, false); },
+      SMALL_W * SMALL_H / 8, [](double mean) { HS_EXPECT_LE(mean, 0.15); },
+      true);
 }
 
 /**

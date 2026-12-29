@@ -53,11 +53,10 @@ struct HopfWhiteBox {
       fx.orientation.set(math::Quaternion());
       fx.orientation.push(end_pose);
     } else {
-      constexpr float DIAGONAL = 0.70710678f;
-      fx.orientation.set(
-          displaced_reference_rotation<DEFAULT_W, DEFAULT_H>(
-              fraction, displacement * DIAGONAL, displacement * DIAGONAL) *
-          math::slerp(math::Quaternion(), end_pose, fraction));
+      const float SHIFT = displacement * static_cast<float>(DIAGONAL_SHARE);
+      fx.orientation.set(displaced_reference_rotation<DEFAULT_W, DEFAULT_H>(
+                             fraction, SHIFT, SHIFT) *
+                         math::slerp(math::Quaternion(), end_pose, fraction));
     }
     {
       Canvas canvas(fx);

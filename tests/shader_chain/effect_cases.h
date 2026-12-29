@@ -127,7 +127,7 @@ inline void test_shader_chain_segue_preview() {
     for (int y = first; y < end; ++y)
       for (int x = 0; x < 96; ++x) {
         const Pixel p = chain.get_pixel(x, y);
-        if (p.r || p.g || p.b)
+        if (!is_black(p))
           return true;
       }
     return false;

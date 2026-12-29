@@ -382,7 +382,7 @@ inline void test_cubemap_lut_equatorial() {
   const int LONGITUDES = 720;
   LookupTally tally;
   for (int j = 0; j < LONGITUDES; ++j) {
-    float lon = (j + 0.5f) / LONGITUDES * 2.0f * static_cast<float>(PI);
+    const float lon = (j + 0.5f) / LONGITUDES * math::TWO_PI_F;
     float y = (j & 1) ? 1e-4f : -1e-4f;
     float r = std::sqrt(1.0f - y * y);
     math::Vector q(std::cos(lon) * r, y, std::sin(lon) * r);

@@ -204,9 +204,7 @@ std::array<FrameRun, 2> render_toggled(bool flat, Toggle toggle) {
     for (int frame = 0; frame < FRAMES; ++frame) {
       hs_test::draw_pinned_frame(effect, frame);
       run.active.push_back(MindSplatterWhiteBox::active_particles(effect));
-      for (int y = 0; y < H; ++y)
-        for (int x = 0; x < W; ++x)
-          run.pixels.push_back(effect.get_pixel(x, y));
+      append_window_pixels(effect, {0, H, 0, W}, run.pixels);
     }
   }
   Spacetime::set_flat_surface(false);
@@ -963,10 +961,7 @@ inline void test_mindsplatter_temporal_trail_oracle() {
   for (const float spacing : {1.0f, 6.0f}) {
     HS_CONTEXT("spacing", static_cast<int>(spacing));
     uint32_t setups = 0;
-    WB::render_temporal_trails({.timed = true,
-                                .fraction = 1.0f,
-                                .displacement = 0.0f,
-                                .turn = 0.012f,
+    WB::render_temporal_trails({.turn = 0.012f,
                                 .shift = 0.03f,
                                 .spacing = spacing,
                                 .setups = &setups});

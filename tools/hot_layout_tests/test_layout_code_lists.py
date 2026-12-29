@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Iterable, Iterator
+import configparser
 from pathlib import Path
 import sys
 import unittest
@@ -22,10 +23,6 @@ from teensy_size_trail import BUILD_INPUTS
 
 TOOLS = Path(__file__).resolve().parent.parent
 
-_BUILD_HOOKS = (
-    "teensy_hot_layout.py", "teensy_gate_extra.py", "teensy_pre.py", "teensy_map.py", "teensy_isystem.py",
-    "teensy_nano.py",
-)
 _PROGRAM_READERS = {
     "cpp_roster.py": "reads the playlist of the keyed image",
     "elf32.py": "reads the keyed image",
@@ -48,6 +45,18 @@ _CAPTURE_READERS = {
     "layout_qualify.py": "parses calibration captures, and the fitted model is in the key",
     "qualify_phantasm.py": "parses calibration captures, and the fitted model is in the key",
 }
+
+
+def build_hooks() -> set[str]:
+    """Return the image-changing Python hooks declared by PlatformIO."""
+    config = configparser.RawConfigParser(inline_comment_prefixes=(";",))
+    config.read_string((TOOLS.parent / "platformio.ini").read_text(encoding="utf-8"))
+    config.read([TOOLS.parent / path for path in config.get("platformio", "extra_configs", fallback="").split()],
+                encoding="utf-8")
+    paths = {item.split(":", 1)[-1] for section in config.values()
+             for item in section.get("extra_scripts", "").split()}
+    # pio_ccache.py only wraps compiler invocations in ccache.
+    return {path.removeprefix("tools/") for path in paths if path.startswith("tools/")} - {"pio_ccache.py"}
 
 
 def link_hook_dependencies() -> set[str]:
@@ -100,6 +109,8 @@ class CodeListTests(unittest.TestCase):
         self.assertNotIn("layout_search.py", reached)
 
     def test_code_lists_cover_the_import_closure_of_their_entry_modules(self) -> None:
+        hooks = build_hooks()
+        self.assertTrue(hooks)
         # Exclusions also cut off everything that only they import.
         for label, listed, entries, excluded in (
             ("floors", layout_pipeline.FLOOR_CODE, ("layout_model.py",), {
@@ -118,13 +129,18 @@ class CodeListTests(unittest.TestCase):
                 "layout_calibration.py": "validates calibration models independently of capture parsing",
                 "teensy_memory.py": "defines memory regions for placement records",
             }),
-            ("device captures", layout_pipeline.CAPTURE_CODE, ("layout_qualify.py",), {
+            ("render hashes", layout_pipeline.RENDER_HASH_CODE, ("teensy_render_hash.py", "teensy_upload.py"), {
+                "layout_calibration.py": "validates cost models independently of device hashes",
+                "teensy_memory.py": "defines memory regions for placement records",
+            }),
+            ("device captures", layout_pipeline.CAPTURE_CODE,
+             ("layout_qualify.py", "profile_capture.py", "teensy_upload.py"), {
                 **_CAPTURE_EXCLUSIONS,
                 "layout_records.py": "validates captures whose stored values come from the log or key",
                 "teensy_memory.py": "supplies the clock for counter validation outside device capture parsing",
             }),
             ("manifests", layout_audit.MANIFEST_CODE, ("layout_audit.py",), _MANIFEST_READERS),
-            ("relinks", layout_pipeline.RELINK_CODE, _BUILD_HOOKS, _MANIFEST_READERS),
+            ("relinks", layout_pipeline.RELINK_CODE, hooks, _MANIFEST_READERS),
             ("search", layout_search.SEARCH_CODE, ("layout_search.py", "layout_payloads.py"), {
                 **_PROGRAM_READERS, **_CAPTURE_READERS,
                 "armv7m_trace.py": "the traces it writes are in the key",
@@ -143,7 +159,7 @@ class CodeListTests(unittest.TestCase):
                 "phantasm_report.py": "formats a finished sweep",
             }),
             ("link hook", link_hook_dependencies(), ("teensy_hot_layout.py",), _MANIFEST_READERS),
-            ("firmware inputs", {item.removeprefix("tools/") for item in BUILD_INPUTS}, _BUILD_HOOKS,
+            ("firmware inputs", {item.removeprefix("tools/") for item in BUILD_INPUTS}, hooks,
              _MANIFEST_READERS),
         ):
             with self.subTest(label):

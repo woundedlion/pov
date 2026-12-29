@@ -671,46 +671,16 @@ inline void test_bz_segmented_slabs_match_full_frame() {
   expect_slab_bands_match_full_frame<BZWhiteBox::BZ>(0);
 }
 
-/**
- * @brief Each column of a BZ frame shaded through the lattice basis matches the
- *        lattice oriented at that column's sweep time and shaded at the fixed
- *        meridian, within a fixed maximum and mean channel error.
- */
+/** @brief BZ lattice basis shading matches the lattice rotated at each column time. */
 inline void test_bz_lattice_basis_matches_rotated_lattice() {
-  using WhiteBox = BZWhiteBox;
-  constexpr int W = SMALL_W, H = SMALL_H;
   reset_globals();
-  WhiteBox::BZ bz;
+  BZWhiteBox::BZ bz;
   bz.init();
   run_frames(bz, 12);
-  const math::Quaternion previous =
-      math::make_rotation(math::Vector(0.3f, 0.8f, -0.5f).normalized(), 0.7f);
-  const math::Quaternion current =
-      (math::make_rotation(math::Vector(-0.6f, 0.2f, 0.7f).normalized(),
-                           0.35f) *
-       previous)
-          .normalized();
-  WhiteBox::set_orientation(bz, previous, current);
-  WhiteBox::shade_columns_frame(bz);
-  std::vector<Pixel> actual;
-  capture_frame<W, H>(bz, actual);
-
-  const auto expected = column_time_oracle<W, H>([&](float u) {
-    const math::Quaternion at = math::slerp(previous, current, u).normalized();
-    WhiteBox::set_orientation(bz, at, at);
-    WhiteBox::shade_oriented_frame(bz);
-    std::vector<Pixel> frame;
-    capture_frame<W, H>(bz, frame);
-    return frame;
-  });
-  const FrameErrorStats stats = compare_buffers(expected, actual);
-  std::printf(
-      "  [info] BZ lattice basis: lit=%zu differ=%zu max=%u mean=%.5f\n",
-      stats.lit_reference_pixels, stats.different_pixels,
-      stats.max_absolute_error, stats.mean_absolute_error());
-  HS_EXPECT_GT(stats.lit_reference_pixels, static_cast<size_t>(W * H / 4));
-  HS_EXPECT_LE(stats.max_absolute_error, 16u);
-  HS_EXPECT_LT(stats.mean_absolute_error(), 0.05);
+  expect_rd_lattice_basis(
+      "BZ", bz, BZWhiteBox::set_orientation, BZWhiteBox::shade_columns_frame,
+      BZWhiteBox::shade_oriented_frame, SMALL_W * SMALL_H / 4,
+      [](double mean) { HS_EXPECT_LT(mean, 0.05); });
 }
 
 } // namespace hs_test::effects_tests

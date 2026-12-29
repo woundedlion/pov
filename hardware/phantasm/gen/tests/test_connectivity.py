@@ -292,8 +292,6 @@ class ExactLandTests(unittest.TestCase):
                 self.assertTrue(copper.touches(on_arc))
                 self.assertFalse(copper.touches(on_chord))
 
-
-class CustomPrimitiveBoundsTests(unittest.TestCase):
     def test_custom_strokes_preserve_empty_space(self):
         for primitive, on_stroke, empty in (
                 ("(gr_line (start -2 -1) (end 3 4) (width 0.2))", (-1, 0), (-1, 3)),

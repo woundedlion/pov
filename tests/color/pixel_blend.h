@@ -48,16 +48,25 @@ inline void test_lerp16_midpoint() {
 }
 
 /**
+ * @brief Exact rounded linear interpolation by integer division.
+ * @param a First endpoint channel value in [0, 65535].
+ * @param b Second endpoint channel value in [0, 65535].
+ * @param weight Interpolation fraction in [0, 65535] mapping to [0, 1].
+ * @return Interpolated channel value in [0, 65535], rounded to nearest.
+ */
+inline uint16_t lerp16_reference(uint16_t a, uint16_t b, uint16_t weight) {
+  const uint64_t sum = uint64_t(a) * (65535 - weight) + uint64_t(b) * weight;
+  return static_cast<uint16_t>((sum + 32767) / 65535);
+}
+
+/**
  * @brief Verifies lerp16 rounds to nearest, not floor.
  */
 inline void test_lerp16_rounds_to_nearest() {
   for (uint16_t a : {0, 1, 32797, 65534})
     for (uint16_t b : {1, 2, 32798, 65535})
-      for (uint16_t weight : {32766, 32767, 32768, 32769}) {
-        const uint64_t sum =
-            uint64_t(a) * (65535 - weight) + uint64_t(b) * weight;
-        HS_EXPECT_EQ(lerp_q16(a, b, weight), (sum + 32767) / 65535);
-      }
+      for (uint16_t weight : {32766, 32767, 32768, 32769})
+        HS_EXPECT_EQ(lerp_q16(a, b, weight), lerp16_reference(a, b, weight));
   Pixel a(0, 0, 0);
   Pixel b(1, 2, 4);
   Pixel m = a.lerp16(b, 49152); // 0.75
@@ -70,15 +79,12 @@ inline void test_lerp16_rounds_to_nearest() {
  */
 inline void test_lerp16_zero_base_matches_division() {
   const uint16_t EDGES[] = {0, 1, 2, 32767, 32768, 32769, 65533, 65534, 65535};
-  const auto divided = [](uint32_t c, uint32_t s) {
-    return static_cast<uint16_t>((c * s + 32767u) / 65535u);
-  };
   uint32_t mismatches = 0;
   for (uint32_t sweep = 0; sweep <= 65535; ++sweep)
     for (uint16_t edge : EDGES) {
       const auto v = static_cast<uint16_t>(sweep);
-      mismatches += lerp_q16(0, edge, v) != divided(edge, v);
-      mismatches += lerp_q16(0, v, edge) != divided(v, edge);
+      mismatches += lerp_q16(0, edge, v) != lerp16_reference(0, edge, v);
+      mismatches += lerp_q16(0, v, edge) != lerp16_reference(0, v, edge);
     }
   HS_EXPECT_EQ(mismatches, 0u);
 }
@@ -194,18 +200,6 @@ inline void test_blend_outputs_tiny_normal_alpha() {
 }
 
 /**
- * @brief Round-to-nearest div-by-65535 lerp reference computed in double.
- * @param a First endpoint channel value in [0, 65535].
- * @param b Second endpoint channel value in [0, 65535].
- * @param frac Interpolation fraction in [0, 65535] mapping to [0, 1].
- * @return Interpolated channel value in [0, 65535], rounded to nearest.
- */
-inline uint16_t lerp16_reference(uint16_t a, uint16_t b, uint16_t frac) {
-  double t = static_cast<double>(frac) / 65535.0;
-  return static_cast<uint16_t>(a * (1.0 - t) + b * t + 0.5);
-}
-
-/**
  * @brief Verifies lerp16 is correct across the full 0..65535 operand range.
  * @details Operands >= 32768 (a frac, an inverse-frac, or a bright channel)
  *          must not be read as negative by a signed multiply.
@@ -222,8 +216,6 @@ inline void test_lerp16_full_range_correct() {
   HS_EXPECT_EQ(a.lerp16(b, 0), a);
   HS_EXPECT_EQ(a.lerp16(b, 65535), b);
 
-  // Sweep high-operand pairs (all >= 32768) against the double reference — the
-  // regime a signed multiply would corrupt.
   const uint16_t VALS[] = {32768, 40000, 49152, 60000, 65535};
   for (uint16_t av : VALS)
     for (uint16_t bv : VALS)
@@ -231,7 +223,7 @@ inline void test_lerp16_full_range_correct() {
         Pixel pa(av, 0, 0), pb(bv, 0, 0);
         uint16_t got = pa.lerp16(pb, static_cast<uint16_t>(f)).r;
         uint16_t ref = lerp16_reference(av, bv, static_cast<uint16_t>(f));
-        HS_EXPECT_NEAR(got, ref, 1);
+        HS_EXPECT_EQ(got, ref);
       }
 }
 

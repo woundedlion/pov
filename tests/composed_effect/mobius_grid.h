@@ -28,7 +28,7 @@ inline void test_mobius_automatic_departures_interpolate_generator() {
     effect.init();
     effect.params.template get<"lens">().spin_x = 2.0f;
     const auto from = effect.params;
-    const auto target = preset_params<MobiusFrameProbe>(1);
+    const auto target = MobiusFrameProbe::test_preset_params(1);
     effect.transition.from = effect.params;
     effect.transition.to = target;
     effect.transition.frames = 3;
@@ -97,7 +97,7 @@ inline void test_mobius_captured_parameter_restore() {
   for (const auto &def : effect.getParameters())
     if (!def.readonly)
       captured.emplace_back(def.name, def.get_requested());
-  effect.params = preset_params<MobiusFrameProbe>(0);
+  effect.params = MobiusFrameProbe::test_preset_params(0);
   HS_EXPECT_NE(effect.params.template get<"lens">().spin_x,
                expected.template get<"lens">().spin_x);
   HS_EXPECT_NE(effect.params.template get<"lens">().push_z,

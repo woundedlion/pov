@@ -33,30 +33,6 @@ from pin_landing import dangling_pins, pin_positions  # noqa: E402
 PROJECT_FILES = ("phantasm.kicad_sch", "phantasm.kicad_sym", "sym-lib-table",
                  "phantasm.kicad_pro")
 
-# One resistor across a wire span and a net label, so both of its pins land.
-LANDED = """(kicad_sch
-\t(lib_symbols
-\t\t(symbol "Device:R"
-\t\t\t(symbol "R_1_1"
-\t\t\t\t(pin passive line (at 0 3.81 270) (length 1.27)
-\t\t\t\t\t(name "~") (number "1"))
-\t\t\t\t(pin passive line (at 0 -3.81 90) (length 1.27)
-\t\t\t\t\t(name "~") (number "2")))))
-\t(symbol (lib_id "Device:R") (at 100 100 0) (unit 1)
-\t\t(property "Reference" "R1") (property "Value" "10k"))
-\t(wire (pts (xy 100 96.19) (xy 110 96.19)))
-\t(label "NET_A" (at 110 96.19 0))
-\t(label "NET_B" (at 100 103.81 0))
-)"""
-
-# Same board with pin 2's label dropped: the pin now connects to nothing.
-DANGLING = LANDED.replace('\t(label "NET_B" (at 100 103.81 0))\n', "")
-WIRE_OVER_PIN = DANGLING.replace(
-    '\t(label "NET_A" (at 110 96.19 0))\n',
-    '\t(label "NET_A" (at 110 96.19 0))\n'
-    '\t(wire (pts (xy 95 103.81) (xy 105 103.81)))\n')
-
-
 class OutputTests(unittest.TestCase):
     def test_malformed_project_preserves_existing_outputs(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -90,36 +66,6 @@ class ImportBoundaryTests(unittest.TestCase):
             result = subprocess.run([sys.executable, "-c", code], cwd=directory,
                                     capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-
-
-class PowerPinAnchorTests(unittest.TestCase):
-    def test_floating_power_pin_is_reported(self):
-        root = sexp.parse_one('''(kicad_sch
-            (lib_symbols (symbol "power:GND" (symbol "GND_1_1"
-                (pin power_in line (at 0 0 90) (length 0)
-                    (name "GND") (number "1")))))
-            (symbol (lib_id "power:GND") (at 100 100 0) (unit 1)
-                (property "Reference" "#PWR1") (property "Value" "GND")))''')
-        self.assertEqual(dangling_pins(root), [("#PWR1", "1", (100.0, 100.0))])
-
-    def test_coincident_pins_from_other_symbols_are_anchors(self):
-        root = sexp.parse_one(LANDED.replace(
-            '(label "NET_B" (at 100 103.81 0))',
-            '(symbol (lib_id "Device:R") (at 100 107.62 0) (unit 1)'
-            ' (property "Reference" "R2"))'
-            ' (label "NET_C" (at 100 111.43 0))'))
-        self.assertEqual(dangling_pins(root), [])
-
-    def test_coincident_pins_on_one_symbol_are_anchors(self):
-        root = sexp.parse_one('''(kicad_sch
-            (lib_symbols (symbol "Test:Pair" (symbol "Pair_1_1"
-                (pin passive line (at 0 0 0) (length 1)
-                    (name "A") (number "1"))
-                (pin passive line (at 0 0 180) (length 1)
-                    (name "B") (number "2")))))
-            (symbol (lib_id "Test:Pair") (at 100 100 0) (unit 1)
-                (property "Reference" "U1")))''')
-        self.assertEqual(dangling_pins(root), [])
 
 
 class BoardEntryPointTests(unittest.TestCase):
@@ -175,34 +121,6 @@ class ProjectSeedTests(unittest.TestCase):
     def test_links_the_root_sheet(self):
         project = json.loads(board.project_seed("root-uuid"))
         self.assertEqual(project["sheets"], [["root-uuid", "Root"]])
-
-
-class DanglingPinTests(unittest.TestCase):
-    """The landing check fires on a broken board and stays quiet on a
-    connected one."""
-
-    def test_a_connected_pin_is_not_reported(self):
-        self.assertEqual(dangling_pins(sexp.parse(LANDED)[0]), [])
-
-    def test_an_unconnected_pin_is_reported(self):
-        self.assertEqual(dangling_pins(sexp.parse(DANGLING)[0]),
-                         [("R1", "2", (100.0, 103.81))])
-
-    def test_an_explicit_no_connect_is_not_reported(self):
-        root = sexp.parse(DANGLING)[0]
-        root.append(["no_connect", ["at", "100", "103.81"]])
-        self.assertEqual(dangling_pins(root), [])
-
-    def test_global_and_hierarchical_labels_are_anchors(self):
-        for kind in ("global_label", "hierarchical_label"):
-            with self.subTest(kind=kind):
-                root = sexp.parse(DANGLING)[0]
-                root.append([kind, "NET_B", ["at", "100", "103.81", "0"]])
-                self.assertEqual(dangling_pins(root), [])
-
-    def test_a_wire_crossing_a_pin_does_not_connect_it(self):
-        self.assertEqual(dangling_pins(sexp.parse(WIRE_OVER_PIN)[0]),
-                         [("R1", "2", (100.0, 103.81))])
 
 
 class SchematicWiringChecks:

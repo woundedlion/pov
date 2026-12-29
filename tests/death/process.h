@@ -9,20 +9,17 @@
 
 #include "tests/death/registry.h"
 #include <charconv>
-#include <fstream>
+#include <string>
 
 namespace hs_test::death_tests {
 
-/** @brief Bytes of child output kept for the guard-identity check. */
-inline constexpr size_t CHILD_OUTPUT_CAP = 4096;
-
 /**
- * @brief Accessor for the text captured from the most recent child spawn.
- * @return Pointer to the NUL-terminated capture buffer.
+ * @brief Combined stdout and stderr from the most recent child spawn.
+ * @return Capture storage reused by the next spawn.
  */
-inline char *child_output() {
-  static char buf[CHILD_OUTPUT_CAP];
-  return buf;
+inline std::string &child_output() {
+  static std::string output;
+  return output;
 }
 
 /**
@@ -44,21 +41,6 @@ inline const char *child_capture_path() {
 #endif
   }();
   return path.c_str();
-}
-
-/** @brief Loads the tail of the capture file into child_output(). */
-inline void load_child_output() {
-  char *buf = child_output();
-  buf[0] = '\0';
-  std::ifstream capture(child_capture_path(), std::ios::binary | std::ios::ate);
-  const std::streamoff size = capture.tellg();
-  if (size <= 0)
-    return;
-  const auto keep = std::min<std::streamoff>(size, CHILD_OUTPUT_CAP - 1);
-  if (!capture.seekg(-keep, std::ios::end))
-    return;
-  capture.read(buf, keep);
-  buf[capture ? capture.gcount() : 0] = '\0';
 }
 
 /**
@@ -287,20 +269,18 @@ inline int run_child(const char *capture_path, unsigned timeout_ms,
  * @return Windows exit code or POSIX `waitpid` status. Returns -1 on failure
  *         to create or wait for the child, or on timeout. On POSIX the child
  *         exits with 126 on redirection failure or 127 on exec failure.
- * @details Child stdout/stderr are redirected to child_capture_path() and the
- *          tail is loaded into child_output(), so the caller can require the
- *          HS_CHECK breadcrumb of the guard the case is supposed to fire.
+ * @details Captures stdout and stderr in `child_output`.
  */
 inline int spawn_child(const char *name, unsigned timeout_ms = 10000) {
   set_case_env(name);
   const char *capture_path = child_capture_path();
   // A spawn that fails before the redirect must leave an EMPTY capture, not
   // the last child's breadcrumb.
-  child_output()[0] = '\0';
+  child_output().clear();
   std::remove(capture_path);
   bool timed_out = false;
   const int rc = run_child(capture_path, timeout_ms, timed_out);
-  load_child_output();
+  child_output() = read_text_file(capture_path);
   if (timed_out)
     std::fprintf(stderr, "death child timed out after %u ms: %s\n", timeout_ms,
                  name);
@@ -473,11 +453,10 @@ inline bool shard_spec_from_env(ShardSpec &out) {
     return false;
   out.dir = dir;
   if (std::strncmp(spec, "census/", 7) == 0) {
-    char *end = nullptr;
-    const long count = std::strtol(slash + 1, &end, 10);
-    if (end == slash + 1 || *end != '\0' || count < 1 || count > 1024)
+    int count = 0;
+    if (!hs_test::parse_integer(slash + 1, count) || count < 1 || count > 1024)
       return false;
-    out.count = static_cast<int>(count);
+    out.count = count;
     out.role = ShardSpec::Role::CENSUS;
     return true;
   }
@@ -625,9 +604,9 @@ inline void merge_shard_records(const ShardSpec &shard, const Case *cs, int n,
 inline void compare_determinism_folds() {
   constexpr unsigned TIMEOUT_MS = 60000;
   const int determinism_a = spawn_child(DETERMINISM_PROBE_CASE, TIMEOUT_MS);
-  const std::string fold_a = read_text_file(child_capture_path());
+  const std::string fold_a = child_output();
   const int determinism_b = spawn_child(DETERMINISM_PROBE_CASE, TIMEOUT_MS);
-  const std::string fold_b = read_text_file(child_capture_path());
+  const std::string &fold_b = child_output();
   if (!child_exited_clean(determinism_a))
     std::printf("  determinism child A logged: %s\n", fold_a.c_str());
   if (!child_exited_clean(determinism_b))

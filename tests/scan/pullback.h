@@ -324,6 +324,31 @@ inline void test_scan_pulls_back_under_column_basis() {
                40);
 }
 
+/** @brief An identity Mobius stage preserves the canvas's per-column rotation. */
+inline void test_scan_pulls_back_under_column_basis_through_mobius() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const BasisMotion motion = tilted_motion();
+  auto table = std::make_unique<Scan::ColumnBasisTable<W, H>>();
+  const Scan::ColumnBasis time =
+      table->prepare(motion.previous, motion.current);
+  math::MobiusParams identity;
+  Render::MobiusPlacement placement(identity);
+  placement.reset();
+  Pipeline<W, H, Filter::World::Mobius> mapped(placement);
+  with_basis_shapes<W, H>([&](const char *label, auto draw, int lit) {
+    const auto actual = render_through<W, H>(
+        mapped,
+        [&](auto &pipeline, Canvas &canvas) {
+          draw(pipeline, canvas, motion.current);
+        },
+        &time);
+    HS_EXPECT_GT(expect_factored_tolerance<W>(
+                     label, actual, render_column_oracle<W, H>(motion, draw)),
+                 lit);
+  });
+}
+
 /**
  * @brief Slice selection follows each point before the canvas's rotation, the
  *        world point OrientSlice sees, at each column's sweep time.
@@ -1137,8 +1162,7 @@ inline void test_mapped_mesh_polar_source() {
                0);
 }
 
-/** @brief A mapped mesh takes the installed basis's rotation without its birth
- *  or drift. */
+/** @brief A mapped mesh ignores the installed basis's birth and drift. */
 inline void test_mapped_mesh_ignores_birth_and_drift() {
   constexpr int W = 96, H = 48;
   const ScopedPoleLod lod(0.0f);

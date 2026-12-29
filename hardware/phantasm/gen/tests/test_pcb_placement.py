@@ -7,7 +7,8 @@ sys.path.insert(0, str(GEN_DIR))
 
 import pcb  # noqa: E402
 from rev11_placements import QUILTER_FIXED  # noqa: E402
-from kicad_env import footprint_pose, footprints_by_ref, read  # noqa: E402
+from kicad_common import footprint_pose  # noqa: E402
+from kicad_env import footprints_by_ref, read  # noqa: E402
 from committed_boards import committed_board  # noqa: E402
 
 ROUTED = committed_board()

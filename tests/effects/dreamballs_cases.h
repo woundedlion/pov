@@ -681,12 +681,7 @@ inline void test_dreamballs_column_work_is_bounded() {
     for (bool stationary : {false, true}) {
       Spacetime::geometry_counters = {};
       const auto pixels = DreamBallsWhiteBox::render_temporal_scene(
-          {.timed = true,
-           .fraction = 1.0f,
-           .displacement = 0.0f,
-           .woven = woven,
-           .newborn = false,
-           .frozen_geometry = stationary});
+          {.woven = woven, .frozen_geometry = stationary});
       float energy = 0.0f;
       for (float value : pixels) {
         HS_EXPECT(std::isfinite(value), "frame channel mean is finite");
@@ -700,13 +695,7 @@ inline void test_dreamballs_column_work_is_bounded() {
       HS_EXPECT_LT(counts.column_boundary_samples * 8, counts.column_samples);
     }
   Spacetime::geometry_counters = {};
-  DreamBallsWhiteBox::render_temporal_scene({.timed = true,
-                                             .fraction = 1.0f,
-                                             .displacement = 0.0f,
-                                             .woven = true,
-                                             .newborn = false,
-                                             .frozen_geometry = false,
-                                             .spin = FAST_SPIN});
+  DreamBallsWhiteBox::render_temporal_scene({.woven = true, .spin = FAST_SPIN});
   const auto &spun = Spacetime::geometry_counters;
   HS_EXPECT_GT(spun.column_path_evaluations, 0u);
   HS_EXPECT_GT(spun.endpoint_evaluations, 0u);

@@ -45,24 +45,30 @@ class PopulationTests(unittest.TestCase):
     def test_balanced_batch(self):
         """A predicted rejection competes against many high-ranked proposals."""
         pool = [dict(start=i % 4, colors={"x": i}, estimate=dict(
-            rank=(-i,), admissible=i != 15, slack={"w": 14 - i})) for i in range(16)]
-        chosen = population.schedule(pool, random.Random(1))[:8]
+            rank=(-i,), admissible=i <= 12, slack={"w": 12 - i})) for i in range(16)]
+        batch = population.schedule(pool, random.Random(1))
+        chosen = batch[:8]
         self.assertEqual({p["start"] for p in chosen}, set(range(4)))
-        self.assertEqual(chosen[0]["colors"], {"x": 15})
+        self.assertEqual(chosen[0]["colors"], {"x": 13})
         self.assertTrue({"random", "rejected", "near-limit", "diverse"}
                         <= {p["sampling"] for p in chosen})
+        near = next(p for p in chosen if p["sampling"] == "near-limit")
+        reserves = [p for p in batch if p["sampling"] == "reserve"]
+        self.assertLessEqual(abs(near["estimate"]["slack"]["w"]),
+                             min(abs(p["estimate"]["slack"]["w"]) for p in reserves))
 
     def test_reserve_preserves_failed_audit_sample_kind(self):
         def reserve(slack):
             return dict(start=0, sampling="reserve", estimate=dict(admissible=slack >= 0, slack={"w": slack}))
 
         state = dict(observations=[dict(start=0)], rng=random.Random(1).getstate())
-        for kind in ("rejected", "near-limit"):
+        for kind, expected in (("rejected", -2), ("near-limit", 1)):
             with self.subTest(kind=kind):
                 state["pending"] = [reserve(1), reserve(-5), reserve(-2)]
                 population.reserve_alternative(state, dict(start=0, sampling=kind))
                 replacement = state["pending"][0]
                 self.assertEqual(replacement["sampling"], kind)
+                self.assertEqual(replacement["estimate"]["slack"]["w"], expected)
                 if kind == "rejected":
                     self.assertFalse(replacement["estimate"]["admissible"])
 

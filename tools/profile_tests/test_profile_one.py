@@ -615,7 +615,7 @@ class PcSamplerFlags(unittest.TestCase):
 class ArtifactPaths(unittest.TestCase):
     """HS_PROFILE_OUT selects paths for the complete capture artifact set."""
 
-    def test_default_naming_is_unchanged(self):
+    def test_default_paths_use_the_effect_and_configuration(self):
         paths = derived_paths()
         self.assertEqual(paths["OUT"], (Path.cwd() / "build/prof/islamicstars_ship.log").as_posix())
         self.assertEqual(paths["ATTEST_DIR"],

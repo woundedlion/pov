@@ -111,7 +111,7 @@ inline int run_death_tests() {
       "core/render/sdf/shapes.h", "(false) probe"));
 
   // The same sentinel proves the capture channel.
-  if (!breadcrumb_names_guard(child_output(), "tests/death/registry.h",
+  if (!breadcrumb_names_guard(child_output().c_str(), "tests/death/registry.h",
                               "(false) death-harness trap-shape probe")) {
     report_unrunnable("cannot capture child output; which guard fired is "
                       "unverifiable",
@@ -142,14 +142,14 @@ inline int run_death_tests() {
     int rc = spawn_child(cs[i].name);
     bool trapped = child_trapped(rc);
     // The child must die at this case's guard, not at another trap.
-    int line = breadcrumb_names_guard(child_output(), cs[i].guard_file,
+    int line = breadcrumb_names_guard(child_output().c_str(), cs[i].guard_file,
                                       cs[i].guard_text);
     bool at_guard =
         line != 0 && (!cs[i].output_detail ||
-                      std::strstr(child_output(), cs[i].output_detail));
+                      std::strstr(child_output().c_str(), cs[i].output_detail));
     // A case whose valid companion ran must require the admission marker.
     bool admission_pinned =
-        !std::strstr(child_output(), ADMITTED_MARKER) ||
+        !std::strstr(child_output().c_str(), ADMITTED_MARKER) ||
         (cs[i].output_detail &&
          std::strcmp(cs[i].output_detail, ADMITTED_MARKER) == 0);
     HS_EXPECT_TRUE(trapped);
@@ -168,7 +168,7 @@ inline int run_death_tests() {
                   cs[i].output_detail);
     if (!ok)
       std::printf("      expected %s: %s\n      child logged: %s\n",
-                  cs[i].guard_file, cs[i].guard_text, child_output());
+                  cs[i].guard_file, cs[i].guard_text, child_output().c_str());
   }
 
 #if defined(_WIN32)

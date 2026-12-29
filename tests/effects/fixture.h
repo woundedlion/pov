@@ -64,6 +64,19 @@ constexpr int DEFAULT_W = 288;
  */
 constexpr int DEFAULT_H = 144;
 
+/** @brief Sums the displayed RGB channels of a production-size frame.
+ * @tparam FX Effect type.
+ * @param effect Effect to read.
+ * @return Red, green and blue totals. */
+template <typename FX>
+inline std::array<uint64_t, 3> frame_channel_totals(const FX &effect) {
+  std::vector<Pixel> pixels;
+  capture_frame<DEFAULT_W, DEFAULT_H>(effect, pixels);
+  RenderFold fold;
+  fold_frame(fold, pixels, DEFAULT_W);
+  return fold.fingerprint.channels;
+}
+
 /** @brief Draws and captures a queued canvas frame.
  * @tparam W Frame width.
  * @tparam H Frame height.
@@ -601,6 +614,63 @@ inline void expect_untimed_rd_render_properties(const char *name) {
   print_render_hash(label, "full", shipped.fold.hash);
 }
 
+/** @brief Compares column-time shading with a lattice rotated at each sweep time.
+ * @param name Effect label for diagnostics.
+ * @param effect Warmed reaction-diffusion field at the small test resolution.
+ * @param set_orientation Sets previous and current frame orientations.
+ * @param shade_columns Displays the frame through the column basis.
+ * @param shade_oriented Displays the frame at the current orientation.
+ * @param lit_floor Exclusive minimum lit pixels in the moving reference.
+ * @param expect_mean Checks the mean absolute channel error.
+ * @param check_still Also compare coincident frame orientations. */
+inline void expect_rd_lattice_basis(const char *name, auto &effect,
+                                    auto set_orientation, auto shade_columns,
+                                    auto shade_oriented, size_t lit_floor,
+                                    auto expect_mean,
+                                    bool check_still = false) {
+  constexpr int W = SMALL_W, H = SMALL_H;
+  const math::Quaternion previous =
+      math::make_rotation(math::Vector(0.3f, 0.8f, -0.5f).normalized(), 0.7f);
+  const math::Quaternion current =
+      (math::make_rotation(math::Vector(-0.6f, 0.2f, 0.7f).normalized(),
+                           0.35f) *
+       previous)
+          .normalized();
+  auto capture = [&](auto shade) {
+    shade(effect);
+    std::vector<Pixel> frame;
+    capture_frame<W, H>(effect, frame);
+    return frame;
+  };
+  auto compare = [&](const char *motion, const auto &expected,
+                     const auto &actual) {
+    HS_CONTEXT(motion);
+    const FrameErrorStats stats = compare_buffers(expected, actual);
+    std::printf(
+        "  [info] %s lattice basis %s: lit=%zu differ=%zu max=%u mean=%.5f\n",
+        name, motion, stats.lit_reference_pixels, stats.different_pixels,
+        stats.max_absolute_error, stats.mean_absolute_error());
+    HS_EXPECT_LE(stats.max_absolute_error, 16u);
+    expect_mean(stats.mean_absolute_error());
+    return stats.lit_reference_pixels;
+  };
+
+  if (check_still) {
+    set_orientation(effect, current, current);
+    const auto oriented = capture(shade_oriented);
+    compare("still", oriented, capture(shade_columns));
+  }
+
+  set_orientation(effect, previous, current);
+  const auto actual = capture(shade_columns);
+  const auto expected = column_time_oracle<W, H>([&](float u) {
+    const math::Quaternion at = math::slerp(previous, current, u).normalized();
+    set_orientation(effect, at, at);
+    return capture(shade_oriented);
+  });
+  HS_EXPECT_GT(compare("moving", expected, actual), lit_floor);
+}
+
 /**
  * @brief Scrambles every output-affecting global that render_capture() resets.
  * @details Runs between captures to exercise recovery from dirty process state.
@@ -712,9 +782,7 @@ inline void clip_clear_parity_one(
       draw_pinned_frame(effect, f);
       if (probe)
         probe(effect, segment_id, f, full_clear);
-      for (int y = clip.y0; y < clip.y1; ++y)
-        for (int x = clip.x0; x < clip.x1; ++x)
-          displayed.push_back(effect.get_pixel(x, y));
+      append_window_pixels(effect, clip, displayed);
     }
     return displayed;
   };
@@ -764,9 +832,7 @@ inline void expect_slab_bands_match_full_frame(int warmup) {
       draw_pinned_frame(fx, f);
       if (f < warmup)
         continue;
-      for (int y = 0; y < H; ++y)
-        for (int x = x0; x < x1; ++x)
-          out.push_back(fx.get_pixel(x, y));
+      append_window_pixels(fx, {0, H, x0, x1}, out);
     }
     hs::clear_mock_time();
     return out;

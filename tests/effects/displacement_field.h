@@ -6,6 +6,7 @@
 
 #include "core/math/spherical.h"
 #include "effects/DisplacementField.h"
+#include "tests/color_test_util.h"
 #include "tests/effects/fixture.h"
 
 namespace hs_test::effects_tests {
@@ -395,10 +396,8 @@ struct DisplacementFieldWhiteBox {
 
 /** @brief OKLab Euclidean distance between two linear RGB16 pixels. */
 inline float oklab_delta_e(const Pixel &a, const Pixel &b) {
-  const OKLab lab_a = linear_rgb_to_oklab(a.r * Q16_TO_UNIT, a.g * Q16_TO_UNIT,
-                                          a.b * Q16_TO_UNIT);
-  const OKLab lab_b = linear_rgb_to_oklab(b.r * Q16_TO_UNIT, b.g * Q16_TO_UNIT,
-                                          b.b * Q16_TO_UNIT);
+  const OKLab lab_a = pixel_to_oklab(a);
+  const OKLab lab_b = pixel_to_oklab(b);
   const float dl = lab_a.L - lab_b.L;
   const float da = lab_a.a - lab_b.a;
   const float db = lab_a.b - lab_b.b;
@@ -597,15 +596,14 @@ inline void test_displacement_field_zero_hue_scale_is_exact() {
 
 /** @brief Clipped noise and ball renders match the full canvas within one channel step. */
 inline void test_displacement_field_clip_tiles_full() {
-  struct Quad {
-    int x0, x1, y0, y1;
-  };
-  const Quad QUADS[] = {{0, DEFAULT_W / 2, 0, DEFAULT_H / 2},
-                        {DEFAULT_W / 2, DEFAULT_W, DEFAULT_H / 2, DEFAULT_H}};
+  constexpr ClipWindow QUADS[] = {
+      {0, DEFAULT_H / 2, 0, DEFAULT_W / 2},
+      {DEFAULT_H / 2, DEFAULT_H, DEFAULT_W / 2, DEFAULT_W}};
   const int FRAMES = 60;
   const int WIDEST_FRAMES = 24;
 
-  auto capture_region = [&](bool clip, const Quad &q, bool widest, bool noise) {
+  auto capture_region = [&](bool clip, const ClipWindow &q, bool widest,
+                            bool noise) {
     reset_globals();
     pin_frame_clock(0);
     DisplacementField<DEFAULT_W, DEFAULT_H> fx;
@@ -621,9 +619,7 @@ inline void test_displacement_field_clip_tiles_full() {
     std::vector<Pixel> pixels;
     for (int f = 0; f < (widest ? WIDEST_FRAMES : FRAMES); ++f) {
       draw_pinned_frame(fx, f);
-      for (int y = q.y0; y < q.y1; ++y)
-        for (int x = q.x0; x < q.x1; ++x)
-          pixels.push_back(fx.get_pixel(x, y));
+      append_window_pixels(fx, q, pixels);
     }
     hs::clear_mock_time();
     return pixels;
@@ -631,7 +627,7 @@ inline void test_displacement_field_clip_tiles_full() {
 
   for (bool noise : {false, true})
     for (bool widest : {false, true})
-      for (const Quad &q : QUADS) {
+      for (const ClipWindow &q : QUADS) {
         HS_CONTEXT("noise / widest", noise, widest);
         HS_CONTEXT("clip x", q.x0);
         const auto full = capture_region(false, q, widest, noise);

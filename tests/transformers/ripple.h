@@ -116,7 +116,7 @@ inline void test_ripple_kernel_endpoint_order() {
   std::array<EndpointGroup<Wave>, 5> groups;
   int count = 0, first = 0;
   for (const auto &wave : waves)
-    if (wave.amplitude > 0.001f)
+    if (wave.amplitude > NEGLIGIBLE_AMPLITUDE)
       append_endpoint(groups.data(), count, first, wave);
   HS_EXPECT_EQ(count, 4);
   HS_EXPECT_EQ(groups[0].end, 2);

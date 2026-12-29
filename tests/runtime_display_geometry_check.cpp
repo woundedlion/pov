@@ -96,7 +96,7 @@ template <int W, int H> void check_geometry(float north, float south) {
         for (int y = 0; y < H; ++y)
           for (int x = 0; x < W; ++x) {
             const Pixel &p = feedback.get_pixel(x, y);
-            if (!(p.r | p.g | p.b))
+            if (hs_test::is_black(p))
               continue;
             ++lit;
             if (y == 0)

@@ -246,6 +246,13 @@ inline void test_generative_palette_recipe_rejections() {
        },
        Code::HUE_LIMIT, Field::SWEEP_TURNS},
       {[](PaletteRecipe &r) {
+         r.hue.base_turns = 1.25f;
+         r.input.span = 2.0f;
+         r.hue.mode = HueMode::SWEEP;
+         r.hue.sweep_turns = 17.0f;
+       },
+       Code::HUE_LIMIT, Field::SWEEP_TURNS},
+      {[](PaletteRecipe &r) {
          r.hue.mode = HueMode::CUSTOM;
          r.hue.custom_turns[0] = 5000.0f;
        },
@@ -269,6 +276,11 @@ inline void test_generative_palette_recipe_rejections() {
          r.hue.custom_turns[2] = NAN_VALUE;
        },
        Code::NON_FINITE, Field::CUSTOM_TURNS_2},
+      {[](PaletteRecipe &r) {
+         r.lightness.range = -0.2f;
+         r.lightness.center = NAN_VALUE;
+       },
+       Code::NON_FINITE, Field::LIGHTNESS_CENTER},
       {[](PaletteRecipe &r) {
          r.lightness.curve = AxisCurve::ASCENDING;
          r.lightness.range = NAN_VALUE;
@@ -327,10 +339,7 @@ inline void test_generative_palette_recipe_rejections() {
   }
 }
 
-/**
- * @brief Compile wraps/clamps out-of-range active fields, rejects non-finite
- * ones without mutating outputs, and derives harmony key counts.
- */
+/** @brief Compilation reports wrapped, clamped and canonicalized fields. */
 inline void test_generative_palette_recipe_validation() {
   PaletteRecipe input;
   input.hue.base_turns = 1.25f;
@@ -395,17 +404,13 @@ inline void test_generative_palette_recipe_validation() {
     HS_EXPECT_TRUE((adjusted.adjustments.canonicalized_fields &
                     bit(Field::SWEEP_TURNS)) != 0);
   }
-  const GenerativePalette::Snapshot before = output.snapshot();
-  const PaletteRecipe canonical_before = canonical;
-  input.lightness.center = std::numeric_limits<float>::quiet_NaN();
-  HS_EXPECT_FALSE(
-      GenerativePalette::try_compile(input, output, canonical, status));
-  HS_EXPECT_EQ(status.code, PaletteCompileCode::NON_FINITE);
-  HS_EXPECT_EQ(status.field, PaletteRecipeField::LIGHTNESS_CENTER);
-  const GenerativePalette::Snapshot after = output.snapshot();
-  HS_EXPECT_EQ(std::memcmp(&before, &after, sizeof(before)), 0);
-  HS_EXPECT_TRUE(canonical_before == canonical);
+}
 
+/** @brief Harmony determines the compiled key count. */
+inline void test_generative_palette_harmony_key_counts() {
+  GenerativePalette output;
+  PaletteRecipe canonical;
+  PaletteCompileStatus status;
   struct RelationshipCount {
     PaletteHarmony harmony;
     uint8_t count;
@@ -767,7 +772,7 @@ inline void test_generative_palette_morph_policy_contracts() {
 }
 
 /** @brief Snapshot interpolation crosses the hue seam by the short arc. */
-inline void test_generative_palette_snapshot_lerp() {
+inline void test_generative_palette_snapshot_morph() {
   GenerativePalette from(PaletteRecipes::balanced_analogous(0.0f));
   auto recipe = PaletteRecipes::balanced_analogous(0.75f);
   recipe.lightness.center = 0.4f;
@@ -801,7 +806,7 @@ inline void test_generative_palette_snapshot_lerp() {
  * @details Each adjacent hue delta stays under half a turn, but the third key's
  * summed travel exceeds it; folding that into (-pi, pi] would sweep it backwards.
  */
-inline void test_generative_palette_lerp_accumulates_segment_deltas() {
+inline void test_generative_palette_morph_accumulates_segment_deltas() {
   PaletteRecipe recipe;
   recipe.hue.mode = HueMode::CUSTOM;
   const GenerativePalette from(recipe);
@@ -888,7 +893,7 @@ inline void test_generative_palette_morph_gray_key_is_continuous() {
 }
 
 /** @brief A key gray at both morph endpoints keeps its neighbor's hue. */
-inline void test_generative_palette_lerp_gray_key_keeps_neighbor_hue() {
+inline void test_generative_palette_morph_gray_key_keeps_neighbor_hue() {
   const GenerativePalette from(PaletteRecipes::from_colors(
       PaletteDomain::STRAIGHT, CPixel(255, 255, 255), CPixel(0, 0, 255),
       CPixel(255, 0, 0)));
@@ -908,8 +913,8 @@ inline void test_generative_palette_lerp_gray_key_keeps_neighbor_hue() {
   }
 }
 
-/** @brief Generative palette lerp target aliases this. */
-inline void test_generative_palette_lerp_target_aliases_this() {
+/** @brief Generative palette morph target aliases this. */
+inline void test_generative_palette_morph_target_aliases_this() {
   const GenerativePalette from(PaletteRecipes::balanced_analogous(0.0f));
   const GenerativePalette to(PaletteRecipes::balanced_analogous(0.25f));
   GenerativePalette expected;
@@ -923,8 +928,8 @@ inline void test_generative_palette_lerp_target_aliases_this() {
   }
 }
 
-/** @brief Generative palette snapshot lerp closes loop. */
-inline void test_generative_palette_snapshot_lerp_closes_loop() {
+/** @brief Generative palette snapshot morph closes loop. */
+inline void test_generative_palette_snapshot_morph_closes_loop() {
   GenerativePalette morph(PaletteRecipes::isolight_spectral_loop(0.13f));
   const GenerativePalette target(PaletteRecipes::isolight_spectral_loop(0.37f));
   morph.morph_snapshots(morph.snapshot(), target.snapshot(), 1.0f);
@@ -1134,18 +1139,18 @@ inline void test_generative_palette_harmony_loop_closure() {
   }
 }
 
-/** Worst channel gap measured at a 0.001 lerp step from either endpoint. */
-constexpr int MEASURED_LERP_ENDPOINT_DELTA = 80;
+/** Worst channel gap measured at a 0.001 morph step from either endpoint. */
+constexpr int MEASURED_MORPH_ENDPOINT_DELTA = 80;
 /** Headroom over the measured gap. */
-constexpr int LERP_ENDPOINT_HEADROOM = 2;
-/** Endpoint-approach allowance for a 0.001 lerp step, 16-bit scale. */
-constexpr int LERP_ENDPOINT_TOLERANCE =
-    MEASURED_LERP_ENDPOINT_DELTA * LERP_ENDPOINT_HEADROOM;
+constexpr int MORPH_ENDPOINT_HEADROOM = 2;
+/** Endpoint-approach allowance for a 0.001 morph step, 16-bit scale. */
+constexpr int MORPH_ENDPOINT_TOLERANCE =
+    MEASURED_MORPH_ENDPOINT_DELTA * MORPH_ENDPOINT_HEADROOM;
 /** Endpoint step for the mixed-curve arms, whose axes are further apart. */
 constexpr float MIXED_CURVE_ENDPOINT_STEP = 0.0001f;
 
-/** @brief Generative palette lerp mixed curves continuous. */
-inline void test_generative_palette_lerp_mixed_curves_continuous() {
+/** @brief Generative palette morph mixed curves continuous. */
+inline void test_generative_palette_morph_mixed_curves_continuous() {
   const GenerativePalette from(PaletteRecipes::balanced_analogous(0.1f));
   PaletteRecipe custom_recipe = PaletteRecipes::balanced_analogous(0.1f);
   custom_recipe.lightness.curve = AxisCurve::CUSTOM;
@@ -1167,13 +1172,13 @@ inline void test_generative_palette_lerp_mixed_curves_continuous() {
   GenerativePalette morph;
   morph.morph_palettes(from, to, 0.999f);
   morph_lut.rebake(morph);
-  std::printf("  [lerp-endpoint] to worst=%d\n",
-              expect_baked_near(morph_lut, to_lut, LERP_ENDPOINT_TOLERANCE));
+  std::printf("  [morph-endpoint] to worst=%d\n",
+              expect_baked_near(morph_lut, to_lut, MORPH_ENDPOINT_TOLERANCE));
 
   morph.morph_palettes(from, to, 0.001f);
   morph_lut.rebake(morph);
-  std::printf("  [lerp-endpoint] from worst=%d\n",
-              expect_baked_near(morph_lut, from_lut, LERP_ENDPOINT_TOLERANCE));
+  std::printf("  [morph-endpoint] from worst=%d\n",
+              expect_baked_near(morph_lut, from_lut, MORPH_ENDPOINT_TOLERANCE));
 
   // A snapshot morph between two analytic curves must not snap back to either
   // curve at the endpoints: the interior collapses the mixed pair to CUSTOM.
@@ -1197,8 +1202,8 @@ inline void test_generative_palette_lerp_mixed_curves_continuous() {
                                  MIXED_CURVE_ENDPOINT_STEP);
   morph_lut.rebake(snapshot_morph);
   std::printf(
-      "  [lerp-endpoint] mixed-curve from worst=%d\n",
-      expect_baked_near(morph_lut, endpoint_lut, LERP_ENDPOINT_TOLERANCE));
+      "  [morph-endpoint] mixed-curve from worst=%d\n",
+      expect_baked_near(morph_lut, endpoint_lut, MORPH_ENDPOINT_TOLERANCE));
 
   snapshot_morph.morph_snapshots(bell_keys, ascending_keys, 1.0f);
   endpoint_lut.rebake(snapshot_morph);
@@ -1206,12 +1211,12 @@ inline void test_generative_palette_lerp_mixed_curves_continuous() {
                                  1.0f - MIXED_CURVE_ENDPOINT_STEP);
   morph_lut.rebake(snapshot_morph);
   std::printf(
-      "  [lerp-endpoint] mixed-curve to worst=%d\n",
-      expect_baked_near(morph_lut, endpoint_lut, LERP_ENDPOINT_TOLERANCE));
+      "  [morph-endpoint] mixed-curve to worst=%d\n",
+      expect_baked_near(morph_lut, endpoint_lut, MORPH_ENDPOINT_TOLERANCE));
 }
 
-/** @brief Generative palette lerp interpolates loop seam. */
-inline void test_generative_palette_lerp_interpolates_loop_seam() {
+/** @brief Generative palette morph interpolates loop seam. */
+inline void test_generative_palette_morph_interpolates_loop_seam() {
   const GenerativePalette a(PaletteRecipes::isolight_spectral_loop(0.0f));
   const GenerativePalette b(PaletteRecipes::isolight_spectral_loop(0.4f));
   GenerativePalette morph;

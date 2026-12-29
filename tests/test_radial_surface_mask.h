@@ -258,8 +258,8 @@ inline void test_radial_surface_mask_degenerate_motion() {
   Mask mask;
   mask.bind(scratch_arena_a);
   mask.prepare(surface, .0005f, .0011f, .004f);
-  knots[2] = {.5f * cosf(.002f), -.5f * sinf(.002f), -.002f};
-  knots[3] = {.5f * cosf(.002f), .5f * sinf(.002f), .002f};
+  knots[2] = radial_surface_tests::polar_knot<Surface::Knot>(.5f, -.002f);
+  knots[3] = radial_surface_tests::polar_knot<Surface::Knot>(.5f, .002f);
   surface.set_knots(knots);
   uint32_t probes = 0, misses = 0;
   Boundary::visit_candidates(surface, [&](const auto &candidate) {

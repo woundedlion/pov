@@ -1299,7 +1299,7 @@ inline void check_document_values(const char *name) {
               values->find(slot.label + ".spin-speed") != nullptr;
       HS_EXPECT_TRUE(camera_spin_present);
     }
-    const Params expected = preset_params<FX>(index);
+    const Params expected = FX::test_preset_params(index);
     verify_params_equal(built, expected);
   }
 

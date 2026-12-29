@@ -249,6 +249,11 @@ inline void test_composed_authored_palette_harmony_clock() {
   }
 }
 
+/** @brief Storage for authored palette cycle tests. */
+struct AuthoredPaletteStorage {
+  AuthoredPaletteResources authored_palette; ///< Palette bake cache.
+};
+
 /** @brief Cycling harmony changes crossfade palettes on the same clock. */
 inline void test_composed_cycling_harmony_crossfade() {
   using Traits = Pullback::ComposedTraits<SMALL_W, AuthoredPaletteSpec>;
@@ -258,9 +263,7 @@ inline void test_composed_cycling_harmony_crossfade() {
   to.palette_mode = 1;
   auto live = from;
   Palette outgoing(from), incoming(to), transitioning(live);
-  struct Storage {
-    AuthoredPaletteResources authored_palette;
-  } storage;
+  AuthoredPaletteStorage storage;
   outgoing.init();
   incoming.init();
   transitioning.init();
@@ -456,9 +459,7 @@ inline void test_composed_palette_cycle_speed() {
   to.palette_cycle_speed = 0.0f;
   live = from;
   Palette solo(from), morphing(live);
-  struct Storage {
-    AuthoredPaletteResources authored_palette;
-  } storage;
+  AuthoredPaletteStorage storage;
   solo.init();
   morphing.init();
   morphing.arm_source(from, to);

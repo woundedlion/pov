@@ -473,6 +473,95 @@ class PipelineCase(TempDirCase):
         )
         return cfg, hooks, calls
 
+    def _unvalidated_trace_hooks(self, calls: dict[str, int]) -> tuple[Any, Any]:
+        """Return a Unicorn-like trace hook and a render-hash probe hook that count their calls."""
+        by_effect = {wl.effect: wl.trace for wl in self.workloads}
+
+        def fake_unvalidated(
+            effect: str, slot_idx: int, ba: lp.BuildAuditResult, frames: tuple[int, ...]
+        ) -> at.UnicornTraceCapture:
+            calls["trace"] = calls.get("trace", 0) + 1
+            base = by_effect[effect]
+            assert base is not None
+            windows = tuple(replace(base.windows[0], frame=f) for f in frames)
+            hypo = _hypothetical_trace(base, base.workload_id, windows)
+            f_recs = tuple(
+                at.FrameExecutionResult(
+                    frame=w.frame,
+                    window=w,
+                    branch_counts={},
+                    block_counts={f"{effect}+0": 10},
+                    render_hash=hashlib.sha256(f"{effect}:{w.frame}".encode()).hexdigest(),
+                )
+                for w in windows
+            )
+            return at.UnicornTraceCapture(
+                trace=hypo,
+                frame_records=f_recs,
+                traced_frames=tuple(frames),
+                wall_seconds=0.1,
+            )
+
+        def fake_rhash(
+            repo_root: Path,
+            port: str,
+            restore_image_dir: Path,
+            probe_build_dir: Path,
+            requests: list[tuple[int, str, tuple[int, ...]]],
+        ) -> dict[str, dict[str, Any]]:
+            calls["rhash"] = calls.get("rhash", 0) + 1
+            obs: dict[str, dict[str, Any]] = {}
+            for _slot, eff, frames in requests:
+                base = by_effect[eff]
+                assert base is not None
+                entry = {
+                    "source": "teensy40_hardware",
+                    "frames": {
+                        str(f): {"render_hash": hashlib.sha256(f"{eff}:{f}".encode()).hexdigest()}
+                        for f in frames
+                    },
+                }
+                obs[base.workload_id] = entry
+                obs[eff] = entry
+            return obs
+
+        return fake_unvalidated, fake_rhash
+
+    def _two_frame_fixture(
+        self, name: str, calls: dict[str, int]
+    ) -> tuple[lp.PipelineConfig, lp.PipelineHooks, dict[str, Any]]:
+        """Return a dry run that traces frames 2 and 3, its hooks and observations matching both frames."""
+        cfg = self._full_config(
+            self.tmp / "opt" / name, dry_run=True, trace_frames=(2, 3),
+            device_observations_path=self.tmp / "observations.json", seeds=(1,), max_candidates=12,
+        )
+        trace = self.workloads[0].trace
+        windows = (trace.windows[0], replace(trace.windows[0], frame=3))
+        self.workloads[0] = replace(self.workloads[0], trace=replace(trace, windows=windows))
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        hooks.trace_effect_fn, observe = self._unvalidated_trace_hooks(calls)
+        requests = [(i, wl.effect, cfg.trace_frames) for i, wl in enumerate(self.workloads)]
+        return cfg, hooks, observe(cfg.repo_root, "COM3", self.tmp, self.tmp, requests)
+
+    def _baseline_fixture(self, cfg: lp.PipelineConfig) -> tuple[lp.PipelineHooks, lq.HardwareRun]:
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        build = hooks.build_and_audit_fn(cfg, cfg.state_dir)
+        (build.image_dir / "firmware.elf").touch()
+        return hooks, hooks.control_runs_fn(build, None)["reference"][0]
+
+    def _baseline_sweep(self, directory: Path) -> None:
+        """Write a paired COM3/COM4 sweep of the baseline image."""
+        artifacts = {ext: f"baseline-{ext}".encode() for ext in ("elf", "map", "hex")}
+        write_sweep_dir(directory, {"commit": self.commit_sha}, (56_000, 52_000), artifacts)
+
+    def _baseline_log(self, path: Path) -> Path:
+        """Write one COM3 capture covering the whole roster on the baseline image."""
+        builds = [f"build idx={idx} build=50 window=50 budget=100 margin=50 us\n" for idx in (0, 1, 0)]
+        return write_capture(
+            path, "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n" + "ft 56000 2\n".join(builds),
+            source_sha=self.commit_sha, hex_sha256=self.ref_image.hex_sha256,
+        )
+
 
 class AdaptiveCoverageTests(PipelineCase):
     def _coverage(self, cfg: lp.PipelineConfig) -> dict[str, Any]:
@@ -891,47 +980,6 @@ class LayoutPipelineTests(PipelineCase):
         self.assertFalse(two["beats_fa_lru"])
         for name in ("accesses", "two_way_refills", "optimal_refills", "fa_lru_refills", "refills_above_floor"):
             self.assertEqual(two[name], 2 * one[name])
-
-    def test_solver_flags_match_between_pipeline_and_offline_search(self) -> None:
-        """Both entry points default to Schema 2 and accept the local solver."""
-        cfg = lp.PipelineConfig(TOOLS.parent)
-        for parser, base in (
-            (lp.build_parser(), []),
-            (lp.fl.build_parser(), ["search", "--input", "in.json", "--output-dir", "out"]),
-        ):
-            given = {k: v for k, v in vars(parser.parse_args(base)).items() if v is not None}
-            defaults = lp.fl.solver_defaults() | given
-            for key in ("solver", "max_added_padding_bytes", "cpsat_time_limit_s", "max_episodes_per_window",
-                        "search_variant", "minimum_margin_us", "indexed_replay"):
-                self.assertEqual(defaults[key], getattr(cfg, key))
-            self.assertEqual(defaults["solver"], "cpsat")
-            trial = parser.parse_args(base + [
-                "--search-variant", "population", "--indexed-replay", "--minimum-margin-us", "25",
-                "--elite-recipe", "pilot.json", "--candidate-log", "events.jsonl",
-            ])
-            self.assertEqual(trial.search_variant, "population")
-            self.assertEqual(trial.minimum_margin_us, 25)
-            self.assertTrue(trial.indexed_replay)
-            self.assertEqual(trial.elite_recipe, [Path("pilot.json")])
-            self.assertEqual(trial.candidate_log, Path("events.jsonl"))
-            custom = parser.parse_args(base + [
-                "--solver", "local", "--max-added-padding-bytes", "4096",
-                "--cpsat-time-limit-s", "1.25", "--max-episodes-per-window", "250",
-            ])
-            self.assertEqual(custom.solver, "local")
-            self.assertEqual(custom.max_added_padding_bytes, 4096)
-            self.assertEqual(custom.cpsat_time_limit_s, 1.25)
-            self.assertEqual(custom.max_episodes_per_window, 250)
-
-    def test_extra_seeds_need_a_variant_with_local_moves(self) -> None:
-        def seeds(*options: str) -> tuple[int, ...]:
-            return lp._pipeline_config(lp.build_parser().parse_args(options)).seeds
-
-        self.assertEqual(seeds(), (1, 2, 3))
-        self.assertEqual(seeds("--search-variant", "population"), (1,))
-        self.assertEqual(seeds("--search-variant", "population", "--seeds", "7"), (7,))
-        with self.assertRaisesRegex(ValueError, "single seed"):
-            seeds("--search-variant", "population", "--seeds", "1", "2")
 
     def test_cached_image_of_same_tree_pins_captures_to_head(self) -> None:
         image = self.tmp / "image"
@@ -1592,12 +1640,6 @@ class LayoutPipelineTests(PipelineCase):
         self.assertEqual(resumed.status, "done")
         self.assertEqual(json.loads(resumed.recommendation_path.read_bytes())["status"], "recommend")
 
-    def _baseline_fixture(self, cfg: lp.PipelineConfig) -> tuple[lp.PipelineHooks, lq.HardwareRun]:
-        hooks, _ = self._build_hooks(supply_workloads=False)
-        build = hooks.build_and_audit_fn(cfg, cfg.state_dir)
-        (build.image_dir / "firmware.elf").touch()
-        return hooks, hooks.control_runs_fn(build, None)["reference"][0]
-
     def test_unknown_effect_is_rejected_before_the_baseline_sweep(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "misspelled", effects=("AshCloud", "ForkFset"))
         hooks, _ = self._baseline_fixture(cfg)
@@ -1689,22 +1731,6 @@ class LayoutPipelineTests(PipelineCase):
             run = replace(cfg, state_dir=self.tmp / "opt" / name)
             with self.subTest(name), self.assertRaisesRegex(ValueError, "--device-observations.*: ForkFset$"):
                 lp.run_pipeline(run, hooks=source, stream=io.StringIO())
-
-    def _two_frame_fixture(
-        self, name: str, calls: dict[str, int]
-    ) -> tuple[lp.PipelineConfig, lp.PipelineHooks, dict[str, Any]]:
-        """Return a dry run that traces frames 2 and 3, its hooks and observations matching both frames."""
-        cfg = self._full_config(
-            self.tmp / "opt" / name, dry_run=True, trace_frames=(2, 3),
-            device_observations_path=self.tmp / "observations.json", seeds=(1,), max_candidates=12,
-        )
-        trace = self.workloads[0].trace
-        windows = (trace.windows[0], replace(trace.windows[0], frame=3))
-        self.workloads[0] = replace(self.workloads[0], trace=replace(trace, windows=windows))
-        hooks, _ = self._build_hooks(supply_workloads=False)
-        hooks.trace_effect_fn, observe = self._unvalidated_trace_hooks(calls)
-        requests = [(i, wl.effect, cfg.trace_frames) for i, wl in enumerate(self.workloads)]
-        return cfg, hooks, observe(cfg.repo_root, "COM3", self.tmp, self.tmp, requests)
 
     def test_floor_excludes_windows_that_device_validation_discarded(self) -> None:
         cfg, hooks, observations = self._two_frame_fixture("discarded", {})
@@ -2079,19 +2105,6 @@ class LayoutPipelineTests(PipelineCase):
             with self.assertRaisesRegex(RuntimeError, "incomplete.*attempt_02"):
                 lp._default_baseline_runs(build, cfg.state_dir, cfg.ports, roster)
 
-    def _baseline_sweep(self, directory: Path) -> None:
-        """Write a paired COM3/COM4 sweep of the baseline image."""
-        artifacts = {ext: f"baseline-{ext}".encode() for ext in ("elf", "map", "hex")}
-        write_sweep_dir(directory, {"commit": self.commit_sha}, (56_000, 52_000), artifacts)
-
-    def _baseline_log(self, path: Path) -> Path:
-        """Write one COM3 capture covering the whole roster on the baseline image."""
-        builds = [f"build idx={idx} build=50 window=50 budget=100 margin=50 us\n" for idx in (0, 1, 0)]
-        return write_capture(
-            path, "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n" + "ft 56000 2\n".join(builds),
-            source_sha=self.commit_sha, hex_sha256=self.ref_image.hex_sha256,
-        )
-
     def test_paired_sweep_assigns_playlist_halves_in_numeric_port_order(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "port_order", workers=1, trace_frames=(2,))
         hooks, _ = self._baseline_fixture(cfg)
@@ -2309,81 +2322,6 @@ class LayoutPipelineTests(PipelineCase):
         rec3 = json.loads((state_dir / "recommendation.json").read_text(encoding="utf-8"))
         self.assertEqual(rec3["status"], "retain_incumbent")
         self.assertTrue(rec3["rejected_reuse"])
-
-    def test_cli_normalizes_com_ports_only(self) -> None:
-        args = lp.build_parser().parse_args(["--ports", "com3", "/dev/ttyACM0"])
-        self.assertEqual(lp._pipeline_config(args).ports, ("COM3", "/dev/ttyACM0"))
-
-    def test_cli_optimizes_only_the_checkout_that_holds_the_tool(self) -> None:
-        parser = lp.build_parser()
-        self.assertEqual(lp._pipeline_config(parser.parse_args([])).repo_root, TOOLS.parent)
-        with mock.patch.object(sys, "stderr", new_callable=io.StringIO), self.assertRaises(SystemExit):
-            parser.parse_args(["--repo-root", str(self.tmp)])
-
-    def test_cli_coverage_budgets_require_adaptive_coverage(self) -> None:
-        budgets = (("coverage_rounds", 8), ("coverage_frames", 3), ("coverage_error_us", 1.5))
-        enablers = (["--adaptive-coverage"], ["--coverage-bins", "0"], ["--coverage-phases", "p.csv"],
-                    ["--coverage-failures", "f.json"])
-        for name, value in budgets:
-            flags = [f"--{name.replace('_', '-')}", str(value)]
-            with (
-                self.subTest(name),
-                mock.patch.object(lp, "run_pipeline", return_value=mock.Mock(exit_code=0)) as run,
-                mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
-            ):
-                with self.assertRaises(SystemExit):
-                    lp.main(flags)
-                self.assertIn(f"{flags[0]} requires --adaptive-coverage", stderr.getvalue())
-                run.assert_not_called()
-                for enabler in enablers:
-                    self.assertEqual(lp.main([*flags, *enabler]), 0)
-                    self.assertEqual(getattr(run.call_args.args[0], name), value)
-
-    def test_cli_rejects_invalid_budgets_before_starting_a_pass(self) -> None:
-        for flag, *values in (
-            ("--ports", "COM3", "com3"),
-            ("--workers", "0"), ("--workers", "-2"), ("--coverage-bins", "-1"),
-            ("--min-gain-us", "-1"), ("--shortlist-size", "0"), ("--minimum-margin-us", "-1"),
-            ("--max-added-padding-bytes", "-1"), ("--max-episodes-per-window", "0"),
-            ("--cpsat-time-limit-s", "nan"), ("--max-candidates", "-1"), ("--time-limit", "-1"),
-            ("--coverage-rounds", "-1"), ("--coverage-frames", "0"), ("--coverage-error-us", "-1"),
-            ("--device-budget-minutes", "-1"), ("--trace-frames", "2", "1"), ("--effects", "ForkFest", "ForkFest"),
-        ):
-            with (
-                self.subTest(flag), mock.patch.object(sys, "stderr", new_callable=io.StringIO) as errors,
-                mock.patch.object(lp, "_run_pipeline_pass", return_value=mock.Mock(status="done", exit_code=0)) as run,
-            ):
-                self.assertEqual(lp.main(["--adaptive-coverage", flag, *values]), lp.EXIT_USAGE)
-                run.assert_not_called()
-                self.assertIn(flag, errors.getvalue())
-
-    def test_cli_accepts_minimum_budgets(self) -> None:
-        with mock.patch.object(lp, "_run_pipeline_pass", return_value=mock.Mock(status="done", exit_code=0)) as run:
-            self.assertEqual(lp.main([
-                "--min-gain-us", "0", "--shortlist-size", "1", "--minimum-margin-us", "0",
-                "--max-added-padding-bytes", "0", "--max-episodes-per-window", "1",
-                "--cpsat-time-limit-s", "0", "--max-candidates", "0", "--time-limit", "0",
-                "--adaptive-coverage", "--coverage-rounds", "0", "--coverage-frames", "1",
-                "--coverage-error-us", "0", "--device-budget-minutes", "0",
-            ]), 0)
-            run.assert_called_once()
-
-    def test_cli_rejects_a_negative_or_nan_capture_age(self) -> None:
-        for value in ("-1", "nan"):
-            errors = io.StringIO()
-            with (self.subTest(value=value), mock.patch.object(sys, "stderr", errors),
-                  mock.patch.object(lp, "_run_pipeline_pass") as run):
-                self.assertEqual(lp.main([f"--capture-max-age-days={value}"]), lp.EXIT_USAGE)
-                run.assert_not_called()
-                self.assertIn("--capture-max-age-days must be finite and non-negative", errors.getvalue())
-
-    def test_cli_reports_missing_or_malformed_elite_recipe(self) -> None:
-        recipe = self.tmp / "elite.json"
-        for expected in (lp.EXIT_FAILED, lp.EXIT_USAGE):
-            with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-                self.assertEqual(lp.main(["--elite-recipe", str(recipe)]), expected)
-            self.assertEqual(len(stderr.getvalue().splitlines()), 1)
-            recipe.write_text("{", encoding="utf-8")
 
     def test_default_live_capture_refuses_repeats_before_the_baseline(self) -> None:
         self.policy_path.write_text(json.dumps(dict(self.policy_dict, repeat_count=2)), encoding="utf-8")
@@ -2948,60 +2886,6 @@ class LayoutPipelineTests(PipelineCase):
             ["--slots", "2", "--segment", "0", "ForkFest"],
         ])
 
-    def _unvalidated_trace_hooks(self, calls: dict[str, int]) -> tuple[Any, Any]:
-        """Return a Unicorn-like trace hook and a render-hash probe hook that count their calls."""
-        by_effect = {wl.effect: wl.trace for wl in self.workloads}
-
-        def fake_unvalidated(
-            effect: str, slot_idx: int, ba: lp.BuildAuditResult, frames: tuple[int, ...]
-        ) -> at.UnicornTraceCapture:
-            calls["trace"] = calls.get("trace", 0) + 1
-            base = by_effect[effect]
-            assert base is not None
-            windows = tuple(replace(base.windows[0], frame=f) for f in frames)
-            hypo = _hypothetical_trace(base, base.workload_id, windows)
-            f_recs = tuple(
-                at.FrameExecutionResult(
-                    frame=w.frame,
-                    window=w,
-                    branch_counts={},
-                    block_counts={f"{effect}+0": 10},
-                    render_hash=hashlib.sha256(f"{effect}:{w.frame}".encode()).hexdigest(),
-                )
-                for w in windows
-            )
-            return at.UnicornTraceCapture(
-                trace=hypo,
-                frame_records=f_recs,
-                traced_frames=tuple(frames),
-                wall_seconds=0.1,
-            )
-
-        def fake_rhash(
-            repo_root: Path,
-            port: str,
-            restore_image_dir: Path,
-            probe_build_dir: Path,
-            requests: list[tuple[int, str, tuple[int, ...]]],
-        ) -> dict[str, dict[str, Any]]:
-            calls["rhash"] = calls.get("rhash", 0) + 1
-            obs: dict[str, dict[str, Any]] = {}
-            for _slot, eff, frames in requests:
-                base = by_effect[eff]
-                assert base is not None
-                entry = {
-                    "source": "teensy40_hardware",
-                    "frames": {
-                        str(f): {"render_hash": hashlib.sha256(f"{eff}:{f}".encode()).hexdigest()}
-                        for f in frames
-                    },
-                }
-                obs[base.workload_id] = entry
-                obs[eff] = entry
-            return obs
-
-        return fake_unvalidated, fake_rhash
-
     def test_parallel_trace_checkpoints_successes_after_a_failure(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "parallel", workers=2, trace_frames=(2,), dry_run=True)
         hooks, _ = self._baseline_fixture(cfg)
@@ -3149,12 +3033,6 @@ class LayoutPipelineTests(PipelineCase):
                         "timings": {"2": wl.anchor_peak_us},
                         "observed": True, "setup_us": 1234, "incomplete": False,
                     })
-
-    def test_objective_option_defaults_to_headroom_value(self) -> None:
-        args_default = lp.build_parser().parse_args([])
-        self.assertEqual(args_default.objective, "headroom_value")
-        args_max_min = lp.build_parser().parse_args(["--objective", "max_min"])
-        self.assertEqual(args_max_min.objective, "max_min")
 
 
 if __name__ == "__main__":

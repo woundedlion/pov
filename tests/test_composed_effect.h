@@ -127,6 +127,8 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_modulation_stack_direct_sample_counts);
   HS_RUN(test_modulation_stack_near_unit_directions);
   HS_RUN(test_modulation_stack_cube_corners);
+  HS_RUN(test_modulation_stack_shared_cube_layer_orders);
+  HS_RUN(test_modulation_stack_repeated_mechanics);
   HS_RUN(test_modulation_stack_direct_or_path);
   HS_RUN(test_modulation_stack_spatial_path_mix);
   HS_RUN(test_modulation_stack_required_endpoints);
@@ -185,6 +187,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_knotwork_collapse);
   HS_RUN(test_knotwork_frame_geometry);
   HS_RUN(test_temporal_clock_sampling);
+  HS_RUN(test_temporal_interval_matches_reference);
   HS_RUN(test_temporal_surface_noise_rollover);
   HS_RUN(test_temporal_ripple_rollover);
   HS_RUN(test_temporal_affine_cycle);

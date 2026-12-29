@@ -32,8 +32,10 @@ inline void test_authored_palette_inactive_fields_preserve_bake() {
     for (int frame = 1; frame <= 60; ++frame) {
       const float t = float(frame) / 60.0f;
       if (type == Type::GENERATED || type == Type::GRADIENT) {
-        params.palette_name = static_cast<uint8_t>(frame % 20);
-        params.palette_name_b = static_cast<uint8_t>((frame + 7) % 20);
+        params.palette_name = static_cast<uint8_t>(
+            frame % AuthoredPaletteResources::named_palette_count());
+        params.palette_name_b = static_cast<uint8_t>(
+            (frame + 7) % AuthoredPaletteResources::named_palette_count());
         params.palette_mutation = t;
       }
       if (type != Type::GENERATED) {
@@ -41,8 +43,10 @@ inline void test_authored_palette_inactive_fields_preserve_bake() {
         params.palette_spread = t * 0.2f;
         params.palette_lightness = t;
         params.palette_lightness_range = t;
-        params.palette_harmony = static_cast<uint8_t>(frame % 8);
-        params.palette_lightness_curve = static_cast<uint8_t>(frame % 5);
+        params.palette_harmony = static_cast<uint8_t>(
+            frame % std::size(AUTHORED_PALETTE_HARMONY_IDS));
+        params.palette_lightness_curve = static_cast<uint8_t>(
+            frame % std::size(AUTHORED_PALETTE_LIGHTNESS_CURVE_IDS));
       } else {
         params.palette_spread = t * 0.2f;
         params.palette_lightness_range = t;
@@ -53,7 +57,8 @@ inline void test_authored_palette_inactive_fields_preserve_bake() {
         params.gradient_end_b = t;
       }
       if (type == Type::PROCEDURAL) {
-        params.palette_name_b = static_cast<uint8_t>(frame % 20);
+        params.palette_name_b = static_cast<uint8_t>(
+            frame % AuthoredPaletteResources::named_palette_count());
         params.palette_mutation = t;
       }
       params.reserved[0] = static_cast<uint8_t>(frame);

@@ -26,26 +26,30 @@ inline void test_pullback_palette_lab_nodes() {
         1.0f);
   PaletteLabLut cache;
   cache.bake(a.view(), b.view());
-  HS_EXPECT_TRUE(cache.active);
   const auto mid = PaletteLabLut::sample(cache.view(0.5f), 0.37f);
   HS_EXPECT_NEAR(mid.L, std::cbrt(32768.0 / 65535.0), 3e-5);
   HS_EXPECT_GT(mid.L, 0.75f);
   HS_EXPECT_NEAR(mid.a, 0.0f, 1e-6f);
   HS_EXPECT_NEAR(mid.b, 0.0f, 1e-6f);
-  for (int row = 0; row < PaletteLabLut::TIMES; ++row)
-    for (int index = 0; index < PaletteLabLut::VALUES; ++index) {
-      const float fraction = float(row) / (PaletteLabLut::TIMES - 1);
-      const float value = float(index) / (PaletteLabLut::VALUES - 1);
-      const Pixel rgb = a.view().get_color(value).lerp16(
-          b.view().get_color(value), frac_to_q16(fraction));
-      const auto linear = pixel_to_linrgb(rgb);
-      const auto expected =
-          linear_rgb_to_oklab_fast(linear.r, linear.g, linear.b);
-      const auto actual = PaletteLabLut::sample(cache.view(fraction), value);
-      HS_EXPECT_NEAR(actual.L, expected.L, 1e-7f);
-      HS_EXPECT_NEAR(actual.a, expected.a, 1e-7f);
-      HS_EXPECT_NEAR(actual.b, expected.b, 1e-7f);
-    }
+  const auto check_nodes = [&]<int Values>(
+                               const PaletteLabLutStorage<Values> &lut,
+                               const BakedPalette &from) {
+    HS_EXPECT_TRUE(lut.active);
+    HS_EXPECT_EQ(lut.view(0.5f).value_steps, Values);
+    for (int row = 0; row < PaletteLabLut::TIMES; ++row)
+      for (int index = 0; index < Values; ++index) {
+        const float fraction = float(row) / (PaletteLabLut::TIMES - 1);
+        const float value = float(index) / (Values - 1);
+        const Pixel rgb = from.get_color(value).lerp16(
+            b.view().get_color(value), frac_to_q16(fraction));
+        const auto expected = pixel_to_oklab_fast(rgb);
+        const auto actual = PaletteLabLut::sample(lut.view(fraction), value);
+        HS_EXPECT_NEAR(actual.L, expected.L, 1e-7f);
+        HS_EXPECT_NEAR(actual.a, expected.a, 1e-7f);
+        HS_EXPECT_NEAR(actual.b, expected.b, 1e-7f);
+      }
+  };
+  check_nodes(cache, a.view());
   const auto old_view = cache.view(0.25f);
   PaletteLabLut next;
   next.bake(b.view(), a.view());
@@ -53,6 +57,9 @@ inline void test_pullback_palette_lab_nodes() {
   BakedPaletteStorage ramp, translucent;
   ramp.bake(arena, LabRampPalette{});
   translucent.bake(arena, ConstantPalette{Color4(Pixel(123, 456, 789), 0.6f)});
+  PaletteLabLutStorage<256> dense;
+  dense.bake(ramp.view(), b.view());
+  check_nodes(dense, ramp.view());
   next.bake(ramp.view(), b.view());
   for (float value : {0.183f, 0.677f}) {
     const float position =
@@ -66,8 +73,7 @@ inline void test_pullback_palette_lab_nodes() {
           ramp.view()
               .get_color(coordinate)
               .lerp16(b.view().get_color(coordinate), frac_to_q16(fraction));
-      const LinRGB linear = pixel_to_linrgb(rgb);
-      return linear_rgb_to_oklab_fast(linear.r, linear.g, linear.b);
+      return pixel_to_oklab_fast(rgb);
     };
     const auto a_value = node(index_value, 0.0f),
                b_value = node(index_value + 1, 0.0f);

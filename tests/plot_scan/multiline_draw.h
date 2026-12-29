@@ -122,9 +122,7 @@ inline void test_multiline_draw_closed_adds_the_seam_edge() {
       HS_EXPECT_EQ(calls, verts.size() + size_t(closed));
     }
     fx.advance_display();
-    float nearest = math::PI_F;
-    for (const math::Vector &p : pipe.plotted)
-      nearest = std::min(nearest, math::angle_between(p, seam_midpoint));
+    const float nearest = nearest_angle(seam_midpoint, pipe.plotted);
     return std::pair<size_t, float>{pipe.plotted.size(), nearest};
   };
 
