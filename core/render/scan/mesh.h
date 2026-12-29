@@ -352,26 +352,6 @@ private:
   }
 
   /**
-   * @brief The columns of a column pair that a set of runs admits.
-   * @tparam W Canvas width in pixels.
-   * @param pieces Admitted column runs.
-   * @param c The pair's first column, in [0, W / 2).
-   * @return One single-column run per admitted column of the pair.
-   */
-  template <int W>
-  static WindowPieces column_pair_pieces(const WindowPieces &pieces, int c) {
-    WindowPieces pair;
-    for (int arm = 0; arm < 2; ++arm) {
-      const int x = c + arm * (W / 2);
-      if (pieces_hold(pieces, x)) {
-        pair.lo[pair.count] = x;
-        pair.hi[pair.count++] = x + 1;
-      }
-    }
-    return pair;
-  }
-
-  /**
    * @brief Rasterizes a mesh through a pipeline whose world stages include
    *        one with a per-pixel inverse.
    * @tparam W Canvas width in pixels.

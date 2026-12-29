@@ -663,7 +663,8 @@ private:
     if (moving)
       for (int s = 0; s < n; ++s)
         turns[s] = axis_turn(previous_normals[s], shapes[s].normal);
-    const auto clip = canvas.clip().x_clip();
+    const auto runs =
+        window_pieces<W>(canvas.clip().x_clip(), Spacetime::TimeWindow{});
     for_each_mapped_copy<W, H>(
         pipeline, canvas, time, [&](auto &pixels, auto &tail) {
           auto emit = pixels.sink(tail);
@@ -685,10 +686,13 @@ private:
                 });
           };
           if (!moving) {
-            draw(window_pieces<W>(clip, Spacetime::TimeWindow{}), nullptr);
+            draw(runs, nullptr);
             return;
           }
-          walk_clip_column_times<W>(clip, [&](int c, bool near, bool far) {
+          for (int c = 0; c < W / 2; ++c) {
+            const auto pair = column_pair_pieces<W>(runs, c);
+            if (!pair.count)
+              continue;
             math::Vector axes[MAX_RINGS];
             const float fraction = Spacetime::SamplingSurface<W>::time(c);
             for (int s = 0; s < n; ++s) {
@@ -696,16 +700,8 @@ private:
               const float angle = turn.angle * fraction;
               axes[s] = turn.start * cosf(angle) + turn.tangent * sinf(angle);
             }
-            WindowPieces pieces;
-            for (int arm = 0; arm < 2; ++arm) {
-              if (!(arm ? far : near))
-                continue;
-              const int x = c + arm * (W / 2);
-              pieces.lo[pieces.count] = x;
-              pieces.hi[pieces.count++] = x + 1;
-            }
-            draw(pieces, axes);
-          });
+            draw(pair, axes);
+          }
         });
   }
 
