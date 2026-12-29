@@ -10,6 +10,7 @@
 
 #include "tests/scan/context.h"
 #include <algorithm>
+#include <vector>
 
 namespace hs_test::scan_tests {
 
@@ -266,7 +267,7 @@ inline void test_shader_polar_segments() {
         HS_CONTEXT(incoming ? "arrival" : "departure", melt, step);
         const float t = step / 32.0f;
 
-        std::array<Pixel, W * H> reference;
+        std::vector<Pixel> reference;
         {
           fx.set_clip(0, H, 0, W);
           Canvas canvas(fx);
@@ -278,7 +279,7 @@ inline void test_shader_polar_segments() {
                 };
               },
               rows);
-          std::copy_n(canvas.data(), W * H, reference.begin());
+          reference = canvas_pixels<W, H>(canvas);
           for (int x = 0; x < W; ++x) {
             if (t == (incoming ? 1.0f : 0.0f))
               HS_EXPECT_TRUE(canvas(x, H - 1) ==
@@ -386,8 +387,8 @@ inline void test_shader_crumble_splat() {
             }
         }
         fx.advance_display();
-        std::array<Pixel, W * H> reference;
-        std::copy_n(fx.display_buffer(), W * H, reference.begin());
+        std::vector<Pixel> reference;
+        capture_frame<W, H>(fx, reference);
         for (int first = 0; first < H; first += H / 4) {
           fx.set_clip(first, first + H / 4, 0, W);
           {
@@ -590,7 +591,7 @@ inline void test_melt_interior_sampling() {
   };
   for (bool incoming : {false, true}) {
     Scan::MeltRows<W, H> sheet(0.73f, 0.55f, 0x97bebeaau, incoming);
-    std::array<Pixel, W * H> reference{};
+    std::vector<Pixel> reference;
     int samples = 0, covered = 0;
     auto draw = [&](Canvas &canvas) {
       canvas.fill_display_clip(Pixel{});
@@ -608,7 +609,7 @@ inline void test_melt_interior_sampling() {
     {
       Canvas canvas(fx);
       draw(canvas);
-      std::copy_n(canvas.data(), W * H, reference.begin());
+      reference = canvas_pixels<W, H>(canvas);
       for (int x = 0; x < W; ++x) {
         const auto flow = sheet.column(x);
         for (int y = flow.first(); y < flow.end(); ++y) {

@@ -113,11 +113,9 @@ inline void test_wireframe_reuses_geodesic_cull_span() {
   const Frame rebuilt = render(true);
   const Frame reused = render(false);
   Plot::g_rebuild_mesh_cull_span = false;
-  HS_EXPECT_TRUE(std::any_of(rebuilt.pixels.begin(), rebuilt.pixels.end(),
-                             [](const Pixel &p) { return !is_black(p); }));
-  HS_EXPECT_EQ(rebuilt.pixels.size(), reused.pixels.size());
-  for (size_t i = 0; i < rebuilt.pixels.size(); ++i)
-    HS_EXPECT_EQ(rebuilt.pixels[i], reused.pixels[i]);
+  HS_EXPECT_GT(expect_frames_within("reused cull span", reused.pixels,
+                                    rebuilt.pixels, 0),
+               0);
   HS_EXPECT_EQ(rebuilt.span_builds,
                reused.span_builds + static_cast<uint32_t>(edges.size()));
 }
@@ -197,7 +195,6 @@ inline void test_face_shader_setup_matches_face_index() {
         Scan::Mesh::draw<W, H>(pipe, c, mesh, shader, arenas.scratch);
       });
 
-  hs_test::StubEffect selected(W, H);
   const Color4 *face_color = nullptr;
   auto select_face = [&](size_t face, float) {
     HS_EXPECT_LT(face, std::size(colors));
@@ -207,19 +204,12 @@ inline void test_face_shader_setup_matches_face_index() {
     HS_EXPECT_TRUE(face_color != nullptr);
     frag.color = face_color ? *face_color : Color4{};
   };
-  {
-    Canvas c(selected);
-    Pipeline<W, H> pipe;
-    Scan::Mesh::draw_specialized<W, H>(pipe, c, mesh, shader, arenas.scratch,
-                                       nullptr, select_face);
-  }
-  selected.advance_display();
-  HS_EXPECT_GT((count_lit_region<W, H>(selected)), size_t(0));
-
-  for (int y = 0; y < H; ++y)
-    for (int x = 0; x < W; ++x)
-      HS_EXPECT_EQ(selected.get_pixel(x, y),
-                   ref[static_cast<size_t>(y) * W + x]);
+  const auto selected =
+      scan_tests::render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
+        Scan::Mesh::draw_specialized<W, H>(
+            pipe, c, mesh, shader, arenas.scratch, nullptr, select_face);
+      });
+  HS_EXPECT_GT(expect_frames_within("face shader setup", selected, ref, 0), 0);
 }
 
 // ============================================================================

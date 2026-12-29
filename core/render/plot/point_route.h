@@ -350,10 +350,10 @@ private:
         });
   }
 
+public:
   /// Largest departure, in pixels, of a projected piece from its line.
   static constexpr float BEND_PIXELS = 0.02f;
 
-public:
   /** @brief Certifies the physical curvature bound of a short world chord.
    * @param origin,end Unit frame endpoints.
    * @return Whether projected_acceleration() is at most eight BEND_PIXELS.

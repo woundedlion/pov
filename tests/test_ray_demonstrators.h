@@ -22,7 +22,7 @@
 
 #include <algorithm>
 #include <array>
-#include <utility>
+#include <tuple>
 #include <vector>
 
 namespace hs_test::ray_demonstrator_tests {
@@ -651,20 +651,11 @@ inline Raycast::PreparedCamera shell_camera(const ShellMarchCase &settings,
                                             Raycast::SamplingDomain domain) {
   Raycast::PreparedCamera camera;
   camera.domain = domain;
-  const float x = rand_uniform(random, -2.0f, 2.0f);
-  const float y = rand_uniform(random, -2.0f, 2.0f);
-  const float z = rand_uniform(random, -2.0f, 2.0f);
-  camera.center = {{x, y, z, 0}};
   const int dimensions = domain == Raycast::SamplingDomain::SLICE_4D ? 4 : 3;
-  if (dimensions == 4)
-    camera.center[3] = rand_uniform(random, -2.0f, 2.0f);
+  randomize_lattice_pose(random, dimensions, 2.0f, camera.center,
+                         camera.embedding);
   camera.radial_start = settings.radial_start;
   camera.interval = {0, settings.far};
-  for (int a = 0; a < dimensions; ++a)
-    for (int b = a + 1; b < dimensions; ++b) {
-      const float angle = rand_uniform(random, 0.0f, 6.3f);
-      math::rotate_plane(camera.embedding, a, b, angle);
-    }
   return camera;
 }
 

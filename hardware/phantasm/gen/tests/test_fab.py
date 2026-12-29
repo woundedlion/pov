@@ -1080,6 +1080,22 @@ class CommandRunTests(unittest.TestCase):
             self.assertIs(fab.run_export("netlist", ["kicad-cli", "source.kicad_sch"]), result)
         annotated.assert_called_once_with(result, "source.kicad_sch")
 
+    def test_failed_assembly_exports_report_stage_and_stderr(self):
+        def fail(args, *, check=False, **kwargs):
+            result = subprocess.CompletedProcess(args, 2, "", "cannot load board\n")
+            if check:
+                result.check_returncode()
+            return result
+
+        for stage in ("netlist", "centroid"):
+            with self.subTest(stage=stage), mock.patch.object(subprocess, "run", fail), \
+                    contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()) as stderr:
+                with self.assertRaises(SystemExit) as caught:
+                    fab.run_export(stage, ["kicad-cli", "export", stage])
+                self.assertEqual(caught.exception.code, f"{stage} export failed: kicad-cli exited 2")
+                self.assertEqual(stderr.getvalue(), "cannot load board\n")
+
     def test_nonraising_failure_surfaces_stderr(self):
         result = subprocess.CompletedProcess(["kicad-cli"], 1, "", "cannot load board\n")
         stderr = io.StringIO()

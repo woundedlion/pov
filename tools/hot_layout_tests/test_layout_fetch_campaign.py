@@ -136,3 +136,7 @@ class FetchCampaignTests(unittest.TestCase):
                                                 fetch_program=object())
         self.assertEqual(selected, [pool[1]])
         self.assertEqual(report["policy"], "flash")
+
+
+if __name__ == "__main__":
+    unittest.main()

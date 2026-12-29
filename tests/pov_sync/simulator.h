@@ -764,6 +764,17 @@ inline void test_sim_epoch_commit() {
       sim.run_until(all_boards_on(0), double(cfg.revs_per_effect) + 6));
 }
 
+/** @brief Boards commit in lockstep with a single epoch announcement. */
+inline void test_sim_epoch_without_repeats() {
+  Config cfg = test_config(2);
+  cfg.epoch_repeats = 0;
+  const int32_t PPM[4] = {0, 30, -25, 10};
+  Sim sim(cfg, 4, PPM);
+  HS_EXPECT_TRUE(boot_join(sim, cfg));
+  HS_EXPECT_TRUE(sim.run_until(all_boards_on(1), cfg.revs_per_effect + 6.0));
+  expect_lockstep(sim);
+}
+
 /** @brief Deadline includes every wake it coincides with and excludes later wakes. */
 inline void test_sim_until_includes_deadline_wakes() {
   const int32_t PPM[2] = {0, 0};

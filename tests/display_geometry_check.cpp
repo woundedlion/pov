@@ -289,14 +289,14 @@ int main() {
   if (!hs_test::require_ci_smoke_frames())
     return 1;
   hs_test::ModuleFixture fixture("physical display geometry");
-  test_coordinates();
-  test_pole_crossing();
-  test_field_pole_crossing();
-  test_splat_coverage();
-  test_blur_coverage();
-  test_feedback_endpoint_rings();
-  hs_test::pole_geometry::check_feedback_device_budget<W, H>();
-  test_render_caps();
-  test_swept_csg_band();
+  HS_RUN(test_coordinates);
+  HS_RUN(test_pole_crossing);
+  HS_RUN(test_field_pole_crossing);
+  HS_RUN(test_splat_coverage);
+  HS_RUN(test_blur_coverage);
+  HS_RUN(test_feedback_endpoint_rings);
+  HS_RUN((hs_test::pole_geometry::check_feedback_device_budget<W, H>));
+  HS_RUN(test_render_caps);
+  HS_RUN(test_swept_csg_band);
   return fixture.result() ? 1 : 0;
 }

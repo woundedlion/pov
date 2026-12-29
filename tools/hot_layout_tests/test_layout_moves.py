@@ -154,3 +154,7 @@ class MoveTests(unittest.TestCase):
             moves.compose(self.ref, self.recipe, [left, left], self.base)
         with self.assertRaisesRegex(ValueError, "differs"):
             moves.compose(self.ref, self.recipe, [dict(left, moved={"a": (0, 32)})], self.base)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1103,10 +1103,8 @@ inline void test_mapped_mesh_tip_coverage() {
   };
   const math::Vector vertices[] = {point(0.02f, 0), point(-0.01f, -0.0173205f),
                                    point(-0.01f, 0.0173205f)};
-  const uint8_t counts[] = {3};
-  const uint16_t indices[] = {0, 1, 2};
   MeshState mesh;
-  build_meshstate(mesh, scratch_arena_a, vertices, counts, indices);
+  build_single_face(mesh, 3, [&](size_t i) { return vertices[i]; });
   math::MobiusParams scale(4, 0, 0, 0, 0, 0, 1, 0);
   Render::MobiusPlacement placement(scale);
   placement.reset();
@@ -1139,10 +1137,8 @@ inline void test_mapped_mesh_polar_source() {
       math::Vector(0.05f, 1, 0).normalized(),
       math::Vector(-0.025f, 1, -0.0433f).normalized(),
       math::Vector(-0.025f, 1, 0.0433f).normalized()};
-  const uint8_t counts[] = {3};
-  const uint16_t indices[] = {0, 1, 2};
   MeshState mesh;
-  build_meshstate(mesh, scratch_arena_a, vertices, counts, indices);
+  build_single_face(mesh, 3, [&](size_t i) { return vertices[i]; });
   const auto turn = math::make_rotation(math::Z_AXIS, -0.5f * math::PI_F);
   math::Orientation<> orientation(turn);
   math::MobiusParams identity;
@@ -1171,10 +1167,8 @@ inline void test_mapped_mesh_ignores_birth_and_drift() {
       math::Vector(1.0f, 0.4f, 0.2f).normalized(),
       math::Vector(-0.6f, 0.3f, 1.0f).normalized(),
       math::Vector(0.4f, -0.7f, 1.0f).normalized()};
-  const uint8_t counts[] = {3};
-  const uint16_t indices[] = {0, 1, 2};
   MeshState mesh;
-  build_meshstate(mesh, scratch_arena_a, vertices, counts, indices);
+  build_single_face(mesh, 3, [&](size_t i) { return vertices[i]; });
   math::MobiusParams identity;
   Render::MobiusPlacement placement(identity);
   placement.reset();
@@ -1192,10 +1186,7 @@ inline void test_mapped_mesh_ignores_birth_and_drift() {
         &time);
   };
   const auto expected = render();
-  HS_EXPECT_GT(W * H -
-                   std::count_if(expected.begin(), expected.end(),
-                                 [](const Pixel &p) { return is_black(p); }),
-               100);
+  HS_EXPECT_GT(count_lit(expected), size_t{100});
   time.birth = 0.5f;
   HS_EXPECT_TRUE(render() == expected);
   time.birth = 0.0f;

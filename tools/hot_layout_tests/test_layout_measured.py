@@ -192,3 +192,7 @@ class MeasuredTests(unittest.TestCase):
             verify(stub_group_bytes=124)
         with self.assertRaisesRegex(ValueError, "placement digest mismatch"):
             verify(placement_sha256="0" * 64)
+
+
+if __name__ == "__main__":
+    unittest.main()

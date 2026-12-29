@@ -77,3 +77,7 @@ class AdaptiveScoutTests(unittest.TestCase):
         self.assertEqual(len(chosen), 2)
         self.assertEqual(chosen[1]["operator"], "paired")
         compose.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -831,6 +831,16 @@ inline void test_regrow_resets_noise_phase_mapping() {
   HS_EXPECT_GT(nodes_compared, 1u);
 }
 
+/** @brief Finds the first active tip still growing.
+ * @param sim Simulation to inspect.
+ * @return Borrowed tip or null if none is growing. */
+inline const BranchTip *first_growing_tip(const TestSim &sim) {
+  for (const BranchTip &tip : sim.tip_pool())
+    if (tip.active() && tip.growing())
+      return &tip;
+  return nullptr;
+}
+
 /** @brief Steered chains agree closely between 16 fps and 32 fps simulation cadences. */
 inline void test_steered_frame_rate_invariance() {
   BranchingParams p = branch_configs::TENDRILS_PARAMS;
@@ -846,20 +856,8 @@ inline void test_steered_frame_rate_invariance() {
   for (int i = 0; i < 96; ++i)
     sim32.sim->advance(1.0f);
 
-  const BranchTip *tip16 = nullptr;
-  const BranchTip *tip32 = nullptr;
-  for (const BranchTip &t : sim16.sim->tip_pool()) {
-    if (t.active() && t.growing()) {
-      tip16 = &t;
-      break;
-    }
-  }
-  for (const BranchTip &t : sim32.sim->tip_pool()) {
-    if (t.active() && t.growing()) {
-      tip32 = &t;
-      break;
-    }
-  }
+  const BranchTip *tip16 = first_growing_tip(*sim16.sim);
+  const BranchTip *tip32 = first_growing_tip(*sim32.sim);
   HS_EXPECT_TRUE(tip16 != nullptr && tip32 != nullptr);
   if (!tip16 || !tip32)
     return;

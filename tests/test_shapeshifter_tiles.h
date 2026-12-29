@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <span>
 
+#include "tests/pixel_test_util.h"
 #include "tests/pole_run_test_util.h"
 #include "tests/shapeshifter_oracle/context.h"
 #include "tests/test_fixture.h"
@@ -35,11 +36,7 @@ inline void copy_clip(OracleFrame &destination, const OracleFrame &source,
           source.at(x, y);
 }
 
-inline constexpr ClipWindow QUADRANTS[] = {
-    {0, ORACLE_H / 2, 0, ORACLE_W / 2},
-    {0, ORACLE_H / 2, ORACLE_W / 2, ORACLE_W},
-    {ORACLE_H / 2, ORACLE_H, 0, ORACLE_W / 2},
-    {ORACLE_H / 2, ORACLE_H, ORACLE_W / 2, ORACLE_W}};
+inline constexpr auto QUADRANTS = quadrant_clips<ORACLE_W, ORACLE_H>();
 
 /** @brief Compares each timed segment with its full-frame pixels.
  * @param state Full-canvas contour stack.

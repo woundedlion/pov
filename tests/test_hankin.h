@@ -954,7 +954,7 @@ inline void test_compiled_hankin_move_rebinds_corners() {
 }
 
 /**
- * @brief Verifies clear() drops compiled arrays, borrowed corners and topology identity.
+ * @brief clear() drops compiled arrays, the corner view and topology identity.
  */
 inline void test_compiled_hankin_clear() {
   Arena arena(hankin_target_buf, sizeof(hankin_target_buf));
@@ -1068,8 +1068,8 @@ inline void test_hankin_dual_seeds_share_census_not_key() {
   HS_EXPECT_EQ(cube_mesh.topology.size(), cube_pattern.face_counts.size());
 }
 
-/// The cube's congruent base faces share one topology class.
-inline void test_hankin_cube_symmetric_corner_classes() {
+/// The cube's star faces share one topology class.
+inline void test_hankin_cube_star_faces_share_class() {
   Arena target(hankin_target_buf, sizeof(hankin_target_buf));
   Arena temp(hankin_temp_buf, sizeof(hankin_temp_buf));
   const auto cube =
@@ -1161,7 +1161,7 @@ inline int run_hankin_tests() {
   HS_RUN(test_compiled_hankin_clear);
   HS_RUN(test_compile_hankin_recompiles_after_arena_reset);
   HS_RUN(test_hankin_dual_seeds_share_census_not_key);
-  HS_RUN(test_hankin_cube_symmetric_corner_classes);
+  HS_RUN(test_hankin_cube_star_faces_share_class);
   HS_RUN(test_update_hankin_borrowed_reuse_drops_topology_key);
 
   return fixture.result();

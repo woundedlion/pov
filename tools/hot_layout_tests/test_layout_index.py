@@ -146,3 +146,7 @@ class ReplayIndexTests(unittest.TestCase):
                             self.assertIs(index.result, old)
                         else:
                             index = index.fork()
+
+
+if __name__ == "__main__":
+    unittest.main()

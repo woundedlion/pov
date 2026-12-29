@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <tuple>
@@ -29,29 +30,45 @@ using FX = AshCloud<288, 144>;
 /** @brief Typed stage sequence evaluated by the probe. */
 using Pipeline = FX::RenderPipeline;
 
+/** @brief Node positions in the AshCloud pipeline. */
+enum StageIndex : size_t {
+  ROTATE,     ///< Camera rotation.
+  RIPPLE,     ///< Ripple displacement.
+  SURFACE,    ///< Curl, lens and projection.
+  SOURCE,     ///< Field sample.
+  CUTOUT,     ///< Coverage mask.
+  PALETTE,    ///< Shared base color.
+  NOISE_HUE,  ///< Noise modulation.
+  PATH_HUE,   ///< Path modulation.
+  STAGE_COUNT ///< Pipeline extent.
+};
+static_assert(Pipeline::NODE_COUNT == STAGE_COUNT);
+
 /** @brief Evaluates the shared cached color through the pipeline's own stages.
  * @param view Unit view direction.
  * @param frame Frame context supplying the prepared resources.
  * @return Canonical color after the shared cached stages.
  */
 inline Color4 staged_shared(const math::Vector &view, const FX::Frame &frame) {
-  const auto rotated =
-      Pipeline::NodeAt<0>::run(Pullback::SphereSample{view, 0.0f}, frame.ctx,
-                               std::get<0>(frame.prepared));
-  const auto rippled =
-      Pipeline::NodeAt<1>::run(rotated, frame.ctx, std::get<1>(frame.prepared));
-  const auto projected =
-      Pipeline::NodeAt<2>::run(rippled, frame.ctx, std::get<2>(frame.prepared));
-  const auto sampled = Pipeline::NodeAt<3>::run(projected, frame.ctx,
-                                                std::get<3>(frame.prepared));
-  const auto covered =
-      Pipeline::NodeAt<4>::run(sampled, frame.ctx, std::get<4>(frame.prepared));
+  const auto rotated = Pipeline::NodeAt<ROTATE>::run(
+      Pullback::SphereSample{view, 0.0f}, frame.ctx,
+      std::get<ROTATE>(frame.prepared));
+  const auto rippled = Pipeline::NodeAt<RIPPLE>::run(
+      rotated, frame.ctx, std::get<RIPPLE>(frame.prepared));
+  const auto projected = Pipeline::NodeAt<SURFACE>::run(
+      rippled, frame.ctx, std::get<SURFACE>(frame.prepared));
+  const auto sampled = Pipeline::NodeAt<SOURCE>::run(
+      projected, frame.ctx, std::get<SOURCE>(frame.prepared));
+  const auto covered = Pipeline::NodeAt<CUTOUT>::run(
+      sampled, frame.ctx, std::get<CUTOUT>(frame.prepared));
   Pullback::ColorSample color;
-  const bool ready = Pipeline::NodeAt<5>::run_shared_base(
-      covered, frame.ctx, std::get<5>(frame.prepared), color);
+  const bool ready = Pipeline::NodeAt<PALETTE>::run_shared_base(
+      covered, frame.ctx, std::get<PALETTE>(frame.prepared), color);
   HS_EXPECT_TRUE(ready);
-  Pipeline::NodeAt<6>::run_phase(color, frame.ctx, std::get<6>(frame.prepared));
-  Pipeline::NodeAt<7>::run_phase(color, frame.ctx, std::get<7>(frame.prepared));
+  Pipeline::NodeAt<NOISE_HUE>::run_phase(color, frame.ctx,
+                                         std::get<NOISE_HUE>(frame.prepared));
+  Pipeline::NodeAt<PATH_HUE>::run_phase(color, frame.ctx,
+                                        std::get<PATH_HUE>(frame.prepared));
   return Pullback::finish_color_sample(color);
 }
 
@@ -177,12 +194,13 @@ inline void test_ash_cloud_shared_hue_uncached() {
     HS_CONTEXT("hue mode", mode);
     FX::Frame frame(current->ctx);
     if (mode == 0)
-      std::get<6>(frame.prepared).noise_previous = nullptr;
+      std::get<NOISE_HUE>(frame.prepared).noise_previous = nullptr;
     if (mode == 1)
-      std::get<6>(frame.prepared).enabled = false;
+      std::get<NOISE_HUE>(frame.prepared).enabled = false;
     if (mode == 2) {
-      std::get<6>(frame.prepared) = std::get<6>(current->prepared);
-      std::get<7>(frame.prepared).enabled = false;
+      std::get<NOISE_HUE>(frame.prepared) =
+          std::get<NOISE_HUE>(current->prepared);
+      std::get<PATH_HUE>(frame.prepared).enabled = false;
     }
     for (int x = 0; x < 288; x += 18) {
       const auto shader = FX::prepare_column_shader(frame, x);
@@ -225,7 +243,7 @@ inline void test_ash_cloud_shared_column_fallbacks() {
   HS_EXPECT_TRUE(FX::prepare_column_shader(*current, 0).shared);
   for (int mode = 0; mode < 9; ++mode) {
     FX::Frame frame(current->ctx);
-    auto &base = std::get<5>(frame.prepared);
+    auto &base = std::get<PALETTE>(frame.prepared);
     if (mode == 0)
       frame.ctx.temporal.fraction = base.fraction = 0.0f;
     if (mode == 1)
@@ -237,18 +255,18 @@ inline void test_ash_cloud_shared_column_fallbacks() {
     if (mode == 4)
       base.lab.rgb_high = nullptr;
     if (mode == 5)
-      std::get<6>(frame.prepared).ready = false;
+      std::get<NOISE_HUE>(frame.prepared).ready = false;
     if (mode == 6)
-      std::get<7>(frame.prepared).ready = false;
+      std::get<PATH_HUE>(frame.prepared).ready = false;
     const auto lift = [](auto &layer) {
       layer.enabled = true;
       layer.mechanic = {ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT,
                         0.5f};
     };
     if (mode == 7)
-      lift(std::get<6>(frame.prepared));
+      lift(std::get<NOISE_HUE>(frame.prepared));
     if (mode == 8)
-      lift(std::get<7>(frame.prepared));
+      lift(std::get<PATH_HUE>(frame.prepared));
     for (int x = 0; x < 288; x += 18) {
       const auto shader = FX::prepare_column_shader(frame, x);
       HS_EXPECT_FALSE(shader.shared);

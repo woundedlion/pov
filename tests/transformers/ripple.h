@@ -189,7 +189,7 @@ static_assert(!RippleTransferTable<0>);
 static_assert(!RippleTransferTable<1>);
 static_assert(RippleTransferTable<2>);
 
-/** @brief Transfer sampling accepts covered paths and rejects invalid nodes. */
+/** @brief Transfer sampling rejects invalid nodes and out-of-range positions. */
 inline void test_ripple_kernel_sample_transfer() {
   using namespace RippleKernel;
   const std::array<RadialTransfer, 3> PREVIOUS{
@@ -204,6 +204,10 @@ inline void test_ripple_kernel_sample_transfer() {
                                  true, sample));
   HS_EXPECT_NEAR(sample.angle, 0.2f, 1e-7f);
   HS_EXPECT_NEAR(sample.path, 0.4f, 1e-7f);
+  HS_EXPECT_FALSE(sample_transfer(PREVIOUS, current, 0.0f, 0.25f, true, sample,
+                                  nullptr, -0.25f));
+  HS_EXPECT_FALSE(sample_transfer(PREVIOUS, current, math::PI_F, 0.25f, true,
+                                  sample, nullptr, 0.25f));
   current[1].path = -1.0f;
   HS_EXPECT_FALSE(sample_transfer(PREVIOUS, current, math::PI_F * 0.25f, 0.25f,
                                   false, sample));

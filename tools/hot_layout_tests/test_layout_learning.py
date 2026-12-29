@@ -182,3 +182,7 @@ class LearningTests(unittest.TestCase):
             learning.evaluate([row("a", 1, eligible="false")])
         with self.assertRaises(ValueError):
             learning.evaluate([row("a", 1, actual_gain_us=math.nan)])
+
+
+if __name__ == "__main__":
+    unittest.main()

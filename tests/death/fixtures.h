@@ -11,6 +11,14 @@
 
 namespace hs_test::death_tests {
 
+/** @brief Occupies the remaining event slots.
+ * @param timeline Timeline to fill. */
+inline void death_fill_timeline(Timeline &timeline) {
+  static float sink = 0.0f;
+  while (Timeline::remaining() > 0)
+    timeline.add(0, Animation::Transition(sink, 1.0f, 10, math::ease_linear));
+}
+
 /** @brief Identity basis for fail-fast fixtures. */
 inline constexpr math::Basis DEATH_IDENTITY_BASIS{math::X_AXIS, math::Y_AXIS,
                                                   math::Z_AXIS};

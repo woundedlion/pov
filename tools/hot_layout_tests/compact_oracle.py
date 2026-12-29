@@ -22,7 +22,6 @@ def full_replay_compact_two_way(
     policy: str = "lru",
     warmup_lines: Sequence[int] = (),
     initial_state: str | None = None,
-    compute_locality: bool = True,
 ) -> tuple[lm.TwoWayReplayState, int, int]:
     """Full 512-set two-way replay directly over a compact `array('I')` run stream."""
     warm_tuple = tuple(int(line) for line in warmup_lines)
@@ -36,7 +35,7 @@ def full_replay_compact_two_way(
         selectors,
         placement,
         target_sets=frozenset(range(lm.CACHE_SETS)),
-        compute_locality=compute_locality,
+        compute_locality=True,
     )
     first_touches_list = [0] * lm.CACHE_SETS
     refills_list = [0] * lm.CACHE_SETS

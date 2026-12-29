@@ -8,7 +8,6 @@
  * @brief Orientation sampling and history contracts. */
 
 #include "core/animation/animation.h"
-#include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 
 namespace hs_test::animation_tests {

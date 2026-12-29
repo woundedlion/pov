@@ -297,3 +297,7 @@ class Qualification(unittest.TestCase):
             self.assertEqual(env["HS_TEENSY_PORT"], f"COM{i+3}")
             for ext in qualify.ARTIFACTS:
                 self.assertEqual(env[f"HS_PROFILE_EXPECTED_{ext.upper()}"], self.build[f"{ext}_sha256"])
+
+
+if __name__ == "__main__":
+    unittest.main()

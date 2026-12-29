@@ -11,6 +11,7 @@
 
 #include "core/math/spherical.h"
 #include "tests/ray_events/context.h"
+#include "tests/test_fixture.h"
 
 namespace hs_test::ray_event_tests {
 
@@ -416,14 +417,8 @@ inline void randomize_pose(hs::Pcg32 &rng,
                            SDF::LatticeTrace::Settings &settings) {
   const int dimensions =
       settings.domain == Raycast::SamplingDomain::SLICE_4D ? 4 : 3;
-  settings.center = {};
-  for (int axis = 0; axis < dimensions; ++axis)
-    settings.center[axis] = rand_uniform(rng, -3.0f, 3.0f);
-  settings.embedding = math::Mat4::identity();
-  for (int a = 0; a < dimensions; ++a)
-    for (int b = a + 1; b < dimensions; ++b)
-      math::rotate_plane(settings.embedding, a, b,
-                         rand_uniform(rng, 0.0f, 6.3f));
+  randomize_lattice_pose(rng, dimensions, 3.0f, settings.center,
+                         settings.embedding);
 }
 
 /**

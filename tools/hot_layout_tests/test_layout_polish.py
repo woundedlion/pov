@@ -177,3 +177,7 @@ class PolisherTests(unittest.TestCase):
             self.assertTrue(all(min(row) >= 0 for row in lp.Capacity(ref, colors).free))
             for other in winners[:i]:
                 self.assertGreaterEqual(sum(colors[n] != other[n] for n in seed), 16)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -7,6 +7,18 @@
  */
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <initializer_list>
+#include <iterator>
+#include <utility>
+#include <variant>
+#include <vector>
+
 #include "effects/HyperLattice.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
@@ -1093,16 +1105,16 @@ inline void test_column_time_matches_time_evaluator() {
 /**
  * @brief Renders three column-time frames of a preset into a clip band.
  * @param preset Preset index.
- * @param x0,x1,y0,y1 Band.
+ * @param window Displayed clip band.
  * @return The band's pixels.
  */
-inline std::vector<Pixel> column_time_band(size_t preset, int x0, int x1,
-                                           int y0, int y1) {
+inline std::vector<Pixel> column_time_band(size_t preset,
+                                           const ClipWindow &window) {
   reset_globals();
   HyperLatticeWhiteBox::Effect effect;
   effect.init();
   effect.set_margin(3);
-  effect.set_clip(y0, y1, x0, x1);
+  effect.set_clip(window.y0, window.y1, window.x0, window.x1);
   if (preset)
     HS_EXPECT_TRUE(effect.selectPreset(preset));
   for (int frame = 0; frame < 3; ++frame) {
@@ -1110,7 +1122,7 @@ inline std::vector<Pixel> column_time_band(size_t preset, int x0, int x1,
     effect.advance_display();
   }
   std::vector<Pixel> band;
-  append_window_pixels(effect, {y0, y1, x0, x1}, band);
+  append_window_pixels(effect, window, band);
   return band;
 }
 
@@ -1118,16 +1130,14 @@ inline std::vector<Pixel> column_time_band(size_t preset, int x0, int x1,
  *  render. */
 inline void test_column_time_segments_match_full_frame() {
   using Effect = HyperLatticeWhiteBox::Effect;
-  struct Band {
-    int x0, x1, y0, y1;
-  };
-  const Band BANDS[] = {{0, 30, 0, 20}, {40, 96, 0, 20}, {45, 51, 3, 17}};
+  constexpr ClipWindow BANDS[] = {
+      {0, 20, 0, 30}, {0, 20, 40, 96}, {3, 17, 45, 51}};
   for (size_t preset :
        {Effect::CUBIC_PRESET_INDEX, Effect::OCTET_PRESET_INDEX}) {
-    const auto full = column_time_band(preset, 0, 96, 0, 20);
-    for (const Band &b : BANDS) {
+    const auto full = column_time_band(preset, {0, 20, 0, 96});
+    for (const ClipWindow &b : BANDS) {
       HS_CONTEXT("band x0, preset", b.x0, static_cast<long long>(preset));
-      const auto band = column_time_band(preset, b.x0, b.x1, b.y0, b.y1);
+      const auto band = column_time_band(preset, b);
       size_t i = 0, different = 0;
       for (int y = b.y0; y < b.y1; ++y)
         for (int x = b.x0; x < b.x1; ++x, ++i)

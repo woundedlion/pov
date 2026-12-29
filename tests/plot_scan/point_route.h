@@ -824,7 +824,7 @@ inline void test_point_route_small_chord_certificate() {
         if (Plot::PointRoute<W, H>::small_chord(a, b)) {
           ++accepted;
           HS_EXPECT_LE((Plot::PointRoute<W, H>::projected_acceleration(a, b)),
-                       0.16f);
+                       (8.0f * Plot::PointRoute<W, H>::BEND_PIXELS));
         } else
           ++rejected;
       }

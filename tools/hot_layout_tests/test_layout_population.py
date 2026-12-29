@@ -225,3 +225,7 @@ class PopulationTests(unittest.TestCase):
                                      variant == "population-global-exact")
                     self.assertEqual(solve.call_args.kwargs["lns"],
                                      variant not in ("global", "global-lahc"))
+
+
+if __name__ == "__main__":
+    unittest.main()

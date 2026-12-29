@@ -241,3 +241,7 @@ class CpSatTests(unittest.TestCase):
         self.assertEqual(solve.kwargs["solution_count"], 0)
         self.assertIsNone(solve.kwargs["objective_value"])
         self.assertEqual(summary.kwargs["fallback_reason"], "no_feasible_result")
+
+
+if __name__ == "__main__":
+    unittest.main()

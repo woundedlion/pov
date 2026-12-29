@@ -170,8 +170,10 @@ class ExportNetlistTests(unittest.TestCase):
         self.assertIn("KICAD_CLI", message)
 
     def test_reports_a_failed_export(self):
-        message = self.export(subprocess.CalledProcessError(
-            2, [], stderr="schematic is broken\n"))
+        with contextlib.redirect_stderr(io.StringIO()) as stderr:
+            message = self.export(subprocess.CalledProcessError(
+                2, [], stderr="schematic is broken\n"))
+        self.assertIn("schematic is broken", stderr.getvalue())
         self.assertIn("kicad-cli exited 2", message)
         self.assertIn("phantasm.kicad_sch", message)
 

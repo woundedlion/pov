@@ -17,20 +17,33 @@ namespace hs_test::animation_tests {
 /** @brief Internal-angle tolerance for drift over repeated cycles, radians. */
 constexpr float MOTION_WARP_TOL = 1e-4f;
 
+/** @brief Samples a great circle in the XY plane.
+ * @param t Normalized phase.
+ * @return Point on the circle. */
+inline math::Vector closed_circle(float t) {
+  const float angle = math::TWO_PI_F * t;
+  return math::Vector(cosf(angle), sinf(angle), 0.0f);
+}
+
+/** @brief Samples a Lissajous curve starting at +Y.
+ * @param t Normalized phase.
+ * @return Point on the curve. */
+inline math::Vector drift_lissajous(float t) {
+  return math::lissajous(1.06f, 1.06f, 0.0f, t * 5.909f);
+}
+
 /** @brief Repeating motion tracks the path across the seam and resists warp. */
 inline void test_motion_repeating_does_not_drift() {
   using Ori = math::Orientation<16>;
   constexpr int DURATION = 40;
   ProceduralPath path;
-  // lissajous(.,.,.,0) == +Y, so the identity-start orientation places the head
-  // on the path at phase 0.
   bool bounded = true;
   path.f = [&bounded](float t) {
     bounded = bounded && t >= 0.0f && t <= 1.0f;
-    return math::lissajous(1.06f, 1.06f, 0.0f, t * 5.909f);
+    return drift_lissajous(t);
   };
 
-  Ori o; // identity, single frame; orient(+Y) starts on the path
+  Ori o;
   const math::Vector NODE_V = math::Y_AXIS;
 
   Timeline tl;
@@ -68,9 +81,7 @@ inline void test_motion_repeating_does_not_drift() {
 /** @brief Retuning a live path preserves phase and its curved orientation. */
 inline void test_motion_duration_scrub_tracks_path() {
   ProceduralPath path;
-  path.f = [](float t) {
-    return math::lissajous(1.06f, 1.06f, 0.0f, t * 5.909f);
-  };
+  path.f = drift_lissajous;
   math::Orientation<16> orientation;
   Timeline timeline;
   auto *motion = timeline.add_get(
@@ -96,10 +107,7 @@ inline void test_motion_duration_scrub_tracks_path() {
 inline void test_motion_reanchor_after_path_swap() {
   const auto step_after_swap = [](bool reanchor) {
     ProceduralPath path;
-    path.f = [](float t) {
-      const float angle = math::TWO_PI_F * t;
-      return math::Vector(cosf(angle), sinf(angle), 0);
-    };
+    path.f = closed_circle;
     math::Orientation<16> orientation;
     Animation::Motion<288, 16> motion(orientation, path, 1000,
                                       {.repeat = true});
@@ -129,12 +137,7 @@ inline void test_motion_codriven_survives_repeat_seam() {
   using Ori = math::Orientation<16>;
   const int DURATION = 30;
   ProceduralPath path;
-  // A closed great circle: path(0) == path(1) with matching tangent, so Motion's
-  // per-cycle delta product is identity.
-  path.f = [](float t) {
-    float a = 2.0f * math::PI_F * t;
-    return math::Vector(std::cos(a), std::sin(a), 0.0f);
-  };
+  path.f = closed_circle;
 
   Ori o; // identity
   Timeline tl;
@@ -172,10 +175,7 @@ inline void test_motion_codriven_survives_repeat_seam() {
 inline void test_motion_set_duration_below_position_rescales() {
   using Ori = math::Orientation<16>;
   ProceduralPath path;
-  path.f = [](float t) {
-    float a = 2.0f * math::PI_F * t;
-    return math::Vector(std::cos(a), std::sin(a), 0.0f);
-  };
+  path.f = closed_circle;
   Ori o;
   Animation::Motion<288, 16> motion(o, path, 60, {.repeat = true});
 

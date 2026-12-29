@@ -8,6 +8,7 @@
  * @brief Shared helpers and dependencies for fail-fast cases. */
 
 #include "core/animation/orientation.h"
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <chrono>
@@ -17,9 +18,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+#include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 // Generated fail-fast site census: HS_CHECK, HS_AUDIT_CHECK, HS_ASSERT_BLOCK_ALIVE, check_fail.
 #include "death_guard_sites.h"

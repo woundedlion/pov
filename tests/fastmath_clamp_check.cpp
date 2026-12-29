@@ -21,7 +21,7 @@ int main() {
 #define HS_RUN_CLAMP_TEST(fn) HS_RUN(fn);
   HS_FASTMATH_CLAMP_TESTS(HS_RUN_CLAMP_TEST)
 #undef HS_RUN_CLAMP_TEST
-  hs_test::interpolate_tests::test_clamp_progress();
+  HS_RUN(hs_test::interpolate_tests::test_clamp_progress);
   const volatile float from = 0.9817478656768799f;
   const volatile float to = -2.1598448753356934f;
   const volatile float fraction = 0.0625f;
@@ -29,6 +29,6 @@ int main() {
                                          -math::PI_F),
                0.7853983044624329f);
   HS_EXPECT_EQ(math::fast_acos(std::numeric_limits<float>::quiet_NaN()), 0.0f);
-  hs_test::pullback_tests::test_pullback_affine_forms_match_general();
+  HS_RUN(hs_test::pullback_tests::test_pullback_affine_forms_match_general);
   return hs_test::end_module(scope) ? 1 : 0;
 }

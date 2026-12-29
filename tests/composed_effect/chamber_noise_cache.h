@@ -214,19 +214,12 @@ struct ChamberNoiseEndpointFixture : FreshGlobals {
     to = from;
     config = from.params.template get<"modulation">().modulation;
     config.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, .25f};
-    from.params.template get<"modulation">().modulation = config;
-    to.params.template get<"modulation">().modulation = config;
+    bind_modulation_endpoints<"modulation">(from, to, config, previous, current,
+                                            .9999f, .0001f);
     from.projection_conjugate = math::Quaternion();
     to.projection_conjugate = math::Quaternion(cosf(.001f), 0, sinf(.001f), 0);
-    auto clock = Modulation::init(config);
-    clock.phase.phase_turns = .9999f;
-    previous.prepare(config, clock);
-    clock.phase.phase_turns = .0001f;
-    current.prepare(config, clock);
     a = cache.prepare(previous.prepared, from.projection_conjugate);
     b = cache.prepare(current.prepared, to.projection_conjugate);
-    from.resources.template get<"modulation">().modulation = &previous.prepared;
-    to.resources.template get<"modulation">().modulation = &current.prepared;
     from.resources.template get<"modulation">().phase_noise_current = a;
     to.resources.template get<"modulation">().phase_noise_current = b;
     auto *ap = const_cast<Patch *>(patch_of(a));

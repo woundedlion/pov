@@ -134,3 +134,7 @@ class FullPlaylistReportTests(unittest.TestCase):
                 second = self.make_log(1, 0, 63500, **changed)
                 with self.assertRaisesRegex(ValueError, 'segments or timing roles differ'):
                     profile.compare(['A', 'B'], [first, second], {'A': {}, 'B': {}})
+
+
+if __name__ == "__main__":
+    unittest.main()

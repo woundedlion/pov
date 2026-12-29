@@ -602,10 +602,7 @@ inline void test_timeline_cancel_suppresses_step_side_effects() {
   }
 }
 
-/**
- * @brief Verifies a paused event redraws on the first step at or after its
- * start frame; delays 0 and 1 both start on the next step().
- */
+/** @brief Paused redraws begin only when the event reaches its start frame. */
 inline void test_timeline_paused_event_redraws_from_start_frame() {
   for (int delay : {0, 1}) {
     Timeline tl;
@@ -617,6 +614,20 @@ inline void test_timeline_paused_event_redraws_from_start_frame() {
     tl.step(fake_canvas());
     HS_EXPECT_EQ(draws, 2);
   }
+
+  Timeline tl;
+  int draws = 0;
+  bool paused = true;
+  tl.add_pausable(3, PausedProbe(draws), &paused);
+  for (int i = 0; i < 3; ++i)
+    tl.step(fake_canvas());
+  HS_EXPECT_EQ(draws, 0);
+  paused = false;
+  tl.step(fake_canvas());
+  tl.step(fake_canvas());
+  paused = true;
+  tl.step(fake_canvas());
+  HS_EXPECT_EQ(draws, 1);
 }
 
 /**

@@ -280,3 +280,7 @@ hs_teensy_flash() {
         self.assertEqual(serial.commands, [b"H 0 2\n"])
         self.assertTrue(serial.closed)
         self.assert_claimed_flash_and_restore()
+
+
+if __name__ == "__main__":
+    unittest.main()

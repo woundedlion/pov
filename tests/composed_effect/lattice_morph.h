@@ -250,7 +250,7 @@ inline void test_river_stones_meridian_periodic() {
   }
 }
 
-/** @brief Both automatic RiverStones morphs translate each endpoint field on its own repeat lattice. */
+/** @brief River Stones morphs translate each lattice independently and snap on preset selection. */
 inline void test_river_stones_source_morph() {
   using FX = RiverStones<SMALL_W, SMALL_H>;
   using Pipeline = FX::RenderPipeline;
@@ -313,6 +313,21 @@ inline void test_river_stones_source_morph() {
                        1e-5f);
     }
   }
+
+  HS_EXPECT_TRUE(effect.start_document_transition(0, 1));
+  const auto midpoint = Segue::Preset::frames(FX::preset_departure(0)) / 2;
+  for (int tick = 0; tick < midpoint; ++tick)
+    draw();
+  const auto previous = ComposedFrameWhiteBox::current_frame(effect);
+  HS_EXPECT_TRUE(effect.selectPreset(0));
+  draw();
+  auto current = ComposedFrameWhiteBox::current_frame(effect);
+  const auto endpoint = sample(current);
+  HS_EXPECT_TRUE(sample(Pullback::FrameInterval(previous, current).at(0.5f)) ==
+                 endpoint);
+  current.source_morph.snapped = false;
+  HS_EXPECT_TRUE(sample(Pullback::FrameInterval(previous, current).at(0.5f)) !=
+                 endpoint);
 }
 
 } // namespace hs_test::composed_effect_tests

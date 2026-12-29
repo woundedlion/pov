@@ -176,3 +176,7 @@ class ForecastTests(unittest.TestCase):
         relaxed = campaign_slot("base", {100: 41000, 101: 41001})
         result = peaks.estimate([relaxed], {"E": relaxed}, {"E": self.meta})
         self.assertEqual(result["forecasts"]["E"]["recheck"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

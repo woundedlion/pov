@@ -8,6 +8,7 @@
  * @brief Death cases for transformer lifecycle guards. */
 
 #include "tests/death/context.h"
+#include "tests/death/fixtures.h"
 
 namespace hs_test::death_tests {
 
@@ -26,9 +27,7 @@ inline void case_transformer_unpinned_full() {
   Timeline timeline;
   NoiseTransformer<1> transformer(timeline);
   transformer.init_storage(persistent_arena);
-  float sink = 0.0f;
-  for (int i = 0; i < Timeline::MAX_EVENTS; ++i)
-    timeline.add(0, Animation::Transition(sink, 1.0f, 10, math::ease_linear));
+  death_fill_timeline(timeline);
   transformer.spawn(0);
 }
 

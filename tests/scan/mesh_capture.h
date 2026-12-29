@@ -324,25 +324,6 @@ inline float capture_centre(const math::Vector &end, int arm) {
   return early ? 0.25f : 0.75f;
 }
 
-/**
- * @brief Builds a one-face mesh from vertex positions.
- * @param mesh Receives the face.
- * @param count Number of vertices.
- * @param position Callable (size_t i) giving vertex i.
- */
-template <typename PositionFn>
-inline void build_single_face(MeshState &mesh, size_t count,
-                              PositionFn &&position) {
-  std::vector<math::Vector> vertices(count);
-  std::vector<uint16_t> indices(count);
-  for (uint16_t i = 0; i < count; ++i) {
-    vertices[i] = position(i);
-    indices[i] = i;
-  }
-  const uint8_t COUNTS[] = {static_cast<uint8_t>(count)};
-  build_meshstate(mesh, scratch_arena_a, vertices, COUNTS, indices);
-}
-
 /** @brief A one-wave pool for motion planning. */
 struct SingleRipplePool {
   Animation::RippleParams wave; ///< Active ripple and its previous state.

@@ -224,10 +224,11 @@ class ReleaseTests(unittest.TestCase):
         stage = self.root / "stage"
         release.snapshot(committed_project(), stage)
         package = self.root / "real-package"
-        self.assertIsNone(release.main([
-            "release", "--revision", "1.1", "--project", str(stage),
-            "--output", str(package),
-        ]))
+        result = subprocess.run([
+            sys.executable, release.__file__, "release", "--revision", "1.1",
+            "--project", str(stage), "--output", str(package),
+        ], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         release.verify(package)
         with zipfile.ZipFile(package / "output" / "jlc" / fab.ARCHIVE) as archive:
             self.assertEqual(set(archive.namelist()),
@@ -280,6 +281,7 @@ class ReleaseTests(unittest.TestCase):
         stack.enter_context(mock.patch.object(fab, "kicad_cli", return_value="fixture-cli"))
         stack.enter_context(mock.patch.object(fab, "fabricate", side_effect=fabricate))
         self.stdout = stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+        stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
         return events
 
     def test_release_binds_input_evaluated_copper_and_artifacts(self):
@@ -358,7 +360,9 @@ class ReleaseTests(unittest.TestCase):
             stage = self.root / "validate-stage"
             stage.mkdir()
             stack.enter_context(mock.patch.object(release.tempfile, "mkdtemp", return_value=str(stage)))
-            release.build(self.project, "1.2")
+            self.assertIsNone(release.main([
+                "validate", "--revision", "1.2", "--project", str(self.project),
+            ]))
         self.assertFalse(stage.exists())
         self.assertFalse(self.destination.exists())
 
@@ -449,6 +453,15 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(json.loads(output.read_text())["release_sha256"], digest)
         with self.assertRaises(FileExistsError):
             release.record_order(self.destination, digest, details, output)
+
+        details_path = self.root / "details.json"
+        release.write_json(details_path, details)
+        cli_output = self.root / "cli-order.json"
+        self.assertIsNone(release.main([
+            "record-order", "--package", str(self.destination), "--release-sha256", digest,
+            "--details", str(details_path), "--output", str(cli_output),
+        ]))
+        self.assertEqual(json.loads(cli_output.read_text(encoding="utf-8"))["release_sha256"], digest)
 
     @unittest.skipUnless(GENERATES, GENERATES_REASON)
     def test_kicad_refill_preserves_rev_1_2_fabrication_options(self):

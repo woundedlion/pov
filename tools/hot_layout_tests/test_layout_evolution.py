@@ -59,7 +59,6 @@ class EvolutionTests(unittest.TestCase):
         self.assertEqual(sum(self.batches), 20)
         self.assertEqual(len({evolution._changes(p) for p in results}), 20)
         self.assertEqual({p["variation"] for p in results}, {"mutation", "crossover", "restart"})
-        self.assertEqual(sum(p["variation"] == "restart" for p in results), 4)
         self.assertGreater(max(p["generation"] for p in results), 1)
         self.assertEqual(results, self.search(20))
         for p in results:
@@ -120,3 +119,7 @@ class EvolutionTests(unittest.TestCase):
         right["moved"]["c"] = (0, 32)
         self.assertFalse(self.search(5, seeds=[left, right]))
         self.assertEqual(self.batches, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

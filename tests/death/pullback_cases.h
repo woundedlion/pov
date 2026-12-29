@@ -623,81 +623,75 @@ inline void case_chain_temporal_before_storage() {
   program.bind_temporal_storage(blocks.history, blocks.column);
 }
 
+/** @brief Chain with program storage bound and temporal storage unbound. */
+struct BoundTemporalChain {
+  ChainTemporalBlocks blocks;             ///< Program and temporal arenas.
+  Pullback::Interp::ChainProgram program; ///< Chain under test.
+
+  /** @brief Binds both program arenas. */
+  BoundTemporalChain() { program.bind_storage(blocks.a, blocks.b); }
+};
+
 /** @brief Column-time storage rejects a null block. */
 inline void case_chain_temporal_null_block() {
-  static ChainTemporalBlocks blocks;
-  Pullback::Interp::ChainProgram program;
-  program.bind_storage(blocks.a, blocks.b);
-  program.bind_temporal_storage(blocks.history, {});
+  static BoundTemporalChain chain;
+  chain.program.bind_temporal_storage(chain.blocks.history, {});
 }
 
 /** @brief Column-time storage rejects a misaligned block. */
 inline void case_chain_temporal_misaligned_block() {
-  static ChainTemporalBlocks blocks;
-  Pullback::Interp::ChainProgram program;
-  program.bind_storage(blocks.a, blocks.b);
-  program.bind_temporal_storage(std::span(blocks.history).subspan(1),
-                                blocks.column);
+  static BoundTemporalChain chain;
+  chain.program.bind_temporal_storage(
+      std::span(chain.blocks.history).subspan(1), chain.blocks.column);
 }
 
 /** @brief Column storage must be aligned. */
 inline void case_chain_temporal_misaligned_column() {
-  static ChainTemporalBlocks blocks;
-  Pullback::Interp::ChainProgram program;
-  program.bind_storage(blocks.a, blocks.b);
-  program.bind_temporal_storage(blocks.history,
-                                std::span(blocks.column).subspan(1));
+  static BoundTemporalChain chain;
+  chain.program.bind_temporal_storage(
+      chain.blocks.history, std::span(chain.blocks.column).subspan(1));
 }
 
 /** @brief Column-time storage rejects a short block. */
 inline void case_chain_temporal_short_block() {
-  static ChainTemporalBlocks blocks;
-  Pullback::Interp::ChainProgram program;
-  program.bind_storage(blocks.a, blocks.b);
-  program.bind_temporal_storage(std::span(blocks.history).first(1),
-                                blocks.column);
+  static BoundTemporalChain chain;
+  chain.program.bind_temporal_storage(std::span(chain.blocks.history).first(1),
+                                      chain.blocks.column);
 }
 
 /** @brief Column storage must cover the program capacity. */
 inline void case_chain_temporal_short_column() {
-  static ChainTemporalBlocks blocks;
-  Pullback::Interp::ChainProgram program;
-  program.bind_storage(blocks.a, blocks.b);
-  program.bind_temporal_storage(blocks.history,
-                                std::span(blocks.column).first(1));
+  static BoundTemporalChain chain;
+  chain.program.bind_temporal_storage(chain.blocks.history,
+                                      std::span(chain.blocks.column).first(1));
 }
 
 /** @brief The temporal blocks must be disjoint from one another. */
 inline void case_chain_temporal_overlap() {
-  static ChainTemporalBlocks blocks;
-  Pullback::Interp::ChainProgram program;
-  program.bind_storage(blocks.a, blocks.b);
-  program.bind_temporal_storage(blocks.history, blocks.history);
+  static BoundTemporalChain chain;
+  chain.program.bind_temporal_storage(chain.blocks.history,
+                                      chain.blocks.history);
 }
 
 /** @brief A temporal block must be disjoint from both program blocks. */
 inline void case_chain_temporal_program_overlap() {
-  static ChainTemporalBlocks blocks;
-  Pullback::Interp::ChainProgram program;
-  program.bind_storage(blocks.a, blocks.b);
-  program.bind_temporal_storage(blocks.history, blocks.b);
+  static BoundTemporalChain chain;
+  chain.program.bind_temporal_storage(chain.blocks.history, chain.blocks.b);
 }
 
 /** @brief History storage must be disjoint from program storage. */
 inline void case_chain_temporal_history_program_overlap() {
-  static ChainTemporalBlocks blocks;
-  Pullback::Interp::ChainProgram program;
-  program.bind_storage(blocks.a, blocks.b);
-  program.bind_temporal_storage(blocks.a, blocks.column);
+  static BoundTemporalChain chain;
+  chain.program.bind_temporal_storage(chain.blocks.a, chain.blocks.column);
 }
 
 /** @brief Column-time storage binds once. */
 inline void case_chain_temporal_rebinding() {
-  static ChainTemporalBlocks blocks;
-  Pullback::Interp::ChainProgram program;
-  program.bind_storage(blocks.a, blocks.b);
-  program.bind_temporal_storage(blocks.history, blocks.column);
-  program.bind_temporal_storage(blocks.history, blocks.column);
+  static BoundTemporalChain chain;
+  chain.program.bind_temporal_storage(chain.blocks.history,
+                                      chain.blocks.column);
+  chain.program.bind_temporal_storage(chain.blocks.history,
+                                      chain.blocks.column);
 }
 
 /** @brief Retaining an endpoint requires column-time storage. */
@@ -710,11 +704,10 @@ inline void case_chain_capture_without_temporal_storage() {
 
 /** @brief Retaining an endpoint requires a committed program. */
 inline void case_chain_capture_without_program() {
-  static ChainTemporalBlocks blocks;
-  Pullback::Interp::ChainProgram program;
-  program.bind_storage(blocks.a, blocks.b);
-  program.bind_temporal_storage(blocks.history, blocks.column);
-  program.capture_history();
+  static BoundTemporalChain chain;
+  chain.program.bind_temporal_storage(chain.blocks.history,
+                                      chain.blocks.column);
+  chain.program.capture_history();
 }
 
 /** @brief A column requires a retained endpoint of the committed program. */

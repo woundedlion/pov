@@ -857,8 +857,7 @@ inline void expect_frame_one_shading(const ShadingSnapshot &snap,
                                      const uint8_t *pal,
                                      const MeshPaletteBank &bank) {
   for (size_t f = 0; f < snap.colors.size(); ++f) {
-    const uint8_t to =
-        landing.to_palette[MeshPaletteBank::slot_of(landing.topology[f])];
+    const uint8_t to = landing.landed_palette(f);
     const uint8_t from = f < landing.primary_faces ? pal[f] : to;
     HS_EXPECT_LT(from, Animation::OpLeg::PALETTES);
     if (from >= Animation::OpLeg::PALETTES)
@@ -930,8 +929,7 @@ inline void test_crossfade_exact_at_endpoints_emission() {
   HS_EXPECT_SIZE_OR_RETURN(snap.colors, landing.faces);
   bool departed = false;
   for (size_t f = 0; f < landing.primary_faces; ++f) {
-    const uint8_t to =
-        landing.to_palette[MeshPaletteBank::slot_of(landing.topology[f])];
+    const uint8_t to = landing.landed_palette(f);
     if (pal[f] == to)
       continue;
     for (int s = 0; s < NUM_RAMP_SAMPLES; ++s)
@@ -945,8 +943,7 @@ inline void test_crossfade_exact_at_endpoints_emission() {
     step_and_snapshot(anim, fx, snap);
   HS_EXPECT_SIZE_OR_RETURN(snap.colors, landing.faces);
   for (size_t f = 0; f < snap.colors.size(); ++f) {
-    const uint8_t to =
-        landing.to_palette[MeshPaletteBank::slot_of(landing.topology[f])];
+    const uint8_t to = landing.landed_palette(f);
     HS_EXPECT_LT(to, Animation::OpLeg::PALETTES);
     if (to >= Animation::OpLeg::PALETTES)
       continue;
@@ -1161,7 +1158,7 @@ inline void test_leg_start_seed_frame_continuity() {
     HS_EXPECT_TRUE(differ);
   }
 
-  constexpr float TOL_SQ = 0.15f * 0.15f;
+  constexpr float TOL = 0.15f;
 
   Arena seed_arena(cc_geom_buf, sizeof(cc_geom_buf));
   PolyMesh seed_base;
@@ -1282,25 +1279,19 @@ inline void test_leg_start_seed_frame_continuity() {
       if (total > MAX_FACES)
         return;
       for (size_t f = 0; f < total; ++f) {
-        const math::Vector c = drawn_centroids[f];
-        size_t best = 0;
-        float best_d = 1e9f;
-        for (size_t g = 0; g < prev_faces; ++g) {
-          const math::Vector d = c - cents[g];
-          const float dsq = math::dot(d, d);
-          if (dsq < best_d) {
-            best_d = dsq;
-            best = g;
-          }
-        }
+        const auto [best, distance] =
+            nearest_point(drawn_centroids[f], {cents, prev_faces});
+        HS_EXPECT_LT(best, prev_faces);
+        if (best >= prev_faces)
+          return;
         match_of[f] = static_cast<int>(best);
         if (prev_faces == total) {
-          HS_EXPECT_LT(best_d, TOL_SQ);
+          HS_EXPECT_LT(distance, TOL);
           HS_EXPECT_TRUE(!used[best]);
           used[best] = true;
         } else if (f < primary) {
           // Seed departures: primaries still overlie their own faces.
-          HS_EXPECT_LT(best_d, TOL_SQ);
+          HS_EXPECT_LT(distance, TOL);
           HS_EXPECT_EQ(match_of[f], (int)f);
         }
       }

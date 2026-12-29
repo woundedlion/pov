@@ -191,3 +191,7 @@ class LayoutAudit(unittest.TestCase):
         self.assertEqual(delta["same_set_neighbors"], ["aliased"])
         self.assertEqual(delta["same_set_effects"], ["C"])
         self.assertEqual(delta["affected"], ["A"])
+
+
+if __name__ == "__main__":
+    unittest.main()

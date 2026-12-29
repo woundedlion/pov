@@ -110,3 +110,7 @@ class RankTests(unittest.TestCase):
                 rank.fit([a | bad])
         with self.assertRaises(ValueError):
             rank.evaluate([a], budget=0)
+
+
+if __name__ == "__main__":
+    unittest.main()

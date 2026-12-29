@@ -126,14 +126,6 @@ inline auto white_shader(float alpha) {
   };
 }
 
-/** @brief The four W x H quadrants in row-major order. */
-template <int W, int H> constexpr std::array<ClipWindow, 4> quadrant_clips() {
-  return {{{0, H / 2, 0, W / 2},
-           {0, H / 2, W / 2, W},
-           {H / 2, H, 0, W / 2},
-           {H / 2, H, W / 2, W}}};
-}
-
 /**
  * @brief Two opposite quadrants, a mid-width wedge and a seam-edge wedge.
  */

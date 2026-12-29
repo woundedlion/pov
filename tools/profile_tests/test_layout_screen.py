@@ -144,3 +144,7 @@ class LayoutScreenTests(unittest.TestCase):
             qualify.inspect_log(self.screen, self.roster, "a" * 64)
         with self.assertRaisesRegex(ValueError, "screening data"):
             layout_qualify.parse_hardware_capture(self.screen, self.roster)
+
+
+if __name__ == "__main__":
+    unittest.main()

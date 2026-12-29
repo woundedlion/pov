@@ -138,3 +138,7 @@ class CompactReplayTests(unittest.TestCase):
         self.assertEqual((crossings, distance), (0, 0))
         self.assertEqual(replay.accesses, 3)
         self.assertEqual(replay.refill_events_by_set[0], ((4 << 16, 0x60010000 >> 5),))
+
+
+if __name__ == "__main__":
+    unittest.main()

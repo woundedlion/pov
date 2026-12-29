@@ -6,6 +6,7 @@ from array import array
 from dataclasses import replace
 from pathlib import Path
 import sys
+import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fixtures import TempDirCase, write_compact_trace
@@ -199,3 +200,7 @@ class AliasModelTests(TempDirCase):
         for stopped in (True, False):
             alias.repair(ref, plan, {"w": trace}, {"w": wl}, {*names, "other"}, lambda: stopped, check)
             self.assertEqual(len(set(attempts)), 0 if stopped else 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

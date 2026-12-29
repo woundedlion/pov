@@ -599,9 +599,12 @@ inline void test_iterator_random_access() {
   HS_EXPECT_EQ(*(2 + buf.begin()), 30);
   HS_EXPECT_EQ(*(buf.rbegin() + 1), 30);
   it = buf.begin() + 2;
-  const auto old = it--;
-  HS_EXPECT_EQ(*old, 30);
+  const auto before_decrement = it--;
+  HS_EXPECT_EQ(*before_decrement, 30);
   HS_EXPECT_EQ(*it, 20);
+  const auto before_increment = it++;
+  HS_EXPECT_EQ(*before_increment, 20);
+  HS_EXPECT_EQ(*it, 30);
 }
 
 /**
@@ -613,11 +616,23 @@ inline void test_iterator_comparisons() {
   auto a = buf.begin();
   auto b = buf.begin() + 1;
   HS_EXPECT_TRUE(a < b);
+  HS_EXPECT_FALSE(b < a);
+  HS_EXPECT_FALSE(a < a);
   HS_EXPECT_TRUE(b > a);
+  HS_EXPECT_FALSE(a > b);
+  HS_EXPECT_FALSE(a > a);
   HS_EXPECT_TRUE(a <= a);
+  HS_EXPECT_TRUE(a <= b);
+  HS_EXPECT_FALSE(b <= a);
+  HS_EXPECT_TRUE(a >= a);
   HS_EXPECT_TRUE(b >= a);
+  HS_EXPECT_FALSE(a >= b);
+  HS_EXPECT_TRUE(a == buf.begin());
   HS_EXPECT_TRUE(a != b);
   HS_EXPECT_FALSE(a == b);
+  StaticCircularBuffer<int, 4> other{1, 2, 3};
+  HS_EXPECT_TRUE(a != other.begin());
+  HS_EXPECT_FALSE(a == other.begin());
 }
 
 /**

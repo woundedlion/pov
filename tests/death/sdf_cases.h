@@ -434,29 +434,31 @@ inline void case_face_handle_lut_bind_retargeted() {
   (void)first.bind_class_lut(nullptr, nullptr, 0, false);
 }
 
+/** @brief Reads a prepared face after another face reuses its scratch buffer.
+ * @param verts Shared vertex pool.
+ * @param second Indices of the second face. */
+inline void scan_retargeted_face(std::span<const math::Vector> verts,
+                                 std::span<const uint16_t> second) {
+  constexpr int H = 16, HV = H + hs::H_OFFSET;
+  static SDF::FaceScratchBuffer scratch;
+  SDF::PreparedFace first(verts, DEATH_TRIANGLE_INDICES, scratch, HV, H,
+                          nullptr, nullptr, SDF::BOUNDS_MARGIN);
+  SDF::PreparedFace next(verts, second, scratch, HV, H, nullptr, nullptr,
+                         SDF::BOUNDS_MARGIN);
+  (void)next;
+  (void)first.get_vertical_bounds<H>();
+}
+
 /**
  * @brief Scanning a PreparedFace after another has claimed its scratch buffer.
  * @details The second build retargets the first face's spans, so the first no
  *          longer describes its own geometry.
  */
 inline void case_face_scratch_retargeted() {
-  constexpr int H = 16, HV = H + hs::H_OFFSET;
   math::Vector verts[6];
-  uint16_t idx_a[3], idx_b[3];
   death_cap_ring(verts, 6);
-  for (int i = 0; i < 3; ++i) {
-    idx_a[i] = static_cast<uint16_t>(i);
-    idx_b[i] = static_cast<uint16_t>(i + 3);
-  }
-  static SDF::FaceScratchBuffer scratch;
-  SDF::PreparedFace first(std::span<const math::Vector>(verts, 6),
-                          std::span<const uint16_t>(idx_a, 3), scratch, HV, H,
-                          nullptr, nullptr, SDF::BOUNDS_MARGIN);
-  SDF::PreparedFace second(std::span<const math::Vector>(verts, 6),
-                           std::span<const uint16_t>(idx_b, 3), scratch, HV, H,
-                           nullptr, nullptr, SDF::BOUNDS_MARGIN);
-  (void)second;
-  (void)first.get_vertical_bounds<H>();
+  constexpr uint16_t SECOND[] = {3, 4, 5};
+  scan_retargeted_face(verts, SECOND);
 }
 
 /** @brief A virtual-height PreparedFace must use the active display grid. */
@@ -487,25 +489,11 @@ inline void case_face_bounds_pose_without_clip() {
  *          nothing will be drawn for the second.
  */
 inline void case_face_scratch_retargeted_by_culled_face() {
-  constexpr int H = 16, HV = H + hs::H_OFFSET;
   math::Vector verts[4];
-  uint16_t idx_a[3], idx_b[3];
   death_cap_ring(verts, 3);
-  for (int i = 0; i < 3; ++i) {
-    idx_a[i] = static_cast<uint16_t>(i);
-    // Coincident vertices enclose no area: culled after the scratch fill.
-    idx_b[i] = 3;
-  }
   verts[3] = math::Y_AXIS;
-  static SDF::FaceScratchBuffer scratch;
-  SDF::PreparedFace first(std::span<const math::Vector>(verts, 4),
-                          std::span<const uint16_t>(idx_a, 3), scratch, HV, H,
-                          nullptr, nullptr, SDF::BOUNDS_MARGIN);
-  SDF::PreparedFace second(std::span<const math::Vector>(verts, 4),
-                           std::span<const uint16_t>(idx_b, 3), scratch, HV, H,
-                           nullptr, nullptr, SDF::BOUNDS_MARGIN);
-  (void)second;
-  (void)first.get_vertical_bounds<H>();
+  constexpr uint16_t SECOND[] = {3, 3, 3};
+  scan_retargeted_face(verts, SECOND);
 }
 
 /** @brief Lattice preparation rejects a shell count equal to MAX_SHELLS. */

@@ -367,11 +367,19 @@ inline void test_shader_chain_snapshot_refusals() {
       clock->modulation.phase.phase_turns = 1.0f;
   refused("modulation clock phase", candidate,
           ChainSnapshotRestoreResult::INVALID_VALUE);
+  HS_EXPECT_EQ(effect.restore_snapshot(saved),
+               ChainSnapshotRestoreResult::APPLIED);
   candidate = saved;
   candidate.runtime.reset();
   candidate.palette_bank.reset();
   HS_EXPECT_EQ(effect.restore_snapshot(candidate),
                ChainSnapshotRestoreResult::APPLIED);
+  const auto after = effect.snapshot();
+  HS_EXPECT_TRUE(walk_time(after) == live_steps);
+  HS_EXPECT_TRUE(after.palette_bank.has_value());
+  if (after.palette_bank)
+    HS_EXPECT_EQ(after.palette_bank->cycles[0].frame,
+                 live.palette_bank->cycles[0].frame);
 }
 
 /** @brief Runtime codecs reject invalid clocks atomically. */

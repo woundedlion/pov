@@ -64,16 +64,22 @@ inline void test_polymesh_bind_arrays() {
 }
 
 /**
- * @brief Verifies clear() empties all arrays (sizes return to zero) without
- *        unbinding them.
+ * @brief Clearing a classified mesh resets its arrays and key but keeps bindings.
  */
 inline void test_polymesh_clear_resets_data() {
   Arena arena(mesh_arena_a, sizeof(mesh_arena_a));
   PolyMesh m;
   build_solid<Solids::Cube>(m, arena);
   HS_EXPECT_TRUE(m.vertices.size() > 0);
+  m.topology.bind(arena, m.face_counts.size());
+  for (size_t i = 0; i < m.face_counts.size(); ++i)
+    m.topology.push_back(static_cast<uint16_t>(i));
+  m.topology_key = 19u;
 
   m.clear();
+  HS_EXPECT_TRUE(m.topology.is_bound());
+  HS_EXPECT_EQ(m.topology.size(), size_t{0});
+  HS_EXPECT_EQ(m.topology_key, 0u);
   HS_EXPECT_TRUE(m.vertices.is_bound());
   HS_EXPECT_TRUE(m.face_counts.is_bound());
   HS_EXPECT_TRUE(m.faces.is_bound());
@@ -1218,6 +1224,27 @@ inline void test_meshstate_move_clears_source_views() {
   HS_EXPECT_TRUE(moved.get_topology_data() == nullptr);
 }
 
+/** @brief Checks that cloning rebinds storage and copies the topology key.
+ * @tparam Mesh Source and destination type.
+ * @param src Mesh to classify and clone.
+ * @param src_arena Storage for the source and original clone.
+ * @param dst_arena Storage for the replacement clone. */
+template <MeshLike Mesh>
+inline void check_clone_rebinds_bound_destination(Mesh &src, Arena &src_arena,
+                                                  Arena &dst_arena) {
+  src.topology.bind(src_arena, src.face_counts.size());
+  for (size_t i = 0; i < src.face_counts.size(); ++i)
+    src.topology.push_back(static_cast<uint16_t>(100 + i));
+
+  Mesh dst;
+  MeshOps::clone(src, dst, src_arena);
+  const auto *old_vertices = dst.vertices.data();
+  src.topology_key = 0x13579bdfu;
+  MeshOps::clone(src, dst, dst_arena);
+  HS_EXPECT_TRUE(dst.vertices.data() != old_vertices);
+  HS_EXPECT_EQ(dst.topology_key, src.topology_key);
+}
+
 /** @brief Clone rebinds a bound meshstate destination and copies its topology key. */
 inline void test_clone_meshstate_rebinds_bound_destination() {
   Arena src_arena(mesh_arena_a, sizeof(mesh_arena_a));
@@ -1227,18 +1254,7 @@ inline void test_clone_meshstate_rebinds_bound_destination() {
   build_solid<Solids::Cube>(cube, src_arena);
   MeshState src;
   MeshOps::compile(cube, src, src_arena, scratch_arena_a);
-
-  src.topology.bind(src_arena, src.face_counts.size());
-  for (size_t i = 0; i < src.face_counts.size(); ++i)
-    src.topology.push_back(static_cast<uint16_t>(100 + i));
-
-  MeshState dst;
-  MeshOps::clone(src, dst, src_arena);
-  const auto *old_vertices = dst.vertices.data();
-  src.topology_key = 0x13579bdfu;
-  MeshOps::clone(src, dst, dst_arena);
-  HS_EXPECT_TRUE(dst.vertices.data() != old_vertices);
-  HS_EXPECT_EQ(dst.topology_key, src.topology_key);
+  check_clone_rebinds_bound_destination(src, src_arena, dst_arena);
 }
 
 /** @brief Clone rebinds a bound polymesh destination and copies its topology key. */
@@ -1248,17 +1264,7 @@ inline void test_clone_polymesh_rebinds_bound_destination() {
 
   PolyMesh src;
   build_solid<Solids::Cube>(src, src_arena);
-  src.topology.bind(src_arena, src.face_counts.size());
-  for (size_t i = 0; i < src.face_counts.size(); ++i)
-    src.topology.push_back(static_cast<uint16_t>(100 + i));
-
-  PolyMesh dst;
-  MeshOps::clone(src, dst, src_arena);
-  const auto *old_vertices = dst.vertices.data();
-  src.topology_key = 0x13579bdfu;
-  MeshOps::clone(src, dst, dst_arena);
-  HS_EXPECT_TRUE(dst.vertices.data() != old_vertices);
-  HS_EXPECT_EQ(dst.topology_key, src.topology_key);
+  check_clone_rebinds_bound_destination(src, src_arena, dst_arena);
 }
 
 /** @brief Cloning borrowed mesh arrays creates independent owned storage. */

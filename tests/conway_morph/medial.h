@@ -6,6 +6,7 @@
 
 #include "effects/IslamicStars.h"
 #include "tests/conway_morph/fixture.h"
+#include "tests/mesh_test_util.h"
 #include "tests/pixel_test_util.h"
 #include "tests/conway_morph/recipe_steps.h"
 #include "tests/conway_morph/topology.h"
@@ -226,12 +227,8 @@ inline constexpr float MEDIAL_ENDPOINT_TOL = 1e-4f;
 template <typename Vertices>
 inline float medial_vertex_set_dist(const Vertices &x, const PolyMesh &y) {
   float worst = 0.0f;
-  for (const auto &vx : x) {
-    float best = 1e9f;
-    for (const auto &vy : y.vertices)
-      best = std::min(best, math::distance_between(vx, vy));
-    worst = fold_worst(worst, best);
-  }
+  for (const auto &vx : x)
+    worst = fold_worst(worst, nearest_point(vx, y.vertices).distance);
   return worst;
 }
 inline float medial_vertex_set_dist(const PolyMesh &x, const PolyMesh &y) {
@@ -625,7 +622,7 @@ inline void read_arrival_faces(const Animation::OpLeg::Landing &landing,
  * @param arrival_centroids Unit centroids of the medial leg's arrival faces.
  * @param temp Scratch arena for the ambo operator.
  * @param perm Receives, per closing face, the nearest arrival face.
- * @return False when ambo(@p dual)'s face count differs from the arrival's.
+ * @return False on unequal face counts or a missing finite match.
  */
 inline bool
 derive_seam_permutation(const PolyMesh &dual,
@@ -645,16 +642,11 @@ derive_seam_permutation(const PolyMesh &dual,
     const math::Vector c =
         face_centroid_unit(ambo_d, off, ambo_d.face_counts[l]);
     off += ambo_d.face_counts[l];
-    size_t best = 0;
-    float bd = 1e9f;
-    for (size_t m = 0; m < nf; ++m) {
-      const float d = math::distance_between(c, arrival_centroids[m]);
-      if (d < bd) {
-        bd = d;
-        best = m;
-      }
-    }
-    if (bd > SEAM_MATCH_TOL)
+    const auto [best, distance] = nearest_point(c, arrival_centroids);
+    HS_EXPECT_LT(best, nf);
+    if (best >= nf)
+      return false;
+    if (distance > SEAM_MATCH_TOL)
       ++bad_match;
     if (used[best])
       ++non_bijective;

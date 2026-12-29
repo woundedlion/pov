@@ -481,3 +481,7 @@ class CompleteRecipe(unittest.TestCase):
                                                        ref.alignments, ref.start, trial)
             self.assertEqual((hot, warm, cold), (ref.zones["hot"], ref.zones["warm"], []))
             self.assertIn("requalify", status)
+
+
+if __name__ == "__main__":
+    unittest.main()

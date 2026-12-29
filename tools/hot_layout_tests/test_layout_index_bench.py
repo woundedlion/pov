@@ -202,3 +202,7 @@ class IndexBenchmarkTests(unittest.TestCase):
                 bench._validate_move(
                     dict(changes=changes, kind=kind, packing_ms=cost, certified=True), placement
                 )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -158,12 +158,8 @@ inline void test_chamfer_zero_area_birth_limit() {
         const int n = out.face_counts[f];
         for (int k = 0; k < n; ++k) {
           const math::Vector &v = out.vertices[out.faces[off[f] + k]];
-          float near_sq = 1e9f;
-          for (size_t s = 0; s < seed.vertices.size(); ++s) {
-            const math::Vector e = v - seed.vertices[s];
-            near_sq = std::min(near_sq, math::dot(e, e));
-          }
-          max_vertex_shift = std::max(max_vertex_shift, std::sqrt(near_sq));
+          max_vertex_shift = std::max(max_vertex_shift,
+                                      nearest_point(v, seed.vertices).distance);
         }
         max_centroid_shift =
             std::max(max_centroid_shift,

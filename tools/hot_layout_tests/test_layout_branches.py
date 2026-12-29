@@ -182,3 +182,7 @@ class BranchReplay(unittest.TestCase):
             with self.assertRaises(ValueError):
                 layout_native.predict_branches(events, cfg)
         self.assertEqual(layout_native.predict_branches(events).errors, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

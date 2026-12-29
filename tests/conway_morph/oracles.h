@@ -13,7 +13,6 @@
 #include <span>
 #include <vector>
 #include <cmath>
-#include <limits>
 
 namespace hs_test::conway_morph_tests {
 
@@ -64,17 +63,8 @@ inline void check_vertex_order_identity(const PolyMesh &got,
     return;
 
   for (size_t i = 0; i < got.vertices.size(); ++i) {
-    size_t nearest = src.vertices.size();
-    float best = std::numeric_limits<float>::infinity();
-    for (size_t j = 0; j < src.vertices.size(); ++j) {
-      const float d = math::distance_between(got.vertices[i], src.vertices[j]);
-      if (d < best) {
-        best = d;
-        nearest = j;
-      }
-    }
     HS_CONTEXT("got vertex", static_cast<long long>(i));
-    HS_EXPECT_EQ(nearest, i);
+    HS_EXPECT_EQ(nearest_point(got.vertices[i], src.vertices).index, i);
   }
 }
 

@@ -9,6 +9,7 @@
  * @brief Spherical knotwork geometry tests.
  */
 
+#include "core/math/periodic.h"
 #include "effects/Knotwork.h"
 #include "tests/shader_chain_fixture.h"
 #include <algorithm>
@@ -234,6 +235,49 @@ knotwork_strand_near(const math::Vector &dir,
   return false;
 }
 
+/** @param polygon Face geometry.
+ * @param sides Number of polygon sides.
+ * @param point Face-local probe.
+ * @param margin Minimum distance from each edge.
+ * @return Whether the probe lies strictly inside the inset face. */
+inline bool
+knotwork_inside_face(const Pattern::knotwork_detail::PolygonGeometry &polygon,
+                     int sides, Pattern::knotwork_detail::FacePoint2D point,
+                     float margin) {
+  for (int edge = 0; edge < sides; ++edge) {
+    const auto v = polygon.vertices[edge];
+    const auto n = polygon.normals[edge];
+    if (!((point.x - v.x) * n.x + (point.y - v.y) * n.y > margin))
+      return false;
+  }
+  return true;
+}
+
+/** @brief Visits the segment crossings of two strand centerlines.
+ * @tparam Visitor Crossing callback type.
+ * @param first Strand supplying the segment index and local parameter.
+ * @param second Intersecting strand.
+ * @param visit Receives the index, parameter and face-local crossing point. */
+template <typename Visitor>
+inline void
+visit_knotwork_crossings(const Pattern::knotwork_detail::RibbonPolyline &first,
+                         const Pattern::knotwork_detail::RibbonPolyline &second,
+                         Visitor visit) {
+  for (int m = 0; m < first.segments; ++m) {
+    const auto a = first.points[m];
+    const auto b = first.points[m + 1];
+    for (int n = 0; n < second.segments; ++n) {
+      const float local_t =
+          crossing_parameter(a, b, second.points[n], second.points[n + 1]);
+      if (local_t < 0.0f)
+        continue;
+      const Pattern::knotwork_detail::FacePoint2D point{
+          a.x + (b.x - a.x) * local_t, a.y + (b.y - a.y) * local_t};
+      visit(m, local_t, point);
+    }
+  }
+}
+
 /** @brief Ribbon widths stay within the knotwork search radius multiplier. */
 inline void test_ribbon_profile_scale_bound() {
   for (uint8_t i = 0; i < std::size(KnotworkCatalog::PROFILE_IDS); ++i) {
@@ -299,48 +343,38 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
               for (int j = 0; j < strand_count; ++j) {
                 if (j == i || shape.nested_returns(i, j))
                   continue;
-                for (int m = 0; m < strands[i].segments; ++m) {
-                  const auto a = strands[i].points[m];
-                  const auto b = strands[i].points[m + 1];
-                  for (int n = 0; n < strands[j].segments; ++n) {
-                    const float local_t = crossing_parameter(
-                        a, b, strands[j].points[n], strands[j].points[n + 1]);
-                    if (local_t < 0.0f)
-                      continue;
-                    const FacePoint2D point{a.x + (b.x - a.x) * local_t,
-                                            a.y + (b.y - a.y) * local_t};
-                    const float t = (static_cast<float>(m) + local_t) /
-                                    static_cast<float>(strands[i].segments);
-                    if (t <= 1.0e-5f || t >= 1.0f - 1.0e-5f)
-                      continue;
-                    const float other_t = knotwork_nearest(point, strands[j]).t;
-                    if (other_t <= 1.0e-5f || other_t >= 1.0f - 1.0e-5f)
-                      continue;
-                    bool isolated = fabsf(t - other_t) > 1.0e-3f;
-                    for (int edge = 0; edge < shape.sides; ++edge) {
-                      const auto v = polygon.vertices[edge];
-                      const auto n = polygon.normals[edge];
-                      isolated &=
-                          (point.x - v.x) * n.x + (point.y - v.y) * n.y >
-                          1.0e-5f;
-                    }
-                    for (int k = 0; k < strand_count; ++k) {
-                      if (k != i && k != j)
-                        isolated &=
-                            sqrtf(knotwork_nearest(point, strands[k]).squared) >
-                            face_weave.relax_radius * 1.5f + 0.01f;
-                    }
-                    int winner = -1;
-                    if (isolated) {
-                      const auto top = knotwork_top_entry(
-                          knotwork_face_ray(face, point), prepared, distances);
-                      HS_EXPECT_GT(top.coverage, 0.95f);
-                      winner = top.entry - first_entry;
-                      HS_EXPECT_TRUE(winner == i || winner == j);
-                    }
-                    visits.push_back({t, j, winner});
-                  }
-                }
+                visit_knotwork_crossings(
+                    strands[i], strands[j],
+                    [&](int m, float local_t, FacePoint2D point) {
+                      const float t = (static_cast<float>(m) + local_t) /
+                                      static_cast<float>(strands[i].segments);
+                      if (t <= 1.0e-5f || t >= 1.0f - 1.0e-5f)
+                        return;
+                      const float other_t =
+                          knotwork_nearest(point, strands[j]).t;
+                      if (other_t <= 1.0e-5f || other_t >= 1.0f - 1.0e-5f)
+                        return;
+                      bool isolated = fabsf(t - other_t) > 1.0e-3f &&
+                                      knotwork_inside_face(polygon, shape.sides,
+                                                           point, 1.0e-5f);
+                      for (int k = 0; k < strand_count; ++k) {
+                        if (k != i && k != j)
+                          isolated &=
+                              sqrtf(
+                                  knotwork_nearest(point, strands[k]).squared) >
+                              face_weave.relax_radius * 1.5f + 0.01f;
+                      }
+                      int winner = -1;
+                      if (isolated) {
+                        const auto top =
+                            knotwork_top_entry(knotwork_face_ray(face, point),
+                                               prepared, distances);
+                        HS_EXPECT_GT(top.coverage, 0.95f);
+                        winner = top.entry - first_entry;
+                        HS_EXPECT_TRUE(winner == i || winner == j);
+                      }
+                      visits.push_back({t, j, winner});
+                    });
               }
               std::sort(visits.begin(), visits.end(), [](Visit a, Visit b) {
                 return a.other < b.other || (a.other == b.other && a.t < b.t);
@@ -702,78 +736,59 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
       FaceWeave::Lines strands{};
       face_weave.fill_centerlines(polygon, strands);
 
-      const auto inside_face = [&](FacePoint2D pt) {
-        for (int edge = 0; edge < face.sides; ++edge) {
-          const auto v = polygon.vertices[edge];
-          const auto n = polygon.normals[edge];
-          if ((pt.x - v.x) * n.x + (pt.y - v.y) * n.y <= 1.0e-4f)
-            return false;
-        }
-        return true;
-      };
-
       for (int i = 0; i < strand_count; ++i) {
         for (int j = i + 1; j < strand_count; ++j) {
           if (face_weave.shape.nested_returns(i, j))
             continue;
-          for (int m = 0; m < strands[i].segments; ++m) {
-            const auto a = strands[i].points[m];
-            const auto b = strands[i].points[m + 1];
-            for (int n = 0; n < strands[j].segments; ++n) {
-              const float local_t = crossing_parameter(
-                  a, b, strands[j].points[n], strands[j].points[n + 1]);
-              if (local_t < 0.0f)
-                continue;
-              const FacePoint2D center{a.x + (b.x - a.x) * local_t,
-                                       a.y + (b.y - a.y) * local_t};
-              if (!inside_face(center))
-                continue;
-              const float h_over_edge =
-                  prepared.table
-                      ->side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
-              const math::Vector center_u =
-                  math::gnomonic_lift(center.x, center.y, h_over_edge);
-              if (knotwork_strand_near(center_u, strands, strand_count,
-                                       h_over_edge, i, j,
-                                       prepared.shadow_limit + 0.025f))
-                continue;
+          visit_knotwork_crossings(
+              strands[i], strands[j], [&](int, float, FacePoint2D center) {
+                if (!knotwork_inside_face(polygon, face.sides, center, 1.0e-4f))
+                  return;
+                const float h_over_edge =
+                    prepared.table
+                        ->side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
+                const math::Vector center_u =
+                    math::gnomonic_lift(center.x, center.y, h_over_edge);
+                if (knotwork_strand_near(center_u, strands, strand_count,
+                                         h_over_edge, i, j,
+                                         prepared.shadow_limit + 0.025f))
+                  return;
 
-              const int winner =
-                  knotwork_top_entry(knotwork_face_ray(face, center), prepared,
-                                     distances)
-                      .entry -
-                  first_entry;
-              HS_EXPECT_TRUE(winner == i || winner == j);
+                const int winner =
+                    knotwork_top_entry(knotwork_face_ray(face, center),
+                                       prepared, distances)
+                        .entry -
+                    first_entry;
+                HS_EXPECT_TRUE(winner == i || winner == j);
 
-              const float step = face_weave.relax_radius * 0.28f;
-              for (int ox = -1; ox <= 1; ++ox) {
-                for (int oy = -1; oy <= 1; ++oy) {
-                  const FacePoint2D pt{center.x + static_cast<float>(ox) * step,
-                                       center.y +
-                                           static_cast<float>(oy) * step};
-                  if (!inside_face(pt))
-                    continue;
-                  const math::Vector pt_u =
-                      math::gnomonic_lift(pt.x, pt.y, h_over_edge);
-                  if (dist_polyline_sphere(pt_u, strands[i], h_over_edge)
-                              .dist >= prepared.outer * 0.7f ||
-                      dist_polyline_sphere(pt_u, strands[j], h_over_edge)
-                              .dist >= prepared.outer * 0.7f)
-                    continue;
-                  if (knotwork_strand_near(pt_u, strands, strand_count,
-                                           h_over_edge, i, j,
-                                           prepared.shadow_limit))
-                    continue;
-                  HS_EXPECT_EQ(knotwork_top_entry(knotwork_face_ray(face, pt),
-                                                  prepared, distances)
-                                       .entry -
-                                   first_entry,
-                               winner);
-                  ++checked_diamonds;
+                const float step = face_weave.relax_radius * 0.28f;
+                for (int ox = -1; ox <= 1; ++ox) {
+                  for (int oy = -1; oy <= 1; ++oy) {
+                    const FacePoint2D pt{
+                        center.x + static_cast<float>(ox) * step,
+                        center.y + static_cast<float>(oy) * step};
+                    if (!knotwork_inside_face(polygon, face.sides, pt, 1.0e-4f))
+                      continue;
+                    const math::Vector pt_u =
+                        math::gnomonic_lift(pt.x, pt.y, h_over_edge);
+                    if (dist_polyline_sphere(pt_u, strands[i], h_over_edge)
+                                .dist >= prepared.outer * 0.7f ||
+                        dist_polyline_sphere(pt_u, strands[j], h_over_edge)
+                                .dist >= prepared.outer * 0.7f)
+                      continue;
+                    if (knotwork_strand_near(pt_u, strands, strand_count,
+                                             h_over_edge, i, j,
+                                             prepared.shadow_limit))
+                      continue;
+                    HS_EXPECT_EQ(knotwork_top_entry(knotwork_face_ray(face, pt),
+                                                    prepared, distances)
+                                         .entry -
+                                     first_entry,
+                                 winner);
+                    ++checked_diamonds;
+                  }
                 }
-              }
-            }
-          }
+              });
         }
       }
     }
@@ -1863,10 +1878,8 @@ inline void test_shader_chain_knotwork_grid_matches_scan() {
     const auto a = SphereKnotwork::sample(dir, fast, distances, phase);
     const auto b = SphereKnotwork::sample(dir, slow, distances, phase);
     HS_EXPECT_NEAR(a.coverage, b.coverage, 1e-4f);
-    if (a.coverage > 1e-4f) {
-      const float delta = fabsf(a.value - b.value);
-      HS_EXPECT_LT(fminf(delta, 1 - delta), 1e-4f);
-    }
+    if (a.coverage > 1e-4f)
+      HS_EXPECT_LT(math::shortest_distance(a.value, b.value, 1.0f), 1e-4f);
   }
 
   // Across this spiral fold the closest leg swaps while both are fully lit.
@@ -2196,10 +2209,9 @@ inline void test_shader_chain_knotwork_vertex_crossings() {
                   return value;
                 });
             HS_EXPECT_GE(progress, 0);
-            if (previous >= 0) {
-              const float delta = fabsf(progress - previous);
-              HS_EXPECT_LT(fminf(delta, 1 - delta), 1e-4f);
-            }
+            if (previous >= 0)
+              HS_EXPECT_LT(math::shortest_distance(progress, previous, 1.0f),
+                           1e-4f);
             previous = progress;
           }
         }
@@ -2489,7 +2501,7 @@ inline void test_shader_chain_knotwork_multistrand_overlap() {
   }
 
   for (int i = -15; i <= -4; ++i) {
-    const FacePoint2D pt{0.1588f + 0.010f, static_cast<float>(i) * 0.001f};
+    const FacePoint2D pt{ring_r + 0.010f, static_cast<float>(i) * 0.001f};
     const auto s =
         SphereKnotwork::sample(knotwork_face_ray(face, pt), prepared);
     HS_EXPECT_GT(knotwork_opacity(s), 0.45f);
@@ -2511,10 +2523,11 @@ inline void test_shader_chain_knotwork_multistrand_overlap() {
       return a2;
     return 0.0f;
   };
+  const float flank = -(ring_r + 0.0142f);
   const auto s_neg = knotwork_identity(
-      knotwork_face_ray(face, {-0.173f, -0.001f}), prepared, data);
-  const auto s_pos = knotwork_identity(
-      knotwork_face_ray(face, {-0.173f, 0.001f}), prepared, data);
+      knotwork_face_ray(face, {flank, -0.001f}), prepared, data);
+  const auto s_pos = knotwork_identity(knotwork_face_ray(face, {flank, 0.001f}),
+                                       prepared, data);
   const float ring_val =
       data.identity[data.centers[0]] * SphereKnotwork::Metrics::IDENTITY_SCALE;
   const auto ring_present = [ring_val](const SphereKnotwork::Sample &s) {

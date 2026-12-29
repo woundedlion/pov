@@ -8,6 +8,7 @@
  */
 
 #include "tests/plot_scan/sampling_fixture.h"
+#include <utility>
 
 namespace hs_test {
 namespace plot_scan_tests {
@@ -591,8 +592,8 @@ inline void test_column_walk_chained_ring_plots_vertices_once() {
 inline void test_column_local_lattice_joint_brightness() {
   constexpr int W = 288, H = 144, COLUMN = 60, JOINT = 60;
   const ScopedTemporalSampling sampling(true);
-  // Meridian lengths whose local pitches give 10.02 and 10.5 intervals.
-  for (float length : {9.01333f, 9.44479f}) {
+  for (const auto &[length, expected] :
+       {std::pair{9.01333f, 10.02f}, std::pair{9.44479f, 10.5f}}) {
     HS_CONTEXT("meridian length x1000", std::lround(length * 1000.0f));
     hs_test::StubEffect effect(W, H);
     Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipeline;
@@ -604,6 +605,10 @@ inline void test_column_local_lattice_joint_brightness() {
           {math::pixel_to_vector<W, H>(float(COLUMN), JOINT - length),
            math::pixel_to_vector<W, H>(float(COLUMN), float(JOINT)),
            math::pixel_to_vector<W, H>(float(COLUMN), JOINT + length)}};
+      const auto arc =
+          Plot::EdgeWorldsheet::arc(mesh.vertices[0], mesh.vertices[1]);
+      HS_EXPECT_NEAR((Plot::EdgeWorldsheet::pieces_of<W, H>(arc)), expected,
+                     0.02f);
       const auto shader = [](const math::Vector &, Fragment &f, float) {
         f.color = Color4(Pixel(65535, 65535, 65535), 0.1f);
       };

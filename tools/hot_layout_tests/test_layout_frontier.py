@@ -204,3 +204,7 @@ class RankTests(unittest.TestCase):
             lf.opportunity(replace(full, window_refill_gaps=(0,), window_deltas=()), None, model)
         with self.assertRaisesRegex(ValueError, "measured anchor"):
             lf.opportunity(replace(full, window_deltas=()), None, model)
+
+
+if __name__ == "__main__":
+    unittest.main()

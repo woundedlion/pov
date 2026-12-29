@@ -306,3 +306,7 @@ class RemoteBuildTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertRegex(result.stderr, r"Unsafe (?:or duplicate )?ZIP path")
                 self.assertEqual(list(path.glob("bundle-*")), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

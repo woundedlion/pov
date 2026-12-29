@@ -7,6 +7,7 @@
 #pragma once
 
 #include "core/animation/animation.h"
+#include "core/math/4dmath.h"
 #include "core/memory.h"
 #include "core/platform/build_features.h"
 #include "core/platform/platform.h"
@@ -343,6 +344,23 @@ inline math::Vector rand_cube_vector(hs::Pcg32 &rng) {
   const float y = rand_uniform(rng, -1.0f, 1.0f);
   const float z = rand_uniform(rng, -1.0f, 1.0f);
   return math::Vector(x, y, z);
+}
+
+/** @brief Draws a lattice camera pose from a seeded stream.
+ * @param rng Random stream.
+ * @param dimensions Ambient dimension, three or four.
+ * @param extent Half-width of the sampling cube.
+ * @param center Receives the sampled position.
+ * @param embedding Receives a rotation in each coordinate plane. */
+inline void randomize_lattice_pose(hs::Pcg32 &rng, int dimensions, float extent,
+                                   math::Vec4 &center, math::Mat4 &embedding) {
+  center = {};
+  for (int axis = 0; axis < dimensions; ++axis)
+    center[axis] = rand_uniform(rng, -extent, extent);
+  embedding = math::Mat4::identity();
+  for (int a = 0; a < dimensions; ++a)
+    for (int b = a + 1; b < dimensions; ++b)
+      math::rotate_plane(embedding, a, b, rand_uniform(rng, 0.0f, 6.3f));
 }
 
 /**

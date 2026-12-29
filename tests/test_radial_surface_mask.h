@@ -280,7 +280,7 @@ inline void test_radial_surface_mask_degenerate_motion() {
 
 /** @brief Mask routing defers footprints and preserves point and edge-AA results. */
 inline void test_radial_surface_area() {
-  using Surface = Scan::RadialSurface<4, 7>;
+  using Surface = AreaTestSurface;
   using Mask = Scan::RadialSurfaceCandidateMask<64, 16>;
   ScratchScope scope(scratch_arena_a);
   Surface near, far;

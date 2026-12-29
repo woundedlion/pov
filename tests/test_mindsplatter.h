@@ -424,17 +424,7 @@ inline void test_mindsplatter_saturated_quadrant_sink_parity() {
 
   const Snapshot source = saturated_snapshot<W, H>();
 
-  struct Quadrant {
-    int x0, x1, y0, y1;
-  };
-  constexpr Quadrant QUADRANTS[] = {
-      {0, W / 2, 0, H / 2},
-      {W / 2, W, 0, H / 2},
-      {0, W / 2, H / 2, H},
-      {W / 2, W, H / 2, H},
-  };
-
-  for (const Quadrant &quadrant : QUADRANTS) {
+  for (const ClipWindow &quadrant : quadrant_clips<W, H>()) {
     reset_globals();
     const ScopedTemporalSampling still(false);
     MS effect;

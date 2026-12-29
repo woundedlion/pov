@@ -62,3 +62,7 @@ class FlashWindow(unittest.TestCase):
         off = window.features(self.moved, self.source, native.FetchConfig(prefetch_bytes=0))
         self.assertEqual(off["flash_buffer_hits_gained"], 0)
         self.assertEqual(off["flash_stall_us_saved"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

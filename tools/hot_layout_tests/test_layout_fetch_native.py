@@ -115,3 +115,7 @@ class OrderedFetch(unittest.TestCase):
         for runs in (np.zeros((2, 4), dtype=np.int32), np.zeros((2, 8), np.uint32)[:, ::2], None):
             with self.assertRaises(ValueError):
                 native.fetch_replay(runs, np.zeros(1, np.uint32), np.empty((0, 5), np.uint32))
+
+
+if __name__ == "__main__":
+    unittest.main()

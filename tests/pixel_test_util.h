@@ -364,6 +364,16 @@ struct ClipWindow {
   int x1; /**< Exclusive right column. */
 };
 
+/** @brief Splits the display into quadrants.
+ * @tparam W,H Display dimensions.
+ * @return The four quadrants in row-major order. */
+template <int W, int H> constexpr std::array<ClipWindow, 4> quadrant_clips() {
+  return {{{0, H / 2, 0, W / 2},
+           {0, H / 2, W / 2, W},
+           {H / 2, H, 0, W / 2},
+           {H / 2, H, W / 2, W}}};
+}
+
 /** @brief Appends the displayed window in row-major order.
  * @tparam Fx Effect type.
  * @param fx Effect to read.

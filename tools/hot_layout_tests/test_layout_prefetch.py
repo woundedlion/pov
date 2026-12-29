@@ -75,3 +75,7 @@ class PrefetchMoves(unittest.TestCase):
         hot, _ = hl.phase_relocations(ref.program, ref.owners, ref.gated_by_effect, ref.zones["hot"], [],
                                       ref.alignments, ref.start, trial["recipe"]["departure"]["relocations"])
         self.assertEqual(hot.index(ref.key_by_selector["b"]), hot.index(ref.key_by_selector["a"]) + 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

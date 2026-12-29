@@ -178,9 +178,7 @@ inline void case_timeline_pinned_after_cancelled_perpetual() {
  */
 inline void case_timeline_pinned_add_on_full_timeline() {
   Timeline tl;
-  float sink = 0.0f;
-  for (int i = 0; i < Timeline::MAX_EVENTS; ++i)
-    tl.add(0, Animation::Transition(sink, 1.0f, 10, math::ease_linear));
+  death_fill_timeline(tl);
   tl.add_get(0, Animation::PeriodicTimer(1, [](Canvas &) {}, {.repeat = true}),
              opaque(Timeline::Pin::PINNED));
 }
@@ -850,9 +848,7 @@ inline void case_timeline_clear_hook_adds_event() {
  */
 inline void case_segue_sprite_no_slot() {
   Timeline tl;
-  float sink = 0.0f;
-  while (Timeline::remaining() > 0)
-    tl.add(0, Animation::Transition(sink, 1.0f, 1000, math::ease_linear));
+  death_fill_timeline(tl);
   Segue::schedule_faded_sprite(tl, [](Canvas &, float) {}, 4, 1);
 }
 
@@ -922,9 +918,8 @@ inline void case_random_walk_nonfinite_options() {
 /** @brief A required event traps on a full timeline. */
 inline void case_timeline_required_no_event_slot() {
   Timeline tl;
+  death_fill_timeline(tl);
   float sink = 0.0f;
-  for (int i = 0; i < Timeline::MAX_EVENTS; ++i)
-    tl.add(0, Animation::Transition(sink, 1.0f, 10, math::ease_linear));
   tl.add_required(0, Animation::Transition(sink, 1.0f, 10, math::ease_linear));
 }
 
@@ -988,8 +983,7 @@ inline void case_plateau_boundary_full_timeline() {
   Segue::PlateauHold hold;
   hold.arm_plateau_end(timeline, 1);
   death_admitted();
-  while (Timeline::remaining() > 0)
-    (void)timeline.add(0, Animation::PeriodicTimer(1, [](Canvas &) {}));
+  death_fill_timeline(timeline);
   hold.arm_plateau_end(timeline, 1);
 }
 

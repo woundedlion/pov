@@ -95,3 +95,7 @@ class RingPacking(unittest.TestCase):
         for colors in ({}, {"A": True}, {"A": -1}, {"A": 512}, {"A": 0, "X": 3}):
             with self.subTest(colors=colors), self.assertRaises(hl.LayoutError):
                 pack_colored_zones(ref, colors)
+
+
+if __name__ == "__main__":
+    unittest.main()

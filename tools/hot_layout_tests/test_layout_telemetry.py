@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 import sys
 from types import SimpleNamespace
+import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fixtures import TempDirCase
@@ -108,3 +109,7 @@ class JournalTests(TempDirCase):
         self._open(rebuild=True)
         self.assertEqual(len(read_events(self.path)), 3)
         self.assertTrue(self.path.read_bytes().startswith(prior))
+
+
+if __name__ == "__main__":
+    unittest.main()

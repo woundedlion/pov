@@ -89,27 +89,18 @@ template <int W, int H> void check_geometry(float north, float south) {
               });
     HS_EXPECT_NEAR(energy, pole ? 1.0f : 0.75f, 1e-6f);
   }
-  int lit = 0;
-  int lit_endpoint_rows[2] = {0, 0};
+  size_t lit = 0, lit_north = 0, lit_south = 0;
   hs_test::pole_geometry::check_feedback_device_budget<W, H>(
       [&](const auto &feedback) {
-        for (int y = 0; y < H; ++y)
-          for (int x = 0; x < W; ++x) {
-            const Pixel &p = feedback.get_pixel(x, y);
-            if (hs_test::is_black(p))
-              continue;
-            ++lit;
-            if (y == 0)
-              ++lit_endpoint_rows[0];
-            if (y == H - 1)
-              ++lit_endpoint_rows[1];
-          }
+        lit = hs_test::count_lit_region<W, H>(feedback);
+        lit_north = hs_test::count_lit_region(feedback, W, 1);
+        lit_south = lit - hs_test::count_lit_region(feedback, W, H - 1);
       });
-  HS_EXPECT_GT(lit, 0);
+  HS_EXPECT_GT(lit, size_t{0});
   if (!Field::HAS_NORTH_POLE)
-    HS_EXPECT_GT(lit_endpoint_rows[0], 0);
+    HS_EXPECT_GT(lit_north, size_t{0});
   if (!Field::HAS_SOUTH_POLE)
-    HS_EXPECT_GT(lit_endpoint_rows[1], 0);
+    HS_EXPECT_GT(lit_south, size_t{0});
 }
 
 void check_polar_edge_history() {
@@ -179,18 +170,18 @@ int run_runtime_display_geometry() {
   if (!hs_test::require_ci_smoke_frames())
     return 1;
   hs_test::ModuleFixture fixture("runtime display geometry");
-  check_geometry<96, 48>(0.0f, math::PI_F);
+  HS_RUN((check_geometry<96, 48>), 0.0f, math::PI_F);
   for (const auto endpoints :
        {std::pair{0.02f, 0.98f}, std::pair{0.0f, 0.8f}, std::pair{0.2f, 1.0f},
         std::pair{0.25f, 0.75f}, std::pair{0.0f, 1.0f}}) {
     const float north = endpoints.first * math::PI_F;
     const float south = endpoints.second * math::PI_F;
     HS_EXPECT_TRUE(math::set_display_geometry(north, south));
-    check_geometry<96, 48>(north, south);
-    check_geometry<288, 144>(north, south);
+    HS_RUN((check_geometry<96, 48>), north, south);
+    HS_RUN((check_geometry<288, 144>), north, south);
   }
-  check_polar_edge_history();
-  check_pulled_star_fringe();
+  HS_RUN(check_polar_edge_history);
+  HS_RUN(check_pulled_star_fringe);
   HS_EXPECT_TRUE(
       math::set_display_geometry(0.02f * math::PI_F, 0.98f * math::PI_F));
   HS_RUN(hs_test::FeedbackWhiteBox::test_saturated_offset_holds_infill);
@@ -221,9 +212,11 @@ int run_ashcloud_camera() {
   HS_EXPECT_TRUE(
       math::set_display_geometry(.02f * math::PI_F, .98f * math::PI_F));
   math::init_geometry_luts<288, 144>();
-  hs_test::composed_effect_tests::test_ash_cloud_shared_column_qualification();
-  hs_test::composed_effect_tests::test_ash_cloud_shared_color_identity();
-  hs_test::composed_effect_tests::test_ash_cloud_shared_column_fallbacks();
+  HS_RUN(hs_test::composed_effect_tests::
+             test_ash_cloud_shared_column_qualification);
+  HS_RUN(hs_test::composed_effect_tests::test_ash_cloud_shared_color_identity);
+  HS_RUN(
+      hs_test::composed_effect_tests::test_ash_cloud_shared_column_fallbacks);
   return fixture.result();
 }
 } // namespace

@@ -1258,9 +1258,7 @@ inline void check_document_values(const char *name) {
           family.*(field.member) = missing;
         }
     };
-    built.visit([&]<typename Resource>(auto &family) {
-      poison.template operator()<Resource>(family);
-    });
+    built.visit(poison);
     built.visit([&]<typename Resource>(auto &family) {
       if constexpr (Resource::KIND == Pullback::ResourceKind::MODULATION) {
         family.modulation.mechanic.amount = missing;

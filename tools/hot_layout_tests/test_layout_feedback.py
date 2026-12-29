@@ -145,3 +145,7 @@ class FeedbackTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     flash_layout._cmd_search(parser.parse_args(base + flags))
             read.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

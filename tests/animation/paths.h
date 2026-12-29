@@ -8,7 +8,6 @@
 #pragma once
 
 #include "core/animation/animation.h"
-#include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include "tests/vec_test_util.h"
 

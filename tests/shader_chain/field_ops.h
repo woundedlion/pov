@@ -7,6 +7,7 @@
 /** @file field_ops.h
  * @brief Field operator tests and reference stages. */
 
+#include "core/math/periodic.h"
 #include "tests/shader_chain_fixture.h"
 #include "tests/shader_chain/default_chain_mirror.h"
 
@@ -17,10 +18,6 @@ namespace hs_test::shader_chain_tests {
 inline void test_shader_chain_fragment_coordinate() {
   using namespace PB::Transfer;
   using P = FragmentCoordinateParams;
-  const auto circular_gap = [](float a, float b) {
-    const float d = fabsf(a - b);
-    return fminf(d, 1 - d);
-  };
   const auto read = [](const P &params, float progress, float length,
                        float piece = 0, float identity = 0) {
     Fragment f;
@@ -38,7 +35,8 @@ inline void test_shader_chain_fragment_coordinate() {
     params.repeats = static_cast<float>(n);
     for (float t : {.01f, .23f, .51f, .91f})
       HS_EXPECT_NEAR(read(params, t, 3), math::wrap_t(n * t), 1e-6f);
-    HS_EXPECT_LT(circular_gap(read(params, 1 - 1e-6f, 3), read(params, 0, 3)),
+    HS_EXPECT_LT(math::shortest_distance(read(params, 1 - 1e-6f, 3),
+                                         read(params, 0, 3), 1.0f),
                  1e-4f);
     HS_EXPECT_EQ(read(params, 1, 3), 0.0f);
   }
@@ -60,9 +58,10 @@ inline void test_shader_chain_fragment_coordinate() {
   params.repeats = 3;
   for (float entry : {0.0f, 7.0f, 1443.0f}) {
     HS_EXPECT_NEAR(read(params, .5f, 1, entry + .25f), .75f, 1e-3f);
-    HS_EXPECT_LT(circular_gap(read(params, .5f, 1, entry + 1 - 1e-3f),
-                              read(params, .5f, 1, entry + 1)),
-                 1e-2f);
+    HS_EXPECT_LT(
+        math::shortest_distance(read(params, .5f, 1, entry + 1 - 1e-3f),
+                                read(params, .5f, 1, entry + 1), 1.0f),
+        1e-2f);
   }
 
   params.read = P::IDENTITY;

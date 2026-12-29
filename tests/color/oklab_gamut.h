@@ -733,8 +733,8 @@ inline void test_gamut_lut_release_and_passthrough() {
   OKLab near_edge = oklch_to_oklab({0.6f, 0.144f, 1.0f});
   const auto cell =
       gamut_cell(gamut_lut(), near_edge.L, near_edge.a, near_edge.b);
-  const size_t cell_offset =
-      (cell.lightness_index * gamut_lut().angle_steps + cell.angle_index) * 2;
+  const int cell_offset = ::detail::gamut_entry_offset(
+      gamut_lut().angle_steps, cell.lightness_index, cell.angle_index);
   const float c_lo = gamut_lut().table[cell_offset] * GAMUT_LUT_INV_SCALE;
   HS_EXPECT_GT(0.144f, c_lo);
   kept = gamut_clip_preserve_chroma(near_edge);
@@ -771,12 +771,10 @@ inline void test_gamut_lut_boundary_scale_rounding() {
   HS_EXPECT_EQ(scaled.L, 0.5f);
   const GamutLut &lut = GAMUT_LUT_MASTER;
   const GamutCell cell = gamut_cell(lut, 0.5f, 0.4f, 0.3f);
+  const int cell_offset = ::detail::gamut_entry_offset(
+      lut.angle_steps, cell.lightness_index, cell.angle_index);
   const float boundary =
-      static_cast<float>(lut.table[(cell.lightness_index * lut.angle_steps +
-                                    cell.angle_index) *
-                                   2]) *
-          GAMUT_LUT_INV_SCALE -
-      GAMUT_CLIP_MARGIN;
+      lut.table[cell_offset] * GAMUT_LUT_INV_SCALE - GAMUT_CLIP_MARGIN;
   const float chroma = std::hypot(scaled.a, scaled.b);
   HS_EXPECT_GE(chroma, boundary * (1.0f - 2e-3f));
   HS_EXPECT_LE(chroma, boundary * (1.0f + 1e-6f));
