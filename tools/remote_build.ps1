@@ -192,7 +192,7 @@ function Save-Finished($Record, $FinalState) {
 }
 
 function Save-Failure($Record, $Message) {
-    if ($Record.state -notin @('remote-unknown', 'remote-failed')) { $Record.state = 'failed' }
+    if ($Record.state -notin @('remote-unknown', 'remote-failed', 'abandoned')) { $Record.state = 'failed' }
     $Record.finishedAt = [DateTime]::UtcNow.ToString('o')
     $Record | Add-Member -NotePropertyName error -NotePropertyValue $Message -Force
     Save-Run $Record

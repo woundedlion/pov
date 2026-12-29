@@ -70,7 +70,7 @@ if ($Status -or $Build -or $Install) {
     function Get-Tree { return @{} }
     function Get-Pair { return @{slot = 'gram-0123456789abcdef0123'; daydream = @{root = $state}} }
     function Invoke-Logged($Program, $Arguments) {
-        if ($Status -and $Arguments[1] -eq "$worker status $slot") { return $StatusCode }
+        if (($Status -or $Install) -and $Arguments[1] -eq "$worker status $slot") { return $StatusCode }
         throw 'Unexpected external command'
     }
     if ($Build) {
@@ -247,6 +247,13 @@ class RemoteBuildTests(unittest.TestCase):
         result = self.run_harness(*status, "-Abandon")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(request.read_text(encoding="utf-8"))["state"], "abandoned")
+
+    def test_install_keeps_abandoned_state_while_worker_is_running(self):
+        request = self.make_interrupted_build("running", None, request_job="install", state="abandoned")
+        result = self.run_harness(self.root, "-Install", "-RunId", request.parent.name)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("pending or unknown", result.stderr)
+        self.assertEqual(self.latest_request()["state"], "abandoned")
 
     def test_status_retries_failed_zip_verification_before_passing_build(self):
         archive = self.root / "engine.zip"
