@@ -35,6 +35,11 @@ class TestParse(unittest.TestCase):
             "core/a.h", 12, "edge_offset(const Point &p, int &axis) const",
             "function", "SDF::WireLattice"))
 
+    def test_normalizes_path_and_preserves_command_backslashes(self):
+        path = f"{PREFIX}/core/a.h".replace("/", "\\")
+        message = r"Unknown command \foo"
+        self.assertEqual(cov.parse(f"{path}:12: warning: {message}", ROOT), [
+            cov.Undocumented("core/a.h", 12, message, "warning", "")])
 
     def test_incomplete_warning_keeps_continuation(self):
         text = (f"{PREFIX}/core/a.h:12: warning: The following parameter of "

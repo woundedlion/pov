@@ -93,7 +93,7 @@ def parse(text: str, root: Path) -> list[Undocumented]:
                                       f"{last.name} {raw.strip()}", "warning",
                                       ""))
             continue
-        line = raw.strip().replace("\\", "/")
+        line = raw.strip()
         match = _WARNING_RE.match(line)
         other = None if match else _ANY_WARNING_RE.match(line)
         if not match and not other:
