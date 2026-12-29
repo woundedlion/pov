@@ -435,7 +435,7 @@ if ($Action -eq 'pair' -and !$DaydreamRoot) { throw 'Specify -DaydreamRoot for a
 if ($DaydreamRoot -and $Action -ne 'pair') { throw 'Use the pair action to register a Daydream destination first.' }
 if ($NativeOnly -and $Action -ne 'test') { throw '-NativeOnly applies only to test.' }
 if ($RunId -and $Action -notin @('status', 'install')) { throw '-RunId applies only to status and install.' }
-if ($WorkerRunId -and !$RunId) { throw '-WorkerRunId requires the local -RunId.' }
+if ($WorkerRunId -and ($Action -ne 'status' -or !$RunId)) { throw '-WorkerRunId requires status -RunId <id>.' }
 if ($Abandon -and ($Action -ne 'status' -or !$RunId)) { throw '-Abandon requires status -RunId <id>.' }
 
 try {

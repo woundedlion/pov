@@ -20,7 +20,8 @@ CONTROLLER = Path(__file__).resolve().parents[1] / "remote_build.ps1"
 HARNESS = """
 param([string] $Controller, [string] $Bundle, [switch] $Status, [switch] $Build, [switch] $Install,
       [string] $HsRoot, [string] $DdRoot, [switch] $Primary,
-      [string] $RunId, [switch] $Abandon, [int] $StatusCode = 0, [long] $WorkerCode = 0)
+      [string] $RunId, [string] $WorkerRunId, [switch] $Abandon, [int] $StatusCode = 0,
+      [long] $WorkerCode = 0)
 $ErrorActionPreference = 'Stop'
 $parseErrors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile(
@@ -46,7 +47,7 @@ if ($HsRoot) {
     (Get-Pair $hs $dd).slot
     exit 0
 }
-if ($Install) {
+if ($Install -and !$RunId) {
     $runDirectory = $Bundle
     $pointer = Join-Path $runDirectory 'latest'
     Write-Text $pointer 'fixture'
@@ -61,8 +62,9 @@ if ($Install) {
     Install-Result @{id = 'fixture'; exitCodes = [pscustomobject]@{}} $pointer $null
     exit 0
 }
-if ($Status -or $Build) {
-    $Action = if ($Build) { 'build' } else { 'status' }
+if ($Status -or $Build -or $Install) {
+    $Action = if ($Build) { 'build' } elseif ($Install) { 'install' } else { 'status' }
+    $HolosphereRoot = $Bundle
     $failureCode = 1
     $state = $Bundle
     function Get-Tree { return @{} }
@@ -93,9 +95,10 @@ if ($Status -or $Build) {
         return $true
     }
     $main = $ast.EndBlock.Statements | Where-Object {
+        $_ -is [System.Management.Automation.Language.IfStatementAst] -or
         $_ -is [System.Management.Automation.Language.TryStatementAst]
     }
-    . ([scriptblock]::Create($main.Extent.Text))
+    . ([scriptblock]::Create($main.Extent.Text -join [Environment]::NewLine))
     exit 0
 }
 Expand-Engine $Bundle
@@ -184,7 +187,7 @@ class RemoteBuildTests(unittest.TestCase):
         self.assertIn("inconsistent final worker result", result.stderr)
         self.assertEqual(self.latest_request()["state"], "remote-unknown")
 
-    def make_interrupted_build(self, stage, exit_code, **fields):
+    def make_interrupted_build(self, stage, exit_code, *, request_job="build", state="remote-unknown", **fields):
         slot = "gram-0123456789abcdef0123"
         run_id = uuid.uuid4().hex
         directory = self.root / "slots" / slot / run_id
@@ -192,16 +195,25 @@ class RemoteBuildTests(unittest.TestCase):
         (directory.parent / "latest").write_text(run_id, encoding="utf-8")
         request = directory / "request.json"
         request.write_text(json.dumps({
-            "slot": slot, "id": run_id, "workerRunId": run_id, "job": "build",
-            "state": "remote-unknown", "remoteStartedAt": "2026-12-01T00:00:00Z",
+            "slot": slot, "id": run_id, "workerRunId": run_id, "job": request_job,
+            "state": state, "remoteStartedAt": "2026-12-01T00:00:00Z",
             "exitCodes": {}, "finishedAt": None, "packageStagedAt": None,
             "hs": "b" * 40, "dd": "c" * 40,
         }), encoding="utf-8")
         (self.root / "result.json").write_text(json.dumps({
-            "slot": slot, "run": run_id, "job": "build", "stage": stage, "exit_code": exit_code,
+            "slot": slot, "run": run_id, "job": request_job, "stage": stage, "exit_code": exit_code,
             "engine": "b" * 40, "frontend": "c" * 40, **fields,
         }), encoding="utf-8")
         return request
+
+    def test_install_rejects_worker_id_without_changing_the_request(self):
+        request = self.make_interrupted_build("passed", 0, request_job="install", state="remote-completed")
+        original = request.read_bytes()
+        result = self.run_harness(self.root, "-Install", "-RunId", request.parent.name,
+                                  "-WorkerRunId", uuid.uuid4().hex)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(request.read_bytes(), original)
+        self.assertIn("-WorkerRunId requires status -RunId", result.stderr)
 
     def test_status_requires_matching_worker_result(self):
         for overrides in (
