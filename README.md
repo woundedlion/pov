@@ -1974,7 +1974,8 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── branch_growth.h         Fixed-capacity spherical branching growth simulation
 │   │   ├── branch_growth/          Branch growth implementation parts
 │   │   │   ├── event_queue.h       Arena-backed priority queue for structural events
-│   │   │   └── layout.h            Parameters, packed pool records and planning helpers
+│   │   │   ├── layout.h            Parameters, packed pool records and planning helpers
+│   │   │   └── scan_pack.h         Scan group, join and node packing
 │   │   ├── timeline.h              TimelineEvent inline storage + the Timeline scheduler
 │   │   ├── opleg.h                 OpLeg umbrella: morph leg interface and state
 │   │   ├── opleg/                  Morph leg implementation parts
