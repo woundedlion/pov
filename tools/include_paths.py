@@ -42,7 +42,7 @@ FORBIDDEN_PREFIXES = {
                                       "core/render/", "core/control/", "core/color/"),
     "hardware/": ("effects/", "targets/", "workbench/", "tests/"),
     "effects/": ("targets/", "workbench/", "hardware/", "tests/"),
-    "workbench/": ("effects/", "targets/"),
+    "workbench/": ("effects/", "targets/", "tests/"),
     "tools/pc_sampler.h": ("effects/", "targets/", "workbench/", "tests/"),
     "tools/profile_isr_window.h": ("effects/", "targets/", "workbench/", "tests/"),
     "tools/profile_clock.h": ("effects/", "targets/", "workbench/", "tests/"),

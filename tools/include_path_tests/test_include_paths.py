@@ -80,7 +80,7 @@ class IncludePathsTests(unittest.TestCase):
             "core/": ("effects/", "targets/", "workbench/", "hardware/", "tests/", "tools/"),
             "hardware/": ("effects/", "targets/", "workbench/", "tests/"),
             "effects/": ("targets/", "workbench/", "hardware/", "tests/"),
-            "workbench/": ("effects/", "targets/"),
+            "workbench/": ("effects/", "targets/", "tests/"),
         }
         for prefix, forbidden in rules.items():
             for target_prefix in forbidden:

@@ -52,7 +52,7 @@ include directory; generated build headers use their build directory.
 `effects/`, `targets/`, `workbench/`, `hardware/`, `tests/` and `tools/`;
 `hardware/` excludes `effects/`, `targets/`, `workbench/` and `tests/`;
 `effects/` excludes `targets/`, `workbench/`, `hardware/` and `tests/`;
-`workbench/` excludes `effects/` and `targets/`. `core/pattern/` excludes
+`workbench/` excludes `effects/`, `targets/` and `tests/`. `core/pattern/` excludes
 `core/color/`, `core/render/`, `core/control/` and `core/animation/`.
 `FORBIDDEN_PREFIXES` in `tools/include_paths.py` also defines file-specific
 layers for pattern and color modulation headers. Vendored core code and
