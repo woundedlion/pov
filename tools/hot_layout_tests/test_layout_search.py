@@ -378,11 +378,17 @@ class SearchPhaseTests(TempDirCase):
         self.assertEqual(list(drifted.evaluated.values()), list(first.evaluated.values())[1:])
         self.assertIsNone(drifted.pending)
 
-        del saved["candidates"][1]["workload_evaluations"]["tight"]["window_deltas"]
-        path.write_text(json.dumps(saved))
-        damaged = self.session(path=path)
-        damaged.restore()
-        self.assertEqual((damaged.evaluated, damaged.order, damaged.pending), ({}, [], None))
+        candidate = saved["candidates"][1]
+        evaluation = candidate["workload_evaluations"]["tight"]
+        for record, name in ((candidate, "moved_bytes"), (evaluation, "window_deltas"),
+                             (evaluation, "holds_under_alternatives"), (evaluation, "prediction_falsified")):
+            with self.subTest(missing=name):
+                value = record.pop(name)
+                path.write_text(json.dumps(saved))
+                record[name] = value
+                damaged = self.session(path=path)
+                damaged.restore()
+                self.assertEqual((damaged.evaluated, damaged.order, damaged.pending), ({}, [], None))
 
     def test_candidate_ids_skip_journaled_proposals_and_resume_unfinished_ones(self):
         session = self.session(journal_path=self.root / "search.jsonl")

@@ -655,37 +655,32 @@ def _candidate_from_checkpoint(
 ) -> EvaluatedSearchCandidate:
     """Restore a scored candidate after its recipe has been resolved."""
     evals_restored: dict[str, lm.WorkloadEvaluation] = {}
-    for w_id, evd in entry.get("workload_evaluations", {}).items():
+    for w_id, evd in entry["workload_evaluations"].items():
         evals_restored[w_id] = lm.WorkloadEvaluation(
             evidence_level=str(evd["evidence_level"]),
             validated=bool(evd["validated"]),
             predicted_peak_u_us=(
                 float(evd["predicted_peak_u_us"])
-                if evd.get("predicted_peak_u_us") is not None
+                if evd["predicted_peak_u_us"] is not None
                 else None
             ),
             anchor_peak_us=(
                 float(evd["anchor_peak_us"])
-                if evd.get("anchor_peak_us") is not None
+                if evd["anchor_peak_us"] is not None
                 else None
             ),
-            allowances_us=evd.get("allowances_us"),
-            control_peaks_us={
-                str(k): float(v)
-                for k, v in dict(evd.get("control_peaks_us", {})).items()
-            },
-            trace_source=str(evd.get("trace_source", lr.EMULATOR_TRACE_SOURCE)),
-            prediction_falsified=bool(evd.get("prediction_falsified", False)),
-            provisional=bool(evd.get("provisional", False)),
-            affected=bool(evd.get("affected", False)),
-            touches_shared_line=bool(evd.get("touches_shared_line", False)),
-            holds_under_alternatives=bool(evd.get("holds_under_alternatives", True)),
-            untraced_frames_unverified=bool(
-                evd.get("untraced_frames_unverified", False)
-            ),
-            line_crossings=int(evd.get("line_crossings", 0)),
-            jump_distance=int(evd.get("jump_distance", 0)),
-            unknowns=tuple(str(u) for u in evd.get("unknowns", ())),
+            allowances_us=evd["allowances_us"],
+            control_peaks_us={str(k): float(v) for k, v in evd["control_peaks_us"].items()},
+            trace_source=str(evd["trace_source"]),
+            prediction_falsified=bool(evd["prediction_falsified"]),
+            provisional=bool(evd["provisional"]),
+            affected=bool(evd["affected"]),
+            touches_shared_line=bool(evd["touches_shared_line"]),
+            holds_under_alternatives=bool(evd["holds_under_alternatives"]),
+            untraced_frames_unverified=bool(evd["untraced_frames_unverified"]),
+            line_crossings=int(evd["line_crossings"]),
+            jump_distance=int(evd["jump_distance"]),
+            unknowns=tuple(str(u) for u in evd["unknowns"]),
             assumption_peaks_us=dict(evd["assumption_peaks_us"]),
             window_deltas=tuple(lm.FrameRefillDelta(**d) for d in evd["window_deltas"]),
             frame_predictions_us=tuple(evd["frame_predictions_us"]),
@@ -693,28 +688,23 @@ def _candidate_from_checkpoint(
     lay = lm.CandidateLayout(
         candidate_id=str(entry["candidate_id"]),
         workload_evaluations=evals_restored,
-        moved_bytes=int(entry.get("moved_bytes", resolved.moved_bytes)),
-        padding_bytes=int(entry.get("padding_bytes", resolved.padding_bytes)),
-        locality_cost=int(entry.get("locality_cost", 0)),
+        moved_bytes=int(entry["moved_bytes"]),
+        padding_bytes=int(entry["padding_bytes"]),
+        locality_cost=int(entry["locality_cost"]),
         canonical_recipe_key=resolved.canonical_key,
-        moved_unknown_workloads=tuple(
-            str(w) for w in entry.get("moved_unknown_workloads", ())
-        ),
+        moved_unknown_workloads=tuple(str(w) for w in entry["moved_unknown_workloads"]),
     )
     return EvaluatedSearchCandidate(
         candidate_id=str(entry["candidate_id"]),
         resolved=resolved,
         layout=lay,
         total_refills_by_workload={
-            str(k): int(v)
-            for k, v in dict(entry.get("total_refills_by_workload", {})).items()
+            str(k): int(v) for k, v in entry["total_refills_by_workload"].items()
         },
         changed_interval_signature=_interval_signature(resolved.recipe),
         conflicting_sets_by_workload={
             str(k): frozenset(int(s) for s in v)
-            for k, v in dict(
-                entry.get("conflicting_sets_by_workload", {})
-            ).items()
+            for k, v in entry["conflicting_sets_by_workload"].items()
         },
     )
 
