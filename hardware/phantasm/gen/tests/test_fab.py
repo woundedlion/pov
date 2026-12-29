@@ -24,6 +24,7 @@ import heal_clearance  # noqa: E402
 import sexp  # noqa: E402
 from kicad_common import F, property_value  # noqa: E402
 from kicad_env import expected_nodes, footprints_by_ref, read  # noqa: E402
+from pcb_model import schematic_components  # noqa: E402
 
 
 def checked_rule_count(project):
@@ -1041,18 +1042,24 @@ class PartCatalogTests(unittest.TestCase):
                         fab.validate_part_catalog(metadata, {ref: {"value": value, "footprint": footprint}})
 
     def test_accepts_every_assigned_part(self):
-        metadata = {
-            ref: {"lcsc": lcsc}
-            for ref, lcsc in fab.LCSC_BY_REF.items()
-        }
-
-        fab.validate_part_catalog(metadata)
+        for revision in ("1.1", "1.2"):
+            with self.subTest(revision=revision):
+                schematic = committed_project(revision) / "phantasm.kicad_sch"
+                comps = {c.ref: c._asdict() for c in schematic_components(schematic)}
+                assignments = fab.LCSC_BY_REF.copy()
+                if revision == "1.1":
+                    for ref in ("R_TX", "R_DATA_PD", "R_CLK_PD"):
+                        del assignments[ref]
+                else:
+                    assignments.update(fab.REV12_LCSC_BY_REF)
+                metadata = {ref: {"lcsc": lcsc} for ref, lcsc in assignments.items()}
+                fab.validate_part_catalog(metadata, comps)
 
     def test_rejects_unmapped_supplier_part(self):
         with self.assertRaisesRegex(
                 fab.PartCatalogError,
                 "X1: LCSC C999999999 has no catalog entry"):
-            fab.validate_part_catalog({"X1": {"lcsc": "C999999999"}})
+            fab.validate_part_catalog({"X1": {"lcsc": "C999999999"}}, {})
 
     def test_rejects_a_catalog_entry_no_reference_names(self):
         catalog = dict(fab.PART_BY_LCSC)
@@ -1061,15 +1068,11 @@ class PartCatalogTests(unittest.TestCase):
             "mpn": "NOPART",
             "description": "unassigned",
         }
-        metadata = {
-            ref: {"lcsc": lcsc}
-            for ref, lcsc in fab.LCSC_BY_REF.items()
-        }
         with mock.patch.object(fab, "PART_BY_LCSC", catalog):
             with self.assertRaisesRegex(
                     fab.PartCatalogError,
                     "LCSC C999999999: catalog entry no reference is assigned"):
-                fab.validate_part_catalog(metadata)
+                fab.validate_part_catalog({}, {})
 
 
 class CommandRunTests(unittest.TestCase):

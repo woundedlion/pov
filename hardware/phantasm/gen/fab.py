@@ -955,7 +955,7 @@ def passive_value(value):
     return Decimal(f"{number}e{exponent}")
 
 
-def validate_part_catalog(assembly_metadata, comps=None):
+def validate_part_catalog(assembly_metadata, comps):
     """Check every assignment against the catalog, and the catalog for orphans.
 
     An entry no reference names is drift the assignment side cannot report.
@@ -972,8 +972,6 @@ def validate_part_catalog(assembly_metadata, comps=None):
             if not str(part.get(field, "")).strip():
                 diagnostics.append(
                     f"{ref}: LCSC {lcsc} catalog {field} is blank")
-        if comps is None:
-            continue
         value = comps[ref]["value"]
         if "schematic_value" in part and value != part["schematic_value"]:
             diagnostics.append(f"{ref}: {value!r} does not match LCSC {lcsc} {part['schematic_value']!r}")
