@@ -437,6 +437,9 @@ constexpr uint32_t symbol_pulse_count(Symbol s) {
   }
 }
 
+static_assert(MAX_SYMBOL_PULSE_GAPS ==
+              static_cast<int32_t>(symbol_pulse_count(Symbol::ZERO_EPOCH)) - 1);
+
 /**
  * @brief Which boundary a symbol marks.
  * @param s Symbol to inspect.
