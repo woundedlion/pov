@@ -313,10 +313,23 @@ class PassContext:
     build_audit: BuildAuditResult
     model: lr.ModelRecord
     state_dir: Path
+    checkpoint_path: Path
+    ledger_path: Path
     hooks: PipelineHooks
     cache: lc.StageCache
     save_cp: Callable[[], None]
     out: Any
+
+    def outcome(self, exit_code: int, status: str, **paths: Path | None) -> PipelineOutcome:
+        """Return the pass result with its checkpoint, ledger and optional artifacts."""
+        return PipelineOutcome(
+            exit_code=exit_code,
+            status=status,
+            state_dir=self.state_dir,
+            checkpoint_path=self.checkpoint_path,
+            ledger_path=self.ledger_path,
+            **paths,
+        )
 
 
 @dataclass(frozen=True)
@@ -2267,7 +2280,6 @@ def _run_pending_traces(
 def _auto_trace_workloads(
     ctx: PassContext,
     *,
-    ledger_path: Path,
     stage: dict[str, Any],
     shipping_baseline_runs: Callable[[], list[lq.HardwareRun]],
 ) -> tuple[list[ls.SearchWorkload], list[str]]:
@@ -2306,9 +2318,9 @@ def _auto_trace_workloads(
             baseline_runs_s3 = shipping_baseline_runs()
             stage["baseline"] = _control_identity({"reference": baseline_runs_s3})
         if baseline_runs_s3:
-            s3_ledger = lq.CaptureLedger.load(ledger_path)
+            s3_ledger = lq.CaptureLedger.load(ctx.ledger_path)
             s3_ledger.register_runs(baseline_runs_s3)
-            s3_ledger.save(ledger_path)
+            s3_ledger.save(ctx.ledger_path)
         if config.device_observations_path is None:
             hw_obs, hw_peaks = _observations_and_peaks_from_runs(baseline_runs_s3)
             device_obs_map = _merge_device_observations(device_obs_map, hw_obs)
@@ -2590,8 +2602,6 @@ def _trace_stage(
     ctx: PassContext,
     *,
     checkpoint: dict[str, Any],
-    checkpoint_path: Path,
-    ledger_path: Path,
     reset_stages_if_changed: Callable[[str, str], None],
     shipping_baseline_runs: Callable[[], list[lq.HardwareRun]],
     image_digest: str,
@@ -2661,7 +2671,6 @@ def _trace_stage(
     if use_auto_trace:
         workloads, skipped_below_floor = _auto_trace_workloads(
             ctx,
-            ledger_path=ledger_path,
             stage=st3,
             shipping_baseline_runs=shipping_baseline_runs,
         )
@@ -2708,13 +2717,7 @@ def _trace_stage(
             ctx.save_cp()
             print(f"traces_and_floors blocked: {reason}", file=ctx.out)
             print(ctx.cache.summary(), file=ctx.out)
-            return PipelineOutcome(
-                exit_code=EXIT_BLOCKED,
-                status="blocked",
-                state_dir=state_dir,
-                checkpoint_path=checkpoint_path,
-                ledger_path=ledger_path,
-            )
+            return ctx.outcome(EXIT_BLOCKED, "blocked")
 
         if not use_auto_trace:
             skipped_below_floor = _supplied_trace_floors(
@@ -3023,7 +3026,6 @@ def _select_on_device(
     policy: lq.EvaluationPolicy,
     finalists_to_measure: Sequence[lq.ShortlistFinalist],
     control_runs: Mapping[str, Sequence[lq.HardwareRun]],
-    ledger_path: Path,
     capture_code: str,
     measurer_id: str,
     calibration_digests: frozenset[str],
@@ -3040,11 +3042,11 @@ def _select_on_device(
     stage["captures"] = saved_captures
     ctx.save_cp()
 
-    ledger = lq.CaptureLedger.load(ledger_path)
+    ledger = lq.CaptureLedger.load(ctx.ledger_path)
     port_by_effect: dict[str, str] = {}
     used_real_boards = False
     ledger.register_runs((), control_runs)
-    ledger.save(ledger_path)
+    ledger.save(ctx.ledger_path)
     for run in control_runs.get("reference", ()):
         if run.port:
             for slot in run.slots:
@@ -3092,7 +3094,7 @@ def _select_on_device(
             ctx.save_cp()
             reused_cand, reused_ctrl = _deserialize_capture(reused)
             ledger.register_runs(reused_cand, reused_ctrl)
-            ledger.save(ledger_path)
+            ledger.save(ctx.ledger_path)
             print(f"device_select: reused cached capture for {cap_key}", file=ctx.out)
             return reused_cand, reused_ctrl
 
@@ -3117,7 +3119,7 @@ def _select_on_device(
             )
         cand_runs, extra_ctrl = lq.unpack_measurement(provided)
         ledger.register_runs(cand_runs, extra_ctrl)
-        ledger.save(ledger_path)
+        ledger.save(ctx.ledger_path)
 
         saved_captures[cap_key] = {
             "candidate_runs": [r.to_dict() for r in cand_runs],
@@ -3161,7 +3163,7 @@ def _select_on_device(
     finally:
         if used_real_boards:
             _restore_baseline_boards(build_audit, config.ports, config.repo_root)
-    ledger.save(ledger_path)
+    ledger.save(ctx.ledger_path)
 
     selection_payload = selection.to_dict()
     if not policy.target_min_gains_us:
@@ -3335,6 +3337,8 @@ def _run_pipeline_pass(
         build_audit=build_audit,
         model=model,
         state_dir=state_dir,
+        checkpoint_path=checkpoint_path,
+        ledger_path=ledger_path,
         hooks=active_hooks,
         cache=cache,
         save_cp=save_cp,
@@ -3366,8 +3370,6 @@ def _run_pipeline_pass(
     workloads = _trace_stage(
         ctx,
         checkpoint=checkpoint,
-        checkpoint_path=checkpoint_path,
-        ledger_path=ledger_path,
         reset_stages_if_changed=reset_stages_if_changed,
         shipping_baseline_runs=shipping_baseline_runs,
         image_digest=image_digest,
@@ -3390,7 +3392,7 @@ def _run_pipeline_pass(
                 config, active_hooks, state_dir, build_audit, workloads, model, coverage, out,
                 trace_cache_dir=cache.compact_traces,
             )
-            return PipelineOutcome(EXIT_OK, "expanding", state_dir, checkpoint_path, ledger_path)
+            return ctx.outcome(EXIT_OK, "expanding")
     baseline_path = (state_dir if config.state_dir else state_dir.parent) / BASELINE_LEDGER_FILE
     control_runs: dict[str, list[lq.HardwareRun]] = {}
     if not config.dry_run:
@@ -3444,10 +3446,7 @@ def _run_pipeline_pass(
                 msg += f". Direct measurement required. See {lc.COVERAGE_FILE}"
             print(msg, file=out)
             save_cp()
-            return PipelineOutcome(
-                EXIT_BLOCKED if blocked else EXIT_OK, checkpoint["status"], state_dir,
-                checkpoint_path, ledger_path,
-            )
+            return ctx.outcome(EXIT_BLOCKED if blocked else EXIT_OK, checkpoint["status"])
         save_cp()
 
     # Stage 5: relink_finalists (checkpointed per finalist, relinks cached by base image and recipe)
@@ -3514,7 +3513,6 @@ def _run_pipeline_pass(
             policy=policy,
             finalists_to_measure=finalists_to_measure,
             control_runs=control_runs,
-            ledger_path=ledger_path,
             capture_code=capture_code,
             measurer_id=measurer_id,
             calibration_digests=calibration_digests,
@@ -3543,24 +3541,15 @@ def _run_pipeline_pass(
             checkpoint["status"] = "dry_run_ready"
             save_cp()
         print(cache.summary(), file=out)
-        return PipelineOutcome(
-            exit_code=EXIT_OK,
-            status="dry_run_ready",
-            state_dir=state_dir,
-            checkpoint_path=checkpoint_path,
-            ledger_path=ledger_path,
-            recommendation_path=recommendation_path,
-        )
+        return ctx.outcome(EXIT_OK, "dry_run_ready", recommendation_path=recommendation_path)
 
     return _qualify_and_recommend(
         ctx,
         checkpoint=checkpoint,
-        checkpoint_path=checkpoint_path,
         policy=policy,
         shortlist_entries=shortlist_entries,
         verified_finalists=verified_finalists,
         control_runs=control_runs,
-        ledger_path=ledger_path,
         recommendation_path=recommendation_path,
         git_fn=git_fn,
         calibration_digests=calibration_digests,
@@ -3573,12 +3562,10 @@ def _qualify_and_recommend(
     ctx: PassContext,
     *,
     checkpoint: dict[str, Any],
-    checkpoint_path: Path,
     policy: lq.EvaluationPolicy,
     shortlist_entries: Sequence[Mapping[str, Any]],
     verified_finalists: Sequence[lq.ShortlistFinalist],
     control_runs: Mapping[str, Sequence[lq.HardwareRun]],
-    ledger_path: Path,
     recommendation_path: Path,
     git_fn: Callable[[Path], tuple[str, str]],
     calibration_digests: frozenset[str],
@@ -3635,14 +3622,7 @@ def _qualify_and_recommend(
             checkpoint["status"] = "done"
             ctx.save_cp()
             print(ctx.cache.summary(), file=ctx.out)
-            return PipelineOutcome(
-                exit_code=EXIT_OK,
-                status="done",
-                state_dir=state_dir,
-                checkpoint_path=checkpoint_path,
-                ledger_path=ledger_path,
-                recommendation_path=recommendation_path,
-            )
+            return ctx.outcome(EXIT_OK, "done", recommendation_path=recommendation_path)
 
         challenge = lq.FrozenChallenge(
             winner_hex_sha256=winner_finalist.hex_sha256,
@@ -3708,7 +3688,7 @@ def _qualify_and_recommend(
             roster=roster,
         )
         fl.write_json(state_dir / REGRESSION_REPORT_FILE, reg_report.to_dict())
-        ledger = lq.CaptureLedger.load(ledger_path)
+        ledger = lq.CaptureLedger.load(ctx.ledger_path)
         qualification_tree, qualification_commit = git_fn(config.repo_root)
         decision = lq.verify_acceptance_challenge(
             challenge,
@@ -3728,7 +3708,7 @@ def _qualify_and_recommend(
         )
         # Record acceptance captures as consumed.
         ledger.register_runs(qual_art.candidate_runs, qual_art.control_runs)
-        ledger.save(ledger_path)
+        ledger.save(ctx.ledger_path)
 
         fl.write_json(recommendation_path, {**decision.to_dict(), "winner_id": winner_finalist.candidate_id})
 
@@ -3760,12 +3740,9 @@ def _qualify_and_recommend(
         winner_recipe_path = Path(raw_winner) if raw_winner else None
 
     print(ctx.cache.summary(), file=ctx.out)
-    return PipelineOutcome(
-        exit_code=EXIT_OK,
-        status=str(checkpoint["status"]),
-        state_dir=state_dir,
-        checkpoint_path=checkpoint_path,
-        ledger_path=ledger_path,
+    return ctx.outcome(
+        EXIT_OK,
+        str(checkpoint["status"]),
         recommendation_path=recommendation_path if recommendation_path.is_file() else None,
         winner_recipe_path=winner_recipe_path,
     )
