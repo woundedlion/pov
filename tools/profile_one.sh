@@ -169,5 +169,5 @@ hs_tree_release
 publish_image
 if [[ -n $started ]]; then
   finished=$EPOCHREALTIME
-  printf 'profile_one: elapsed_us=%s\n' "$((${finished/./} - ${started/./}))"
+  printf 'profile_one: elapsed_us=%s\n' "$((${finished/[.,]/} - ${started/[.,]/}))"
 fi

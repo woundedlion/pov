@@ -36,6 +36,18 @@ def write_firmware_entry(entry):
 
 
 class ProfileArguments(unittest.TestCase):
+    def test_elapsed_time_accepts_both_decimal_separators(self):
+        source = (REPO / "tools/profile_one.sh").read_text(encoding="utf-8")
+        script = ("set -euo pipefail\nunset EPOCHREALTIME\nstarted=$1; EPOCHREALTIME=$2\n"
+                  + source[source.index("if [[ -n $started"):])
+        for separator in (".", ","):
+            with self.subTest(separator=separator):
+                result = subprocess.run(["bash", "-c", script, "profile-test",
+                                         f"100{separator}900000", f"101{separator}089123"],
+                                        capture_output=True, text=True, env=isolated_env())
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), "profile_one: elapsed_us=189123")
+
     def test_default_log_distinguishes_segments_and_synchronized_capture(self):
         source = (REPO / "tools/profile_one.sh").read_text(encoding="utf-8")
         script = ("set -euo pipefail\n"
