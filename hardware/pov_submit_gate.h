@@ -208,6 +208,10 @@ concept WakeSubmit =
       { t(action, effect, column) } -> std::convertible_to<bool>;
     };
 
+/** @brief Publishes a queued frame at the display boundary. */
+template <class T, class Effect>
+concept WakeAdvance = requires(T t, Effect effect) { t(effect); };
+
 /**
  * @brief Required hooks for one run_wake_sequence() call.
  * @tparam Tick Flywheel tick callable.
@@ -241,7 +245,8 @@ template <WakeHandoff Handoff, WakeTick Tick, WakeBuildGen BuildGen,
           WakeDriveSync DriveSync, WakeCommitFailure CommitFailure,
           typename SetEnvelope, typename Submit, typename Advance>
   requires WakeSetEnvelope<SetEnvelope, WakeEffectPtr<Handoff>> &&
-           WakeSubmit<Submit, WakeEffectPtr<Handoff>>
+           WakeSubmit<Submit, WakeEffectPtr<Handoff>> &&
+           WakeAdvance<Advance, WakeEffectPtr<Handoff>>
 __attribute__((always_inline)) inline void
 run_wake_sequence(SyncPulseGate &sync_pulse, SubmitGate &submit_gate,
                   Handoff &handoff,
