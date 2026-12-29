@@ -109,6 +109,15 @@ class LayoutCacheTests(TempDirCase):
         self.assertEqual((after.st_size, after.st_mtime_ns), (before.st_size, before.st_mtime_ns))
         self.assertEqual(compact.ensure_compact_trace(source, cache).windows[0].frame, 3)
 
+    def test_truncated_compact_runs_are_rebuilt(self) -> None:
+        source = self.root / "trace.json"
+        at.write_trace_json(source, _trace_payload())
+        runs_path = compact.ensure_compact_trace(source).runs_bin_path
+        original = runs_path.read_bytes()
+        runs_path.write_bytes(original[:-1])
+        restored = compact.ensure_compact_trace(source)
+        self.assertEqual(restored.runs_bin_path.read_bytes(), original)
+
     def test_damaged_compact_metadata_is_refused(self) -> None:
         source, cache = self.root / "trace.json", self.root / "compact"
         at.write_trace_json(source, _trace_payload())

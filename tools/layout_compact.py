@@ -132,7 +132,9 @@ def ensure_compact_trace(trace_path: Path, cache_dir: Path | None = None) -> Com
             and meta.get("source_version") == version
         ):
             try:
-                return _compact_meta_from_dict(meta, runs_path)
+                cached = _compact_meta_from_dict(meta, runs_path)
+                if runs_path.stat().st_size == lm.RUN.size * sum(w.n_runs for w in cached.windows):
+                    return cached
             except KeyError as exc:
                 raise ValueError(f"{meta_path}: missing key {exc}; delete the file to rebuild it") from exc
 
