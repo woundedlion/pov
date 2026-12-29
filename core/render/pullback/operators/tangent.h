@@ -27,15 +27,6 @@ inline constexpr auto &ROSSBY_ORDER_IDS = Surface::AUTHORED_ROSSBY_ORDER_IDS;
 /** @brief Rejected field configuration diagnostic. */
 using Surface::FIELD_RANGE_WARNING;
 
-/** @brief Conservative strength before a fixed-step map can fold.
- * @param field Prepared tangent field.
- * @return Advisory strength, or infinity for a zero field. */
-inline float
-field_fold_strength(const math::tangent_field::PotentialField &field) {
-  return math::tangent_field::fold_strength(field.speed_bound(),
-                                            field.lipschitz_bound());
-}
-
 /** @brief Accumulated azimuthal drift clock, in radians. */
 struct FieldPhaseState : PeriodicPhase<math::TWO_PI_F> {};
 
@@ -85,7 +76,7 @@ struct FieldDisplaceModel : ValueStateModel<FieldPhaseState> {
    * @param params Authored field controls.
    * @return Advisory absolute strength, or infinity for a zero field. */
   static float fold_strength(const Params &params) {
-    return field_fold_strength(Derived::field(params, 0.0f));
+    return math::tangent_field::fold_strength(Derived::field(params, 0.0f));
   }
   /** @brief Admits field families without nested potential terms.
    * @return True. */

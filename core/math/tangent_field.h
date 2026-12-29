@@ -359,6 +359,14 @@ inline float fold_strength(float speed, float lipschitz) {
                             : std::numeric_limits<float>::infinity();
 }
 
+/** @brief Conservative fold threshold of a prepared tangent field.
+ * @tparam Field Tangent velocity field.
+ * @param field Prepared field.
+ * @return Advisory strength, or infinity for a zero field. */
+template <TangentField Field> inline float fold_strength(const Field &field) {
+  return fold_strength(field.speed_bound(), field.lipschitz_bound());
+}
+
 static_assert(TangentField<PotentialField> && TangentField<ConformalGenerator>);
 
 } // namespace math::tangent_field

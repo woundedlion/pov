@@ -766,9 +766,8 @@ public:
       if constexpr (requires { Surface::tangent_field(family, 0.0f); }) {
         if (def->target != &family.strength || !Pullback::valid(family))
           return;
-        const auto field = Surface::tangent_field(family, 0.0f);
-        strength = math::tangent_field::fold_strength(field.speed_bound(),
-                                                      field.lipschitz_bound());
+        strength = math::tangent_field::fold_strength(
+            Surface::tangent_field(family, 0.0f));
         available = std::isfinite(strength);
       }
     });
