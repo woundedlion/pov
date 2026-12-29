@@ -20,7 +20,7 @@ CONTROLLER = Path(__file__).resolve().parents[1] / "remote_build.ps1"
 HARNESS = """
 param([string] $Controller, [string] $Bundle, [switch] $Status, [switch] $Build, [switch] $Install,
       [string] $HsRoot, [string] $DdRoot, [switch] $Primary,
-      [string] $RunId, [switch] $Abandon, [int] $StatusCode = 0)
+      [string] $RunId, [switch] $Abandon, [int] $StatusCode = 0, [long] $WorkerCode = 0)
 $ErrorActionPreference = 'Stop'
 $parseErrors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile(
@@ -77,8 +77,9 @@ if ($Status -or $Build) {
         function Confirm-Inputs {}
         function Start-Job { return @{State = 'Completed'} }
         function Remove-Job {}
-        function Read-JobOutput($Job, $Record) { Record-Code $Record 'ssh' 0 }
+        function Read-JobOutput($Job, $Record) { Record-Code $Record 'ssh' $StatusCode }
         function Read-Result {
+            if ($WorkerCode) { return @{stage = 'failed'; exit_code = $WorkerCode} }
             return @{stage = 'passed'; exit_code = 0; artifact = 'engine.zip'; sha256 = 'a' * 64}
         }
     }
@@ -154,15 +155,34 @@ class RemoteBuildTests(unittest.TestCase):
         (self.root / "hs").rmdir()
         self.assertNotEqual(self.pair("new-hs", "new-dd"), slot)
 
+    def latest_request(self):
+        slot = self.root / "slots" / "gram-0123456789abcdef0123"
+        run_id = (slot / "latest").read_text(encoding="utf-8")
+        return json.loads((slot / run_id / "request.json").read_text(encoding="utf-8"))
+
     def test_build_fails_when_worker_zip_is_unavailable(self):
         result = self.run_harness(self.root, "-Build")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("Worker ZIP is unavailable", result.stderr)
-        slot = self.root / "slots" / "gram-0123456789abcdef0123"
-        run_id = (slot / "latest").read_text(encoding="utf-8")
-        record = json.loads((slot / run_id / "request.json").read_text(encoding="utf-8"))
+        record = self.latest_request()
         self.assertEqual(record["state"], "failed")
-        self.assertIn(f"Worker ZIP is unavailable for {run_id}", record["error"])
+        self.assertIn(f"Worker ZIP is unavailable for {record['id']}", record["error"])
+
+    def test_build_keeps_worker_crash_code_when_ssh_reports_signed_or_truncated_exit(self):
+        for ssh_code in (-1073741819, 5):
+            with self.subTest(ssh_code=ssh_code):
+                result = self.run_harness(self.root, "-Build", "-WorkerCode", 3221225477, "-StatusCode", ssh_code)
+                self.assertNotEqual(result.returncode, 0, result.stderr)
+                self.assertIn("BABUINO failed (exit 3221225477)", result.stderr)
+                record = self.latest_request()
+                self.assertEqual(record["state"], "remote-failed")
+                self.assertEqual(record["exitCodes"], {"ssh": ssh_code, "remote": 3221225477})
+
+    def test_build_leaves_mismatched_regular_exit_unknown(self):
+        result = self.run_harness(self.root, "-Build", "-WorkerCode", 2, "-StatusCode", 1)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("inconsistent final worker result", result.stderr)
+        self.assertEqual(self.latest_request()["state"], "remote-unknown")
 
     def make_interrupted_build(self, stage, exit_code, **fields):
         slot = "gram-0123456789abcdef0123"
@@ -194,6 +214,14 @@ class RemoteBuildTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1 if overrides else 0, result.stderr)
                 record = json.loads(request.read_text(encoding="utf-8"))
                 self.assertEqual(record["state"], "remote-unknown" if overrides else "passed")
+
+    def test_status_reconciles_unsigned_worker_crash(self):
+        request = self.make_interrupted_build("failed", 3221225477)
+        result = self.run_harness(self.root, "-Status", "-RunId", request.parent.name)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        record = json.loads(request.read_text(encoding="utf-8"))
+        self.assertEqual(record["state"], "remote-failed")
+        self.assertEqual(record["exitCodes"]["remote"], 3221225477)
 
     def test_abandon_intermediate_result_requires_explicit_request_and_worker_status(self):
         request = self.make_interrupted_build("running", None)

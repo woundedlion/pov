@@ -267,8 +267,10 @@ function Read-Result($Record, [switch] $Quiet) {
 
 function Read-RemoteExit($Result) {
     if ($Result.stage -eq 'passed' -and [string]$Result.exit_code -ceq '0') { return 0 }
-    if ($Result.stage -eq 'failed' -and [string]$Result.exit_code -match '^[1-9][0-9]*$') {
-        return [int]$Result.exit_code
+    [uint32]$code = 0
+    if ($Result.stage -eq 'failed' -and [string]$Result.exit_code -match '^[1-9][0-9]*$' -and
+        [uint32]::TryParse([string]$Result.exit_code, [ref]$code)) {
+        return [long]$code
     }
 }
 
@@ -631,7 +633,11 @@ try {
     }
     $result = Read-Result $record
     $remoteCode = Read-RemoteExit $result
-    if ($null -eq $remoteCode -or $record.exitCodes.ssh -ne $remoteCode) {
+    # SSH can report the unsigned Windows crash code as a signed or truncated exit.
+    $sshCode = $record.exitCodes.ssh
+    $crashMatch = $remoteCode -gt [int]::MaxValue -and $sshCode -ne 0 -and
+        (($sshCode -band [uint32]::MaxValue) -eq $remoteCode -or $sshCode -eq ($remoteCode -band 255))
+    if ($null -eq $remoteCode -or ($sshCode -ne $remoteCode -and !$crashMatch)) {
         throw "Missing or inconsistent final worker result for $id. Reconcile with status."
     }
     $record.state = if ($remoteCode) { 'remote-failed' } else { 'remote-completed' }
@@ -655,6 +661,8 @@ try {
         Save-Failure $record $_.Exception.Message
     }
     [Console]::Error.WriteLine($_.Exception.Message)
+    # PowerShell exits successfully for a value outside Int32.
+    if ($failureCode -gt [int]::MaxValue) { exit 1 }
     exit $failureCode
 } finally {
     foreach ($job in @($localJob, $remoteJob)) {
