@@ -128,7 +128,8 @@ def evaluate_falsification(
 
     The verdict is `"inconclusive"` when no case is held out, when a strategy
     ranked no layouts in some case, or when the strategies picked different
-    unmeasured layouts.
+    unmeasured layouts. Each measured pick requires a positive device cost
+    from the layout or its case.
     """
     if shortlist_size <= 0:
         raise ValueError(f"shortlist_size must be positive, got {shortlist_size}")
@@ -190,6 +191,10 @@ def evaluate_falsification(
                 if layout.worst_peak_us is None:
                     missing_items.append((case.case_id, layout.layout_id))
                     continue
+                if cost <= 0:
+                    raise ValueError(
+                        f"case {case.case_id!r} layout {layout.layout_id!r} requires a positive device cost"
+                    )
                 spent_minutes += cost
                 headroom = QUALIFICATION_LIMIT_US - layout.worst_peak_us
                 headrooms.append(headroom)

@@ -119,6 +119,23 @@ class FalsificationEvaluationTests(unittest.TestCase):
         report = lf.evaluate_falsification(cases, held_out_families=["forkfest_writer"])
         self.assertEqual(report.evaluated_cases, ("dev_forkfest",))
 
+    def test_measured_shortlists_require_layout_or_case_costs(self) -> None:
+        case = self._build_case("heldout", "ashcloud_sampler")
+        case = replace(case, layouts=tuple(replace(layout, device_minutes=0.0) for layout in case.layouts))
+        with self.assertRaisesRegex(ValueError, "case 'heldout' layout 'win'.*positive"):
+            lf.evaluate_falsification([case])
+
+        report = lf.evaluate_falsification([replace(case, device_minutes_per_shortlisted=5.0)])
+        self.assertEqual(report.verdict, "advance")
+        self.assertEqual(report.summaries["temporal"].device_minutes, 5.0)
+
+    def test_one_missing_cost_cannot_bypass_the_device_budget(self) -> None:
+        case = self._build_case("heldout", "ashcloud_sampler")
+        win, _, _, neutral = case.layouts
+        case = replace(case, layouts=(win, replace(neutral, device_minutes=0.0)))
+        with self.assertRaisesRegex(ValueError, "case 'heldout' layout 'neutral'.*positive"):
+            lf.evaluate_falsification([case], shortlist_size=2, device_budget_minutes=5.0)
+
     def test_layout_beyond_the_device_budget_is_not_credited(self) -> None:
         case = replace(self._build_case("heldout", "ashcloud_sampler"),
                        strategy_rankings={"planner": ("neutral", "win"), "locality": ("neutral", "exact_60ms")})
@@ -147,7 +164,8 @@ class FalsificationEvaluationTests(unittest.TestCase):
 
     def test_missing_measurement_coverage_ignores_shortlist_order(self) -> None:
         case = self._build_case("heldout", "knotwork_cb")
-        case = replace(case, layouts=tuple(replace(layout, worst_peak_us=None) for layout in case.layouts),
+        case = replace(case, layouts=tuple(replace(layout, worst_peak_us=None, device_minutes=0.0)
+                                           for layout in case.layouts),
                        strategy_rankings={"temporal": ("win", "neutral"), "planner": ("neutral", "win")})
         report = lf.evaluate_falsification([case], shortlist_size=2, strategies=("temporal", "planner"))
         self.assertEqual(report.summaries["temporal"].missing_measurements, 2)
