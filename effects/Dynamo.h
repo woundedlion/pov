@@ -321,11 +321,10 @@ private:
       if (blend == 0.0f)
         continue;
       const Color4 next = baked_palettes[i + 1].get(t);
-      result =
-          blend == 1.0f
-              ? next
-              : Color4(result.color.lerp16(next.color, float_to_pixel16(blend)),
-                       hs::lerp(result.alpha, next.alpha, blend));
+      result = blend == 1.0f
+                   ? next
+                   : Color4(result.color.lerp16(next.color, frac_to_q16(blend)),
+                            hs::lerp(result.alpha, next.alpha, blend));
     }
     return result;
   }

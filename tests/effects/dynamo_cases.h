@@ -125,8 +125,7 @@ struct DynamoWhiteBox {
     const float BOUNDARIES[2] = {FIRST, SECOND};
     for (int i = 0; i < 2; ++i) {
       const Pixel mid = effect.color(direction(BOUNDARIES[i]), T).color;
-      const Pixel expected =
-          bands[i].lerp16(bands[i + 1], float_to_pixel16(0.5f));
+      const Pixel expected = bands[i].lerp16(bands[i + 1], frac_to_q16(0.5f));
       HS_EXPECT_LE(max_channel_gap(mid, expected), 1);
     }
 
