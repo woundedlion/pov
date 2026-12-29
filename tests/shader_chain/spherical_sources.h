@@ -834,6 +834,27 @@ inline void test_shader_chain_spherical_lissajous() {
       0);
 }
 
+/** @brief Both arms of a filtered Lissajous crossing fade to zero with width. */
+inline void test_shader_chain_lissajous_subsample_coverage() {
+  using Model = In::Op::SampleSphericalLissajous;
+  Model::Params params;
+  params.azimuth_turns = 1;
+  params.polar_turns = 1;
+  In::FrameContext ctx;
+  ctx.angular_sample_radius = 0.02f;
+  float previous = 0;
+  for (float width : {1e-7f, 0.001f, 0.005f, 0.01f, 0.02f}) {
+    params.line_thickness = width;
+    const auto sample = Model::run({math::Z_AXIS, 0}, ctx, params,
+                                   Model::prepare(ctx, params, {}));
+    HS_EXPECT_LE(sample.coverage, 2 * width / ctx.angular_sample_radius);
+    HS_EXPECT_NEAR(sample.under_coverage(), sample.coverage, 1e-5f);
+    HS_EXPECT_GT(sample.coverage, previous);
+    previous = sample.coverage;
+  }
+  HS_EXPECT_EQ(previous, 1.0f);
+}
+
 /** @brief Wide strokes cover both poles even when the tangent points outward. */
 inline void test_shader_chain_lissajous_polar_coverage() {
   using Model = In::Op::SampleSphericalLissajous;

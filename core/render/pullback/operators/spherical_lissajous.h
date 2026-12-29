@@ -164,10 +164,12 @@ private:
       if (d2 >= reach * reach)
         continue;
       const float distance = sqrtf(std::max(0.0f, d2));
-      const float coverage =
-          distance >= outer ? 0.0f
-          : fringe == 0     ? 1.0f
-                            : math::quintic_kernel((outer - distance) / fringe);
+      float coverage = distance >= outer ? 0.0f
+                       : fringe == 0
+                           ? 1.0f
+                           : math::quintic_kernel((outer - distance) / fringe);
+      if (2 * width < fringe)
+        coverage *= 2 * width / fringe;
       const int turn = p.order[(branch % p.turns + p.turns) % p.turns];
       const float index = angle * (Prepared::STEPS / math::PI_F);
       const int i = std::min(static_cast<int>(index), Prepared::STEPS - 1);
