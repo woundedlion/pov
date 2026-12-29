@@ -3013,7 +3013,6 @@ private:
     auto *blk_ptr = reinterpret_cast<uint8_t *>(blk);
     const uint8_t run_cap = tip.run_cap;
     const bool is_scan = blk->is_scan();
-    math::Vector prev_join_p{};
     if (run_header(*blk, tip.run_index).node_count >= run_cap) {
       // Advance into the next pre-reserved continuation run in the same block.
       // no death case: launch reserves runs for every node the tip can append.
@@ -3029,22 +3028,12 @@ private:
                        BranchTip::FLAG_IS_RELAY_LEADER);
         return false;
       }
-      prev_join_p =
-          read_plot_node(*blk, tip.run_index,
-                         static_cast<uint8_t>(prev_rh.node_count - 1u))
-              .pos();
-
       ++tip.run_index;
       tip.scan_member_start = 0xFFu;
       BranchRunHeader &nrh = mutable_run_header(*blk, tip.run_index);
       nrh.gen_and_flags =
           static_cast<uint8_t>(nrh.gen_and_flags & ~BRANCH_RUN_DEAD);
       nrh.start_offset = static_cast<uint16_t>(rel_off);
-      if (is_scan) {
-        const size_t nbase = run_payload_offset(*blk, tip.run_index);
-        auto *ngrp = reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + nbase);
-        detail::seed_scan_group(*ngrp, prev_join_p);
-      }
     }
 
     BranchRunHeader &rh = mutable_run_header(*blk, tip.run_index);
@@ -3084,46 +3073,23 @@ private:
     const uint8_t idx = rh.node_count++;
     if (is_scan) {
       auto *grp = reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + base_off);
-      float lat_min = detail::decode_lat_i16(grp->lat_min_i16);
-      float lat_max = detail::decode_lat_i16(grp->lat_max_i16);
-      const float lat = detail::unit_latitude(tip.pos);
-      const int16_t lat_i16 = detail::encode_lat_i16(lat);
-      if (lat - detail::LAT_QUANTUM < lat_min)
-        lat_min = lat - detail::LAT_QUANTUM;
-      if (lat + detail::LAT_QUANTUM > lat_max)
-        lat_max = lat + detail::LAT_QUANTUM;
-
-      auto load_run_pos_birth = [&](uint8_t n_idx, math::Vector &out_p,
-                                    uint32_t &out_b) HS_FLASH_MEMBER {
-        if (n_idx == 0xFFu) {
-          out_p = prev_join_p;
-          if (prev_join_p.x == 0.0f && prev_join_p.y == 0.0f &&
-              prev_join_p.z == 0.0f && rh.parent_run != 0xFFu) {
-            const BranchRunHeader &prh = run_header(*blk, rh.parent_run);
-            out_p = read_plot_node(*blk, rh.parent_run,
-                                   static_cast<uint8_t>(prh.node_count - 1u))
-                        .pos();
-          }
-          out_b = start_q8;
-          return;
-        }
-        out_p = nodes.read(n_idx).pos();
-        out_b = start_q8 +
-                hop_units_sum(nodes, static_cast<uint8_t>(n_idx + 1u)) * unit;
-      };
-
       math::Vector start_p{};
       uint32_t start_birth = start_q8;
-      load_run_pos_birth(tip.scan_member_start, start_p, start_birth);
-      if (idx > 0u) {
+      uint8_t first = 0u;
+      if (tip.scan_member_start == 0xFFu) {
+        start_p = read_plot_node(*blk, rh.parent_run, rh.parent_node).pos();
+      } else {
+        start_p = nodes.read(tip.scan_member_start).pos();
+        first = static_cast<uint8_t>(tip.scan_member_start + 1u);
+        start_birth += hop_units_sum(nodes, first) * unit;
+      }
+      if (idx == 0u) {
+        detail::seed_scan_group(*grp, start_p);
+      } else {
         BranchScanNode prev_sn{};
         std::memcpy(&prev_sn, blk_ptr + node_off + (idx - 1u) * node_sz,
                     sizeof(BranchScanNode));
         if (!prev_sn.base.member_end()) {
-          const uint8_t first =
-              tip.scan_member_start == 0xFFu
-                  ? 0u
-                  : static_cast<uint8_t>(tip.scan_member_start + 1u);
           uint32_t units = (start_birth - start_q8) / unit;
           const bool merged = detail::scan_span_within_tol<W>(
               {start_p, start_birth}, {tip.pos, decoded_birth}, first, idx,
@@ -3145,6 +3111,15 @@ private:
           start_p = prev_sn.base.pos();
         }
       }
+
+      float lat_min = detail::decode_lat_i16(grp->lat_min_i16);
+      float lat_max = detail::decode_lat_i16(grp->lat_max_i16);
+      const float lat = detail::unit_latitude(tip.pos);
+      const int16_t lat_i16 = detail::encode_lat_i16(lat);
+      if (lat - detail::LAT_QUANTUM < lat_min)
+        lat_min = lat - detail::LAT_QUANTUM;
+      if (lat + detail::LAT_QUANTUM > lat_max)
+        lat_max = lat + detail::LAT_QUANTUM;
 
       const float seg_arc = detail::unit_arc(start_p, tip.pos);
       const detail::ScanMemberFields fields =
