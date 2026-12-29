@@ -636,8 +636,10 @@ public:
    * @tparam H Canvas height in pixels.
    * @tparam SAMPLES Number of sub-pixel samples per pixel (1 disables SSAA).
    * @param canvas Destination canvas.
-   * @param fragment_shader Per-sub-sample shader, called SAMPLES× per pixel.
-   * @param vertex_shader Per-pixel shader, called once at the pixel center.
+   * @param fragment_shader Receives the grid direction and a fragment with
+   *        an independent copy of that direction in `pos` for each sample.
+   * @param vertex_shader Seeds the fragment once at the pixel center. Writes
+   *        to `pos` are discarded.
    */
   template <int W, int H, int SAMPLES = 1>
   static void draw(Canvas &canvas, FragmentShaderRef fragment_shader,
@@ -648,9 +650,15 @@ public:
              "Scan::Shader::draw requires a non-null vertex_shader");
     HS_CHECK(fragment_shader,
              "Scan::Shader::draw requires a non-null fragment_shader");
+    auto seed = [&](Fragment &f) {
+      const math::Vector center = f.pos;
+      vertex_shader(f);
+      f.pos = center;
+    };
     auto shade = [&](Fragment &frag_base, const auto &grid, int x) {
       if constexpr (SAMPLES == 1) {
-        fragment_shader(frag_base.pos, frag_base);
+        const math::Vector v = frag_base.pos;
+        fragment_shader(v, frag_base);
         return frag_base.color.color * frag_base.color.alpha;
       } else {
         return average_four([&](int i) {
@@ -662,7 +670,7 @@ public:
         });
       }
     };
-    draw_grid<W, H>(canvas, vertex_shader, shade);
+    draw_grid<W, H>(canvas, seed, shade);
   }
 
   /**

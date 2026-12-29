@@ -203,6 +203,34 @@ inline void test_shader_split_ssaa_averages_subsamples() {
   }
 }
 
+/** @brief Split shaders sample the grid independently of position writes. */
+inline void test_shader_split_grid_directions() {
+  constexpr int W = 16, H = 8;
+  StubEffect fx(W, H);
+  Canvas canvas(fx);
+  const auto check = [&]<int SAMPLES>() {
+    std::vector<math::Vector> grid;
+    Scan::Shader::draw<W, H, SAMPLES>(canvas, [&](const math::Vector &v) {
+      grid.push_back(v);
+      return Pixel{};
+    });
+    size_t sample = 0;
+    Scan::Shader::draw<W, H, SAMPLES>(
+        canvas,
+        [&](const math::Vector &v, Fragment &f) {
+          const auto &expected = grid.at(sample++);
+          HS_EXPECT_VEC(f.pos, expected, 0.0f);
+          f.pos = {};
+          HS_EXPECT_VEC(v, expected, 0.0f);
+          f.color = Color4(Pixel{}, 1.0f);
+        },
+        [](Fragment &f) { f.pos = {}; });
+    HS_EXPECT_EQ(sample, grid.size());
+  };
+  check.template operator()<1>();
+  check.template operator()<4>();
+}
+
 /**
  * @brief A latitude shader makes the northernmost row brighter than the southernmost.
  */
