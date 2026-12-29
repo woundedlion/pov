@@ -12,11 +12,12 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_compact as compact
 import layout_index_bench as bench
+import layout_model as lm
 import layout_records as lr
 from layout_reference import DEFAULT_HOT_START as FLASH
 import layout_search as ls
@@ -92,6 +93,20 @@ class IndexBenchmarkTests(unittest.TestCase):
         for flag in (None, True, False):
             workload = ls.SearchWorkload("sample", "sample", calibrated=flag)
             self.assertEqual(bench._prediction([window], workload, model).provisional, flag is False)
+
+    def test_improved_target_score_cannot_hide_a_neighbor_above_the_live_limit(self):
+        model = SimpleNamespace(calibrated=True, sequential_refill_cost_us=(1, 1),
+                                nonsequential_refill_cost_us=(1, 1))
+        workload = ls.SearchWorkload("sample", "sample", anchor_peak_us=59000)
+        frames = []
+        for frame, anchor_us, before, after in ((0, 59000, 20000, 0), (1, 58900, 0, 2100)):
+            anchor = SimpleNamespace(placement={"a": (FLASH, 8)}, refill_counts=(0, before))
+            index = Mock(result=(SimpleNamespace(refill_counts=(0, after)),), dirty_sets=(), fallback_reason=None)
+            frames.append(bench._Window(frame, anchor_us, index, anchor))
+        trial = bench._trial({"sample": frames}, {"sample": workload}, model, "lru", {},
+                             {"a": (FLASH + 32, 8)}, audit=False, native=False)
+        self.assertFalse(trial["holds"])
+        self.assertEqual(trial["score"], lm.compute_headroom_value([lm.QUALIFICATION_LIMIT_US - 39000]))
 
     def test_certified_fixture(self):
         """Audit indexed counts and guard against claiming success on partial data."""

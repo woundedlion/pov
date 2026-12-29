@@ -109,14 +109,14 @@ def _validate_move(move, placement):
 
 
 def _prediction(windows, workload, model):
-    """Update the maximum across targeted frames."""
+    """Predict the workload peak including the bound for untraced frames."""
     deltas = []
     for window in windows:
         state = window.index.result[0]
         deltas.append(lm.FrameRefillDelta(
             window.frame, window.anchor_us, *window.anchor.refill_counts, *state.refill_counts,
         ))
-    return lm.predict_for_workload(deltas, model, workload, targeted=True)
+    return lm.predict_for_workload(deltas, model, workload)
 
 
 def _audit(windows, changes, native):
@@ -175,7 +175,7 @@ def _trial(windows, specs, model, policy, baseline, changes, audit, native):
         holds = lm.check_assumption_predictions(
             {(policy, "cold"): predictions}, specs, objective="headroom_value"
         )
-        value = lm.compute_headroom_value([p.predicted_headroom_us for p in predictions.values()])
+        value = lm.compute_headroom_value([p.targeted_frames().predicted_headroom_us for p in predictions.values()])
         update = perf_counter() - start
         timings = _audit(windows, changes, native) if audit else {}
     finally:
