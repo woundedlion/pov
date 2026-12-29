@@ -13,7 +13,7 @@
 
 #include "core/platform/effect_identity.h"
 #include "core/animation/orientation.h"
-#include "core/animation/trails.h"
+#include "core/animation/animation.h"
 #include "core/engine/engine.h"
 #include "core/render/filter/screen_direct_aa_sink.h"
 #include <span>
