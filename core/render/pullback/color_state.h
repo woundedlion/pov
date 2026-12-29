@@ -159,6 +159,22 @@ HS_HOT_INLINE inline float palette_gain(const FieldSample &sample,
                                   state.brightness_bottom,
                                   state.brightness_top);
 }
+/** @brief Palette mapping with coverage and opacity applied. */
+struct PaletteBaseControls {
+  float value;   ///< Prepared palette coordinate.
+  float opacity; ///< Coverage-scaled opacity.
+};
+/** @brief Resolves a sample's coordinate and gap-adjusted opacity.
+ * @param sample Sampled field and coverage.
+ * @param state Palette controls.
+ * @return Mapped palette base. */
+HS_HOT_INLINE inline PaletteBaseControls
+palette_base_controls(const FieldSample &sample,
+                      const GeneratedPaletteState &state) {
+  const auto mapped = palette_mapping(sample, state);
+  return {mapped.coordinate,
+          palette_base_opacity(sample, state) * mapped.alpha};
+}
 /** @brief Palette controls shared by every endpoint of one sample. */
 struct PaletteSampleControls {
   float value;   ///< Prepared palette coordinate.
@@ -172,9 +188,8 @@ struct PaletteSampleControls {
 HS_HOT_INLINE inline PaletteSampleControls
 palette_controls(const FieldSample &sample,
                  const GeneratedPaletteState &state) {
-  const auto mapped = palette_mapping(sample, state);
-  return {mapped.coordinate, palette_base_opacity(sample, state) * mapped.alpha,
-          palette_gain(sample, state)};
+  const auto base = palette_base_controls(sample, state);
+  return {base.value, base.opacity, palette_gain(sample, state)};
 }
 /** @brief Composites a foreground color over an underlay in straight alpha.
  * @param top Foreground color with brightness gain already applied.

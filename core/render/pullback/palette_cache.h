@@ -354,21 +354,19 @@ struct GeneratedPaletteCore {
     requires(TEMPORAL && LAB_CACHE)
   {
     const auto &state = prepared.current;
-    const auto mapped = palette_mapping(sample, state);
-    output.color = Color4(Pixel(0, 0, 0),
-                          palette_base_opacity(sample, state) * mapped.alpha);
+    const auto controls = palette_base_controls(sample, state);
+    output.color = Color4(Pixel(0, 0, 0), controls.opacity);
     output.field = sample;
     output.hue_rotation = nullptr;
-    output.palette_coordinate = mapped.coordinate;
+    output.palette_coordinate = controls.value;
     output.pending_hue = 0.0f;
     output.brightness_gain = palette_gain(sample, state);
     output.pending_lift = 0.0f;
     output.cached_rgb =
         prepared.lab.rgb_low && prepared.lab.rgb_high ? &prepared.lab : nullptr;
     output.cached_lab =
-        output.cached_rgb
-            ? OKLab{}
-            : PaletteLabLut::sample(prepared.lab, mapped.coordinate);
+        output.cached_rgb ? OKLab{}
+                          : PaletteLabLut::sample(prepared.lab, controls.value);
     output.has_cached_lab = true;
   }
 
@@ -426,17 +424,15 @@ private:
       previous = current = result.color;
     } else {
       const auto &state = prepared.current;
-      const auto mapped = palette_mapping(sample, state);
-      const float value = mapped.coordinate;
-      const float opacity = palette_base_opacity(sample, state) * mapped.alpha;
-      previous = prepared.previous.palette->get(value);
-      current = state.palette->get(value);
-      previous.alpha *= opacity;
-      current.alpha *= opacity;
+      const auto controls = palette_base_controls(sample, state);
+      previous = prepared.previous.palette->get(controls.value);
+      current = state.palette->get(controls.value);
+      previous.alpha *= controls.opacity;
+      current.alpha *= controls.opacity;
       result.field = sample;
       result.hue_rotation = active_hue_table(state);
       result.hue_rotation_gamut = prepared.current.hue_rotation.gamut_mask;
-      result.palette_coordinate = value;
+      result.palette_coordinate = controls.value;
       result.brightness_gain = palette_gain(sample, state);
     }
     float previous_hue = 0.0f;
