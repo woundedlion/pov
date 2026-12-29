@@ -497,7 +497,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         cand_placement = _extract_placement(cand_raw)
         if ref_is_manifest and "inputs" in cand_raw and cand_id != "reference":
             for wl in workloads:
-                if wl.trace is not None:
+                if evidence.get(wl.workload_id) == "ordered":
                     lr.transfer_trace(
                         wl.trace,
                         dict(ref_raw),

@@ -139,6 +139,22 @@ class FlashLayoutCliTests(TempDirCase):
         with self.assertRaisesRegex(ValueError, "not both"):
             at.read_step_counts({"frame_step_counts": {}, "frame_draw_counts": {}})
 
+    def test_manifest_replay_transfers_only_rankable_traces(self) -> None:
+        base = 0x60010000
+        trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, base),), anchor_us=50_000)
+        timing = at.validate_ordered_trace_against_device(trace, {"frames": {"2": {"anchor_us": 50_000}}})
+        spec = {
+            "reference": one_input_manifest(base, bytes(32)),
+            "candidates": {"moved": one_input_manifest(base + 32, b"x" * 32)},
+            "workloads": [{"workload_id": trace.workload_id, "trace": timing.trace.to_dict()}],
+        }
+        report = self.replay(spec)
+        self.assertEqual(report["ranking"]["held_candidates"], ["moved"])
+        self.assertNotIn(trace.workload_id, report["floors"])
+
+        spec["workloads"][0]["trace"] = trace.to_dict()
+        self.assertIn("instruction sha256 changed for 'a'", self.run_failing("replay", spec))
+
     def test_replay_holds_only_moves_affecting_unknown_workloads(self) -> None:
         base = 0x60010000
         trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 16, 1, base),), anchor_us=50_000)
