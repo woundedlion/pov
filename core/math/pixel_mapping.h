@@ -73,6 +73,10 @@ inline constexpr float RADIANS_PER_ROW = DisplayGeometry<H>::RADIANS_PER_ROW;
 
 #endif
 
+/** @brief Canvas columns per radian of azimuth. */
+template <int W>
+inline constexpr float COLUMNS_PER_RADIAN = static_cast<float>(W) / TWO_PI_F;
+
 /** @brief Radians of azimuth spanned by one canvas column. */
 template <int W>
 inline constexpr float RADIANS_PER_COLUMN = TWO_PI_F / static_cast<float>(W);

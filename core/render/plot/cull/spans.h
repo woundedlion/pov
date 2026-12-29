@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include "core/math/pixel_mapping.h"
 #include "core/math/scalar_kernels.h"
 #include "core/render/plot/cull/region.h"
 #include "core/render/plot/cull/samplers.h"
@@ -682,10 +683,8 @@ planar_col_span(const math::Vector &a, const math::Basis &planar_basis,
     return false;
   // Column movement inside one gap; also the proof bound for reading each
   // sample-to-sample delta the short way (must stay well under W/2).
-  const float margin = es.gap_arc *
-                           (static_cast<float>(W) / (2.0f * math::PI_F)) /
-                           sin_phi_worst +
-                       1.0f;
+  const float margin =
+      es.gap_arc * math::COLUMNS_PER_RADIAN<W> / sin_phi_worst + 1.0f;
   if (margin >= W * 0.25f)
     return false;
 
@@ -785,12 +784,10 @@ static HS_HOT_INLINE inline float screen_rsqrt(float x) {
 template <int W, int H>
 static inline float screen_step_components(float pos_y, float tan_y,
                                            float cross_y, float base_step) {
-  const float KX = W / (2.0f * math::PI_F);  // columns per radian of longitude
-  const float ky = math::ROWS_PER_RADIAN<H>; // rows per radian of colatitude
   // Floored so the pole yields a finite speed.
   const float sin2 = fmaxf(1e-7f, 1.0f - pos_y * pos_y);
-  const float vx_num = KX * cross_y;
-  const float vy_num = ky * tan_y;
+  const float vx_num = math::COLUMNS_PER_RADIAN<W> * cross_y;
+  const float vy_num = math::ROWS_PER_RADIAN<H> * tan_y;
   const float speed2_num =
       fmaxf(vx_num * vx_num + vy_num * vy_num * sin2, 1e-12f * sin2 * sin2);
   // Degenerate-speed floor: guards 1/speed when a zero/near-zero tangent stalls

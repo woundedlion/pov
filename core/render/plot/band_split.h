@@ -83,7 +83,7 @@ template <int W, int H> struct ClipBand {
     const float span_x = shift_column_near<W>(pb.x - pa.x, 0.0f);
     // 0.98 absorbs fast_sinf's error.
     const float half_cols =
-        0.5f * arc * (W / (2.0f * math::PI_F)) / (0.98f * sin_min);
+        0.5f * arc * math::COLUMNS_PER_RADIAN<W> / (0.98f * sin_min);
     const float centered = pa.x + 0.5f * span_x - x_center + 0.5f * W;
     const float offset =
         fabsf(centered - W * floorf(centered * (1.0f / W)) - 0.5f * W);

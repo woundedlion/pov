@@ -7,6 +7,7 @@
 /** @file reconstruction.h
  * @brief Feedback reach bounds and row reconstruction. */
 
+#include "core/math/pixel_mapping.h"
 #include "core/render/filter/pixel_feedback.h"
 #include "core/render/filter/pixel_feedback/sweeps.h"
 
@@ -49,7 +50,6 @@ inline HS_FLASH_MEMBER void
 Feedback<W, H>::measure_reach(const CoarseGrid &grid, const WarpField &warp,
                               const WarpField &end, const RowGeometry *rows,
                               int16_t *reach) const {
-  constexpr float COLUMNS_PER_RADIAN = W / (2.0f * math::PI_F);
   // Columns between a cell's bound and a cut.
   constexpr float MARGIN = 1.0f;
   const PolarRings &polar = grid.polar;
@@ -81,7 +81,7 @@ Feedback<W, H>::measure_reach(const CoarseGrid &grid, const WarpField &warp,
             sqrtf(static_cast<float>(longest_sq)) / CapPlane::CAP_SCALE;
         // The turn's tangent bounds the turn.
         back = longest / sqrtf(near * near - longest * longest) *
-               COLUMNS_PER_RADIAN;
+               math::COLUMNS_PER_RADIAN<W>;
         return longest < near;
       }
       int low = 0;

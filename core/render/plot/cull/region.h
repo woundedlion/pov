@@ -11,6 +11,7 @@
 #include <cstring>
 #include <array>
 #include "core/math/geometry.h"
+#include "core/math/pixel_mapping.h"
 #include "core/render/shading.h"
 #include "core/render/clip.h"
 #include "core/render/filter/splat.h"
@@ -330,8 +331,7 @@ public:
     const float sin_moved = sin_worst - motion;
     if (sin_moved < MIN_SIN_PHI)
       return -1.0f;
-    const float pad =
-        motion * (static_cast<float>(W) / (2.0f * math::PI_F)) / sin_moved;
+    const float pad = motion * math::COLUMNS_PER_RADIAN<W> / sin_moved;
     return pad > W * 0.25f ? -1.0f : pad;
   }
 

@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include "core/math/pixel_mapping.h"
 #include "core/render/plot/cull/region.h"
 #include "core/render/plot/cull/spans.h"
 
@@ -59,7 +60,8 @@ static inline bool edge_fits_one_dot(const math::Vector &a,
   constexpr float BASE = math::RADIANS_PER_COLUMN<W>;
   constexpr float B2 = BASE * BASE;
   static_assert(B2 < 1.0f, "chord/angle bounds assume base_step < 1 rad");
-  constexpr float KX2 = (W / (2.0f * math::PI_F)) * (W / (2.0f * math::PI_F));
+  constexpr float KX2 =
+      math::COLUMNS_PER_RADIAN<W> * math::COLUMNS_PER_RADIAN<W>;
   const float ky2 = (math::ROWS_PER_RADIAN<H>)*(math::ROWS_PER_RADIAN<H>);
   constexpr float SPX2 = SCREEN_STEP_PX * SCREEN_STEP_PX;
   // Preserve the fast-path implication under screen_rsqrt's <0.1% undershoot.
