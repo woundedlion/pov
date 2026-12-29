@@ -52,7 +52,6 @@ OpLeg::OpLeg(const PolyMesh &seed, const EdgeSweepSpec &spec, Arena &arena,
           easing_fn, draw) {
   HS_CHECK(spec.edge, "OpLeg: edge sweep carries no graph edge");
   const ConwayGraph::EdgeSpec &edge = *spec.edge;
-  HS_CHECK(spec.sweep_frames >= 1, "OpLeg needs a positive sweep length");
   HS_CHECK(spec.settle_frames >= 0 && edge.settle == (spec.settle_frames > 0),
            "OpLeg: settle frames disagree with the edge");
   Transients &tr = init_transients(LegKind::CONWAY_SWEEP, spec.sweep_frames,
@@ -85,8 +84,6 @@ OpLeg::OpLeg(SweepSeed source, const ParamSweepSpec &spec, Arena &arena,
   HS_CHECK(std::isfinite(spec.t_start) && std::isfinite(spec.t_end) &&
                std::isfinite(spec.twist_start) && std::isfinite(spec.twist_end),
            "OpLeg: parameter sweep endpoints must be finite");
-  HS_CHECK(spec.sweep_frames >= 1,
-           "OpLeg: parameter sweep needs a positive sweep length");
   Transients &tr = init_transients(LegKind::CONWAY_SWEEP, spec.sweep_frames,
                                    arena, handoff, blend_fn);
 
@@ -144,7 +141,6 @@ OpLeg::OpLeg(const PolyMesh &seed, const HankinSweepSpec &spec, Arena &arena,
              const BookendClasses &bookend, BlendWeightFn blend_fn,
              EasingFn easing_fn)
     : OpLeg(spec.sweep_frames, easing_fn, draw) {
-  HS_CHECK(spec.sweep_frames >= 1, "OpLeg needs a positive sweep length");
   Transients &tr = init_transients(LegKind::HANKIN_SWEEP, spec.sweep_frames,
                                    arena, handoff, blend_fn);
 
@@ -213,7 +209,6 @@ inline HS_FLASH_MEMBER OpLeg::OpLeg(const PolyMesh &seed, const RelaxSpec &spec,
                                     const BookendClasses &bookend,
                                     BlendWeightFn blend_fn, EasingFn easing_fn)
     : OpLeg(spec.sweep_frames, easing_fn, draw) {
-  HS_CHECK(spec.sweep_frames >= 1, "OpLeg needs a positive sweep length");
   HS_CHECK(spec.bake || spec.iterations >= 1,
            "OpLeg: relax leg needs a positive iteration count");
   Transients &tr = init_transients(LegKind::RELAX_SLERP, spec.sweep_frames,
@@ -292,7 +287,6 @@ OpLeg::OpLeg(const PolyMesh &seed, const MedialSpec &spec, Arena &arena,
              const BookendClasses &bookend, BlendWeightFn blend_fn,
              EasingFn easing_fn)
     : OpLeg(spec.sweep_frames, easing_fn, draw) {
-  HS_CHECK(spec.sweep_frames >= 1, "OpLeg needs a positive sweep length");
   Transients &tr = init_transients(LegKind::MEDIAL_SLERP, spec.sweep_frames,
                                    arena, handoff, blend_fn);
 
@@ -316,7 +310,6 @@ OpLeg::OpLeg(const PolyMesh &from_mesh, const ReconcileSpec &spec, Arena &arena,
              const BookendClasses &bookend, BlendWeightFn blend_fn,
              EasingFn easing_fn)
     : OpLeg(spec.sweep_frames, easing_fn, draw) {
-  HS_CHECK(spec.sweep_frames >= 1, "OpLeg needs a positive sweep length");
   HS_CHECK(spec.to_positions, "OpLeg: reconcile leg carries no endpoints");
   HS_CHECK(spec.to_count == from_mesh.vertices.size(),
            "OpLeg: reconcile endpoint count must match seed vertices");

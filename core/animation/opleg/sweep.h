@@ -233,6 +233,7 @@ OpLeg::clamp_sweep_param(float t, bool truncate, bool far_side,
 inline HS_FLASH_MEMBER OpLeg::Transients &
 OpLeg::init_transients(LegKind kind, int sweep_frames, Arena &arena,
                        const PaletteHandoff &handoff, BlendWeightFn blend_fn) {
+  HS_CHECK(sweep_frames >= 1, "OpLeg needs a positive sweep length");
   HS_CHECK(handoff.bank && handoff.prev_face_palette && handoff.prev_faces > 0,
            "OpLeg: incomplete palette handoff");
   Transients &tr = bind_transients(arena);
