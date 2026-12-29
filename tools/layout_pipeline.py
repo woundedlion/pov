@@ -353,7 +353,7 @@ def _resolve_cache(config: PipelineConfig, state_dir: Path) -> lc.StageCache:
 
 
 def _image_digest(build_audit: BuildAuditResult) -> str:
-    """Digest of the built image and its audit, excluding the source tree and commit."""
+    """Digest of the built image and its recipe, excluding the source tree and commit."""
     rec = build_audit.image_record
     return lc.digest(
         {
@@ -363,8 +363,6 @@ def _image_digest(build_audit: BuildAuditResult) -> str:
             "manifest": rec.manifest_sha256,
             "recipe": rec.recipe,
             "recipe_status": rec.recipe_status,
-            "affected": list(build_audit.affected),
-            "audit_diff": build_audit.audit_diff,
         }
     )
 

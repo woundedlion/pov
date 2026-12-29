@@ -279,7 +279,7 @@ class PipelineCase(TempDirCase):
                 image_record=replace(self.ref_image, source_tree=self.tree_sha, source_commit=self.commit_sha),
                 manifest=dict(self.manifest),
                 audit_diff={"full_roster": False, "affected": ["ForkFest"]} if _cfg.baseline_manifest else None,
-                affected=("ForkFest", "AshCloud"),
+                affected=("ForkFest",) if _cfg.baseline_manifest else ("ForkFest", "AshCloud"),
             )
 
         def load_ref_fn(_ba: lp.BuildAuditResult, _cfg: lp.PipelineConfig) -> lref.ReferenceState:
@@ -1432,13 +1432,16 @@ class LayoutPipelineTests(PipelineCase):
         cfg = self._full_config(self.tmp / "opt" / "audit")
         baseline = self.tmp / "baseline.json"
         baseline.write_text(json.dumps(self.manifest), encoding="utf-8")
-        initial = replace(cfg, baseline_manifest=baseline, dry_run=True)
-        lp.run_pipeline(initial, hooks=hooks, stream=io.StringIO())
+        initial = replace(cfg, baseline_manifest=baseline)
+        first = lp.run_pipeline(initial, hooks=hooks, stream=io.StringIO())
+        search_key = json.loads(first.checkpoint_path.read_bytes())["stages"]["search"]["key"]
         self.assertTrue((cfg.state_dir / "audit_diff.json").is_file())
 
         outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(outcome.status, "done")
         stages = json.loads(outcome.checkpoint_path.read_bytes())["stages"]
+        self.assertEqual(stages["search"]["key"], search_key)
+        self.assertFalse((cfg.state_dir / "audit_diff.json").exists())
         self.assertEqual(counts["build"], 2)
         resumed = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(json.loads(resumed.checkpoint_path.read_bytes())["stages"], stages)
