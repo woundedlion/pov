@@ -45,9 +45,6 @@ MANIFEST = "inputs/manifest.json"
 #: Sources under `tools/` that trace a frame and encode its stored stream.
 STREAM_CODE = (*lp.TRACE_CODE, "layout_compact.py", "layout_trace_expand.py")
 
-# Compact schemas with the same run encoding and certification fields.
-_PARENT_SCHEMAS = (3, 4)
-
 
 def _stamp(path):
     version = file_version(path)
@@ -304,7 +301,7 @@ def _publish_effect(root, out, row, frames, elf, observations):
     meta = lc.read_json(meta_path)
     anchors = row["live_frames"]
     hashes = lc.read_json(root / f"{effect}.device.json")
-    require(meta["schema"] in _PARENT_SCHEMAS
+    require(meta["schema"] == compact.COMPACT_TRACE_SCHEMA
             and meta["workload_id"] == row["workload_id"] and meta["device_validated"]
             and meta["has_device_observation"] and not meta["simulator_self_check_only"]
             and meta["control_flow_matched"] and meta["render_output_matched"]

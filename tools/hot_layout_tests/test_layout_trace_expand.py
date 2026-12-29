@@ -209,16 +209,19 @@ class PublicationTests(TempDirCase):
         with self.assertRaisesRegex(ValueError, "changed audit input"):
             expand._library(self.out, full=True)
 
-    def test_parent_with_older_compact_metadata_is_reused(self):
+    def test_parent_requires_current_compact_schema(self):
+        meta, _ = expand._audited_compact(self.root, "Test")
+        expand._write(meta, dict(expand.lc.read_json(meta), schema=compact.COMPACT_TRACE_SCHEMA - 1))
+        with self.assertRaisesRegex(ValueError, "uncertified parent"):
+            self.publish()
+
+    def test_audited_parent_is_reused_without_rebuilding(self):
         meta, binary = expand._audited_compact(self.root, "Test")
         folder = meta.parent
-        old = expand.lc.read_json(meta)
-        del old["source_version"]
-        expand._write(folder / "Test_0123456789abcdef.meta.json", dict(old, schema=3))
-        meta.unlink()
+        meta.rename(folder / "Test_0123456789abcdef.meta.json")
         binary.rename(folder / "Test_0123456789abcdef.runs.bin")
         self.audit_parent()
-        (folder / "Test_unaudited.meta.json").write_bytes(b"")
+        meta.write_bytes(b"")
         with patch.object(expand.at, "read_trace_json", side_effect=AssertionError("rebuilt compact trace")):
             self.assertEqual(self.publish()["windows"], 3)
         self.assertEqual(expand._library(self.out, full=True)[0][0]["certified_frames"], [2, 3, 4])
