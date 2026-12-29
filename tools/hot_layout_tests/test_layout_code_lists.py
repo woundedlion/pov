@@ -31,7 +31,10 @@ _PROGRAM_READERS = {
     "elf32.py": "reads the keyed image",
     "teensy_gate.py": "gates the firmware link",
 }
-_MANIFEST_READERS = {"layout_calibration.py": "judges a model's calibration, which the link and its manifest do not use"}
+_MANIFEST_READERS = {
+    "layout_cache.py": "writes the manifest without changing it",
+    "layout_calibration.py": "judges a model's calibration, which the link and its manifest do not use",
+}
 _CAPTURE_EXCLUSIONS = {
     "cpp_roster.py": "the playlist is in the evidence digest",
     "device_lock_guard.py": "serializes ledger updates independently of capture parsing",

@@ -4,14 +4,12 @@ import copy
 import hashlib
 from pathlib import Path
 import sys
-from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
 from fixtures import TempDirCase, build_minimal_elf32
-from layout_audit import _veneer_name, compare, manifest, placement_digest, write
+from layout_audit import _veneer_name, compare, manifest, placement_digest
 
 
 class LinkedManifest(TempDirCase):
@@ -74,23 +72,6 @@ class PlacementLock(unittest.TestCase):
         self.assertNotEqual(expected, placement_digest(linked))
         with self.assertRaises(hl.LayoutError):
             placement_digest(original, {"z": (8, 8)})
-
-
-class ReportWriter(unittest.TestCase):
-    def test_interrupted_write_keeps_the_previous_report(self):
-        with TemporaryDirectory() as folder:
-            path = Path(folder) / "manifest.json"
-            write(path, {"inputs": {}})
-            before = path.read_bytes()
-            real = Path.write_text
-
-            def interrupted(target, text, **options):
-                real(target, text[:3], **options)
-                raise OSError("disk full")
-
-            with patch.object(Path, "write_text", interrupted), self.assertRaisesRegex(OSError, "disk full"):
-                write(path, {"inputs": {"a": 1}})
-            self.assertEqual(path.read_bytes(), before)
 
 
 class FlashIslands(unittest.TestCase):

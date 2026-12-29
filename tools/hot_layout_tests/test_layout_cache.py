@@ -38,7 +38,7 @@ def _trace_payload(**changes) -> dict:
 
 class LayoutCacheTests(TempDirCase):
     def test_interrupted_atomic_writes_preserve_the_file_and_remove_temporaries(self) -> None:
-        for write in (lc.write_json_atomic, at.write_trace_json, expand._write):
+        for write in (lc.write_json_atomic, at.write_trace_json, expand._write, layout_audit.write):
             path = self.root / write.__module__ / "checkpoint.json"
             write(path, {"step": 1})
             for operation in ("fsync", "replace"):

@@ -10,6 +10,7 @@ import sys
 
 from elf32 import SHT_NOBITS, read_sections
 import hot_layout as hl
+import layout_cache as lc
 import layout_records as lr
 
 #: Sources under `tools/` that determine a manifest and its comparison.
@@ -163,10 +164,8 @@ def compare(before, after):
 
 def write(path, value):
     """Write compact JSON through a temporary sibling so that `path` is never truncated."""
-    partial = Path(f"{path}.partial")
-    partial.write_text(json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n",
-                       encoding="utf-8")
-    partial.replace(path)
+    encoded = json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n"
+    lc.write_bytes_atomic(Path(path), encoded.encode("utf-8"))
 
 
 def record_at(path):
@@ -201,8 +200,7 @@ def cached_image(image, root):
             git(root, "status", "--porcelain")):
         raise ValueError("Phantasm cache requires the corresponding clean checkout")
     for ext in ("elf", "map", "hex"):
-        with open(image / f"firmware.{ext}", "rb") as handle:
-            digest = hashlib.file_digest(handle, "sha256").hexdigest()
+        digest = lc.file_digest(image / f"firmware.{ext}")
         if fields.get(f"{ext}_sha256") != digest:
             raise ValueError(f"missing or stale {ext} cache hash")
     return fields
