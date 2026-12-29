@@ -438,10 +438,7 @@ public:
   run_header(const BranchBlockHeader &block, uint8_t run_idx) const {
     HS_CHECK(run_idx >= block.dropped_count && run_idx < block.run_count,
              "BranchGrowth::run_header index out of range");
-    const uint8_t *base = reinterpret_cast<const uint8_t *>(&block);
-    const auto *runs = reinterpret_cast<const BranchRunHeader *>(
-        base + sizeof(BranchBlockHeader));
-    return runs[run_idx - block.dropped_count];
+    return run_headers(block)[run_idx - block.dropped_count];
   }
 
   /**
@@ -456,8 +453,7 @@ public:
     const uint8_t live_headers = block.run_count - block.dropped_count;
     size_t off = sizeof(BranchBlockHeader) +
                  static_cast<size_t>(live_headers) * sizeof(BranchRunHeader);
-    const size_t node_bytes =
-        block.is_scan() ? sizeof(BranchScanNode) : sizeof(BranchPlotNode);
+    const size_t node_bytes = node_stride(block.is_scan());
     for (uint8_t r = block.dropped_count; r < run_idx; ++r) {
       const BranchRunHeader &rh = run_header(block, r);
       if (block.is_scan()) {
@@ -759,6 +755,21 @@ private:
     return rh;
   }
 
+  HS_HOT_INLINE static const BranchRunHeader *
+  run_headers(const BranchBlockHeader &block) {
+    const auto *base = reinterpret_cast<const uint8_t *>(&block);
+    return reinterpret_cast<const BranchRunHeader *>(base +
+                                                     sizeof(BranchBlockHeader));
+  }
+
+  HS_HOT_INLINE static BranchRunHeader *run_headers(BranchBlockHeader &block) {
+    return const_cast<BranchRunHeader *>(run_headers(std::as_const(block)));
+  }
+
+  static constexpr size_t node_stride(bool scan) {
+    return scan ? sizeof(BranchScanNode) : sizeof(BranchPlotNode);
+  }
+
   struct RunNodes {
     const uint8_t *base;
     size_t stride;
@@ -780,12 +791,13 @@ private:
                                           size_t payload_off) {
     const auto *payload =
         reinterpret_cast<const uint8_t *>(&block) + payload_off;
-    if (!block.is_scan())
-      return {payload, sizeof(BranchPlotNode)};
-
-    const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(payload);
-    return {payload + detail::scan_group_bytes(grp->joined_cap),
-            sizeof(BranchScanNode)};
+    const bool scan = block.is_scan();
+    if (scan) {
+      const auto *grp =
+          reinterpret_cast<const BranchScanGroupRecord *>(payload);
+      payload += detail::scan_group_bytes(grp->joined_cap);
+    }
+    return {payload, node_stride(scan)};
   }
 
   HS_FLASH_MEMBER static uint32_t hop_units_sum(const RunNodes &nodes,
@@ -799,15 +811,13 @@ private:
   HS_FLASH_MEMBER void truncate_planned_runs(BranchBlockHeader &hdr) {
     auto *bytes = reinterpret_cast<uint8_t *>(&hdr);
     const uint8_t base_drop = hdr.dropped_count;
-    auto *runs =
-        reinterpret_cast<BranchRunHeader *>(bytes + sizeof(BranchBlockHeader));
+    auto *runs = run_headers(hdr);
     ScratchScope sc(scratch_arena_a);
     const uint8_t live_cnt = hdr.run_count - base_drop;
     bool any_truncated = false;
     auto *run_starts = scratch_arena_a.allocate_n<size_t>(live_cnt);
     auto *run_bytes = scratch_arena_a.allocate_n<size_t>(live_cnt);
-    const size_t node_bytes =
-        hdr.is_scan() ? sizeof(BranchScanNode) : sizeof(BranchPlotNode);
+    const size_t node_bytes = node_stride(hdr.is_scan());
     size_t cur_pay = sizeof(BranchBlockHeader) +
                      static_cast<size_t>(live_cnt) * sizeof(BranchRunHeader);
     for (uint8_t r = base_drop; r < hdr.run_count; ++r) {
@@ -1056,8 +1066,7 @@ private:
     while (off < pool_used) {
       auto *hdr = reinterpret_cast<BranchBlockHeader *>(pool_buf + off);
       if (hdr->is_live()) {
-        auto *runs = reinterpret_cast<BranchRunHeader *>(
-            pool_buf + off + sizeof(BranchBlockHeader));
+        auto *runs = run_headers(*hdr);
         while (hdr->retired_count < hdr->run_count) {
           const uint8_t run = hdr->retired_count;
           if (hdr->is_growing() &&
@@ -2079,8 +2088,7 @@ private:
     }
 
     const bool is_scan = (params.stroke == BranchStroke::SCAN);
-    const size_t node_bytes =
-        is_scan ? sizeof(BranchScanNode) : sizeof(BranchPlotNode);
+    const size_t node_bytes = node_stride(is_scan);
 
     auto scan_joins_for_run =
         [&](uint16_t r_idx, uint16_t active_runs, uint8_t max_fork_allowed)
@@ -2180,8 +2188,7 @@ private:
     }
     auto *blk_ptr = reinterpret_cast<uint8_t *>(blk);
 
-    auto *out_runs = reinterpret_cast<BranchRunHeader *>(
-        blk_ptr + sizeof(BranchBlockHeader));
+    auto *out_runs = run_headers(*blk);
     size_t write_off =
         sizeof(BranchBlockHeader) +
         static_cast<size_t>(final_runs) * sizeof(BranchRunHeader);
@@ -2493,8 +2500,7 @@ private:
    * @param root_run Absolute index of the live fork. */
   HS_FLASH_MEMBER void mark_fork_subtree_dead(BranchBlockHeader &blk,
                                               uint8_t root_run) {
-    auto *runs = reinterpret_cast<BranchRunHeader *>(
-        reinterpret_cast<uint8_t *>(&blk) + sizeof(BranchBlockHeader));
+    auto *runs = run_headers(blk);
     BranchRunHeader &root = runs[root_run - blk.dropped_count];
     release_fork_count(root);
     root.gen_and_flags |= BRANCH_RUN_DEAD;
@@ -2868,8 +2874,7 @@ private:
         BRANCH_MAX_BLOCK_RUNS,
         static_cast<uint16_t>((total_nodes + run_cap - 1u) / run_cap)));
     const bool is_scan = params.stroke == BranchStroke::SCAN;
-    const size_t node_bytes =
-        is_scan ? sizeof(BranchScanNode) : sizeof(BranchPlotNode);
+    const size_t node_bytes = node_stride(is_scan);
     const uint8_t side_join_res =
         is_scan ? std::min<uint8_t>(
                       scan_join_limit,
@@ -2921,8 +2926,7 @@ private:
         hop_arc_to_q8(BRANCH_MAX_ARC_STEP, launch.speed_scale);
     const uint8_t t_code = detail::choose_time_unit_code(max_hop_q8);
     const uint8_t e_u8 = quantize_unit_u8(launch.energy);
-    auto *runs = reinterpret_cast<BranchRunHeader *>(blk_ptr +
-                                                     sizeof(BranchBlockHeader));
+    auto *runs = run_headers(*blk);
     for (uint8_t r = 0u; r < num_runs; ++r) {
       BranchRunHeader &rh = runs[r];
       rh.node_count = (r == 0u) ? 1u : 0u;
