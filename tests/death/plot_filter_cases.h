@@ -966,25 +966,6 @@ template <typename Fn> inline void reject_plot_sample_input(Fn sample) {
   sample(points, opaque(0));
 }
 
-/** @brief Draws a valid shape before probing a zero side count.
- * @tparam Fn Shape draw function.
- * @param draw Receives the pipeline, canvas, side count and shader. */
-template <typename Fn> inline void reject_plot_draw_input(Fn draw) {
-  reset_globals();
-  DeathEffect effect;
-  Canvas canvas(effect);
-  Pipeline<32, 16> pipeline;
-  bool shaded = false;
-  const auto shader = [&](const math::Vector &, Fragment &fragment) {
-    fragment.color = Color4(Pixel(255, 0, 0), 1.0f);
-    shaded = true;
-  };
-  draw(pipeline, canvas, opaque(5), shader);
-  if (shaded)
-    death_admitted();
-  draw(pipeline, canvas, opaque(0), shader);
-}
-
 /** @brief Line sampling requires positive density. */
 inline void case_plot_line_density() {
   const Fragment a{.pos = math::X_AXIS}, b{.pos = math::Y_AXIS};
@@ -1037,86 +1018,11 @@ inline void case_plot_closed_ring_vertices() {
   });
 }
 
-/** @brief Polygon sampling rejects empty sides. */
-inline void case_plot_polygon_sample_sides() {
-  reject_plot_sample_input([](Fragments &points, int sides) {
-    Plot::Polygon<Plot::GeodesicProjection>::sample(
-        points, Render::Polygon(DEATH_IDENTITY_BASIS, 0.5f, sides));
-  });
-}
-
-/** @brief Polygon drawing rejects empty sides. */
-inline void case_plot_polygon_draw_sides() {
-  reject_plot_draw_input(
-      [](auto &pipeline, Canvas &canvas, int sides, auto shader) {
-        Plot::Polygon<Plot::GeodesicProjection>::draw<32, 16>(
-            pipeline, canvas,
-            Render::Polygon(DEATH_IDENTITY_BASIS, 0.5f, sides), shader);
-      });
-}
-
-/** @brief Star sampling rejects empty sides. */
-inline void case_plot_star_sample_sides() {
-  reject_plot_sample_input([](Fragments &points, int sides) {
-    Plot::Star<Plot::GeodesicProjection>::sample(
-        points, Render::Star(DEATH_IDENTITY_BASIS, 0.5f, sides));
-  });
-}
-
-/** @brief Continuous Star sampling rejects empty sides. */
-inline void case_plot_star_continuous_sides() {
-  reject_plot_sample_input([](Fragments &points, int sides) {
-    Plot::Star<Plot::GeodesicProjection>::sample_continuous(
-        points, Render::Star(DEATH_IDENTITY_BASIS, 0.5f, sides));
-  });
-}
-
-/** @brief Cached Star position sampling rejects empty sides. */
-inline void case_plot_star_positions_sides() {
-  reject_plot_sample_input([](Fragments &points, int sides) {
-    using Star = Plot::Star<Plot::GeodesicProjection>;
-    Star::sample_positions(points,
-                           Render::Star(DEATH_IDENTITY_BASIS, 0.5f, sides),
-                           Star::radius_trig(0.5f), Star::step_trig(5));
-  });
-}
-
-/** @brief Star drawing rejects empty sides. */
-inline void case_plot_star_draw_sides() {
-  reject_plot_draw_input(
-      [](auto &pipeline, Canvas &canvas, int sides, auto shader) {
-        Plot::Star<Plot::GeodesicProjection>::draw<32, 16>(
-            pipeline, canvas, Render::Star(DEATH_IDENTITY_BASIS, 0.5f, sides),
-            shader);
-      });
-}
-
-/** @brief Continuous Star drawing rejects empty sides. */
-inline void case_plot_star_draw_continuous_sides() {
-  reject_plot_draw_input(
-      [](auto &pipeline, Canvas &canvas, int sides, auto shader) {
-        Plot::Star<Plot::GeodesicProjection>::draw_continuous<32, 16>(
-            pipeline, canvas, Render::Star(DEATH_IDENTITY_BASIS, 0.5f, sides),
-            shader);
-      });
-}
-
-/** @brief Flower sampling rejects empty sides. */
-inline void case_plot_flower_sample_sides() {
-  reject_plot_sample_input([](Fragments &points, int sides) {
-    Plot::Flower::sample(points,
-                         Render::Flower(DEATH_IDENTITY_BASIS, 0.5f, sides));
-  });
-}
-
-/** @brief Flower drawing rejects empty sides. */
-inline void case_plot_flower_draw_sides() {
-  reject_plot_draw_input(
-      [](auto &pipeline, Canvas &canvas, int sides, auto shader) {
-        Plot::Flower::draw<32, 16>(
-            pipeline, canvas, Render::Flower(DEATH_IDENTITY_BASIS, 0.5f, sides),
-            shader);
-      });
+/** @brief Regular shapes require at least one side. */
+inline void case_regular_shape_sides() {
+  (void)Render::RegularShape(DEATH_IDENTITY_BASIS, 0.5f, opaque(1));
+  death_admitted();
+  (void)Render::RegularShape(DEATH_IDENTITY_BASIS, 0.5f, opaque(0));
 }
 
 /** @brief Plotting a star rejects a chart basis with a different normal. */

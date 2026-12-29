@@ -909,7 +909,6 @@ template <typename Projection> struct Polygon {
    */
   static void sample(Fragments &points, const Render::Polygon &polygon) {
     const int num_sides = polygon.sides;
-    HS_CHECK(num_sides >= 1, "Polygon::sample: num_sides %d < 1", num_sides);
     const size_t start_idx = points.size();
     Ring::sample(points, polygon.corner_ring(), num_sides);
     Projection::finish_polygon_sample(points, start_idx);
@@ -930,7 +929,6 @@ template <typename Projection> struct Polygon {
   draw(PipelineT &pipeline, Canvas &canvas, const Render::Polygon &polygon,
        FragmentShaderRef fragment_shader, VertexShaderRef vertex_shader = {}) {
     const int num_sides = polygon.sides;
-    HS_CHECK(num_sides >= 1, "Polygon::draw: num_sides %d < 1", num_sides);
     math::Basis projection_basis;
     const math::Basis *edge_basis =
         Projection::edge_basis(polygon, projection_basis);
@@ -1060,15 +1058,12 @@ template <typename Projection> struct Star {
 
 private:
   static void
-  check_position_cache(const Render::Star &star,
+  check_position_cache([[maybe_unused]] const Render::Star &star,
                        [[maybe_unused]] const RadiusTrig &radius_trig,
                        [[maybe_unused]] const StepTrig &step_trig) {
-    const int num_sides = star.sides;
-    HS_CHECK(num_sides >= 1, "Star::sample_positions: num_sides %d < 1",
-             num_sides);
 #if HS_ENABLE_STRUCTURAL_AUDITS
     const RadiusTrig expected_radius = Star::radius_trig(star.radius);
-    const StepTrig expected_step = Star::step_trig(num_sides);
+    const StepTrig expected_step = Star::step_trig(star.sides);
     bool cache_matches = true;
     for (int i = 0; i < 2; ++i) {
       cache_matches &=
@@ -1137,7 +1132,6 @@ private:
   template <bool EmitRegisters>
   static void sample_impl(Fragments &points, const Render::Star &star) {
     const int num_sides = star.sides;
-    HS_CHECK(num_sides >= 1, "Star::sample: num_sides %d < 1", num_sides);
     const math::Basis corner_basis = star.corner_basis();
     const RadiusTrig trig = radius_trig(star.radius);
 
@@ -1154,8 +1148,6 @@ private:
   static void sample_continuous_impl(Fragments &points,
                                      const Render::Star &star) {
     const int num_sides = star.sides;
-    HS_CHECK(num_sides >= 1, "Star::sample_continuous: num_sides %d < 1",
-             num_sides);
     const float radius = star.radius;
     const float outer_radius = radius * (math::PI_F / 2.0f);
     const float inner_radius =
@@ -1330,8 +1322,6 @@ public:
   static void draw(PipelineT &pipeline, Canvas &canvas,
                    const Render::Star &star, FragmentShaderRef fragment_shader,
                    VertexShaderRef vertex_shader = {}) {
-    const int num_sides = star.sides;
-    HS_CHECK(num_sides >= 1, "Star::draw: num_sides %d < 1", num_sides);
     draw_sampled<W, H>(pipeline, canvas, star, vertex_shader, fragment_shader,
                        sample);
   }
@@ -1351,9 +1341,6 @@ public:
   static void draw_continuous(PipelineT &pipeline, Canvas &canvas,
                               const Render::Star &star,
                               FragmentShaderRef fragment_shader) {
-    const int num_sides = star.sides;
-    HS_CHECK(num_sides >= 1, "Star::draw_continuous: num_sides %d < 1",
-             num_sides);
     draw_sampled<W, H>(pipeline, canvas, star, {}, fragment_shader,
                        sample_continuous);
   }
@@ -1384,7 +1371,6 @@ struct Flower {
    */
   static void sample(Fragments &points, const Render::Flower &flower) {
     const int num_sides = flower.sides;
-    HS_CHECK(num_sides >= 1, "Flower::sample: num_sides %d < 1", num_sides);
     const math::Basis corner_basis = flower.corner_basis();
 
     const float vertex_polar =
@@ -1419,7 +1405,6 @@ struct Flower {
   draw(PipelineT &pipeline, Canvas &canvas, const Render::Flower &flower,
        FragmentShaderRef fragment_shader, VertexShaderRef vertex_shader = {}) {
     const int num_sides = flower.sides;
-    HS_CHECK(num_sides >= 1, "Flower::draw: num_sides %d < 1", num_sides);
     math::Basis planar_basis = chart_basis(flower);
 
     draw_fragments<W, H>(pipeline, canvas, vertex_shader, fragment_shader,

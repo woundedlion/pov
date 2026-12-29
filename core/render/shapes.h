@@ -28,14 +28,14 @@ namespace Render {
 struct RegularShape {
   math::Basis basis;  ///< Orthonormal frame; v is the shape axis.
   float radius;       ///< Angular radius in hemisphere units, in [0, 2].
-  int sides;          ///< Side, point or petal count.
+  int sides;          ///< Positive side, point or petal count.
   float phase_origin; ///< Corner-frame azimuth the corners are measured from.
 
   /**
    * @brief Builds a regular shape.
    * @param frame Orthonormal frame; v is the shape axis.
    * @param angular_radius Angular radius in hemisphere units, in [0, 2].
-   * @param count Side, point or petal count.
+   * @param count Positive side, point or petal count.
    * @param origin Corner-frame azimuth the corners are measured from (radians).
    */
   RegularShape(const math::Basis &frame, float angular_radius, int count,
@@ -44,6 +44,7 @@ struct RegularShape {
         phase_origin(origin) {
     HS_CHECK(radius >= 0.0f && radius <= 2.0f,
              "RegularShape: radius outside [0, 2]");
+    HS_CHECK(sides >= 1, "RegularShape: sides %d < 1", sides);
   }
 
   /** @brief Whether the corners lie in the antipodal frame.
