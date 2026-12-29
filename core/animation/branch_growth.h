@@ -954,8 +954,8 @@ private:
   }
 
   void free_handle(uint16_t slot) {
-    if (slot >= static_cast<uint16_t>(BLOCK_CAP) || handles[slot].state == 0u)
-      return;
+    HS_AUDIT_CHECK(slot < static_cast<uint16_t>(BLOCK_CAP) &&
+                   handles[slot].state != 0u);
     handles[slot].state = 0u;
     handles[slot].generation =
         static_cast<uint8_t>(handles[slot].generation + 1u);
@@ -975,15 +975,16 @@ private:
   }
 
   HS_FLASH_MEMBER void free_tip(uint16_t idx) {
-    if (idx >= static_cast<uint16_t>(TIP_CAP) || !tips[idx].active())
-      return;
-    if (tips[idx].growing() && growing_chain_count > 0u)
+    HS_AUDIT_CHECK(idx < static_cast<uint16_t>(TIP_CAP) && tips[idx].active());
+    HS_AUDIT_CHECK(active_tip_count > 0u);
+    if (tips[idx].growing()) {
+      HS_AUDIT_CHECK(growing_chain_count > 0u);
       --growing_chain_count;
+    }
     tips[idx].flags = 0u;
     tips[idx].block_slot = free_tip_head;
     free_tip_head = idx;
-    if (active_tip_count > 0u)
-      --active_tip_count;
+    --active_tip_count;
   }
 
   bool push_event(const BranchEvent &ev) {
