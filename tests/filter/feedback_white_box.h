@@ -31,7 +31,11 @@ struct FeedbackWhiteBox {
       ScratchScope persistent_scope(persistent_arena);
       StubEffect effect(W, H, {.replaces_frame = true});
       auto style = filter_tests::unity_feedback_style(downsample);
+      style.space_fn = [](const math::Vector &v, const ::Feedback::Style &) {
+        return math::Vector(v.z, v.y, -v.x);
+      };
       Pipeline<W, H, Feedback> pipeline{Feedback(style)};
+      filter_tests::publish_solid(effect, Pixel(12000, 24000, 36000));
       filter_tests::publish_solid(effect, Pixel(12000, 24000, 36000));
       Canvas canvas(effect);
       HS_EXPECT_TRUE(canvas.keeps_stale_pixels());

@@ -61,6 +61,7 @@ inline size_t Feedback<W, H>::uncached_scratch_bytes(int ds) {
   const size_t populate = grid.field.sample_count() * sizeof(WarpControl) +
                           grid.polar.samples * sizeof(CapOffset);
   ArenaFootprint composite{retained};
+  composite.add<int16_t>(H);
   composite.add<SweepRow>(H);
   return std::max(field_bytes + populate, composite.bytes);
 }

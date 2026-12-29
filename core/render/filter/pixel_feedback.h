@@ -1523,7 +1523,7 @@ public:
    *        frame it holds, and releases before returning.
    * @pre Style downsample is at most CACHE_DOWNSAMPLE.
    * @return finish()'s sample windows, visited rows and sweep states, each
-   *         allocation padded; sweep_deep()'s states are fewer.
+   *         allocation padded.
    */
   static constexpr size_t transient_scratch_bytes() {
     constexpr size_t PAD = alignof(std::max_align_t);

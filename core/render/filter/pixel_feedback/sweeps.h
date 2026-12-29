@@ -63,11 +63,20 @@ inline HS_HOT_FLASH_MEMBER void
 Feedback<W, H>::sweep_deep(const FlushContext &ctx,
                            PixelTransform transform_pixel, int begin, int end) {
   ScratchScope scope(scratch_arena_a);
+  int16_t *visit_rows = scope.get_arena().allocate_n<int16_t>(H);
+  int count = 0;
+  for (int y = ctx.geometry.band.y_begin; y < ctx.geometry.band.y_end; ++y)
+    if (ctx.frames.swept(y) && begin < ctx.frames.reach_columns(y))
+      visit_rows[count++] = static_cast<int16_t>(y);
+  if (!count)
+    return;
   SweepRow *rows = sweep_rows(ctx, scope.get_arena());
   for (int c = begin; c < end; ++c)
-    for (int y = ctx.geometry.band.y_begin; y < ctx.geometry.band.y_end; ++y)
-      if (ctx.frames.swept(y) && c < ctx.frames.reach_columns(y))
+    for (int i = 0; i < count; ++i) {
+      const int y = visit_rows[i];
+      if (c < ctx.frames.reach_columns(y))
         behind_lane(ctx, transform_pixel, y, c, rows[y]);
+    }
 }
 
 template <int W, int H>
