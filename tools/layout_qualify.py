@@ -9,7 +9,6 @@ from dataclasses import asdict, dataclass, replace
 import hashlib
 import math
 from pathlib import Path
-import re
 from types import MappingProxyType
 from typing import Any
 
@@ -30,7 +29,6 @@ PEAK_LIMIT_EXCLUSIVE_US = qualify_phantasm.LIMIT_US
 PLACEMENT_CONTROLS = ("reference", "last_qualified")
 REQUIRED_CONTROLS = (*PLACEMENT_CONTROLS, "fixed_baseline")
 REPEATED_CAPTURE_ISSUE = "repeated capture"
-OVERRUN = re.compile(r"^overrun (\d+)$")
 
 
 def are_contiguous_live(frames: Iterable[int]) -> bool:
@@ -409,7 +407,7 @@ def parse_hardware_capture(
             active_frames[frame_num] = render_us
             last_frame = frame_num
         elif line.startswith("overrun"):
-            matched_overrun = OVERRUN.fullmatch(line)
+            matched_overrun = qualify_phantasm.OVERRUN.fullmatch(line)
             qualify_phantasm.require(matched_overrun is not None, f"{log_path}: malformed DMA counter")
             count = int(matched_overrun.group(1))
             qualify_phantasm.require(count >= cumulative_overruns, f"{log_path}: regressed DMA counter")

@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LIMIT_US = LIVE_PEAK_LIMIT_US
 ARTIFACTS = ("hex", "elf", "map")
 BUILD = re.compile(r"build idx=(\d+) build=(\d+) window=(\d+) budget=(\d+) margin=(-?\d+) us")
+OVERRUN = re.compile(r"overrun (\d+)")
 
 
 def artifact_path(directory, ext):
@@ -95,7 +96,7 @@ def inspect_log(path, roster, expected):
                     f"{path}: setup margin invalid at row {idx}")
             builds.append((idx, margin))
         if line.startswith("overrun"):
-            counter = re.fullmatch(r"overrun (\d+)", line)
+            counter = OVERRUN.fullmatch(line)
             require(counter is not None, f"{path}: malformed DMA counter")
             overruns = max(overruns, int(counter[1]))
         if line.startswith("ft "):
