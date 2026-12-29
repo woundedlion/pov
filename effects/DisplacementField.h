@@ -1107,7 +1107,7 @@ private:
                                    const math::Vector &centre, float bound,
                                    float radius) {
       const float c = math::dot(basis.v, centre);
-      colat[b] = math::fast_acos(hs::clamp(c, -1.0f, 1.0f));
+      colat[b] = math::fast_acos(c);
       reach[b] = bound;
       scale[b] = 2.0f / radius;
       const float cu = math::dot(basis.u, centre);

@@ -254,8 +254,7 @@ periodic_ripple(const math::Vector &input, const PreparedRipple &prepared,
       (displaced.x == input.x && displaced.y == input.y &&
        displaced.z == input.z))
     return {displaced, 0.0f};
-  return {displaced,
-          math::fast_acos(hs::clamp(math::dot(input, displaced), -1.0f, 1.0f))};
+  return {displaced, math::fast_acos(math::dot(input, displaced))};
 }
 
 /** @brief Resolves the loop point and steering frame for DirectNoise.

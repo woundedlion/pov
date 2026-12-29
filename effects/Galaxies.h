@@ -244,7 +244,7 @@ private:
    */
   float arm_density(const math::Vector &position, const Galaxy &galaxy,
                     float cos_distance, float winding) const {
-    const float ring = math::fast_acos(hs::clamp(cos_distance, -1.0f, 1.0f));
+    const float ring = math::fast_acos(cos_distance);
     const float azimuth = math::fast_atan2(math::dot(position, galaxy.w),
                                            math::dot(position, galaxy.u));
     const float angle =

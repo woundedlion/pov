@@ -195,7 +195,7 @@ struct Ring {
     Ring out = swept(arc + MOVED_AXIS_SLACK);
     out.normal = axis;
     out.ny = axis.y;
-    out.center_phi = math::fast_acos(std::max(-1.0f, std::min(1.0f, axis.y)));
+    out.center_phi = math::fast_acos(axis.y);
     out.r_val = sqrtf(axis.x * axis.x + axis.z * axis.z);
     out.alpha_angle = moved_azimuth(alpha_angle, normal, axis);
     return out;
@@ -279,7 +279,7 @@ private:
   __attribute__((always_inline)) float centerline_distance(float d) const {
     if (inv_sin_target != 0)
       return std::abs(d - cos_target) * inv_sin_target;
-    const float polar = math::fast_acos(hs::clamp(d, -1.0f, 1.0f));
+    const float polar = math::fast_acos(d);
     return std::abs(polar - target_angle);
   }
 };
@@ -540,7 +540,7 @@ public:
       res = far_miss(thickness);
       return;
     }
-    float polar = math::fast_acos(hs::clamp(d, -1.0f, 1.0f));
+    float polar = math::fast_acos(d);
 
     float t_norm = ring_progress(p, u, w, phase_origin);
 
@@ -560,7 +560,7 @@ public:
   /**
    * @brief distance<true>() of a knot ring from a precomputed pixel frame.
    * @param d Pixel dot ring axis (= dot(p, normal)).
-   * @param polar fast_acos(clamp(d, -1, 1)).
+   * @param polar fast_acos(d).
    * @param sin_polar sqrtf(max(1 - d * d, POLE_SIN2_FLOOR)).
    * @param t_norm Pixel progress in [0, 1), measured from the phase origin.
    * @param res Output result. Wherever the stroke can light (dist < 0) it is
@@ -895,7 +895,7 @@ struct FlatDistortedRing : private DistortedRing {
       return;
     }
 
-    float polar = math::fast_acos(hs::clamp(d, -1.0f, 1.0f));
+    float polar = math::fast_acos(d);
     float t_norm = 0.0f;
     if constexpr (ComputeUVs) {
       t_norm = ring_progress(p, u, w, phase_origin);

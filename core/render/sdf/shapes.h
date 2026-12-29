@@ -141,8 +141,7 @@ struct PlanarPolygon : CapBoundedLeaf<PlanarPolygon> {
   template <bool ComputeUVs = true>
   HS_HOT_INLINE void distance(const math::Vector &p,
                               DistanceResult &res) const {
-    float polar =
-        math::fast_acos(hs::clamp(math::dot(p, basis.v), -1.0f, 1.0f));
+    float polar = math::fast_acos(math::dot(p, basis.v));
 
     const float local = sectors.fold(sectors.azimuth(p, basis));
 
@@ -348,8 +347,7 @@ struct Star : CapBoundedLeaf<Star> {
   template <bool ComputeUVs = true>
   HS_HOT_INLINE void distance(const math::Vector &p,
                               DistanceResult &res) const {
-    float scan_dist =
-        math::fast_acos(hs::clamp(math::dot(p, basis.v), -1.0f, 1.0f));
+    float scan_dist = math::fast_acos(math::dot(p, basis.v));
     const float azimuth = sectors.azimuth(p, basis);
     const float local_azimuth = std::abs(sectors.fold(azimuth));
 
@@ -415,8 +413,7 @@ struct Flower : CapBoundedLeaf<Flower> {
   template <bool ComputeUVs = true>
   HS_HOT_INLINE void distance(const math::Vector &p,
                               DistanceResult &res) const {
-    float scan_dist =
-        math::fast_acos(hs::clamp(math::dot(p, antipode), -1.0f, 1.0f));
+    float scan_dist = math::fast_acos(math::dot(p, antipode));
     float polar = math::PI_F - scan_dist;
 
     const float local = sectors.fold(sectors.azimuth(p, basis));
@@ -617,8 +614,8 @@ private:
     float phi_b;
     float phi_pad;
     if constexpr (Rotated) {
-      phi_a = math::fast_acos(hs::clamp(start.y, -1.0f, 1.0f));
-      phi_b = math::fast_acos(hs::clamp(end.y, -1.0f, 1.0f));
+      phi_a = math::fast_acos(start.y);
+      phi_b = math::fast_acos(end.y);
       phi_pad = MOVED_AXIS_SLACK;
       turned = (out.edge_a.y > 0.0f) != (-out.edge_b.y > 0.0f);
     } else {
@@ -687,7 +684,7 @@ public:
   HS_HOT_INLINE void distance(const math::Vector &p,
                               DistanceResult &res) const {
     if (len < 1e-6f) {
-      float dist = math::fast_acos(hs::clamp(math::dot(p, a), -1.0f, 1.0f));
+      float dist = math::fast_acos(math::dot(p, a));
       res = DistanceResult(dist - thickness, 0.0f, dist, 0.0f, thickness);
       return;
     }
@@ -696,11 +693,9 @@ public:
     if (len > math::PI_F ||
         (math::dot(p, edge_a) >= 0.0f && math::dot(p, edge_b) >= 0.0f)) {
       const float d_plane = math::dot(p, n);
-      dist_seg =
-          0.5f * math::PI_F - math::fast_acos(fminf(fabsf(d_plane), 1.0f));
+      dist_seg = 0.5f * math::PI_F - math::fast_acos(fabsf(d_plane));
     } else {
-      dist_seg = math::fast_acos(
-          hs::clamp(fmaxf(math::dot(p, a), math::dot(p, b)), -1.0f, 1.0f));
+      dist_seg = math::fast_acos(fmaxf(math::dot(p, a), math::dot(p, b)));
     }
 
     res = DistanceResult(dist_seg - thickness, 0.0f, dist_seg, 0.0f, thickness);
@@ -952,9 +947,7 @@ template <size_t MAX_LINES> struct Polyline {
       if (m.weight <= 0.0f)
         continue;
       const float dist_mid =
-          math::fast_acos(
-              hs::clamp(math::dot(group_axis, m.line.mid), -1.0f, 1.0f)) +
-          MOVED_AXIS_SLACK;
+          math::fast_acos(math::dot(group_axis, m.line.mid)) + MOVED_AXIS_SLACK;
       max_rad = fmaxf(max_rad, dist_mid + m.line.cap.radius);
     }
     if (!full_circle && max_rad < 0.5f * math::PI_F) {
@@ -1087,8 +1080,8 @@ private:
       for (uint8_t c = 0u; c < m.clip_count; ++c) {
         const float dp = math::dot(p, m.clip_n[c]);
         if (dp < 0.0f)
-          clearance = fmaxf(clearance, 0.5f * math::PI_F -
-                                           math::fast_acos(fminf(-dp, 1.0f)));
+          clearance =
+              fmaxf(clearance, 0.5f * math::PI_F - math::fast_acos(-dp));
       }
       nearest = fminf(nearest, clearance);
     }
@@ -1173,8 +1166,7 @@ private:
               record_miss(dn - th);
             continue;
           }
-          const float dist_seg =
-              0.5f * math::PI_F - math::fast_acos(fminf(dn, 1.0f));
+          const float dist_seg = 0.5f * math::PI_F - math::fast_acos(dn);
           mr = DistanceResult(dist_seg - th, 0.0f, dist_seg, 0.0f, th);
         } else {
           const float dot_end =
@@ -1185,8 +1177,7 @@ private:
               record_miss(cos_th_lb - dot_end);
             continue;
           }
-          const float dist_seg =
-              math::fast_acos(hs::clamp(dot_end, -1.0f, 1.0f));
+          const float dist_seg = math::fast_acos(dot_end);
           mr = DistanceResult(dist_seg - th, 0.0f, dist_seg, 0.0f, th);
         }
       } else {
@@ -1197,9 +1188,7 @@ private:
           const float dp = math::dot(p, m.clip_n[c]);
           if (beyond_clip_plane(m, c, dp)) {
             const float d_clip =
-                dp < 0.0f
-                    ? (0.5f * math::PI_F - math::fast_acos(fminf(-dp, 1.0f)))
-                    : 0.0f;
+                dp < 0.0f ? (0.5f * math::PI_F - math::fast_acos(-dp)) : 0.0f;
             if (d_clip > mr.dist)
               mr.dist = d_clip;
           }

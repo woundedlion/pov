@@ -121,8 +121,7 @@ template <typename Counters = void> struct MotionRipple {
     if (params.amplitude <= RippleKernel::NEGLIGIBLE_AMPLITUDE)
       return v;
     return RippleKernel::transform_at_distance(
-        v, params, math::fast_acos(hs::clamp(cosine, -1.0f, 1.0f)),
-        params.phase);
+        v, params, math::fast_acos(cosine), params.phase);
   }
 };
 } // namespace RippleMotion

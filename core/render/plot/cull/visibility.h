@@ -420,8 +420,7 @@ inline CapCenter cap_column_center(const ClipRegion &cr,
  */
 inline CapCenter make_cap_center(const ClipRegion &cr,
                                  const math::Vector &dir) {
-  return cap_column_center(cr, dir,
-                           math::fast_acos(hs::clamp(dir.y, -1.0f, 1.0f)));
+  return cap_column_center(cr, dir, math::fast_acos(dir.y));
 }
 
 /**
@@ -550,7 +549,7 @@ struct CapQuery {
   HS_HOT_INLINE static CapQuery at(const math::Vector &dir, float half_angle,
                                    float sin_half_angle) {
     return {dir,
-            {math::fast_acos(hs::clamp(dir.y, -1.0f, 1.0f)), 0, 0, 0, false},
+            {math::fast_acos(dir.y), 0, 0, 0, false},
             half_angle,
             sin_half_angle,
             false};
@@ -609,7 +608,7 @@ HS_HOT_INLINE inline bool cap_may_touch(const CapClip &cap,
 template <int H>
 inline bool cap_may_touch_clip(const ClipRegion &cr, const math::Vector &dir,
                                float half_angle, float sin_half_angle) {
-  const float beta = math::fast_acos(hs::clamp(dir.y, -1.0f, 1.0f));
+  const float beta = math::fast_acos(dir.y);
   return cap_may_touch_clip_rows<H>(
       cr, beta, half_angle, [&](float t2) HS_HOT_INLINE {
         if (!cr.x_clip().active || cap_reaches_pole(beta, t2))
@@ -768,7 +767,7 @@ cap_may_touch_window(const Spacetime::TimeWindow &window,
   if (!window.active)
     return true;
   return cap_may_touch_columns(cap_window_columns<W>(window), dir,
-                               math::fast_acos(hs::clamp(dir.y, -1.0f, 1.0f)),
+                               math::fast_acos(dir.y),
                                fminf(half_angle, math::PI_F), sin_half_angle);
 }
 

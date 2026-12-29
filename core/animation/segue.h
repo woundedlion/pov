@@ -698,8 +698,7 @@ struct Shockwave : Base {
    * @param center Unit face center.
    */
   float face_offset(const math::Vector &center, int, int) const {
-    float angle =
-        math::fast_acos(hs::clamp(math::dot(center, origin), -1.0f, 1.0f));
+    float angle = math::fast_acos(math::dot(center, origin));
     return 1.0f - angle * (1.0f / math::PI_F);
   }
   /**

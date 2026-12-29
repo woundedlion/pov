@@ -426,8 +426,7 @@ struct RingGroup {
       return {0.0f, 0.0f, math::PI_F};
     const float inverse = 1.0f / radius;
     return {math::fast_atan2(a * inverse, b * inverse),
-            math::fast_acos(hs::clamp(high * inverse, -1.0f, 1.0f)),
-            math::fast_acos(hs::clamp(low * inverse, -1.0f, 1.0f))};
+            math::fast_acos(high * inverse), math::fast_acos(low * inverse)};
   }
 
   /**
@@ -899,9 +898,8 @@ private:
       }
       if (previous_normals) {
         for (int s = 0; s < n; ++s) {
-          slot_sweep[s] = math::fast_acos(hs::clamp(
-                              math::dot(shapes[s].normal, previous_normals[s]),
-                              -1.0f, 1.0f)) +
+          slot_sweep[s] = math::fast_acos(math::dot(shapes[s].normal,
+                                                    previous_normals[s])) +
                           SDF::RING_ACOS_PAD;
           max_slot_sweep = std::max(max_slot_sweep, slot_sweep[s]);
         }
@@ -929,8 +927,7 @@ private:
                             const math::Vector &member_axis,
                             int s) HS_HOT_INLINE {
       const float dev =
-          math::fast_acos(
-              hs::clamp(math::dot(mid_axis, member_axis), -1.0f, 1.0f)) +
+          math::fast_acos(math::dot(mid_axis, member_axis)) +
           std::abs(shapes[s].target_angle - shapes[mid].target_angle) +
           SDF::RING_ACOS_PAD;
       return shapes[s].thickness + dev;

@@ -26,8 +26,8 @@ inline __attribute__((always_inline)) bool PreparedFace::phi_band_rejects(
     max_y_val = __builtin_fmaxf(y, max_y_val);
   }
 
-  float min_phi_check = math::fast_acos(hs::clamp(max_y_val, -1.0f, 1.0f));
-  float max_phi_check = math::fast_acos(hs::clamp(min_y_val, -1.0f, 1.0f));
+  float min_phi_check = math::fast_acos(max_y_val);
+  float max_phi_check = math::fast_acos(min_y_val);
   Bounds rows =
       phi_bounds_to_rows(min_phi_check - bounds_margin,
                          max_phi_check + bounds_margin, geometry, height);
@@ -503,10 +503,8 @@ inline HS_HOT_FLASH_MEMBER void PreparedFace::compute_full_bounds(
       refine_phi_from_arc_extremum(plane, v1, v2, min_phi, max_phi);
     }
   }
-  min_phi =
-      __builtin_fminf(math::fast_acos(hs::clamp(max_y, -1.0f, 1.0f)), min_phi);
-  max_phi =
-      __builtin_fmaxf(math::fast_acos(hs::clamp(min_y, -1.0f, 1.0f)), max_phi);
+  min_phi = __builtin_fminf(math::fast_acos(max_y), min_phi);
+  max_phi = __builtin_fmaxf(math::fast_acos(min_y), max_phi);
   snap_phi_for_pole_planes(scratch, planes_count, center, min_phi, max_phi);
   Bounds rows = phi_bounds_to_rows(min_phi - bounds_margin,
                                    max_phi + bounds_margin, geometry, height);

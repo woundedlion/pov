@@ -83,11 +83,9 @@ refine_phi_from_arc_extremum(const math::Vector &n, const math::Vector &v1,
       return;
     const float pty = sqrtf(nx * nx + nz * nz);
     if (north)
-      min_phi = __builtin_fminf(math::fast_acos(hs::clamp(pty, -1.0f, 1.0f)),
-                                min_phi);
+      min_phi = __builtin_fminf(math::fast_acos(pty), min_phi);
     if (south)
-      max_phi = __builtin_fmaxf(math::fast_acos(hs::clamp(-pty, -1.0f, 1.0f)),
-                                max_phi);
+      max_phi = __builtin_fmaxf(math::fast_acos(-pty), max_phi);
   }
 }
 
@@ -1171,7 +1169,7 @@ HS_HOT_FLASH_MEMBER inline CapBounds moved_cap(const CapBounds &cap,
   out.ny = axis.y;
   out.r_val = sqrtf(axis.x * axis.x + axis.z * axis.z);
   out.alpha_angle = moved_azimuth(cap.alpha_angle, from, axis);
-  const float center_phi = math::fast_acos(hs::clamp(axis.y, -1.0f, 1.0f));
+  const float center_phi = math::fast_acos(axis.y);
   const float margin = cap.radius + BOUNDS_MARGIN_WIDE + arc;
   out.phi_min = std::max(0.0f, center_phi - margin);
   out.phi_max = std::min(math::PI_F, center_phi + margin);

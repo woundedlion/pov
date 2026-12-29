@@ -303,8 +303,7 @@ private:
   Color4 color(const math::Vector &v, float t, float time = 1.0f) {
     if (palette_boundaries.size() == 0)
       return baked_palettes[0].get(t);
-    const float a =
-        math::fast_acos(hs::clamp(math::dot(v, PALETTE_NORMAL), -1.0f, 1.0f));
+    const float a = math::fast_acos(math::dot(v, PALETTE_NORMAL));
     const auto boundary = [&](size_t i) {
       return hs::lerp(wipe_starts[i], effective_boundaries[i], time);
     };

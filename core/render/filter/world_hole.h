@@ -79,7 +79,7 @@ public:
       pass(v, color, age, alpha);
       return;
     }
-    float d = math::fast_acos(hs::clamp(c / sqrtf(norm_sq), -1.0f, 1.0f));
+    float d = math::fast_acos(c / sqrtf(norm_sq));
     float mask = math::quintic_kernel(d / radius);
     if (mask > MASK_CUTOFF)
       pass(v, color, age, alpha * mask);

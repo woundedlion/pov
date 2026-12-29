@@ -24,7 +24,7 @@ namespace Plot {
  * @return Fractional screen row.
  */
 template <int H> static inline float y_to_screen_row(float y) {
-  return math::phi_to_y<H>(math::fast_acos(hs::clamp(y, -1.0f, 1.0f)));
+  return math::phi_to_y<H>(math::fast_acos(y));
 }
 
 /**
@@ -414,7 +414,7 @@ static inline int geodesic_clip_splits(const math::Vector &a,
         const float y = cb.row_y[i];
         if (y < y_lo || y > y_hi)
           continue;
-        const float half = math::fast_acos(hs::clamp(y / radius, -1.0f, 1.0f));
+        const float half = math::fast_acos(y / radius);
         keep(delta - half);
         keep(delta + half);
       }

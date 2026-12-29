@@ -856,7 +856,7 @@ bump_cap_hit(const math::Vector &v, const Animation::BumpParams &params,
   float cos_d = math::dot(v, params.center);
   if (cos_d <= params.cos_radius)
     return false;
-  d = math::fast_acos(hs::clamp(cos_d, -1.0f, 1.0f));
+  d = math::fast_acos(cos_d);
   return d < r_eff;
 }
 
@@ -940,12 +940,11 @@ HS_HOT_INLINE inline float bump_field_at(const math::Vector &p,
   const float cos_d = math::dot(p, c) * inverse;
   if (cos_d <= path.cos_reach)
     return 0.0f;
-  const float d = math::fast_acos(hs::clamp(cos_d, -1.0f, 1.0f));
+  const float d = math::fast_acos(cos_d);
   if (!(d < reach))
     return 0.0f;
-  const float colat = math::fast_acos(hs::clamp(
-      (path.axis_from + (path.axis_to - path.axis_from) * t) * inverse, -1.0f,
-      1.0f));
+  const float colat = math::fast_acos(
+      (path.axis_from + (path.axis_to - path.axis_from) * t) * inverse);
   return bump_field_profile(bp, reach, d, hs::clamp(theta - colat, -d, d));
 }
 
@@ -994,9 +993,8 @@ inline float bump_field(const math::Vector &v,
     return 0.0f;
 
   // Signed polar offset from the center, positive toward larger colatitude.
-  float y = math::fast_acos(hs::clamp(math::dot(params.axis, v), -1.0f, 1.0f)) -
-            math::fast_acos(
-                hs::clamp(math::dot(params.axis, params.center), -1.0f, 1.0f));
+  float y = math::fast_acos(math::dot(params.axis, v)) -
+            math::fast_acos(math::dot(params.axis, params.center));
   return bump_field_profile(params, r_eff, d, y);
 }
 

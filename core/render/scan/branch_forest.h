@@ -647,8 +647,7 @@ struct BranchForest {
             const math::Vector w_axis =
                 rot_mat.apply(Animation::branch_decode_octahedral(
                     grp.cap_oct_x, grp.cap_oct_y));
-            const float c_phi =
-                math::fast_acos(hs::clamp(w_axis.y, -1.0f, 1.0f));
+            const float c_phi = math::fast_acos(w_axis.y);
             const float c_rad =
                 (static_cast<float>(grp.cap_radius_u16) * (1.0f / 65535.0f)) *
                     math::PI_F +

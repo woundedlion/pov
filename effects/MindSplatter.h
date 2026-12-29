@@ -378,7 +378,7 @@ private:
       HS_PLOT_RENDER_COUNT(hole_early_outs);
       return 1.0f;
     }
-    const float d = math::fast_acos(hs::clamp(m, -1.0f, 1.0f));
+    const float d = math::fast_acos(m);
     return math::quintic_kernel(d / EVENT_HORIZON);
   }
 
@@ -389,8 +389,7 @@ private:
       const float cos_distance = math::dot(p, attractor.position);
       if (cos_distance < cos_event_horizon)
         continue;
-      const float distance =
-          math::fast_acos(hs::clamp(cos_distance, -1.0f, 1.0f));
+      const float distance = math::fast_acos(cos_distance);
       alpha *= math::quintic_kernel(distance / EVENT_HORIZON);
       if (alpha != 1.0f)
         return alpha;
@@ -413,8 +412,7 @@ private:
       const float cos_distance = math::dot(p, attractor.position);
       if (cos_distance < cos_event_horizon)
         continue;
-      const float distance =
-          math::fast_acos(hs::clamp(cos_distance, -1.0f, 1.0f));
+      const float distance = math::fast_acos(cos_distance);
       alpha *= math::quintic_kernel(distance / EVENT_HORIZON);
     }
     return alpha;

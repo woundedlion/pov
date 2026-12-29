@@ -520,7 +520,7 @@ private:
     using Table = CandidateTable<W, H>;
     constexpr float BIN_SCALE = Table::BINS / math::PI_F;
     const float d = math::dot(p, axis_v);
-    const float polar = math::fast_acos(hs::clamp(d, -1.0f, 1.0f));
+    const float polar = math::fast_acos(d);
     const float point_azimuth = SDF::basis_azimuth(p, axis_u, axis_w, 0.0f);
     // Point azimuth is in [0, 2 PI], so wrap_t folds 1 onto 0.
     float t_norm = point_azimuth / (2 * math::PI_F);
