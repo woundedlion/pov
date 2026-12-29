@@ -134,4 +134,16 @@ struct QuerySample {
   uint32_t feature = 0;   /**< Geometric feature identity at the sample. */
 };
 
+/// Two-sided clearance and exact boundary verification for signed bounds.
+inline constexpr QueryCapabilities SIGNED_BOUND_CAPABILITIES{true, true, true,
+                                                             0.0f};
+
+/** @brief Samples a signed bound with zero as its exact boundary.
+ * @param value Signed field value whose magnitude is a safe step on either side.
+ * @param feature Geometric feature identity.
+ * @return Sample with zero material and the bound's magnitude as clearance. */
+inline QuerySample signed_bound_sample(float value, uint32_t feature = 0) {
+  return {value, fabsf(value), value == 0.0f, 0, feature};
+}
+
 } // namespace Raycast

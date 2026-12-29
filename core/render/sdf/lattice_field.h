@@ -129,7 +129,7 @@ template <int Dimensions> struct WireLattice {
    * @return Exact exterior distance, conservative interior clearance, and surface tests.
    */
   Raycast::QueryCapabilities capabilities() const {
-    return {true, true, true, 0.0f};
+    return Raycast::SIGNED_BOUND_CAPABILITIES;
   }
 
   /**
@@ -142,7 +142,7 @@ template <int Dimensions> struct WireLattice {
     int axis;
     const math::Vec4 offset = edge_offset(p, axis);
     const float value = cell_size * math::magnitude(offset) - wire_radius;
-    return {value, fabsf(value), value == 0.0f, 0, static_cast<uint32_t>(axis)};
+    return Raycast::signed_bound_sample(value, static_cast<uint32_t>(axis));
   }
 };
 

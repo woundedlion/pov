@@ -44,11 +44,6 @@ struct FrameworkPlane {
 };
 
 namespace detail {
-/** @brief Exact exterior and conservative interior clearance of framework strut
- * fields. */
-inline constexpr Raycast::QueryCapabilities FRAMEWORK_CAPABILITIES{true, true,
-                                                                   true, 0.0f};
-
 /** @brief Field sample of a framework's nearest strut.
  * @tparam Framework Geometry exposing edge_offset and wire_radius.
  * @param framework Framework to query.
@@ -60,7 +55,7 @@ inline Raycast::QuerySample framework_sample(const Framework &framework,
   uint32_t feature;
   const float value =
       framework.edge_offset(p, feature).magnitude() - framework.wire_radius;
-  return {value, fabsf(value), value == 0.0f, 0, feature};
+  return Raycast::signed_bound_sample(value, feature);
 }
 
 /** @brief Outward normal of a framework's nearest strut.
@@ -166,7 +161,7 @@ struct TriangularFramework {
   /** @brief Exact exterior distance, conservative interior clearance.
    * @return The query capabilities. */
   Raycast::QueryCapabilities capabilities() const {
-    return detail::FRAMEWORK_CAPABILITIES;
+    return Raycast::SIGNED_BOUND_CAPABILITIES;
   }
 
   /** @brief Field sample with the nearest edge as feature.
@@ -265,7 +260,7 @@ struct OctetFramework {
   /** @brief Exact exterior distance, conservative interior clearance.
    * @return The query capabilities. */
   Raycast::QueryCapabilities capabilities() const {
-    return detail::FRAMEWORK_CAPABILITIES;
+    return Raycast::SIGNED_BOUND_CAPABILITIES;
   }
 
   /** @brief Field sample with the nearest strut as feature.
@@ -427,7 +422,7 @@ struct OctetFramework4 {
   /** @brief Exact exterior distance, conservative interior clearance.
    * @return The query capabilities. */
   Raycast::QueryCapabilities capabilities() const {
-    return detail::FRAMEWORK_CAPABILITIES;
+    return Raycast::SIGNED_BOUND_CAPABILITIES;
   }
 
   /** @brief Field sample with the nearest strut as feature.
@@ -436,7 +431,7 @@ struct OctetFramework4 {
   Raycast::QuerySample sample(const math::Vec4 &p) const {
     uint32_t feature;
     const float value = edge_query<false>(p, feature) - wire_radius;
-    return {value, fabsf(value), value == 0.0f, 0, feature};
+    return Raycast::signed_bound_sample(value, feature);
   }
 };
 

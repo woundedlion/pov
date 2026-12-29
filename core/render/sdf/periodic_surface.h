@@ -71,15 +71,14 @@ template <PeriodicSurfaceKind Kind> struct PeriodicSurface {
   /** @brief Query capabilities: clearance on both sides, exact verification.
    *  @return Capabilities with zero verification error. */
   Raycast::QueryCapabilities capabilities() const {
-    return {true, true, true, 0.0f};
+    return Raycast::SIGNED_BOUND_CAPABILITIES;
   }
 
   /** @brief Field sample with distance() as value and its magnitude as step.
    *  @param p World point.
    *  @return Sample with zero material and feature; boundary only at zero. */
   Raycast::QuerySample sample(const math::Vector &p) const {
-    const float value = distance(p);
-    return {value, fabsf(value), value == 0.0f, 0, 0};
+    return Raycast::signed_bound_sample(distance(p));
   }
 
 private:
