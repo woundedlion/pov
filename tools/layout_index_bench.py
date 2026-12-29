@@ -281,6 +281,7 @@ def _branch_windows(workloads, cache, image, targets_only):
 def benchmark_branches(elf, manifest, candidates, tools, trace_index, cache, configs, *, effects, targets_only):
     """Measure address-sensitive predictor changes without modifying search scores."""
     image = lc.file_digest(elf)
+    index_digest = lc.file_digest(trace_index)
     program = layout_replay.BranchProgram.load(elf, at.read_trace_json(manifest), tools)
     paths = [manifest, *candidates]
     placements = [program.placement]
@@ -304,7 +305,7 @@ def benchmark_branches(elf, manifest, candidates, tools, trace_index, cache, con
                            decoded=len(window.kind), excluded=window.excluded,
                            results=layout_replay.compare_branches(window, placements, configs)))
     return dict(schema=1, diagnostic_only=True, elf_sha256=image, native_sha256=layout_native.build_digest(),
-                trace_index_sha256=lc.file_digest(trace_index),
+                trace_index_sha256=index_digest,
                 placements=[dict(path=str(p), sha256=lc.file_digest(p)) for p in paths],
                 predictors=[asdict(c) for c in configs], frames=frames)
 

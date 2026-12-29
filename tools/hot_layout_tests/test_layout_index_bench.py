@@ -47,6 +47,19 @@ class IndexBenchmarkTests(unittest.TestCase):
                 self.assertEqual(exit_code.exception.code, 2)
                 self.assertIn(message, errors.getvalue())
 
+    def test_branches_reports_missing_index_before_loading_program(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            elf = root / "firmware.elf"
+            elf.touch()
+            manifest = root / "manifest.json"
+            manifest.write_text("{}", encoding="utf-8")
+            index = root / "missing-index.json"
+            with self.assertRaises(FileNotFoundError) as error:
+                bench.benchmark_branches(elf, manifest, [], None, index, root, [],
+                                         effects=["ForkFest"], targets_only=False)
+            self.assertEqual(Path(error.exception.filename), index)
+
     def test_rejects_non_cold_workloads(self):
         for options in (
             dict(warmup_lines=(FLASH,)), dict(warmup_runs=(lr.ByteRun("a", 0, 8),)),
