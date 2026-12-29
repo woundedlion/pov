@@ -777,7 +777,7 @@ HS_HOT_FLASH_MEMBER MotionPlan plan_motion(
   for (int b = 0; b < band_count; ++b)
     bands[b].center = camera(bands[b].center);
   const float held_cos = cosf(HELD_VERTEX_ARC<W>);
-  constexpr float COLUMN = math::TWO_PI_F / W;
+  constexpr float COLUMN = math::RADIANS_PER_COLUMN<W>;
   float min_cos = 1.0f;
   float interior_arc = 0.0f;
   const auto end_moment = path.moment(1.0f);

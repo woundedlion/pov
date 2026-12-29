@@ -48,7 +48,7 @@ template <int W, int H> class ProjectedStar {
     const float s = r > 0 ? std::sin(r) / r : 1;
     const auto p = star.basis.v * std::cos(r) +
                    (star.basis.u * local.x + star.basis.w * local.y) * s;
-    const float x = std::atan2(p.z, p.x) * (W / math::TWO_PI_F);
+    const float x = std::atan2(p.z, p.x) * math::COLUMNS_PER_RADIAN<W>;
     return {unwrap(x), math::DisplayGeometry<H>::phi_to_row(
                            std::atan2(std::hypot(p.x, p.z), p.y))};
   }
@@ -98,7 +98,8 @@ public:
     if (star.sign < 0 || star.sides > CAPACITY / 2 ||
         star.circumradius >= std::min(phi, math::PI_F - phi))
       return false;
-    anchor = std::atan2(star.basis.v.z, star.basis.v.x) * (W / math::TWO_PI_F);
+    anchor = std::atan2(star.basis.v.z, star.basis.v.x) *
+             math::COLUMNS_PER_RADIAN<W>;
     const auto vertex = [&](int k) {
       const float r =
           star.circumradius * (k % 2 ? SDF::STAR_INNER_RATIO : 1.0f);

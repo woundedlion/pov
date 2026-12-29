@@ -553,8 +553,8 @@ HS_O3_END
 template <int W, int H>
 HS_FLASH_MEMBER void fill_swept_face_pads(float *pads, float sweep) {
   math::TrigLUT<W, H>::ensure();
-  const float reach =
-      math::TWO_PI_F / W + 2.0f * SDF::PreparedFace::AZIMUTH_ERROR + sweep;
+  const float reach = math::RADIANS_PER_COLUMN<W> +
+                      2.0f * SDF::PreparedFace::AZIMUTH_ERROR + sweep;
   for (int y = 0; y < H; ++y) {
     const float sin_phi = math::TrigLUT<W, H>::sin_phi[y];
     pads[y] = SDF::azimuth_half_width(reach, sin_phi);

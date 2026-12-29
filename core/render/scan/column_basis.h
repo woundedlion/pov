@@ -448,7 +448,7 @@ struct LitCap {
 template <int W>
 HS_HOT_INLINE bool lit_span(const math::Vector &axis, float radius, float sweep,
                             int &lo, int &hi) {
-  constexpr float COLUMN = math::TWO_PI_F / W;
+  constexpr float COLUMN = math::RADIANS_PER_COLUMN<W>;
   // Two columns cover the AA fringe, column rounding and fast_atan2's error;
   // the slack covers fast_acos's error.
   const float reach = radius + sweep + 2.0f * COLUMN + SDF::MOVED_AXIS_SLACK;

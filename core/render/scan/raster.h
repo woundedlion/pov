@@ -1945,7 +1945,7 @@ SourceLatitude source_latitude(const Shape &shape,
   if constexpr (requires { shape.bounding_cap(axis, radius); })
     if (shape.bounding_cap(axis, radius)) {
       if constexpr (Shape::is_solid)
-        pad += math::TWO_PI_F / W;
+        pad += math::RADIANS_PER_COLUMN<W>;
       const float center = acosf(hs::clamp(axis.y, -1.0f, 1.0f));
       return {fmaxf(0.0f, center - radius - pad),
               fminf(math::PI_F, center + radius + pad)};

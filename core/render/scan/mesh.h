@@ -71,7 +71,7 @@ private:
      * @param result Source distance and size. */
     template <bool ComputeUVs>
     void distance(const math::Vector &p, SDF::DistanceResult &result) const {
-      constexpr float AA = math::TWO_PI_F / W;
+      constexpr float AA = math::RADIANS_PER_COLUMN<W>;
       const float stretch = pixels.stretch();
       float cutoff = min_cos;
       uint32_t paths = flags;

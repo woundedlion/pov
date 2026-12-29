@@ -1041,7 +1041,8 @@ struct SweptRingStack {
         SDF::DistortedRing::search_reach_cells(thickness, min_sine, n);
     const float delta = fminf(math::PI_F, (search + support_cells) * cell);
     const float epsilon =
-        sinf(fminf(math::PI_F / 2, motion + math::TWO_PI_F / W)) + 1e-4f;
+        sinf(fminf(math::PI_F / 2, motion + math::RADIANS_PER_COLUMN<W>)) +
+        1e-4f;
     const float axis = basis.v.z;
     const bool pole =
         (low == 0.0f || high == math::PI_F) && std::fabs(axis) <= epsilon;

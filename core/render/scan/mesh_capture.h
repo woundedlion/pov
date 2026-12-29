@@ -377,7 +377,7 @@ HS_HOT_FLASH_MEMBER inline float max_vertex_arc(const math::Vector *previous,
  * @return True with temporal sampling enabled and possible non-held motion. */
 template <int W> HS_HOT_INLINE bool mesh_motion_possible(float bound) {
   return !Spacetime::flat_surface() &&
-         bound * (W / math::TWO_PI_F) > HELD_VERTEX_PIXELS;
+         bound * math::COLUMNS_PER_RADIAN<W> > HELD_VERTEX_PIXELS;
 }
 
 /**
@@ -388,7 +388,7 @@ template <int W> HS_HOT_INLINE bool mesh_motion_possible(float bound) {
  */
 template <int W> HS_HOT_FLASH_MEMBER bool mesh_motion_active(float arc) {
   return mesh_motion_possible<W>(arc) &&
-         arc * (W / math::TWO_PI_F) <= MAX_VERTEX_MOTION_PIXELS;
+         arc * math::COLUMNS_PER_RADIAN<W> <= MAX_VERTEX_MOTION_PIXELS;
 }
 
 /** @brief Angular bounds margin for a mesh scan.
@@ -396,7 +396,7 @@ template <int W> HS_HOT_FLASH_MEMBER bool mesh_motion_active(float arc) {
  * @param sweep Column-basis sweep arc in radians.
  * @return Base face margin widened by the sweep. */
 template <int W> HS_HOT_INLINE float scan_bounds_margin(float sweep) {
-  return std::max(SDF::BOUNDS_MARGIN, math::TWO_PI_F / W) + sweep;
+  return std::max(SDF::BOUNDS_MARGIN, math::RADIANS_PER_COLUMN<W>) + sweep;
 }
 
 /**
@@ -406,7 +406,7 @@ template <int W> HS_HOT_INLINE float scan_bounds_margin(float sweep) {
  * @return Scan::Mesh's bounds margin with a column of slack.
  */
 template <int W> HS_HOT_INLINE float scan_row_pad(float sweep) {
-  return scan_bounds_margin<W>(sweep) + math::TWO_PI_F / W;
+  return scan_bounds_margin<W>(sweep) + math::RADIANS_PER_COLUMN<W>;
 }
 
 /** @brief Vertex heights past which a moving face reaches no clip row. */

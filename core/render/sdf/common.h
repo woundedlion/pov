@@ -1214,7 +1214,7 @@ inline bool emit_cap_interval(float cos_cap, float ny, float r_val,
     return false; // Full scan fallback
 
   float d_alpha = math::fast_acos(C_min) + ANNULAR_ANGLE_PAD;
-  float scale = W / math::TWO_PI_F;
+  float scale = math::COLUMNS_PER_RADIAN<W>;
   float x1 = floorf((alpha_angle - d_alpha) * scale);
   float x2 = ceilf((alpha_angle + d_alpha) * scale);
   out(x1, x2);
@@ -1370,8 +1370,8 @@ annular_band_spans(float cos_outer, float cos_inner, float ny, float cos_phi,
                            angle_max))
     return 0;
 
-  float scale = W / math::TWO_PI_F;
-  float safe_threshold = math::TWO_PI_F / W;
+  float scale = math::COLUMNS_PER_RADIAN<W>;
+  float safe_threshold = math::RADIANS_PER_COLUMN<W>;
 
   if (angle_min <= safe_threshold) {
     spans[0] = {floorf((alpha_angle - angle_max) * scale),
