@@ -25,7 +25,7 @@ while [[ ${1:-} == --* ]]; do
     --dry-run) mode=dry-run; shift ;;
     --build-only) mode=build-only; shift ;;
     --slots) [[ $# -ge 2 ]] || usage; slots=$2; shift 2 ;;
-    --segment) [[ $# -ge 2 ]] || usage; segment=$2; shift 2 ;;
+    --segment) [[ $# -ge 2 && -n $2 ]] || usage; segment=$2; shift 2 ;;
     --screen-through) [[ $# -ge 2 && -n $2 ]] || usage; through=$2; shift 2 ;;
     --synchronized) segment=; shift ;;
     *) usage ;;

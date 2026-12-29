@@ -125,9 +125,9 @@ class LayoutScreenTests(unittest.TestCase):
                     self.assertEqual(run.returncode, 2)
 
     def test_wrapper_reports_missing_option_values(self):
-        for option in ("--slots", "--segment", "--screen-through"):
-            with self.subTest(option=option):
-                run = subprocess.run(["bash", "tools/profile_one.sh", "--dry-run", option],
+        for args in (["--slots"], ["--segment"], ["--screen-through"], ["--segment", "", "Knotwork"]):
+            with self.subTest(args=args):
+                run = subprocess.run(["bash", "tools/profile_one.sh", "--dry-run", *args],
                                      cwd=layout_screen.ROOT, capture_output=True, text=True,
                                      env=isolated_env(), timeout=20)
                 self.assertEqual(run.returncode, 2, run.stderr)
