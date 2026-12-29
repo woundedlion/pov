@@ -1232,12 +1232,6 @@ private:
     transform(r0, g0, b0, r1, g1, b1, level, p0, p1);
   }
 
-  /** @brief Quantizes an unclamped [0, 65535]-scale channel to a ::Pixel
-   *  component, round-to-nearest; NaN maps to the hi bound. */
-  static HS_HOT_INLINE uint16_t quantize16(float v) {
-    return static_cast<uint16_t>(hs::clamp(v, 0.0f, 65535.0f) + 0.5f);
-  }
-
   /**
    * @brief The bound generator's own configuration, as a cache-key scalar.
    * @details Only the seed is keyed. Fractal and rotation settings on
