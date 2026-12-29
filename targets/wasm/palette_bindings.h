@@ -495,8 +495,8 @@ static void bind_palette_ops() {
       .value("HUE_LIMIT", PaletteCompileCode::HUE_LIMIT)
       .value("NON_INTEGER_LOOP_SWEEP",
              PaletteCompileCode::NON_INTEGER_LOOP_SWEEP)
-      .value("INVALID_FALLOFF_START", PaletteCompileCode::INVALID_FALLOFF_START)
-      .value("INCOMPATIBLE_OPTIONS", PaletteCompileCode::INCOMPATIBLE_OPTIONS);
+      .value("INVALID_FALLOFF_START",
+             PaletteCompileCode::INVALID_FALLOFF_START);
   emscripten::enum_<PaletteRecipeField>("PaletteRecipeField")
       .value("NONE", PaletteRecipeField::NONE)
       .value("PALETTE_DOMAIN", PaletteRecipeField::PALETTE_DOMAIN)

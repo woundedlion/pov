@@ -154,11 +154,7 @@ struct PaletteRecipe {
   float falloff_start = 0.90f;
 };
 
-/**
- * @brief The verdict a recipe compile returns.
- * @details INCOMPATIBLE_OPTIONS is reserved and never produced. The numbering
- * is persisted; do not reclaim the ordinal.
- */
+/** @brief The verdict a recipe compile returns. */
 enum class PaletteCompileCode : uint8_t {
   OK,
   INVALID_SCHEMA,
@@ -167,7 +163,6 @@ enum class PaletteCompileCode : uint8_t {
   HUE_LIMIT, ///< Sweep, custom hue or torsion outside its allowed bounds.
   NON_INTEGER_LOOP_SWEEP,
   INVALID_FALLOFF_START,
-  INCOMPATIBLE_OPTIONS,
 };
 
 /** @brief A recipe field named by a compile diagnostic; the ordinal is its
