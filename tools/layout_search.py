@@ -2469,12 +2469,8 @@ class _PopulationSearch:
     def save(self) -> None:
         """Persist trajectory state with exactly the candidates that produced it."""
         state = self.state
-        budgets = self.options.budgets
         state["elapsed_s"] = self.carried_s + time.monotonic() - self.session.started_at
         state["replay_s"] = self.ring.replay_s
-        state["remaining_candidates"] = budgets.max_candidates - len(self.session.evaluated)
-        state["remaining_s"] = (None if budgets.time_limit_s is None
-                                else max(0.0, budgets.time_limit_s - state["elapsed_s"]))
         self.session.save()
 
     def out_of_budget(self) -> bool:

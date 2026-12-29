@@ -94,7 +94,6 @@ class PopulationTests(unittest.TestCase):
             evidence = telemetry.read_events(log)
             final = json.loads(cp.read_text())["pending_colors"]
         self.assertEqual(final["revision"], 2)
-        self.assertEqual(final["remaining_candidates"], 0)
         self.assertEqual(len(resumed.evaluated), 16)
         self.assertEqual(list(first.evaluated), list(resumed.evaluated)[:3])
         scored = [row["proposal_id"] for row in evidence
