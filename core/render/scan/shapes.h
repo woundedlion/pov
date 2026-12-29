@@ -1115,11 +1115,9 @@ private:
     const math::Vector normal = math::cross(start, end);
     const float sine = sqrtf(math::dot(normal, normal));
     const float angle = atan2f(sine, math::dot(start, end));
-    const math::Vector axis =
-        sine > 0.0f
-            ? normal * (1.0f / sine)
-            : math::cross(math::least_parallel_axis(start), start).normalized();
-    return {start, math::cross(axis, start), angle};
+    const math::Vector reverse_axis =
+        sine > 0.0f ? normal * (-1.0f / sine) : math::perpendicular_axis(start);
+    return {start, math::cross(start, reverse_axis), angle};
   }
 };
 HS_O3_END
