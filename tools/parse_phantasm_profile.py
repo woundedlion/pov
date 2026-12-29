@@ -28,6 +28,17 @@ PREVIOUS_COLUMNS = {
 }
 
 
+def preset_changes(timings, entered=True):
+    """Yield departure and arrival frames for each (dwell, duration) pair."""
+    frame = 1
+    for dwell, duration in timings:
+        # Setup and timed arrivals consume the first dwell step.
+        change = frame + dwell - int(entered)
+        frame = change + duration
+        yield change, frame
+        entered = bool(duration)
+
+
 def raw_payload(body: str) -> str:
     """Return normalized serial output prior to provenance lines."""
     return body.replace("\r", "").partition(PROVENANCE_MARKER)[0]

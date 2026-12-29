@@ -8,6 +8,7 @@ import argparse
 import csv
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
+from itertools import cycle
 import json
 from pathlib import Path
 import struct
@@ -24,7 +25,7 @@ import layout_model as lm
 import layout_qualify as lq
 import layout_records as lr
 import layout_search as ls
-from parse_phantasm_profile import BUILD, FRAME, SELECTION, require_continuous_capture, sweep_logs
+from parse_phantasm_profile import BUILD, FRAME, SELECTION, preset_changes, require_continuous_capture, sweep_logs
 
 
 @dataclass(frozen=True)
@@ -452,22 +453,19 @@ def estimate_phases(
                 for i, f in enumerate(spawns)]
     phases = []
     first = 1
-    entered = effect != "DreamBalls"
+    changes = preset_changes(cycle(timings), entered=effect != "DreamBalls")
     index = 0
     while first <= last:
-        dwell, departure = timings[index]
-        if dwell < 1:
+        if timings[index][0] < 1:
             raise ValueError(f"{effect}: empty preset dwell")
-        # The setup draw and a timed transition's final draw consume a dwell step.
-        change = first + dwell - int(entered)
+        change, arrival = next(changes)
         if change > max(lr.FIRST_LIVE_FRAME, first):
             phases.append(Phase(index, "dwell", max(lr.FIRST_LIVE_FRAME, first), min(last, change - 1)))
         index = (index + 1) % n
-        end = min(last, change + departure - 1)
-        if departure and max(change, lr.FIRST_LIVE_FRAME) <= end:
+        end = min(last, arrival - 1)
+        if max(change, lr.FIRST_LIVE_FRAME) <= end:
             phases.append(Phase(index, "transition", max(change, lr.FIRST_LIVE_FRAME), end))
-        first = change + departure
-        entered = bool(departure)
+        first = arrival
     return phases
 
 

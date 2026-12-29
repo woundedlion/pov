@@ -10,6 +10,7 @@ python tools/phantasm_report.py build/prof/full-image-NEW --previous build/prof/
 import argparse
 import hashlib
 import io
+from itertools import pairwise
 import json
 from pathlib import Path
 import re
@@ -18,7 +19,7 @@ import sys
 import tarfile
 
 from layout_records import FIRST_LIVE_FRAME, SHIPPING_RPM, is_commit
-from parse_phantasm_profile import capture, PROVENANCE, sweep_logs
+from parse_phantasm_profile import capture, preset_changes, PROVENANCE, sweep_logs
 from parse_profile import marker_group_key, parse_capture
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,16 +67,10 @@ def preset_starts(bank):
     if len(order) < 2:
         return []
     edges = {(e["from"], e["to"]): e["duration"] for e in bank["edges"]}
-    starts = []
-    frame = 1
-    entered = True
-    for i, name in enumerate(order):
-        starts.append([frame, name])
-        if i + 1 < len(order):
-            duration = edges[name, order[i + 1]]
-            # Setup and timed arrivals consume the first dwell step.
-            frame += choreography["dwell"][name] - int(entered) + duration
-            entered = bool(duration)
+    timings = ((choreography["dwell"][a], edges[a, b]) for a, b in pairwise(order))
+    starts = [[1, order[0]]]
+    for i, (_, arrival) in enumerate(preset_changes(timings), 1):
+        starts.append([arrival, order[i]])
     return starts
 
 
