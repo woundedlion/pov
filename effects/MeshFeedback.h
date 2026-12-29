@@ -15,6 +15,7 @@
 #include "core/control/choreography.h"
 #include "core/engine/engine.h"
 #include "core/render/filter/pixel_feedback.h"
+#include <cstddef>
 
 namespace hs_test {
 namespace effects_tests {
@@ -380,8 +381,12 @@ private:
       Solids::MAX_SOLID_VERTICES * sizeof(math::Vector) +
       Solids::MAX_SOLID_FACES * (sizeof(uint8_t) + sizeof(uint16_t)) +
       Solids::MAX_SOLID_FACE_SLOTS * sizeof(uint16_t) +
-      Solids::MAX_SOLID_EDGES * sizeof(Plot::Mesh::Edge);
+      Solids::MAX_SOLID_EDGES * sizeof(Plot::Mesh::Edge) +
+      alignof(math::Vector) + alignof(uint8_t) + 2 * alignof(uint16_t) +
+      alignof(Plot::Mesh::Edge);
   static_assert(Filter::Pixel::Feedback<W, H>::STORAGE_BYTES +
+                        Filter::Pixel::Feedback<W, H>::STORAGE_ALLOCATIONS *
+                            alignof(std::max_align_t) +
                         Filter::World::Orient::storage_bytes(W) +
                         gamut_lut_bytes(GAMUT_ANGLE_STEPS, GAMUT_L_STEPS) +
                         MESH_STORAGE_BYTES <=
