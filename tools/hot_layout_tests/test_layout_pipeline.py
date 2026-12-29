@@ -2378,6 +2378,20 @@ class LayoutPipelineTests(PipelineCase):
         self.assertEqual({(row["repeat_index"], *row["image_order"]) for row in rows},
                          {(0, "candidate", "reference"), (1, "reference", "candidate")})
 
+    def test_status_reports_superseded_commit_without_archiving_checkpoint(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "status", workers=1)
+        hooks, _ = self._build_hooks()
+        completed = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(completed.status, "done")
+        before = completed.checkpoint_path.read_bytes()
+        self.commit_sha = "c" * 40
+        output = io.StringIO()
+        status = lp.run_pipeline(replace(cfg, status_only=True), hooks=hooks, stream=output)
+        self.assertEqual(status.status, "superseded")
+        self.assertIn("start this tree from cached stage results", output.getvalue())
+        self.assertEqual(completed.checkpoint_path.read_bytes(), before)
+        self.assertFalse(list(cfg.state_dir.glob("checkpoint.superseded-*.json")))
+
     def test_cli_status_and_dry_run_modes(self) -> None:
         state_dir = self.tmp / "opt" / "dryrun"
         hooks, counts = self._build_hooks()

@@ -3229,9 +3229,14 @@ def _run_pipeline_pass(
     checkpoint_path = state_dir / CHECKPOINT_FILE
     ledger_path = state_dir.parent / CAPTURE_LEDGER_FILE
 
+    def source_changed(cp: Mapping[str, Any]) -> bool:
+        return cp.get("source_tree") != current_tree or cp.get("source_commit") != current_commit
+
     if config.status_only:
         if checkpoint_path.is_file():
             cp = load_json(checkpoint_path)
+            if source_changed(cp):
+                cp["status"] = "superseded"
         else:
             cp = _empty_checkpoint(current_tree, current_commit)
         print(format_status_table(cp, state_dir), file=out)
@@ -3258,10 +3263,7 @@ def _run_pipeline_pass(
     fresh_run = config.reset
     if checkpoint_path.is_file() and not config.reset:
         checkpoint = load_json(checkpoint_path)
-        if (
-            checkpoint.get("source_tree") != current_tree
-            or checkpoint.get("source_commit") != current_commit
-        ):
+        if source_changed(checkpoint):
             old_tree = str(checkpoint.get("source_tree", "unknown"))
             checkpoint["status"] = "superseded"
             checkpoint["superseded_by"] = {
