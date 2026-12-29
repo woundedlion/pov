@@ -18,7 +18,6 @@ import contextlib
 import math
 import os
 from pathlib import Path
-import re
 import sys
 import tempfile
 import time
@@ -27,13 +26,12 @@ import serial
 from serial.tools import list_ports
 
 from layout_records import FIRST_LIVE_FRAME, SHIPPING_RPM
-from parse_phantasm_profile import SELECTION
+from parse_phantasm_profile import BUILD, FRAME, SELECTION
 
 TEENSY_VID = 0x16C0
 # Host receive queue requested where the driver supports it (Windows).
 RX_BUFFER_BYTES = 1 << 20
 SELECTION_TIMEOUT_S = 15
-PLAYLIST_BUILD = re.compile(rb"build idx=(\d+) ")
 
 
 class PlaylistSelection:
@@ -53,7 +51,8 @@ class PlaylistSelection:
         return f"P{self.effect:02d}{segment}\n".encode("ascii")
 
     def observe(self, line):
-        if match := SELECTION.fullmatch(line.decode("utf-8", errors="replace").strip()):
+        text = line.decode("utf-8", errors="replace").rstrip("\r\n")
+        if match := SELECTION.fullmatch(text):
             effect, segment, role, roster, rpm = match.groups()
             expected_segment = self.segment if self.segment is not None else 0
             expected_role = "standalone" if self.segment is not None else "synchronized"
@@ -62,7 +61,7 @@ class PlaylistSelection:
                     or int(rpm) != SHIPPING_RPM or int(roster) not in range(self.effect + 1, 65)):
                 raise SystemExit(f"Unexpected profile selection: {line!r}")
             self.roster = int(roster)
-        elif match := PLAYLIST_BUILD.match(line):
+        elif match := BUILD.match(text):
             if self.roster is None:
                 raise SystemExit("Phantasm started without accepting the profile selection")
             expected = (self.effect + self.builds) % self.roster
@@ -71,8 +70,8 @@ class PlaylistSelection:
             self.builds += 1
             if self.screen_through is not None and self.builds > 1:
                 raise SystemExit(f"Slot ended before screen frame {self.screen_through}")
-        elif self.screen_through is not None and line.startswith(b"ft "):
-            frame = re.fullmatch(rb"ft (\d+) (\d+)", line.rstrip(b"\r"))
+        elif self.screen_through is not None and text.startswith("ft "):
+            frame = FRAME.fullmatch(text)
             if (self.builds != 1 or not frame or int(frame[1]) <= 0
                     or int(frame[2]) != self.next_frame):
                 raise SystemExit(f"Expected live screen frame {self.next_frame}, got {line!r}")

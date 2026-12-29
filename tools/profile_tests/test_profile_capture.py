@@ -48,12 +48,23 @@ TEENSY = pc.TEENSY_VID
 OTHER_VID = 0x0403  # an FTDI adapter — present on a bench, never the target
 
 
+def build_row(index):
+    return f"build idx={index} build=100 window=110 budget=150 margin=40 us".encode("ascii")
+
+
 class PlaylistSelectionTests(unittest.TestCase):
+    def test_incomplete_build_does_not_advance_the_playlist(self):
+        selection = pc.PlaylistSelection(0, 0, 1)
+        selection.observe(b"profile selected index=0 segment=0 role=standalone rows=46 rpm=480")
+        self.assertFalse(selection.observe(b"build idx=0 build=100"))
+        self.assertFalse(selection.observe(build_row(0)))
+        self.assertTrue(selection.observe(build_row(1)))
+
     def test_screen_requires_every_live_frame_before_handoff(self):
-        for line in (b"ft 12000 3", b"ft 0 2", b"ft bad", b"build idx=1 build=100"):
+        for line in (b"ft 12000 3", b"ft 0 2", b"ft bad", build_row(1)):
             selection = pc.PlaylistSelection(0, 0, 1, 3)
             selection.observe(b"profile selected index=0 segment=0 role=standalone rows=46 rpm=480")
-            selection.observe(b"build idx=0 build=100")
+            selection.observe(build_row(0))
             with self.subTest(line=line), self.assertRaises(SystemExit):
                 selection.observe(line)
 
@@ -62,16 +73,16 @@ class PlaylistSelectionTests(unittest.TestCase):
         self.assertEqual(selection.request(), b"P453\n")
         self.assertFalse(selection.observe(
             b"profile selected index=45 segment=3 role=standalone rows=46 rpm=480"))
-        self.assertFalse(selection.observe(b"build idx=45 build=100"))
+        self.assertFalse(selection.observe(build_row(45)))
         self.assertFalse(selection.observe(b"ft 14000 2"))
-        self.assertFalse(selection.observe(b"build idx=0 build=100"))
-        self.assertTrue(selection.observe(b"build idx=1 build=100"))
+        self.assertFalse(selection.observe(build_row(0)))
+        self.assertTrue(selection.observe(build_row(1)))
 
     def test_rejects_stale_or_wrong_segment_capture(self):
         selection = pc.PlaylistSelection(8, None, 1)
         self.assertEqual(selection.request(), b"P08m\n")
         with self.assertRaises(SystemExit):
-            selection.observe(b"build idx=0 build=100")
+            selection.observe(build_row(0))
         with self.assertRaises(SystemExit):
             selection.observe(b"profile selected index=8 segment=1 role=standalone rows=46 rpm=480")
 
@@ -322,8 +333,8 @@ class TestMain(unittest.TestCase):
 
     def test_screen_stops_inside_usb_burst_and_marks_the_transcript(self):
         start = (b"profile selected index=0 segment=0 role=standalone rows=46 rpm=480\r\n"
-                 b"build idx=0 build=100\r\nft 8000 2\r\nft 9000 3\r\n")
-        opened = FakeSerial("COM4", [start + b"ft 8000 4\r\nbuild idx=1 build=100\r\n"], self.clock)
+                 + build_row(0) + b"\r\nft 8000 2\r\nft 9000 3\r\n")
+        opened = FakeSerial("COM4", [start + b"ft 8000 4\r\n" + build_row(1) + b"\r\n"], self.clock)
         with mock.patch.object(opened, "write", create=True) as write:
             printed = self._run(opened, "--profile-start", "0", "--profile-segment", "0",
                                 "--screen-through", "3")
@@ -350,7 +361,7 @@ class TestMain(unittest.TestCase):
         path.write_text("previous run\n", encoding="utf-8")
         opened = FakeSerial("COM3", [
             b"profile selected index=0 segment=0 role=synchronized rows=46 rpm=480\n"
-            b"build idx=0 build=100\nft 14000 2\n"], self.clock)
+            + build_row(0) + b"\nft 14000 2\n"], self.clock)
         with mock.patch.object(opened, "write", create=True), \
                 self.assertRaisesRegex(SystemExit, "did not complete 1 selected slots"):
             self._run(opened, "--profile-start", "0")
@@ -360,7 +371,7 @@ class TestMain(unittest.TestCase):
 
     def test_stalled_screen_reports_target_and_last_live_frame(self):
         start = (b"profile selected index=0 segment=0 role=standalone rows=46 rpm=480\n"
-                 b"build idx=0 build=100\n")
+                 + build_row(0) + b"\n")
         for frames, progress in ((b"", "no live frame"), (b"ft 8000 2\nft 9000 3\n", "last frame 3")):
             opened = FakeSerial("COM3", [start + frames], self.clock)
             with mock.patch.object(opened, "write", create=True), self.assertRaises(SystemExit) as error:
@@ -371,7 +382,7 @@ class TestMain(unittest.TestCase):
 
     def test_acknowledged_selection_can_outlast_the_selection_timeout(self):
         chunks = [b"profile selected index=0 segment=0 role=synchronized rows=46 rpm=480\n"
-                  b"build idx=0 build=100\n", *([b""] * 20), b"build idx=1 build=100\n"]
+                  + build_row(0) + b"\n", *([b""] * 20), build_row(1) + b"\n"]
         opened = FakeSerial("COM3", chunks, self.clock)
         with mock.patch.object(opened, "write", create=True):
             self._run(opened, "--profile-start", "0", "--seconds", "60")
