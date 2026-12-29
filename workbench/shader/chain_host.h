@@ -513,25 +513,6 @@ class ShaderChainEndpoint {
     return selected;
   }
 
-  /** @brief Whether a saved name is a spherical ribbon source's retired
-   * Material parameter, which carries no current field.
-   * @param ops Compiled chain.
-   * @param name Saved parameter name. */
-  static bool
-  retired_material(std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
-                   std::string_view name) {
-    using namespace Pullback::Interp;
-    constexpr std::string_view SUFFIX = ".material";
-    if (!name.ends_with(SUFFIX))
-      return false;
-    name.remove_suffix(SUFFIX.size());
-    return std::any_of(ops.begin(), ops.end(), [&](const auto &op) {
-      const std::string_view id = op.op->operator_id;
-      return name == op.instance && (id == Op::SampleSphericalKnotwork::ID ||
-                                     id == Op::SampleSphericalTruchet::ID);
-    });
-  }
-
   static bool apply_snapshot_parameters(
       std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
       uint8_t *base, const ChainSnapshot &snapshot) {
@@ -554,19 +535,12 @@ class ShaderChainEndpoint {
             continue;
           if (is_modulation(op))
             return false;
-          float value = write.value;
-          if (value ==
-                  static_cast<float>(Pullback::Source::RETIRED_TILING_OUTPUT) &&
-              std::string_view(info.id) == "output" &&
-              std::string_view(op.op->operator_id) ==
-                  Op::SampleSphericalTiling::ID)
-            value = static_cast<uint8_t>(Pullback::Source::TilingOutput::FACES);
-          if (!Pullback::field_value_admitted(info, value))
+          if (!Pullback::field_value_admitted(info, write.value))
             return false;
-          write_field_value(*op.op, base + op.param_offset, field, value);
+          write_field_value(*op.op, base + op.param_offset, field, write.value);
           found = true;
         }
-      if (!found && !retired_material(ops, write.name))
+      if (!found)
         return false;
     }
     return true;

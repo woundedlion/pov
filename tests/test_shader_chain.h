@@ -214,8 +214,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_spherical_tiling_registry);
   HS_RUN(test_shader_chain_spherical_tiling_mixed_seams);
   HS_RUN(test_shader_chain_spherical_tiling_morph);
-  HS_RUN(test_shader_chain_spherical_tiling_legacy_output_restore);
-  HS_RUN(test_shader_chain_spherical_ribbon_legacy_material_restore);
+  HS_RUN(test_shader_chain_spherical_snapshot_refusals);
   HS_RUN(test_shader_chain_tiling_edge_store_admission);
   HS_RUN(test_shader_chain_tiling_compact_store_admission);
   HS_RUN(test_shader_chain_tiling_compact_store_builds_every_solid);

@@ -1395,78 +1395,24 @@ inline void test_shader_chain_spherical_tiling_morph() {
   }
 }
 
-/** @brief Restoring the retired tiling output option 2 selects Faces, and no
- *         other out-of-range output value is admitted. */
-inline void test_shader_chain_spherical_tiling_legacy_output_restore() {
-  using WB = ShaderChainWhiteBox;
-  using Model = In::Op::SampleSphericalTiling;
-  using Output = PB::Source::TilingOutput;
-  constexpr float RETIRED_OUTPUT =
-      static_cast<float>(PB::Source::RETIRED_TILING_OUTPUT);
-  reset_globals();
-  auto effect = std::make_unique<WB::FX>();
-  effect->init();
-  const In::ChainEntryRequest chain[] = {
-      {"source", Model::ID},
-      {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID},
-  };
-  if (!expect_compiled(effect->set_chain(chain)))
-    return;
-  auto &program = WB::program(*effect);
-  const auto output = [&] {
-    return param_as<Model::Params>(program, 0).output;
-  };
-  HS_EXPECT_EQ(output(), static_cast<uint8_t>(Output::EDGES));
-  const ChainSnapshot saved = effect->snapshot();
-  const auto with_output = [&](float value) {
-    ChainSnapshot snapshot = saved;
-    bool found = false;
-    for (auto &parameter : snapshot.parameters)
-      if (parameter.name == "source.output") {
-        parameter.value = value;
-        found = true;
-      }
-    HS_EXPECT_TRUE(found);
-    return snapshot;
-  };
-  HS_EXPECT_EQ(effect->restore_snapshot(with_output(RETIRED_OUTPUT)),
-               ChainSnapshotRestoreResult::APPLIED);
-  HS_EXPECT_EQ(output(), static_cast<uint8_t>(Output::FACES));
-  HS_EXPECT_EQ(effect->restore_snapshot(with_output(RETIRED_OUTPUT + 1.0f)),
-               ChainSnapshotRestoreResult::INVALID_VALUE);
-}
-
-/** @brief Restoring drops the retired Material parameter of the spherical
- *         ribbon sources and refuses it on any other source. */
-inline void test_shader_chain_spherical_ribbon_legacy_material_restore() {
-  using WB = ShaderChainWhiteBox;
+/** @brief Spherical snapshots reject out-of-schema fields and values. */
+inline void test_shader_chain_spherical_snapshot_refusals() {
   using Result = ChainSnapshotRestoreResult;
-  const auto restore = [](const char *source, const char *parameter) {
+  reset_globals();
+  auto effect = std::make_unique<ShaderChainWhiteBox::FX>();
+  effect->init();
+  const auto refused = [&](const char *source, const char *name, float value) {
     HS_CONTEXT(source);
-    reset_globals();
-    auto effect = std::make_unique<WB::FX>();
-    effect->init();
-    const In::ChainEntryRequest chain[] = {
-        {"source", source},
-        {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID},
-    };
-    if (!expect_compiled(effect->set_chain(chain)))
-      return Result::INVALID_CHAIN;
-    ChainSnapshot snapshot = effect->snapshot();
-    const size_t current = snapshot.parameters.size();
-    snapshot.parameters.push_back({parameter, 1.0f});
-    const Result result = effect->restore_snapshot(snapshot);
-    HS_EXPECT_EQ(effect->snapshot().parameters.size(), current);
-    return result;
+    ChainSnapshot snapshot;
+    snapshot.chain = {{"source", source},
+                      {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID}};
+    HS_EXPECT_EQ(effect->restore_snapshot(snapshot), Result::APPLIED);
+    snapshot.parameters.push_back({name, value});
+    HS_EXPECT_EQ(effect->restore_snapshot(snapshot), Result::INVALID_VALUE);
   };
-  for (const char *ribbon : {In::Op::SampleSphericalKnotwork::ID,
-                             In::Op::SampleSphericalTruchet::ID}) {
-    HS_EXPECT_EQ(restore(ribbon, "source.material"), Result::APPLIED);
-    HS_EXPECT_EQ(restore(ribbon, "other.material"), Result::INVALID_VALUE);
-    HS_EXPECT_EQ(restore(ribbon, "source.unknown"), Result::INVALID_VALUE);
-  }
-  HS_EXPECT_EQ(restore(In::Op::SampleSphericalCells::ID, "source.material"),
-               Result::INVALID_VALUE);
+  refused(In::Op::SampleSphericalTiling::ID, "source.output", 2.0f);
+  refused(In::Op::SampleSphericalKnotwork::ID, "source.material", 1.0f);
+  refused(In::Op::SampleSphericalTruchet::ID, "source.material", 1.0f);
 }
 
 /** @brief A spherical source reaches cutout and palette without a projection. */
