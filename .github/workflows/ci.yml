@@ -772,7 +772,7 @@ jobs:
         run: |
           export HS_LAYOUT_NATIVE="$RUNNER_TEMP/layout_native.so"
           python tools/layout_native.py --build "$HS_LAYOUT_NATIVE"
-          for file in test_layout_native.py test_layout_index.py test_layout_fetch_native.py \
+          for file in test_layout_native.py test_layout_replay.py test_layout_index.py test_layout_fetch_native.py \
                       test_layout_fetch.py test_layout_branches.py test_layout_neighborhood.py; do
             python tools/run_python_tests.py --suite tools/hot_layout_tests --only "$file"
           done
