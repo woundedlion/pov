@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/color/color_space.h"
+#include "core/math/periodic.h"
 #include "core/platform/rng.h"
 #include <array>
 #include <span>
@@ -242,7 +243,7 @@ struct HueRotationHueSample {
    * @param amount Hue rotation in turns. */
   explicit HueRotationHueSample(float amount) {
     const float position =
-        hs::clamp((amount - floorf(amount)) * HueRotationLutView::HUE_STEPS,
+        hs::clamp(math::wrap_t_closed(amount) * HueRotationLutView::HUE_STEPS,
                   0.0f, static_cast<float>(HueRotationLutView::HUE_STEPS));
     const int step = lut_index_lo(position);
     low = step & (HueRotationLutView::HUE_STEPS - 1);

@@ -6,7 +6,7 @@
 
 #include "core/color/color_space.h"
 #include "core/color/modulation_types.h"
-#include <cmath>
+#include "core/math/periodic.h"
 
 /** @file modulation.h
  * @brief Domain-independent color mechanics and generic palette composition. */
@@ -65,7 +65,7 @@ struct HueRotation {
    * @return Rotated color with original alpha. */
   static Color4 apply(Color4 color, float scalar, const Prepared &prepared) {
     const float rotation = prepared.amount * scalar;
-    if (rotation == 0.0f || rotation - floorf(rotation) == 0.0f)
+    if (rotation == 0.0f || math::wrap_t_closed(rotation) == 0.0f)
       return color;
     return hue_rotate_lut_gamut(color, rotation);
   }
