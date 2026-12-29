@@ -504,22 +504,33 @@ private:
       auto ring_basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
       if (axis == 0 && CONFORMAL_LOG_MIN + last * CONFORMAL_LOG_RANGE < 0.0f)
         ring_basis.u = -ring_basis.u;
-      auto evaluate = [&](size_t vertex, float t) HS_HOT_INLINE {
+      struct SourceCircle {
+        math::Vector center;
+        math::Vector cosine_axis;
+        math::Vector sine_axis;
+        float radius;
+      };
+      Render::FractionCache circles([&](float t) HS_HOT_INLINE {
         const float coordinate = hs::lerp(first, last, t);
-        const auto direction = curve_directions[vertex];
-        math::Vector source;
         if (axis == 0) {
           const float radius = ring_polar(coordinate);
-          source =
-              ring_basis.v * cosf(radius) + (ring_basis.u * direction.cosine +
-                                             ring_basis.w * direction.sine) *
-                                                sinf(radius);
-        } else {
-          const float angle = coordinate * math::PI_F;
-          const math::Vector normal(cosf(angle), 0.0f, -sinf(angle));
-          source = math::cross(normal, math::Y_AXIS) * direction.cosine +
-                   math::Y_AXIS * direction.sine;
+          return SourceCircle{ring_basis.v * cosf(radius), ring_basis.u,
+                              ring_basis.w, sinf(radius)};
         }
+        const float angle = coordinate * math::PI_F;
+        const math::Vector normal(cosf(angle), 0.0f, -sinf(angle));
+        return SourceCircle{{0.0f, 0.0f, 0.0f},
+                            math::cross(normal, math::Y_AXIS),
+                            math::Y_AXIS,
+                            1.0f};
+      });
+      auto evaluate = [&](size_t vertex, float t) HS_HOT_INLINE {
+        const auto &circle = circles.at(t);
+        const auto direction = curve_directions[vertex];
+        const auto source =
+            circle.center + (circle.cosine_axis * direction.cosine +
+                             circle.sine_axis * direction.sine) *
+                                circle.radius;
         return maps.at(t).to_display(source.normalized());
       };
       auto *vertices = scratch_arena_a.allocate_n<math::Vector>(CURVE_SIDES);
