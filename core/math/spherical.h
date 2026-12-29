@@ -157,7 +157,8 @@ inline Basis make_basis(const Quaternion &orientation, const Vector &normal) {
  */
 HS_O3_FN inline Vector tangent_axis(const Vector &normal,
                                     float pole_reference_cos = 0.99f) {
-  const Vector axis = std::abs(normal.y) > pole_reference_cos ? X_AXIS : Y_AXIS;
+  const Vector axis =
+      std::abs(normal.y) > pole_reference_cos ? Vector(X_AXIS) : Vector(Y_AXIS);
   return cross(normal, axis).normalized();
 }
 

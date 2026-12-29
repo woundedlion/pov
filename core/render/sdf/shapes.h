@@ -483,9 +483,7 @@ struct Line : CapBoundedLeaf<Line> {
         // circle through them serves, and distance() then measures the whole
         // circle rather than an arc. Pick a plane through the endpoints.
         antipodal = true;
-        math::Vector ref =
-            (fabsf(a.y) < 0.9f) ? math::Vector(0, 1, 0) : math::Vector(1, 0, 0);
-        n = math::cross(a, ref).normalized();
+        n = math::tangent_axis(a, 0.9f);
       } else {
         // Coincident endpoints: the arc is the point `a`. len is zeroed so
         // distance() takes the same branch.
