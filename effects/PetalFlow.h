@@ -61,9 +61,7 @@ public:
 
     filters.init_storage(persistent_arena);
     ring_edges.bind(persistent_arena, NUM_SAMPLES);
-    for (int i = 0; i < NUM_SAMPLES; ++i)
-      ring_edges.push_back({static_cast<uint16_t>(i),
-                            static_cast<uint16_t>((i + 1) % NUM_SAMPLES)});
+    Plot::Mesh::append_closed_loop(ring_edges, NUM_SAMPLES);
 
     build_shift_table();
     init_timeline();

@@ -78,13 +78,11 @@ public:
     drawn_palette.bake(persistent_arena, palette);
     curve_directions = persistent_arena.allocate_n<CurveDirection>(CURVE_SIDES);
     curve_edges.bind(persistent_arena, CURVE_SIDES);
+    Plot::Mesh::append_closed_loop(curve_edges, CURVE_SIDES);
     for (int vertex = 0; vertex < CURVE_SIDES; ++vertex) {
       const float theta =
           (static_cast<float>(vertex) * 2.0f + 1.0f) * math::PI_F / CURVE_SIDES;
       curve_directions[vertex] = {cosf(theta), sinf(theta)};
-      curve_edges.push_back(
-          {static_cast<uint16_t>(vertex),
-           static_cast<uint16_t>((vertex + 1) % CURVE_SIDES)});
     }
 
     register_described_params<&MobiusRings::parameter_fields>(params);

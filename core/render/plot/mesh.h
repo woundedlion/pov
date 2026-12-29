@@ -271,6 +271,16 @@ struct Mesh {
   /** @brief Precomputed edge pair for static-topology meshes. */
   using Edge = MeshEdge;
 
+  /** @brief Appends consecutive edges, closing the loop at vertex zero.
+   * @param edges Destination with room for one edge per vertex.
+   * @param vertex_count Number of vertices in the loop. */
+  HS_FLASH_MEMBER static void append_closed_loop(ArenaVector<Edge> &edges,
+                                                 uint16_t vertex_count) {
+    for (uint16_t i = 0; i < vertex_count; ++i)
+      edges.push_back(
+          {i, static_cast<uint16_t>(i + 1 == vertex_count ? 0 : i + 1)});
+  }
+
   /**
    * @brief Extract unique edges from a mesh (call once at setup time).
    * @tparam MeshT Mesh type.
