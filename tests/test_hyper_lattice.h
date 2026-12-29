@@ -404,7 +404,7 @@ inline void test_near_field_fade() {
   HS_EXPECT_EQ(surface.appearance.opacity(0.0f), 0.0f);
 }
 
-/** @brief The final shell layer fades linearly to zero at the horizon. */
+/** @brief The final shell layer fades smoothly to zero at the horizon. */
 inline void test_far_shell_fade() {
   HS_EXPECT_EQ(HL::shell_horizon_coverage(0, 2, 0.75f, 1.0f), 1.0f);
   HS_EXPECT_EQ(HL::shell_horizon_coverage(1, 2, 1.0f, 1.0f), 1.0f);

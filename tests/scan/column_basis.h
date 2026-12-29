@@ -195,7 +195,7 @@ inline BasisMotion tilted_motion(float angle = 0.35f) {
                         previous};
 }
 
-/** @brief Constant-colour shader shared by the oracle shapes.
+/** @brief Constant-colour surface shader.
  * @param[out] f Fragment to shade. */
 inline void basis_flat_shader(const math::Vector &, Fragment &f) {
   f.color = Color4(Pixel(52000, 21000, 9000), 1.0f);
@@ -307,7 +307,7 @@ template <int W, int H> inline auto basis_stack_draw() {
   };
 }
 
-/** @brief Visits the shapes shared by the column-basis and pullback oracles.
+/** @brief Visits a ring, star, mesh, ring group and ring stack.
  * @tparam W,H Canvas dimensions.
  * @param check Callable receiving a label, draw operation, and lit-pixel floor. */
 template <int W, int H> inline void with_basis_shapes(auto check) {

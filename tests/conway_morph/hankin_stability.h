@@ -2,6 +2,8 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief Hankin-sweep displacement and face-normal bounds. */
 #pragma once
 
 #include "effects/IslamicStars.h"
@@ -15,10 +17,6 @@
 #include <algorithm>
 
 namespace hs_test::conway_morph_tests {
-
-// ---------------------------------------------------------------------------
-// Hankin-sweep displacement and face-normal bounds.
-// ---------------------------------------------------------------------------
 
 /**
  * @brief Newell normals of every compiled hankin face for a solved star set.
@@ -102,11 +100,11 @@ inline void hankin_step_stats(const CompiledHankin &compiled,
 
 /** @brief Sweep-wide roll-up of the per-step metrics. */
 struct HankinSweepSummary {
-  int total_normal_flips = 0;
-  float worst_max_disp = 0;
-  float worst_mean_disp = 0;
-  float spike_ratio = 0;    /**< worst_max_disp / mean_disp at that step. */
-  int worst_flat_faces = 0; /**< Most sub-HANKIN_FLAT_FACE faces in a step. */
+  int total_normal_flips = 0; /**< Face-normal reversals across the sweep. */
+  float worst_max_disp = 0;   /**< Largest single-vertex chord in any step. */
+  float worst_mean_disp = 0;  /**< Largest mean vertex chord in any step. */
+  float spike_ratio = 0;      /**< worst_max_disp / mean_disp at that step. */
+  int worst_flat_faces = 0;   /**< Most sub-HANKIN_FLAT_FACE faces in a step. */
   float worst_corner_chord =
       0; /**< Largest chord(star point, corner) over the sweep. */
 };

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Host tests for the profiling shell scripts: profile_one.sh, profile_standalone_legacy.sh,
-profile_sweep.sh and upload_one.sh."""
+profile_sweep.sh, upload_one.sh, device_lock.sh and fw_cache.sh."""
 
 import hashlib
 import os

@@ -7,7 +7,6 @@ tests/arena_measure.cpp
 tests/case_context_check.cpp
 tests/choreography_hooks_check.cpp
 tests/composed_edge_fade_check.cpp
-tests/conway_morph/hankin_stability.h
 tests/conway_morph/oracles.h
 tests/conway_test_util.h
 tests/display_geometry_check.cpp
@@ -35,7 +34,6 @@ tests/effects/ring_whitebox.h
 tests/effects/rings_temporal.h
 tests/effects/spherical_harmonics.h
 tests/fastmath_clamp_check.cpp
-tests/fd_capture_util.h
 tests/feedback_divergence.cpp
 tests/feedback_divergence_io.cpp
 tests/filter/canvas_routing.h
@@ -72,11 +70,8 @@ tests/pov_tiling_test_util.h
 tests/probe_test_util.h
 tests/pullback/color/fixture.h
 tests/pullback_manifest_check.cpp
-tests/ray_events/context.h
 tests/run_tests.cpp
 tests/runtime_display_geometry_check.cpp
-tests/scan/filled_shapes.h
-tests/shader_chain/program_cases.h
 tests/shader_chain/projection_ops.h
 tests/shader_chain/sample_ops.h
 tests/shader_chain/sphere_ops.h

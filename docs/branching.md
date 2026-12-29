@@ -136,6 +136,7 @@ parent's travel time. The child moves more slowly but finishes sooner.
 with smaller pieces. At zero, free tips steer as they grow and can sprout
 lateral shoots. Fixed edges trace great-circle arcs. Above zero, the
 **midpoint rule** (`midpoint_mode`) sets the shape of each replacement.
+Choosing a rule while **Mid Lvls** is 0 also sets it to 4.
 
 | Rule | Pieces per level | Shape |
 |---|---:|---|

@@ -38,7 +38,8 @@ struct EffectIdentity {
 /**
  * @brief Checks a lowercase, hyphen-separated machine ID.
  * @param id Machine ID.
- * @return True for nonempty alphanumeric words starting with a lowercase letter.
+ * @return True when the ID starts with a lowercase letter and each
+ * hyphen-separated word is nonempty and lowercase alphanumeric.
  */
 constexpr bool canonical_effect_id(std::string_view id) {
   if (id.empty() || id.front() < 'a' || id.front() > 'z' || id.back() == '-')

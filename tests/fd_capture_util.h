@@ -21,7 +21,10 @@
 
 namespace hs_test {
 
-// POSIX fd primitives with their underscore-prefixed Windows equivalents.
+/** @brief Duplicates a file descriptor.
+ * @param fd Open descriptor.
+ * @return New descriptor, or -1 on failure.
+ */
 inline int fd_dup(int fd) {
 #if defined(_WIN32)
   return _dup(fd);
@@ -30,6 +33,11 @@ inline int fd_dup(int fd) {
 #endif
 }
 
+/** @brief Duplicates a descriptor onto another, retrying EINTR on POSIX.
+ * @param from Open source descriptor.
+ * @param to Destination descriptor.
+ * @return Nonnegative on success, or -1 on failure.
+ */
 inline int fd_dup2(int from, int to) {
 #if defined(_WIN32)
   return _dup2(from, to);
@@ -42,6 +50,9 @@ inline int fd_dup2(int from, int to) {
 #endif
 }
 
+/** @brief Closes a descriptor.
+ * @param fd Descriptor to close.
+ */
 inline void fd_close(int fd) {
 #if defined(_WIN32)
   _close(fd);
@@ -50,6 +61,10 @@ inline void fd_close(int fd) {
 #endif
 }
 
+/** @brief Reads a stream's underlying descriptor.
+ * @param file Open stream.
+ * @return File descriptor, or a negative value on failure.
+ */
 inline int fd_fileno(std::FILE *file) {
 #if defined(_WIN32)
   return _fileno(file);
@@ -59,6 +74,8 @@ inline int fd_fileno(std::FILE *file) {
 }
 
 /** @brief Runs a callable with C stdout captured in a temporary file.
+ * @tparam Fn Nullary callable type.
+ * @param fn Callable to run with stdout redirected.
  * @return Captured bytes, or nullopt if the capture fails.
  */
 template <typename Fn> std::optional<std::string> capture_stdout(Fn &&fn) {

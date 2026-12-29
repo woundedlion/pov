@@ -45,8 +45,9 @@ inline bool row_has_lit(const std::vector<Pixel> &frame, int y) {
  *        shape's smallest boundary radius, radians).
  * @param r_max Angular radius of the cap circumscribing the shape (radians).
  * @details Rows are uniform in polar angle, so a pole cap of angular radius r
- *          lights W*r*ROWS_PER_RADIAN<H> pixels and the shape's own count falls between its
- *          inscribed and circumscribed caps, with 3 rows of slack either way.
+ *          lights `W*r*ROWS_PER_RADIAN<H>` pixels. The shape's count falls
+ *          between its inscribed and circumscribed caps, with 3 rows of
+ *          slack either way.
  */
 template <int W, int H>
 inline void expect_filled_cap(const std::vector<Pixel> &frame, bool cap_north,
@@ -171,10 +172,8 @@ inline void test_solid_color_path_matches_generic() {
 
 /**
  * @brief Bounds spherical sine-distance framebuffer error at device resolution.
- * @details The two paths' distance gap is fast_acos' ~5e-5 rad wherever the
- *   circumscribed-disc clamp wins; the coverage ramp scales that by the
- *   quintic kernel's slope over 2*pixel_width, so a channel may swing up to
- *   ~2e-3 of full scale (about 100 codes at this color) near a vertex.
+ * @details Near vertices the coverage ramp amplifies the angular path's
+ *   `fast_acos` error where the circumscribed-disc clamp wins.
  */
 inline void test_spherical_sine_distance_framebuffer_error() {
   constexpr int W = 288;

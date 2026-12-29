@@ -353,8 +353,9 @@ static_assert((BRANCH_GENERATION_COUNT & BRANCH_GENERATION_MASK) == 0);
 enum BranchRunFlags : uint8_t {
   BRANCH_RUN_OWNS_FIRST = 0x10u, ///< Run stores its own starting node.
   BRANCH_RUN_CONTINUATION =
-      0x20u,               ///< Run continues the previous run of a chain.
-  BRANCH_RUN_DEAD = 0x40u, ///< Run is refused or cancelled and draws nothing.
+      0x20u, ///< Run continues the previous run of a chain.
+  /// Refused, cancelled or reserved but unopened runs draw nothing.
+  BRANCH_RUN_DEAD = 0x40u,
   BRANCH_RUN_COUNTED = 0x80u, ///< Fork head contributes to the growing count.
 };
 
@@ -390,7 +391,7 @@ struct BranchRunHeader {
   bool is_continuation() const {
     return (gen_and_flags & BRANCH_RUN_CONTINUATION) != 0u;
   }
-  /** @return Whether this run was refused or cancelled. */
+  /** @return Whether the run is refused, cancelled or reserved but unopened. */
   bool is_dead() const { return (gen_and_flags & BRANCH_RUN_DEAD) != 0u; }
   /** @return Fixed-point Q8 time unit for hop counts in this run. */
   uint32_t time_unit_q8() const { return 1u << time_unit_code; }

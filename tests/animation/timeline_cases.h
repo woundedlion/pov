@@ -767,10 +767,7 @@ inline void test_timeline_then_chains_follow_up_event() {
 }
 
 /**
- * @brief Verifies a repeating timer routes its hook through post_callback() so
- * an attached .then() fires on every trigger.
- * @details A repeating timer never reaches done(), so the Timeline never fires
- * its .then().
+ * @brief Verifies a repeating timer fires an attached .then() on every trigger.
  */
 inline void test_repeating_timer_fires_then_each_cycle() {
   Timeline tl;

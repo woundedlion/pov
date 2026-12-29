@@ -20,14 +20,25 @@ namespace hs_test::ray_event_tests {
 
 /** @brief Synthetic streams with one fixed head event each. */
 struct Streams {
+  /// Number of synthetic streams.
   static constexpr size_t STREAM_COUNT = 5;
+  /// Fixed head event for each stream.
   std::array<Raycast::Contribution, STREAM_COUNT> heads{};
+  /// Whether each stream still has a pending event.
   std::array<bool, STREAM_COUNT> live{true, true, true, true, true};
   /// When true, advancing leaves the stream active at the same head.
   bool stalled = false;
+  /** @param i Stream index.
+   * @return Whether the stream has a pending event. */
   bool active(size_t i) const { return live[i]; }
+  /** @param i Stream index.
+   * @return Ray distance to the head event. */
   float distance(size_t i) const { return heads[i].t; }
+  /** @param i Stream index.
+   * @return Head event for the stream. */
   Raycast::Contribution candidate(size_t i) const { return heads[i]; }
+  /** @brief Ends the stream unless stalled.
+   * @param i Stream index. */
   void advance(size_t i) { live[i] = stalled; }
 };
 

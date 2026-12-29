@@ -161,7 +161,10 @@ concept WakeHandoff = requires(T t, const WakeInputs &in) {
   { t.apply_wake(in).dark } -> std::convertible_to<bool>;
 };
 
-/** @brief Effect pointer type a WakeHandoff hands the ISR. */
+/**
+ * @brief Effect pointer type a WakeHandoff hands the ISR.
+ * @tparam Handoff Effect ownership state machine.
+ */
 template <class Handoff>
 using WakeEffectPtr = decltype(std::declval<Handoff &>().live());
 
@@ -182,33 +185,54 @@ concept WakeTick = requires(T t) {
   { t().adoption_flip } -> std::convertible_to<uint32_t>;
 };
 
-/** @brief Reads this board's build-request generation. */
+/**
+ * @brief Reads this board's build-request generation.
+ * @tparam T Candidate callable.
+ */
 template <class T>
 concept WakeBuildGen = requires(T t) {
   { t() } -> std::convertible_to<uint32_t>;
 };
 
-/** @brief Drives the sync pin HIGH or LOW. */
+/**
+ * @brief Drives the sync pin HIGH or LOW.
+ * @tparam T Candidate callable.
+ */
 template <class T>
 concept WakeDriveSync = requires(T t, bool high) { t(high); };
 
-/** @brief Handles a missed epoch-commit deadline. */
+/**
+ * @brief Handles a missed epoch-commit deadline.
+ * @tparam T Candidate callable.
+ */
 template <class T>
 concept WakeCommitFailure = requires(T t) { t(); };
 
-/** @brief Applies a canvas column's output envelope to the live effect. */
+/**
+ * @brief Applies a canvas column's output envelope to the live effect.
+ * @tparam T Candidate callable.
+ * @tparam Effect Live effect pointer type.
+ */
 template <class T, class Effect>
 concept WakeSetEnvelope =
     requires(T t, Effect effect, int32_t column) { t(effect, column); };
 
-/** @brief Performs one submit action and reports whether the transport took it. */
+/**
+ * @brief Performs one submit action and reports whether the transport took it.
+ * @tparam T Candidate callable.
+ * @tparam Effect Live effect pointer type.
+ */
 template <class T, class Effect>
 concept WakeSubmit =
     requires(T t, SubmitAction action, Effect effect, int32_t column) {
       { t(action, effect, column) } -> std::convertible_to<bool>;
     };
 
-/** @brief Publishes a queued frame at the display boundary. */
+/**
+ * @brief Publishes a queued frame at the display boundary.
+ * @tparam T Candidate callable.
+ * @tparam Effect Live effect pointer type.
+ */
 template <class T, class Effect>
 concept WakeAdvance = requires(T t, Effect effect) { t(effect); };
 

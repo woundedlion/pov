@@ -122,10 +122,10 @@ struct FreshGlobals {
   FreshGlobals() { reset_globals(); }
 };
 
+/** @brief Allowed channel-code difference for document-render parity. */
 #if defined(HS_TEST_FAST_MATH)
 inline constexpr int DOCUMENT_CHANNEL_TOLERANCE = 2;
 #else
-/** @brief Allowed channel-code difference for document-render parity. */
 inline constexpr int DOCUMENT_CHANNEL_TOLERANCE = 1;
 #endif
 

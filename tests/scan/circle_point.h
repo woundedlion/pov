@@ -12,7 +12,7 @@
 namespace hs_test::scan_tests {
 
 // ============================================================================
-// Circle/Point cap drawing, raster epilogues, and replicated clip parity
+// Circle/Point cap drawing
 //
 // A radius-0 SDF::Ring draws a spherical cap of angular radius `thickness`
 // centred on the basis axis, with quintic coverage from 1 at the centre to 0 at

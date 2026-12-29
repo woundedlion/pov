@@ -4,6 +4,11 @@
  */
 #pragma once
 
+/**
+ * @file
+ * @brief Shader chain source sampling and colorization tests.
+ */
+
 #include "tests/shader_chain_fixture.h"
 #include "tests/shader_chain/default_chain_mirror.h"
 #include <new>
@@ -231,6 +236,7 @@ inline void run_sample_op_matrix(In::ChainProgram &program,
     }
 }
 
+/** @brief Twin-wave source parity across weight and coverage modes. */
 inline void test_shader_chain_parity_sample_twin_wave() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_sample_op_chain<In::Op::TwinWaveSampleParams>(
@@ -324,6 +330,7 @@ inline void test_shader_chain_bands_latitudes() {
   }
 }
 
+/** @brief Spiral source parity across weight and coverage modes. */
 inline void test_shader_chain_parity_sample_spiral() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_sample_op_chain<In::Op::SpiralSampleParams>(
@@ -680,6 +687,7 @@ inline void run_tessellation_parity(In::ChainProgram &program,
                                                                       ctx);
 }
 
+/** @brief Tessellation cells and edges match the typed lattices. */
 inline void test_shader_chain_parity_sample_tessellation() {
   using K = Pattern::TessellationKind;
   using F = Pattern::TessellationFill;
@@ -697,6 +705,7 @@ inline void test_shader_chain_parity_sample_tessellation() {
   });
 }
 
+/** @brief Projected noise matches the typed source across noise bases. */
 inline void test_shader_chain_parity_sample_projected_noise() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_sample_op_chain<In::Op::ProjectedNoiseSampleParams>(
@@ -745,6 +754,7 @@ inline void run_sample_variant(In::ChainProgram &program,
     run_grid_coverage_cases<PB::Weight::Projection>(program, ctx, coverage);
 }
 
+/** @brief Grid sampling matches the typed weight and coverage policies. */
 inline void test_shader_chain_parity_sample_variants() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_default_chain(program, 4, set))
@@ -796,6 +806,7 @@ void run_colorize_envelopes(In::ChainProgram &program,
    ...);
 }
 
+/** @brief Color parity across palettes, mappings and envelopes. */
 inline void test_shader_chain_parity_colorize_variants() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_default_chain(program, 4, set))

@@ -2566,7 +2566,7 @@ This README and the screenshots remain mirrored from Holosphere.
 │   │   ├── copy_text.js        Clipboard API copy with a textarea fallback
 │   │   ├── cpp_format.js       C++ identifier check, column fill, and float literals for code generators
 │   │   ├── deadline.js         Races a promise against a timer-sourced deadline
-│   │   ├── dom.js              Typed element lookup by ID
+│   │   ├── dom.js              Typed element lookup by ID, Tab-to-neighbour commits, and keyboard steps for continuous sliders
 │   │   ├── download_file.js    Anchor-click blob download
 │   │   ├── engine_halt.js      Halted-engine predicate from HS_MODULE_DEAD and trap errors
 │   │   ├── export_params.js    Formats live parameters as a C++ PRESETS brace-init list

@@ -423,7 +423,7 @@ void check_placed_volume_stage(const Shape &shape,
   HS_EXPECT_NE(hashes[0], hashes[1]);
 }
 
-/** @brief Placed torus stages preserve direct trace shading and respond to pose changes. */
+/** @brief Placed torus and warped-volume stages preserve direct trace shading and respond to pose changes. */
 inline void test_torus_and_warped_volume_spherical_stage() {
   PaletteFixture<ConstantPalette> fixture;
   auto &palette = fixture.palette;

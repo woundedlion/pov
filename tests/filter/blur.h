@@ -14,10 +14,6 @@
 
 namespace hs_test::filter_tests {
 
-// ============================================================================
-// Screen::Blur::plot — kernel passthrough
-// ============================================================================
-
 /**
  * @brief Verifies factor=0 makes Blur an identity: a single full-weight tap at
  *        the input pixel.

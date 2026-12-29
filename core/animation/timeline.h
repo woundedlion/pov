@@ -164,8 +164,8 @@ public:
    * @brief Destroys all events, leaving the timeline empty and reusable.
    * @details Traps if called from inside step() (it would free a running
    * completion callback) or while an uncanceled pinned event is live. Runs the
-   * clear hooks first. Does not rewind the global frame cursor;
-   * only construction and destruction do.
+   * clear hooks first. A call from a clear hook does nothing. Only construction
+   * and destruction rewind the global frame cursor.
    */
   HS_FLASH_MEMBER void clear() {
     const bool stepping = phase == Phase::STEPPING;
@@ -351,7 +351,8 @@ public:
 
   /** @brief Discards unpinned events between steps without invoking completion.
    * @param owner Non-null lifetime token.
-   * @return False during step or if removal would invalidate a pinned address. */
+   * @return False during step() or clear(), for a null owner, or if removal
+   * would invalidate a pinned address. */
   bool discard_unpinned(const void *owner) {
     if (phase != Phase::IDLE || !owner)
       return false;

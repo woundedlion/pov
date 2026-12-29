@@ -4,6 +4,11 @@
  */
 #pragma once
 
+/**
+ * @file
+ * @brief Shader chain projection tests.
+ */
+
 #include <set>
 #include <string_view>
 
@@ -290,6 +295,7 @@ template <typename Model> inline void expect_project_frame_policy() {
   program.clear();
 }
 
+/** @brief Projection clocks and orientations follow the frame mode. */
 inline void test_shader_chain_projection_frame_policy() {
   expect_project_frame_policy<In::Op::ProjectStereographic>();
   expect_project_frame_policy<In::Op::ProjectFoldedSinusoidal>();
@@ -564,6 +570,7 @@ template <bool Folded> inline void run_cubed_sphere_parity(ValueSet set) {
   expect_project_parameter_control<Bound>(program, ctx, changed);
 }
 
+/** @brief Projection operators match their typed counterparts. */
 inline void test_shader_chain_parity_project_ops() {
   static_assert(PB::Projection::PeirceFastSquare<
                 PeirceFastProjMirror>::PROVIDER_VALID<ProjMirrorBinding>);
@@ -635,6 +642,7 @@ inline void run_bonne_variant(In::ChainProgram &program,
   expect_project_parameter_control<Bound>(program, ctx, changed);
 }
 
+/** @brief Gnomonic and Bonne variants match their typed hemispheres. */
 inline void test_shader_chain_parity_project_hemispheres() {
   using Hemisphere = PB::Projection::GnomonicHemisphere;
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {

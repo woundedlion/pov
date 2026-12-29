@@ -38,7 +38,8 @@ inline bool g_rebuild_mesh_cull_span = false;
  * @brief Mesh drawing.
  * Registers:
  *  v0: Edge Progress t (0.0 -> 1.0) per edge
- *  v1: Cumulative Arc Length (radians) per edge
+ *  v1: Cumulative arc length per edge in radians. Column-time draws use the
+ *      arc fraction times the frame-end edge length.
  *  v2: Edge index
  */
 struct Mesh {

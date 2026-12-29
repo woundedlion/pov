@@ -88,6 +88,7 @@ inline double segment_remainder(double numerator, double denominator) {
 
 /**
  * @brief Row-band index for a segment within one arm.
+ * @tparam Coordinate Canvas coordinate (int for firmware, double for browsers).
  * @param arm_segment Segment index within the arm.
  * @param bands Row bands per arm.
  * @return Northern bands in order, followed by southern bands in reverse order.
@@ -99,7 +100,10 @@ constexpr Coordinate segment_band(Coordinate arm_segment, Coordinate bands) {
                                    : bands - 1 - (arm_segment - NORTH_BANDS);
 }
 
-/** @brief Half-open canvas rectangle. */
+/**
+ * @brief Half-open canvas rectangle.
+ * @tparam Coordinate Canvas coordinate (int for firmware, double for browsers).
+ */
 template <typename Coordinate> struct SegmentRange {
   Coordinate x0; /**< Inclusive left column. */
   Coordinate x1; /**< Exclusive right column. */
@@ -109,6 +113,7 @@ template <typename Coordinate> struct SegmentRange {
 
 /**
  * @brief Partitions an even-width canvas into two arms and row bands.
+ * @tparam Coordinate Canvas coordinate (int for firmware, double for browsers).
  * @param id Segment index in [0, total).
  * @param total Positive even segment count.
  * @param width Positive even canvas width.

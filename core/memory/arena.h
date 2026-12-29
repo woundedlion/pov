@@ -701,7 +701,7 @@ struct ArenaSplit {
 };
 
 /**
- * @brief Restores the default arena partition.
+ * @brief Restores the default arena partition from the DEFAULT_* sizes.
  */
 FLASHMEM void configure_arenas_default();
 

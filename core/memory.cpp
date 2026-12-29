@@ -131,9 +131,6 @@ FLASHMEM void configure_arenas(size_t persistent, size_t scratch_a,
   scratch_arena_b.rebind(global_arena_block + bases.b, scratch_b);
 }
 
-/**
- * @brief Partitions the global block using the compiled-in DEFAULT_* sizes.
- */
 FLASHMEM void configure_arenas_default() {
   configure_arenas(DEFAULT_PERSISTENT_SIZE, DEFAULT_SCRATCH_A_SIZE,
                    DEFAULT_SCRATCH_B_SIZE);

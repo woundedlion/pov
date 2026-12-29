@@ -425,8 +425,7 @@ inline void test_distorted_ring_stack_matches_sequential() {
 
     float knots[N_RINGS][LUT_N + 1];
     build_ring_knots<N_RINGS, LUT_N>(knots);
-    // Ring i's centerline colatitude must be PI * (i + 1) / (N_RINGS + 1);
-    // target_angle is radius * PI/2.
+    // Evenly spaced centerlines with target_angle = radius * PI/2.
     auto ring_radius = [](int i) { return 2.0f * (i + 1) / (N_RINGS + 1); };
 
     DistortedRingArray<N_RINGS> rings;

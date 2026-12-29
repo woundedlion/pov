@@ -1,8 +1,6 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Shared effect rendering and oracle fixtures.
  */
 /** @file
  * @brief Frame capture and comparison helpers for effect tests. */

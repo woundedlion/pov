@@ -2,6 +2,8 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief Shared mesh oracles for Conway morph tests. */
 #pragma once
 
 #include "tests/test_harness.h"
@@ -15,10 +17,6 @@
 #include <cmath>
 
 namespace hs_test::conway_morph_tests {
-
-// ---------------------------------------------------------------------------
-// Shared oracles
-// ---------------------------------------------------------------------------
 
 /**
  * @brief Largest absolute deviation of the mesh's face-loop edge lengths from

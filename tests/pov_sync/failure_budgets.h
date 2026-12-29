@@ -118,7 +118,8 @@ inline void test_budget_emi_accepted_seam() {
   sim.boards[1].drop_to = h + 8 * COL;
   sim.inject_emi(h - 3 * COL, 1);
 
-  // ≥2 col clears truncation noise, proving the forged snap was accepted.
+  // Coasting stays within RECOVERY_PHASE_ERROR. A seam of at least two
+  // columns shows the board accepted the forged snap.
   const double seam = max_err_over(sim, 0.45);
   HS_EXPECT_GE(seam, 2);
   HS_EXPECT_LE(seam, cfg.gate_cols);

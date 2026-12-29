@@ -13,10 +13,6 @@
 
 namespace hs_test::filter_tests {
 
-// ============================================================================
-// Screen::AntiAlias::plot — pure bilinear weight partition
-// ============================================================================
-
 /**
  * @brief Verifies a fractional interior sample splits into the four
  *        neighboring taps, each weighted by the quintic-eased bilinear

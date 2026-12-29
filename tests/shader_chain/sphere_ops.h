@@ -4,6 +4,11 @@
  */
 #pragma once
 
+/**
+ * @file
+ * @brief Shader chain tests for transformations on the sphere.
+ */
+
 #include "tests/shader_chain_fixture.h"
 #include "core/render/pullback/composed_providers.h"
 
@@ -184,6 +189,7 @@ inline void run_curl_displace_basis(In::ChainProgram &program,
   run_curl_displace_integrators<Basis, math::TangentLimit::CLAMP>(program, ctx);
 }
 
+/** @brief Curl displacement matches the typed stage across noise bases. */
 inline void test_shader_chain_parity_displace_curl() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_sphere_op_chain<In::Op::CurlDisplaceParams>(
@@ -206,6 +212,7 @@ inline void run_direct_displace_variant(In::ChainProgram &program,
   expect_sphere_op_parity<Bound>(program, ctx, sphere_op_mirror(program));
 }
 
+/** @brief Direct noise displacement matches the typed stage. */
 inline void test_shader_chain_parity_displace_direct() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_sphere_op_chain<In::Op::DirectDisplaceParams>(
@@ -218,6 +225,7 @@ inline void test_shader_chain_parity_displace_direct() {
   });
 }
 
+/** @brief Ripple displacement matches the typed stage. */
 inline void test_shader_chain_parity_displace_ripple() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_sphere_op_chain<In::Op::RippleChainParams>(
@@ -348,6 +356,7 @@ inline void run_kaleidoscope_variant(In::ChainProgram &program,
   expect_sphere_op_parity<Bound>(program, ctx, sphere_op_mirror(program));
 }
 
+/** @brief Lens operators match their typed counterparts. */
 inline void test_shader_chain_parity_lens_ops() {
   run_lens_parity<PB::Lens::Glitch, In::Op::GlitchChainParams>(
       In::Op::LensGlitch::ID, ValueSet::DEFAULTS);

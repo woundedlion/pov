@@ -1504,7 +1504,7 @@ public:
     stage.copy_count();
   };
 
-  /** @brief Number of spatial copies in the remaining stages.
+  /** @brief Number of spatial copies in this pipeline.
    * @return Product of the copy counts of stages that select copies. */
   int copy_count() const {
     if constexpr (head_selects_copies)

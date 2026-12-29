@@ -562,8 +562,6 @@ inline void test_shader_chain_truchet_weave_across_quad_edges() {
                                   HS_EXPECT_NE(under(a), under(b));
                                 });
   }
-  // Verify crossing parity alternates across shared quad edges on every
-  // non-cube quad solid at both odd (3) and even (4) densities.
   for (uint8_t solid = 1; solid < std::size(Pattern::QUAD_GRID_SOLID_IDS);
        ++solid) {
     HS_CONTEXT("quad_weave_solid", static_cast<int>(solid));

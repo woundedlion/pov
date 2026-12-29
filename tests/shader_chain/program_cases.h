@@ -4,6 +4,11 @@
  */
 #pragma once
 
+/**
+ * @file
+ * @brief Shader chain program and operator catalog tests.
+ */
+
 #include "tests/shader_chain_fixture.h"
 #include "tests/json_test_util.h"
 #include "tests/shader_chain/default_chain_mirror.h"
@@ -13,6 +18,7 @@ namespace hs_test::shader_chain_tests {
 
 // --- cases ----------------------------------------------------------------
 
+/** @brief The program initializes and destroys operator state once. */
 inline void test_shader_chain_program_lifetime() {
   static_assert(!std::is_copy_constructible_v<In::ChainProgram>);
   static_assert(!std::is_copy_assignable_v<In::ChainProgram>);
@@ -36,6 +42,7 @@ inline void test_shader_chain_program_lifetime() {
   HS_EXPECT_EQ(CountLifecycle::destroys, 1);
 }
 
+/** @brief Each operator yields repeatable, visible output with valid alpha. */
 inline void test_shader_chain_table_behavior() {
   const auto ctx = shared_resources().context();
   for (const auto &op : In::OPERATOR_TABLE) {
@@ -155,6 +162,7 @@ inline void test_shader_chain_state_restore_values() {
   check_field(walk, restored_walk, &In::Op::SpatialWalkState::walk_noise);
 }
 
+/** @brief Checks each operator's runtime and schema for consistency. */
 inline void test_shader_chain_table_integrity() {
   for (const In::OperatorDescriptor &op : In::OPERATOR_TABLE) {
     HS_CONTEXT(op.operator_id);
@@ -267,6 +275,7 @@ inline void test_shader_chain_schema_shared_fields() {
   HS_EXPECT_GT(samples, 0u);
 }
 
+/** @brief Instance IDs obey the naming rules and length limit. */
 inline void test_shader_chain_instance_id_wellformed() {
   HS_EXPECT_TRUE(In::instance_id_wellformed("camera"));
   HS_EXPECT_TRUE(In::instance_id_wellformed("warp1"));
@@ -285,6 +294,7 @@ inline void test_shader_chain_instance_id_wellformed() {
   HS_EXPECT_FALSE(In::instance_id_wellformed(at_cap + "a"));
 }
 
+/** @brief Pins carrier slot layout and instance hash boundaries. */
 inline void test_shader_chain_slot_and_hash_contract() {
   static_assert(In::SLOT_SIZE == sizeof(PB::ColorSample));
   static_assert(In::SLOT_ALIGN == alignof(PB::ColorSample));
@@ -608,6 +618,7 @@ inline void test_shader_chain_catalog_matches_wasm_outside_blocks() {
       static_cast<size_t>(catalog_member(budgets, "arena_bytes").number));
 }
 
+/** @brief The default chain fits the arena and renders visible output. */
 inline void test_shader_chain_default_chain_renders() {
   auto fixture = std::make_unique<ProgramFixture>();
   In::ChainProgram &program = fixture->program;
@@ -637,6 +648,7 @@ inline void test_shader_chain_default_chain_renders() {
   HS_EXPECT_FALSE(program.compiled());
 }
 
+/** @brief Schema addresses target the fields used during rendering. */
 inline void test_shader_chain_param_address_channel() {
   const auto verify_crossing_address = []<typename Model>() {
     typename Model::Params params;
@@ -694,6 +706,7 @@ inline void test_shader_chain_param_address_channel() {
   program.clear();
 }
 
+/** @brief Rotation and projection match the typed stages. */
 inline void test_shader_chain_parity_rotate_project() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_default_chain(program, 5, set))

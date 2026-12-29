@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Host tests for the Teensy serial capture (tools/profile_capture.py).
 
-The pyserial transport is stubbed before the module under test imports it;
-every test drives that stub.
+The pyserial transport is stubbed before the module under test imports it.
 
 Run:  python -m unittest discover -s tools/profile_tests
 """
@@ -29,7 +28,7 @@ def _install_serial_stub():
     """Put a minimal pyserial surface on sys.modules, even over a real one."""
     serial = types.ModuleType("serial")
     serial.SerialException = _SerialException
-    serial.Serial = None  # every test patches this
+    serial.Serial = None  # TestOpenPort patches this
     tools = types.ModuleType("serial.tools")
     ports = types.ModuleType("serial.tools.list_ports")
     ports.comports = lambda: []

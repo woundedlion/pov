@@ -4,6 +4,11 @@
  */
 #pragma once
 
+/**
+ * @file
+ * @brief Shader chain tangent field tests.
+ */
+
 #include "tests/shader_chain_fixture.h"
 
 namespace hs_test::shader_chain_tests {

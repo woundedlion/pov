@@ -4,6 +4,11 @@
  */
 #pragma once
 
+/**
+ * @file
+ * @brief Shader chain planar warp tests.
+ */
+
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -738,6 +743,7 @@ inline void test_shader_chain_wave_shear_phase_period() {
   }
 }
 
+/** @brief Wave shear matches the typed warp across envelope modes. */
 inline void test_shader_chain_parity_warp_wave_shear() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_warp_op_chain<In::Op::WaveShearWarpParams>(
@@ -753,6 +759,7 @@ inline void test_shader_chain_parity_warp_wave_shear() {
   });
 }
 
+/** @brief Vortex distortion matches the typed warp. */
 inline void test_shader_chain_parity_warp_vortex() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_warp_op_chain<In::Op::VortexWarpParams>(
@@ -790,6 +797,7 @@ inline void run_vector_noise_basis(In::ChainProgram &program,
       program, ctx, In::Op::WarpEnvelope::EDGE_FADE);
 }
 
+/** @brief Vector noise matches the typed warp across noise bases. */
 inline void test_shader_chain_parity_warp_vector_noise() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_warp_op_chain<In::Op::VectorNoiseWarpParams>(
@@ -863,6 +871,7 @@ inline void run_polar_harmonics(In::ChainProgram &program,
   }(std::make_index_sequence<PB::Warp::MAX_POLAR_HARMONIC>{});
 }
 
+/** @brief Linear and logarithmic polar charts match the typed warps. */
 inline void test_shader_chain_parity_warp_polar_chart() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_warp_op_chain<In::Op::PolarChartParams>(
@@ -898,6 +907,7 @@ inline void run_curl_flow_basis(In::ChainProgram &program,
       program, ctx, In::Op::CurlIntegrator::MIDPOINT4);
 }
 
+/** @brief Curl flow matches the typed warp across bases and integrators. */
 inline void test_shader_chain_parity_warp_curl_flow() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_warp_op_chain<In::Op::CurlFlowWarpParams>(
