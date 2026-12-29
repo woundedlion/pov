@@ -191,15 +191,15 @@ struct Config {
    * @return Columns the frame's pulses span.
    * @details Mirrors SymbolEmitter::schedule_beacon's per-digit advance.
    */
-  constexpr int32_t beacon_span_cols(int32_t digit_sum) const {
-    return digit_sum * beacon_pitch_cols +
-           (BEACON_DIGITS - 1) * (gap_timeout_cols + 1);
+  constexpr int64_t beacon_span_cols(int32_t digit_sum) const {
+    return int64_t{digit_sum} * beacon_pitch_cols +
+           (BEACON_DIGITS - 1) * (int64_t{gap_timeout_cols} + 1);
   }
   /**
    * @brief Worst-case beacon frame span (first to last pulse), in columns.
    * @return Columns spanned by five base-8 digit bursts of value 7.
    */
-  constexpr int32_t beacon_span_cols() const {
+  constexpr int64_t beacon_span_cols() const {
     return beacon_span_cols(BEACON_DIGITS * BEACON_MAX_DIGIT);
   }
   /**
@@ -210,14 +210,14 @@ struct Config {
    * @details The quiet term is acquire_quiet_cols, so the following boundary
    * burst reads as an isolated symbol.
    */
-  constexpr int32_t beacon_frame_cols(int32_t digit_sum) const {
+  constexpr int64_t beacon_frame_cols(int32_t digit_sum) const {
     return beacon_span_cols(digit_sum) + acquire_quiet_cols;
   }
   /**
    * @brief Worst-case columns a beacon frame occupies.
    * @return beacon_frame_cols() for the widest encodable payload.
    */
-  constexpr int32_t beacon_frame_cols() const {
+  constexpr int64_t beacon_frame_cols() const {
     return beacon_frame_cols(BEACON_DIGITS * BEACON_MAX_DIGIT);
   }
 
@@ -309,11 +309,7 @@ struct Config {
     if (!(digit_span + 1 > gate_cols))
       return "7*beacon_pitch_cols + 1 > gate_cols";
     // The frame and tail quiet must fit between W/4 and HALF, with lateness slack.
-    const int64_t frame =
-        BEACON_DIGITS * digit_span +
-        (BEACON_DIGITS - 1) * (int64_t{gap_timeout_cols} + 1) +
-        acquire_quiet_cols;
-    if (!(frame < W / 4))
+    if (!(beacon_frame_cols() < W / 4))
       return "beacon_frame_cols() < W/4";
     // Acquisition quiet must cover the worst-case digit advance: inter-burst gap,
     // widest digit burst and terminating gap.

@@ -693,8 +693,8 @@ private:
     for (int i = 0; i < BEACON_DIGITS; ++i)
       digit_sum += digits[i];
     const uint32_t frame_cycles =
-        protocol_config.col_cycles(
-            protocol_config.beacon_frame_cols(digit_sum)) +
+        protocol_config.col_cycles(static_cast<int32_t>(
+            protocol_config.beacon_frame_cols(digit_sum))) +
         protocol_config.late_censor_cycles();
     if (static_cast<int32_t>(frame_cycles) > fly.cycles_to_next_boundary(now)) {
       // The margin only shrinks this revolution.
