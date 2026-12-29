@@ -98,17 +98,7 @@ def cache_directed_chain_order(
 
 
 def _zone_cursor_at(ref_state: ReferenceState, zone: str, index: int) -> int:
-    if zone == "cold":
-        return 0
-    base = ref_state.start
-    if zone == "warm":
-        base = hl.planned_end(ref_state.program, ref_state.zones["hot"], ref_state.alignments, base)
-    return hl.planned_end(
-        ref_state.program,
-        ref_state.zones[zone][:index],
-        ref_state.alignments,
-        base,
-    )
+    return 0 if zone == "cold" else ref_state.zone_cursors[zone][index]
 
 
 def _interval_fits(

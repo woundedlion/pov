@@ -19,6 +19,19 @@ import layout_reference as lref  # noqa: E402
 
 
 class IntervalTests(unittest.TestCase):
+    def test_zone_cursors_count_padding_before_alignment_and_across_zones(self) -> None:
+        ref = lref.build_reference_zones(
+            {"hot": ["a", 4], "warm": ["b", 8, "c"], "cold": ["d"]},
+            sizes=dict.fromkeys("abcd", 8),
+            alignments=dict.fromkeys("abcd", 16),
+            start=0x60010004,
+        )
+        self.assertEqual(li._zone_cursor_at(ref, "hot", 1), 0x60010018)
+        with patch.object(hl, "planned_end", side_effect=AssertionError):
+            self.assertEqual(li._zone_cursor_at(ref, "warm", 0), 0x6001001C)
+            self.assertEqual(li._zone_cursor_at(ref, "warm", 2), 0x60010030)
+            self.assertEqual(li._zone_cursor_at(ref, "cold", 0), 0)
+
     def test_alignment_hole_fill_requires_first_input_anchor_and_excludes_gated(self) -> None:
         # At cursor = 0x60010004: `a` (8 B @ align 8) spans [0x60010008, 0x60010010).
         # Replacing `a` with `b` (4 B @ 4) + `c` (4 B @ 4) requires `anchor="first_input"`.

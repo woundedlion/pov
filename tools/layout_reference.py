@@ -73,6 +73,19 @@ class ReferenceState:
     def relocation_index(self) -> dict[str, SectionKey | None]:
         return hl.input_index(self.program, self.alignments)
 
+    @cached_property
+    def zone_cursors(self) -> dict[str, tuple[int, ...]]:
+        """Cursor after each hot and warm zone prefix, including the empty prefix."""
+        cursors = {}
+        at = self.start
+        for zone in ("hot", "warm"):
+            addresses = [at]
+            for entry in self.zones[zone]:
+                at = hl.planned_end(self.program, [entry], self.alignments, at)
+                addresses.append(at)
+            cursors[zone] = tuple(addresses)
+        return cursors
+
     def input_record(self, key: SectionKey) -> list[Any]:
         """Digest, size, alignment and owners a recipe stores to recognize `key`."""
         return [self.digest_by_key[key], int(self.program.by_key[key].size),
