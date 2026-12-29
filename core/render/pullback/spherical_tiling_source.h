@@ -7,6 +7,12 @@
 /** @file spherical_tiling_source.h
  * @brief Shader Tiling parameter schema backed by the solids registry. */
 
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <string_view>
 #include "core/mesh/solids.h"
 #include "core/render/pullback/fields.h"
 #include "core/render/pullback/sphere_tiling_edges.h"

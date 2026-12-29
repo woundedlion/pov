@@ -426,9 +426,8 @@ public:
         easing_fn(static_cast<float>(this->t) / this->duration) * total_angle;
     float delta = target_angle - last_angle;
 
-    // Sub-threshold increments accumulate until the sum crosses MIN_STEP_ANGLE;
-    // the last frame and a one-shot apply unconditionally.
-    if (this->duration > 1 && this->t < static_cast<uint32_t>(this->duration) &&
+    // The last frame applies any remaining rotation unconditionally.
+    if (this->t < static_cast<uint32_t>(this->duration) &&
         std::abs(delta) < MIN_STEP_ANGLE) {
       return;
     }

@@ -229,7 +229,7 @@ public:
    */
   math::Vector sample_vector(const Ring &ring, int sample_index) const {
     const Coordinates point = sample_coordinates(ring, sample_index);
-    const float theta = point.x * (2.0f * math::PI_F) / W;
+    const float theta = point.x * math::TWO_PI_F / W;
     const float phi = Geometry::row_to_phi(point.y);
     return math::Vector(math::Spherical(theta, phi));
   }
@@ -244,7 +244,7 @@ public:
    */
   Coordinates project(const math::Vector &value) const {
     const math::Spherical spherical(value);
-    return {(spherical.theta * W) / (2.0f * math::PI_F),
+    return {(spherical.theta * W) / math::TWO_PI_F,
             Geometry::phi_to_row(spherical.phi)};
   }
 
@@ -693,7 +693,7 @@ private:
   constexpr int maximum_longitude_samples() const {
     return equator_samples > 0
                ? equator_samples
-               : std::max(static_cast<int>(2.0f * math::PI_F *
+               : std::max(static_cast<int>(math::TWO_PI_F *
                                                Geometry::ROWS_PER_RADIAN /
                                                spacing +
                                            0.5f),
@@ -771,7 +771,7 @@ public:
     for (int ring_index = ring_begin; ring_index <= ring_end;
          ++ring_index, ring = layout.next_ring(ring)) {
       const math::Vector meridian = layout.sample_vector(ring, 0);
-      const float theta_step = 2.0f * math::PI_F / ring.samples;
+      const float theta_step = math::TWO_PI_F / ring.samples;
       const float step_cos = cosf(theta_step);
       const float step_sin = sinf(theta_step);
       float theta_cos = 1.0f;

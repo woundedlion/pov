@@ -470,6 +470,7 @@ struct Mesh {
                       static_cast<int>(ei), cb, fragment_shader, vertex_shader);
     }
   }
+
   /** @brief Captures a mesh's vertex paths for one frame.
    * @tparam W Canvas width.
    * @tparam Stored Capture storage.

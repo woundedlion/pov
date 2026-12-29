@@ -30,6 +30,7 @@ using Animation::BRANCH_BURST_WAIT_FRACTION;
 using Animation::BRANCH_DEFAULT_SCAN_JOIN_LIMIT;
 using Animation::BRANCH_DEFAULT_SCAN_RUN;
 using Animation::BRANCH_DEFAULT_SCAN_SIDESHOOT_RESERVE;
+using Animation::BRANCH_NO_SLOT;
 using Animation::BRANCH_REBASE_THRESHOLD;
 using Animation::BRANCH_TIME_SCALE;
 using Animation::BranchBlockHeader;
@@ -176,7 +177,8 @@ inline void test_late_planned_forks() {
   uint32_t late_forks = 0;
   for (uint8_t r = 0; r < root->run_count; ++r) {
     const auto &run = sim.run_header(*root, r);
-    if (run.is_dead() && !run.is_continuation() && run.parent_run != 0xFFu) {
+    if (run.is_dead() && !run.is_continuation() &&
+        run.parent_run != BranchRunHeader::NO_PARENT) {
       HS_EXPECT_EQ(run.start_offset, UINT16_MAX);
       ++late_forks;
     }
@@ -467,7 +469,7 @@ inline void test_planned_hops_match_child_starts() {
        block = sim.next_block(block)) {
     for (uint8_t r = 0; r < block->run_count; ++r) {
       const auto &run = sim.run_header(*block, r);
-      if (run.parent_run == 0xFFu)
+      if (run.parent_run == BranchRunHeader::NO_PARENT)
         continue;
       HS_CONTEXT("run", r);
       const auto &parent = sim.run_header(*block, run.parent_run);
@@ -1478,11 +1480,11 @@ inline void test_clock_rebase() {
   const uint32_t root_time = sim.frame_end_q8() - Animation::BRANCH_REBASE_STEP;
   sim.advance(CROSSING_FRAMES);
   HS_EXPECT_EQ(sim.frame_end_q8(), root_time + delta);
-  uint16_t root_slot = 0xFFFFu;
+  uint16_t root_slot = BRANCH_NO_SLOT;
   for (const auto &tip : sim.tip_pool())
     if (tip.active() && tip.growing())
       root_slot = tip.block_slot;
-  HS_EXPECT_NE(root_slot, 0xFFFFu);
+  HS_EXPECT_NE(root_slot, BRANCH_NO_SLOT);
   for (int i = 0; i < 56; ++i)
     sim.advance(1.0f);
   for (const auto &tip : sim.tip_pool())
@@ -1804,7 +1806,7 @@ inline void test_scan_metadata_invariants() {
             1e-3f;
         math::Vector join_p{};
         bool have_join = false;
-        if (!rh.owns_first() && rh.parent_run != 0xFFu &&
+        if (!rh.owns_first() && rh.parent_run != BranchRunHeader::NO_PARENT &&
             rh.parent_run >= b->dropped_count) {
           join_p =
               o.sim->read_plot_node(*b, rh.parent_run, rh.parent_node).pos();
@@ -2293,6 +2295,21 @@ inline void test_steered_scan_terminal_joins() {
   HS_EXPECT_GE(shoots, 2u);
 }
 
+/**
+ * @brief Finds the first run without an in-block parent.
+ * @param sim Simulation that owns the block.
+ * @param block Block to search.
+ * @param start First run index to inspect.
+ * @return Matching index or the block's run count.
+ */
+inline uint8_t find_main_run(const TestSim &sim, const BranchBlockHeader &block,
+                             uint8_t start) {
+  while (start < block.run_count &&
+         sim.run_header(block, start).parent_run != BranchRunHeader::NO_PARENT)
+    ++start;
+  return start;
+}
+
 /** @brief Planned forks use only the slots left after the apical split. */
 inline void test_planned_scan_capped_joins_keep_apical_slots() {
   OwnedSim<TestSim> owned;
@@ -2309,10 +2326,7 @@ inline void test_planned_scan_capped_joins_keep_apical_slots() {
   HS_EXPECT_TRUE(root && root->run_count == 6u);
   if (!root || root->run_count != 6u)
     return;
-  uint8_t main_run = 0u;
-  while (main_run < root->run_count &&
-         sim.run_header(*root, main_run).parent_run != 0xFFu)
-    ++main_run;
+  const uint8_t main_run = find_main_run(sim, *root, 0u);
   HS_EXPECT_LT(main_run, root->run_count);
   if (main_run == root->run_count)
     return;
@@ -2382,7 +2396,7 @@ inline void test_planned_scan_split_keeps_visible_endpoint() {
       HS_EXPECT_EQ(block->parent_node, last_node);
       for (uint8_t run = block->dropped_count; run < block->run_count; ++run) {
         const auto &header = sim.run_header(*block, run);
-        if (header.parent_run == 0xFFu) {
+        if (header.parent_run == BranchRunHeader::NO_PARENT) {
           const auto start = sim.read_plot_node(*block, run, 0).pos();
           HS_EXPECT_LT((start - endpoint).length(), 1e-4f);
         }
@@ -2789,9 +2803,7 @@ inline void test_compacted_planned_origin() {
     uint8_t main_run = root->retired_count;
     std::vector<bool> member_ends;
     if (stroke == BranchStroke::SCAN) {
-      while (main_run < root->run_count &&
-             sim.run_header(*root, main_run).parent_run != 0xFFu)
-        ++main_run;
+      main_run = find_main_run(sim, *root, main_run);
       HS_EXPECT_LT(main_run, root->run_count);
       if (main_run >= root->run_count)
         return;

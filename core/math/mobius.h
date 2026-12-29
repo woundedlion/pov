@@ -9,6 +9,7 @@
  */
 
 #include <cmath>
+#include <limits>
 #include "core/math/spherical.h"
 #include "core/math/stereographic.h"
 

@@ -419,7 +419,7 @@ public:
   HS_FLASH_MEMBER bool
   resolve_block_parent(const BranchBlockHeader &child,
                        const BranchBlockHeader *&out_parent) const {
-    if (child.parent_slot == 0xFFFFu)
+    if (child.parent_slot == BRANCH_NO_SLOT)
       return false;
     const BranchBlockHeader *p =
         block_by_slot(child.parent_slot, child.parent_gen);
@@ -712,7 +712,7 @@ private:
       handles[i].generation = 0u;
       handles[i].state = 0u;
     }
-    handles[BLOCK_CAP - 1].offset_words = 0xFFFFu;
+    handles[BLOCK_CAP - 1].offset_words = BRANCH_NO_SLOT;
     free_handle_head = 0u;
 
     reset_tips();
@@ -723,7 +723,7 @@ private:
       tips[i] = BranchTip{};
       tips[i].block_slot = static_cast<uint16_t>(i + 1);
     }
-    tips[TIP_CAP - 1].block_slot = 0xFFFFu;
+    tips[TIP_CAP - 1].block_slot = BRANCH_NO_SLOT;
     free_tip_head = 0u;
     active_tip_count = 0u;
     growing_chain_count = 0u;
@@ -945,8 +945,8 @@ private:
   }
 
   uint16_t alloc_handle() {
-    if (free_handle_head == 0xFFFFu)
-      return 0xFFFFu;
+    if (free_handle_head == BRANCH_NO_SLOT)
+      return BRANCH_NO_SLOT;
     const uint16_t slot = free_handle_head;
     free_handle_head = handles[slot].offset_words;
     handles[slot].state = 1u;
@@ -964,8 +964,8 @@ private:
   }
 
   uint16_t alloc_tip() {
-    if (free_tip_head == 0xFFFFu)
-      return 0xFFFFu;
+    if (free_tip_head == BRANCH_NO_SLOT)
+      return BRANCH_NO_SLOT;
     const uint16_t idx = free_tip_head;
     free_tip_head = tips[idx].block_slot;
     tips[idx] = BranchTip{};
@@ -996,10 +996,11 @@ private:
 
   HS_FLASH_MEMBER void spawn_wave_event(uint32_t time_q8, uint32_t serial) {
     if (params.growth_mode == BranchGrowthMode::CONTINUOUS) {
-      push_event({time_q8, serial, 0xFFFFu, BranchEventKind::SIM_SPAWN, 0u});
-    } else {
       push_event(
-          {time_q8, serial, 0xFFFFu, BranchEventKind::BURST_RESPAWN, 0u});
+          {time_q8, serial, BRANCH_NO_SLOT, BranchEventKind::SIM_SPAWN, 0u});
+    } else {
+      push_event({time_q8, serial, BRANCH_NO_SLOT,
+                  BranchEventKind::BURST_RESPAWN, 0u});
     }
   }
 
@@ -1029,11 +1030,11 @@ private:
   HS_FLASH_MEMBER void ensure_lifecycle_event(uint32_t frame_start) {
     if (params.growth_mode == BranchGrowthMode::CONTINUOUS) {
       if (!events.contains(BranchEventKind::SIM_SPAWN)) {
-        push_event({frame_start + spawn_period_q8(), next_serial++, 0xFFFFu,
-                    BranchEventKind::SIM_SPAWN, 0u});
+        push_event({frame_start + spawn_period_q8(), next_serial++,
+                    BRANCH_NO_SLOT, BranchEventKind::SIM_SPAWN, 0u});
       }
       if (!has_live_chains()) {
-        push_event({frame_start, next_serial++, 0xFFFFu,
+        push_event({frame_start, next_serial++, BRANCH_NO_SLOT,
                     BranchEventKind::SIM_SPAWN, 1u});
       }
     } else if (active_tip_count == 0u &&
@@ -1043,7 +1044,7 @@ private:
       const uint32_t wait_q8 = params.growth_mode == BranchGrowthMode::BURST
                                    ? burst_wait_q8(frame_start)
                                    : 0u;
-      push_event({frame_start + wait_q8, next_serial++, 0xFFFFu,
+      push_event({frame_start + wait_q8, next_serial++, BRANCH_NO_SLOT,
                   BranchEventKind::BURST_RESPAWN, 0u});
     }
   }
@@ -1081,7 +1082,7 @@ private:
         }
         if (hdr->retired_count >= hdr->run_count) {
           free_handle(hdr->slot);
-          hdr->slot = 0xFFFFu;
+          hdr->slot = BRANCH_NO_SLOT;
         }
       }
       off += hdr->byte_size();
@@ -1117,7 +1118,7 @@ private:
       auto *src = reinterpret_cast<BranchBlockHeader *>(pool_buf + read_off);
       const size_t src_bytes = src->byte_size();
       if (!src->is_live()) {
-        if (src->slot != 0xFFFFu)
+        if (src->slot != BRANCH_NO_SLOT)
           free_handle(src->slot);
         read_off += src_bytes;
         continue;
@@ -1127,7 +1128,7 @@ private:
         trim_trailing_empty_runs(*src);
         if (src->retired_count >= src->run_count) {
           free_handle(src->slot);
-          src->slot = 0xFFFFu;
+          src->slot = BRANCH_NO_SLOT;
           read_off += src_bytes;
           continue;
         }
@@ -1632,7 +1633,7 @@ private:
   }
 
   struct ParentLink {
-    uint16_t slot = 0xFFFFu;
+    uint16_t slot = BRANCH_NO_SLOT;
     uint8_t generation = 0u;
     uint8_t run = 0u;
     uint8_t node = 0u;
@@ -1663,7 +1664,7 @@ private:
                  uint32_t serial, float root_hue, uint8_t flags,
                  ParentLink parent) {
     const uint16_t slot = alloc_handle();
-    if (slot == 0xFFFFu)
+    if (slot == BRANCH_NO_SLOT)
       return nullptr;
     handles[slot].offset_words = static_cast<uint16_t>(pool_used / 4u);
     uint8_t *blk_ptr = pool_buf + pool_used;
@@ -1731,11 +1732,11 @@ private:
 
   /// Block and main-chain end state of one planned build.
   struct PlannedChain {
-    uint16_t slot = 0xFFFFu;    ///< Block handle, or 0xFFFF when dropped.
-    uint8_t main_last_run = 0u; ///< Block run index holding the chain end.
-    uint32_t end_q8 = 0u;       ///< Birth time of the chain end.
-    math::Vector end_pos{};     ///< Unit position of the chain end.
-    math::Vector end_heading{}; ///< Unit tangent at the chain end.
+    uint16_t slot = BRANCH_NO_SLOT; ///< Block handle if retained.
+    uint8_t main_last_run = 0u;     ///< Block run index holding the chain end.
+    uint32_t end_q8 = 0u;           ///< Birth time of the chain end.
+    math::Vector end_pos{};         ///< Unit position of the chain end.
+    math::Vector end_heading{};     ///< Unit tangent at the chain end.
   };
 
   HS_FLASH_MEMBER void build_fork_runs(PlanBuildContext &ctx,
@@ -1865,7 +1866,7 @@ private:
         base_q8 + life0_q8,
         0u,
         1u,
-        0xFFu,
+        BranchRunHeader::NO_PARENT,
         0u,
         quantize_unit_u8(launch.energy),
         static_cast<uint8_t>((launch.generation & BRANCH_GENERATION_MASK) |
@@ -2015,7 +2016,7 @@ private:
       }
       scratch->run_order[j] = key;
     }
-    std::fill_n(scratch->old_to_new, keep_runs, uint8_t(0xFFu));
+    std::fill_n(scratch->old_to_new, keep_runs, BRANCH_NO_RUN);
     for (uint16_t i = 0u; i < final_runs; ++i)
       scratch->old_to_new[scratch->run_order[i]] = static_cast<uint8_t>(i);
     chain.main_last_run = scratch->old_to_new[main_last_old];
@@ -2045,8 +2046,9 @@ private:
       const auto &sr = scratch->runs[old_r];
       BranchRunHeader &dr = out_runs[i];
       dr.node_count = sr.node_count;
-      dr.parent_run =
-          sr.parent_run == 0xFFu ? 0xFFu : scratch->old_to_new[sr.parent_run];
+      dr.parent_run = sr.parent_run == BranchRunHeader::NO_PARENT
+                          ? BranchRunHeader::NO_PARENT
+                          : scratch->old_to_new[sr.parent_run];
       dr.parent_node = sr.parent_node;
       dr.start_offset = static_cast<uint16_t>(
           std::min<uint32_t>(sr.start_q8 - base_q8, 65535u));
@@ -2114,7 +2116,8 @@ private:
 
     for (uint8_t r = blk.retired_count; r < blk.run_count; ++r) {
       const BranchRunHeader &rh = run_header(blk, r);
-      if (rh.is_dead() || rh.is_continuation() || rh.parent_run == 0xFFu)
+      if (rh.is_dead() || rh.is_continuation() ||
+          rh.parent_run == BranchRunHeader::NO_PARENT)
         continue;
 
       const uint32_t r_start = run_start_q8(blk, rh);
@@ -2161,7 +2164,8 @@ private:
       HS_AUDIT_CHECK(inclusive, "Block fork successor has no event slot");
       for (uint8_t r = blk.retired_count; r < blk.run_count; ++r) {
         const BranchRunHeader &rh = run_header(blk, r);
-        if (!rh.is_dead() && !rh.is_continuation() && rh.parent_run != 0xFFu) {
+        if (!rh.is_dead() && !rh.is_continuation() &&
+            rh.parent_run != BranchRunHeader::NO_PARENT) {
           mark_fork_subtree_dead(blk, r);
         }
       }
@@ -2213,8 +2217,8 @@ private:
       }
       if (ev.ordinal == 0u &&
           params.growth_mode == BranchGrowthMode::CONTINUOUS) {
-        push_event({ev.time_q8 + spawn_period_q8(), next_serial++, 0xFFFFu,
-                    BranchEventKind::SIM_SPAWN, 0u});
+        push_event({ev.time_q8 + spawn_period_q8(), next_serial++,
+                    BRANCH_NO_SLOT, BranchEventKind::SIM_SPAWN, 0u});
       }
       break;
     }
@@ -2283,7 +2287,7 @@ private:
         block->flags =
             static_cast<uint8_t>(block->flags & ~BRANCH_BLOCK_GROWING);
       } else {
-        finished.block_slot = 0xFFFFu;
+        finished.block_slot = BRANCH_NO_SLOT;
       }
 
       const bool split =
@@ -2356,7 +2360,7 @@ private:
       changed = false;
       for (uint8_t r = blk.retired_count; r < blk.run_count; ++r) {
         BranchRunHeader &rh = runs[r - blk.dropped_count];
-        if (rh.is_dead() || rh.parent_run == 0xFFu)
+        if (rh.is_dead() || rh.parent_run == BranchRunHeader::NO_PARENT)
           continue;
         if (rh.parent_run >= blk.dropped_count &&
             runs[rh.parent_run - blk.dropped_count].is_dead()) {
@@ -2518,7 +2522,7 @@ private:
                         .relay_gen = parent.relay_gen,
                         .parent = link,
                         .initial_ang_vel = parent.ang_vel * 0.45f});
-      if (child != 0xFFFFu)
+      if (child != BRANCH_NO_SLOT)
         spawned_leader = true;
     }
   }
@@ -2593,9 +2597,9 @@ private:
                                         const math::Vector &h,
                                         const ChainLaunch &launch) {
     const uint16_t tip_idx = alloc_tip();
-    if (tip_idx == 0xFFFFu) {
+    if (tip_idx == BRANCH_NO_SLOT) {
       ++stats_data.dropped_spawns;
-      return 0xFFFFu;
+      return BRANCH_NO_SLOT;
     }
 
     const uint32_t serial = next_serial++;
@@ -2606,7 +2610,7 @@ private:
         ++stats_data.dropped_events;
         ++stats_data.dropped_spawns;
         free_tip(tip_idx);
-        return 0xFFFFu;
+        return BRANCH_NO_SLOT;
       }
       const math::Vector end_p =
           launch.fixed_end
@@ -2617,9 +2621,9 @@ private:
           launch.can_apical_split, launch.generation, launch.is_relay_leader);
       const PlannedChain chain =
           write_planned_block(p, end_p, launch, serial, main_end_joins);
-      if (chain.slot == 0xFFFFu) {
+      if (chain.slot == BRANCH_NO_SLOT) {
         free_tip(tip_idx);
-        return 0xFFFFu;
+        return BRANCH_NO_SLOT;
       }
       stats_data.max_generation =
           std::max<uint32_t>(stats_data.max_generation, launch.generation);
@@ -2650,10 +2654,10 @@ private:
                              ceilf(launch.target_arc / BRANCH_MAX_ARC_STEP)))));
     const uint16_t total_nodes = static_cast<uint16_t>(total_hops + 1u);
     const uint16_t slot = reserve_steered_block(p, launch, serial, total_nodes);
-    if (slot == 0xFFFFu) {
+    if (slot == BRANCH_NO_SLOT) {
       free_tip(tip_idx);
       ++stats_data.dropped_spawns;
-      return 0xFFFFu;
+      return BRANCH_NO_SLOT;
     }
     stats_data.max_generation =
         std::max<uint32_t>(stats_data.max_generation, launch.generation);
@@ -2686,8 +2690,8 @@ private:
   HS_FLASH_MEMBER void attach_scan_joined_block(ParentLink parent,
                                                 uint16_t child_slot,
                                                 uint8_t keep_free = 0u) {
-    if (params.stroke != BranchStroke::SCAN || parent.slot == 0xFFFFu ||
-        child_slot == 0xFFFFu)
+    if (params.stroke != BranchStroke::SCAN || parent.slot == BRANCH_NO_SLOT ||
+        child_slot == BRANCH_NO_SLOT)
       return;
     const BranchBlockHeader *pblk =
         block_by_slot(parent.slot, parent.generation);
@@ -2699,7 +2703,8 @@ private:
     const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(base);
     auto *jents = reinterpret_cast<BranchJoinedEntry *>(
         base + sizeof(BranchScanGroupRecord));
-    uint8_t first_empty = 0xFFu;
+    constexpr uint8_t NO_EMPTY_JOIN = 0xFFu;
+    uint8_t first_empty = NO_EMPTY_JOIN;
     uint8_t empty = 0u;
     for (uint8_t j = 0u; j < grp->joined_cap; ++j) {
       if (jents[j].is_empty()) {
@@ -2759,13 +2764,13 @@ private:
     const size_t aligned_bytes = detail::align_pool_bytes(raw_bytes);
 
     if (!ensure_pool_room(aligned_bytes))
-      return 0xFFFFu;
+      return BRANCH_NO_SLOT;
 
     auto *blk = allocate_block(
         aligned_bytes, num_runs, launch.start_q8, serial, launch.root_hue,
         BRANCH_BLOCK_STEERED | BRANCH_BLOCK_GROWING, launch.parent);
     if (!blk)
-      return 0xFFFFu;
+      return BRANCH_NO_SLOT;
     auto *blk_ptr = reinterpret_cast<uint8_t *>(blk);
 
     const uint32_t max_hop_q8 =
@@ -2776,7 +2781,8 @@ private:
     for (uint8_t r = 0u; r < num_runs; ++r) {
       BranchRunHeader &rh = runs[r];
       rh.node_count = (r == 0u) ? 1u : 0u;
-      rh.parent_run = (r == 0u) ? 0xFFu : static_cast<uint8_t>(r - 1u);
+      rh.parent_run =
+          (r == 0u) ? BranchRunHeader::NO_PARENT : static_cast<uint8_t>(r - 1u);
       rh.parent_node = (r == 0u) ? 0u : static_cast<uint8_t>(run_cap - 1u);
       rh.time_unit_code = t_code;
       rh.start_offset = 0u;
@@ -2805,7 +2811,7 @@ private:
         auto *jents = reinterpret_cast<BranchJoinedEntry *>(
             blk_ptr + grp_off + sizeof(BranchScanGroupRecord));
         for (uint8_t j = 0u; j < jcap; ++j)
-          jents[j].raw = 0xFFFFu;
+          jents[j] = BranchJoinedEntry{};
         const size_t node_off = grp_off + detail::scan_group_bytes(jcap);
         if (r == 0u) {
           BranchScanNode sn{};
@@ -3029,7 +3035,7 @@ private:
         return false;
       }
       ++tip.run_index;
-      tip.scan_member_start = 0xFFu;
+      tip.scan_member_start = BranchTip::PARENT_JOIN;
       BranchRunHeader &nrh = mutable_run_header(*blk, tip.run_index);
       nrh.gen_and_flags =
           static_cast<uint8_t>(nrh.gen_and_flags & ~BRANCH_RUN_DEAD);
@@ -3076,7 +3082,7 @@ private:
       math::Vector start_p{};
       uint32_t start_birth = start_q8;
       uint8_t first = 0u;
-      if (tip.scan_member_start == 0xFFu) {
+      if (tip.scan_member_start == BranchTip::PARENT_JOIN) {
         start_p = read_plot_node(*blk, rh.parent_run, rh.parent_node).pos();
       } else {
         start_p = nodes.read(tip.scan_member_start).pos();
@@ -3206,8 +3212,8 @@ private:
   ArenaVector<BranchTip> tips;
   detail::BranchEventQueue events;
 
-  uint16_t free_handle_head = 0xFFFFu;
-  uint16_t free_tip_head = 0xFFFFu;
+  uint16_t free_handle_head = BRANCH_NO_SLOT;
+  uint16_t free_tip_head = BRANCH_NO_SLOT;
   uint32_t now_q8 = 0u;
   uint32_t frame_start_ticks = 0u;
   uint32_t frame_end_ticks = 0u;

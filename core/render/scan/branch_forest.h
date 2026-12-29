@@ -272,7 +272,8 @@ resolve_joined(const ForestT &forest, const Animation::BranchBlockHeader &blk,
     return {};
   for (uint8_t child = cblk->retired_count; child < cblk->run_count; ++child) {
     const auto &crh = forest.run_header(*cblk, child);
-    if (crh.parent_run == 0xFFu && !crh.is_dead() && !crh.is_continuation())
+    if (crh.parent_run == Animation::BranchRunHeader::NO_PARENT &&
+        !crh.is_dead() && !crh.is_continuation())
       return {cblk, child};
   }
   return {};
@@ -488,9 +489,9 @@ struct BranchForest {
         return false;
 
       const Animation::BranchBlockHeader *pblk = nullptr;
-      uint8_t prun_idx = 0xFFu;
+      uint8_t prun_idx = Animation::BRANCH_NO_RUN;
       uint16_t entry_index = cblk.slot;
-      if (crh.parent_run != 0xFFu) {
+      if (crh.parent_run != Animation::BranchRunHeader::NO_PARENT) {
         if (crh.parent_run < cblk.retired_count ||
             crh.parent_run >= cblk.run_count)
           return false;

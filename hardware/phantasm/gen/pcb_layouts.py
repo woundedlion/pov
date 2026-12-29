@@ -23,7 +23,7 @@ TERMINAL_EDGE_PLACEMENTS_1_3 = {
 }
 
 
-TERMINAL_FIXED_1_3 = {
+COMPONENT_PLACEMENTS_1_3 = {
     "U_MCU": (27.15, 20.2, 0),
     "C_IN": (2.55, 10.75, 0),
     "C_DEC1": (11.5, 9.8, 0),
@@ -62,7 +62,7 @@ SYNC_FILTER_PLACEMENTS = {
 }
 
 
-TERMINAL_FIXED = {
+COMPONENT_PLACEMENTS_1_2 = {
     "JP_ID0": (24.55, 8.93, 0),
     "JP_ID1": (28.35, 8.93, 0),
     "JP_ID2": (32.15, 8.93, 0),
@@ -111,7 +111,7 @@ REVISION_LAYOUTS = {
     "1.2": RevisionLayout(
         front_fixed_layout=False,
         edge_placements=TERMINAL_EDGE_PLACEMENTS,
-        fixed=TERMINAL_FIXED,
+        fixed=COMPONENT_PLACEMENTS_1_2,
         local_routes=(
             (("C_DEC1", "1"), ("U_MCU", "VIN"), ()),
             (("U_MCU", "3"), ("C_SYNC", "1"), ()),
@@ -140,7 +140,7 @@ REVISION_LAYOUTS = {
     "1.3": RevisionLayout(
         front_fixed_layout=True,
         edge_placements=TERMINAL_EDGE_PLACEMENTS_1_3,
-        fixed=TERMINAL_FIXED_1_3,
+        fixed=COMPONENT_PLACEMENTS_1_3,
         local_routes=((("C_DEC1", "1"), ("U_MCU", "VIN"), ()),),
         ground_routes=((("C_DEC1", "2"), (12.275, 10.95)),),
         jumper_marks=(*JUMPER_MARKS, ("TERM", "JP_TERM")),

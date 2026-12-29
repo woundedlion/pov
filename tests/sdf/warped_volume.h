@@ -216,7 +216,7 @@ inline void test_twist_axis_siblings_agree() {
         if (twist > 0 && s > 0.0f)
           HS_EXPECT_EQ(sin_inv.lipschitz_arg, 1.0f / s);
         else
-          HS_EXPECT_EQ(sin_inv.lipschitz_arg, warp.two_over_r);
+          HS_EXPECT_EQ(sin_inv.lipschitz_arg, warp.inv_s_cap);
       }
     }
   }

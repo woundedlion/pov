@@ -18,7 +18,6 @@
 #include "core/color/authored_palette.h"
 #include "core/color/palette_cycler.h"
 #include "core/control/choreography.h"
-#include "core/control/registry.h"
 #include "core/math/noise_field.h"
 #include "core/memory.h"
 #include "core/platform/attributes.h"

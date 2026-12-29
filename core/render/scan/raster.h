@@ -7,6 +7,7 @@
 #include "core/math/scalar_kernels.h"
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>

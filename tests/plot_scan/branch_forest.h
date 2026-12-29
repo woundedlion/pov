@@ -563,7 +563,8 @@ inline void test_branch_forest_reordered_child_root_plots_once() {
     if (!forest->resolve_block_parent(*child, parent))
       continue;
     for (uint8_t r = 1u; r < child->run_count; ++r) {
-      if (forest->run_header(*child, r).parent_run != 0xFFu)
+      if (forest->run_header(*child, r).parent_run !=
+          Animation::BranchRunHeader::NO_PARENT)
         continue;
       reordered_root = true;
       branch_forest_detail::expect_single_hit<W, H>(*forest, *child, r);
@@ -1274,7 +1275,7 @@ inline void test_scan_branch_forest_owns_joined_members() {
     uint32_t expected_growing = 0;
     for (const auto *block = forest->first_block(); block;
          block = forest->next_block(block)) {
-      if (!block->is_scan() || block->slot == 0xFFFFu)
+      if (!block->is_scan() || block->slot == Animation::BRANCH_NO_SLOT)
         continue;
       struct RunMembers {
         int settled = 0;
@@ -1402,8 +1403,9 @@ inline void test_scan_branch_forest_joins_forked_child() {
         continue;
       for (uint8_t r = child->retired_count; r < child->run_count; ++r) {
         const auto &root = forest->run_header(*child, r);
-        if (root.is_dead() || root.parent_run != 0xFFu || !root.owns_first() ||
-            root.node_count < 2u)
+        if (root.is_dead() ||
+            root.parent_run != Animation::BranchRunHeader::NO_PARENT ||
+            !root.owns_first() || root.node_count < 2u)
           continue;
         std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
         forest->decode_run_births(*child, r, births.data());
@@ -1420,7 +1422,7 @@ inline void test_scan_branch_forest_joins_forked_child() {
         auto &mutable_entry =
             const_cast<Animation::BranchJoinedEntry &>(*entry);
         const auto saved = mutable_entry;
-        mutable_entry.raw = 0xFFFFu;
+        mutable_entry = Animation::BranchJoinedEntry{};
         const auto separate_stats = draw(separate);
         mutable_entry = saved;
         HS_EXPECT_EQ(joined_stats.stale_joins_skipped,
@@ -1480,7 +1482,7 @@ inline void test_scan_branch_forest_joined_clip() {
       for (uint8_t r = block->retired_count; r < block->run_count; ++r) {
         const auto &child = forest->run_header(*block, r);
         if (child.is_dead() || child.is_continuation() ||
-            child.parent_run != 0xFFu)
+            child.parent_run != Animation::BranchRunHeader::NO_PARENT)
           continue;
         std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
         forest->decode_run_births(*block, r, births.data());

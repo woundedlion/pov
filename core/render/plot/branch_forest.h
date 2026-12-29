@@ -31,7 +31,8 @@ namespace Plot {
 
 /** @brief Per-chain shading constants passed to frame-time fragment binders. */
 struct BranchChainMeta {
-  uint16_t block_slot = 0xFFFFu; /**< Owning block slot in the pool. */
+  uint16_t block_slot =
+      Animation::BRANCH_NO_SLOT; /**< Owning block slot in the pool. */
   uint8_t head_run = 0u;         /**< First live run index of this chain. */
   uint8_t generation = 0u;       /**< Branch generation depth. */
   uint8_t depth_norm_scale = 1u; /**< Generation normalization divisor. */
@@ -685,7 +686,7 @@ private:
   build_next_cont(const ForestT &forest, const Animation::BranchBlockHeader &b,
                   uint8_t *next_cont) {
     for (uint8_t r = 0u; r < b.run_count; ++r)
-      next_cont[r] = 0xFFu;
+      next_cont[r] = Animation::BRANCH_NO_RUN;
     for (uint8_t r = b.retired_count; r < b.run_count; ++r) {
       const Animation::BranchRunHeader &rh = forest.run_header(b, r);
       if (rh.is_dead() || rh.node_count == 0u)
@@ -715,8 +716,9 @@ private:
 
     bool parent_drawn = false;
     const bool shared = !head_rh.owns_first();
-    if (shared || (head_rh.parent_run != 0xFFu && !head_rh.is_continuation() &&
-                   head_rh.parent_run >= b.retired_count)) {
+    if (shared ||
+        (head_rh.parent_run != Animation::BranchRunHeader::NO_PARENT &&
+         !head_rh.is_continuation() && head_rh.parent_run >= b.retired_count)) {
       if (head_rh.parent_run >= b.dropped_count &&
           head_rh.parent_run < b.run_count) {
         const Animation::BranchRunHeader &prh =
@@ -734,7 +736,8 @@ private:
                          live_in(p_birth, p_life, eval_start_q8, eval_end_q8);
         }
       }
-    } else if (head_rh.parent_run == 0xFFu && b.parent_slot != 0xFFFFu) {
+    } else if (head_rh.parent_run == Animation::BranchRunHeader::NO_PARENT &&
+               b.parent_slot != Animation::BRANCH_NO_SLOT) {
       const Animation::BranchBlockHeader *pblk = nullptr;
       if (forest.resolve_block_parent(b, pblk)) {
         const Animation::BranchRunHeader &prh =
@@ -750,7 +753,8 @@ private:
 
     uint16_t prefix = out.has_prepended_parent ? 1u : 0u;
     uint16_t run_cnt = 0u;
-    for (uint8_t r = head_r; r != 0xFFu; r = work.next_cont[r]) {
+    for (uint8_t r = head_r; r != Animation::BRANCH_NO_RUN;
+         r = work.next_cont[r]) {
       work.chain_runs[run_cnt] = r;
       work.run_prefix[run_cnt] = prefix;
       prefix =

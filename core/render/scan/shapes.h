@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <type_traits>
 #include "core/render/shapes.h"
 #include "core/render/sdf.h"

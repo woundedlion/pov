@@ -6,6 +6,7 @@
 
 /** @file rotation_math.h @brief Vector and quaternion arithmetic and rotation construction. */
 
+#include <limits>
 #include "core/math/quaternion_complex.h"
 #include "core/math/scalar_kernels.h"
 

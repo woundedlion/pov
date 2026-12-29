@@ -94,7 +94,7 @@ struct Twist {
   float R;         /**< Major radius (needed for the Lipschitz bound). */
   /** Nonnegative twist * amplitude for gradient and Lipschitz bounds. */
   float twist_amp;
-  float two_over_r; /**< Upper bound on the radial reciprocal factor. */
+  float inv_s_cap; /**< Upper bound on the radial reciprocal factor. */
 
   /**
    * @brief Constructs a twist warp around a torus of major radius R.
@@ -106,7 +106,7 @@ struct Twist {
   Twist(int oscillations, float displacement, float major_radius)
       : twist(oscillations), amplitude(displacement), R(major_radius),
         twist_amp(static_cast<float>(oscillations) * displacement),
-        two_over_r(2.0f / major_radius) {
+        inv_s_cap(2.0f / major_radius) {
     HS_CHECK(R > 0.0f, "SDF Volume: radius must be positive");
     HS_CHECK(twist >= 0, "SDF Volume: twist must be nonnegative");
     HS_CHECK(amplitude >= 0.0f, "SDF Volume: amplitude must be nonnegative");
@@ -164,7 +164,7 @@ struct Twist {
    */
   SinInv sin_ntheta_inv(const math::Vector &p, Ctx s) const {
     if (twist == 0 || s == 0.0f)
-      return {0.0f, two_over_r};
+      return {0.0f, inv_s_cap};
     const float inv_s = 1.0f / s;
     const float two_cos = 2.0f * p.x * inv_s;
     float prev = 0.0f, cur = p.z * inv_s;
@@ -237,7 +237,7 @@ struct Twist {
    * @note The radial clamp can under-report the local norm near the axis.
    */
   float lipschitz(const math::Vector & /*p*/, Ctx s) const {
-    return lipschitz(s > 0.0f ? 1.0f / s : two_over_r);
+    return lipschitz(s > 0.0f ? 1.0f / s : inv_s_cap);
   }
 
   /**
@@ -246,13 +246,13 @@ struct Twist {
    * @return Angular-max bound (>= 1), with the radial factor clamped.
    * @details The warp Jacobian is the shear I - e_y·gᵀ with e_y ⊥ g and
    * |g| = |twist·amplitude·cos(twist·theta)|/s. The bound replaces |g| with
-   * γ = |twist·amplitude|·min(1/s, two_over_r) in γ/2 + √(1 + γ²/4),
+   * γ = |twist·amplitude|·min(1/s, inv_s_cap) in γ/2 + √(1 + γ²/4),
    * dropping the cosine and applying the radial reciprocal cap.
    */
   float lipschitz(float inv_s) const {
     if (twist == 0)
       return 1.0f;
-    const float gamma = twist_amp * fminf(inv_s, two_over_r);
+    const float gamma = twist_amp * fminf(inv_s, inv_s_cap);
     return 0.5f * gamma + sqrtf(1.0f + 0.25f * gamma * gamma);
   }
 
@@ -267,7 +267,7 @@ struct Twist {
   float lipschitz_inv(float inv_s) const {
     if (twist == 0)
       return 1.0f;
-    const float gamma = twist_amp * fminf(inv_s, two_over_r);
+    const float gamma = twist_amp * fminf(inv_s, inv_s_cap);
     return sqrtf(1.0f + 0.25f * gamma * gamma) - 0.5f * gamma;
   }
 
@@ -343,7 +343,7 @@ struct TorusTwist : Twist {
       : Twist(oscillations, displacement, torus.R), r(torus.r) {
     if (oscillations == 1) {
       // At s < R/2, min(1/s, 2/I) bounds 2/(s+I), where I is the inner radius.
-      two_over_r = 2.0f / (torus.R - torus.r);
+      inv_s_cap = 2.0f / (torus.R - torus.r);
     }
   }
 };

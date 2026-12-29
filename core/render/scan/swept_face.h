@@ -9,6 +9,8 @@
 
 #include <cfloat>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <utility>
 
 #include "core/render/scan/raster.h"

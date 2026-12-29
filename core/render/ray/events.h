@@ -9,6 +9,9 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include "core/platform/attributes.h"
+#include "core/platform/profiling.h"
 #include "core/render/ray/contract.h"
 
 namespace Raycast {

@@ -352,8 +352,8 @@ __attribute__((always_inline)) inline float sinf_0_2pi(float x) {
  * reduction loses precision as a float's ULP grows past the period.
  */
 __attribute__((always_inline)) inline float fast_sinf(float x) {
-  constexpr float INV_2_PI = 1.0f / (2.0f * PI_F);
-  return sinf_0_2pi(x - floorf(x * INV_2_PI) * (2.0f * PI_F));
+  constexpr float INV_2_PI = 1.0f / TWO_PI_F;
+  return sinf_0_2pi(x - floorf(x * INV_2_PI) * TWO_PI_F);
 }
 
 /**
@@ -367,8 +367,8 @@ __attribute__((always_inline)) inline float fast_sinf(float x) {
  * reduction loses precision as a float's ULP grows past the period.
  */
 __attribute__((always_inline)) inline float fast_cosf(float x) {
-  constexpr float INV_2_PI = 1.0f / (2.0f * PI_F);
-  float r = x - floorf(x * INV_2_PI + 0.25f) * (2.0f * PI_F);
+  constexpr float INV_2_PI = 1.0f / TWO_PI_F;
+  float r = x - floorf(x * INV_2_PI + 0.25f) * TWO_PI_F;
   return sinf_0_2pi(r + PI_F * 0.5f);
 }
 

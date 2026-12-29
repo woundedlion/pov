@@ -65,7 +65,7 @@ pack_scan_run(ScanPackScratch &pack, const PlanBuildScratch &scratch,
       jents[join_count++].raw = c;
   }
   for (uint8_t j = join_count; j < join_reserved; ++j)
-    jents[j].raw = 0xFFFFu;
+    jents[j] = BranchJoinedEntry{};
   write_off += scan_group_bytes(join_reserved);
 
   std::memset(pack.mandatory, 0, sizeof(pack.mandatory));

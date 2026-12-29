@@ -13,13 +13,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <span>
 #include "core/memory.h"
 #include "core/mesh/mesh_state.h"
 #include "core/render/canvas.h"
-#include "core/render/sdf/face_classes.h"
 #include "core/render/scan/face_raster.h"
-#include "core/render/scan/swept_face.h"
 #include "core/render/spacetime/surface.h"
 
 namespace Scan {

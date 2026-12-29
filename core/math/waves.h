@@ -27,10 +27,10 @@ namespace math {
  * @details At phase 0 this starts at the trough.
  */
 inline auto sin_wave(float from, float to, float freq, float phase) {
-  const float phase_term = 2 * PI_F * phase;
+  const float phase_term = TWO_PI_F * phase;
   return [=](float t) -> float {
     // −π/2 anchors t=0, phase=0 at the trough.
-    auto w = (sinf(freq * t * 2 * PI_F - (PI_F / 2) + phase_term) + 1) / 2;
+    auto w = (sinf(freq * t * TWO_PI_F - (PI_F / 2) + phase_term) + 1) / 2;
     return hs::lerp(from, to, w);
   };
 }

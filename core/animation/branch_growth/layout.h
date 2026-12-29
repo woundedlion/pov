@@ -200,6 +200,10 @@ inline constexpr float BRANCH_SCAN_SIMPLIFY_ARC_TOL =
     0.25f * (math::PI_F / 144.0f);
 /// Maximum arc length (radians) for a single simplified Scan member.
 inline constexpr float BRANCH_SCAN_SIMPLIFY_MAX_ARC = 0.40f;
+/// Absent block or tip slot, including the end of a free list.
+inline constexpr uint16_t BRANCH_NO_SLOT = 0xFFFFu;
+/// Absent run index within a block.
+inline constexpr uint8_t BRANCH_NO_RUN = 0xFFu;
 /// Maximum runs in a single block.
 inline constexpr uint16_t BRANCH_MAX_BLOCK_RUNS = 255u;
 /// Maximum tip capacity accepted by the simulation.
@@ -359,8 +363,11 @@ static_assert(BRANCH_GENERATION_COUNT == BRANCH_RUN_OWNS_FIRST,
 
 /** @brief 8-byte header for one consecutive run of up to 64 nodes. */
 struct BranchRunHeader {
+  /// No parent run within this block.
+  static constexpr uint8_t NO_PARENT = BRANCH_NO_RUN;
+
   uint8_t node_count;     ///< Number of stored nodes in this run.
-  uint8_t parent_run;     ///< Parent run index within block, or 0xFF.
+  uint8_t parent_run;     ///< Parent run index within block, or NO_PARENT.
   uint8_t parent_node;    ///< Node index within parent_run.
   uint8_t time_unit_code; ///< Power-of-two Q8 time unit shift (1 << code).
   uint16_t
@@ -405,11 +412,11 @@ static_assert(sizeof(BranchScanGroupRecord) == 12);
 
 /** @brief 2-byte joined-child slot stored after BranchScanGroupRecord. */
 struct BranchJoinedEntry {
+  static constexpr uint16_t EMPTY = 0xFFFFu;             ///< No joined child.
   static constexpr uint16_t BLOCK_BIT = 0x8000u;         ///< Child block tag.
   static constexpr uint16_t INDEX_MASK = BLOCK_BIT - 1u; ///< Child index bits.
 
-  uint16_t raw =
-      0xFFFFu; ///< 0xFFFF empty; bit 15 clear = run idx; bit 15 set = block slot.
+  uint16_t raw = EMPTY; ///< Untagged run index or tagged block slot.
 
   /**
    * @brief Encodes a child block reference.
@@ -420,7 +427,7 @@ struct BranchJoinedEntry {
     return {static_cast<uint16_t>(BLOCK_BIT | (slot & INDEX_MASK))};
   }
   /** @return True when this entry names no child. */
-  bool is_empty() const { return raw == 0xFFFFu; }
+  bool is_empty() const { return raw == EMPTY; }
   /** @return True when this entry references a child block slot. */
   bool is_block_slot() const { return !is_empty() && (raw & BLOCK_BIT) != 0u; }
   /** @return In-block run index or child block slot depending on is_block_slot(). */
@@ -475,13 +482,15 @@ struct BranchBlockHeader {
   uint8_t root_hue_u8;         ///< Root lineage hue in [0, 255].
   uint8_t depth_norm_scale_u8; ///< Total hierarchy divisor >= 1.
   uint8_t parent_gen;          ///< Parent handle slot generation at link time.
-  uint16_t parent_slot;        ///< Parent block slot, or 0xFFFF if none.
+  uint16_t parent_slot;        ///< Parent block slot, or BRANCH_NO_SLOT.
   uint8_t parent_run;          ///< Parent run index within parent block.
   uint8_t parent_node;         ///< Parent node index within parent run.
   uint16_t reserved;           ///< Padding to 28 bytes.
 
   /** @return Whether the block has a live pool slot and unretired runs. */
-  bool is_live() const { return slot != 0xFFFFu && retired_count < run_count; }
+  bool is_live() const {
+    return slot != BRANCH_NO_SLOT && retired_count < run_count;
+  }
   /** @return Block's fade curve. */
   BranchFadeCurve fade_curve() const {
     return static_cast<BranchFadeCurve>(flags & BRANCH_BLOCK_CURVE_MASK);
@@ -515,7 +524,7 @@ static_assert(sizeof(BranchBlockHeader) == 28);
 /** @brief Handle table entry mapping a block slot to its pool word offset. */
 struct BranchHandle {
   uint16_t offset_words =
-      0xFFFFu;             ///< Pool offset in 4-byte words (or free-list link).
+      BRANCH_NO_SLOT;      ///< Pool offset in 4-byte words (or free-list link).
   uint8_t generation = 0u; ///< Incremented each time the slot is freed.
   uint8_t state = 0u;      ///< 0 = free, 1 = live.
 };
@@ -534,7 +543,7 @@ struct BranchTip {
   float root_hue = 0.0f;         ///< Root lineage hue.
   uint32_t node_seed = 0u;       ///< Deterministic chain seed.
   uint32_t path_time_q8 = 0u;    ///< Current tip birth time in Q8 ticks.
-  uint16_t block_slot = 0xFFFFu; ///< Active block slot.
+  uint16_t block_slot = BRANCH_NO_SLOT; ///< Active block slot.
   uint16_t reserved_nodes =
       0u; ///< Steered nodes remaining in active block reservation.
   uint16_t hop_count = 0u; ///< Steered hops written in this chain.
@@ -545,9 +554,11 @@ struct BranchTip {
   uint8_t flags = 0u;      ///< Active/apical/relay/growing flags.
 
   uint8_t scan_member_start =
-      0xFFu; ///< Run node index starting current open Scan member (0xFF = parent join).
+      PARENT_JOIN;      ///< Starting node of the open Scan member.
   uint8_t run_cap = 0u; ///< Nodes per run in the steered block reservation.
 
+  /// Open Scan member starts at the parent join.
+  static constexpr uint8_t PARENT_JOIN = 0xFFu;
   /// Occupied tip slot.
   static constexpr uint8_t FLAG_ACTIVE = 0x01u;
   /// Apical split at chain end.
@@ -584,7 +595,7 @@ struct BranchEvent {
   uint32_t time_q8 = 0u; ///< Scheduled event time in Q8 ticks.
   uint32_t serial = 0u;  ///< Creating chain/block serial for total order.
   /// Block or tip slot, or root count for a staggered BURST_RESPAWN.
-  uint16_t block_slot = 0xFFFFu;
+  uint16_t block_slot = BRANCH_NO_SLOT;
   BranchEventKind kind =
       BranchEventKind::CHAIN_END; ///< Ordering at equal times.
   /// Child/run ordinal, one-based BURST_RESPAWN root index
@@ -1310,7 +1321,7 @@ struct PlanBuildScratch {
     uint32_t death_q8;   ///< Last node's expiry time in Q8 ticks.
     uint16_t first_node; ///< Index into the scratch node arrays.
     uint8_t node_count;  ///< Number of nodes held in scratch for this run.
-    uint8_t parent_run;  ///< Scratch parent run index, or 0xFF for no parent.
+    uint8_t parent_run;  ///< Parent index or BranchRunHeader::NO_PARENT.
     uint8_t parent_node; ///< Node index within the parent run.
     uint8_t energy_u8;   ///< Energy in [0, 1] encoded as [0, 255].
     uint8_t gen_flags;   ///< Generation in the low nibble, run flags above.
@@ -1340,10 +1351,10 @@ struct PlanBuildScratch {
   uint8_t
       node_noise_and_end[MAX_NODES]; ///< Seven-bit noise and member-end flag.
 
-  RunDesc runs[MAX_RUNS];       ///< Run records in build order.
-  QueuedFork forks[MAX_FORKS];  ///< Pending forks in queue order.
-  uint8_t run_order[MAX_RUNS];  ///< Kept run indices in expiry order.
-  uint8_t old_to_new[MAX_RUNS]; ///< Build-to-packed index map, 0xFF if absent.
+  RunDesc runs[MAX_RUNS];             ///< Run records in build order.
+  QueuedFork forks[MAX_FORKS];        ///< Pending forks in queue order.
+  uint8_t run_order[MAX_RUNS];        ///< Kept run indices in expiry order.
+  uint8_t old_to_new[MAX_RUNS];       ///< Packed index or BRANCH_NO_RUN.
   uint8_t chain_fork_order[MAX_RUNS]; ///< Nesting level used for run pruning.
 
   /**

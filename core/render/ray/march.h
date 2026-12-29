@@ -8,6 +8,8 @@
  * @brief Bounded verified surface searches. */
 
 #include <cfloat>
+#include <cmath>
+#include "core/platform/attributes.h"
 #include "core/render/ray/contract.h"
 
 namespace Raycast {

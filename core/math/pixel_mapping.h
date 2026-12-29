@@ -195,7 +195,7 @@ template <int W, int H> struct TrigLUT {
       PhiLUT<H>::init();
     }
     for (int x = 0; x < W_EXT; x++) {
-      sin_theta[x] = sinf((x * 2 * PI_F) / W);
+      sin_theta[x] = sinf((x * TWO_PI_F) / W);
     }
     for (int y = 0; y < H_VIRT; y++) {
       float phi = PhiLUT<H>::data[y];
@@ -287,7 +287,7 @@ template <int W, int H> Vector pixel_to_vector(float x, float y) {
       return pixel_to_vector<W, H>(static_cast<int>(fx), static_cast<int>(fy));
     }
   }
-  return Vector(Spherical((x * 2 * PI_F) / W, y_to_phi<H>(y)));
+  return Vector(Spherical((x * TWO_PI_F) / W, y_to_phi<H>(y)));
 }
 
 /**
@@ -303,7 +303,7 @@ template <int W, int H> Vector pixel_to_vector(float x, float y) {
 template <int W>
 __attribute__((always_inline)) inline float vector_to_column(const Vector &v) {
   // t is in [-W/2, W/2]; a tiny negative t can round up to exactly W.
-  float t = (fast_atan2(v.z, v.x) * W) / (2 * PI_F);
+  float t = (fast_atan2(v.z, v.x) * W) / TWO_PI_F;
   if (t < 0.0f)
     t += W;
   return (t >= W) ? 0.0f : t;
