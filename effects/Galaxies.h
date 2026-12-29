@@ -191,8 +191,7 @@ private:
         Galaxy &galaxy = galaxies[i];
         galaxy.phase = math::wrap(galaxy.phase + params.arm_spin * galaxy.spin,
                                   math::TWO_PI_F);
-        galaxy.emission_credit += hs::clamp(
-            params.emission_rate, MIN_EMISSION_RATE, MAX_EMISSION_RATE);
+        galaxy.emission_credit += params.emission_rate;
         const int active = particle_system.active();
         const int left = NUM_GALAXIES - i;
         const int limit = active + (NUM_PARTICLES - active + left - 1) / left;
