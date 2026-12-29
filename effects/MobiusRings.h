@@ -72,7 +72,6 @@ public:
    */
   HS_FLASH_MEMBER void init() override {
     ArenaSplit{SCRATCH_A_BYTES, SCRATCH_B_BYTES}.configure();
-    history.reset();
 
     filters.init_storage(persistent_arena);
     baked_palette.bake(persistent_arena, palette);

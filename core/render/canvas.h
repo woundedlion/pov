@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
-#include <utility>
 #include "core/platform/constants.h"
 #include "core/control/preset_host.h"
 #include "core/render/clip.h"

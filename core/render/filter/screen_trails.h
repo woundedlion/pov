@@ -44,11 +44,8 @@ public:
    */
   void set_lifetime(int new_lifetime) {
     checked_lifetime(new_lifetime);
-    if (new_lifetime < lifetime && points) {
-      points.check_storage_alive("Screen::Trails");
-      for (DecayPixel &point : points.live())
-        point.ttl = fminf(point.ttl, static_cast<float>(new_lifetime));
-    }
+    if (new_lifetime < lifetime && points)
+      points.cap_ttl(new_lifetime, "Screen::Trails");
     lifetime = new_lifetime;
   }
 

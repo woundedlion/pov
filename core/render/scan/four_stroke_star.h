@@ -7,6 +7,11 @@
 /** @file four_stroke_star.h
  * @brief Projected exposed edges of a stationary spherical star. */
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+
 #include "core/math/periodic.h"
 #include "core/render/four_stroke.h"
 #include "core/render/sdf/shapes.h"

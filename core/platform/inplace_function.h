@@ -203,13 +203,11 @@ public:
         "inplace_function's move ctor/assign are noexcept and forward "
         "to the stored type's move — a throwing move would "
         "std::terminate. Store only nothrow-movable callables.");
-    static_assert(std::is_nothrow_copy_constructible_v<D>,
-                  "inplace_function's copy assignment placement-news over the "
-                  "old object, so a throwing copy would leave the buffer unset "
-                  "while vtable points at the new type — UB on the next call. "
-                  "Store only nothrow-copyable callables — any qualifying type "
-                  "is accepted (in practice lambdas capturing PODs/pointers, "
-                  "which are trivially so).");
+    static_assert(
+        std::is_nothrow_copy_constructible_v<D>,
+        "inplace_function's copy ctor/assign are noexcept and forward "
+        "to the stored type's copy — a throwing copy would "
+        "std::terminate. Store only nothrow-copyable callables.");
     if constexpr (std::is_pointer_v<D>) {
       if (c == nullptr)
         return;

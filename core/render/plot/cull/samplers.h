@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include "core/render/shading.h"
 #include "core/render/plot/cull/region.h"
 
 /** @file samplers.h

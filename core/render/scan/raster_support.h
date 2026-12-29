@@ -8,7 +8,9 @@
  * @brief Scan admission, shape certificates, pole-LOD block settlement
  * and shader validation. */
 
+#include <cmath>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <type_traits>
 #include "core/render/sdf.h"

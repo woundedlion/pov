@@ -34,6 +34,13 @@ def replay_batch(runs_arr, selectors, placements, **options):
     return [replay_python(runs_arr, selectors, placement, **options) for placement in placements]
 
 
+def refill_counts_batch(runs_arr, selectors, placements, **options) -> list[tuple[int, int]]:
+    """Return sequential and other refill counts for each placement."""
+    if layout_native.enabled():
+        return layout_native.replay_batch(runs_arr, selectors, placements, counts_only=True, **options)
+    return [state.refill_counts for state, _, _ in replay_batch(runs_arr, selectors, placements, **options)]
+
+
 def selector_resolver(placement: Mapping[str, tuple[int, int]]) -> Callable[[str], str]:
     """Map selector names from another link to the names `placement` uses.
 
@@ -108,10 +115,7 @@ def fetch_footprint_counts(
                 if not lengths.min() or int(lengths.max()) + extra_bytes > lm.MAX_RUN_WORD:
                     raise ValueError("invalid compact run length")
                 lengths += extra_bytes
-    options = dict(policy=policy, compute_locality=False)
-    if layout_native.enabled():
-        return layout_native.replay_batch(runs, selectors, resolved, counts_only=True, **options)
-    return [state.refill_counts for state, _, _ in replay_batch(runs, selectors, resolved, **options)]
+    return refill_counts_batch(runs, selectors, resolved, policy=policy, compute_locality=False)
 
 
 def replay_python(

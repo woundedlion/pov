@@ -9,7 +9,7 @@
  */
 
 #include "core/math/scalar_kernels.h"
-#include "core/math/3dmath.h"
+#include "core/math/fast_math.h"
 #include "core/color/palette.h"
 #include "core/color/palette_recipe.h"
 #include "core/color/color_space.h"

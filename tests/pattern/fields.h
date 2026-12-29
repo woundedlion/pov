@@ -8,9 +8,12 @@
  * @brief Typed field admission, source formulas and clocks. */
 
 #include <bit>
+#include <cmath>
 #include <limits>
 #include <numbers>
+#include <span>
 #include <type_traits>
+#include "core/mesh/solids.h"
 #include "core/pattern/sources.h"
 #include "core/pattern/noise.h"
 #include "core/pattern/sphere_cells.h"

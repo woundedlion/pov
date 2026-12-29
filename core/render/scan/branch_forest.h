@@ -204,7 +204,7 @@ decode_first_member(const ForestT &forest,
   } else {
     out.local_a =
         decode_parent_join(forest, cblk, crh, out.birth_a, out.noise_a_u7);
-    out.lat_a_rad = asinf(hs::clamp(out.local_a.y, -1.0f, 1.0f));
+    out.lat_a_rad = Animation::detail::unit_latitude(out.local_a);
   }
   for (uint8_t k = first_end_candidate; k < crh.node_count; ++k) {
     const auto snk = run.node(k);
@@ -715,7 +715,7 @@ struct BranchForest {
         } else {
           prev_local_p = detail::decode_parent_join(
               forest, *b, rh, prev_birth_q8, prev_noise_u7);
-          prev_lat_rad = asinf(hs::clamp(prev_local_p.y, -1.0f, 1.0f));
+          prev_lat_rad = Animation::detail::unit_latitude(prev_local_p);
           node_start = 0u;
         }
 

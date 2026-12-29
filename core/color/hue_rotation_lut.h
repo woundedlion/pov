@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/color/color_space.h"
+#include "core/platform/rng.h"
 #include <array>
 #include <span>
 
@@ -13,7 +14,7 @@
 
 /** @brief Largest float below 1: the top of the half-open palette coordinate
  *  the hue-rotation LUT is baked over and sampled at. */
-inline constexpr float UNIT_OPEN_MAX = 0x1.fffffep-1f;
+inline constexpr float UNIT_OPEN_MAX = hs::JUST_BELOW_ONE;
 
 struct HueRotationGamutMask;
 

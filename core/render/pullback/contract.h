@@ -21,7 +21,6 @@
 #include "core/color/hue_rotation_lut.h"
 #include "core/color/palette_lab_lut.h"
 #include "core/math/geometry.h"
-#include "core/math/interpolate.h"
 #include "core/math/projections.h"
 #include "core/math/scalar_kernels.h"
 #include "core/pattern/sphere_lut.h"

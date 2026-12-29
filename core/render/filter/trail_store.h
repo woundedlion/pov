@@ -66,6 +66,15 @@ public:
     slots[count++] = item;
   }
 
+  /** @brief Caps the remaining lifetime of live samples.
+   * @param lifetime New cap in frames, representable by the TTL type.
+   * @param owner Trail type used in liveness diagnostics. */
+  void cap_ttl(int lifetime, const char *owner) {
+    check_storage_alive(owner);
+    for (Item &item : live())
+      item.ttl = std::min(item.ttl, static_cast<decltype(item.ttl)>(lifetime));
+  }
+
   /** @brief Ages each sample one frame and removes expired slots by swapping. */
   void age_and_compact() {
     for (size_t i = 0; i < count;) {

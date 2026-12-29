@@ -31,12 +31,12 @@ struct HexMorphTable {
 
   /// Quantized field samples indexed by tile and lattice coordinates.
   uint16_t values[TILE_COUNT][STEPS + 1][STEPS + 1]{};
-  /** @var HexMorphTable::softness
-   * @brief Cell softness of the resident profile. */
-  /** @var HexMorphTable::shape
-   * @brief Cell shape blend of the resident profile. */
   /// Cell radius of the resident profile, or negative before baking.
-  float radius = -1.0f, softness = 0.0f, shape = 0.0f;
+  float radius = -1.0f;
+  /// Cell softness of the resident profile.
+  float softness = 0.0f;
+  /// Cell shape blend of the resident profile.
+  float shape = 0.0f;
 
   /** @brief Tests whether the shape controls match the resident profile.
    * @param p Requested tessellation profile.

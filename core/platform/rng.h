@@ -131,6 +131,9 @@ inline void seed_effect_stream(std::string_view rng_seed_key) {
   seed_effect_stream(stable_effect_seed(rng_seed_key));
 }
 
+/// Largest float below 1.0f.
+inline constexpr float JUST_BELOW_ONE = 0x1.fffffep-1f;
+
 /**
  * @brief Maps a raw 32-bit RNG draw onto the half-open interval [0.0, 1.0).
  * @param value Raw 32-bit RNG draw.
@@ -140,7 +143,6 @@ inline void seed_effect_stream(std::string_view rng_seed_key) {
  */
 inline float random_to_unit(uint32_t value) {
   float r = static_cast<float>(value) / static_cast<float>(UINT32_MAX);
-  constexpr float JUST_BELOW_ONE = 0x1.fffffep-1f; // nextafterf(1.0f, 0.0f)
   return r > JUST_BELOW_ONE ? JUST_BELOW_ONE : r;
 }
 

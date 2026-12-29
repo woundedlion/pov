@@ -13,7 +13,7 @@
 #include <utility>
 #include "core/color/palette.h"
 #include "core/memory.h"
-#include "core/math/3dmath.h"
+#include "core/math/fast_math.h"
 
 /** @brief Domain shape that sets a palette bake's seam copies. */
 struct BakeDomain {

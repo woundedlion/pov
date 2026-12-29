@@ -407,10 +407,8 @@ public:
       step_choreography();
       if (polar_clear(canvas))
         return;
-#if HS_ENABLE_PARAM_GUI_BRIDGE
       if (!transition.active)
         palette.clear_source_fade();
-#endif
       advance_runtime();
       update_spatial_frames();
       palette.step();

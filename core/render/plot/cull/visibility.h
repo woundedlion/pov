@@ -4,7 +4,10 @@
  */
 #pragma once
 
+#include "core/memory.h"
+#include "core/render/filter/splat.h"
 #include "core/render/pipeline_ref.h"
+#include "core/render/shading.h"
 #include "core/render/plot/cull/region.h"
 #include "core/render/plot/cull/samplers.h"
 #include "core/render/plot/cull/spans.h"

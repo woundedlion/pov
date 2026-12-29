@@ -14,6 +14,7 @@
 #include "core/render/pullback/composed_spec_policies.h"
 #include "core/render/pullback.h"
 #include "core/render/pullback/authored_lens.h"
+#include "core/render/pullback/authored_sample.h"
 #include "core/render/pullback/authored_warp.h"
 #include "core/render/pullback/tangent_surface.h"
 #include "core/render/pullback/hex_morph_table.h"

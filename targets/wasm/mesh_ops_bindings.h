@@ -26,9 +26,11 @@
 #include <cstdlib>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <type_traits>
+#include <utility>
 
 // Arenas for the JS mesh-editor tools, malloc'd lazily on first MeshOps use
 // (capacity 0 until then); the block lives for the module's lifetime.

@@ -844,7 +844,6 @@ public:
       HS_MODULATION_SLOTS(HS_MODULATION_SLOT_LIVE, HS_MODULATION_SLOT_LIVE)
     }
 #undef HS_MODULATION_SLOT_LIVE
-#undef HS_MODULATION_SLOTS
     return false;
   }
 
@@ -870,6 +869,7 @@ public:
     return true;
   }
 };
+#undef HS_MODULATION_SLOTS
 static_assert(field_curves_supported<Controls>(),
               "modulation schema: unsupported registered field curve");
 

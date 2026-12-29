@@ -10,7 +10,13 @@
 
 #include "core/animation/animation.h"
 #include "core/mesh/recipe.h"
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
+#include <span>
+#include <utility>
 
 namespace Animation {
 

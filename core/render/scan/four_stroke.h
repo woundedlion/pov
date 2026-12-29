@@ -7,6 +7,12 @@
 /** @file four_stroke.h
  * @brief Boundary-aware forward shading on a fixed-time output footprint. */
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <optional>
+#include <type_traits>
+
 #include "core/render/four_stroke_contour.h"
 #include "core/render/scan/raster.h"
 #include "core/render/scan/four_stroke_star.h"

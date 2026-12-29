@@ -7,8 +7,11 @@
 #include "core/math/scalar_kernels.h"
 #include "core/render/scan/shapes.h"
 #include "core/render/sdf/ring_knots.h"
-#include <bit>
+#include <algorithm>
 #include <array>
+#include <bit>
+#include <new>
+#include <utility>
 
 /** @file ring_stack.h
  * @brief Same-axis distorted ring stacks. */

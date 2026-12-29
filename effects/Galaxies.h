@@ -14,7 +14,7 @@
 #include "core/platform/effect_identity.h"
 #include "core/animation/orientation.h"
 #include "core/engine/engine.h"
-#include "core/render/spacetime/worldlines.h"
+#include "core/render/spacetime/motion.h"
 
 namespace hs_test {
 namespace effects_tests {

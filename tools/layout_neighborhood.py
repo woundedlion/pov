@@ -44,12 +44,9 @@ def _project(placement, name, color):
 def _counts(runs, names, layouts, policy, warm):
     """Pair nominal and adversarial counts from the same instruction stream."""
     alt = []
-    options = dict(policy=policy, warmup_lines=warm, compute_locality=False, adversarial_counts=alt)
-    if layout_native.enabled():
-        primary = layout_native.replay_batch(runs, names, layouts, counts_only=True, **options)
-    else:
-        primary = [state.refill_counts
-                   for state, _, _ in layout_replay.replay_batch(runs, names, layouts, **options)]
+    primary = layout_replay.refill_counts_batch(
+        runs, names, layouts, policy=policy, warmup_lines=warm, compute_locality=False, adversarial_counts=alt,
+    )
     return list(zip(primary, alt, strict=True))
 
 

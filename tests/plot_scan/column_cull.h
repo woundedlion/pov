@@ -29,7 +29,6 @@ template <int W> inline void check_column_band_containment() {
       const auto point = band.span(W, band.point_half(W));
       const auto swept = band.span(W, band.swept_half(W));
       const auto cap = band.span(W, band.cap_half(W));
-      const auto clip = band.span(W, band.clip_half(W));
       const auto tap = band.template tap_reach<W>();
       const auto planes = band.template half_planes<W>(
           band.swept_half(W), Plot::ColumnBand::SWEPT_ROUNDING);
@@ -44,8 +43,6 @@ template <int W> inline void check_column_band_containment() {
                           planes.start <= cell_start && planes.end >= cell_end);
       cap_failures += !(cap.lo <= rs - 1 && cap.hi >= end + 1 &&
                         cap.lo <= tap.lo && cap.hi >= tap.hi);
-      clip_failures += !(clip.lo <= rs - 3 && clip.hi >= end + 2 &&
-                         clip.lo <= tap.lo && clip.hi >= tap.hi);
       ClipRegion region;
       region.w = W;
       region.h = 20;
@@ -54,6 +51,10 @@ template <int W> inline void check_column_band_containment() {
       region.x_end = end % W;
       region.margin = 0;
       const auto clip_gate = Plot::ClipBand<W, 20>::of(region);
+      const auto clip =
+          band.span(W, clip_gate.x_half + Plot::ClipBand<W, 20>::PAD);
+      clip_failures += !(clip.lo <= rs - 3 && clip.hi >= end + 2 &&
+                         clip.lo <= tap.lo && clip.hi >= tap.hi);
       const auto cap_gate = Plot::cap_columns(region);
       if (cap_gate.active && end < W) {
         const auto window_gate =

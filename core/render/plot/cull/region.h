@@ -10,10 +10,7 @@
 #include <array>
 #include "core/math/geometry.h"
 #include "core/math/pixel_mapping.h"
-#include "core/render/shading.h"
 #include "core/render/clip.h"
-#include "core/render/filter/splat.h"
-#include "core/memory.h"
 
 /**
  * @file region.h
@@ -231,9 +228,6 @@ struct ColumnBand {
   HS_HOT_INLINE float cap_half(int w) const {
     return cap_half_columns(count(w));
   }
-
-  /** @param w Canvas width. @return Clip half-width including chart padding. */
-  HS_HOT_INLINE float clip_half(int w) const { return count(w) * 0.5f + 2.5f; }
 
   /** @brief Columns at a site's half-width, unwrapped past the seam.
    *  @param w Canvas width. @param half Half-width in columns.

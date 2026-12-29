@@ -10,6 +10,7 @@
 #include <cstdint>
 #include "core/math/math_constants.h"
 #include "core/math/scalar_kernels.h"
+#include "core/platform/rng.h"
 
 namespace math {
 
@@ -69,7 +70,7 @@ inline float value_noise_1d(float x, uint32_t seed = 0) {
   float f = quintic_kernel(x - fx);
   float a = hash01(ix, seed);
   float b = hash01(ix + 1u, seed);
-  return hs::clamp(a + (b - a) * f, 0.0f, 0x1.fffffep-1f);
+  return hs::clamp(a + (b - a) * f, 0.0f, hs::JUST_BELOW_ONE);
 }
 
 /**
@@ -97,7 +98,7 @@ inline float value_noise_2d(float x, float y, uint32_t seed = 0) {
   float d = hash01(ix + 1u + row1, seed);
   float ab = a + (b - a) * u;
   float cd = c + (d - c) * u;
-  return hs::clamp(ab + (cd - ab) * v, 0.0f, 0x1.fffffep-1f);
+  return hs::clamp(ab + (cd - ab) * v, 0.0f, hs::JUST_BELOW_ONE);
 }
 
 } // namespace math

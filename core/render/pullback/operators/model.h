@@ -940,6 +940,107 @@ template <typename Model> constexpr auto model_requires_edge_distance() {
     return static_cast<Predicate>(nullptr);
 }
 
+/** @brief Optional edge-distance availability for the selected layout.
+ * @tparam Model Operator model.
+ * @return Parameter predicate or null. */
+template <typename Model>
+constexpr auto model_edge_distance_available()
+    -> decltype(OperatorRuntime::edge_distance_available) {
+  using Params = typename Model::Params;
+  if constexpr (requires(const Params &params) {
+                  Model::edge_distance_available(params);
+                })
+    return [](const void *block) {
+      return Model::edge_distance_available(
+          *std::launder(static_cast<const Params *>(block)));
+    };
+  return nullptr;
+}
+
+/** @brief Whether the model separates planar sampling from field weighting.
+ * @tparam Model Operator model. */
+template <typename Model>
+concept SourceSampling =
+    requires(const PlaneSample &input, const typename Model::Params &params,
+             const typename Model::Prepared &prepared,
+             const FrameContext &ctx) {
+      Model::sample(input, params, prepared);
+      Model::finish_source(input, 0.0f, params, ctx);
+    };
+
+/** @brief Optional unweighted planar sampler.
+ * @tparam Model Operator model.
+ * @return Erased sampler or null. */
+template <typename Model> constexpr auto model_sample_source() {
+  if constexpr (SourceSampling<Model>)
+    return &ErasedAdapter<Model>::sample_source;
+  else
+    return nullptr;
+}
+
+/** @brief Optional weighting and coverage of a planar sample.
+ * @tparam Model Operator model.
+ * @return Erased finishing callback or null. */
+template <typename Model> constexpr auto model_finish_source() {
+  if constexpr (SourceSampling<Model>)
+    return &ErasedAdapter<Model>::finish_source;
+  else
+    return nullptr;
+}
+
+/** @brief Optional source morph between evaluated fields.
+ * @tparam Model Operator model.
+ * @return Field blend function or null. */
+template <typename Model> constexpr auto model_blend_source_fields() {
+  if constexpr (requires { Model::blend_source_fields; }) {
+    static_assert(std::is_same_v<typename Model::Output, FieldSample>);
+    return &Model::blend_source_fields;
+  } else {
+    return nullptr;
+  }
+}
+
+/** @brief Optional fragment producer.
+ * @tparam Model Operator model.
+ * @return Fragment source callbacks or null. */
+template <typename Model> constexpr const FragmentSource *model_fragments() {
+  if constexpr (requires { Model::FRAGMENTS; })
+    return &Model::FRAGMENTS;
+  return nullptr;
+}
+
+/** @brief Optional fragment material.
+ * @tparam Model Operator model.
+ * @return Per-hit transfer or null. */
+template <typename Model> constexpr FragmentBinding::Apply model_material() {
+  using Prepared = typename Model::Prepared;
+  if constexpr (::Pullback::Detail::fragment_input<Model>() !=
+                FragmentConvention::NONE)
+    return [](float value, const Fragment &fragment, const uint8_t *prepared) {
+      return Model::apply(
+          value, fragment,
+          *std::launder(reinterpret_cast<const Prepared *>(prepared)));
+    };
+  return nullptr;
+}
+
+/** @brief Optional parameter-dependent fragment convention.
+ * @tparam Model Operator model.
+ * @return Erased selector or null. */
+template <typename Model>
+constexpr auto model_fragment_requirement()
+    -> decltype(OperatorRuntime::fragment_requirement) {
+  using Params = typename Model::Params;
+  if constexpr (requires(const Params &params) {
+                  Model::fragment_requirement(params);
+                })
+    return [](const void *block) {
+      return Model::fragment_requirement(
+          *std::launder(static_cast<const Params *>(block)));
+    };
+  return nullptr;
+}
+
 /** @brief Optional policy for field changes that keep one evaluation at
  *        the column-sampled parameters.
  * @tparam Model Operator model.
@@ -1180,12 +1281,6 @@ constexpr OperatorDescriptor make_operator_descriptor() {
                   "a fragment cache requires a clockless source state");
     static_assert(std::derived_from<typename Model::Output, FieldSample>);
   }
-  constexpr bool HAS_SOURCE_SAMPLING =
-      requires(const PlaneSample &input, const Params &params,
-               const Prepared &prepared, const FrameContext &ctx) {
-        Model::sample(input, params, prepared);
-        Model::finish_source(input, 0.0f, params, ctx);
-      };
   return OperatorDescriptor{
       .operator_id = Model::ID,
       .display_name = Model::NAME,
@@ -1193,98 +1288,47 @@ constexpr OperatorDescriptor make_operator_descriptor() {
       .output = carrier_id_of<typename Model::Output>(),
       .schema = SCHEMA<Model>.data(),
       .schema_count = static_cast<uint16_t>(SCHEMA<Model>.size()),
-      .runtime = OperatorRuntime{
-          .param = {sizeof(Params), alignof(Params)},
-          .prepared = {sizeof(Prepared), alignof(Prepared)},
-          .state = {sizeof(State), alignof(State)},
-          .construct_params = &Adapter::construct_params,
-          .init = &Adapter::init,
-          .migrate = &Adapter::migrate,
-          .destroy = &Adapter::destroy,
-          .advance = &Adapter::advance,
-          .prepare = &Adapter::prepare,
-          .run = &Adapter::run,
-          .param_address = &Adapter::param_address,
-          .validate = &Adapter::validate,
-          .capture_state = &Adapter::capture_state,
-          .restore_state = &Adapter::restore_state,
-          .plane_bound = Detail::model_plane_bound<Model>(),
-          .sample_params = &Adapter::sample_params,
-          .sample_state = Detail::model_sample_state<Model>(),
-          .prepare_interval = Detail::model_prepare_interval<Model>(),
-          .interval = Detail::model_interval_layout<Model>(),
-          .modulation_key = Detail::model_modulation_key<Model>(),
-          .temporal_hold_field = Detail::model_temporal_hold_field<Model>(),
-          .history_continuous = Detail::model_history_continuous<Model>(),
-          .set_enum_blend = Detail::model_set_enum_blend<Model>(),
-          .fold_strength = &Adapter::fold_strength,
-          .translation_lattice = Detail::model_translation_lattice<Model>(),
-          .requires_edge_distance =
-              Detail::model_requires_edge_distance<Model>(),
-          .edge_distance_available = []() -> bool (*)(const void *) {
-            if constexpr (requires(const typename Model::Params &params) {
-                            Model::edge_distance_available(params);
-                          })
-              return [](const void *block) {
-                return Model::edge_distance_available(*std::launder(
-                    static_cast<const typename Model::Params *>(block)));
-              };
-            else
-              return nullptr;
-          }(),
-          .sample_source =
-              [] {
-                if constexpr (HAS_SOURCE_SAMPLING)
-                  return &Adapter::sample_source;
-                else
-                  return nullptr;
-              }(),
-          .finish_source =
-              [] {
-                if constexpr (HAS_SOURCE_SAMPLING)
-                  return &Adapter::finish_source;
-                else
-                  return nullptr;
-              }(),
-          .blend_source_fields =
-              [] {
-                if constexpr (requires { Model::blend_source_fields; }) {
-                  static_assert(
-                      std::is_same_v<typename Model::Output, FieldSample>);
-                  return &Model::blend_source_fields;
-                } else {
-                  return nullptr;
-                }
-              }(),
-          .prepare_reads_lattice = Detail::model_prepare_reads_lattice<Model>(),
-          .fragments = []() -> const FragmentSource * {
-            if constexpr (requires { Model::FRAGMENTS; })
-              return &Model::FRAGMENTS;
-            return nullptr;
-          }(),
-          .material = []() -> FragmentBinding::Apply {
-            if constexpr (::Pullback::Detail::fragment_input<Model>() !=
-                          FragmentConvention::NONE)
-              return [](float value, const Fragment &fragment,
-                        const uint8_t *prepared) {
-                return Model::apply(
-                    value, fragment,
-                    *std::launder(
-                        reinterpret_cast<const Prepared *>(prepared)));
-              };
-            return nullptr;
-          }(),
-          .fragment_requirement = []() -> FragmentConvention (*)(const void *) {
-            if constexpr (requires(const Params &params) {
-                            Model::fragment_requirement(params);
-                          })
-              return [](const void *block) {
-                return Model::fragment_requirement(
-                    *std::launder(static_cast<const Params *>(block)));
-              };
-            return nullptr;
-          }(),
-      },
+      .runtime =
+          OperatorRuntime{
+              .param = {sizeof(Params), alignof(Params)},
+              .prepared = {sizeof(Prepared), alignof(Prepared)},
+              .state = {sizeof(State), alignof(State)},
+              .construct_params = &Adapter::construct_params,
+              .init = &Adapter::init,
+              .migrate = &Adapter::migrate,
+              .destroy = &Adapter::destroy,
+              .advance = &Adapter::advance,
+              .prepare = &Adapter::prepare,
+              .run = &Adapter::run,
+              .param_address = &Adapter::param_address,
+              .validate = &Adapter::validate,
+              .capture_state = &Adapter::capture_state,
+              .restore_state = &Adapter::restore_state,
+              .plane_bound = Detail::model_plane_bound<Model>(),
+              .sample_params = &Adapter::sample_params,
+              .sample_state = Detail::model_sample_state<Model>(),
+              .prepare_interval = Detail::model_prepare_interval<Model>(),
+              .interval = Detail::model_interval_layout<Model>(),
+              .modulation_key = Detail::model_modulation_key<Model>(),
+              .temporal_hold_field = Detail::model_temporal_hold_field<Model>(),
+              .history_continuous = Detail::model_history_continuous<Model>(),
+              .set_enum_blend = Detail::model_set_enum_blend<Model>(),
+              .fold_strength = &Adapter::fold_strength,
+              .translation_lattice = Detail::model_translation_lattice<Model>(),
+              .requires_edge_distance =
+                  Detail::model_requires_edge_distance<Model>(),
+              .edge_distance_available =
+                  Detail::model_edge_distance_available<Model>(),
+              .sample_source = Detail::model_sample_source<Model>(),
+              .finish_source = Detail::model_finish_source<Model>(),
+              .blend_source_fields = Detail::model_blend_source_fields<Model>(),
+              .prepare_reads_lattice =
+                  Detail::model_prepare_reads_lattice<Model>(),
+              .fragments = Detail::model_fragments<Model>(),
+              .material = Detail::model_material<Model>(),
+              .fragment_requirement =
+                  Detail::model_fragment_requirement<Model>(),
+          },
       .approximate = Detail::model_approximate<Model>(),
       .oracle = Detail::model_oracle<Model>(),
       .metrics = Detail::model_metrics<Model>(),

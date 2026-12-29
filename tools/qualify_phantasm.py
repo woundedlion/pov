@@ -168,8 +168,6 @@ def run_pair(directory, ports, image, build, revision, dry_run):
         port = ports[part]
         out = directory / f"full-sweep-{Path(port).name.lower()}.log"
         env = os.environ.copy()
-        for name in ("HS_SWEEP_FIRST", "HS_SWEEP_SPLIT", "HS_PROFILE_ROSTER_DUMP"):
-            env.pop(name, None)
         env.update(HS_SWEEP_FIRST=first, HS_SWEEP_SPLIT=split,
                    HS_UPLOAD_BACKEND="headless",
                    HS_TEENSY_PORT=port, HS_PROFILE_TREE=ROOT.as_posix(),

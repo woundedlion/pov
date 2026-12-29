@@ -28,7 +28,6 @@
 #include "core/memory.h"
 #include "targets/wasm/payload_clone.h"
 #include "targets/wasm/payload_decode_guard.h"
-#include "targets/wasm/wasm_predicates.h"
 
 namespace wasm_branch {
 

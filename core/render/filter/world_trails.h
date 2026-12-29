@@ -61,11 +61,8 @@ public:
    */
   void set_lifetime(int new_lifetime) {
     checked_lifetime(new_lifetime);
-    if (new_lifetime < lifetime && items) {
-      items.check_storage_alive("World::Trails");
-      for (Item &item : items.live())
-        item.ttl = static_cast<uint8_t>(std::min<int>(item.ttl, new_lifetime));
-    }
+    if (new_lifetime < lifetime && items)
+      items.cap_ttl(new_lifetime, "World::Trails");
     lifetime = new_lifetime;
   }
 

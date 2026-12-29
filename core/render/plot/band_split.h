@@ -48,7 +48,7 @@ template <int W, int H> struct ClipBand {
     if (!band.x_active)
       return band;
     band.x_center = columns.centre(W);
-    band.x_half = columns.clip_half(W) - PAD;
+    band.x_half = columns.point_half(W);
     return band;
   }
 

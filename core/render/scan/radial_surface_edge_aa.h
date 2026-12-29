@@ -8,6 +8,9 @@
  * @brief Two-color area coverage at radial first-arrival discontinuities. */
 
 #include <algorithm>
+#include <cfloat>
+#include <cmath>
+#include <cstdint>
 #include <type_traits>
 #include "core/math/periodic.h"
 #include "core/render/scan/radial_surface_boundary.h"

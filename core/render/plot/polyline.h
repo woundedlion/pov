@@ -16,12 +16,13 @@
 
 #include "core/engine/concepts.h"
 #include "core/math/geometry.h"
+#include "core/math/pixel_mapping.h"
 #include "core/memory.h"
 #include "core/platform/attributes.h"
 #include "core/render/canvas.h"
 #include "core/render/plot/column_chain.h"
+#include "core/render/plot/column_walk.h"
 #include "core/render/plot/cull.h"
-#include "core/render/plot/mesh.h"
 #include "core/render/plot/raster.h"
 #include "core/render/shading.h"
 
@@ -269,8 +270,7 @@ struct Polyline {
   run_column_chains(PipelineT &timed_pipeline, Canvas &canvas,
                     const Spacetime::PoseTable *prepared_poses,
                     float prepared_sweep, EmitChainsFn &&emit_chains,
-                    float nonrigid_reach = 2.0f * math::PI_F /
-                                           static_cast<float>(W)) {
+                    float nonrigid_reach = math::RADIANS_PER_COLUMN<W>) {
     const auto cull = Plot::SweptEdgeCull<W>::template of<H>(canvas);
     const float spin =
         prepared_poses ? prepared_sweep : timed_pipeline.sweep_arc();

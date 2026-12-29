@@ -71,8 +71,8 @@ inline bool clip_bounds_valid(double x0, double x1, double y0, double y1,
                               int width, int height) {
   const double bounds[4] = {x0, x1, y0, y1};
   for (const double bound : bounds) {
-    // NaN fails the ordered comparison, so it needs no separate test.
-    if (!(bound >= 0.0) || bound != std::floor(bound))
+    int exact;
+    if (!exact_integer(bound, exact) || exact < 0)
       return false;
   }
   return x0 <= x1 && x1 <= width && y0 <= y1 && y1 <= height;
@@ -88,10 +88,8 @@ inline bool clip_bounds_valid(double x0, double x1, double y0, double y1,
  *          Non-integral requests are rejected, not truncated.
  */
 inline bool preset_index_valid(double index, size_t preset_count) {
-  // NaN fails the ordered comparison, so it needs no separate test.
-  if (!(index >= 0.0) || index != std::floor(index))
-    return false;
-  return index < static_cast<double>(preset_count);
+  size_t exact;
+  return exact_integer(index, exact) && exact < preset_count;
 }
 
 /**

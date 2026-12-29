@@ -130,7 +130,6 @@ public:
 
     MeshPaletteBank::shuffle_indices(palette_idx);
     hs::generate(persistent_arena, [&](Arena &target, Arena &a, Arena &) {
-      compiled_hankin = CompiledHankin();
       MeshOps::compile_hankin(seed_base, compiled_hankin, target, a);
       hankin_mesh.clear();
       MeshOps::update_hankin(compiled_hankin, hankin_mesh, target,
@@ -895,7 +894,6 @@ private:
       }
       record_node_faces(base);
 
-      compiled_hankin = CompiledHankin();
       MeshOps::compile_hankin(base, compiled_hankin, target, a);
       hankin_mesh.clear();
       MeshOps::update_hankin(compiled_hankin, hankin_mesh, target, 0.0f);

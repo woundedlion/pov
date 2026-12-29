@@ -13,6 +13,8 @@
  */
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include "core/render/canvas.h" // Effect, Effect::ParamDef

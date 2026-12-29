@@ -9,11 +9,16 @@
 #if HS_ENABLE_CHAIN_INTERPRETER
 
 #include <algorithm>
+#include <array>
 #include <bit>
-#include <limits>
-
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <limits>
 #include <new>
+#include <span>
+#include <string_view>
+#include <type_traits>
 #include <utility>
 
 #include "core/engine/concepts.h"
@@ -339,10 +344,9 @@ public:
     HS_CHECK(blocks[0] == nullptr, "ChainProgram::bind_storage: rebinding");
     HS_CHECK(block_capacity < std::numeric_limits<uint32_t>::max(),
              "ChainProgram::bind_storage: capacity exceeds offset range");
-    const uintptr_t a = reinterpret_cast<uintptr_t>(block_a);
-    const uintptr_t b = reinterpret_cast<uintptr_t>(block_b);
-    HS_CHECK(a < b ? b - a >= block_capacity : a - b >= block_capacity,
-             "ChainProgram::bind_storage: overlapping blocks");
+    const std::span<uint8_t> a(block_a, block_capacity);
+    const std::span<uint8_t> b(block_b, block_capacity);
+    HS_CHECK(disjoint(a, b), "ChainProgram::bind_storage: overlapping blocks");
     for (const OperatorDescriptor &entry : operator_table) {
       HS_CHECK(entry.input <= entry.output,
                "ChainProgram::bind_storage: operator family rank decreases");
@@ -406,14 +410,6 @@ public:
     HS_CHECK(history_block.size() >= capacity &&
                  column_block.size() >= capacity,
              "ChainProgram::bind_temporal_storage: short block");
-    const auto disjoint = [](std::span<uint8_t> a, std::span<uint8_t> b) {
-      if (a.empty() || b.empty())
-        return true;
-      const auto a_value = reinterpret_cast<uintptr_t>(a.data());
-      const auto b_value = reinterpret_cast<uintptr_t>(b.data());
-      return a_value < b_value ? b_value - a_value >= a.size()
-                               : a_value - b_value >= b.size();
-    };
     HS_CHECK(
         disjoint(history_block, column_block),
         "ChainProgram::bind_temporal_storage: overlapping temporal blocks");
@@ -1005,6 +1001,19 @@ public:
   }
 
 private:
+  /** @brief Checks whether two arena spans share no bytes.
+   * @param a First span.
+   * @param b Second span.
+   * @return True if either span is empty or the ranges do not overlap. */
+  static bool disjoint(std::span<uint8_t> a, std::span<uint8_t> b) {
+    if (a.empty() || b.empty())
+      return true;
+    const auto a_value = reinterpret_cast<uintptr_t>(a.data());
+    const auto b_value = reinterpret_cast<uintptr_t>(b.data());
+    return a_value < b_value ? b_value - a_value >= a.size()
+                             : a_value - b_value >= b.size();
+  }
+
   struct Side {
     ChainOp ops[MAX_CHAIN_OPS];
     void *fragment_cache = nullptr; ///< Geometry storage for the paired source.

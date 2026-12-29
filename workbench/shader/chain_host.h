@@ -1368,6 +1368,7 @@ private:
     }
   }
 
+#if HS_ENABLE_PARAM_GUI_BRIDGE
   struct CandidateRefusal {
     ParamSetResult result = ParamSetResult::APPLIED;
     const char *warning = nullptr;
@@ -1401,7 +1402,6 @@ private:
     return {ParamSetResult::INADMISSIBLE, warning, source, source + 1};
   }
 
-#if HS_ENABLE_PARAM_GUI_BRIDGE
   struct NamedField {
     size_t index;
     uint16_t field;

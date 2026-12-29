@@ -7,19 +7,11 @@
 /** @file chamber_noise_cache.h
  * @brief Retained noise samples over a gnomonic chart of a lens chamber. */
 
+#include "core/math/quaternion_complex.h"
 #include "core/math/reflection_group.h"
 #include "core/render/pullback/modulation.h"
 
 namespace Pullback::Modulation {
-
-/** @brief Exact component equality of two quaternions.
- * @param a First quaternion.
- * @param b Second quaternion.
- * @return Whether every component compares equal. */
-HS_HOT_INLINE inline bool exact_same(const math::Quaternion &a,
-                                     const math::Quaternion &b) {
-  return a.r == b.r && a.v.x == b.v.x && a.v.y == b.v.y && a.v.z == b.v.z;
-}
 
 /** @brief Gnomonic chart frame and tangent-plane bounds over one chamber.
  * @details Chart point (u, v) is the direction u * u_axis + axis + v * v_axis
@@ -252,7 +244,7 @@ template <typename Chart> struct ChamberChartPatch : ChamberSamples {
     return active && eligible(source.config) && recipe == source.config.noise &&
            seed == source.config.seed &&
            phase == source.state.phase.phase_turns &&
-           exact_same(projection, orientation);
+           math::exact_same(projection, orientation);
   }
 
   /** @brief Samples an endpoint into the chart and records its identity.
@@ -338,7 +330,7 @@ template <typename Chart> struct ChamberNoiseCache {
       return {};
     }
     const bool repeated = observed && observed_phase == phase &&
-                          exact_same(observed_projection, orientation);
+                          math::exact_same(observed_projection, orientation);
     if (patches[slot].matches(source, orientation)) {
       if (!repeated || !accepted) {
         observed_projection = orientation;

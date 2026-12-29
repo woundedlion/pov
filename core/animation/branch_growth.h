@@ -1178,7 +1178,7 @@ private:
           sizeof(BranchBlockHeader) +
           static_cast<size_t>(new_live) * sizeof(BranchRunHeader) +
           keep_payload_bytes;
-      const size_t new_bytes = (unaligned_new + 3u) & ~size_t(3u);
+      const size_t new_bytes = detail::align_pool_bytes(unaligned_new);
 
       if (newly_retired == 0u && new_bytes == src_bytes) {
         if (write_off != read_off)
@@ -1457,13 +1457,13 @@ private:
         const float angle =
             side * base_angle * (1.1f - params.leader_bias * 0.25f) +
             params.asymmetry * base_angle * 0.4f +
-            (branch_seeded_unit(f_seed, 2u) * 2.0f - 1.0f) * base_angle *
+            branch_jitter(branch_seeded_unit(f_seed, 2u)) * base_angle *
                 params.angle_jitter * 0.5f;
         const math::Vector fh =
             detail::rotate_around_axis(fwd, pivot, angle).normalized();
         const float fork_len = fmaxf(
             0.02f, rem_extent * params.fork_scale * prominent_reach *
-                       (1.0f + (branch_seeded_unit(f_seed, 3u) * 2.0f - 1.0f) *
+                       (1.0f + branch_jitter(branch_seeded_unit(f_seed, 3u)) *
                                    params.interval_jitter * 0.4f));
         const math::Vector fork_end =
             project_span_endpoint(pivot, fh, fork_len, ctx.loop_off);
@@ -1541,12 +1541,12 @@ private:
         float delta = 0.0f;
         if (params.midpoint_mode == BranchMidpointMode::LIGHTNING) {
           const float crackle =
-              (branch_seeded_unit(span_seed, salt) * 2.0f - 1.0f) *
+              branch_jitter(branch_seeded_unit(span_seed, salt)) *
               (1.0f - params.smoothing * 0.85f);
           delta = amp * (crackle + driver * params.noise_strength * 0.55f);
         } else {
           const float micro =
-              (branch_seeded_unit(span_seed, salt) * 2.0f - 1.0f) *
+              branch_jitter(branch_seeded_unit(span_seed, salt)) *
               (1.0f - params.smoothing) * 0.25f;
           delta = amp * (static_cast<float>(sign_rule) *
                              (1.0f + driver * params.noise_strength * 0.45f) +
@@ -1612,7 +1612,7 @@ private:
         continue;
       }
 
-      const float jit = (branch_seeded_unit(span_seed, 1u) * 2.0f - 1.0f) *
+      const float jit = branch_jitter(branch_seeded_unit(span_seed, 1u)) *
                         params.interval_jitter * 0.22f;
       const float u_mid =
           hs::clamp(0.5f + params.midpoint_bias + jit, 0.2f, 0.8f);
@@ -1794,7 +1794,7 @@ private:
           scratch.runs[sr.parent_run].first_node + sr.parent_node;
       join_p = scratch.node_pos(p_abs);
       centroid += join_p;
-      const float plat = asinf(hs::clamp(join_p.y, -1.0f, 1.0f));
+      const float plat = detail::unit_latitude(join_p);
       lat_min = plat;
       lat_max = plat;
     }
@@ -1809,7 +1809,7 @@ private:
       run_cum_units += hops[k];
       pack.birth_arr[k] = sr.start_q8 + run_cum_units * r_unit;
       centroid += pack.p_arr[k];
-      const float lat = asinf(hs::clamp(pack.p_arr[k].y, -1.0f, 1.0f));
+      const float lat = detail::unit_latitude(pack.p_arr[k]);
       pack.node_lat[k] = detail::encode_lat_i16(lat);
       if (lat < lat_min)
         lat_min = lat;
@@ -2129,7 +2129,7 @@ private:
       const size_t raw = sizeof(BranchBlockHeader) +
                          static_cast<size_t>(kept) * sizeof(BranchRunHeader) +
                          payload;
-      return (raw + 3u) & ~size_t(3u);
+      return detail::align_pool_bytes(raw);
     };
 
     // Drop deepest fork tiers if pool doesn't fit after compaction.
@@ -2347,6 +2347,14 @@ private:
     return block->serial == serial ? block : nullptr;
   }
 
+  /**
+   * @param sequence Root serial within the burst stream.
+   * @return Seed for the root.
+   */
+  HS_HOT_INLINE uint32_t burst_root_seed(uint32_t sequence) const {
+    return branch_mix_seed(params.seed, sequence * 7919u + 17u);
+  }
+
   HS_FLASH_MEMBER void process_event(const BranchEvent &ev) {
     const auto kind = static_cast<BranchEventKind>(ev.kind);
     switch (kind) {
@@ -2375,7 +2383,7 @@ private:
         const uint8_t total = static_cast<uint8_t>(ev.block_slot);
         const uint8_t idx = static_cast<uint8_t>(ev.ordinal - 1u);
         const uint32_t seq = spawn_counter++;
-        const uint32_t n_seed = branch_mix_seed(params.seed, seq * 7919u + 17u);
+        const uint32_t n_seed = burst_root_seed(seq);
         if (admit_root())
           spawn_root_tip(idx, total, n_seed, ev.time_q8, idx < max_relay);
         break;
@@ -2398,7 +2406,7 @@ private:
         const uint32_t stagger_q8 = seconds_to_q8(stagger_sec);
 
         const uint32_t seq0 = spawn_counter++;
-        const uint32_t seed0 = branch_mix_seed(params.seed, seq0 * 7919u + 17u);
+        const uint32_t seed0 = burst_root_seed(seq0);
         if (admit_root())
           spawn_root_tip(0u, n, seed0, ev.time_q8, true);
         for (uint8_t i = 1u; i < n; ++i) {
@@ -2416,8 +2424,7 @@ private:
       const uint32_t base_serial = spawn_counter;
       spawn_counter += n;
       for (uint8_t i = 0; i < n; ++i) {
-        const uint32_t n_seed =
-            branch_mix_seed(params.seed, (base_serial + i) * 7919u + 17u);
+        const uint32_t n_seed = burst_root_seed(base_serial + i);
         if (admit_root())
           spawn_root_tip(i, n, n_seed, ev.time_q8, i < max_relay);
       }
@@ -2524,7 +2531,7 @@ private:
                       uint32_t start_q8, bool is_relay_leader) {
     const auto [p, h, fixed_end] =
         detail::create_root_geometry(params, index, total, node_seed);
-    const float jit = 1.0f + (branch_seeded_unit(node_seed, 4u) * 2.0f - 1.0f) *
+    const float jit = 1.0f + branch_jitter(branch_seeded_unit(node_seed, 4u)) *
                                  params.interval_jitter * 0.6f;
     const float base_arc = fixed_end ? detail::unit_arc(p, *fixed_end)
                                      : fmaxf(0.03f, params.span_arc);
@@ -2603,13 +2610,13 @@ private:
       float next_energy = parent.energy;
       if (count == 1u) {
         theta = params.asymmetry * base_angle * 0.4f +
-                (branch_seeded_unit(c_seed, 2u) * 2.0f - 1.0f) * base_angle *
+                branch_jitter(branch_seeded_unit(c_seed, 2u)) * base_angle *
                     params.angle_jitter * 0.4f;
         len_scale = 1.0f;
         next_energy = parent.energy * 0.92f;
       } else if (is_lateral && k == 0u) {
         theta = -params.asymmetry * base_angle * 0.25f +
-                (branch_seeded_unit(c_seed, 2u) * 2.0f - 1.0f) * base_angle *
+                branch_jitter(branch_seeded_unit(c_seed, 2u)) * base_angle *
                     params.angle_jitter * 0.25f;
         len_scale = 1.08f;
         next_energy = parent.energy * 0.94f;
@@ -2619,7 +2626,7 @@ private:
         theta = side_sign * base_angle *
                     (0.85f + 0.25f * static_cast<float>((k - 1u) / 2u)) +
                 params.asymmetry * base_angle * 0.35f +
-                (branch_seeded_unit(c_seed, 2u) * 2.0f - 1.0f) * base_angle *
+                branch_jitter(branch_seeded_unit(c_seed, 2u)) * base_angle *
                     params.angle_jitter * 0.5f;
         len_scale = 0.82f;
         next_energy = parent.energy * 0.72f;
@@ -2628,7 +2635,7 @@ private:
             (static_cast<float>(k) / static_cast<float>(count - 1u)) * 2.0f -
             1.0f;
         theta = t * base_angle + params.asymmetry * base_angle * 0.55f +
-                (branch_seeded_unit(c_seed, 2u) * 2.0f - 1.0f) * base_angle *
+                branch_jitter(branch_seeded_unit(c_seed, 2u)) * base_angle *
                     params.angle_jitter * 0.65f;
         const float asym_sign = params.asymmetry > 0.0f
                                     ? 1.0f
@@ -2641,7 +2648,7 @@ private:
           detail::rotate_around_axis(parent.heading, parent.pos, theta)
               .normalized();
       const float jit_len =
-          1.0f + (branch_seeded_unit(c_seed, 3u) * 2.0f - 1.0f) *
+          1.0f + branch_jitter(branch_seeded_unit(c_seed, 3u)) *
                      params.interval_jitter * 0.6f;
       const float mod_len =
           params.steering_mode == BranchSteeringMode::MODULATED
@@ -2677,7 +2684,7 @@ private:
     const uint16_t relay_gen = static_cast<uint16_t>(leaf.relay_gen + 1u);
     const uint32_t graft_seed =
         branch_mix_seed(leaf.node_seed, relay_gen * 104729u + 19u);
-    const float swing = (branch_seeded_unit(graft_seed, 2u) * 2.0f - 1.0f) *
+    const float swing = branch_jitter(branch_seeded_unit(graft_seed, 2u)) *
                             params.branch_angle_rad * 0.45f +
                         params.asymmetry * 0.2f;
     const math::Vector p = leaf.pos.normalized();
@@ -2905,7 +2912,7 @@ private:
         sizeof(BranchBlockHeader) +
         static_cast<size_t>(num_runs) * sizeof(BranchRunHeader) +
         scan_hdr_total + static_cast<size_t>(total_nodes) * node_bytes;
-    const size_t aligned_bytes = (raw_bytes + 3u) & ~size_t(3u);
+    const size_t aligned_bytes = detail::align_pool_bytes(raw_bytes);
 
     if (!ensure_pool_room(aligned_bytes))
       return 0xFFFFu;
@@ -2962,8 +2969,7 @@ private:
           sn.base.hop_units = 0u;
           sn.base.noise_and_end =
               static_cast<uint8_t>(n0_u7 | BranchPlotNode::MEMBER_END);
-          sn.lat_i16 =
-              detail::encode_lat_i16(asinf(hs::clamp(start_p.y, -1.0f, 1.0f)));
+          sn.lat_i16 = detail::encode_lat_i16(detail::unit_latitude(start_p));
           std::memcpy(blk_ptr + node_off, &sn, sizeof(BranchScanNode));
         }
         grp_off =
@@ -3209,7 +3215,7 @@ private:
     const size_t node_sz = nodes.stride;
     uint32_t prev_units = hop_units_sum(nodes, rh.node_count);
 
-    uint32_t target_units = (cum + (unit >> 1u)) / unit;
+    uint32_t target_units = detail::round_to_units(cum, unit);
     if (target_units > prev_units + 255u) {
       // A live speed edit can exceed the original run's hop budget.
       const uint32_t delta = cum - prev_units * unit;
@@ -3220,12 +3226,12 @@ private:
       prev_units = 0u;
       for (uint8_t i = 0; i < rh.node_count; ++i) {
         elapsed += nodes.hop(i) * old_unit;
-        const uint32_t rounded = (elapsed + (unit >> 1u)) / unit;
+        const uint32_t rounded = detail::round_to_units(elapsed, unit);
         blk_ptr[node_off + i * node_sz + offsetof(BranchPlotNode, hop_units)] =
             static_cast<uint8_t>(rounded - prev_units);
         prev_units = rounded;
       }
-      target_units = (cum + (unit >> 1u)) / unit;
+      target_units = detail::round_to_units(cum, unit);
     }
     target_units = std::clamp(target_units, prev_units, prev_units + 255u);
     const uint32_t hop_units = target_units - prev_units;
@@ -3236,7 +3242,7 @@ private:
       auto *grp = reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + base_off);
       float lat_min = detail::decode_lat_i16(grp->lat_min_i16);
       float lat_max = detail::decode_lat_i16(grp->lat_max_i16);
-      const float lat = asinf(hs::clamp(tip.pos.y, -1.0f, 1.0f));
+      const float lat = detail::unit_latitude(tip.pos);
       const int16_t lat_i16 = detail::encode_lat_i16(lat);
       if (lat - detail::LAT_QUANTUM < lat_min)
         lat_min = lat - detail::LAT_QUANTUM;

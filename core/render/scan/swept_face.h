@@ -7,6 +7,10 @@
 /** @file swept_face.h
  * @brief Column-time polygon sweep state and meridian crossings. */
 
+#include <cfloat>
+#include <cmath>
+#include <utility>
+
 #include "core/render/scan/raster.h"
 
 namespace Scan {

@@ -262,6 +262,12 @@ HS_FLASH_INLINE inline float branch_seeded_unit(uint32_t seed, uint32_t salt) {
 }
 
 /**
+ * @param unit Uniform sample in [0, 1).
+ * @return Signed jitter in [-1, 1).
+ */
+constexpr float branch_jitter(float unit) { return unit * 2.0f - 1.0f; }
+
+/**
  * @brief Packs a unit direction onto two signed 16-bit octahedral coordinates.
  * @param v Unit direction vector.
  * @param out_x Receives packed octahedral x.
@@ -423,6 +429,14 @@ struct BranchJoinedEntry {
 static_assert(sizeof(BranchJoinedEntry) == 2);
 
 namespace detail {
+
+/**
+ * @param bytes Unpadded block size.
+ * @return Size in bytes rounded up to a pool word.
+ */
+HS_HOT_INLINE constexpr size_t align_pool_bytes(size_t bytes) {
+  return (bytes + 3u) & ~size_t(3u);
+}
 
 /** @brief Total bytes preceding a Scan run's nodes.
  * @param joined_cap Reserved joined-child slots.
@@ -971,6 +985,14 @@ expand_scan_turn_bounds(const math::Vector &prev_p, const math::Vector &p,
 inline constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;
 
 /**
+ * @param v Unit direction.
+ * @return Latitude in radians.
+ */
+HS_HOT_INLINE inline float unit_latitude(const math::Vector &v) {
+  return asinf(hs::clamp(v.y, -1.0f, 1.0f));
+}
+
+/**
  * @param lat_rad Latitude in radians.
  * @return Clamped latitude in signed 16-bit units before rounding.
  */
@@ -1153,6 +1175,15 @@ inline uint8_t choose_time_unit_code(uint32_t max_hop_q8) {
 }
 
 /**
+ * @param ticks Elapsed ticks.
+ * @param unit Ticks per run time unit.
+ * @return Nearest whole number of units, with ties rounded up.
+ */
+HS_HOT_INLINE inline uint32_t round_to_units(uint32_t ticks, uint32_t unit) {
+  return (ticks + (unit >> 1u)) / unit;
+}
+
+/**
  * @brief Quantizes a run's cumulative birth times into byte-sized deltas.
  * @param births_q8 Absolute node birth times in Q8 ticks.
  * @param first_node Index of the run's first node.
@@ -1184,7 +1215,7 @@ encode_run_hops(const uint32_t *births_q8, uint16_t first_node,
       continue;
     }
     const uint32_t cum = births_q8[first_node + i] - start_q8;
-    uint32_t total_units = (cum + (unit >> 1u)) / unit;
+    uint32_t total_units = round_to_units(cum, unit);
     if (total_units < stored_units)
       total_units = stored_units;
     uint32_t delta = total_units - stored_units;
@@ -1228,7 +1259,7 @@ inline float decode_arc_unit(uint8_t code) {
  */
 HS_FLASH_MEMBER inline void seed_scan_group(BranchScanGroupRecord &grp,
                                             const math::Vector &origin) {
-  const float lat = asinf(hs::clamp(origin.y, -1.0f, 1.0f));
+  const float lat = unit_latitude(origin);
   grp.lat_min_i16 = encode_lat_min_i16(lat - LAT_QUANTUM);
   grp.lat_max_i16 = encode_lat_max_i16(lat + LAT_QUANTUM);
   branch_encode_octahedral(origin, grp.cap_oct_x, grp.cap_oct_y);

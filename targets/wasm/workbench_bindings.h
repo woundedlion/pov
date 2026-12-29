@@ -20,10 +20,15 @@ static_assert(HS_ENABLE_CHAIN_INTERPRETER);
 #include "core/render/pullback/catalog_export.h"
 #include "core/render/pullback/runtime_seeds.h"
 #include "targets/wasm/chain_snapshot_codec.h"
+#include <cmath>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 /** @brief False once the module aborted or was marked dead. */

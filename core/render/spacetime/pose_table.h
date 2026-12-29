@@ -56,9 +56,7 @@ rotation_vector(const math::Quaternion &previous,
 inline bool history_stationary(const math::Quaternion *history, int count) {
   const math::Quaternion &current = history[count - 1];
   for (int i = 0; i + 1 < count; ++i) {
-    const math::Quaternion &q = history[i];
-    if (!(q.r == current.r && q.v.x == current.v.x && q.v.y == current.v.y &&
-          q.v.z == current.v.z))
+    if (!math::exact_same(history[i], current))
       return false;
   }
   return true;

@@ -18,7 +18,7 @@ import sys
 import time
 from typing import Any
 
-from layout_records import DEVICE_OBSERVATION_SOURCE, workload_id
+from layout_records import DEVICE_OBSERVATION_SOURCE, FIRST_LIVE_FRAME, workload_id
 
 _RHASH_RE = re.compile(r"^RHASH\s+(\d+)\s+(\d+)\s+([0-9a-f]{64})$")
 _RDONE_RE = re.compile(r"^RDONE\s+(\d+)$")
@@ -214,8 +214,8 @@ def capture_device_render_hashes(
             raise ValueError(f"{effect}: duplicate request, combine frames in a single comma-separated list")
         seen.add(effect)
         live_frames = sorted({int(f) for f in frames})
-        if not live_frames or live_frames[0] < 2:
-            raise ValueError(f"{effect}: expected one or more live frames >= 2")
+        if not live_frames or live_frames[0] < FIRST_LIVE_FRAME:
+            raise ValueError(f"{effect}: expected one or more live frames >= {FIRST_LIVE_FRAME}")
         validated.append((slot, effect, live_frames))
 
     out = stream if stream is not None else sys.stdout
@@ -276,7 +276,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--request",
         action="append",
         required=True,
-        help=f"Format: {request_format} with one or more live frames >= 2",
+        help=f"Format: {request_format} with one or more live frames >= {FIRST_LIVE_FRAME}",
     )
     args = parser.parse_args(argv)
 

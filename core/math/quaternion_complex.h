@@ -172,6 +172,14 @@ struct Quaternion {
   Vector v;    /**< Vector part (x, y, z). */
 };
 
+/** @brief Exact component equality of two quaternions.
+ * @param a First quaternion.
+ * @param b Second quaternion.
+ * @return Whether every component compares equal. */
+HS_HOT_INLINE inline bool exact_same(const Quaternion &a, const Quaternion &b) {
+  return a.r == b.r && a.v.x == b.v.x && a.v.y == b.v.y && a.v.z == b.v.z;
+}
+
 /**
  * @brief Quaternion addition.
  * @param q1 First quaternion.

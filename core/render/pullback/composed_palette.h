@@ -130,9 +130,7 @@ public:
    * @param target Adopted color controls. */
   HS_O3_FN HS_HOT_INLINE void adopt(const ColorFamily &target) {
     mapping = Color::PaletteMappingWeights::single(target.palette_mapping);
-#if HS_ENABLE_PARAM_GUI_BRIDGE
     clear_source_fade();
-#endif
   }
 
   /** @brief Captures the mapping endpoints of an arming crossfade.
@@ -142,7 +140,6 @@ public:
     mapping_to = Color::PaletteMappingWeights::single(target.palette_mapping);
   }
 
-#if HS_ENABLE_PARAM_GUI_BRIDGE
   /** @brief Drops any armed palette-source endpoints. */
   HS_O3_FN HS_HOT_INLINE void clear_source_fade() {
     if constexpr (PALETTE_SOURCE_FADE)
@@ -169,18 +166,14 @@ public:
     }
   }
 
-#endif
-
   /** @brief Interpolates the mapping weights of an in-flight crossfade.
    * @param progress Eased transition progress, 0 to 1. */
   HS_O3_FN HS_HOT_INLINE void blend(float progress) {
     mapping =
         Color::PaletteMappingWeights::lerp(mapping_from, mapping_to, progress);
-#if HS_ENABLE_PARAM_GUI_BRIDGE
     if constexpr (PALETTE_SOURCE_FADE)
       if (source_fade && source_fade->from)
         source_fade->progress = progress;
-#endif
   }
 
   /** @brief Steps the palette mapping wobble phase. */
@@ -222,7 +215,6 @@ public:
       }
     }
     cycler.step(speed);
-#if HS_ENABLE_PARAM_GUI_BRIDGE
     if constexpr (PALETTE_SOURCE_FADE)
       if (cycling_harmony_fade()) {
         auto &fade = *source_fade;
@@ -237,7 +229,6 @@ public:
         }
         fade.target_cycle.step(speed);
       }
-#endif
   }
 
   /**
@@ -365,7 +356,6 @@ private:
                                   : cycling_controls().palette_cycle_speed;
   }
 
-#if HS_ENABLE_PARAM_GUI_BRIDGE
   /** @brief Starts or resynchronizes the target harmony at the current clock. */
   HS_FLASH_MEMBER void arm_target_cycle() {
     auto &fade = *source_fade;
@@ -397,15 +387,12 @@ private:
     return storage.prepare(persistent_arena, controls, controls.palette_chroma);
   }
 
-#endif
-
   /** @brief Returns the frame's palette and hue-table cache key.
    * @tparam Storage Runtime state holding the authored palette.
    * @param storage Arena-owned palette storage.
    * @return Palette and hue-table cache key. */
   template <typename Storage>
   std::pair<const BakedPalette *, uint32_t> prepared_palette(Storage &storage) {
-#if HS_ENABLE_PARAM_GUI_BRIDGE
     if constexpr (PALETTE_SOURCE_FADE) {
       auto *fade = source_fade;
       if (fade && fade->from && fade->progress > 0.0f) {
@@ -423,7 +410,6 @@ private:
                 (++fade->generation << PALETTE_TAG_BITS) | 2U};
       }
     }
-#endif
     return selected_source(storage);
   }
 

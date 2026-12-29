@@ -10,6 +10,7 @@
 #include "core/animation/opleg.h"
 
 namespace Animation {
+namespace detail {
 
 /** @brief Checks a widened combined frame count before narrowing.
  * @param frames Total duration in frames.
@@ -19,6 +20,8 @@ inline int checked_leg_duration(int64_t frames) {
            "OpLeg duration exceeds int range");
   return static_cast<int>(frames);
 }
+
+} // namespace detail
 
 inline HS_FLASH_MEMBER OpLeg::BridgePreparation
 OpLeg::prepare_bridge(const PolyMesh &seed, Arena &arena) {
@@ -47,9 +50,9 @@ OpLeg::OpLeg(const PolyMesh &seed, const EdgeSweepSpec &spec, Arena &arena,
              MorphDrawFn draw, const PaletteHandoff &handoff,
              const BookendClasses &bookend, BlendWeightFn blend_fn,
              EasingFn easing_fn)
-    : OpLeg(
-          checked_leg_duration(int64_t(spec.sweep_frames) + spec.settle_frames),
-          easing_fn, draw) {
+    : OpLeg(detail::checked_leg_duration(int64_t(spec.sweep_frames) +
+                                         spec.settle_frames),
+            easing_fn, draw) {
   HS_CHECK(spec.edge, "OpLeg: edge sweep carries no graph edge");
   const ConwayGraph::EdgeSpec &edge = *spec.edge;
   HS_CHECK(spec.settle_frames >= 0 && edge.settle == (spec.settle_frames > 0),
@@ -331,7 +334,7 @@ inline HS_FLASH_MEMBER
 OpLeg::OpLeg(const PolyMesh &seed, const GatedSwapSpec &spec, Arena &arena,
              MorphDrawFn draw, const PaletteHandoff &handoff,
              const BookendClasses &bookend)
-    : OpLeg(checked_leg_duration(2LL * spec.gate_frames + 1),
+    : OpLeg(detail::checked_leg_duration(2LL * spec.gate_frames + 1),
             math::ease_in_out_sin, draw) {
   HS_CHECK(spec.gate_frames >= 1, "OpLeg needs a positive gate length");
   Transients &tr = init_transients(LegKind::GATED_SWAP, spec.gate_frames, arena,

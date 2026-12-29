@@ -459,12 +459,10 @@ def cmd_commit(args) -> int:
             raise ValueError("missing capture tree identifier")
         measured = sorted(payload["envs"].items())
     except OSError as exc:
-        print(f"[size-trail] could not read {pending} ({exc}); kept for a retry.",
-              file=sys.stderr)
+        _warn(f"could not read {pending} ({exc}); kept for a retry.")
         return 1
     except (ValueError, TypeError) as exc:
-        print(f"[size-trail] {pending} is not a usable capture ({exc}); "
-              f"discarding it.", file=sys.stderr)
+        _warn(f"{pending} is not a usable capture ({exc}); discarding it.")
         pending.unlink(missing_ok=True)
         return 1
     # A trail that cannot be written leaves the readable capture in place to be
@@ -492,8 +490,7 @@ def cmd_commit(args) -> int:
                 for env, sizes in measured]
         append_rows(trail, rows)
     except (OSError, GitError) as exc:
-        print(f"[size-trail] could not append to {trail} ({exc}); {pending} "
-              f"kept for a retry.", file=sys.stderr)
+        _warn(f"could not append to {trail} ({exc}); {pending} kept for a retry.")
         return 1
     pending.unlink(missing_ok=True)
     summary = " ".join(f"{row.env} itcm={row.sizes['itcm']:,}" for row in rows)
@@ -530,8 +527,7 @@ def render_show(rows: list[TrailRow], last: int | None = None, *,
 
 def cmd_show(args) -> int:
     if args.last is not None and args.last < 1:
-        print(f"[size-trail] --last must be >= 1 (got {args.last})",
-              file=sys.stderr)
+        _warn(f"--last must be >= 1 (got {args.last})")
         return 2
     trail = Path(args.trail) if args.trail else default_trail()
     rows = read_trail(trail)
@@ -558,12 +554,10 @@ def render_regressions(items: list[Regression]) -> str:
 def cmd_regressions(args) -> int:
     trail = Path(args.trail) if args.trail else default_trail()
     if args.min_delta < 1:
-        print(f"[size-trail] --min-delta must be >= 1 (got {args.min_delta})",
-              file=sys.stderr)
+        _warn(f"--min-delta must be >= 1 (got {args.min_delta})")
         return 2
     if args.region and args.region not in REGIONS:
-        print(f"[size-trail] unknown region '{args.region}' "
-              f"(known: {', '.join(REGIONS)})", file=sys.stderr)
+        _warn(f"unknown region '{args.region}' (known: {', '.join(REGIONS)})")
         return 2
     print(render_regressions(find_regressions(
         read_trail(trail), min_delta=args.min_delta, region=args.region,
@@ -591,7 +585,7 @@ def cmd_backfill(args) -> int:
     """
     worktree = Path(args.worktree)
     if not worktree.is_dir():
-        print(f"[size-trail] no worktree at {worktree}", file=sys.stderr)
+        _warn(f"no worktree at {worktree}")
         return 2
     trail = Path(args.trail) if args.trail else default_trail()
     envs = tuple(args.env) if args.env else default_environments()
@@ -602,19 +596,18 @@ def cmd_backfill(args) -> int:
 
     try:
         if tracked_changes(worktree):
-            print(f"[size-trail] tracked changes in {worktree}; backfill refused",
-                  file=sys.stderr)
+            _warn(f"tracked changes in {worktree}; backfill refused")
             return 2
         revs = _git(["rev-list", "--reverse", args.rev_range], worktree).split()
     except GitError as exc:
-        print(f"[size-trail] {exc}", file=sys.stderr)
+        _warn(str(exc))
         return 2
     have = {(r.sha, r.env) for r in read_trail(trail)}
 
     try:
         restore = head_position(worktree)
     except GitError as exc:
-        print(f"[size-trail] {exc}", file=sys.stderr)
+        _warn(str(exc))
         return 2
 
     status = 0
@@ -630,8 +623,7 @@ def cmd_backfill(args) -> int:
                     raise GitError(f"tracked changes in {worktree}")
                 _git(["checkout", "--detach", "--no-overwrite-ignore", rev], worktree)
             except GitError as exc:
-                print(f"[size-trail] {sha[:8]}: checkout refused ({exc}); "
-                      f"backfill stopped", file=sys.stderr)
+                _warn(f"{sha[:8]}: checkout refused ({exc}); backfill stopped")
                 status = 1
                 break
             try:
@@ -650,21 +642,19 @@ def cmd_backfill(args) -> int:
             try:
                 rc = subprocess.run(pio, check=False, env=build_env).returncode
             except OSError as exc:
-                print(f"[size-trail] pio not runnable ({exc})", file=sys.stderr)
+                _warn(f"pio not runnable ({exc})")
                 return 2
             linked = [env for env in todo
                       if rc == 0 or _elf_stamp(build_dir, env) != before[env]]
             for env in todo:
                 if env not in linked:
-                    print(f"[size-trail] {sha[:8]}: '{env}' ELF not relinked - "
-                          f"build failed; skipping.", file=sys.stderr)
+                    _warn(f"{sha[:8]}: '{env}' ELF not relinked - build failed; skipping.")
             found = collect(
                 build_dir, tuple(linked),
-                warn=lambda m: print(f"[size-trail] {sha[:8]}: {m}", file=sys.stderr),
+                warn=lambda m: _warn(f"{sha[:8]}: {m}"),
             ) if linked else {}
             if tracked_changes(worktree):
-                print(f"[size-trail] {sha[:8]}: tracked changes in {worktree}; "
-                      "backfill stopped", file=sys.stderr)
+                _warn(f"{sha[:8]}: tracked changes in {worktree}; backfill stopped")
                 status = 1
                 break
             if found:
@@ -676,8 +666,7 @@ def cmd_backfill(args) -> int:
         try:
             _git(["checkout", "--no-overwrite-ignore", *restore], worktree)
         except GitError as exc:
-            print(f"[size-trail] {worktree} left detached - "
-                  f"restore failed ({exc})", file=sys.stderr)
+            _warn(f"{worktree} left detached - restore failed ({exc})")
             status = 1
     return status
 
@@ -740,7 +729,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return args.func(args)
     except GitError as exc:
-        print(f"[size-trail] {exc}", file=sys.stderr)
+        _warn(str(exc))
         return 2
 
 

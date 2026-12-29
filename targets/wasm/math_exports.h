@@ -17,7 +17,7 @@
 #include "core/color/palettes.h"
 #include "core/platform/platform.h"
 #include "core/math/3dmath.h"
-#include "core/math/geometry.h"
+#include "core/math/spherical.h"
 #include "core/math/mobius.h"
 #include <array>
 #include <cmath>

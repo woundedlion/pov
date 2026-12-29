@@ -241,8 +241,6 @@ bonne_projection(const math::Vector &v, float central_meridian,
           .edge_class = 0};
 }
 
-/// Peirce elliptic modulus and diagonal rotation factor.
-inline constexpr float PEIRCE_INV_SQRT_TWO = math::INV_SQRT_2;
 /// Quarter period of the Peirce elliptic integral.
 inline constexpr float PEIRCE_K = 1.8540746773013719f;
 /// Reflected sheet offset.
@@ -310,8 +308,8 @@ HS_HOT_INLINE constexpr void peirce_fold_south(uint8_t sector, float &x,
  */
 HS_HOT_INLINE constexpr void peirce_rotate_square(float &x, float &y) {
   const float old_x = x;
-  x = PEIRCE_INV_SQRT_TWO * (x - y);
-  y = PEIRCE_INV_SQRT_TWO * (old_x + y);
+  x = math::INV_SQRT_2 * (x - y);
+  y = math::INV_SQRT_2 * (old_x + y);
 }
 
 /**
@@ -396,10 +394,8 @@ peirce_projection(const math::Vector &v, float central_meridian,
   const float cl = cosf(longitude);
   const float y = hs::clamp(v.y, -1.0f, 1.0f);
   const float cp = sqrtf(fmaxf(0.0f, 1.0f - y * y));
-  const float cos_a =
-      hs::clamp(cp * (sl + cl) * PEIRCE_INV_SQRT_TWO, -1.0f, 1.0f);
-  const float cos_b =
-      hs::clamp(cp * (sl - cl) * PEIRCE_INV_SQRT_TWO, -1.0f, 1.0f);
+  const float cos_a = hs::clamp(cp * (sl + cl) * math::INV_SQRT_2, -1.0f, 1.0f);
+  const float cos_b = hs::clamp(cp * (sl - cl) * math::INV_SQRT_2, -1.0f, 1.0f);
   const auto [cos_sum, cos_difference] = peirce_cosines(cos_a, cos_b);
   float m = asinf(sqrtf(fmaxf(0.0f, 1.0f + fminf(0.0f, cos_sum))));
   float n = asinf(sqrtf(fabsf(1.0f - fmaxf(0.0f, cos_difference))));
@@ -461,7 +457,7 @@ peirce_projection(const math::Vector &v, float central_meridian,
     edge = acosf(hs::clamp(fmaxf(fabsf(cos_a), fabsf(cos_b)), 0.0f, 1.0f));
     if (v.y < 0.0f && folded_layout) {
       const float fold_sine =
-          cp * fabsf(fabsf(sl) - fabsf(cl)) * PEIRCE_INV_SQRT_TWO;
+          cp * fabsf(fabsf(sl) - fabsf(cl)) * math::INV_SQRT_2;
       edge = fminf(edge, asinf(hs::clamp(fold_sine, 0.0f, 1.0f)));
     }
     // HORIZONTAL reflects in x: the |sin| >= |cos| equator quarters stay glued.
@@ -515,8 +511,8 @@ peirce_projection_fast_square(const math::Vector &v) {
   if (horizontal_sq < 1e-12f ||
       diagonal_delta * diagonal_delta <= horizontal_sq * 2e-11f)
     return peirce_projection(v, 0.0f, PeirceLayout::SQUARE, 0.0f);
-  const float cos_a = hs::clamp((v.z + v.x) * PEIRCE_INV_SQRT_TWO, -1.0f, 1.0f);
-  const float cos_b = hs::clamp((v.z - v.x) * PEIRCE_INV_SQRT_TWO, -1.0f, 1.0f);
+  const float cos_a = hs::clamp((v.z + v.x) * math::INV_SQRT_2, -1.0f, 1.0f);
+  const float cos_b = hs::clamp((v.z - v.x) * math::INV_SQRT_2, -1.0f, 1.0f);
   const auto [cos_sum, cos_difference] = peirce_cosines(cos_a, cos_b);
   float m = 0.5f * math::PI_F -
             math::fast_acos(sqrtf(fmaxf(0.0f, 1.0f + fminf(0.0f, cos_sum))));
@@ -547,8 +543,7 @@ peirce_projection_fast_square(const math::Vector &v) {
   peirce_rotate_square(x, projected_y);
   float edge = math::fast_acos(fmaxf(fabsf(cos_a), fabsf(cos_b)));
   if (v.y < 0.0f) {
-    const float fold_sine =
-        fabsf(fabsf(v.z) - fabsf(v.x)) * PEIRCE_INV_SQRT_TWO;
+    const float fold_sine = fabsf(fabsf(v.z) - fabsf(v.x)) * math::INV_SQRT_2;
     edge = fminf(edge, 0.5f * math::PI_F - math::fast_acos(fold_sine));
   }
   if (fabsf(v.y) >= 1.0f)

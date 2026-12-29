@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-
+#include <cstdio>
 #include <limits>
 
 #include "core/render/sdf/framework.h"

@@ -2826,11 +2826,11 @@ inline std::span<const Case> all_cases() {
                "(coverage >= 0.0f && coverage <= 1.0f && input.provenance.domain_coverage >= 0.0f && input.provenance.domain_coverage <= 1.0f) field coverage factors must remain in [0, 1]"},
               {"chain_overlapping_storage", case_chain_overlapping_storage,
                "core/render/pullback/interpreter.h",
-               "(a < b ? b - a >= block_capacity : a - b >= block_capacity) "
+               "(disjoint(a, b)) "
                "ChainProgram::bind_storage: overlapping blocks"},
               {"chain_identical_storage", case_chain_identical_storage,
                "core/render/pullback/interpreter.h",
-               "(a < b ? b - a >= block_capacity : a - b >= block_capacity) "
+               "(disjoint(a, b)) "
                "ChainProgram::bind_storage: overlapping blocks"},
               {"chain_zero_alignment", case_chain_zero_alignment,
                "core/render/pullback/interpreter.h",

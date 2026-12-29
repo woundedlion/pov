@@ -4,7 +4,9 @@
  */
 #pragma once
 
+#include <cmath>
 #include <concepts>
+#include <new>
 #include <type_traits>
 #include <utility>
 #include "core/math/3dmath.h"
