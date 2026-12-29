@@ -1773,7 +1773,6 @@ class _SearchSession:
 
     def save(self) -> None:
         self.checkpoint.save(
-            max_candidates=self.options.budgets.max_candidates,
             search_order=list(self.order),
             pending_colors=self.pending,
             candidates=[_candidate_to_checkpoint(c) for c in self.evaluated.values()],
