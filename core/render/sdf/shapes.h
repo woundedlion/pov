@@ -1038,7 +1038,7 @@ template <size_t MAX_LINES> struct Polyline {
   }
 
   /**
-   * @brief Evaluates the member with largest contribution, or a safe miss clearance.
+   * @brief Evaluates the largest contribution or the nearest clipped stroke on a miss.
    * @tparam ComputeUVs Selects the direct evaluator for a lone positive-weight,
    *         unclipped member; t is 0 either way.
    * @param p Unit query direction on the sphere.
@@ -1047,7 +1047,13 @@ template <size_t MAX_LINES> struct Polyline {
   template <bool ComputeUVs = true>
   HS_HOT_INLINE void distance(const math::Vector &p,
                               DistanceResult &res) const {
-    evaluate_distance<ComputeUVs, true>(p, res, nullptr);
+    evaluate_distance<ComputeUVs, false>(p, res, nullptr);
+    if (res.aux >= 0.0f)
+      return;
+    if (ComputeUVs && count == 1u && members[0].weight > 0.0f &&
+        members[0].clip_count == 0u)
+      return;
+    res.dist = res.raw_dist = miss_distance(p);
   }
 
   /**
@@ -1066,6 +1072,29 @@ template <size_t MAX_LINES> struct Polyline {
   }
 
 private:
+  /** @brief Clearance for CSG operations that negate the distance.
+   * @param p Unit query direction.
+   * @return Minimum clipped clearance, or FAR_SENTINEL without active members. */
+  HS_FLASH_MEMBER float miss_distance(const math::Vector &p) const {
+    float nearest = FAR_SENTINEL;
+    for (uint8_t i = 0u; i < count; ++i) {
+      const PolylineMember &m = members[i];
+      if (m.weight <= 0.0f)
+        continue;
+      DistanceResult line;
+      m.line.distance<false>(p, line);
+      float clearance = fmaxf(0.0f, line.dist);
+      for (uint8_t c = 0u; c < m.clip_count; ++c) {
+        const float dp = math::dot(p, m.clip_n[c]);
+        if (dp < 0.0f)
+          clearance = fmaxf(clearance, 0.5f * math::PI_F -
+                                           math::fast_acos(fminf(-dp, 1.0f)));
+      }
+      nearest = fminf(nearest, clearance);
+    }
+    return nearest;
+  }
+
   static HS_HOT_INLINE bool beyond_clip_plane(const PolylineMember &member,
                                               uint8_t plane, float dp) {
     return member.clip_inclusive & (1u << plane) ? dp < 0.0f : dp <= 0.0f;

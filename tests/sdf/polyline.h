@@ -65,9 +65,9 @@ inline void test_polyline_single_member_matches_line() {
       poly.distance(p, fast);
       const bool hit = lr.dist < 0.0f;
       HS_EXPECT_EQ(fast.aux, hit ? 0.0f : -1.0f);
+      HS_EXPECT_NEAR(pr.dist, lr.dist, 1e-6f);
       if (hit) {
         ++covered;
-        HS_EXPECT_NEAR(pr.dist, lr.dist, 1e-6f);
         HS_EXPECT_NEAR(pr.raw_dist, lr.raw_dist, 1e-6f);
         HS_EXPECT_NEAR(pr.size, lr.size, 1e-6f);
       }
@@ -76,7 +76,7 @@ inline void test_polyline_single_member_matches_line() {
   HS_EXPECT_GT(covered, 0);
 }
 
-/** @brief 2-member Polyline with equal thickness/weight agrees with SDF::Union on covered probes. */
+/** @brief Equal-weight, equal-width arcs agree with their union even when subtracted. */
 inline void test_polyline_two_members_agree_with_union() {
   const math::Vector a0 = math::Vector(1.0f, 0.2f, 0.0f).normalized();
   const math::Vector b0 = math::Vector(0.8f, 0.5f, 0.3f).normalized();
@@ -96,6 +96,10 @@ inline void test_polyline_two_members_agree_with_union() {
   SDF::Polyline<16> poly;
   poly.finalize(mems, 2u);
 
+  const math::Basis basis{math::Z_AXIS, math::X_AXIS, math::Y_AXIS};
+  const SDF::PlanarPolygon face(Render::Polygon(basis, 0.9f, 6));
+  const SDF::Subtract carved(face, poly);
+  const SDF::Subtract reference(face, uni);
   int covered_checked = 0;
   for (int iy = 1; iy < 24; ++iy) {
     const float phi = (static_cast<float>(iy) / 24.0f) * math::PI_F;
@@ -105,9 +109,11 @@ inline void test_polyline_two_members_agree_with_union() {
       SDF::DistanceResult ur{}, pr{};
       uni.distance<false>(p, ur);
       poly.distance<false>(p, pr);
+      HS_EXPECT_NEAR(SDF::distance_of(carved, p).dist,
+                     SDF::distance_of(reference, p).dist, 1e-6f);
+      HS_EXPECT_NEAR(pr.dist, ur.dist, 1e-6f);
       if (ur.dist < 0.0f) {
         ++covered_checked;
-        HS_EXPECT_NEAR(pr.dist, ur.dist, 1e-6f);
         HS_EXPECT_NEAR(pr.raw_dist, ur.raw_dist, 1e-6f);
         HS_EXPECT_TRUE(pr.aux >= 0.0f);
       }
@@ -332,6 +338,9 @@ inline void test_polyline_multi_member_distance_and_bounds() {
         return;
 
       ++total_misses;
+      const auto miss = SDF::distance_of(poly, p);
+      HS_EXPECT_NEAR(miss.dist, min_dist, math::FAST_ACOS_MAX_ERROR);
+      HS_EXPECT_EQ(miss.raw_dist, miss.dist);
       HS_EXPECT_GE(res.dist, 0.0f);
       HS_EXPECT_LE(res.dist,
                    min_dist + static_cast<float>(math::FAST_ACOS_MAX_ERROR));
