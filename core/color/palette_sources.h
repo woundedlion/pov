@@ -14,14 +14,17 @@
 #include "core/color/color_space.h"
 
 /**
- * @brief A palette backed by a precomputed 256-entry linear-RGB lookup table,
+ * @brief A palette backed by a precomputed linear-RGB lookup table,
  * filled at construction by interpolating between the color stops in OKLCH
  * perceptual space.
  */
 class Gradient : public Palette {
 public:
+  /// Number of entries in the gradient lookup table.
+  static constexpr int LUT_SIZE = 256;
+
   /**
-   * @brief Builds the 256-entry LUT by interpolating between color stops.
+   * @brief Builds the LUT by interpolating between color stops.
    * @param points Sorted-ascending (position in [0,1], color) stops.
    * @details Emptiness, stop bounds and ordering are trapped always-on.
    */
@@ -75,7 +78,7 @@ public:
     int last_stop = stop_index(prev_pos);
     Pixel last_solid =
         oklch_to_pixel(srgb_to_oklch(prev_color.r, prev_color.g, prev_color.b));
-    for (int i = last_stop; i < 256; i++)
+    for (int i = last_stop; i < LUT_SIZE; i++)
       entries[i] = last_solid;
   }
 
@@ -86,22 +89,23 @@ public:
    */
   Color4 get(float t) const override {
     // Clamp before sampling: negative indices are invalid, and NaN maps to 1.
-    return Color4(
-        lut_sample_pixel(entries, 256, hs::clamp(t, 0.0f, 1.0f) * 255.0f),
-        1.0f);
+    return Color4(lut_sample_pixel(entries, LUT_SIZE,
+                                   hs::clamp(t, 0.0f, 1.0f) *
+                                       static_cast<float>(LUT_SIZE - 1)),
+                  1.0f);
   }
 
 private:
   /**
    * @brief The LUT entry nearest a stop position.
    * @param pos Stop position in [0, 1].
-   * @return Entry index in [0, 255].
+   * @return Entry index in [0, LUT_SIZE).
    */
   __attribute__((always_inline)) static int stop_index(float pos) {
-    return static_cast<int>(pos * 255.0f + 0.5f);
+    return static_cast<int>(pos * static_cast<float>(LUT_SIZE - 1) + 0.5f);
   }
 
-  Pixel entries[256];
+  Pixel entries[LUT_SIZE];
 };
 
 /**
