@@ -66,7 +66,7 @@ def build(symbols=(), wires=(), labels=(), global_labels=(),
         out.append(f'(property "Value" "{s["value"]}" (at 0 0 0))')
         out.append(")")
     out.append(")")
-    return sexp.parse(" ".join(out))[0]
+    return sexp.parse_one(" ".join(out))
 
 
 def conflicts(**kwargs):
@@ -129,10 +129,10 @@ class PowerFlagTests(unittest.TestCase):
         self.assertEqual([nets for nets, _ in found], [["+5V", "GND"]])
 
     def test_incomplete_geometry_is_ignored(self):
-        root = sexp.parse(
+        root = sexp.parse_one(
             '(kicad_sch (label "GND") (global_label) '
             '(symbol (at 1 2)) (wire (pts (xy 1 2))) (junction (at 1)))'
-        )[0]
+        )
 
         self.assertEqual(shorts.geometry(root), ({}, [], []))
 
@@ -238,7 +238,7 @@ class EmptyScanTests(unittest.TestCase):
 
     def test_empty_schematic_fails(self):
         with self.assertRaises(ValueError):
-            shorts.analyze(sexp.parse("(kicad_sch)")[0])
+            shorts.analyze(sexp.parse_one("(kicad_sch)"))
 
     def test_geometry_without_names_fails(self):
         with self.assertRaises(ValueError):

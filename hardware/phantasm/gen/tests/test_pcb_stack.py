@@ -41,7 +41,7 @@ def declared_layer_types(path):
 
 def stackup_copper():
     """(name, thickness) of every copper layer the emitted stackup declares."""
-    root = sexp.parse("(stackup " + " ".join(pcb_model.STACKUP) + ")")[0]
+    root = sexp.parse_one("(stackup " + " ".join(pcb_model.STACKUP) + ")")
     return tuple(
         (str(layer[1]), str(sexp.val(layer, "thickness")[0]))
         for layer in F(root, "layer")

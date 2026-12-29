@@ -117,7 +117,7 @@ class EmbedLandTests(unittest.TestCase):
         fixture_root = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(unittest.mock.patch.object(pcb_footprints, "FP_DIR", fixture_root))
         self.cache_key = (os.path.join(pcb_footprints.FP_DIR, "Test.pretty"), CHIP_LIBID)
-        pcb_footprints._MOD_CACHE[self.cache_key] = sexp.parse(CHIP_MOD)[0]
+        pcb_footprints._MOD_CACHE[self.cache_key] = sexp.parse_one(CHIP_MOD)
         self.addCleanup(pcb_footprints._MOD_CACHE.pop, self.cache_key, None)
 
     def test_embedded_footprint_leaves_the_cached_library_node_alone(self):
@@ -137,7 +137,7 @@ class EmbedLandTests(unittest.TestCase):
                 result[pad[1]] = (angle - rotation) % 180
             return result
 
-        library = sexp.parse(CHIP_MOD)[0]
+        library = sexp.parse_one(CHIP_MOD)
         expected = pad_lands(library)
         ctx = pcb.generation_context("1.2")
         for ref in LIBRARY_LAND_REFS:

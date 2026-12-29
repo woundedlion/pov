@@ -43,12 +43,12 @@ def _silk_outline(footprint):
 
 class FootprintBoundsTests(unittest.TestCase):
     def test_circle_uses_full_radius(self):
-        footprint = sexp.parse("(footprint (fp_circle (center 2 3) (end 5 7)))")[0]
+        footprint = sexp.parse_one("(footprint (fp_circle (center 2 3) (end 5 7)))")
         self.assertEqual(pcb.fp_bbox(footprint), (-3.0, -2.0, 7.0, 8.0))
 
     def test_arc_includes_cardinal_extrema(self):
-        footprint = sexp.parse(
-            "(footprint (fp_arc (start 0.8 0.6) (mid -0.6 0.8) (end -0.8 -0.6)))")[0]
+        footprint = sexp.parse_one(
+            "(footprint (fp_arc (start 0.8 0.6) (mid -0.6 0.8) (end -0.8 -0.6)))")
         bounds = pcb.fp_bbox(footprint)
         for actual, expected in zip(bounds, (-1.0, -0.6, 0.8, 1.0)):
             self.assertAlmostEqual(actual, expected)

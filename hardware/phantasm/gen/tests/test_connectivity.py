@@ -154,10 +154,6 @@ EMPTY_BOARD = """(kicad_pcb
 )"""
 
 
-def parse(text):
-    return sexp.parse(text)[0]
-
-
 def drop(root, kind, net):
     return [node for node in root
             if not (isinstance(node, list) and node and node[0] == kind
@@ -308,14 +304,14 @@ class ExactLandTests(unittest.TestCase):
 
 class SyntheticBoardTests(unittest.TestCase):
     def test_circle_pad_uses_its_declared_radius(self):
-        root = parse(ROUND_PAD_BOARD)
+        root = sexp.parse_one(ROUND_PAD_BOARD)
         pads = list(connectivity.F(
             connectivity.F(root, "footprint")[0], "pad"))
         first = connectivity.pad_copper(pads[0], (0, 0), 0, ["F.Cu"])
         self.assertAlmostEqual(first.radius, 1.35)
 
     def test_a_rectangular_land_is_the_rotated_rectangle(self):
-        root = parse(ROTATED_LAND_BOARD.replace("roundrect", "rect"))
+        root = sexp.parse_one(ROTATED_LAND_BOARD.replace("roundrect", "rect"))
         pad = connectivity.F(
             connectivity.F(root, "footprint")[0], "pad")[0]
         land = connectivity.pad_copper(pad, (29.7, 22.8), 90, ["F.Cu"])
@@ -340,7 +336,7 @@ class SyntheticBoardTests(unittest.TestCase):
 
     def test_custom_pad_rotates_its_primitive_union(self):
         pad = connectivity.F(
-            connectivity.F(parse(CUSTOM_PAD_BOARD), "footprint")[0], "pad")[0]
+            connectivity.F(sexp.parse_one(CUSTOM_PAD_BOARD), "footprint")[0], "pad")[0]
         land = connectivity.pad_copper(pad, (0, 0), 0, ["F.Cu"])
         self.assertFalse(land.touches(probe((0.70, 0.45))))
         self.assertTrue(land.touches(probe((0.65, -0.4))))
@@ -356,7 +352,7 @@ class SyntheticBoardTests(unittest.TestCase):
         self.assertEqual(len(pcb.outline_overflows({"R1": (1.1, 2, 0)}, bounds, 10, ["R1"])), 1)
 
     def test_custom_pad_primitive_bounds_reach_the_outline_gate(self):
-        footprint = connectivity.F(parse(CUSTOM_PAD_BOARD), "footprint")[0]
+        footprint = connectivity.F(sexp.parse_one(CUSTOM_PAD_BOARD), "footprint")[0]
         bounds = pcb.fp_bbox(footprint, pads_only=True)
         for actual, expected in zip(bounds, (-0.75, -0.5, 0.75, 0.5)):
             self.assertAlmostEqual(actual, expected)
@@ -399,21 +395,21 @@ class SyntheticBoardTests(unittest.TestCase):
         self.assertFalse(left.touches(outside))
 
     def test_a_track_between_two_pads_is_one_island(self):
-        self.assertEqual(connectivity.opens(parse(BOARD)), {})
+        self.assertEqual(connectivity.opens(sexp.parse_one(BOARD)), {})
 
     def test_deleting_the_track_splits_the_net(self):
-        broken = connectivity.opens(drop(parse(BOARD), "segment", "DATA"))
+        broken = connectivity.opens(drop(sexp.parse_one(BOARD), "segment", "DATA"))
         self.assertEqual(broken, {"DATA": [[("R1", "1")], [("R1", "2")]]})
 
     def test_an_arc_track_between_two_pads_is_one_island(self):
-        self.assertEqual(connectivity.opens(parse(ARC_BOARD)), {})
+        self.assertEqual(connectivity.opens(sexp.parse_one(ARC_BOARD)), {})
 
     def test_deleting_the_arc_splits_the_net(self):
-        broken = connectivity.opens(drop(parse(ARC_BOARD), "arc", "DATA"))
+        broken = connectivity.opens(drop(sexp.parse_one(ARC_BOARD), "arc", "DATA"))
         self.assertEqual(broken, {"DATA": [[("R1", "1")], [("R1", "2")]]})
 
     def test_arc_chords_stay_within_one_micron(self):
-        copper, _ = connectivity.board_copper(parse(ARC_BOARD))
+        copper, _ = connectivity.board_copper(sexp.parse_one(ARC_BOARD))
         chords = [item for item in copper["DATA"] if isinstance(item, connectivity.Capsule)
                   and item.start != item.end]
         self.assertEqual(chords[0].start, (0, 0))
@@ -427,44 +423,44 @@ class SyntheticBoardTests(unittest.TestCase):
             self.assertLessEqual(abs(sagitta), connectivity.TOUCH_TOLERANCE)
 
     def test_native_numeric_net_references_join_named_pads(self):
-        self.assertEqual(connectivity.opens(parse(NATIVE_BOARD)), {})
+        self.assertEqual(connectivity.opens(sexp.parse_one(NATIVE_BOARD)), {})
 
     def test_numeric_and_name_only_tracks_join_the_same_pads(self):
         mixed = NATIVE_BOARD.replace('(net 1))', '(net "/DATA"))')
         self.assertNotEqual(mixed, NATIVE_BOARD)
-        self.assertEqual(connectivity.opens(parse(mixed)), {})
+        self.assertEqual(connectivity.opens(sexp.parse_one(mixed)), {})
 
     def test_a_numeric_board_reports_the_open_by_declared_name(self):
-        broken = connectivity.opens(drop(parse(NATIVE_BOARD), "segment", "1"))
+        broken = connectivity.opens(drop(sexp.parse_one(NATIVE_BOARD), "segment", "1"))
         self.assertEqual(broken, {"DATA": [[("R1", "1")], [("R1", "2")]]})
 
     def test_round_pads_do_not_bridge_bare_laminate(self):
-        broken = connectivity.opens(parse(ROUND_PAD_BOARD))
+        broken = connectivity.opens(sexp.parse_one(ROUND_PAD_BOARD))
         self.assertEqual(broken,
                          {"ROUND": [[("J1", "1")], [("J1", "2")]]})
 
     def test_rectangular_lands_do_not_bridge_bare_laminate(self):
-        broken = connectivity.opens(parse(SOIC_BOARD))
+        broken = connectivity.opens(sexp.parse_one(SOIC_BOARD))
         self.assertEqual(broken, {"SIG": [[("U1", "1")], [("U1", "11")]]})
 
     def test_a_track_landing_on_a_rectangular_land_connects(self):
         text = SOIC_BOARD.replace("(end 0 -2.065)", "(end 0 -2.7)")
-        self.assertEqual(connectivity.opens(parse(text)), {})
+        self.assertEqual(connectivity.opens(sexp.parse_one(text)), {})
 
     def test_a_solid_pour_connects_through_hole_pads(self):
-        self.assertEqual(connectivity.opens(parse(POUR_BOARD)), {})
+        self.assertEqual(connectivity.opens(sexp.parse_one(POUR_BOARD)), {})
 
     def test_emptying_the_pour_splits_its_pads(self):
         root = [node if not (isinstance(node, list) and node and node[0] == "zone")
                 else [child for child in node
                       if not (isinstance(child, list) and child
                               and child[0] == "filled_polygon")]
-                for node in parse(POUR_BOARD)]
+                for node in sexp.parse_one(POUR_BOARD)]
         self.assertEqual(sorted(connectivity.opens(root)), ["GND"])
 
     def test_outer_layer_pour_occupies_only_front_and_back(self):
         text = SPAN_POUR_BOARD.replace('(layers "In1.Cu" "B.Cu")', '(layers "F&B.Cu")')
-        copper, _ = connectivity.board_copper(parse(text))
+        copper, _ = connectivity.board_copper(sexp.parse_one(text))
         fills = [item for item in copper["GND"] if isinstance(item, connectivity.Polygon)]
         self.assertCountEqual([layer for fill in fills for layer in fill.layers],
                               ["F.Cu", "B.Cu"])
@@ -475,15 +471,15 @@ class SyntheticBoardTests(unittest.TestCase):
         for layer in ("F.Cu", "B.Cu", "In1.Cu"):
             with self.subTest(layer=layer):
                 text = pads.replace('(width 0.2) (layer "F.Cu")', f'(width 0.2) (layer "{layer}")')
-                self.assertEqual(sorted(connectivity.opens(parse(text))),
+                self.assertEqual(sorted(connectivity.opens(sexp.parse_one(text))),
                                  ["DATA"] if layer == "In1.Cu" else [])
 
     def test_a_multi_layer_pour_carries_its_pads(self):
-        self.assertEqual(connectivity.opens(parse(SPAN_POUR_BOARD)), {})
-        self.assertEqual(connectivity.opens(parse(STAR_POUR_BOARD)), {})
+        self.assertEqual(connectivity.opens(sexp.parse_one(SPAN_POUR_BOARD)), {})
+        self.assertEqual(connectivity.opens(sexp.parse_one(STAR_POUR_BOARD)), {})
 
     def test_a_multi_layer_pour_is_placed_on_every_layer_it_spans(self):
-        copper, _ = connectivity.board_copper(parse(SPAN_POUR_BOARD))
+        copper, _ = connectivity.board_copper(sexp.parse_one(SPAN_POUR_BOARD))
         fills = [item for item in copper["GND"]
                  if isinstance(item, connectivity.Polygon)]
         self.assertEqual(sorted(layer for fill in fills for layer in fill.layers),
@@ -492,15 +488,15 @@ class SyntheticBoardTests(unittest.TestCase):
     def test_a_named_fill_only_connects_pads_on_its_own_layer(self):
         text = SPAN_POUR_BOARD.replace(
             '(filled_polygon', '(filled_polygon (layer "B.Cu")', 1)
-        self.assertEqual(connectivity.opens(parse(text)), {})
+        self.assertEqual(connectivity.opens(sexp.parse_one(text)), {})
         text = text.replace(
             '(pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (layers "*.Cu")',
             '(pad "1" smd circle (at 0 0) (size 1.6 1.6) (layers "In1.Cu")')
-        self.assertEqual(connectivity.opens(parse(text)),
+        self.assertEqual(connectivity.opens(sexp.parse_one(text)),
                          {"GND": [[("J1", "1")], [("J1", "2")]]})
 
     def test_unnetted_pads_do_not_form_an_open(self):
-        root = parse(NATIVE_BOARD)
+        root = sexp.parse_one(NATIVE_BOARD)
         self.assertEqual(connectivity.opens(root), {})
         root.append(sexp.parse_one('(net 0 "")'))
         root.append(sexp.parse_one('''(footprint "R" (layer "F.Cu") (at 0 0)
@@ -512,36 +508,36 @@ class SyntheticBoardTests(unittest.TestCase):
     def test_a_zone_naming_no_copper_layer_is_refused(self):
         text = SPAN_POUR_BOARD.replace('(layers "In1.Cu" "B.Cu")', "(layers)")
         with self.assertRaisesRegex(ValueError, "outside the copper stack"):
-            connectivity.opens(parse(text))
+            connectivity.opens(sexp.parse_one(text))
 
     def test_a_zone_declaring_both_spellings_is_refused(self):
         text = SPAN_POUR_BOARD.replace(
             '(layers "In1.Cu" "B.Cu")',
             '(layer "In1.Cu") (layers "In1.Cu" "B.Cu")')
         with self.assertRaisesRegex(ValueError, "2 times, not once"):
-            connectivity.opens(parse(text))
+            connectivity.opens(sexp.parse_one(text))
 
     def test_a_back_side_footprint_is_refused(self):
         text = BOARD.replace("(layer \"F.Cu\")", "(layer \"B.Cu\")", 1)
         with self.assertRaisesRegex(ValueError, "R1 layer is B.Cu"):
-            connectivity.opens(parse(text))
+            connectivity.opens(sexp.parse_one(text))
 
     def test_a_footprint_without_a_layer_is_refused(self):
         text = BOARD.replace("\t\t(layer \"F.Cu\")\n", "", 1)
         with self.assertRaisesRegex(ValueError, "R1 layer is missing"):
-            connectivity.opens(parse(text))
+            connectivity.opens(sexp.parse_one(text))
 
     def test_a_via_bridges_the_layers_it_spans(self):
         text = BOARD.replace(
             '(pad "2" smd rect (at 10 0) (size 0.5 0.5) (layers "F.Cu")',
             '(pad "2" smd rect (at 10 0) (size 0.5 0.5) (layers "B.Cu")')
-        self.assertEqual(sorted(connectivity.opens(parse(text))), ["DATA"])
+        self.assertEqual(sorted(connectivity.opens(sexp.parse_one(text))), ["DATA"])
         bridged = text.replace(
             "(segment (start 0 0) (end 10 0) (width 0.2) (layer \"F.Cu\") (net \"/DATA\"))",
             "(segment (start 0 0) (end 10 0) (width 0.2) (layer \"F.Cu\") (net \"/DATA\"))\n"
             "\t(via (at 10 0) (size 0.45) (drill 0.2) (layers \"F.Cu\" \"B.Cu\")"
             " (net \"/DATA\"))")
-        self.assertEqual(connectivity.opens(parse(bridged)), {})
+        self.assertEqual(connectivity.opens(sexp.parse_one(bridged)), {})
 
 
 class PadPresenceTests(unittest.TestCase):
@@ -564,7 +560,7 @@ class PadPresenceTests(unittest.TestCase):
                 ('(remove_unused_layers yes) (zone_layer_connections "In1.Cu")', False),
                 ("(start_end_only yes)", True)):
             with self.subTest(policy=policy):
-                self.assertEqual("GND" in connectivity.opens(parse(board.format(policy=policy))), broken)
+                self.assertEqual("GND" in connectivity.opens(sexp.parse_one(board.format(policy=policy))), broken)
 
     def test_start_end_only_via_joins_inner_copper_at_its_barrel(self):
         board = """(kicad_pcb
@@ -578,7 +574,7 @@ class PadPresenceTests(unittest.TestCase):
         for layer, x, broken in (("In1.Cu", 5, False), ("In1.Cu", 5.2, False),
                                  ("In1.Cu", 5.42, True), ("B.Cu", 5.42, False)):
             with self.subTest(layer=layer, x=x):
-                root = parse(board.format(layer=layer, x=x))
+                root = sexp.parse_one(board.format(layer=layer, x=x))
                 self.assertEqual("GND" in connectivity.opens(root), broken)
 
     def test_unused_inner_lands_do_not_connect_through_cached_pours(self):
@@ -588,25 +584,25 @@ class PadPresenceTests(unittest.TestCase):
             text = POUR_BOARD.replace('(layers "*.Cu")',
                                       f'(layers "*.Cu") (remove_unused_layers {remove})')
             with self.subTest(remove=remove):
-                self.assertEqual(connectivity.opens(parse(text)), expected)
+                self.assertEqual(connectivity.opens(sexp.parse_one(text)), expected)
 
     def test_keep_end_layers_retains_only_external_copper(self):
         text = POUR_BOARD.replace('(layers "*.Cu")',
                                   '(layers "*.Cu") (remove_unused_layers yes) (keep_end_layers yes)')
-        _, pads = connectivity.board_copper(parse(text))
+        _, pads = connectivity.board_copper(sexp.parse_one(text))
         for _, item in pads['GND']:
             self.assertEqual(item.layers, {"F.Cu", "B.Cu"})
-        self.assertIn("GND", connectivity.opens(parse(text)))
-        self.assertEqual(connectivity.opens(parse(text.replace('"In1.Cu")', '"B.Cu")'))), {})
+        self.assertIn("GND", connectivity.opens(sexp.parse_one(text)))
+        self.assertEqual(connectivity.opens(sexp.parse_one(text.replace('"In1.Cu")', '"B.Cu")'))), {})
 
     def test_saved_zone_connections_retain_the_named_inner_lands(self):
         text = POUR_BOARD.replace('(layers "*.Cu")',
                                   '(layers "*.Cu") (remove_unused_layers yes) '
                                   '(zone_layer_connections "In1.Cu")')
-        _, pads = connectivity.board_copper(parse(text))
+        _, pads = connectivity.board_copper(sexp.parse_one(text))
         for _, item in pads['GND']:
             self.assertEqual(item.layers, {"In1.Cu"})
-        self.assertEqual(connectivity.opens(parse(text)), {})
+        self.assertEqual(connectivity.opens(sexp.parse_one(text)), {})
 
     def test_removed_layers_follow_direct_nonzone_contacts(self):
         for contact in (
@@ -622,12 +618,12 @@ class PadPresenceTests(unittest.TestCase):
                                       '(layers "*.Cu") (remove_unused_layers yes)')
             text = text.rstrip()[:-1] + contact + ')'
             with self.subTest(kind=contact.split()[0]):
-                _, pads = connectivity.board_copper(parse(text))
+                _, pads = connectivity.board_copper(sexp.parse_one(text))
                 for (ref, _), item in pads['GND']:
                     if ref == 'J1':
                         self.assertIn('In1.Cu', item.layers)
                         self.assertNotIn('F.Cu', item.layers)
-                self.assertEqual(connectivity.opens(parse(text)), {})
+                self.assertEqual(connectivity.opens(sexp.parse_one(text)), {})
 
     def test_disconnected_custom_primitives_do_not_bridge_a_gap(self):
         for bridge, expected_open in (("", True),
@@ -636,7 +632,7 @@ class PadPresenceTests(unittest.TestCase):
                 'rect (at 0 0) (size 0.5 0.5)',
                 'custom (at 0 0) (size 0.1 0.1) (primitives '
                 '(gr_rect (start 9.8 -0.2) (end 10.2 0.2) (width 0) (fill yes))' + bridge + ')')
-            root = drop(parse(text), 'segment', 'DATA')
+            root = drop(sexp.parse_one(text), 'segment', 'DATA')
             with self.subTest(bridge=bool(bridge)):
                 self.assertEqual('DATA' in connectivity.opens(root), expected_open)
 
@@ -644,7 +640,7 @@ class PadPresenceTests(unittest.TestCase):
 class EmptyScanTests(unittest.TestCase):
     def test_empty_board_fails(self):
         with self.assertRaisesRegex(ValueError, "nothing to analyze"):
-            connectivity.opens(parse(EMPTY_BOARD))
+            connectivity.opens(sexp.parse_one(EMPTY_BOARD))
 
     def test_main_exits_nonzero_on_an_empty_board(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -678,7 +674,7 @@ class EmptyScanTests(unittest.TestCase):
             self.assertNotIn("Traceback", output.getvalue())
 
     def test_main_exits_one_on_an_open_board_and_zero_on_a_connected_one(self):
-        opened = sexp.dumps(drop(parse(BOARD), "segment", "DATA"))
+        opened = sexp.dumps(drop(sexp.parse_one(BOARD), "segment", "DATA"))
         for text, status in ((BOARD, 0), (opened, 1)):
             output = io.StringIO()
             with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:
@@ -701,7 +697,7 @@ class RoutedBoardTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.root = parse(ROUTED.read_text(encoding="utf-8"))
+        cls.root = sexp.parse_one(ROUTED.read_text(encoding="utf-8"))
 
     def test_every_net_on_the_routed_board_is_one_island(self):
         broken = connectivity.opens(self.root)

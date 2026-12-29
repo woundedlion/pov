@@ -134,7 +134,7 @@ def teensy_footprint(ctx):
             '\t\t(effects (font (size 1 1) (thickness 0.15))))\n'
             '\t(attr through_hole)\n'
             + body + "\n" + keepout + "\n".join(pads) + "\n" + model + ")\n")
-    return sexp.parse(text)[0]
+    return sexp.parse_one(text)
 
 
 def embedded_footprint(ref, libid, ctx):

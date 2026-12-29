@@ -170,7 +170,7 @@ def register_teensy_symbol(b):
         '\t\t\t(stroke (width 0.254) (type default)) (fill (type background))))\n'
         '\t(symbol "Teensy4.0_1_1"\n'
         + "\n".join(pins) + ")\n)\n")
-    node = sexp.parse(text)[0]
+    node = sexp.parse_one(text)
     return b.register_custom(node, "phantasm:Teensy4.0"), name2num, UNUSED
 
 

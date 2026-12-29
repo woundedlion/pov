@@ -30,7 +30,7 @@ SOURCE_SUFFIXES = {".kicad_pcb", ".kicad_pro", ".kicad_sch", ".kicad_sym",
 TABLES = {"fp-lib-table", "sym-lib-table"}
 PHANTASM_ROOT = Path(__file__).resolve().parents[1]
 
-GENERATOR_STACKUP = sexp.parse("(stackup " + " ".join(pcb_model.STACKUP) + ")")[0]
+GENERATOR_STACKUP = sexp.parse_one("(stackup " + " ".join(pcb_model.STACKUP) + ")")
 GENERATOR_COPPER_STACKUP = board_metadata.copper_stackup(GENERATOR_STACKUP)
 GENERATOR_DIELECTRICS = board_metadata.dielectric_stackup(GENERATOR_STACKUP)
 GENERATOR_COPPER_FINISH = str(sexp.val(GENERATOR_STACKUP, "copper_finish")[0])

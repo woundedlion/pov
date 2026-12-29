@@ -66,9 +66,9 @@ class CourtyardBoundsTests(unittest.TestCase):
         self.assertIsNone(courtyard_box(footprint))
 
     def test_arc_includes_cardinal_extrema(self):
-        footprint = sexp.parse(
+        footprint = sexp.parse_one(
             '(footprint (at 0 0) (fp_arc (start 0.8 0.6) (mid -0.6 0.8) '
-            '(end -0.8 -0.6) (layer "F.CrtYd")))')[0]
+            '(end -0.8 -0.6) (layer "F.CrtYd")))')
         for actual, expected in zip(courtyard_box(footprint), (-1.0, -0.6, 0.8, 1.0)):
             self.assertAlmostEqual(actual, expected)
 

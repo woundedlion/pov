@@ -22,7 +22,7 @@ def netlist(nets):
         out += [f'(node (ref "{ref}") (pin "{pin}"))' for ref, pin in nodes]
         out.append(")")
     out.append("))")
-    return sexp.parse("\n".join(out))[0]
+    return sexp.parse_one("\n".join(out))
 
 
 def run(nets):
@@ -71,23 +71,23 @@ class ExpectTableTests(unittest.TestCase):
 
 
 class MalformedNetlistTests(unittest.TestCase):
-    MALFORMED = sexp.parse(
+    MALFORMED = sexp.parse_one(
         '(export (nets'
         ' (net (code "1"))'
         ' (net (code "2") (name "/DATA") (node (ref "J2")))'
         ' (net (code "3") (name "/CLK") (node (ref "J2") (pin "2")))'
-        "))")[0]
+        "))")
 
     def test_skips_entries_a_malformed_export_left_incomplete(self):
         self.assertEqual(check.netlist_nets(self.MALFORMED),
                          {"DATA": set(), "CLK": {"J2.2"}})
 
     def test_rejects_a_local_label_colliding_with_a_power_net(self):
-        root = sexp.parse(
+        root = sexp.parse_one(
             '(export (nets'
             ' (net (code "1") (name "GND") (node (ref "J1") (pin "1")))'
             ' (net (code "2") (name "/GND") (node (ref "J2") (pin "1")))'
-            '))')[0]
+            '))')
         with self.assertRaisesRegex(ValueError, "two nets named 'GND': 'GND' and '/GND'"):
             check.netlist_nets(root)
 
@@ -213,8 +213,8 @@ class CheckCliRevisionTests(unittest.TestCase):
 
     def test_invalid_revision_reports_path_and_returns_two(self):
         for root, message in (([], "netlist has no root-sheet board revision"),
-                              (sexp.parse('(export (design (sheet (name "/") '
-                                          '(title_block (rev "9.9")))))')[0],
+                              (sexp.parse_one('(export (design (sheet (name "/") '
+                                              '(title_block (rev "9.9")))))'),
                                "unsupported board revision: '9.9'")):
             with self.subTest(message=message), \
                     mock.patch.object(check, "kicad_cli", return_value="cli"), \

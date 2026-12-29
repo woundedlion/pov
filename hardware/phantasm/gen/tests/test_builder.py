@@ -139,26 +139,26 @@ class PlacedPinTests(unittest.TestCase):
 
 class DanglingPinTests(unittest.TestCase):
     def test_a_connected_pin_is_not_reported(self):
-        self.assertEqual(dangling_pins(sexp.parse(LANDED)[0]), [])
+        self.assertEqual(dangling_pins(sexp.parse_one(LANDED)), [])
 
     def test_an_unconnected_pin_is_reported(self):
-        self.assertEqual(dangling_pins(sexp.parse(DANGLING)[0]),
+        self.assertEqual(dangling_pins(sexp.parse_one(DANGLING)),
                          [("R1", "2", (100.0, 103.81))])
 
     def test_an_explicit_no_connect_is_not_reported(self):
-        root = sexp.parse(DANGLING)[0]
+        root = sexp.parse_one(DANGLING)
         root.append(["no_connect", ["at", "100", "103.81"]])
         self.assertEqual(dangling_pins(root), [])
 
     def test_global_and_hierarchical_labels_are_anchors(self):
         for kind in ("global_label", "hierarchical_label"):
             with self.subTest(kind=kind):
-                root = sexp.parse(DANGLING)[0]
+                root = sexp.parse_one(DANGLING)
                 root.append([kind, "NET_B", ["at", "100", "103.81", "0"]])
                 self.assertEqual(dangling_pins(root), [])
 
     def test_a_wire_crossing_a_pin_does_not_connect_it(self):
-        self.assertEqual(dangling_pins(sexp.parse(WIRE_OVER_PIN)[0]),
+        self.assertEqual(dangling_pins(sexp.parse_one(WIRE_OVER_PIN)),
                          [("R1", "2", (100.0, 103.81))])
 
     def test_a_junction_is_an_anchor(self):
