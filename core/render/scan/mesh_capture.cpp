@@ -56,6 +56,31 @@ enum FaceKind : uint8_t {
 /// reaches from the polar axis.
 constexpr float SWEEP_STEP_AREA = 20.0f;
 
+/** @brief Samples of a moving vertex before the current endpoint. */
+struct VertexSamples {
+  math::Vector start;  ///< Position at the frame's start.
+  math::Vector middle; ///< Position at mid-frame.
+
+  /** @brief Interpolates the samples through the frame endpoint.
+   * @param end Current vertex position.
+   * @return The vertex's path over the frame. */
+  HS_HOT_INLINE Spacetime::Worldline path(const math::Vector &end) const {
+    return Spacetime::Worldline::quadratic(start, middle, end);
+  }
+};
+
+/** @brief Samples a moving vertex's quadratic path.
+ * @param d Deformation scan.
+ * @param i Vertex index.
+ * @return Start and midpoint positions. */
+HS_HOT_INLINE VertexSamples vertex_samples(const SweptMesh &d, size_t i) {
+#if HS_ENABLE_TEST_HOOKS
+  mesh_capture_counters.evaluations += 2;
+#endif
+  return {d.callbacks.evaluate(d.callbacks.vertex_context, i, 0.0f),
+          d.callbacks.evaluate(d.callbacks.vertex_context, i, 0.5f)};
+}
+
 /**
  * @brief How a face reaching a pole draws.
  * @param d Deformation scan, its pool at the current endpoint.
@@ -87,16 +112,9 @@ HS_HOT_FLASH_MEMBER FaceKind polar_kind(const SweptMesh &d, size_t face,
       continue;
     float vertex_motion = motion_cache[i];
     if (vertex_motion < 0.0f) {
-      const math::Vector start =
-          d.callbacks.evaluate(d.callbacks.vertex_context, i, 0.0f);
-      const math::Vector middle =
-          d.callbacks.evaluate(d.callbacks.vertex_context, i, 0.5f);
-#if HS_ENABLE_TEST_HOOKS
-      mesh_capture_counters.evaluations += 2;
-#endif
-      const math::Vector bulge = middle - (start + end) * 0.5f;
-      vertex_motion =
-          sqrtf(math::distance_squared(start, end)) + 2.0f * bulge.length();
+      const auto samples = vertex_samples(d, i);
+      vertex_motion = sqrtf(math::distance_squared(samples.start, end)) +
+                      2.0f * samples.path(end).deviation();
       motion_cache[i] = vertex_motion;
     }
     motion = fmaxf(motion, vertex_motion);
@@ -518,12 +536,8 @@ HS_HOT_FLASH_MEMBER void sweep_face(const SweptMesh &d, size_t face) {
       const size_t i = indices[k];
       const math::Vector &end = mesh.vertices[i];
       if (d.moving[i]) {
-        paths[k] = Spacetime::Worldline::quadratic(
-            d.callbacks.evaluate(d.callbacks.vertex_context, i, 0.0f),
-            d.callbacks.evaluate(d.callbacks.vertex_context, i, 0.5f), end);
-#if HS_ENABLE_TEST_HOOKS
-        mesh_capture_counters.evaluations += 2;
-#endif
+        const auto samples = vertex_samples(d, i);
+        paths[k] = samples.path(end);
       } else {
         paths[k] = Spacetime::Worldline::chord(end, end);
       }
