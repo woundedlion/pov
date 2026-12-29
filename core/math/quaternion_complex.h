@@ -177,7 +177,7 @@ struct Quaternion {
  * @param b Second quaternion.
  * @return Whether every component compares equal. */
 HS_HOT_INLINE inline bool exact_same(const Quaternion &a, const Quaternion &b) {
-  return a.r == b.r && a.v.x == b.v.x && a.v.y == b.v.y && a.v.z == b.v.z;
+  return a.r == b.r && exact_same(a.v, b.v);
 }
 
 /**

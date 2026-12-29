@@ -250,9 +250,7 @@ __attribute__((always_inline)) inline SurfaceResult
 periodic_ripple(const math::Vector &input, const PreparedRipple &prepared,
                 bool path_length_required) {
   const math::Vector displaced = ripple_transform(input, prepared.ripple);
-  if (!path_length_required ||
-      (displaced.x == input.x && displaced.y == input.y &&
-       displaced.z == input.z))
+  if (!path_length_required || math::exact_same(displaced, input))
     return {displaced, 0.0f};
   return {displaced, math::fast_acos(math::dot(input, displaced))};
 }

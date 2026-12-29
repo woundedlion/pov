@@ -256,6 +256,14 @@ constexpr Vector operator/(const Vector &v, float s) {
   return Vector(v.x / s, v.y / s, v.z / s);
 }
 
+/** @brief Exact component equality of two vectors.
+ * @param a First vector.
+ * @param b Second vector.
+ * @return Whether every component compares equal. */
+HS_HOT_INLINE constexpr bool exact_same(const Vector &a, const Vector &b) {
+  return a.x == b.x && a.y == b.y && a.z == b.z;
+}
+
 /**
  * @brief Whether every component of a vector is finite.
  * @param v Vector to test.

@@ -193,8 +193,7 @@ struct SineParams {
    * @param other Recipe to compare.
    * @return Whether every control matches. */
   constexpr bool operator==(const SineParams &other) const {
-    return axis.x == other.axis.x && axis.y == other.axis.y &&
-           axis.z == other.axis.z && frequency == other.frequency &&
+    return math::exact_same(axis, other.axis) && frequency == other.frequency &&
            offset == other.offset && speed == other.speed;
   }
 };
@@ -209,9 +208,8 @@ struct InterferenceParams : SineParams {
   constexpr bool operator==(const InterferenceParams &other) const {
     return static_cast<const SineParams &>(*this) ==
                static_cast<const SineParams &>(other) &&
-           axis_b.x == other.axis_b.x && axis_b.y == other.axis_b.y &&
-           axis_b.z == other.axis_b.z && frequency_b == other.frequency_b &&
-           offset_b == other.offset_b;
+           math::exact_same(axis_b, other.axis_b) &&
+           frequency_b == other.frequency_b && offset_b == other.offset_b;
   }
 };
 /** @brief Parameters of a smooth sine grid with independently oriented axes. */

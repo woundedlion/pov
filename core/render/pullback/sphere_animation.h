@@ -307,9 +307,8 @@ ripple_group_bands(const PreparedRipples &prepared) {
         range.pole_margin += preceding_travel;
         range.end = i;
       }
-    } while (
-        i < prepared.count &&
-        RippleKernel::same_center(prepared.waves[i].ripple.center, center));
+    } while (i < prepared.count &&
+             math::exact_same(prepared.waves[i].ripple.center, center));
     if (prepared.defer_cosines && range.end) {
       group.near = near_angle <= 0.0f ? 1.0f : cosf(near_angle);
       group.far = far_angle >= math::PI_F ? -1.0f : cosf(far_angle);

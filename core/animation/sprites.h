@@ -610,10 +610,7 @@ private:
    * @param pos Attractor position.
    * @return True when @p pos exactly matches the axis at @p index. */
   static bool registered_on_axis(size_t index, const math::Vector &pos) {
-    if (index >= AXES.size())
-      return false;
-    const math::Vector &axis = AXES[index];
-    return pos.x == axis.x && pos.y == axis.y && pos.z == axis.z;
+    return index < AXES.size() && math::exact_same(pos, AXES[index]);
   }
 
   static constexpr float MOTION_MIN_SPEED = 0.000001f;

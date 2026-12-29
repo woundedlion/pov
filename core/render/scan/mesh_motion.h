@@ -390,8 +390,8 @@ struct EndpointHistory {
       const Animation::RippleWave &then = waves[k];
       if (now.previous_phase != then.phase ||
           now.previous_amplitude != then.amplitude || now.decay != then.decay ||
-          now.thickness != then.thickness || now.center.x != then.center.x ||
-          now.center.y != then.center.y || now.center.z != then.center.z)
+          now.thickness != then.thickness ||
+          !math::exact_same(now.center, then.center))
         return false;
     }
     start = EndpointStart{vertices(),

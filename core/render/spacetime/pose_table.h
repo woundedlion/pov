@@ -299,7 +299,7 @@ public:
     stationary_frame = true;
     for (int i = 0; i < 2 * half && stationary_frame; ++i) {
       const math::Vector &row = rows[i], &last = rows[2 * half + (i & 1)];
-      stationary_frame = row.x == last.x && row.y == last.y && row.z == last.z;
+      stationary_frame = math::exact_same(row, last);
     }
 #if HS_ENABLE_STRUCTURAL_AUDITS
     built = true;

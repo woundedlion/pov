@@ -56,15 +56,6 @@ inline constexpr float GROUP_UNIT_SLACK = 1e-4f;
 /** @brief Largest radial-group rotation evaluated with sine/cosine series. */
 inline constexpr float GROUP_ROTATION_POLYNOMIAL_MAX = 0.5f;
 
-/** @brief Tests exact center identity.
- * @param a First center.
- * @param b Second center.
- * @return Whether all components match. */
-HS_HOT_INLINE inline bool same_center(const math::Vector &a,
-                                      const math::Vector &b) {
-  return a.x == b.x && a.y == b.y && a.z == b.z;
-}
-
 /** @brief Includes a wave's support in a cosine-band union.
  * @param near Upper cosine bound to extend.
  * @param far Lower cosine bound to extend.
@@ -360,7 +351,7 @@ HS_HOT_INLINE inline Result grouped(const math::Vector &input,
                        result.path_length, track_path, bounds))
         return fallback();
     } while (index < end &&
-             (support || same_center(wave_at(index).center, center)));
+             (support || math::exact_same(wave_at(index).center, center)));
     if (total_angle != 0.0f &&
         !rotate_group(start, center, total_angle, result.sphere))
       return fallback();
@@ -429,7 +420,8 @@ HS_HOT_INLINE inline void append_endpoint(EndpointGroup<Params> *waves,
                                           const Params &params) {
   auto &wave = waves[count];
   wave.params = &params;
-  if (count == 0 || !same_center(params.center, waves[first].params->center)) {
+  if (count == 0 ||
+      !math::exact_same(params.center, waves[first].params->center)) {
     first = count;
     wave.near = params.cos_near;
     wave.far = params.cos_far;

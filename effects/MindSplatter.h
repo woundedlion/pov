@@ -360,7 +360,7 @@ private:
       return false;
     for (size_t i = 0; i < AXES.size(); ++i) {
       const math::Vector &v = Solids::Octahedron::vertices[i];
-      if (v.x != AXES[i].x || v.y != AXES[i].y || v.z != AXES[i].z)
+      if (!math::exact_same(v, AXES[i]))
         return false;
     }
     return true;

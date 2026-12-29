@@ -213,7 +213,7 @@ inline Config interpolate(const Config &a, const Config &b, float fraction) {
       hs::lerp(a.mechanic.amount, b.mechanic.amount, fraction);
   const auto blend_axis = [fraction](const math::Vector &start,
                                      const math::Vector &end) {
-    if (start.x == end.x && start.y == end.y && start.z == end.z)
+    if (math::exact_same(start, end))
       return end;
     const auto start_unit = Pattern::SphereDirection::admit(start).value();
     const auto end_unit = Pattern::SphereDirection::admit(end).value();
