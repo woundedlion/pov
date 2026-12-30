@@ -220,20 +220,17 @@ def parse_hardware_capture(
     )
 
     port = fields.get("port")
-    board_serial = fields.get("board_serial") or fields.get("serial")
+    board_serial: str | None = None
     receipt_sha: str | None = None
     payload = raw_payload(body)
 
     if receipt_path(log_path).is_file():
-        receipt_port, receipt_serial, receipt_sha = qualify_phantasm.verify_receipt(
+        receipt_port, board_serial, receipt_sha = qualify_phantasm.verify_receipt(
             log_path, payload, source_sha, hex_sha256
         )
         if port is not None:
             qualify_phantasm.require(receipt_port == port, f"{log_path}: port mismatch against receipt")
-        if board_serial is not None:
-            qualify_phantasm.require(receipt_serial == board_serial, f"{log_path}: serial mismatch against receipt")
         port = receipt_port
-        board_serial = receipt_serial
 
     expected_index: int | None = None
     segment = 0

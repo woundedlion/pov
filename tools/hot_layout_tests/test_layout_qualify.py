@@ -95,6 +95,21 @@ class CaptureParsingAndIntervalTests(TempDirCase):
             ],
         )
 
+    def test_board_serial_requires_a_verified_upload_receipt(self) -> None:
+        payload = (
+            "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n"
+            "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
+            "ft 45000 2\n"
+            "build idx=1 build=30 window=40 budget=100 margin=60 us\n"
+        )
+        path = write_capture(
+            self.root / "sweep.log", payload, serial="TEENSY-A",
+            extra_provenance="profile provenance: board_serial=OTHER\nprofile provenance: serial=OTHER\n",
+        )
+        self.assertEqual(lcap.parse_hardware_capture(path, ["A", "B"]).board_serial, "TEENSY-A")
+        path.with_suffix(".run.log").unlink()
+        self.assertIsNone(lcap.parse_hardware_capture(path, ["A", "B"]).board_serial)
+
     def test_parse_hardware_capture_rejects_incomplete_slots_and_invalid_frames(self) -> None:
         unclosed = (
             "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n"
