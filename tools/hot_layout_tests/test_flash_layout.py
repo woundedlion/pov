@@ -628,13 +628,14 @@ class FlashLayoutCliTests(TempDirCase):
                     ]), 2)
                     self.assertIn(f"{options[0]} not supported with {private[0]}", stderr.getvalue())
 
-    def test_private_search_rejects_inputs_it_does_not_use(self) -> None:
+    def test_private_search_rejects_invalid_inputs_before_loading_the_probe(self) -> None:
         isolate = ["--isolate-effect", "ForkFest"]
         measured = ["--measured-private", "trials", "--baseline-sweep", "sweep", "--baseline-hex", "a" * 64]
         for private, spec, options, message in (
             (isolate, {}, ["--seeds", "1", "2"], "single seed"),
             (isolate, {"seeds": [1, 2]}, [], "single seed"),
             (isolate, {"seeds": []}, [], "seeds must not be empty"),
+            (isolate, {"shortlist_size": 0}, [], "shortlist_size must be >= 1"),
             (measured, {"seeds": [7]}, [], "private search keys: seeds"),
             (measured, {"shortlist_size": 2}, [], "private search keys: shortlist_size"),
             (measured, {"budgets": {"max_candidates": 5}}, [], "private search budgets: max_candidates"),

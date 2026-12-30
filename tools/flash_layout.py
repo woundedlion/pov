@@ -842,7 +842,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
     if spec.get("manifest"):
         spec["manifest"] = load_manifest(spec["manifest"])
     spec["shortlist_size"] = lr.require_int(
-        spec.get("shortlist_size", lr.SearchDefaults.shortlist_size), "shortlist_size")
+        spec.get("shortlist_size", lr.SearchDefaults.shortlist_size), "shortlist_size", minimum=1)
     spec["min_gain_us"] = _requested_gain(args, spec, _PRIVATE_MIN_GAIN_US if private else lr.SearchDefaults.min_gain_us)
     manifest = spec.get("manifest")
     incumbent = lm.incumbent_placement(manifest) if manifest else None
