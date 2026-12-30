@@ -96,6 +96,7 @@ class FalsificationEvaluationTests(unittest.TestCase):
 
         dev_only = lf.evaluate_falsification([dev_case], shortlist_size=1)
         self.assertEqual(dev_only.verdict, "inconclusive")
+        self.assertIsNone(dev_only.best_baseline)
 
     def test_higher_gain_rate_requires_qualification_and_no_extra_harm(self) -> None:
         case = self._build_case("heldout", "ashcloud_sampler")
@@ -202,6 +203,7 @@ class FalsificationEvaluationTests(unittest.TestCase):
                 report = lf.evaluate_falsification(cases, strategies=strategies)
                 self.assertEqual(report.summaries[strategy].unknown_cases, 1)
                 self.assertEqual(report.verdict, "inconclusive")
+                self.assertIsNone(report.best_baseline)
 
 
 if __name__ == "__main__":

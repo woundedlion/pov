@@ -230,27 +230,25 @@ def evaluate_falsification(
             prediction_error_us=pred_error,
         )
 
-    baselines = [s for s in strategy_tuple if s != "temporal"]
-    best_baseline = max(
-        baselines,
-        key=lambda name: (
-            summaries[name].safe_gains_per_device_minute,
-            -summaries[name].harmful_recommendations,
-            summaries[name].qualified_improvements,
-            summaries[name].worst_headroom_us
-            if summaries[name].worst_headroom_us is not None
-            else -math.inf,
-        ),
-    )
-
     unranked = any(summary.unknown_cases for summary in summaries.values())
     if not active_cases or unranked or len(set(missing_layouts.values())) > 1:
         verdict = "inconclusive"
+        best_baseline = None
     else:
         temporal = summaries["temporal"]
-        max_baseline_rate = max(
-            summaries[name].safe_gains_per_device_minute for name in baselines
+        baselines = [s for s in strategy_tuple if s != "temporal"]
+        best_baseline = max(
+            baselines,
+            key=lambda name: (
+                summaries[name].safe_gains_per_device_minute,
+                -summaries[name].harmful_recommendations,
+                summaries[name].qualified_improvements,
+                summaries[name].worst_headroom_us
+                if summaries[name].worst_headroom_us is not None
+                else -math.inf,
+            ),
         )
+        max_baseline_rate = summaries[best_baseline].safe_gains_per_device_minute
         min_baseline_harmful = min(
             summaries[name].harmful_recommendations for name in baselines
         )
