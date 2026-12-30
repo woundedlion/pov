@@ -1,5 +1,6 @@
 import contextlib
 import io
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -11,7 +12,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 sys.path.insert(0, str(TOOLS))
 
 import docs_check as dc  # noqa: E402
-from git_test_env import git_run  # noqa: E402
+from git_test_env import git_run, isolated_env  # noqa: E402
 
 
 class TestDocumentationChecker(unittest.TestCase):
@@ -36,6 +37,19 @@ class TestDocumentationChecker(unittest.TestCase):
             source.write_text("// Returns false while busy.\n", encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(dc.main(arguments), 0)
+
+    def test_retired_term_reports_all_matches_on_cp1252_stdout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _git_repository(root, {"engine.h": "// old → new\n// old again\n"})
+            result = subprocess.run(
+                [sys.executable, TOOLS / "docs_check.py", "--root", root, "--retired-term", "old"],
+                env=dict(isolated_env(), PYTHONIOENCODING="cp1252"),
+                capture_output=True, encoding="cp1252")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("engine.h:1: retired wording", result.stdout)
+        self.assertIn("engine.h:2: retired wording", result.stdout)
+        self.assertIn("[docs-check] FAIL - 2 issue(s)", result.stderr)
 
     def test_retired_phrases_report_the_start_of_wrapped_comments_and_prose(self):
         with tempfile.TemporaryDirectory() as directory:
