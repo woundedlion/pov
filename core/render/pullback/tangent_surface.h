@@ -518,9 +518,11 @@ static_assert([] {
  * @param symmetry Kaleidoscope symmetry index.
  * @param kind Toroidal or poloidal component.
  * @param phase Field rotation in radians.
+ * @param integrator Fixed-step scheme.
  * @return Normalized field. */
 HS_FLASH_MEMBER inline math::tangent_field::PotentialField
-symmetric_field(uint8_t symmetry, uint8_t kind, float phase) {
+symmetric_field(uint8_t symmetry, uint8_t kind, float phase,
+                Integrator integrator = Integrator::EULER) {
   using namespace math::tangent_field;
   using Symmetry = Lens::KaleidoscopeSymmetry;
   static_assert(static_cast<uint8_t>(Symmetry::TETRAHEDRAL) ==
@@ -541,6 +543,9 @@ symmetric_field(uint8_t symmetry, uint8_t kind, float phase) {
   const uint8_t order = SYMMETRIC_ORDERS[symmetry];
   terms[0] = {type,  static_cast<Kind>(kind),  order,
               order, order % 2 ? -1.0f : 1.0f, 0};
+  // Midpoint resampling amplifies rounding differences between rotation frames.
+  if (integrator == Integrator::EULER)
+    return PotentialField(terms, -phase);
   return PotentialField(terms, 0.0f, math::make_rotation(math::Y_AXIS, phase));
 }
 
@@ -568,7 +573,8 @@ tangent_field(const RossbyHaurwitzParams &params, float phase) {
  * @return Normalized field. */
 HS_HOT_INLINE inline math::tangent_field::PotentialField
 tangent_field(const SymmetricParams &params, float phase) {
-  return symmetric_field(params.symmetry, params.kind, phase);
+  return symmetric_field(params.symmetry, params.kind, phase,
+                         static_cast<Integrator>(params.integrator));
 }
 
 /** @brief Dispatches an authored fixed-step integration scheme.
