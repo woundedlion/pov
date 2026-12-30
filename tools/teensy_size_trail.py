@@ -593,7 +593,7 @@ def cmd_backfill(args) -> int:
     if not worktree.is_dir():
         _warn(f"no worktree at {worktree}")
         return 2
-    trail = Path(args.trail) if args.trail else default_trail()
+    trail = Path(args.trail) if args.trail else default_trail(worktree)
     envs = tuple(args.env) if args.env else default_environments()
     build_dir = (Path(args.build_dir) if args.build_dir else worktree / ".pio" / "build").resolve()
     build_env = dict(os.environ, PLATFORMIO_BUILD_DIR=str(build_dir))

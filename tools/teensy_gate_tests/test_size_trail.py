@@ -272,6 +272,31 @@ SHA = "d" * 40
 
 
 class BackfillSafety(unittest.TestCase):
+    def test_default_trail_belongs_to_the_selected_worktree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            worktree = root / "firmware"
+            worktree.mkdir()
+            (worktree / "platformio.ini").write_text("[env:holosphere]\n", encoding="utf-8")
+            init_and_commit(worktree, "platformio.ini")
+            args = types.SimpleNamespace(worktree=worktree, trail=None, env=["holosphere"],
+                                         build_dir=root / "build", rev_range="HEAD")
+            elf = args.build_dir / "holosphere" / tst.ELF_NAME
+            elf.parent.mkdir(parents=True)
+            elf.write_bytes(make_elf(FIRMWARE))
+            original = subprocess.run
+
+            def fake_pio(cmd, **kwargs):
+                if cmd[0] == "pio":
+                    return subprocess.CompletedProcess(cmd, 0)
+                return original(cmd, **kwargs)
+
+            with (contextlib.chdir(root), mock.patch.dict(os.environ, isolated_env(), clear=True),
+                  mock.patch.object(tst.subprocess, "run", side_effect=fake_pio)):
+                self.assertEqual(tst.cmd_backfill(args), 0)
+                rows = tst.read_trail(worktree / ".git" / tst.TRAIL_NAME)
+                self.assertEqual([row.sha for row in rows], [tst.head_stamp(worktree)[0]])
+
     def test_tracked_changes_are_preserved_and_clean_checkout_is_restored(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
