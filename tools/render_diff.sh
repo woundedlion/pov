@@ -243,8 +243,8 @@ if [ "$report" = 1 ]; then
     exit 0
   fi
   echo "render_diff: $(wc -l < "$scratch/delta" | tr -d ' ') of $total renders differ in" \
-    "$(cut -d' ' -f1 "$scratch/delta" | sort -u | wc -l | tr -d ' ') effect(s):"
-  # One line per effect and kind, consecutive presets collapsed to ranges.
+    "$(cut -d' ' -f1 "$scratch/delta" | sed 's,/timed$,,' | sort -u | wc -l | tr -d ' ') effect(s):"
+  # One line per effect, route and kind, consecutive presets collapsed to ranges.
   awk '
     function flush(   out, i, lo, hi) {
       if (n == 0) return

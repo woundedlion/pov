@@ -234,6 +234,14 @@ read -r -n 1
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn(f"+render-hash {changed}=", result.stdout)
 
+    def test_report_counts_both_render_routes_as_one_effect(self):
+        self.env.update(ROSTER_CHANGE="1", TIMED="1")
+        result = self.compare("--report")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("2 of 3 renders differ in 1 effect(s)", result.stdout)
+        self.assertIn("  roster p0", result.stdout)
+        self.assertIn("  roster/timed p0", result.stdout)
+
     def test_column_time_renders_the_base_lacks_are_not_compared(self):
         self.env["TIMED"] = "tip"
         result = self.compare()
