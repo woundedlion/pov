@@ -1692,10 +1692,12 @@ def evaluate_device_shortlist(
 
     workloads_by_id = {workload.workload_id: workload for workload in policy.workloads}
     anchored_headroom: dict[str, int] = {}
+    anchor_controls: dict[str, str] = {}
     for workload in policy.workloads:
         for anchor_ctrl in REQUIRED_CONTROLS:
             matched, _, _ = _workload_observations(control_runs.get(anchor_ctrl, ()), workload)
             if matched:
+                anchor_controls[workload.workload_id] = anchor_ctrl
                 anchored_headroom[workload.workload_id] = (
                     PEAK_LIMIT_EXCLUSIVE_US - max(obs.peak_us for _, obs in matched)
                 )
@@ -1747,10 +1749,10 @@ def evaluate_device_shortlist(
         sub_report = evaluate_candidate_against_controls(sub_policy, cand_runs, step_controls)
         predicted = finalist.predicted_headroom_us.get(workload_id)
         anchor = anchored_headroom.get(workload_id)
-        reference = sub_report.controls["reference"][workload_id]
-        if (predicted is not None and anchor is not None and predicted > anchor
-                and any(pair.delta_us > repeatability_us for pair in reference.pairs)):
-            quarantined.add(workload_id)
+        if predicted is not None and anchor is not None and predicted > anchor:
+            comparison = sub_report.controls[anchor_controls[workload_id]][workload_id]
+            if any(pair.delta_us > repeatability_us for pair in comparison.pairs):
+                quarantined.add(workload_id)
 
         if not sub_report.absolute_limits_passed:
             return sub_report, sub_report.limit_violations[0].reason

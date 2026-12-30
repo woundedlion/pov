@@ -1359,15 +1359,19 @@ class DeviceShortlistSelectionTests(TempDirCase):
         self.assertEqual(select(repeatability_us=101).quarantined_workloads, ())
         earlier = lq.ShortlistFinalist("earlier", "b" * 64, ("w_tight",))
         captures["earlier", "w_tight"] = [replace(captures["a", "w_tight"][0], hex_sha256="b" * 64)]
-        checked = lq.evaluate_device_shortlist(
-            self.policy, [earlier, finalist], control_runs=self.controls, capture_ledger=lq.CaptureLedger(),
-            candidate_runs_by_workload=captures, repeatability_us=100,
-            objective="max_min",
-        )
-        held = trial_of(checked, "earlier")
-        self.assertEqual(held.status, "held_pending_measurement")
-        self.assertEqual(held.missing_workloads, ("w_mid",))
-        self.assertEqual(checked.winner_id, "a")
+        for policy in (self.policy, replace(self.policy, require_placement_reference=False)):
+            with self.subTest(controls=policy.required_controls):
+                controls = {name: self.controls[name] for name in policy.required_controls}
+                checked = lq.evaluate_device_shortlist(
+                    policy, [earlier, finalist], control_runs=controls, capture_ledger=lq.CaptureLedger(),
+                    candidate_runs_by_workload=captures, repeatability_us=100,
+                    objective="max_min",
+                )
+                self.assertEqual(checked.quarantined_workloads, ("w_mid",))
+                held = trial_of(checked, "earlier")
+                self.assertEqual(held.status, "held_pending_measurement")
+                self.assertEqual(held.missing_workloads, ("w_mid",))
+                self.assertEqual(checked.winner_id, "a")
 
     def test_device_shortlist_honors_headroom_objective(self) -> None:
         """Measured headroom gains across workloads can outweigh a lower minimum."""
