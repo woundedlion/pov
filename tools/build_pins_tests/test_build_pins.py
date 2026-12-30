@@ -93,7 +93,11 @@ class AuthorityPresence(unittest.TestCase):
         for relative, original, replacement in (
                 ("tools/commit_checks.sh", "blank-at-eol,blank-at-eof", "blank-at-eol"),
                 ("tools/local_ci.sh", "HS_SMOKE_FRAMES=120", "HS_SMOKE_FRAMES=121"),
+                (".github/workflows/ci.yml", "*deep_smoke_frames", "60"),
+                (".github/workflows/ci.yml", "*deep_smoke_frames", "'60'"),
                 (".github/workflows/ci.yml", "deep_smoke_watchdog 30000000", "deep_smoke_watchdog 1"),
+                (".github/workflows/ci.yml", "*deep_smoke_watchdog", "1"),
+                (".github/workflows/ci.yml", "*deep_smoke_watchdog", '"1"'),
                 ("justfile", 'HS_BUFFER_FREE_WATCHDOG_US="30000000"', 'HS_BUFFER_FREE_WATCHDOG_US="1"'),
                 ("tests/CMakeLists.txt", "HS_BUFFER_FREE_WATCHDOG_US=30000000", "HS_BUFFER_FREE_WATCHDOG_US=1"),
                 ("tools/local_ci.sh", "WASM_SMOKE_STACK_CEILING=6144", "WASM_SMOKE_STACK_CEILING=6145"),

@@ -257,6 +257,8 @@ SHARED_LITERALS = {
     "smoke-stack-ceiling-debug": "6144",
 }
 
+SMOKE_VALUE = r"""(?::\s+(?:&\w+\s+)?["']?|="?)(\d+)"""
+
 # Patterns for literals shared across build tools.
 SHARED_LITERAL_USES = (
     (r"core\.whitespace=([^\s]+)", "whitespace-rules"),
@@ -274,9 +276,8 @@ SHARED_LITERAL_USES = (
     (r'float_flags="(-ffast-math\b[^"]*)"', "float-test-flags"),
     # Every WASM target's compile and link line.
     (r'("-ffast-math" "[^"]+")', "float-flags-cmake"),
-    # ci.yml anchor/alias, justfile recipe parameter, CONTRIBUTING prose.
-    (r'HS_SMOKE_FRAMES(?:: &\w+ |="?)(\d+)', "smoke-frames"),
-    (r'HS_BUFFER_FREE_WATCHDOG_US(?:: &\w+ |="?)(\d+)', "buffer-free-watchdog"),
+    ("HS_SMOKE_FRAMES" + SMOKE_VALUE, "smoke-frames"),
+    ("HS_BUFFER_FREE_WATCHDOG_US" + SMOKE_VALUE, "buffer-free-watchdog"),
     (r'WASM_SMOKE_STACK_CEILING(?:: |=\"?)(\d+)', "smoke-stack-ceiling-debug"),
 )
 
