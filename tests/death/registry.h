@@ -2801,11 +2801,11 @@ inline std::span<const Case> all_cases() {
               {"scan_volume_nonunit_local_ray",
                case_scan_volume_nonunit_local_ray,
                "core/render/scan/volume.h",
-               "(fabsf(ray_local.x * ray_local.x + ray_local.y * ray_local.y + ray_local.z * ray_local.z - 1.0f) < math::TOLERANCE) Scan::Volume: ray_to_local must preserve length"},
+               "(fabsf(math::dot(ray_local, ray_local) - 1.0f) < math::TOLERANCE) Scan::Volume: ray_to_local must preserve length"},
               {"scan_volume_wrong_local_origin",
                case_scan_volume_wrong_local_origin,
                "core/render/scan/volume.h",
-               "(local_bc.x * local_bc.x + local_bc.y * local_bc.y + local_bc.z * local_bc.z < math::TOLERANCE) Scan::Volume: bounds_center must map"},
+               "(math::dot(local_bc, local_bc) < math::TOLERANCE) Scan::Volume: bounds_center must map"},
               // pullback
               {"uncompiled_planar_source", case_uncompiled_planar_source,
                "core/render/pullback/composed_planar.h",
