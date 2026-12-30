@@ -334,6 +334,20 @@ def _parse_itcm_ranges(spec: Mapping[str, Any]) -> dict[str, tuple[int, int]] | 
     return lm.placement_from_json(spec["itcm_ranges"], _address)
 
 
+def _require_recorded_inputs(spec: Mapping[str, Any], obs: at.DeviceWorkloadObservation) -> None:
+    if obs.source.strip().lower() != lr.DEVICE_OBSERVATION_SOURCE:
+        return
+    frames = obs.frames.values()
+    for key, observed in (
+        ("recorded_frame_step_counts", obs.frame_step_counts or any(f.step_count is not None for f in frames)),
+        ("recorded_branch_counts", obs.branch_counts or any(f.branch_counts for f in frames)),
+        ("recorded_block_counts", obs.block_counts or any(f.block_counts for f in frames)),
+        ("recorded_render_hashes", obs.render_hash or any(f.render_hash for f in frames)),
+    ):
+        if observed and spec.get(key) is None:
+            raise ValueError(f"device observation requires {key}")
+
+
 def _cmd_trace(args: argparse.Namespace) -> int:
     guard_output_path(args.output)
     spec = load_json(args.input)
@@ -424,9 +438,13 @@ def _cmd_trace(args: argparse.Namespace) -> int:
     else:
         raise ValueError(f"unsupported trace mode: {mode!r}")
 
+    observation = spec.get("device_observation")
+    if mode in ("validate", "debug_monitor") and observation is not None:
+        observation = at.read_device_observation(observation)
+        _require_recorded_inputs(spec, observation)
     result = at.validate_ordered_trace_against_device(
         trace,
-        spec.get("device_observation"),
+        observation,
         recorded_branch_counts=spec.get("recorded_branch_counts"),
         recorded_block_counts=spec.get("recorded_block_counts"),
         recorded_frame_step_counts=spec.get("recorded_frame_step_counts"),

@@ -114,6 +114,19 @@ class FlashLayoutCliTests(TempDirCase):
         self.assertEqual([window["frame"] for window in result["windows"]], [2])
         self.assertIn("frame 3: render_hash diverged from device", stderr.getvalue())
 
+    def test_plain_traces_require_recorded_inputs_for_device_checks(self) -> None:
+        trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=55_000.0)
+        for spec in ({"mode": "validate", "trace": trace.to_dict()}, self._debug_monitor_spec()):
+            for key, workload, frame in (
+                ("recorded_frame_step_counts", {"frame_step_counts": {"2": 0}}, {"step_count": 0}),
+                ("recorded_branch_counts", {"branch_counts": {"a": 1}}, {"branch_counts": {"a": 1}}),
+                ("recorded_block_counts", {"block_counts": {"a": 1}}, {"block_counts": {"a": 1}}),
+                ("recorded_render_hashes", {"render_hash": "a" * 64}, {"render_hash": "a" * 64}),
+            ):
+                for observation in (workload, {"frames": {"2": frame}}):
+                    with self.subTest(mode=spec["mode"], observation=observation):
+                        self.assertIn(key, self.run_failing("trace", spec | {"device_observation": observation}))
+
     def test_validate_compares_frame_step_counts(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=55_000.0)
         spec, out = self.root / "steps.json", self.root / "steps-out.json"
