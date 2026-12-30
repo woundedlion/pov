@@ -295,7 +295,7 @@ private:
 
   /** @brief Params for preset @p index: the live slider values with the
    *  table's function patched in, so a rollover swaps only the path. */
-  Params preset_params(size_t index) {
+  Params preset_params(size_t index) const {
     Params p = params;
     p.function = PRESETS[index].params;
     return p;
