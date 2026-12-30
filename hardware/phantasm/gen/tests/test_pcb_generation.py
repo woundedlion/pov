@@ -133,7 +133,7 @@ class GeneratorCliTests(unittest.TestCase):
 
     def test_missing_symbol_library_or_symbol_reports_the_override_or_file(self):
         with tempfile.TemporaryDirectory() as directory, \
-                mock.patch("revision_policy.DEFAULT_OUT", directory), \
+                mock.patch("revision_policy.PHANTASM_ROOT", directory), \
                 mock.patch.object(sexp, "_LIB_CACHE", {}), \
                 mock.patch.object(sys, "argv", ["board.py"]):
             stale = Path(directory) / "stale"
@@ -149,9 +149,11 @@ class GeneratorCliTests(unittest.TestCase):
     @unittest.skipUnless(GENERATES, GENERATES_REASON)
     def test_missing_footprint_library_reports_the_override_or_file(self):
         with tempfile.TemporaryDirectory() as directory, \
-                mock.patch("revision_policy.DEFAULT_OUT", directory), \
+                mock.patch("revision_policy.PHANTASM_ROOT", directory), \
                 mock.patch.object(sys, "argv", ["pcb.py", "--unplaced"]):
-            shutil.copy(constraints.revision_schematic(), directory)
+            project = Path(directory) / DEFAULT_REVISION
+            project.mkdir()
+            shutil.copy(constraints.revision_schematic(), project)
             for path, message in ((Path(directory) / "missing", "KICAD_FOOTPRINT_DIR"),
                                   (Path(directory), r"\.kicad_mod")):
                 with self.subTest(path=path), mock.patch.object(pcb_footprints, "FP_DIR", str(path)), \
