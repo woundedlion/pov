@@ -665,7 +665,7 @@ A strand of points spans the sphere, including hidden cap nodes. Each row drags 
 
 ### Thrusters
 
-A central distorted ring (`Plot::DistortedRing`) warps and spins; periodic random "fires" kick it onto a new axis and bloom a pair of opposed thrust rings (`Plot::Ring`) that expand from a sub-pixel seed and fade out. The central ring draws each column at the pose and warp interpolated from the frame it last drew; a fire resets the warp, so that frame draws its current endpoint. Thrust rings keep the pose captured at their spawn and read growth and fade from their age at each column's time; a new spawn draws at the current endpoint.
+A central distorted ring (`Plot::DistortedRing`) warps and spins. Periodic random "fires" kick it onto a new axis and bloom a pair of opposed thrust rings (`Plot::Ring`) that expand from a sub-pixel seed and fade out. The central ring interpolates pose, warp and fade-in opacity from its previous draw at each column's time. A fire holds only the warp at its current endpoint. Thrust rings keep the pose captured at their spawn and read growth and fade from their age at each column's time. A new spawn draws at the current endpoint.
 
 **Parameters**: Radius, Alpha
 

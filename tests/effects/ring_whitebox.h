@@ -71,7 +71,7 @@ struct ThrustersWhiteBox {
     for (const auto &[scenario, label] : {
              std::pair{Scenario::MAIN_INNER_RADIUS, "main inner radius"},
              std::pair{Scenario::MAIN_NO_HISTORY, "main no history"},
-             std::pair{Scenario::MAIN_FIRE_HOLD, "main fire hold"},
+             std::pair{Scenario::MAIN_FIRE_HOLD, "main fire during fade"},
              std::pair{Scenario::MAIN_FRAME_WRAP, "main frame wrap"},
              std::pair{Scenario::THRUSTER_MOTION, "thruster motion"},
              std::pair{Scenario::THRUSTER_BIRTH, "thruster birth"},
@@ -100,14 +100,16 @@ struct ThrustersWhiteBox {
           effect.t_global = scenario == Scenario::MAIN_FRAME_WRAP ? 0 : 5;
           const auto previous = typename FX::RingEndpoint{
               first, 0.48f, 0.27f,
-              scenario == Scenario::MAIN_FRAME_WRAP ? 31 : 4};
+              scenario == Scenario::MAIN_FRAME_WRAP ? 31 : 4,
+              scenario == Scenario::MAIN_FIRE_HOLD ? 0.1f : 1.0f};
           const bool has_history = scenario != Scenario::MAIN_NO_HISTORY;
           if (has_history)
             effect.ring_history.capture(previous);
           if (scenario == Scenario::MAIN_FIRE_HOLD)
             effect.on_fire_thruster();
           const auto current = typename FX::RingEndpoint{
-              last, effect.amplitude, effect.warp_phase, effect.t_global};
+              last, effect.amplitude, effect.warp_phase, effect.t_global,
+              scenario == Scenario::MAIN_FIRE_HOLD ? 0.9f : 1.0f};
           auto start = has_history ? previous : current;
           if (scenario == Scenario::MAIN_FIRE_HOLD) {
             start.amplitude = current.amplitude;
@@ -135,7 +137,7 @@ struct ThrustersWhiteBox {
             if (timed) {
               Spacetime::geometry_counters = {};
               if (main_ring)
-                effect.draw_ring(canvas, 1.0f);
+                effect.draw_ring(canvas, current.opacity);
               else
                 effect.draw_thruster(
                     canvas, slot, slot.radius_at(),
@@ -163,8 +165,10 @@ struct ThrustersWhiteBox {
                                     math::slerp(start.pose, last, time));
               };
               auto shade = [&](const math::Vector &v, Fragment &f) {
-                f.color = Color4(effect.palette.get_color(dot_key(v.x)),
-                                 effect.params.alpha);
+                f.color =
+                    Color4(effect.palette.get_color(dot_key(v.x)),
+                           effect.params.alpha *
+                               std::lerp(start.opacity, current.opacity, t));
               };
               RingTemporalOracle::frozen(canvas, vertex, shade, rows, t,
                                          stride);

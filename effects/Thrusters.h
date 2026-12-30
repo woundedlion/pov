@@ -314,7 +314,7 @@ private:
    */
   void draw_ring(Canvas &c, float opacity) {
     const RingEndpoint current{orientation.get(), amplitude, warp_phase,
-                               t_global};
+                               t_global, opacity};
     RingEndpoint start = ring_history.start(current);
     if (warp_reset) {
       start.amplitude = current.amplitude;
@@ -330,17 +330,23 @@ private:
     HS_PROFILE(th_ring_draw);
     math::Basis basis = math::make_basis(orientation.get(), ring_vec);
 
-    auto fragment_shader = [this, opacity](const math::Vector &v, Fragment &f) {
+    const bool flat = Spacetime::flat_surface();
+    const float alpha_start = params.alpha * (flat ? opacity : start.opacity);
+    const float alpha_delta = params.alpha * opacity - alpha_start;
+    auto fragment_shader = [this, alpha_start, alpha_delta](
+                               const math::Vector &v, Fragment &f, float t) {
       // The LUT is keyed by dot(X_AXIS, v), which is v.x for unit v.
-      f.color = Color4(palette.get_color(dot_key(v.x)), params.alpha * opacity);
+      f.color = Color4(palette.get_color(dot_key(v.x)),
+                       alpha_start + alpha_delta * t);
     };
 
     auto shift = [&current](float t) {
       return ring_fn(t, current.phase, current.amplitude, current.frame);
     };
     const Render::DistortedRing ring(Render::Ring(basis, params.radius), shift);
-    if (Spacetime::flat_surface()) {
-      Plot::DistortedRing::draw<W, H>(filters, c, ring, fragment_shader);
+    if (flat) {
+      auto still = Plot::detail::frame_end_shader(fragment_shader);
+      Plot::DistortedRing::draw<W, H>(filters, c, ring, still);
       return;
     }
     ScratchScope pose_storage(scratch_arena_b);
@@ -380,6 +386,7 @@ private:
     float amplitude = 0.0f; /**< Drawn warp amplitude. */
     float phase = 0.0f;     /**< Drawn spatial phase, radians. */
     int frame = 0;          /**< Drawn modulation frame. */
+    float opacity = 0.0f;   /**< Sprite fade factor. */
   };
   Spacetime::Retained<RingEndpoint> ring_history;
   bool warp_reset = false; /**< A fire changed the warp since the last draw. */
