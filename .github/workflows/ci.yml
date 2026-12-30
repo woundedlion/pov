@@ -727,7 +727,7 @@ jobs:
         run: |
           $installer = Join-Path $env:RUNNER_TEMP 'kicad-10.0.4-x86_64.exe'
           $url = 'https://github.com/KiCad/kicad-source-mirror/releases/download/10.0.4/kicad-10.0.4-x86_64.exe'
-          Invoke-WebRequest -Uri $url -OutFile $installer
+          Invoke-WebRequest -Uri $url -OutFile $installer -MaximumRetryCount 3 -RetryIntervalSec 5
           $expected = '0542f21d8f33d4bc530768c97bfe1ecd495a88050b361d1864c12b1e7c9430cd'
           if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne $expected) {
             throw 'KiCad installer SHA256 does not match the pinned release'
