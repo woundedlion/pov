@@ -473,7 +473,7 @@ struct WarpPolicyFor<PolarParams, B, K, T> {
                                           Pullback::Warp::LinearPolar, 1>;
 };
 
-/** @brief Authored warp topology.
+/** @brief Wave-shear warp with authored topology.
  * @tparam B Frame binding.
  * @tparam K Resource key.
  * @tparam T Whether path length is tracked. */
@@ -482,7 +482,7 @@ struct WarpPolicyFor<Warp::AuthoredWaveShearParams, B, K, T> {
   using Type = Warp::ConfiguredWaveShear<
       WarpProvider<B, K, Warp::AuthoredWaveShearParams, T>>;
 };
-/** @brief Authored warp topology.
+/** @brief Vector-noise warp with authored topology.
  * @tparam B Frame binding.
  * @tparam K Resource key.
  * @tparam T Whether path length is tracked. */
@@ -491,7 +491,7 @@ struct WarpPolicyFor<Warp::AuthoredVectorNoiseParams, B, K, T> {
   using Type = Warp::ConfiguredVectorNoise<
       WarpProvider<B, K, Warp::AuthoredVectorNoiseParams, T>>;
 };
-/** @brief Authored warp topology.
+/** @brief Polar-chart warp with authored topology.
  * @tparam B Frame binding.
  * @tparam K Resource key.
  * @tparam T Whether path length is tracked. */
@@ -500,7 +500,7 @@ struct WarpPolicyFor<Warp::AuthoredPolarParams, B, K, T> {
   using Type = Warp::ConfiguredPolarChart<
       WarpProvider<B, K, Warp::AuthoredPolarParams, T>>;
 };
-/** @brief Authored warp topology.
+/** @brief Curl-flow warp with authored topology.
  * @tparam B Frame binding.
  * @tparam K Resource key.
  * @tparam T Whether path length is tracked. */
@@ -600,7 +600,7 @@ struct SurfacePolicyFor<SymmetricParams, B, T, K> {
       Pullback::Surface::Symmetric<SurfaceProvider<B, SymmetricParams, T, K>>;
 };
 /**
- * @brief Authored surface topology.
+ * @brief Curl-noise surface with authored topology.
  * @tparam B Frame binding.
  * @tparam T Whether path length is tracked.
  * @tparam K Parameter resource key.
@@ -611,7 +611,7 @@ struct SurfacePolicyFor<AuthoredSurfaceNoiseParams, B, T, K> {
       SurfaceProvider<B, AuthoredSurfaceNoiseParams, T, K>>;
 };
 /**
- * @brief Authored surface topology.
+ * @brief Direct-noise surface with authored topology.
  * @tparam B Frame binding.
  * @tparam T Whether path length is tracked.
  * @tparam K Parameter resource key.

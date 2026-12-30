@@ -94,10 +94,7 @@ struct InstanceId {
   uint32_t stable_hash;    ///< instance_hash() of the pair.
 };
 
-/** @brief FNV-1a over the instance label, a separator, and the operator id.
- *  @param instance Instance label.
- *  @param operator_id Operator id.
- *  @return The pair's stable hash. */
+/** @brief Stable hash of a chain entry's instance label and operator id. */
 using Pullback::instance_hash;
 
 /** @brief One ordered layer's authored spatial/displacement transition. */

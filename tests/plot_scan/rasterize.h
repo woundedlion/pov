@@ -206,8 +206,7 @@ inline void test_rasterize_planar_arc_registers_track_drawn_arc() {
   ScratchScope sc(plot_arena());
   Fragments points;
 
-  // Non-seam planar disk edge: colatitude 0.3 -> 1.3 across azimuths, so the
-  // rendered edge bows well clear of its chord.
+  // This planar disk edge avoids the seam and renders longer than its chord.
   math::Basis basis =
       math::make_basis(math::Quaternion(), math::Vector(0, 1, 0));
   const math::Vector ends[] = {disk_point(basis, 0.3f, 0.0f),

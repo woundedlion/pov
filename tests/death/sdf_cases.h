@@ -534,7 +534,7 @@ inline void case_face_scratch_retargeted_by_whole_face_cull() {
                         math::Vector(0.45f, 1, 0).normalized()});
 }
 
-/** @brief Lattice preparation rejects a shell count equal to MAX_SHELLS. */
+/** @brief Lattice preparation rejects the value past `ShellCount::THREE`. */
 inline void case_lattice_shells_oob() {
   SDF::Lattice::Settings settings;
   settings.shells =

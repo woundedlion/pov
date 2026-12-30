@@ -81,7 +81,7 @@ inline void test_planar_one_pass_matches_forward_difference() {
     }
   }
   HS_EXPECT_GT(checked, 1000);
-  // Length bounds are the fast_sinf/fast_cosf normalization budget.
+  // The position length bound allows for fast trig. Tangents are normalized.
   HS_EXPECT_LE(worst_len, 5e-3f);
   HS_EXPECT_LE(worst_pos, 1e-5f);
   HS_EXPECT_LE(worst_tan_len, 5e-3f);

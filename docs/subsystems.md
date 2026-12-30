@@ -716,11 +716,15 @@ Such a node reports `SDF::mixed_solidity` and `is_solid == false`; the scan
 rasterizer keeps, per sample, the child it would cover more (`Union`,
 `SmoothUnion`) or less (`Intersection`) and draws it through that child's own AA
 path. `Subtract` tracks the minuend's solidity, so a solid carved by a stroke
-(or the reverse) is legal. `SmoothUnion` adds a compile-time rule,
-`blends_smoothly`: its weld term needs a real signed distance
-outside the surface, so `Ring`, `DistortedRing`, `FlatDistortedRing` and `Face`
-— which clamp to a far sentinel past their reject band — cannot be its children,
-directly or nested inside a combinator.
+(or the reverse) is legal.
+
+`SmoothUnion` requires each child to satisfy `blends_smoothly` at compile time.
+Its weld term needs a real signed distance outside the surface. `Ring`,
+`DistortedRing`, `FlatDistortedRing` and `Face` clamp to a far sentinel past
+their reject band, so they fail this requirement. `Union`, `SmoothUnion`,
+`Intersection` and `AngularRepeat` pass the requirement on to their children.
+`Subtract` requires it only of the minuend. The rings and faces can serve as
+the subtrahend because the weld reads only its interior distance.
 
 ### Scan Rasterization Primitives (`scan.h`)
 

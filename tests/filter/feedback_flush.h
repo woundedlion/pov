@@ -438,7 +438,7 @@ inline void test_feedback_flush_melt_warp_displaces_south() {
   HS_EXPECT_LT(row_sum(R), peak / 4);
 }
 
-/** @brief Rotates a cap sample about the Z axis.
+/** @brief Rotates a direction about the Z axis.
  * @param v Sample direction.
  * @param angle Rotation in radians.
  * @return Rotated direction. */
@@ -448,7 +448,7 @@ inline math::Vector cap_rotation(const math::Vector &v, float angle) {
   return math::Vector(c * v.x - s * v.y, s * v.x + c * v.y, v.z);
 }
 
-/** @brief Fixed rotation of the north cap.
+/** @brief Fixed 0.1 rad rotation about the Z axis.
  * @param v Sample direction.
  * @return Warped direction. */
 inline math::Vector north_cap_rotation_warp(const math::Vector &v,

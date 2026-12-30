@@ -254,7 +254,9 @@ struct LegFixture {
   /** Palette bank shared by departure and arrival. */
   MeshPaletteBank bank;
   /** Classified departure mesh. */
-  PolyMesh seed, endpoint; /**< Classified arrival mesh. */
+  PolyMesh seed;
+  /** Classified arrival mesh. */
+  PolyMesh endpoint;
   /** Shuffled palette indices by class slot. */
   std::array<int, Animation::OpLeg::PALETTES> slots;
   /** Number of departure faces. */

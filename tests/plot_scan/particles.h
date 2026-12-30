@@ -208,8 +208,8 @@ inline std::vector<Pixel> render_particle_trail(const StubParticle &particle,
 /**
  * @brief Verifies ParticleSystem::draw rasterizes only the active prefix's trails
  *        and stamps the per-particle registers (v2 source index, v3 life ratio).
- * @details Under the default register mappers both are constant across the
- * trail.
+ * @details v3 is constant across a trail, as is v2 with the default
+ * `particle_v2` mapper.
  */
 inline void test_particle_system_draws_active_trails_with_registers() {
   constexpr int W = 288, H = 144;

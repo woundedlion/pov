@@ -319,8 +319,7 @@ static inline ClipCutBounds make_clip_cut_bounds(const ClipRegion &cr,
 }
 
 /**
- * @brief Arc fractions where a geodesic edge crosses the clip band's row and
- *        column boundaries.
+ * @brief Arc fractions where a geodesic edge crosses the padded clip band.
  * @param a Edge start (unit sphere point).
  * @param b Edge end (unit sphere point).
  * @param es Shared setup from make_geodesic_edge_span(a, b); must have an axis.
@@ -328,9 +327,11 @@ static inline ClipCutBounds make_clip_cut_bounds(const ClipRegion &cr,
  * @param ts Output, up to GEODESIC_CLIP_MAX_SPLITS fractions in (0, 1),
  *        ascending and separated enough that no piece is degenerate.
  * @return Number of fractions written.
- * @details Every resulting piece lies wholly inside or wholly outside the row
- * band, and the column band when `es.azimuth_bounded`; azimuth-unbounded edges
- * get no column cuts. Column cuts sit `CLIP_CUT_COL_PAD` outside the band.
+ * @details Cuts follow the padded row boundaries and, when `es.azimuth_bounded`,
+ * the padded column boundaries. Azimuth-unbounded edges get no column cuts.
+ * A piece can straddle a padded boundary when a cut within
+ * `EPS_GEODESIC_SEGMENT` of another cut or an endpoint is folded away.
+ * Column cuts sit `CLIP_CUT_COL_PAD` outside the band.
  * Row cuts sit `CLIP_CUT_ROW_PAD` outside it, with an extra
  * `GEODESIC_ROW_AA_PAD` at the top. Both row cuts clamp to the canvas.
  * Both solves run against pos(ang) = a·cos(ang) + cross(axis, a)·sin(ang) over

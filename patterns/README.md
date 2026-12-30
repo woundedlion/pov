@@ -47,8 +47,9 @@ runtime clocks, prepared frames and approximation oracles live only in the C++
 effect.
 
 Scalar parameters use binary32 storage. The catalog assigns each scalar a
-`LINEAR`, `LOG_POSITIVE`, `SHORTEST_PERIODIC` or `SNAP` curve. `SNAP` scalars
-hold the departing value until their path group completes.
+`LINEAR`, `LOG_POSITIVE`, `SHORTEST_PERIODIC` or `SNAP` curve. A document may
+override a scalar's curve with `SNAP`. A `SNAP` scalar holds the departing
+value until its path group completes.
 
 Discrete choices — color mappings and topology fields — use enum8 storage
 with `MIXED_ENUM` interpolation. During a Lerp, `palette-mapping` and the
@@ -71,6 +72,10 @@ to the outgoing and incoming falls. `FADE` and `COLLAPSE`
 apply the envelope `|1 - 2p|` to the eased progress `p`. Only `LERP` uses the
 path policy. `SNAP` switches immediately regardless of duration.
 
+A parameter's path group is its `interpolation.group`, or its ID if omitted.
+`PARALLEL` advances all groups together. `STAGGERED_ORDERED` runs the groups
+in the order given by `groups`, which must list each group exactly once.
+
 Timed `CRUMBLE` and `MELT` edges need at least five ticks. `CRUMBLE` accepts
 `noise`, which controls grain release jitter. `MELT` accepts `viscosity`,
 which controls the initial resistance to motion. Both controls are optional
@@ -88,7 +93,8 @@ the reveal.
 `choreography.dwell` gives each preset's hold in ticks (1–65535), lists every
 preset when present and is required for promotion. In a promoted multi-preset
 bank, a preset departs by at most one edge, to its successor in that order, and
-a timed departure is shorter than its dwell.
+a timed departure is shorter than its dwell. Promotion requires a `PARALLEL`
+policy for timed `LERP` edges.
 
 Each entry in `absent_edge_fallback` must be `SNAP` or `REJECT`. The workbench
 uses `manual` for preset stepping (**Next**) and `automatic` for **Play**.
@@ -155,8 +161,9 @@ inspect its graph and current preset settings.
 
 `fishbowl.shader.json` is a standalone study. Load it with **Open…** in the
 Shader Workbench to edit the full spherical Lissajous curve. The Source
-picker lists only promoted documents. **Weave** controls
-crossing shadows, while **Repeats** and **Black gap** control the palette
+picker offers Scratch Chain and the promoted documents. An opened or linked
+file appears as the current source. **Weave** controls crossing shadows,
+while **Repeats** and **Black gap** control the palette
 bands along the curve. The separate Fishbowl effect traces the curve with a
 growing, fading trail.
 

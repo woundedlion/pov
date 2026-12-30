@@ -287,12 +287,13 @@ inline float face_azimuth_pad(int w, float sin_phi) {
 /** Per-row span bound for shapes without a `sdf_max_spans` specialization. */
 inline constexpr size_t INTERVAL_SPAN_CAP = 32;
 
-/** A scanline span [start, end) in fractional column units. An aggregate, so
- *  a span buffer's slots are left uninitialized when the buffer is constructed.
+/** Half-open azimuth span [start, end) in fractional columns for scanline
+ *  sinks and radians for face coverage. Span buffer slots remain uninitialized
+ *  when the buffer is constructed.
  */
 struct Interval {
-  float start; /**< Span start column. */
-  float end;   /**< Span end column. */
+  float start; /**< Span start. */
+  float end;   /**< Span end. */
 };
 
 /** Per-row child span buffer for `AngularRepeat`. */

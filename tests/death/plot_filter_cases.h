@@ -1189,7 +1189,8 @@ inline void case_mobius_placement_nonfinite_endpoint() {
   placement.reset();
 }
 
-/** @brief Polyline column chains require composed poses when transform is not identity. */
+/** @brief Polyline column chains require a `PoseTable` when the pipeline has
+ *         a world stage that can move points. */
 inline void case_polyline_column_chains_missing_poses() {
   constexpr int W = 32, H = 16;
   DeathEffect effect(W, H);

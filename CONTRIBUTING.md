@@ -161,8 +161,9 @@ protected branch's `CI green` status is the authoritative correctness gate.
   commit. The wasm32 operator catalog check runs first and builds only its
   exporter with Emscripten. The default checks include lint, provenance and
   undocumented-member coverage with pinned Doxygen. Matching source changes
-  trigger a focused native build and tests, the physical display plot/scan
-  test, or a Phantasm firmware size check.
+  trigger a focused native build and tests, a run of the `scan`, `plot_scan`,
+  `sdf` and `filter` modules at the physical display profile, or a Phantasm
+  firmware size check.
   Regenerate a stale catalog with
   `cmake --build --preset wasm-release --target regenerate_engine_catalog`.
   GitHub runs the full optimized, WASM, firmware and API documentation jobs.
@@ -241,8 +242,9 @@ protected branch's `CI green` status is the authoritative correctness gate.
   to include the Chromium capture-descent and PNG-decoder parity tests; first run `npm ci` and `npx playwright install chromium`.
 - **Native variants and coverage:** `sanitizers` runs the whole suite under
   ASan and UBSan. `thread-sanitizer` runs the concurrency modules under TSan,
-  compiles the targets excluded from the default build and runs plot/scan at
-  the physical display profile. `optimized-tests` runs the optimized flavours,
+  compiles the targets excluded from the default build and runs `scan`,
+  `plot_scan`, `sdf` and `filter` at the physical display profile.
+  `optimized-tests` runs the optimized flavours,
   including the death harness with `NDEBUG`. `code-coverage` enforces aggregate
   and directory coverage and runs the generated-table pins. The full Windows
   suite is the manual local CI job `windows-tests`. Pre-push runs the focused

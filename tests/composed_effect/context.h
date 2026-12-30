@@ -799,10 +799,9 @@ inline void check_slider_registration(const char *name) {
  * @brief Pins the schema-versioned snapshot contract of one specialization.
  * @tparam E Composed effect class template.
  * @param name Effect name, for the failure context.
- * @details Covers the round trip, adoption of a whole moved parameter set, and
- * the rejections: an older and a newer schema version, a non-finite field,
- * an out-of-range numeric field, and invalid topology or palette
- * selectors. Every rejection preserves the captured parameters.
+ * @details Covers the round trip and adoption of a set with every tabled
+ * field moved. Rejected schema versions, non-finite or out-of-range fields
+ * and invalid topology or palette selectors preserve the captured parameters.
  */
 template <template <int, int> class E>
 inline void check_snapshot_contract(const char *name) {
@@ -820,8 +819,7 @@ inline void check_snapshot_contract(const char *name) {
   HS_EXPECT_TRUE(effect.restore_parameters(captured));
   verify_params_equal(effect.serialize_parameters().params, captured.params);
 
-  // Every family the parameter set names has to make the crossing, so the whole
-  // set moves off its authored values at once.
+  // Move tabled fields, palette mapping and mode, and noise recipe settings.
   typename FX::ParameterSnapshot moved = captured;
   moved.params.visit([&]<typename Resource>(auto &family) {
     if constexpr (Pullback::HasFields<typename Resource::Family>)

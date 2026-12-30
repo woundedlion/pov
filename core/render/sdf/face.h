@@ -67,7 +67,7 @@ struct FaceScratchBuffer {
       planes; /**< Compacted great-circle normals during bounds; then admitted
                   sector rays (unit direction x/y, minimum radius z). */
   std::array<Interval, MAX_INTERVALS>
-      intervals;                       /**< Azimuth coverage intervals. */
+      intervals;                       /**< Azimuth coverage (radians). */
   std::array<float, MAX_VERTS> thetas; /**< Per-vertex azimuth angles. */
   std::array<float, MAX_VERTS>
       inv_edge_lengths_sq; /**< Reciprocal squared edge lengths. */

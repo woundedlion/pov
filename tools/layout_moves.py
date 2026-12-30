@@ -285,7 +285,7 @@ def compose(ref, recipe, proposals, resolved=None):
     candidate = dict(unpinned(recipe), departure=combined)
     try:
         if intervals:
-            # Legacy intervals execute before steady block expansion. Only
+            # Departure intervals execute before steady block expansion. Only
             # full planning can reproduce their interaction with later slots.
             plan = lref.check_incumbent_recipe(ref, candidate).resolved
             if plan is None:

@@ -123,10 +123,11 @@ nor release repairs source files. Rev 1.3 release is not supported.
 
 Repair a **separate copy of the whole project**, retaining its library tables
 but not its `candidate.json` (the repair tools refuse hash-manifested directories).
-Run `heal_zones.py` on the copy and review the diff. In KiCad, restore ENIG,
-inspect the stackup and update the PCB from its schematic. Resolve placement
-and library differences as needed. Refill all zones, save and close KiCad. Run
-`heal_clearance.py` on the saved project file before validation.
+Use the `heal_zones.py` command above to read the original board and write the
+repaired board into the copy. Review the diff between the two boards. In KiCad,
+restore ENIG, inspect the stackup and update the copied PCB from its schematic.
+Resolve placement and library differences as needed. Refill all zones, save and
+close KiCad. Run `heal_clearance.py` on the saved project file before validation.
 
 Validation and release refill zones in a disposable copy before all copper
 gates, retaining both original and evaluated source hashes. They never change

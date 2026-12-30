@@ -21,7 +21,7 @@ inline void expect_rejects(const Config &config, const char *clause) {
 }
 
 /**
- * @brief Pins protocol position helpers and default timing constants.
+ * @brief Checks the test ring-distance helper and the shipping timing constants.
  */
 inline void test_helpers() {
   HS_EXPECT_EQ(circ_dist(287, 0, 288), 1);

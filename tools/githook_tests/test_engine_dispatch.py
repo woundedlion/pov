@@ -1,4 +1,4 @@
-"""Exercise the optional engine-completion notification without network access."""
+"""Exercise the engine-completion notification without network access."""
 
 import os
 from pathlib import Path
