@@ -47,6 +47,16 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def parse_build(line, where):
+    """Read the slot, build time, window, budget and signed margin from a build record."""
+    row = BUILD.fullmatch(line)
+    require(row is not None, f"{where}: malformed build")
+    idx, build, window, budget, margin = map(int, row.groups())
+    require(window >= build > 0 and budget - window == margin,
+            f"{where}: invalid build window accounting at row {idx}")
+    return idx, build, window, budget, margin
+
+
 def verify_receipt(path, payload, source, image):
     """Verify the uploaded firmware and captured serial transcript against the run log."""
     log = receipt_path(path)
@@ -90,11 +100,8 @@ def inspect_log(path, roster, expected):
     overruns = 0
     for line in payload.splitlines():
         if line.startswith("build idx="):
-            row = BUILD.fullmatch(line)
-            require(row is not None, f"{path}: malformed build")
-            idx, build, window, budget, margin = map(int, row.groups())
-            require(window >= build > 0 and budget - window == margin and margin > 0,
-                    f"{path}: setup margin invalid at row {idx}")
+            idx, _, _, _, margin = parse_build(line, path)
+            require(margin > 0, f"{path}: setup margin invalid at row {idx}")
             builds.append((idx, margin))
         if line.startswith("overrun"):
             counter = OVERRUN.fullmatch(line)

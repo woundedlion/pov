@@ -23,7 +23,7 @@ from parse_phantasm_profile import (
     DISPLAY_WINDOW_US, FRAME, PROVENANCE, SCREEN_MARKER, SELECTION, raw_payload, receipt_path,
     require_continuous_capture,
 )
-from qualify_phantasm import BUILD, require, verify_upload
+from qualify_phantasm import parse_build, require, verify_upload
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_ERROR_US = 100
@@ -53,12 +53,9 @@ def read_capture(path, roster, *, prefix):
                     f"{path}: invalid selection")
             index = int(row[1])
         elif line.startswith("build idx="):
-            row = BUILD.fullmatch(line)
-            require(row and index is not None and int(row[1]) == (index + builds) % len(roster),
-                    f"{path}: unexpected build")
-            _, build, window, budget, margin = map(int, row.groups())
-            require(0 < build <= window and budget - window == margin > 0,
-                    f"{path}: invalid setup margin")
+            idx, _, _, _, margin = parse_build(line, path)
+            require(index is not None and idx == (index + builds) % len(roster), f"{path}: unexpected build")
+            require(margin > 0, f"{path}: setup margin invalid at row {idx}")
             builds += 1
         elif line.startswith("ft "):
             row = FRAME.fullmatch(line)

@@ -16,6 +16,18 @@ import qualify_phantasm as qualify
 import phantasm_report as report
 
 
+class BuildRecordTests(unittest.TestCase):
+    def test_rejects_short_window_and_inconsistent_margin(self):
+        for window, margin in ((49, 51), (60, 39)):
+            line = f"build idx=2 build=50 window={window} budget=100 margin={margin} us"
+            with self.subTest(line=line), self.assertRaisesRegex(ValueError, "invalid build window accounting at row 2"):
+                qualify.parse_build(line, "capture")
+
+    def test_preserves_negative_margin(self):
+        line = "build idx=2 build=50 window=101 budget=100 margin=-1 us"
+        self.assertEqual(qualify.parse_build(line, "capture"), (2, 50, 101, 100, -1))
+
+
 class Qualification(unittest.TestCase):
     def setUp(self):
         fixture = tempfile.TemporaryDirectory()

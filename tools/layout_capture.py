@@ -261,16 +261,11 @@ def parse_hardware_capture(
             rpm = int(sel_rpm)
             active_predecessor = "boot"
         elif line.startswith("build idx="):
-            matched_build = qualify_phantasm.BUILD.fullmatch(line)
-            qualify_phantasm.require(matched_build is not None, f"{log_path}: malformed build")
-            idx, build_us, window_us, budget_us, margin_us = map(int, matched_build.groups())
+            build = qualify_phantasm.parse_build(line, log_path)
+            idx = build[0]
             qualify_phantasm.require(
                 expected_index is not None and idx == expected_index,
                 f"{log_path}: unexpected playlist build at row {idx}",
-            )
-            qualify_phantasm.require(
-                window_us >= build_us > 0 and budget_us - window_us == margin_us,
-                f"{log_path}: invalid build window accounting at row {idx}",
             )
             if active_build is not None:
                 prev_idx, prev_build, prev_window, prev_budget, prev_margin = active_build
@@ -304,7 +299,7 @@ def parse_hardware_capture(
                     )
                 )
                 active_predecessor = prev_effect
-            active_build = (idx, build_us, window_us, budget_us, margin_us)
+            active_build = build
             active_frames = {}
             last_frame = 1
             active_overrun_start = cumulative_overruns
