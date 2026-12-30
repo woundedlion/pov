@@ -2254,7 +2254,7 @@ def _replay_finalists(ring: _RingReplay, starts: Sequence[dict[str, int]]) -> No
             session.budget_hit = True
             break
         item = session.pending.pop(0)
-        observation = ring.replay(item, 1, len(session.pending), int(item["refined"]))
+        observation = ring.replay(item, 1, len(session.pending), int("estimate" in item))
         session.save()
         if (not observation or not options.phases.local or item["refined"]
                 or not session.pending or session.expired()):

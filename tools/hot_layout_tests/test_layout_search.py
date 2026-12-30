@@ -483,9 +483,9 @@ class SearchPhaseTests(TempDirCase):
     def test_finalists_are_repaired_once_across_an_interruption(self):
         starts = [{"a": color} for color in (1, 2, 3, 4)]
         for observed_us, interrupt_at, first, second in (
-            (20.0, 0, [], [(1, 0), (101, 1), (2, 1), (3, 1)]),
-            (20.0, 1, [(1, 0)], [(101, 1), (2, 1), (3, 1)]),
-            (5.0, 1, [(1, 0)], [(2, 1), (3, 1), (4, 1)]),
+            (20.0, 0, [], [(1, 0), (101, 1), (2, 0), (3, 0)]),
+            (20.0, 1, [(1, 0)], [(101, 1), (2, 0), (3, 0)]),
+            (5.0, 1, [(1, 0)], [(2, 0), (3, 0), (4, 0)]),
         ):
             with self.subTest(observed_us=observed_us, interrupt_at=interrupt_at):
                 (self.root / "finalists.json").unlink(missing_ok=True)
