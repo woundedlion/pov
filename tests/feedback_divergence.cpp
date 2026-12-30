@@ -16,7 +16,7 @@
  *   (with the change)       feedback_divergence --dump alt.bin
  *                           feedback_divergence --compare base.bin alt.bin
  *
- * --check-comparator <base> <alt> verifies equal dumps, mutates one byte in
+ * `--check-comparator base alt` verifies equal dumps, mutates one byte in
  * alt, and requires the comparator to reject it; alt must be disposable.
  *
  * Emission and noise advance are pure functions of the frame index.
@@ -47,14 +47,16 @@ constexpr size_t HEADER_BYTES = 3 * sizeof(int);
 
 /** @brief One preset's flush driver: fixed seed, deterministic emission. */
 struct Run {
-  using Stage = Filter::Pixel::Feedback<W, H>;
-  using Pipe = Pipeline<W, H, Stage>;
+  using Stage = Filter::Pixel::Feedback<W, H>; ///< Feedback filter.
+  using Pipe = Pipeline<W, H, Stage>;          ///< Split-frame pipeline.
 
+  /// Display and feedback buffers for the preset.
   hs_test::StubEffect fx{W, H, pipeline_config<Pipe>()};
-  Feedback::Style style;
-  Animation::NoiseParams noise;
-  Pipe pipe{Stage(style)};
+  Feedback::Style style;        ///< Local preset copy.
+  Animation::NoiseParams noise; ///< Noise state borrowed by the style.
+  Pipe pipe{Stage(style)};      ///< Pipeline bound to the local style.
 
+  /** @param s Preset to initialize. */
   explicit Run(const Feedback::Style &s) : style(s) {
     style.noise = &noise;
     style.sync_noise();
@@ -62,7 +64,7 @@ struct Run {
     pipe.get<Stage>().init_storage(persistent_arena);
   }
 
-  // Saturated primaries drive the gamut-clip path.
+  /** @brief Publishes the saturated tile pattern for the first read. */
   void seed() {
     {
       Canvas c(fx);
@@ -93,7 +95,11 @@ struct Run {
     fx.advance_display();
   }
 
-  // Fresh geometry keeps the image from decaying to black.
+  /** @brief Adds a moving disk to the feedback image.
+   * @tparam Frame Split-frame plotter type.
+   * @param plotter Active plotter.
+   * @param c Target canvas.
+   * @param frame Index selecting the disk position and colour. */
   template <typename Frame>
   static void emit(Frame &plotter, Canvas &c, int frame) {
     static constexpr Pixel PRIMARIES[] = {
@@ -114,6 +120,8 @@ struct Run {
       }
   }
 
+  /** @brief Advances noise and publishes one feedback frame.
+   * @param frame Emission frame index. */
   void step(int frame) {
     noise.time += 1.0f / 16.0f;
     {
@@ -132,6 +140,11 @@ const struct {
                {"LooseWormhole", Feedback::Style::LooseWormhole()}};
 constexpr int NPRESET = static_cast<int>(std::size(PRESETS));
 
+/** @brief Reports a dump failure and attempts to remove the partial file.
+ * @param f Open dump stream, or null after close.
+ * @param path Dump path.
+ * @param operation Failed operation for the diagnostic.
+ * @return Failure status. */
 int fail_dump(FILE *f, const char *path, const char *operation) {
   fprintf(stderr, "%s: cannot %s divergence dump\n", path, operation);
   if (f && fclose(f) != 0)
@@ -141,7 +154,10 @@ int fail_dump(FILE *f, const char *path, const char *operation) {
   return 1;
 }
 
-/** @brief Writes every frame of every preset to `path`. */
+/** @brief Writes a frame sequence for each preset.
+ * @param path Output dump path.
+ * @param frames Frames per preset.
+ * @return Zero on success or one on failure. */
 int dump(const char *path, int frames) {
   FILE *f = fopen(path, "wb");
   if (!f) {
@@ -183,6 +199,11 @@ int dump(const char *path, int frames) {
   return 0;
 }
 
+/** @brief Reads a dump or exits on malformed or missing input.
+ * @param path Input dump path.
+ * @param frames Receives the frame count per preset.
+ * @param np Receives the preset count.
+ * @return Packed RGB codes in preset, frame and pixel order. */
 std::vector<uint16_t> load(const char *path, int &frames, int &np) {
   FILE *f = fopen(path, "rb");
   if (!f) {
@@ -307,6 +328,7 @@ int compare(const char *pa, const char *pb) {
   return equal ? 0 : 1;
 }
 
+/** @brief Prints supported command lines. */
 void usage() {
   printf(
       "usage: feedback_divergence --dump <file> [frames]\n"
@@ -316,6 +338,10 @@ void usage() {
 
 } // namespace
 
+/** @brief Captures feedback, compares dumps or checks the comparator.
+ * @param argc Argument count.
+ * @param argv Command and file arguments.
+ * @return Zero on success, nonzero on mismatch or error. */
 int main(int argc, char **argv) {
   if (argc >= 3 && std::strcmp(argv[1], "--dump") == 0) {
     int frames = 1000;

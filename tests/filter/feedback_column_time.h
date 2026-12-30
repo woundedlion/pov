@@ -169,19 +169,25 @@ inline void test_feedback_split_frame_covers_odd_quarter_turn() {
   check.operator()<44>();
 }
 
-/** @brief Shared source pattern for feedback oracles. */
+/** @brief Shared source pattern for feedback oracles.
+ * @param p Sample direction.
+ * @return Normalized RGB channels. */
 inline std::array<float, 3> feedback_oracle_pattern(const math::Vector &p) {
   return {0.5f + 0.35f * sinf(2.1f * p.x + 0.7f * p.z + 0.3f),
           0.5f + 0.35f * sinf(1.7f * p.y - 1.3f * p.x + 1.1f),
           0.5f + 0.35f * sinf(1.9f * p.z + 0.9f * p.y - 0.4f)};
 }
 
-/** @brief Clamps and rounds a feedback channel to a 16-bit code. */
+/** @brief Clamps and rounds a feedback channel to a 16-bit code.
+ * @param channel Unrounded channel code.
+ * @return Nearest representable code. */
 inline uint16_t quantize_feedback_channel(float channel) {
   return static_cast<uint16_t>(hs::clamp(channel, 0.0f, 65535.0f) + 0.5f);
 }
 
-/** @brief Mean of the normalized RGB channels. */
+/** @brief Mean of the normalized RGB channels.
+ * @param pixel Source pixel.
+ * @return Mean channel intensity in [0, 1]. */
 inline double feedback_oracle_channel_mean(const Pixel &pixel) {
   return (static_cast<double>(pixel.r) + pixel.g + pixel.b) / (3.0 * 65535.0);
 }

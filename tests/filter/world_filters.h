@@ -14,6 +14,7 @@
 
 namespace hs_test::filter_tests {
 
+/// Selected-copy base for replication trait checks.
 using CopyBase = Filter::World::SelectedCopy<Filter::World::Replicate<32>>;
 static_assert(!std::is_default_constructible_v<CopyBase>);
 static_assert(!std::is_copy_constructible_v<CopyBase>);
@@ -31,9 +32,10 @@ static_assert(std::is_copy_assignable_v<Filter::World::VertexReplicate<4>>);
  * @brief One tap emitted by a World filter.
  */
 struct Tap3D {
-  math::Vector v;   /**< Emitted world-space position. */
-  Pixel c;          /**< Emitted colour. */
-  float age, alpha; /**< Emitted age and alpha. */
+  math::Vector v; /**< Emitted world-space position. */
+  Pixel c;        /**< Emitted colour. */
+  /** Emitted sample age. */
+  float age, alpha; /**< Emitted opacity. */
 };
 
 static_assert(std::is_constructible_v<Filter::World::Mobius,

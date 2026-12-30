@@ -18,18 +18,24 @@ namespace hs_test::filter_tests {
 // Feedback rendering and spherical-field interpolation
 // ============================================================================
 
-/** @brief Owns one feedback style and its pipeline. */
+/** @brief Owns one feedback style and its pipeline.
+ * @tparam W,H Canvas dimensions. */
 template <int W, int H> struct FeedbackFixture {
   ::Feedback::Style style; ///< Filter configuration.
   Pipeline<W, H, Filter::Pixel::Feedback<W, H>> pipeline; ///< Borrows style.
 
+  /** @param configured Style to copy into the fixture. */
   explicit FeedbackFixture(const ::Feedback::Style &configured)
       : style(configured), pipeline(Filter::Pixel::Feedback<W, H>(style)) {}
   FeedbackFixture(const FeedbackFixture &) = delete;
   FeedbackFixture &operator=(const FeedbackFixture &) = delete;
 };
 
-/** @brief Creates unity-fade feedback with optional style edits. */
+/** @brief Creates unity-fade feedback with optional style edits.
+ * @tparam W,H Canvas dimensions.
+ * @tparam Overrides Style editor type.
+ * @param overrides Callable applied to the initial style.
+ * @return Fixture owning the edited style. */
 template <int W, int H, typename Overrides = std::identity>
 FeedbackFixture<W, H> feedback_fixture(Overrides overrides = {}) {
   auto style = unity_feedback_style();
@@ -37,7 +43,9 @@ FeedbackFixture<W, H> feedback_fixture(Overrides overrides = {}) {
   return FeedbackFixture<W, H>(style);
 }
 
-/** @brief Flushes one feedback frame and advances its display buffer. */
+/** @brief Flushes one feedback frame and advances its display buffer.
+ * @param fx Effect owning the display buffers.
+ * @param pipe Feedback pipeline. */
 inline void flush_once(hs_test::StubEffect &fx, auto &pipe) {
   {
     Canvas canvas(fx);
@@ -46,7 +54,10 @@ inline void flush_once(hs_test::StubEffect &fx, auto &pipe) {
   fx.advance_display();
 }
 
-/** @brief Seeds and publishes a red intensity ramp across canvas rows. */
+/** @brief Seeds and publishes a red intensity ramp across canvas rows.
+ * @tparam W,H Canvas dimensions.
+ * @param fx Effect owning the display buffers.
+ * @param scale Red channel codes per row. */
 template <int W, int H>
 inline void seed_row_ramp(hs_test::StubEffect &fx, float scale) {
   {
@@ -142,7 +153,8 @@ inline void expect_pole_row_collapsed(hs_test::StubEffect &fx, int w, int y,
   }
 }
 
-/** @brief Checks a pole row retains a lone sample and leaves its neighbor dark. */
+/** @brief Checks a pole row retains a lone sample and leaves its neighbor dark.
+ * @param south Whether to probe the south pole. */
 inline void check_feedback_pole_sample(bool south) {
   constexpr int W = 32, H = 16;
   const int row = south ? H - 1 : 0;
@@ -426,19 +438,30 @@ inline void test_feedback_flush_melt_warp_displaces_south() {
   HS_EXPECT_LT(row_sum(R), peak / 4);
 }
 
+/** @brief Rotates a cap sample about the Z axis.
+ * @param v Sample direction.
+ * @param angle Rotation in radians.
+ * @return Rotated direction. */
 inline math::Vector cap_rotation(const math::Vector &v, float angle) {
   const float c = std::cos(angle);
   const float s = std::sin(angle);
   return math::Vector(c * v.x - s * v.y, s * v.x + c * v.y, v.z);
 }
 
+/** @brief Fixed rotation of the north cap.
+ * @param v Sample direction.
+ * @return Warped direction. */
 inline math::Vector north_cap_rotation_warp(const math::Vector &v,
                                             const ::Feedback::Style &) {
   return cap_rotation(v, 0.1f);
 }
 
+/// Current cap rotation in radians.
 inline float animated_cap_rotation_angle = 0.0f;
 
+/** @brief Rotation by the current cap angle.
+ * @param v Sample direction.
+ * @return Warped direction. */
 inline math::Vector animated_cap_rotation_warp(const math::Vector &v,
                                                const ::Feedback::Style &) {
   return cap_rotation(v, animated_cap_rotation_angle);
@@ -636,6 +659,9 @@ inline void test_feedback_antipodal_poles() {
   HS_EXPECT_NEAR(fx.get_pixel(0, H - 1).r, 0.0f, 100.0f);
 }
 
+/** @brief Longitude-dependent shift in both angles.
+ * @param v Sample direction.
+ * @return Warped direction. */
 inline math::Vector midpoint_test_warp(const math::Vector &v,
                                        const ::Feedback::Style &) {
   const math::Spherical s(v);
@@ -686,6 +712,9 @@ inline void test_feedback_half_res_warp_uses_pair_midpoint() {
   }
 }
 
+/** @brief Oscillating shift along a meridian.
+ * @param v Sample direction.
+ * @return Warped direction. */
 inline math::Vector metric_row_test_warp(const math::Vector &v,
                                          const ::Feedback::Style &) {
   const math::Spherical s(v);
@@ -897,7 +926,9 @@ inline void test_spherical_field_layout_angular_error() {
 }
 
 /** @brief Displaces longitude alone, alternating a near-half-turn against a
- * small opposing step so adjacent controls straddle the seam correction. */
+ * small opposing step so adjacent controls straddle the seam correction.
+ * @param v Sample direction.
+ * @return Shifted direction at the original latitude. */
 inline math::Vector opposed_seam_warp(const math::Vector &v,
                                       const ::Feedback::Style &) {
   const math::Spherical s(v);
@@ -1166,6 +1197,8 @@ inline void test_feedback_warp_cache_matches_uncached() {
  *        ±W/2 wrap: theta += PI + 0.3*sin(theta). Adjacent coarse warp-field
  *        columns land on opposite wrap branches while the true (unwrapped)
  *        field stays smooth.
+ * @param v Sample direction.
+ * @return Shifted direction at the original latitude.
  */
 inline math::Vector antipodal_ripple_warp(const math::Vector &v,
                                           const ::Feedback::Style &) {
@@ -1282,13 +1315,17 @@ inline void test_feedback_translucent_flush_matches_opaque_blend() {
 /** @brief Captures custom feedback fades under an eighth-turn longitude
  * rotation. */
 struct FeedbackFadeProbe {
-  static inline std::vector<float> fades;
+  static inline std::vector<float> fades; ///< Observed fades in call order.
+  /** @param point Sample direction.
+   * @return Direction shifted by an eighth-turn in longitude. */
   static math::Vector warp(const math::Vector &point,
                            const ::Feedback::Style &) {
     const math::Spherical coordinates(point);
     return math::Vector(
         math::Spherical(coordinates.theta + math::PI_F / 4, coordinates.phi));
   }
+  /** @param fade Feedback multiplier to record.
+   * @return Gray pixel encoding the multiplier. */
   static Pixel color(const Pixel &, float fade, const ::Feedback::Style &) {
     fades.push_back(fade);
     const auto encoded = frac_to_q16(fade);

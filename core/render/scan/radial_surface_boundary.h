@@ -23,13 +23,15 @@ public:
     float y; ///< Vertical chart coordinate.
   };
 
-  /** @brief One unreplicated candidate first-arrival segment. */
+  /** @brief One unreplicated candidate first-arrival segment.
+   * @details The unclipped segment's unwrapped endpoint arguments bound
+   * the candidate. Knot edges leave both angles at zero. */
   struct Candidate {
     Point a;                   ///< First segment endpoint.
     Point b;                   ///< Second segment endpoint.
-    float start_angle = 0;     ///< Optional unwrapped first argument.
-    float finish_angle = 0;    ///< Optional unwrapped second argument.
-    bool angles_known = false; ///< Whether endpoint arguments are supplied.
+    float start_angle = 0;     ///< Unclipped start angle in radians.
+    float finish_angle = 0;    ///< Unclipped end angle in radians.
+    bool angles_known = false; ///< True for exact, unclipped endpoint angles.
     bool knot = false;         ///< Whether this is a knot-edge minimum.
     /// Source interval, or knot index for knot boundaries.
     int origin_interval = 0;

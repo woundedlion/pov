@@ -336,7 +336,7 @@ inline constexpr TwistedTorusCase TWISTED_TORUS_COMMON_CASES[] = {
     {"max twist", 0.45, 0.14, 0.35, 8},
     THIN_TORUS_CASE};
 
-/** @brief Pins march distances against an independently sampled surface. */
+/** @brief An independently sampled surface bounds march distances from above. */
 inline void test_warped_volume_distance_is_sphere_trace_safe() {
   using CalibratedTorus = SDF::WarpedVolume<SDF::Torus, SDF::Warp::TorusTwist>;
   static_assert(!CalibratedTorus::CORRECT_AXIS);

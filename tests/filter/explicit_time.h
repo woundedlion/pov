@@ -24,6 +24,7 @@ namespace hs_test::filter_tests {
  * @param start Starting angle, radians.
  * @param half_turns Frame rotation in half-turns.
  * @param steps Substeps after the previous end pose.
+ * @return Orientation history including both endpoints.
  */
 inline math::Orientation<> spin_history(float start, float half_turns,
                                         int steps) {

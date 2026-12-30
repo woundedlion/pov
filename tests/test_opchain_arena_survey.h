@@ -27,8 +27,8 @@ using Solids::Recipe;
 
 /** One surveyed row. */
 struct Row {
-  const char *name;
-  ChainPeaks peaks;
+  const char *name; ///< Registry entry name.
+  ChainPeaks peaks; ///< Arena high-water marks for the recipe.
 };
 
 /**

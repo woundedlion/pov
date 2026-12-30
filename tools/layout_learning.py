@@ -155,8 +155,8 @@ class ResidualModel:
         correction = np.clip(design @ self.weights, -self.limit, self.limit)
         distance = np.max(abs(z - bounded), axis=1, initial=0)
         novelty = np.minimum(1.0, distance)
-        # Outside the training range, rely increasingly on physical replay.
         if self.use_fetch:
+            # Outside the training range, approach the fetch estimate.
             correction = fetch + correction / (1.0 + distance)
         leverage = np.einsum("ij,ij->i", design @ self.covariance, design)
         return correction, self.noise * np.sqrt(1 + leverage + novelty)

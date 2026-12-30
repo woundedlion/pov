@@ -379,7 +379,8 @@ records the frame's motion bound. Screen anchors
 along each edge carry quadratic motion through the frame start, middle and end.
 Coherent chord samples solve their column crossing directly; other chords emit
 each column they reach at that column's time. An anchor interval takes a
-display pole's chart instead when it lies within `POLE_PIECE_ROWS` of a pole,
+display pole's chart when its distance from the pole is less than
+`POLE_PIECE_ROWS` plus its row margin (the interval's arc in rows plus one),
 when its motion would bend more than `POLAR_TIME_ERROR_PX` row pitches over
 the frame at its latitude, or when an alternating-radius contour's chart-straight
 interval bends more than `POLAR_RADIAL_BEND_PX` row pitches.

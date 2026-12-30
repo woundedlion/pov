@@ -297,7 +297,7 @@ constexpr float MAX_PIXEL_DELTA = MAX_MEASURED_PIXEL_DELTA + PIXEL_DELTA_MARGIN;
  * @param st Statistics of the swap.
  * @param measured_changed_frac The swap's calibrated changed fraction; its
  *        ceiling adds CHANGED_FRAC_RELATIVE_MARGIN times that value.
- * @param measured_max_band The swap's calibrated deepest changed band.
+ * @param measured_max_band The swap's calibrated widest changed band, in pixels.
  */
 inline void expect_within_envelope(const SeamStats &st,
                                    double measured_changed_frac,

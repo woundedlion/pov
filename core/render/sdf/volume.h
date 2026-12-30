@@ -280,7 +280,7 @@ struct Twist {
   /**
    * @brief Analytical normal correction via the chain rule (once per hit).
    * @param p Query point.
-   * @param base_n Unwarped surface normal.
+   * @param base_n Unwarped surface normal, unit length.
    * @param s Precomputed context (radial distance in the XZ plane).
    * @return The corrected unit normal accounting for the warp.
    */
@@ -369,6 +369,8 @@ concept VolumeWarp =
 /**
  * @brief The volume-SDF interface WarpedVolume's generic path calls.
  * @tparam T Candidate base shape type.
+ * @details Outside the shape, `distance()` must be 1-Lipschitz and must
+ * not exceed the true distance to the surface.
  */
 template <typename T>
 concept VolumeShape = requires(const T &s, const math::Vector &p) {

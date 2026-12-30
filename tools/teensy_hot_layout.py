@@ -1,11 +1,10 @@
 """PlatformIO pre-build hook: two-pass link that lays out hot flash code.
 
-For an env linked by tools/phantasm.ld, the link becomes: a probe link with
-empty tools/hot_layout.py fragments, the layout plan written from the probe, the
-final link with those fragments, the call stubs moved into the recipe's order,
-and the hot-layout gate on the final image. The
-probe never reads a previous plan, so one source tree always yields one layout
-for a given recipe.
+Environments linked by tools/phantasm.ld probe with empty layout fragments.
+tools/hot_layout.py writes the plan from that probe for the final link.
+Only env:phantasm applies the recipe's stub group size, call stub order and
+placement check. The hot-layout gate checks the final image in all these
+environments.
 
 HS_HOT_LAYOUT_RECIPE names a recipe file that replaces tools/phantasm_layout.json.
 HS_HOT_LAYOUT_FORCE_PROBE, when non-empty, relinks an up-to-date image.

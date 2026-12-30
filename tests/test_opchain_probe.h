@@ -1,10 +1,11 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Geometry and provenance checks for IslamicStars' op-chain build recipes.
  */
 #pragma once
+
+/** @file
+ * @brief Geometry and provenance checks for IslamicStars' op-chain recipes. */
 
 #include <algorithm>
 #include <cmath>
@@ -47,7 +48,9 @@ using Solids::OpStep;
 // Geometry helpers
 // ---------------------------------------------------------------------------
 
-/** @brief Face-vertex offset table for a PolyMesh, in emission order. */
+/** @brief Builds face-vertex offsets in emission order.
+ * @param m Source mesh.
+ * @param out Receives the first index of each face in the packed list. */
 inline void face_offsets(const PolyMesh &m, std::vector<size_t> &out) {
   out.assign(m.face_counts.size(), 0);
   size_t off = 0;
@@ -57,13 +60,19 @@ inline void face_offsets(const PolyMesh &m, std::vector<size_t> &out) {
   }
 }
 
-/** @brief Unit vertex-average centroid of every face, in emission order. */
+/** @brief Computes unit vertex-average centroids in emission order.
+ * @param m Source mesh.
+ * @param out Receives one centroid per face. */
 inline void face_centroids(const PolyMesh &m, std::vector<math::Vector> &out) {
   out.resize(m.face_counts.size());
   MeshOps::face_centroids_into(m, out.data());
 }
 
-/** @brief Whether SDF::PreparedFace rejects a face outright (collapsed or off-band). */
+/** @brief Tests a face for collapse or off-band rejection.
+ * @param m Source mesh.
+ * @param off First index of the face in the packed list.
+ * @param n Vertex count.
+ * @return True for a culled face, false for an oversized or retained face. */
 inline bool face_is_culled(const PolyMesh &m, size_t off, int n) {
   if (static_cast<size_t>(n) > SDF::FaceScratchBuffer::MAX_VERTS)
     return false;
@@ -86,11 +95,16 @@ struct SeedSite {
                    Arena &b); /**< Chain prefix up to the probed leg. */
 };
 
+/** @brief Builds the Hankin seed for chamfer.
+ * @param a Mesh arena.
+ * @param b Scratch arena.
+ * @return Recipe prefix mesh before chamfer. */
 inline PolyMesh probe_ticosa_hk58(Arena &a, Arena &b) {
   return recipe_step_seed<Solids::TRUNCATED_ICOSAHEDRON_HK58_CHAMFER63_RECIPE,
                           Solids::Op::CHAMFER>(a, b);
 }
 
+/// Chamfer sweep seeds.
 inline constexpr SeedSite CHAMFER_SITES[] = {
     {"cube", Solids::Platonic::cube},
     {"dodecahedron", Solids::Platonic::dodecahedron},
@@ -180,7 +194,13 @@ inline void test_chamfer_zero_area_birth_limit() {
   }
 }
 
-/** @brief Accumulates outward winding and inter-sample normal continuity. */
+/** @brief Accumulates outward winding and inter-sample normal continuity.
+ * @param mesh Current mesh sample.
+ * @param off Packed face offsets.
+ * @param prev_normal Previous area vectors, replaced with the current ones.
+ * @param min_outward Minimum cosine between a face normal and its radial axis.
+ * @param min_normal_dot Minimum cosine between successive face normals.
+ * @param min_area Optional minimum area-vector length. */
 inline void update_orientation_sample(const PolyMesh &mesh,
                                       const std::vector<size_t> &off,
                                       std::vector<math::Vector> &prev_normal,
@@ -280,12 +300,17 @@ inline void test_chamfer_sweep_holds_topology() {
 // birth floor.
 // ---------------------------------------------------------------------------
 
+/** @brief Builds the relaxed ambo seed for truncation.
+ * @param a Mesh arena.
+ * @param b Scratch arena.
+ * @return Recipe prefix mesh before truncation. */
 inline PolyMesh probe_ticosa_ambo_relax(Arena &a, Arena &b) {
   return recipe_step_seed<
       Solids::TRUNCATED_ICOSAHEDRON_AMBO_RELAX_TRUNCATE001_HANKIN59_RECIPE,
       Solids::Op::TRUNCATE>(a, b);
 }
 
+/// Truncation seeds for the birth sweep.
 inline constexpr SeedSite TRUNCATE_SITES[] = {
     {"truncatedIcosahedron_ambo_relax_truncate001", probe_ticosa_ambo_relax},
 };
@@ -363,6 +388,7 @@ inline void test_truncate001_birth_sweep_holds_topology() {
 // self-intersect, so positive outward face area only holds on the near side.
 // ---------------------------------------------------------------------------
 
+/// Truncation seeds for the sweep past the ambo pinch.
 inline constexpr SeedSite FAR_TRUNCATE_SITES[] = {
     {"truncatedIcosahedron_truncate50d_ambo_dual",
      Solids::Archimedean::truncated_icosahedron},
@@ -523,6 +549,9 @@ struct ChainSite {
   size_t count;        /**< Number of steps. */
 };
 
+/** @brief Visits each lowered Islamic solid recipe.
+ * @tparam Fn Chain visitor type.
+ * @param fn Receives a chain whose steps live for the call. */
 template <typename Fn> inline void for_each_shipping_chain(Fn &&fn) {
   constexpr size_t MAX_STEPS =
       Solids::max_lowered_step_count(Solids::islamic_registry);
@@ -659,6 +688,10 @@ inline void test_build_chain_prefix_provenance() {
 /**
  * @brief Checks two-face edge incidence, Euler characteristic 2, positive-area
  *        faces, and near-unit vertices.
+ * @param m Mesh under test.
+ * @param a Compiled mesh arena.
+ * @param b Scratch arena.
+ * @param face_count Receives the compiled face count on success.
  * @return Whether the packed face ranges and indices are valid.
  */
 inline bool check_manifold_landing(const PolyMesh &m, Arena &a, Arena &b,

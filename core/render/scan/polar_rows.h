@@ -251,7 +251,7 @@ struct FrozenGrainKeys {
 
 /** @brief Per-draw polar displacement, independent of the shader's pose.
  * @details Borrows one column from scratch arena B for its lifetime.
- * Knotwork preparation can fill arena A. Shade columns sequentially.
+ * Shade columns sequentially.
  * @tparam W Display width.
  * @tparam H Display height. */
 template <int W, int H> struct CrumbleRows {

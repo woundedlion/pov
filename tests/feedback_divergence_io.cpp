@@ -2,6 +2,10 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief Fault injection for divergence dump writes and closes. */
+
+/** Suppress Windows CRT warnings for standard C file functions. */
 #define _CRT_SECURE_NO_WARNINGS
 // These headers must precede the fwrite/fclose interposition macros.
 #include "tests/test_fixture.h"
@@ -15,11 +19,17 @@
 #include <vector>
 
 namespace {
-int write_count = 0;
-int close_count = 0;
-int failed_write = 0;
-bool failed_close = false;
+int write_count = 0;       ///< Write attempts in this dump.
+int close_count = 0;       ///< Close attempts in this dump.
+int failed_write = 0;      ///< One-based short write index, or zero to disable.
+bool failed_close = false; ///< Whether to report a close failure.
 
+/** @brief Shortens the selected write by one element.
+ * @param data Source buffer.
+ * @param size Bytes per element.
+ * @param count Requested element count.
+ * @param stream Dump stream.
+ * @return Elements written. */
 size_t fault_fwrite(const void *data, size_t size, size_t count, FILE *stream) {
   ++write_count;
   if (write_count == failed_write)
@@ -27,6 +37,9 @@ size_t fault_fwrite(const void *data, size_t size, size_t count, FILE *stream) {
   return std::fwrite(data, size, count, stream);
 }
 
+/** @brief Closes the dump and optionally simulates a close error.
+ * @param stream Dump stream.
+ * @return EOF for an injected failure, otherwise the close status. */
 int fault_fclose(FILE *stream) {
   ++close_count;
   const int status = std::fclose(stream);
@@ -42,6 +55,10 @@ int fault_fclose(FILE *stream) {
 #undef fclose
 #undef fwrite
 
+/** @brief Checks that failed dumps leave no partial files.
+ * @param argc Argument count.
+ * @param argv Program name and dump path.
+ * @return Zero on success, one on test failure, two on invalid usage. */
 int main(int argc, char **argv) {
   if (argc != 2)
     return 2;

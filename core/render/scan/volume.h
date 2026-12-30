@@ -368,10 +368,13 @@ struct Volume {
    * @param aa_width Clearance in world units at which coverage reaches zero.
    * @details Fragment age is not forwarded; plots carry age 0.
    *
-   * Shape concept:
-   *   std::pair<Vector, Vector> ray_to_local(const Vector &ro, const Vector
-   *   &vd) const; Vector origin_to_local(const Vector &ro) const; float
-   *   distance(const Vector &local_point) const;
+   * Shape concept
+   * @code
+   * std::pair<Vector, Vector> ray_to_local(const Vector &ro, const Vector &vd) const;
+   * Vector origin_to_local(const Vector &ro) const;
+   * float distance(const Vector &local_point) const;
+   * void check_trace_preconditions() const; // optional
+   * @endcode
    *
    * Fragments are plotted at pixel centers by integer coordinates, so the
    * pipeline receives no sub-pixel positions from this draw.
@@ -470,7 +473,7 @@ public:
    * @param bounds_center Bounds centre at the current endpoint, unit length.
    * @param bounds_radius Bounds radius.
    * @param shape Volume shape.
-   * @param frag_fn Shader invoked per covered pixel.
+   * @param frag_fn Shader invoked once per shaded surface, up to twice per pixel.
    * @param max_steps Sphere-tracing step limit.
    * @param aa_width Coverage band width.
    * @param columns The volume's placement per sweep fraction.
@@ -497,7 +500,7 @@ public:
    * @param bounds_center Bounds centre at the current endpoint, unit length.
    * @param bounds_radius Bounds radius.
    * @param shape Volume shape.
-   * @param frag_fn Shader invoked per covered pixel.
+   * @param frag_fn Shader invoked once per shaded surface, up to twice per pixel.
    * @param max_steps Sphere-tracing step limit.
    * @param aa_width Coverage band width.
    * @param columns The volume's placement per sweep fraction.
@@ -525,7 +528,7 @@ private:
    * @param bounds_center Bounds centre at the current endpoint, unit length.
    * @param bounds_radius Bounds radius.
    * @param shape Volume shape.
-   * @param frag_fn Shader invoked per covered pixel.
+   * @param frag_fn Shader invoked once per shaded surface, up to twice per pixel.
    * @param max_steps Sphere-tracing step limit.
    * @param aa_width Coverage band width.
    * @param columns The volume's placement per sweep fraction.
@@ -573,7 +576,7 @@ private:
    * @param bounds_center Bounds centre at the current endpoint, unit length.
    * @param bounds_radius Bounds radius including the unscaled AA halo.
    * @param shape Volume shape.
-   * @param frag_fn Shader invoked per covered pixel.
+   * @param frag_fn Shader invoked once per shaded surface, up to twice per pixel.
    * @param max_steps Sphere-tracing step limit.
    * @param aa_width Coverage band width on screen.
    * @param columns The volume's placement per sweep fraction.

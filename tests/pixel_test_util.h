@@ -1,10 +1,11 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Shared pixel comparison and framebuffer helpers for the native test suites.
  */
 #pragma once
+
+/** @file
+ * @brief Shared pixel comparison and framebuffer helpers for native tests. */
 
 #include "core/color/color.h"
 #include "core/color/baked_palette.h"
@@ -42,13 +43,16 @@ struct DepthPalette {
   }
 };
 
-/** @brief Owns an arena-backed bake of a palette source. */
+/** @brief Owns an arena-backed bake of a palette source.
+ * @tparam Source Default-constructible palette source. */
 template <typename Source> struct PaletteFixture {
+  /// Aligned storage for the baked palette.
   alignas(std::max_align_t)
       std::array<uint8_t, BakedPalette::required_arena_bytes()> buffer;
-  Arena arena{buffer.data(), buffer.size()};
-  BakedPaletteStorage palette;
+  Arena arena{buffer.data(), buffer.size()}; ///< Palette allocator.
+  BakedPaletteStorage palette;               ///< Baked lookup table.
 
+  /** @brief Bakes the default source into fixture storage. */
   PaletteFixture() { palette.bake(arena, Source{}); }
 };
 
@@ -69,6 +73,9 @@ inline bool is_black(const Pixel &p) {
   return p.r == 0 && p.g == 0 && p.b == 0;
 }
 
+/** @brief Checks RGB equality within the fast-math channel tolerance.
+ * @param actual Pixel under test.
+ * @param red,green,blue Expected 16-bit channel codes. */
 #define HS_EXPECT_PIXEL(actual, red, green, blue)                              \
   HS_EXPECT_LE(                                                                \
       hs_test::max_channel_gap((actual), Pixel((red), (green), (blue))),       \
@@ -274,18 +281,19 @@ inline uint64_t frame_hash(const Fx &fx, uint64_t hash = HASH_SEED64) {
 
 /** @brief RGB totals, brightness-weighted row sum and circular column moment. */
 struct RenderFingerprint {
-  std::array<uint64_t, 3> channels{};
-  uint64_t row = 0;
-  double column_cos = 0.0;
-  double column_sin = 0.0;
+  std::array<uint64_t, 3> channels{}; ///< RGB channel sums.
+  uint64_t row = 0;                   ///< Energy-weighted row sum.
+  double column_cos = 0.0;            ///< Cosine moment of column energy.
+  double column_sin = 0.0;            ///< Sine moment of column energy.
 
+  /** @return Sum of all three channel totals. */
   uint64_t energy() const { return channels[0] + channels[1] + channels[2]; }
 };
 
 /** @brief Exact channel hash and spatial fingerprint of a render sequence. */
 struct RenderFold {
-  uint64_t hash = HASH_SEED64;
-  RenderFingerprint fingerprint{};
+  uint64_t hash = HASH_SEED64;     ///< Running channel hash.
+  RenderFingerprint fingerprint{}; ///< Spatial moments and RGB totals.
 };
 
 /** @brief Sum of a pixel's RGB channels.
@@ -625,24 +633,27 @@ inline uint64_t frame_energy(const std::vector<Pixel> &frame) {
 
 /** @brief Exact and aggregate channel-error statistics for two captures. */
 struct FrameErrorStats {
-  size_t compared_pixels = 0;
+  size_t compared_pixels = 0;      ///< Pixels compared across all spans.
   size_t lit_reference_pixels = 0; /**< Reference pixels that are not black. */
   size_t coverage_mismatches = 0;  /**< Pixels black in exactly one capture. */
-  size_t different_pixels = 0;
-  size_t different_channels = 0;
-  uint32_t max_absolute_error = 0;
-  uint64_t total_absolute_error = 0;
-  uint64_t total_squared_error = 0;
-  int first_different_pixel = -1; /**< Index across all compared spans. */
+  size_t different_pixels = 0;     ///< Pixels with a channel mismatch.
+  size_t different_channels = 0;   ///< Unequal channel pairs.
+  uint32_t max_absolute_error = 0; ///< Largest channel gap.
+  uint64_t total_absolute_error = 0; ///< Sum of channel gaps.
+  uint64_t total_squared_error = 0;  ///< Sum of squared channel gaps.
+  int first_different_pixel = -1;    /**< Index across all compared spans. */
 
+  /** @return True if every compared pixel matches. */
   bool exact() const { return different_pixels == 0; }
 
+  /** @return Mean absolute error per channel in 16-bit code units. */
   double mean_absolute_error() const {
     const size_t channels = compared_pixels * 3;
     return channels == 0 ? 0.0
                          : static_cast<double>(total_absolute_error) / channels;
   }
 
+  /** @return RMS error per channel in 16-bit code units. */
   double root_mean_squared_error() const {
     const size_t channels = compared_pixels * 3;
     return channels == 0

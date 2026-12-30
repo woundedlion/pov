@@ -180,9 +180,8 @@ private:
    * @param a Starting point in chart coordinates.
    * @param b Ending point in chart coordinates.
    * @param stats Counters for this mask build.
-   * @param angles_known Whether endpoint angles are supplied.
-   * @param start_angle Unwrapped angle at the starting point, in radians.
-   * @param finish_angle Unwrapped angle at the ending point, in radians. */
+   * @param angles_known Whether the supplied angles bound the segment.
+   * @param start_angle,finish_angle Unwrapped angular bounds in radians. */
   template <bool COUNT>
   HS_HOT_INLINE void mark(Point a, Point b, Stats &stats, bool angles_known,
                           float start_angle, float finish_angle) {

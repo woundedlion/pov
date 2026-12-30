@@ -33,7 +33,7 @@
  *   float  fill(&t, phase)  — coverage mask; may remap the edge-distance t
  *   Color4 grade(c, phase)  — color regrade after the palette lookup
  *
- * `check_policy()` checks the signatures of these optional hooks.
+ * `Base` supplies the shading hooks. A policy may also declare optional hooks.
  *
  *   void   retarget(v)               — re-randomize per-transition state
  *   Vector warp(v, phase)            — pre-ripple unit-sphere vertex warp
@@ -47,7 +47,7 @@
  *
  * A policy defining face_offset must define face_phase; face_fade_frac is
  * Base's (1 = fade over the whole window) unless the policy shadows it.
- * Declaring an optional hook at the wrong signature is a compile error.
+ * `check_policy()` rejects any hook declared with the wrong signature.
  *
  * warp, reorder and mask_pair are contracts on the effect: a
  * NeedsClasses policy left un-reordered fades every class as one, and a Masked

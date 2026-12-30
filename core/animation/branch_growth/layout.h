@@ -134,7 +134,7 @@ struct BranchingParams {
   float tropism = 0.0f;              ///< Polar pull [-1, 1].
   float growth_speed = 2.6f;         ///< Growth speed, rad/s.
   float spawn_rate = 3.4f;           ///< Continuous spawns/s.
-  uint16_t max_active_tips = 320;    ///< Active tip cap.
+  uint16_t max_active_tips = 320;    ///< Growing chain cap, forks included.
   BranchFadeCurve fade_curve = BranchFadeCurve::AFTERGLOW; ///< Fadeout curve.
   /// Generation-0 life in seconds, bounded by packed frame capacity.
   float fade_seconds = 1.9f;

@@ -189,6 +189,8 @@ inline WarpMirrorFrame warp_mirror(In::ChainProgram &program) {
   return mirror;
 }
 
+/** @brief Affine (with and without path length) and mirror tile match
+ * their typed warps. */
 inline void test_shader_chain_parity_warp_affine_mirror() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     const In::FrameContext ctx = shared_resources().context();

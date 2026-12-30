@@ -5,8 +5,8 @@
 #pragma once
 
 /** @file
- * @brief Planar morphs across source lattices under a tracking, translating
- * affine, and River Stones cell periodicity across the longitude cut.
+ * @brief Planar source morphs under a tracking, translating affine and
+ * River Stones source morphs, preset snaps and longitude-cut periodicity.
  */
 
 #include "tests/composed_effect/context.h"

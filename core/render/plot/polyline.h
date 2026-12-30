@@ -61,6 +61,9 @@ static inline void count_trail_exact_gate_fallback() {
 struct Polyline {
   /**
    * @brief Classifies a polyline's visible edges and shared projections.
+   * @pre @p trail holds at least two points.
+   * @details The caller holds a `scratch_arena_a` scope per polyline.
+   * Storage for @p vis and @p projections lasts until that scope closes.
    * @tparam W,H Raster dimensions.
    * @tparam HoistableCull True when the pipeline has no world cull stage,
    *                       so trail positions are gated directly.
@@ -168,6 +171,9 @@ struct Polyline {
   /**
    * @brief Clips, deferred-shades, and rasterizes one prepared polyline on a
    *        frame-time pipeline.
+   * @pre @p trail holds at least two points.
+   * @details Clipping allocates from `scratch_arena_a` in the caller's
+   * per-polyline scope.
    * @tparam W,H Canvas dimensions.
    * @tparam HoistableCull True when the pipeline has no world cull stage,
    *                       so trail positions are gated directly.

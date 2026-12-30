@@ -34,12 +34,6 @@ tests/effects/ring_whitebox.h
 tests/effects/rings_temporal.h
 tests/effects/spherical_harmonics.h
 tests/fastmath_clamp_check.cpp
-tests/feedback_divergence.cpp
-tests/feedback_divergence_io.cpp
-tests/filter/explicit_time.h
-tests/filter/feedback_column_time.h
-tests/filter/feedback_flush.h
-tests/filter/world_filters.h
 tests/frame_heap_check.cpp
 tests/hd107s_test_util.h
 tests/json_test_util.h
@@ -49,7 +43,6 @@ tests/mindsplatter_whitebox.h
 tests/module_registry.h
 tests/perf_bench.cpp
 tests/periodic_surface_benchmark.cpp
-tests/pixel_test_util.h
 tests/plot_scan/column_cull.h
 tests/plot_scan/column_spans.h
 tests/plot_scan/multiline_draw.h
@@ -93,8 +86,6 @@ tests/test_mesh_raster.h
 tests/test_mindsplatter.h
 tests/test_noise.h
 tests/test_noise_field.h
-tests/test_opchain_arena_survey.h
-tests/test_opchain_probe.h
 tests/test_param_marshal.h
 tests/test_partition_seam.h
 tests/test_platform.h

@@ -133,7 +133,7 @@ struct PreparedFaceTestAccess {
 };
 
 /**
- * @brief Computes polygon distance and ray parity in double precision.
+ * @brief Computes the signed polygon distance in double precision.
  * @param face Face supplying the planar polygon.
  * @param px Probe x in the face plane.
  * @param py Probe y in the face plane.
