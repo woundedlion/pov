@@ -214,7 +214,7 @@ def checkout_revisions(checkout_roots: dict[str, Path]) -> dict[str, str]:
 def discover_daydream(root: Path) -> Path | None:
     common = subprocess.check_output(
         git_command(root, "rev-parse", "--path-format=absolute", "--git-common-dir"),
-        text=True, timeout=GIT_TIMEOUT_SECONDS).strip()
+        encoding="utf-8", timeout=GIT_TIMEOUT_SECONDS).strip()
     candidates = [Path(os.environ["DAYDREAM_DIR"])] if os.environ.get("DAYDREAM_DIR") else [
         root / "daydream", Path(common).parent.parent / "daydream"]
     revision = pinned_daydream()

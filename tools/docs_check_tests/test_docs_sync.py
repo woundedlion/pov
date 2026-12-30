@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -11,7 +12,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import docs_check as dc
 import docs_sync as ds
-from git_test_env import git_run
+from git_test_env import git_run, isolated_env
 
 
 def entries(*names):
@@ -132,6 +133,19 @@ class RepositorySync(unittest.TestCase):
 
 
 class AutoCheckout(unittest.TestCase):
+    def test_discovers_sibling_under_non_ascii_parent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory) / "Árbol"
+            root = parent / "Holosphere"
+            sibling = parent / "daydream"
+            for repo in (root, sibling):
+                repo.mkdir(parents=True)
+                git_run(repo, "init", "-q")
+            tree = git_run(sibling, "write-tree").stdout.strip()
+            with (mock.patch.dict(os.environ, isolated_env(), clear=True, DAYDREAM_DIR=""),
+                  mock.patch.object(ds, "pinned_daydream", return_value=tree)):
+                self.assertEqual(ds.discover_daydream(root), sibling.resolve())
+
     def test_auto_checkout_failure_reports_the_missing_pin(self):
         with tempfile.TemporaryDirectory() as directory:
             with mock.patch.object(ds, "discover_daydream", return_value=None):
