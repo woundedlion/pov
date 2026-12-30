@@ -1415,7 +1415,7 @@ struct ColumnPrefix<TypeList<Rotation, Projection, Rest...>> {
   using ProjectionNode = typename ProjectionLeaf::Type; ///< Projection stage.
   /// Whether the prefix can be replaced by a column basis.
   static constexpr bool SUPPORTED =
-      sizeof...(Rest) > 0 && LINEAR_COLUMN_PREFIX<RotationNode, ProjectionNode>;
+      LINEAR_COLUMN_PREFIX<RotationNode, ProjectionNode> && sizeof...(Rest) > 0;
 };
 
 /** @brief `TypeList` of the non-void types.
