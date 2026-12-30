@@ -134,7 +134,7 @@ def capture(log, roster):
     return (revision, image), completed
 
 
-def compare(roster, logs, previous):
+def compare(roster, logs):
     """Require exact full-image coverage, then sort by the new peak."""
     captures = [capture(log, roster) for log in logs]
     if len({metadata for metadata, _ in captures}) != 1:
@@ -148,8 +148,8 @@ def compare(roster, logs, previous):
                 raise ValueError(f'Duplicate slot for {slot.effect}')
             slots[slot.effect] = slot
     expected = set(roster)
-    missing = expected - (slots.keys() & previous.keys())
-    extra = (slots.keys() | previous.keys()) - expected
+    missing = expected - slots.keys()
+    extra = slots.keys() - expected
     if missing or extra:
         raise ValueError(f'Incomplete comparison. Missing {sorted(missing)}. Extra {sorted(extra)}.')
     return captures[0][0], sorted(slots.values(), key=lambda slot: (-slot.peak, slot.effect))
@@ -180,7 +180,7 @@ def write_report(args):
     """Compare the captures in `args` with the previous CSV and write both reports."""
     roster = playlist_shows(args.playlist.read_text(encoding='utf-8'))
     previous = read_previous(args.previous)
-    (source, image), slots = compare(roster, args.logs, previous)
+    (source, image), slots = compare(roster, args.logs)
     fields = ('Effect', 'New peak ms', 'Peak frame', 'Delta ms', 'Previous peak ms',
               'New spills/live', 'Previous spills/live', 'Build ms')
     source_state = ' (with uncommitted changes)' if any(slot.source_dirty for slot in slots) else ''
@@ -201,10 +201,12 @@ def write_report(args):
     ])
     rows = []
     for slot in slots:
-        prior, prior_spills = previous[slot.effect]
         render, frame = slot.peak_row
         peak = Decimal(render) / 1000
-        values = (slot.effect, f'{peak:.3f}', str(frame), f'{peak - prior:+.3f}', f'{prior:.3f}',
+        prior, prior_spills = previous.get(slot.effect, (None, 'n/a'))
+        delta = f'{peak - prior:+.3f}' if prior is not None else 'n/a'
+        prior_peak = f'{prior:.3f}' if prior is not None else 'n/a'
+        values = (slot.effect, f'{peak:.3f}', str(frame), delta, prior_peak,
                   f'{slot.spills}/{len(slot.frames)}', prior_spills, f'{slot.build_us / 1000:.3f}')
         rows.append(values)
         lines.append('| ' + ' | '.join(values) + ' |')

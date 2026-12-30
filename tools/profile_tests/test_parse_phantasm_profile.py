@@ -37,7 +37,7 @@ class FullPlaylistReportTests(unittest.TestCase):
     def test_orders_by_live_peak_and_excludes_build_time(self):
         first = self.make_log(0, 1, 50000)
         second = self.make_log(1, 0, 63500)
-        _, slots = profile.compare(['A', 'B'], [first, second], {'A': {}, 'B': {}})
+        _, slots = profile.compare(['A', 'B'], [first, second])
         self.assertEqual([(slot.effect, slot.peak, slot.spills) for slot in slots],
                          [('B', 63500, 1), ('A', 50000, 0)])
 
@@ -66,6 +66,19 @@ class FullPlaylistReportTests(unittest.TestCase):
         self.assertEqual([(r['Effect'], r['Peak frame']) for r in rows], [('B', '3'), ('A', '2')])
         self.assertEqual([(r['Effect'], r['Delta ms'], r['Previous spills/live']) for r in rows],
                          [('B', '-1.600', '3/20'), ('A', '+1.500', '0/10')])
+
+    def test_playlist_changes_only_affect_baseline_columns(self):
+        previous = self.directory / 'sweep.csv'
+        previous.write_text('Effect,Peak ms,Spills,Draws\nA,48.5,0,1\nC,65.1,1,2\n', encoding='utf-8')
+        output = self.directory / 'report.csv'
+        self.run_report(previous, output, self.make_log(0, 1, 50000), self.make_log(1, 0, 63500))
+        with output.open(encoding='utf-8', newline='') as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual([(r['Effect'], r['New peak ms'], r['Delta ms'], r['Previous peak ms'],
+                           r['Previous spills/live']) for r in rows],
+                         [('B', '63.500', 'n/a', 'n/a', 'n/a'), ('A', '50.000', '+1.500', '48.500', '0/1')])
+        markdown = output.with_suffix('.md').read_text(encoding='utf-8')
+        self.assertIn('| B | 63.500 | 2 | n/a | n/a | 1/1 | n/a |', markdown)
 
     def test_report_csv_can_be_the_next_baseline(self):
         previous = self.directory / 'sweep.csv'
@@ -96,6 +109,7 @@ class FullPlaylistReportTests(unittest.TestCase):
         other.write_text(logs[1].read_text(encoding='utf-8').replace('b' * 64, 'c' * 64), encoding='utf-8')
         columns = 'Effect,Peak ms,Spills,Draws\n'
         for name, text, captures, message in (
+                ('missing capture', columns + 'A,1,0,1\nB,1,0,1\n', logs[:1], "Missing ['B']"),
                 ('firmware', columns + 'A,1,0,1\nB,1,0,1\n', (logs[0], other), 'firmware hashes differ'),
                 ('no previous', None, logs, 'previous.csv'),
                 ('no log', columns + 'A,1,0,1\nB,1,0,1\n', (self.directory / 'gone.log',), 'gone.log'),
@@ -125,7 +139,7 @@ class FullPlaylistReportTests(unittest.TestCase):
         first = self.make_log(0, 1, 50000)
         second = self.make_log(1, 0, 63500, image='c')
         with self.assertRaisesRegex(ValueError, 'firmware hashes differ'):
-            profile.compare(['A', 'B'], [first, second], {'A': {}, 'B': {}})
+            profile.compare(['A', 'B'], [first, second])
 
     def test_rejects_mixed_segments_and_timing_roles(self):
         first = self.make_log(0, 1, 50000)
@@ -133,7 +147,7 @@ class FullPlaylistReportTests(unittest.TestCase):
             with self.subTest(changed=changed):
                 second = self.make_log(1, 0, 63500, **changed)
                 with self.assertRaisesRegex(ValueError, 'segments or timing roles differ'):
-                    profile.compare(['A', 'B'], [first, second], {'A': {}, 'B': {}})
+                    profile.compare(['A', 'B'], [first, second])
 
 
 if __name__ == "__main__":
