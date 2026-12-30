@@ -7,9 +7,16 @@ uniformly out-of-gamut cells whose corner RGB16 span exceeds 14000 codes.
 Temporal resources, retained frames and chain samples carry the matching mask
 with its table.
 
-Cached hue rows store RGB16 nodes and use the existing Q16 pixel interpolation
-along value, hue and time. Marked cached cells resolve the interpolated Lab
-base procedurally. Near the gamut-admission boundary, the sampler restores
+Cached hue rows store RGB16 nodes and use Q16 interpolation along value
+and hue. When the largest endpoint change across all Lab components and
+nodes is at most 0.005, all columns share one midpoint row without time
+interpolation. A previous midpoint row can be reused while each midpoint
+Lab component stays within 0.001 of its original baked value. For larger
+endpoint changes, full caches interpolate between rows in time using Q16
+and midpoint-only caches sample the Lab base directly.
+
+Marked cached cells resolve the interpolated Lab base procedurally.
+Near the gamut-admission boundary, the sampler restores
 the base from its owning palette endpoints before conversion; the linear-RGB admission limits remain -0.0001 and 1.0001. The separate
 canonical-base restoration guard has width 0.001. Neutral hue and alpha retain their separate
 contracts. Equivalent retained/current hue tables and masks share the current

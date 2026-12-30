@@ -53,7 +53,6 @@ tests/probe_test_util.h
 tests/pullback/color/fixture.h
 tests/pullback_manifest_check.cpp
 tests/run_tests.cpp
-tests/runtime_display_geometry_check.cpp
 tests/shader_chain/projection_ops.h
 tests/shader_chain/sample_ops.h
 tests/shader_chain/sphere_ops.h
@@ -77,13 +76,11 @@ tests/test_hyper_lattice.h
 tests/test_kaleidoscope_melt.h
 tests/test_kaleidoscope_smooth.h
 tests/test_memory.h
-tests/test_mesh_raster.h
 tests/test_mindsplatter.h
 tests/test_noise.h
 tests/test_noise_field.h
 tests/test_param_marshal.h
 tests/test_platform.h
-tests/test_pov_segmented.h
 tests/test_presets.h
 tests/test_profiling.h
 tests/test_projections.h
@@ -103,7 +100,6 @@ tests/test_styles.h
 tools/mindsplatter_palette_gen.cpp
 tools/noise_golden_export.cpp
 tools/pattern_qualification.cpp
-tools/pov_segment_map_export.cpp
 tools/pullback_capture_native.cpp
 tools/relax_bake_harness.cpp
 tools/showlength.cpp

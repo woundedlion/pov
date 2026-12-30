@@ -1041,7 +1041,8 @@ inline constexpr int RELAX_DEFAULT_ITERATIONS = 8;
  * @brief Edge-length relaxation by spring forces on the unit sphere.
  * @param mesh Source mesh, copied into the output before relaxing.
  * @param target Arena receiving the output mesh.
- * @param temp Arena holding the transient movement buffer and HalfEdgeMesh.
+ * @param temp Arena for the transient movement and orbit-start buffers and
+ *        the HalfEdgeMesh.
  * @param iterations Maximum spring-relaxation passes; stops early on
  *   convergence. Must be non-negative; 0 is a normalize-only pass-through.
  * @return Fresh relaxed PolyMesh allocated in `target`.

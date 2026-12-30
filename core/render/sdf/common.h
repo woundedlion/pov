@@ -914,7 +914,7 @@ struct DistanceResult {
    * @brief Packs the five per-pixel SDF outputs into a result.
    * @param d Signed distance (negative inside).
    * @param t_val Per-shape register; see the register table.
-   * @param rd Per-shape unsigned or supplementary distance.
+   * @param rd Per-shape register described in the register table.
    * @param ax Per-shape auxiliary value.
    * @param sz Size metric for AA-falloff normalization.
    */

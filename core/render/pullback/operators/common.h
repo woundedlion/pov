@@ -46,7 +46,10 @@ namespace Interp {
  *   ValueStateModel, PhaseClockModel or StatelessModel. State may cache
  *   parameter-derived resources in `prepare`.
  * - `Prepared` — trivially destructible per-frame block built by `prepare`.
- * - `init(State &, InstanceId)` — optional instance-state initialization.
+ * - `init(State &, InstanceId)` — instance-state initialization.
+ *   `ValueStateModel` supplies a default.
+ * - Specialize `RuntimeStateCodec<State>` in `snapshot.h` for state that
+ *   must survive a snapshot. The primary template captures nothing.
  * - `migrate(State &dst, const State &src, InstanceId)` — clones into a fresh
  *   `dst`; returns Status.
  * - `advance(State &, const Params &)` — steps per-frame clocks.

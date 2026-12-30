@@ -370,7 +370,7 @@ template <typename A, typename B> struct SmoothUnion {
    * @param res Output result; the nearer child's result with its dist reduced
    * by the cubic smin blend term.
    * @note Only `dist` is blended across the weld; the auxiliary registers
-   *       (`t`/`raw_dist`/`size`/UVs) snap to the nearer child, so a shader
+   *       (`t`/`raw_dist`/`aux`/`size`) snap to the nearer child, so a shader
    * keying off them sees a hard edge through the weld.
    * @warning Child metrics need not bound spherical clearance, so this
    *          operation supplies no sphere-tracing clearance guarantee;
@@ -513,11 +513,9 @@ template <typename A, typename B> struct Subtract {
    * @param p Point on sphere (normalized).
    * @param res Output result; max(A, -B) with B's distance negated when it
    * wins, keeping A's size metric.
-   * @note Across the carve edge only `dist` is negated and `size` is held to
-   *       A's; `t`/`raw_dist`/`aux` stay B's own parametrization, so a shader
-   *       keying off them sees a hard edge there. `raw_dist` is a per-shape
-   *       unsigned or supplementary quantity, not a signed metric, so it is
-   *       not negated with `dist`.
+   * @note When B wins, `size` stays A's and `t`/`raw_dist`/`aux` retain
+   *       B's values. Only `dist` is negated. For a `Face` subtrahend,
+   *       `raw_dist` therefore has the opposite sign to `dist`.
    * @note The carve edge is anti-aliased on one side only when B clamps to
    *       FAR_SENTINEL past its reject band (blends_smoothly == false): the
    *       sentinel loses the max, so the composite jumps from B's ramp to A's

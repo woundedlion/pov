@@ -476,7 +476,7 @@ Each burst picks a random center, so Ripple Center Azimuth and Ripple Center Pol
 
 ### KaleidoscopeHexOil
 
-A rotating spiral folded through a hexagonal-prism kaleidoscope, projected stereographically, and displaced by direct surface noise whose path length drives the hue rotation.
+A rotating spiral folded through a hexagonal-prism kaleidoscope. Direct surface noise displaces the folded sphere before stereographic projection. The displacement path length drives the hue rotation.
 
 **Parameters**: Pattern Freq, Spiral Arms, coordinate-system (plane or equirectangular), Center Azimuth and Center Polar Angle (equirectangular only), Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Surface Noise Direction, Planar Warp Speed, Affine Rotation Rate, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount
 

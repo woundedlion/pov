@@ -121,7 +121,7 @@ can still grow midpoint forks when subdivided. Relay extensions use Span Arc.
 | **Skew** | `asymmetry` | −1–1 | Favors one side in angle and, for balanced splits, length. Reverse the sign to switch sides. |
 | **Leader** | `leader_bias` | 0–1 | Chance of one longer, nearly straight continuation with shorter lateral siblings at a split. Higher values also narrow the angle of midpoint forks. |
 | **Spiral** | `spiral` | −1.5–1.5 | Adds persistent turning. Reverse the sign to curl the other way. |
-| **Ang Jit** | `angle_jitter` | 0–1 | Random variation in the spread of children and midpoint forks. |
+| **Ang Jit** | `angle_jitter` | 0–1 | Random variation in the spread of children and midpoint forks. In Single Origin it also varies the root headings. |
 | **Span Jit** | `interval_jitter` | 0–1 | Random variation in span lengths and in the placement of binary subdivision points. |
 | **Prune** | `termination_chance` | 0–0.6 | Chance of skipping extra children from the second round of splits onward, and nested midpoint forks. Preserves the first child of an endpoint split. |
 | **Tropism** | `tropism` | −1–1 | Positive values pull growth north, negative values south. In Polygon Loop it moves the root ring north or south. |

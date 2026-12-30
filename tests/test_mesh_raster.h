@@ -1,8 +1,9 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Mesh wireframe and fill rasterization tests.
+ */
+/** @file test_mesh_raster.h
+ * @brief Mesh wireframe and fill rasterization tests.
  */
 #pragma once
 
@@ -35,14 +36,10 @@
 namespace hs_test {
 namespace mesh_raster_tests {
 
-/**
- * @brief Dedicated test arenas, kept alive for the whole test so the built
- *        mesh's ArenaVectors stay valid while it is drawn.
- */
-inline uint8_t mr_seed_a[256 * 1024];
-inline uint8_t mr_seed_b[256 * 1024];
-inline uint8_t mr_geom[256 * 1024];
-inline uint8_t mr_scratch[256 * 1024];
+inline uint8_t mr_seed_a[256 * 1024];  ///< First generator arena storage.
+inline uint8_t mr_seed_b[256 * 1024];  ///< Second generator arena storage.
+inline uint8_t mr_geom[256 * 1024];    ///< Geometry and face data storage.
+inline uint8_t mr_scratch[256 * 1024]; ///< Raster scratch storage.
 
 /** @brief Fresh arena cursors over the mesh raster test buffers. */
 struct MeshRasterArenas {
@@ -701,8 +698,16 @@ inline void test_class_lut_render_matches_exact_rippled() {
  * it survives the arena reset the next bake performs.
  */
 struct BakeAccounting {
-  uint16_t luts_built, degraded, dropped_cls, dropped_faces, lowq, lut_faces;
-  size_t lut_bytes, budget, n_elig, elig_faces;
+  uint16_t luts_built, ///< Classes with an accepted table.
+      degraded,        ///< Classes with reduced grid resolution.
+      dropped_cls,     ///< Classes dropped for lack of space.
+      dropped_faces,   ///< Faces lost to budget drops.
+      lowq,            ///< Classes rejected for low predicted hit rate.
+      lut_faces;       ///< Faces covered by accepted tables.
+  size_t lut_bytes,    ///< Table bytes used.
+      budget,          ///< Table byte limit.
+      n_elig,          ///< Eligible classes.
+      elig_faces;      ///< Faces in eligible classes.
 };
 
 /**
@@ -744,6 +749,7 @@ inline BakeAccounting bake_with_budget(size_t idx, float pixel_scale,
 /**
  * @brief Every eligible (concave, shared) class ends built, low-quality, or
  *        dropped, and no run over-spends its byte budget.
+ * @param a Class counts and byte usage for one bake.
  */
 inline void expect_bake_partition(const BakeAccounting &a) {
   HS_EXPECT_EQ((size_t)a.luts_built + a.lowq + a.dropped_cls, a.n_elig);

@@ -23,6 +23,13 @@
 #include <vector>
 
 namespace {
+/**
+ * @brief Checks sampling and feedback at the display's latitude limits.
+ * @tparam W Canvas width in columns.
+ * @tparam H Canvas height in rows.
+ * @param north Expected first-row polar angle in radians.
+ * @param south Expected last-row polar angle in radians.
+ */
 template <int W, int H> void check_geometry(float north, float south) {
   HS_CONTEXT("resolution", W, H);
   HS_CONTEXT("caps-milliradians", static_cast<int>(north * 1000),
@@ -98,6 +105,7 @@ template <int W, int H> void check_geometry(float north, float south) {
     HS_EXPECT_GT(lit_south, size_t{0});
 }
 
+/** @brief Off-screen polar edges retain their world trail samples. */
 void check_polar_edge_history() {
   constexpr int W = 288, H = 144;
   HS_EXPECT_TRUE(
@@ -130,6 +138,7 @@ void check_polar_edge_history() {
                static_cast<uint32_t>(steps + 1));
 }
 
+/** @brief Pullback orientation preserves the directly rotated star's fringe. */
 void check_pulled_star_fringe() {
   constexpr int W = 288, H = 144;
   HS_EXPECT_TRUE(
@@ -161,6 +170,8 @@ void check_pulled_star_fringe() {
       HS_EXPECT_GT(pulled[i].r, 0);
 }
 
+/** @brief Runs the runtime display geometry checks.
+ * @return Zero on success, nonzero on failure. */
 int run_runtime_display_geometry() {
   if (!hs_test::require_ci_smoke_frames())
     return 1;
@@ -202,6 +213,8 @@ int run_runtime_display_geometry() {
   return fixture.result();
 }
 
+/** @brief Runs the AshCloud camera checks with inset display limits.
+ * @return Zero on success, nonzero on failure. */
 int run_ashcloud_camera() {
   hs_test::ModuleFixture fixture("AshCloud runtime camera");
   HS_EXPECT_TRUE(
@@ -216,6 +229,10 @@ int run_ashcloud_camera() {
 }
 } // namespace
 
+/** @brief Runs the selected display test module.
+ * @param argc Argument count including the executable.
+ * @param argv Executable and module name.
+ * @return Zero on success, one on test failure or two on invalid usage. */
 int main(int argc, char **argv) {
   const std::string_view module = argc == 2 ? argv[1] : "";
   if (module == "runtime_display_geometry")

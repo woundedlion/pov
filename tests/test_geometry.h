@@ -582,8 +582,8 @@ inline void test_orientation_upsample_noop_if_already_long() {
 }
 
 /**
- * @brief Verifies upsample clamps to CAPACITY when count exceeds it (the
- *        soft-degrade path) while keeping endpoints exact and writes in-bounds.
+ * @brief Upsampling past capacity clamps the length and preserves both
+ *        endpoint orientations.
  */
 inline void test_orientation_upsample_clamps_past_capacity() {
   math::Orientation<4> o;

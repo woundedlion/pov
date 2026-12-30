@@ -232,11 +232,11 @@ struct PolygonSolidTable {
       false;          ///< Unlike faces disagree at their shared corners.
   bool ready = false; ///< Whether this table has been built.
 
-  /** @brief Maps an edge-normalized face-local vector to the world.
+  /** @brief Rotates a face-local vector into world space.
    * @pre The solid must be non-Catalan.
    * @param face Frame of a face of this solid.
    * @param v Local vector with z along the face normal.
-   * @return World vector at the solid's scale. */
+   * @return World vector of the same length. */
   HS_SIZE_FLASH_MEMBER math::Vector to_world(const PolygonFaceFrame &face,
                                              math::Vector v) const {
     const int k = face.sides - knotwork_detail::MIN_POLYGON_SIDES;

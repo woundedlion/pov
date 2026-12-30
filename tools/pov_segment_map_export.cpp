@@ -1,13 +1,14 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Emits hardware/pov_segment_map.h's segment->canvas mapping as JSON on stdout:
- * per (S, N) config, each segment's arm side, LED-0 row, strip direction and
- * row traversal, plus arm-A/arm-B sampled columns and segment_clip bands per
- * canvas width. Regenerate hardware/pov_segment_map.json in a POSIX shell:
+ */
+/** @file pov_segment_map_export.cpp
+ * @brief Exports segment wiring, sampled columns and clip bands as JSON.
+ * @details Regenerate hardware/pov_segment_map.json in a POSIX shell:
+ * @code
  *   cmake --build --preset tests --target pov_segment_map_gen
  *   build/tests/tests/pov_segment_map_gen > hardware/pov_segment_map.json
+ * @endcode
  */
 #include <cstdio>
 #include <iterator>
@@ -21,20 +22,23 @@
 
 namespace {
 
+/** @brief Physical strip configuration. */
 struct Config {
   int leds;     /**< S: total LEDs across both arms. */
   int segments; /**< N: segment count (power of two <= 8). */
 };
 
-// Segment configurations the golden records.
+/// LED and segment counts in the reference map.
 constexpr Config CONFIGS[] = {
     {288, 2}, {288, 4}, {288, 8}, {8, 4}, {8, 8},
 };
 
-// Canvas widths each configuration records.
+/// Canvas widths sampled for each strip configuration.
 constexpr int WIDTHS[] = {8, 96, 288};
 
+/// Number of exported strip configurations.
 constexpr int CONFIG_COUNT = static_cast<int>(std::size(CONFIGS));
+/// Number of sampled canvas widths.
 constexpr int WIDTH_COUNT = static_cast<int>(std::size(WIDTHS));
 
 /**
@@ -110,6 +114,8 @@ void emit_x_cols(int w, const char *tail) {
 
 } // namespace
 
+/** @brief Writes the reference segment map to standard output.
+ * @return Zero on success or one on output failure. */
 int main() {
 #ifdef _WIN32
   if (_setmode(_fileno(stdout), _O_BINARY) == -1) {

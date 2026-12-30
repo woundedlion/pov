@@ -1,8 +1,9 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Host unit tests for the segmented-POV driver's pure logic.
+ */
+/** @file test_pov_segmented.h
+ * @brief Host tests for segmented POV driver logic.
  */
 #pragma once
 
@@ -292,9 +293,10 @@ inline void test_segment_clip_applies() {
   }
 }
 
-// Stand-in for Effect; the handoff only tracks ownership by address.
+/// Address-only payload for ownership checks.
 struct FakeEffect {};
 
+/// Observable events in a flywheel wake.
 enum class WakeStep : uint8_t {
   LOW,
   TICK,
@@ -305,30 +307,36 @@ enum class WakeStep : uint8_t {
   SUBMIT,
 };
 
+/// Effect stub that records display advances.
 struct WakeEffect {
-  std::vector<WakeStep> *steps = nullptr;
+  std::vector<WakeStep> *steps = nullptr; ///< Wake event log.
 
+  /// Records a display advance.
   void advance_display() { steps->push_back(WakeStep::ADVANCE); }
 };
 
+/// Scripted decisions for one flywheel tick.
 struct WakeActions {
-  bool pulse = false;
-  bool commit = false;
-  bool join_boundary = false;
-  bool dark = false;
-  bool flip = false;
-  bool zero_crossing = false;
-  int32_t render_column = -1;
-  uint32_t flip_count = 1;
-  uint32_t adoption_flip = 1;
+  bool pulse = false;         ///< Request a sync pulse.
+  bool commit = false;        ///< Epoch deadline reached.
+  bool join_boundary = false; ///< ZERO crossing on the join grid.
+  bool dark = false;          ///< Request black output.
+  bool flip = false;          ///< Open a display window.
+  bool zero_crossing = false; ///< Opening flip crossed ZERO.
+  int32_t render_column = -1; ///< Column to submit, or negative if idle.
+  uint32_t flip_count = 1;    ///< Accepted boundaries on a flip.
+  uint32_t adoption_flip = 1; ///< One-based commit or join flip index.
 };
 
+/// Exception marking the end of a failed commit.
 struct CommitFailureExit {};
 
+/// Non-returning commit policy that inspects pulse state before exit.
 struct NoreturnCommitFailure {
-  SyncPulseGate *sync_pulse;
-  bool *settled_before_failure;
+  SyncPulseGate *sync_pulse;    ///< Pulse gate under test.
+  bool *settled_before_failure; ///< Receives the deferred-low flag.
 
+  /// Captures the pulse state and throws CommitFailureExit.
   [[noreturn]] void operator()() const {
     *settled_before_failure = sync_pulse->low_deferred();
     throw CommitFailureExit{};
@@ -775,8 +783,14 @@ inline void test_commit_failure_settles_sync_pulse() {
   }
 }
 
+/// Stamps the active clip with the frame number in red.
 class PhaseEffect : public Effect {
 public:
+  /** @brief Configures the test effect's frame requirements.
+   * @param clipped_clear Whether clearing may stop at the clip boundary.
+   * @param full_frame Whether rendering needs the entire canvas.
+   * @param persist Whether pixels persist between frames.
+   * @param skip Whether the effect may skip frames. */
   explicit PhaseEffect(bool clipped_clear, bool full_frame = false,
                        bool persist = false, bool skip = false)
       : Effect(8, 4,
@@ -785,11 +799,13 @@ public:
                             .reads_outside_band = !clipped_clear,
                             .can_skip_frames = skip}) {}
 
+  /// Paints the current clip with a new stamp.
   void draw_frame() override {
     Canvas canvas(*this);
     paint(canvas);
   }
 
+  /** @return Latest frame stamp, or zero before drawing. */
   [[nodiscard]] uint16_t last_stamp() const { return stamp; }
 
 private:
@@ -804,17 +820,24 @@ private:
   uint16_t stamp = 0;
 };
 
+/// Source of the display window at buffer release.
 inline EffectHandoff<Effect> *phase_handoff = nullptr;
-inline int phase_segment_id = 0;
-inline int phase_segment_count = 4;
+inline int phase_segment_id = 0;    ///< Segment under test.
+inline int phase_segment_count = 4; ///< Segments in the test layout.
 
+/// Binds the buffer-ready hook's segment context for one test scope.
 struct PhaseSegmentScope {
+  /** @brief Selects a segment for phase checks.
+   * @param handoff Source of display windows.
+   * @param id Zero-based segment index.
+   * @param count Total segments. */
   PhaseSegmentScope(EffectHandoff<Effect> &handoff, int id, int count) {
     phase_handoff = &handoff;
     phase_segment_id = id;
     phase_segment_count = count;
   }
 
+  /// Resets the test layout and releases the handoff reference.
   ~PhaseSegmentScope() {
     phase_handoff = nullptr;
     phase_segment_id = 0;
@@ -822,22 +845,35 @@ struct PhaseSegmentScope {
   }
 };
 
+/** @brief Computes the active segment's clip.
+ * @param arm_a_left Whether arm A sweeps the left half.
+ * @return Segment bounds for this window. */
 inline SegmentClip phase_clip(bool arm_a_left) {
   return segment_clip(segment_map(phase_segment_id, 8, phase_segment_count),
                       arm_a_left, 8, phase_segment_count, 8);
 }
 
+/** @brief Applies the selected window's clip.
+ * @param effect Effect to clip.
+ * @param arm_a_left Whether arm A sweeps the left half. */
 inline void set_phase_clip(Effect &effect, bool arm_a_left) {
   const SegmentClip clip = phase_clip(arm_a_left);
   effect.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
 }
 
+/** @brief Selects the clip at buffer release.
+ * @param effect Effect about to render. */
 inline void prepare_phase_clip(Effect &effect) {
   const SegmentMap map = segment_map(phase_segment_id, 8, phase_segment_count);
   pov::prepare_segment_frame(effect, map, 8, phase_segment_count,
                              phase_handoff->current_window());
 }
 
+/** @brief Checks the displayed stamp in opposite half-windows.
+ * @param effect Source of displayed pixels.
+ * @param stamp Expected frame stamp.
+ * @param arm_a_left Whether arm A sweeps the left half.
+ * @return Whether only the active half has the stamp at the probe row. */
 inline bool phase_frame_matches(const PhaseEffect &effect, uint16_t stamp,
                                 bool arm_a_left) {
   const SegmentClip clip = phase_clip(arm_a_left);
@@ -846,17 +882,21 @@ inline bool phase_frame_matches(const PhaseEffect &effect, uint16_t stamp,
          effect.get_pixel(opposite_x, clip.y0).r != stamp;
 }
 
-/** True when the displayed frame still carries the seed outside its clip. */
+/** @brief Probes the displayed frame outside the clip.
+ * @param effect Source of displayed pixels.
+ * @param arm_a_left Whether arm A sweeps the left half.
+ * @return Whether the opposite half retains a nonzero stamp. */
 inline bool phase_frame_keeps_offband(const PhaseEffect &effect,
                                       bool arm_a_left) {
   const SegmentClip clip = phase_clip(arm_a_left);
   return effect.get_pixel((clip.x0 + 4) % 8, clip.y0).r != 0;
 }
 
+/// Clip-phase scheduler totals.
 struct PhaseRun {
-  int frames = 0;
-  int mismatches = 0;
-  int offband_kept = 0;
+  int frames = 0;       ///< Displayed frames checked.
+  int mismatches = 0;   ///< Frames stamped for the wrong window.
+  int offband_kept = 0; ///< Correctly phased frames retaining off-band pixels.
 };
 
 /**
@@ -901,6 +941,10 @@ template <typename Done> [[nodiscard]] bool spin_until(Done &&done) {
   return true;
 }
 
+/** @brief Simulates alternating display windows.
+ * @param post_wait Whether to choose the clip after buffer release.
+ * @param clipped_clear Whether to clear only the active clip.
+ * @return Frame counts and clip-phase results. */
 inline PhaseRun run_phase_scheduler(bool post_wait, bool clipped_clear) {
   PhaseRun result;
   EffectHandoff<Effect> handoff;
@@ -1346,23 +1390,27 @@ inline void test_segment_clip_exclusions() {
 
 /** @brief Payload whose access is ordered only by EffectHandoff. */
 struct HandoffCell {
-  uint32_t gen = 0;
-  uint32_t check = 0;
+  uint32_t gen = 0;   ///< Published generation.
+  uint32_t check = 0; ///< Checksum of the published generation.
 };
 
-/** @brief Checksum a correctly published generation carries. */
+/** @brief Computes the handoff payload checksum.
+ * @param gen Published generation.
+ * @return Expected checksum. */
 inline uint32_t handoff_check(uint32_t gen) { return gen * 2654435761u + 17u; }
 
 /** @brief Result of a two-thread handoff run. */
 struct HandoffRun {
-  int adopted = 0;
-  int live_reads = 0;
-  int payload_faults = 0;
-  bool timed_out = false;
+  int adopted = 0;        ///< Successful adoptions.
+  int live_reads = 0;     ///< Reads of the live payload.
+  int payload_faults = 0; ///< Generation and checksum mismatches.
+  bool timed_out = false; ///< Waiting for consumption timed out.
 };
 
 /**
  * @brief Drives publish/adopt and the teardown handshake from two real threads.
+ * @param generations Number of generations to publish.
+ * @return Adoption, read, checksum and timeout results.
  * @details Reuses one payload slot so TSan observes the protocol's ordering
  * between the ISR's reads and the foreground's next write.
  */
@@ -1532,15 +1580,17 @@ inline void test_submit_dark_discards_pending_column() {
  * @brief Records the production wake sequence's sync-pin writes.
  */
 struct SyncPinTrace {
-  SyncPulseGate gate;
+  SyncPulseGate gate;       ///< Sync pulse timing state.
   std::vector<bool> writes; /**< Pin writes in order; true = HIGH. */
   bool high = false;        /**< Pin level after the last write. */
 
-  SubmitGate submit_gate;
-  EffectHandoff<WakeEffect> handoff;
-  std::vector<WakeStep> steps;
-  WakeEffect effect{&steps};
+  SubmitGate submit_gate;            ///< Column retry and dark latch state.
+  EffectHandoff<WakeEffect> handoff; ///< Live effect ownership.
+  std::vector<WakeStep> steps;       ///< Recorded effect events.
+  WakeEffect effect{&steps};         ///< Payload for the simulated ISR.
 
+  /** @brief Initializes a sync trace.
+   * @param adopt Whether to start with a live effect. */
   explicit SyncPinTrace(bool adopt = true) {
     if (adopt) {
       handoff.publish(&effect, 1u);
@@ -1548,6 +1598,11 @@ struct SyncPinTrace {
     }
   }
 
+  /** @brief Runs a wake and checks the submission.
+   * @param pulse Whether the tick requests a pulse.
+   * @param accepted Simulated submission result.
+   * @param expected Expected submit action.
+   * @param render_column Requested column, or negative if idle. */
   void wake(bool pulse, bool accepted,
             SubmitAction expected = SubmitAction::COLUMN,
             int32_t render_column = 0) {
@@ -1576,12 +1631,16 @@ struct SyncPinTrace {
     HS_EXPECT_EQ(submits, expected == SubmitAction::NONE ? 0 : 1);
   }
 
+  /** @brief Records a sync write.
+   * @param level True for HIGH. */
   void drive(bool level) {
     writes.push_back(level);
     high = level;
   }
 
-  /** @brief Level of write @p i, or LOW when the trace is that short. */
+  /** @brief Reads a recorded sync level.
+   * @param i Zero-based write index.
+   * @return True for HIGH, false for LOW or a missing write. */
   bool at(size_t i) const { return i < writes.size() && writes[i]; }
 };
 

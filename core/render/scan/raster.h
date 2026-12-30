@@ -196,8 +196,9 @@ HS_HOT_INLINE inline void plot_span(PipelineT &pipeline, Canvas &canvas, int x,
  * @param per_column Whether the time-aware form shades each column at its
  *        sweep time; read only with TIMED.
  * @param debug Whether to tint the shaded color and plot at full coverage.
- * @details Each column shaded on its own receives freshly loaded inputs, so
- * a shader's writes to its input registers never reach another column.
+ * @details Each independently shaded column reloads all fragment registers
+ * in the full path. MINIMAL reloads only `v1`. Other registers can persist
+ * across columns in release builds.
  */
 template <int W, bool TIMED, bool MINIMAL, bool ADMITTED, typename PipelineT,
           typename ShaderT>
