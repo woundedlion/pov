@@ -1627,6 +1627,8 @@ inline void test_shader_chain_knotwork_solid_reset() {
   HS_EXPECT_TRUE(!table->ready);
   HS_EXPECT_TRUE(table->solid == KnotworkSolid{});
   HS_EXPECT_EQ(table->vertex_count, 0);
+  for (const auto length : table->side_edge_len)
+    HS_EXPECT_EQ(length, 0.0f);
   for (const auto vertex : table->corner)
     HS_EXPECT_EQ(vertex, 0);
   for (const auto &incident : table->incident) {

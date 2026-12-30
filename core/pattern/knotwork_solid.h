@@ -304,7 +304,7 @@ struct PolygonSolidTable {
     solid = {};
     polygons = nullptr;
     side_height.fill(0.0f);
-    side_edge_len.fill(1.0f);
+    side_edge_len.fill(0.0f);
     side_h_over_edge.fill(0.0f);
     side_sin_inradius.fill(0.0f);
     side_cos_inradius.fill(0.0f);
