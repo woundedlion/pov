@@ -171,9 +171,8 @@ inline void test_shader_chain_strand_layers() {
         sample.coverage, .55f, sample.under_transmission());
     const float bg_alpha =
         bg.alpha * .55f * sample.under_coverage() * eff_trans;
-    const float zb = sample.top_z_blend();
-    const float w_top = alpha * (1.0f - 0.5f * (1.0f - zb) * bg_alpha);
-    const float w_bot = bg_alpha * (1.0f - 0.5f * (1.0f + zb) * alpha);
+    const auto [w_top, w_bot] =
+        equal_height_weights(alpha, bg_alpha, sample.top_z_blend());
     const float combined = w_top + w_bot;
     HS_EXPECT_NEAR(color.alpha, combined, 1e-6f);
     HS_EXPECT_EQ(color.color,

@@ -7,6 +7,8 @@
 /** @file
  * @brief Shared fixtures for color tests. */
 
+#include <tuple>
+
 #include "core/render/pullback.h"
 #include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"

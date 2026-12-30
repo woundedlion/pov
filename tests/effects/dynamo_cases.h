@@ -169,8 +169,7 @@ struct DynamoWhiteBox {
     effect.points_per_emission = effect.TRAIL_CAPACITY / 40;
     for (int frame = 0; frame <= 2 * effect.TRAIL_RECOVERY_FRAMES; ++frame) {
       HS_CONTEXT("frame", frame);
-      effect.draw_frame();
-      effect.advance_display();
+      hs_test::run_frames(effect, 1);
       HS_EXPECT_EQ(effect.params.trail_ceiling,
                    40.0f + frame / effect.TRAIL_RECOVERY_FRAMES);
     }
@@ -209,8 +208,7 @@ struct DynamoWhiteBox {
         for (int frame = 0; frame < 3; ++frame) {
           if (capped)
             effect.points_per_emission = effect.TRAIL_CAPACITY;
-          effect.draw_frame();
-          effect.advance_display();
+          hs_test::run_frames(effect, 1);
           if (capped)
             HS_EXPECT_EQ(effect.params.trail_ceiling, 1.0f);
           HS_EXPECT_GT((count_lit_region<W, H>(effect)), size_t{0});
@@ -264,8 +262,7 @@ inline void test_dynamo_trail_ceiling_bounds_the_ring() {
 
   const auto capacity = static_cast<uint32_t>(WB::trail_capacity());
   for (int f = 0; f < MAX_TRAIL + 2; ++f) {
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     HS_EXPECT_LT(WB::trail_points(effect), static_cast<size_t>(capacity));
   }
 
@@ -294,8 +291,7 @@ inline void test_dynamo_emitted_points_counts_ring_seeds() {
 
   for (int f = 0; f < FRAMES; ++f) {
     const size_t before = WB::trail_points(effect);
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     HS_EXPECT_GT(WB::trail_ceiling(effect), static_cast<float>(FRAMES));
     const size_t seeded = WB::trail_points(effect) - before;
     HS_EXPECT_GT(WB::emitted_points(effect), 0u);

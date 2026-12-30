@@ -493,10 +493,10 @@ inline void test_warped_volume_distance_matches_lipschitz_correction() {
   // the bounding fast-path and triggers the Lipschitz divide.
   math::Vector p(1.4f, 0.1f, 0.0f);
   float raw = wv.raw_distance(p);
-  HS_EXPECT_TRUE(raw > 0.0f);
+  HS_EXPECT_GT(raw, 0.0f);
   auto ctx = tw.make_ctx(p);
   float lip = tw.lipschitz(p, ctx);
-  HS_EXPECT_TRUE(lip > 1.0f);
+  HS_EXPECT_GT(lip, 1.0f);
   HS_EXPECT_NEAR(wv.distance(p), raw / lip, 1e-4f);
 }
 

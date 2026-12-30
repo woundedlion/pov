@@ -198,26 +198,22 @@ inline void test_swept_ring_stack_boundary_is_conservative() {
   hs::Pcg32 rng(0x5e27a19bu);
   int supported_hits = 0, unmarked_knots = 0;
   for (int trial = 0; trial < 64; ++trial) {
-    const float x = 2.0f * hs_test::rand_uniform(rng, 0.0f, 1.0f) - 1.0f;
-    const float y = 0.2f + hs_test::rand_uniform(rng, 0.0f, 1.0f);
-    const float z = 2.0f * hs_test::rand_uniform(rng, 0.0f, 1.0f) - 1.0f;
+    const float x = rand_uniform(rng, -1.0f, 1.0f);
+    const float y = rand_uniform(rng, 0.2f, 1.2f);
+    const float z = rand_uniform(rng, -1.0f, 1.0f);
     const math::Vector axis = math::Vector(x, y, z).normalized();
     const auto basis = math::make_basis(
-        math::make_rotation(axis, math::TWO_PI_F *
-                                      hs_test::rand_uniform(rng, 0.0f, 1.0f)),
+        math::make_rotation(axis, rand_uniform(rng, 0.0f, math::TWO_PI_F)),
         math::Y_AXIS);
     const int n = MAX_KNOTS / (1 << (trial % 4));
     const float poles[] = {
         0.0f, 0.01f, 0.4f, math::PI_F / 2.0f, math::PI_F - 0.01f, math::PI_F};
     const float theta =
-        trial < 6 ? poles[trial]
-                  : math::PI_F * hs_test::rand_uniform(rng, 0.0f, 1.0f);
+        trial < 6 ? poles[trial] : rand_uniform(rng, 0.0f, math::PI_F);
     const float displacement =
-        trial % 7 == 0 ? 0.0f : 1.2f * hs_test::rand_uniform(rng, 0.0f, 1.0f);
-    const float thickness =
-        0.0005f + 0.09f * hs_test::rand_uniform(rng, 0.0f, 1.0f);
-    const float motion =
-        trial % 3 == 0 ? 0.0f : 0.3f * hs_test::rand_uniform(rng, 0.0f, 1.0f);
+        trial % 7 == 0 ? 0.0f : rand_uniform(rng, 0.0f, 1.2f);
+    const float thickness = rand_uniform(rng, 0.0005f, 0.0005f + 0.09f);
+    const float motion = trial % 3 == 0 ? 0.0f : rand_uniform(rng, 0.0f, 0.3f);
     const int support = trial % 5;
     const float cell = math::TWO_PI_F / n;
     const SDF::KnotStep step{cosf(theta), sinf(theta), cosf(cell), sinf(cell)};

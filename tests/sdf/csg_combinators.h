@@ -56,7 +56,7 @@ inline void test_subtract_inside_a_outside_b_remains_inside() {
   math::Vector mid_a =
       ((math::Vector(1, 0, 0) + math::Vector(0, 0, 1)) * 0.5f).normalized();
   auto r = SDF::distance_of(s, mid_a);
-  HS_EXPECT_TRUE(r.dist < 0.0f);
+  HS_EXPECT_LT(r.dist, 0.0f);
 }
 
 /** @brief Verifies a point inside both A and B becomes outside the difference A - B. */
@@ -298,9 +298,9 @@ inline void test_subtract_star_notch_columns_survive_the_carve() {
   // Half a sector off a tip, just short of the tip radius: a notch.
   const float POLAR = 0.9f * OUTER, AZ = math::PI_F / 5.0f;
   math::Vector p = basis_point(B, POLAR, AZ).normalized();
-  HS_EXPECT_TRUE(SDF::distance_of(star, p).dist > 0.0f);
-  HS_EXPECT_TRUE(SDF::distance_of(poly, p).dist < 0.0f);
-  HS_EXPECT_TRUE(SDF::distance_of(s, p).dist < 0.0f);
+  HS_EXPECT_GT(SDF::distance_of(star, p).dist, 0.0f);
+  HS_EXPECT_LT(SDF::distance_of(poly, p).dist, 0.0f);
+  HS_EXPECT_LT(SDF::distance_of(s, p).dist, 0.0f);
 
   float phi = std::acos(hs::clamp(p.y, -1.0f, 1.0f));
   int y = static_cast<int>(math::phi_to_y<H>(phi) + 0.5f);
@@ -332,11 +332,11 @@ inline void test_intersection_requires_both_inside() {
   // Endpoint a is on both arcs.
   math::Vector a(1, 0, 0);
   auto r = SDF::distance_of(inter, a);
-  HS_EXPECT_TRUE(r.dist < 0.0f);
+  HS_EXPECT_LT(r.dist, 0.0f);
 
   math::Vector far_pt(-1, 0, 0);
   auto r2 = SDF::distance_of(inter, far_pt);
-  HS_EXPECT_TRUE(r2.dist > 0.0f);
+  HS_EXPECT_GT(r2.dist, 0.0f);
 
   const math::Vector only_a = math::Vector(1, 0, 1).normalized();
   const math::Vector only_b = math::Vector(1, 1, 0).normalized();
@@ -367,7 +367,7 @@ inline void test_intersection_unsorted_child_yields_every_overlap() {
   Mock a{&a_ivs}, b{&b_ivs};
   SDF::Intersection<Mock, Mock> s(a, b);
 
-  const std::pair<float, float> EXPECTED[] = {{20.0f, 40.0f}, {60.0f, 80.0f}};
+  const P EXPECTED[] = {{20.0f, 40.0f}, {60.0f, 80.0f}};
   sdf_interval_detail::expect_spans<256, 128>("unsorted overlap", s, 0,
                                               EXPECTED, 1e-4f);
   const P point[] = {{8, 8}};
@@ -396,10 +396,10 @@ inline void test_intersection_full_width_child_replays_other() {
                         {20.0f, 40.0f}}; // multi, emission order
   MockI shape{&ivs};
   MockF full;
+  const P EXPECTED[] = {{60.0f, 80.0f}, {20.0f, 40.0f}};
 
   {
     SDF::Intersection<MockF, MockI> s(full, shape);
-    const std::pair<float, float> EXPECTED[] = {{60.0f, 80.0f}, {20.0f, 40.0f}};
     sdf_interval_detail::expect_spans<256, 128>("full-width A replays B", s, 0,
                                                 EXPECTED, 1e-4f);
   }
@@ -407,7 +407,6 @@ inline void test_intersection_full_width_child_replays_other() {
   // Symmetric: A has intervals, B full-width.
   {
     SDF::Intersection<MockI, MockF> s(shape, full);
-    const std::pair<float, float> EXPECTED[] = {{60.0f, 80.0f}, {20.0f, 40.0f}};
     sdf_interval_detail::expect_spans<256, 128>("full-width B replays A", s, 0,
                                                 EXPECTED, 1e-4f);
   }
@@ -455,7 +454,7 @@ inline void test_intersection_seam_straddle_overlaps_across_wrap_frames() {
   Mock a{&a_ivs}, b{&b_ivs};
   SDF::Intersection<Mock, Mock> s(a, b);
 
-  const std::pair<float, float> EXPECTED[] = {{0.0f, 10.0f}, {246.0f, 256.0f}};
+  const P EXPECTED[] = {{0.0f, 10.0f}, {246.0f, 256.0f}};
   sdf_interval_detail::expect_spans<256, 128>("seam straddle wrap frames", s, 0,
                                               EXPECTED, 1e-5f);
 }
@@ -475,7 +474,7 @@ inline void test_union_merges_overlapping_intervals() {
   Mock a{&a_ivs}, b{&b_ivs};
   SDF::Union<Mock, Mock> u(a, b);
 
-  const std::pair<float, float> EXPECTED[] = {{0.0f, 70.0f}};
+  const P EXPECTED[] = {{0.0f, 70.0f}};
   sdf_interval_detail::expect_spans<256, 128>("overlap merge", u, 0, EXPECTED,
                                               1e-4f);
 }
@@ -492,7 +491,7 @@ inline void test_union_seam_straddle_merges_overlapping_intervals() {
   Mock a{&a_ivs}, b{&b_ivs};
   SDF::Union<Mock, Mock> u(a, b);
 
-  const std::pair<float, float> EXPECTED[] = {{-10.0f, 12.0f}};
+  const P EXPECTED[] = {{-10.0f, 12.0f}};
   sdf_interval_detail::expect_spans<256, 128>("seam weld", u, 0, EXPECTED,
                                               1e-4f);
 }
@@ -535,7 +534,7 @@ inline void test_nested_union_emits_every_child_arc() {
   HS_EXPECT_EQ(out3.size(), static_cast<size_t>(6));
   HS_EXPECT_EQ(out4.size(), static_cast<size_t>(8));
   for (size_t i = 1; i < out4.size(); ++i)
-    HS_EXPECT_TRUE(out4[i - 1].second < out4[i].first);
+    HS_EXPECT_LT(out4[i - 1].second, out4[i].first);
 }
 
 /** @brief Union and smooth union preserve either child's full-row request. */
@@ -598,7 +597,7 @@ inline void test_smooth_union_blends_inside_band() {
   math::Vector p(0, 1, 0);
   float dA = SDF::distance_of(la, p).dist;
   float dB = SDF::distance_of(lb, p).dist;
-  HS_EXPECT_TRUE(std::abs(dA - dB) < K);
+  HS_EXPECT_LT(std::abs(dA - dB), K);
 
   float h = std::max(K - std::abs(dA - dB), 0.0f) / K;
   float m = h * h * h * K * (1.0f / 6.0f);
@@ -615,7 +614,7 @@ inline void test_smooth_union_blends_inside_band() {
       ((math::Vector(1, 0, 0) + math::Vector(0, 0, 1)) * 0.5f).normalized();
   float qA = SDF::distance_of(la, q).dist;
   float qB = SDF::distance_of(lb, q).dist;
-  HS_EXPECT_TRUE(std::abs(qA - qB) >= K);
+  HS_EXPECT_GE(std::abs(qA - qB), K);
   HS_EXPECT_NEAR(SDF::distance_of(su, q).dist, std::min(qA, qB), 1e-5f);
 }
 
@@ -722,7 +721,7 @@ inline void test_smooth_union_uses_full_sweep_for_uncertified_children() {
   Mock a{&a_ivs}, b{&b_ivs};
   SDF::SmoothUnion<Mock, Mock> su(a, b, K);
 
-  const std::pair<float, float> EXPECTED[] = {{-10.0f - pad, 12.0f + pad}};
+  const P EXPECTED[] = {{-10.0f - pad, 12.0f + pad}};
   sdf_interval_detail::expect_spans<W, H>("swept seam weld", su, H / 2,
                                           EXPECTED, 1e-4f);
 }
@@ -843,7 +842,7 @@ inline void test_angular_repeat_matches_base_at_zero_angle() {
           .normalized();
   auto r_base = SDF::distance_of(ln, mid);
   auto r_rep = SDF::distance_of(rep, mid);
-  HS_EXPECT_TRUE(r_rep.dist < 0.0f);
+  HS_EXPECT_LT(r_rep.dist, 0.0f);
   HS_EXPECT_NEAR(r_rep.dist, r_base.dist, 1e-3f);
 }
 
@@ -861,7 +860,7 @@ inline void test_angular_repeat_creates_copies() {
   math::Vector mid_rot = math::rotate(mid, q90);
 
   auto r = SDF::distance_of(rep, mid_rot);
-  HS_EXPECT_TRUE(r.dist < 0.0f);
+  HS_EXPECT_LT(r.dist, 0.0f);
 }
 
 /**

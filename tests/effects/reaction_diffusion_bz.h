@@ -626,8 +626,7 @@ inline void test_bz_slabs_shade_the_field_after_their_substep() {
       const ScopedTemporalSampling sampling(enabled);
       const WhiteBox::Species before = WhiteBox::species(bz);
       const hs::Pcg32 rng = hs::random();
-      bz.draw_frame();
-      bz.advance_display();
+      hs_test::run_frames(bz, 1);
       if (!check)
         continue;
       std::vector<Pixel> frame;

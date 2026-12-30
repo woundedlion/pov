@@ -175,16 +175,13 @@ inline StubParticle make_particle_trail(int samples) {
 inline std::vector<Pixel> render_particle_trail(const StubParticle &particle,
                                                 bool rasterize_trail) {
   constexpr int W = 96, H = 48;
-  hs_test::StubEffect fx(W, H);
   Pipeline<W, H> filters;
   auto shade = [](const math::Vector &, Fragment &f) {
     f.color = Color4(Pixel(50000, 30000, 10000),
                      hs::clamp(std::min(f.v0, f.v3), 0.0f, 1.0f));
   };
-  {
-    Canvas c(fx);
+  return displayed_frame<W, H>([&](Canvas &c) {
     if (rasterize_trail) {
-      ScratchScope trail_guard(scratch_arena_a);
       Fragments trail;
       trail.bind(scratch_arena_a,
                  std::remove_cvref_t<decltype(particle.history)>::CAPACITY);
@@ -205,12 +202,7 @@ inline std::vector<Pixel> render_particle_trail(const StubParticle &particle,
       StubSystem sys = single_particle_system(particle);
       Plot::ParticleSystem::draw<W, H>(filters, c, sys, shade);
     }
-  }
-  fx.advance_display();
-
-  std::vector<Pixel> pixels;
-  hs_test::capture_frame<W, H>(fx, pixels);
-  return pixels;
+  });
 }
 
 /**
@@ -473,16 +465,10 @@ inline void test_particle_system_draw_matches_rasterized_trail() {
 template <int W, int H, typename Shade, typename Combined>
 inline std::vector<Pixel> particle_reference_frame(StubSystem &sys, Shade shade,
                                                    Combined combined) {
-  hs_test::StubEffect fx(W, H);
   Pipeline<W, H> filters;
-  {
-    Canvas c(fx);
+  return displayed_frame<W, H>([&](Canvas &c) {
     Plot::ParticleSystem::draw<W, H>(filters, c, sys, shade, combined);
-  }
-  fx.advance_display();
-  std::vector<Pixel> ref;
-  hs_test::capture_frame<W, H>(fx, ref);
-  return ref;
+  });
 }
 
 /** @brief Renders a clipped particle band against a precomputed full frame. */

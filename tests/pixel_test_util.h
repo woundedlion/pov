@@ -28,6 +28,20 @@
 
 namespace hs_test {
 
+/** @brief Palette that ramps hue with depth so layer order shows in colour. */
+struct DepthPalette {
+  /**
+   * @brief Samples the ramp.
+   * @param t Palette position in [0, 1].
+   * @return Opaque colour at @p t.
+   */
+  Color4 get(float t) const {
+    return {Pixel(uint16_t(1000 + 50000 * t), uint16_t(60000 - 45000 * t),
+                  uint16_t(12000 + 30000 * t)),
+            1.0f};
+  }
+};
+
 /** @brief Owns an arena-backed bake of a palette source. */
 template <typename Source> struct PaletteFixture {
   alignas(std::max_align_t)

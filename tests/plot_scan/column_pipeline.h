@@ -8,9 +8,6 @@
  * and through rigid world stages.
  */
 
-#include <optional>
-#include <utility>
-
 #include "tests/plot_scan/sampling_fixture.h"
 
 namespace hs_test {
@@ -106,28 +103,6 @@ private:
   }
 };
 
-/** @brief Displayed pixels of one frame's draws.
- * @param draw Callable `(Canvas &)`.
- * @param clip Optional `{x0, x1}` display columns.
- * @return Row-major pixels. */
-template <int W, int H, typename Draw>
-std::vector<Pixel>
-column_pipeline_frame(Draw &&draw,
-                      std::optional<std::pair<int, int>> clip = {}) {
-  hs_test::StubEffect effect(W, H);
-  if (clip)
-    effect.set_clip(0, H, clip->first, clip->second);
-  {
-    Canvas canvas(effect);
-    ScratchScope a(scratch_arena_a), b(scratch_arena_b);
-    draw(canvas);
-  }
-  effect.advance_display();
-  std::vector<Pixel> pixels;
-  hs_test::capture_frame<W, H>(effect, pixels);
-  return pixels;
-}
-
 /** @brief Mesh and ring column walks into a pipeline without an
  *  anti-aliasing first stage equal the walks with AntiAlias ahead of it. */
 inline void test_column_walks_splat_without_anti_aliasing_stage() {
@@ -139,7 +114,7 @@ inline void test_column_walks_splat_without_anti_aliasing_stage() {
   for (const bool ring : {false, true}) {
     HS_CONTEXT("ring", ring);
     auto frame = [&](auto &pipeline) {
-      return column_pipeline_frame<W, H>([&](Canvas &canvas) {
+      return displayed_frame<W, H>([&](Canvas &canvas) {
         if (ring)
           scene.draw_ring(pipeline, canvas);
         else
@@ -221,9 +196,9 @@ inline void test_ring_column_walk_through_rigid_world_stages() {
   Pipeline<W, H, Orient, AA> oriented{Orient(orientation), AA()};
   oriented.init_storage(plot_arena());
   Pipeline<W, H, AA> screen;
-  const auto through_orient = column_pipeline_frame<W, H>(
+  const auto through_orient = displayed_frame<W, H>(
       [&](Canvas &canvas) { scene.draw_ring(oriented, canvas); });
-  const auto under_poses = column_pipeline_frame<W, H>([&](Canvas &canvas) {
+  const auto under_poses = displayed_frame<W, H>([&](Canvas &canvas) {
     scene.draw_ring(screen, canvas, oriented.pose_table(canvas),
                     oriented.sweep_arc());
   });
@@ -234,9 +209,9 @@ inline void test_ring_column_walk_through_rigid_world_stages() {
   Pipeline<W, H, Orient, Replicate, AA> replicated{Orient(orientation),
                                                    Replicate(COPIES), AA()};
   replicated.init_storage(plot_arena());
-  const auto copies = column_pipeline_frame<W, H>(
+  const auto copies = displayed_frame<W, H>(
       [&](Canvas &canvas) { scene.draw_ring(replicated, canvas); });
-  const auto union_of_copies = column_pipeline_frame<W, H>([&](Canvas &canvas) {
+  const auto union_of_copies = displayed_frame<W, H>([&](Canvas &canvas) {
     const Spacetime::PoseTable &base = *oriented.pose_table(canvas);
     for_each_copy_pose(COPIES, base, [&](const auto &poses) {
       scene.draw_ring(screen, canvas, &poses, oriented.sweep_arc());
@@ -269,31 +244,30 @@ inline void test_mesh_column_walk_draws_every_copy() {
       Pipeline<W, H, Orient, Replicate, AA> replicated{Orient(orientation),
                                                        Replicate(COPIES), AA()};
       replicated.init_storage(plot_arena());
-      copies = column_pipeline_frame<W, H>(
+      copies = displayed_frame<W, H>(
           [&](Canvas &canvas) { scene.draw_mesh(replicated, canvas); });
     } else {
       Pipeline<W, H, Replicate, AA> replicated{Replicate(COPIES), AA()};
-      copies = column_pipeline_frame<W, H>(
+      copies = displayed_frame<W, H>(
           [&](Canvas &canvas) { scene.draw_mesh(replicated, canvas); });
     }
-    const auto union_of_copies =
-        column_pipeline_frame<W, H>([&](Canvas &canvas) {
-          Spacetime::PoseTable still;
-          if (!rotating) {
-            const math::Quaternion identity[] = {math::Quaternion()};
-            still.bind(plot_arena(), W);
-            still.build(identity, 1);
-          }
-          const Spacetime::PoseTable &base =
-              rotating ? *oriented.pose_table(canvas) : still;
-          for_each_copy_pose(COPIES, base, [&](const auto &poses) {
-            scene.draw_mesh_edges(screen, canvas, &poses,
-                                  rotating ? oriented.sweep_arc() : 0.0f);
-          });
-        });
+    const auto union_of_copies = displayed_frame<W, H>([&](Canvas &canvas) {
+      Spacetime::PoseTable still;
+      if (!rotating) {
+        const math::Quaternion identity[] = {math::Quaternion()};
+        still.bind(plot_arena(), W);
+        still.build(identity, 1);
+      }
+      const Spacetime::PoseTable &base =
+          rotating ? *oriented.pose_table(canvas) : still;
+      for_each_copy_pose(COPIES, base, [&](const auto &poses) {
+        scene.draw_mesh_edges(screen, canvas, &poses,
+                              rotating ? oriented.sweep_arc() : 0.0f);
+      });
+    });
     size_t single = 0;
     {
-      const auto one = column_pipeline_frame<W, H>([&](Canvas &canvas) {
+      const auto one = displayed_frame<W, H>([&](Canvas &canvas) {
         scene.draw_mesh_edges(screen, canvas, nullptr, 0.0f);
       });
       single = count_lit(one);

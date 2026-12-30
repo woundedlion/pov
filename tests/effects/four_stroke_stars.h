@@ -73,8 +73,7 @@ inline void test_four_stroke_stars_fixed_geometry() {
     for (size_t i = 0; i < frames.size(); ++i) {
       const uint64_t time = i + 1 == frames.size() ? options.final_time : 0;
       effect.set_presentation_interval({time, time});
-      effect.draw_frame();
-      effect.advance_display();
+      hs_test::run_frames(effect, 1);
       capture_frame<W, H>(effect, frames[i]);
     }
     return frames;
@@ -141,8 +140,7 @@ inline void test_four_stroke_stars_skipped_window() {
         continue;
       effect.set_scheduled_frame(frame);
       effect.set_presentation_interval({62500u * (frame - 1), 62500u * frame});
-      effect.draw_frame();
-      effect.advance_display();
+      hs_test::run_frames(effect, 1);
     }
     std::vector<Pixel> pixels;
     capture_frame<W, H>(effect, pixels);

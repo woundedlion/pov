@@ -330,7 +330,7 @@ inline void test_csg_mixed_union_matches_max_composite() {
   for (int c = 0; c < 2; ++c) {
     HS_CONTEXT("center", c);
     const MixedCsgFixture f(MIXED_CSG_CENTERS[c]);
-    const SDF::Union<SDF::PlanarPolygon, SDF::Line> u(f.fill, f.stroke);
+    const MixedCsgUnion u(f.fill, f.stroke);
     const SDF::Union<decltype(u), SDF::Line> nested(u, f.other);
     const auto fill = scan_coverage<W, H>(f.fill);
     const auto stroke = scan_coverage<W, H>(f.stroke);
@@ -352,8 +352,10 @@ inline void test_csg_mixed_union_matches_max_composite() {
 /** @brief Mixed angular repeats preserve each folded leaf's coverage. */
 inline void test_csg_mixed_repeat() {
   constexpr int W = 96, H = 48;
-  for (const auto &center : {math::X_AXIS, MIXED_CSG_CENTERS[0]}) {
-    const MixedCsgFixture f(center);
+  const math::Vector CENTERS[] = {math::X_AXIS, MIXED_CSG_CENTERS[0]};
+  for (int c = 0; c < 2; ++c) {
+    HS_CONTEXT("center", c);
+    const MixedCsgFixture f(CENTERS[c]);
     const SDF::Union u(f.fill, f.stroke);
     const auto actual = scan_coverage<W, H>(SDF::AngularRepeat(u, 3));
     const auto fill = scan_coverage<W, H>(SDF::AngularRepeat(f.fill, 3));
@@ -373,7 +375,9 @@ inline void test_csg_mixed_repeat() {
 inline void test_csg_mixed_subtract() {
   constexpr int W = 96, H = 48;
   const Scan::SampleCoverage<W> cover;
-  for (const auto &center : MIXED_CSG_CENTERS) {
+  for (int c = 0; c < 2; ++c) {
+    HS_CONTEXT("center", c);
+    const auto &center = MIXED_CSG_CENTERS[c];
     const MixedCsgFixture f(center);
     const SDF::Union u(f.fill, f.stroke);
     const auto axis =
@@ -443,7 +447,7 @@ inline void test_csg_mixed_smooth_union_matches_welded_reports() {
     const MixedCsgFixture f(MIXED_CSG_CENTERS[c]);
     const SDF::SmoothUnion<SDF::PlanarPolygon, SDF::Line> su(f.fill, f.stroke,
                                                              K);
-    const SDF::Union<SDF::PlanarPolygon, SDF::Line> u(f.fill, f.stroke);
+    const MixedCsgUnion u(f.fill, f.stroke);
     const auto actual = scan_coverage<W, H>(su);
     const auto hard = scan_coverage<W, H>(u);
     int welded = 0;

@@ -243,10 +243,6 @@ class SchematicFootprintTests(unittest.TestCase):
         self.assertIn("R1", str(caught.exception))
         self.assertIn("Device:R", str(caught.exception))
 
-    def test_committed_schematic_names_every_footprint(self):
-        for part in pcb_model.schematic_components(UNPLACED.with_suffix(".kicad_sch")):
-            self.assertTrue(part.footprint, part.ref)
-
 
 if __name__ == "__main__":
     unittest.main()

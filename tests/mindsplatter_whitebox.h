@@ -461,6 +461,10 @@ struct MindSplatterWhiteBox {
         p, math::fast_cosf(MindSplatter<W, H>::EVENT_HORIZON));
   }
   template <int W, int H>
+  static math::Vector emitter_position(const MindSplatter<W, H> &ms, size_t i) {
+    return ms.emitter_positions[i];
+  }
+  template <int W, int H>
   static math::Vector attractor_position(const MindSplatter<W, H> &ms,
                                          size_t i) {
     return ms.particle_system.attractors[i].position;

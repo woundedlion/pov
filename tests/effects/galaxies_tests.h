@@ -6,6 +6,8 @@
  * @brief Galaxies core geometry, spawning and orbit physics. */
 #pragma once
 
+#include <limits>
+
 #include "effects/Galaxies.h"
 #include "tests/effects/fixture.h"
 

@@ -106,8 +106,7 @@ inline void measure_mesh_capture_work() {
                                    *IslamicBuildProbe::presets()[shape].params);
     measure(effect, shape == 6 ? "Islamic shape 6" : "Islamic shape 8", 120,
             [&](int) {
-              effect.draw_frame();
-              effect.advance_display();
+              hs_test::run_frames(effect, 1);
               return IslamicBuildProbe::selected_entry(effect) ==
                      IslamicBuildProbe::presets()[shape].params;
             });
@@ -209,8 +208,7 @@ inline size_t replay_islamicstars_profile(size_t preset, float trans_speed,
     std::fill_n(Scan::visibility_counts, 4, size_t(0));
     HS_SCAN_METRIC(hs::g_scan_metrics.reset());
     const size_t passes = Scan::mesh_motion_counters.passes;
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     if (audit) {
       const uint32_t record[] = {UINT32_MAX, static_cast<uint32_t>(frame), 0, 0,
                                  0};

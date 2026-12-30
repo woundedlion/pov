@@ -636,14 +636,6 @@ inline void test_prepared_shells_match_sphere_roots() {
                Raycast::TraceStatus::INVALID_QUERY);
 }
 
-struct GradientPalette {
-  Color4 get(float t) const {
-    return {{static_cast<uint16_t>(9000 + 50000 * t),
-             static_cast<uint16_t>(60000 - 45000 * t), 21000},
-            1.0f};
-  }
-};
-
 struct ShellMarchCase {
   float cell, radius, far, near_fade, angular, radial_start;
 };
@@ -677,7 +669,7 @@ inline void compare_shell_march(const ShellMarchCase (&cases)[Count],
                                 uint32_t seed, int frames,
                                 CameraSetup camera_setup,
                                 CheckPrepared check_prepared, Trace trace) {
-  PaletteFixture<GradientPalette> fixture;
+  PaletteFixture<DepthPalette> fixture;
   auto &palette = fixture.palette;
   hs::Pcg32 random{seed};
   int compared = 0, hits = 0, mismatched = 0;
@@ -995,7 +987,7 @@ composite_shells(const std::vector<ShellContribution> &found, size_t count,
  *        through the lattice trace.
  */
 inline void test_wide_shell_footprint_gathers_neighbor_rows() {
-  PaletteFixture<GradientPalette> fixture;
+  PaletteFixture<DepthPalette> fixture;
   {
     Raycast::PreparedCamera camera;
     camera.center = {{-.5f, 0, 0, 0}};
@@ -1057,7 +1049,7 @@ inline void test_wide_shell_footprint_gathers_neighbor_rows() {
  *        layer behind the interval start.
  */
 inline void test_wide_shell_march_gathers_layers_behind_start() {
-  PaletteFixture<GradientPalette> fixture;
+  PaletteFixture<DepthPalette> fixture;
   auto &palette = fixture.palette;
   const math::Vector view = math::Vector{1, 1, 1}.normalized();
   const math::Vector START{-.49f, -.3415f, -.3415f};
@@ -1093,7 +1085,7 @@ inline void test_wide_shell_march_gathers_layers_behind_start() {
  *          distance-ordered prefix.
  */
 inline void test_wide_shell_march_matches_neighborhood() {
-  PaletteFixture<GradientPalette> fixture;
+  PaletteFixture<DepthPalette> fixture;
   auto &palette = fixture.palette;
   const ShellMarchCase CASES[] = {{1, .32f, 8, 1, .1f, 0},
                                   {.25f, .32f, 6, 1, .0218f, .5f},

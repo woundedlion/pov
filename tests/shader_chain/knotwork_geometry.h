@@ -2599,11 +2599,8 @@ inline void test_shader_chain_knotwork_multistrand_overlap() {
   }
 
   const auto weight_for = [](const SphereKnotwork::Sample &s, float target) {
-    const float raw_a0 = s.coverage;
-    const float raw_a1 = s.under_coverage * s.under_transmission;
-    const float zb = s.top_z_blend;
-    const float a0 = raw_a0 * (1.0f - 0.5f * (1.0f - zb) * raw_a1);
-    const float a1 = raw_a1 * (1.0f - 0.5f * (1.0f + zb) * raw_a0);
+    const auto [a0, a1] = equal_height_weights(
+        s.coverage, s.under_coverage * s.under_transmission, s.top_z_blend);
     const float a2 = s.under2_coverage * s.under2_trans0 * s.under2_trans1 *
                      (1.0f - a0 - a1);
     if (a0 > 0.0f && fabsf(s.value - target) < 0.05f)
@@ -2979,10 +2976,10 @@ inline void test_shader_chain_knotwork_preset_interiors() {
  *         the middle of three lit layers. */
 inline void test_shader_chain_knotwork_middle_weight() {
   using namespace Pattern;
-  const auto check = [](size_t preset, math::Vector a, math::Vector b) {
-    HS_CONTEXT("preset", preset);
-    const auto prepared = SphereKnotwork::prepare(
-        ::Knotwork<96, 20>::preset(preset).params.template get<"source">());
+  const auto check = [](int index, const SphereKnotwork::Params &params,
+                        math::Vector a, math::Vector b) {
+    HS_CONTEXT("case", index);
+    const auto prepared = SphereKnotwork::prepare(params);
     auto slots = std::make_unique<SphereKnotwork::MetricSlots<1>>();
     const auto &metrics = slots->prepare(prepared);
     const auto before =
@@ -2991,19 +2988,32 @@ inline void test_shader_chain_knotwork_middle_weight() {
         knotwork_identity(SphereDirection::from(b), prepared, metrics);
     HS_EXPECT_EQ(before.value, after.under_value);
     HS_EXPECT_GT(after.under2_coverage, 0.0f);
-    const float top =
-        before.coverage *
-        (1.0f - 0.5f * (1.0f - before.top_z_blend) * before.under_coverage *
-                    before.under_transmission);
-    const float middle =
-        after.under_coverage * after.under_transmission *
-        (1.0f - 0.5f * (1.0f + after.top_z_blend) * after.coverage);
-    HS_EXPECT_NEAR(top, middle, 0.001f);
+    const auto weights = [](const SphereKnotwork::Sample &s) {
+      return equal_height_weights(
+          s.coverage, s.under_coverage * s.under_transmission, s.top_z_blend);
+    };
+    HS_EXPECT_NEAR(weights(before).first, weights(after).second, 0.001f);
     HS_EXPECT_NEAR(knotwork_opacity(before), knotwork_opacity(after), 0.001f);
   };
-  check(1, {-0.96174972f, 0.68f, 0.27392970f},
+  SphereKnotwork::Params params{};
+  params.motif = static_cast<uint8_t>(KnotworkMotif::COUNTER_WEAVE);
+  params.line_softness = 1.0f;
+  params.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_TETRAHEDRON);
+  params.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
+  params.center = static_cast<uint8_t>(KnotworkCenter::NONE);
+  params.curve = static_cast<uint8_t>(KnotworkCurve::ROUNDOVER);
+  params.line_thickness = 0.05611f;
+  params.weave = 0.50584793f;
+  check(1, params, {-0.96174972f, 0.68f, 0.27392970f},
         {-0.96175520f, 0.68f, 0.27391046f});
-  check(7, {-0.50423715f, 0.61101796f, -0.61024745f},
+
+  params.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_CUBOCTAHEDRON);
+  params.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
+  params.center = static_cast<uint8_t>(KnotworkCenter::AUTO);
+  params.curve = static_cast<uint8_t>(KnotworkCurve::LOBED);
+  params.line_thickness = 0.10406433f;
+  params.weave = 0.9736842f;
+  check(2, params, {-0.50423715f, 0.61101796f, -0.61024745f},
         {-0.50424145f, 0.61101965f, -0.61024220f});
 }
 

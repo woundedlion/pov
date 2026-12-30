@@ -180,7 +180,7 @@ inline void test_ring_progress_measured_from_phase_origin() {
           HS_EXPECT_GE(r.t, 0.0f);
           HS_EXPECT_LT(r.t, 1.0f);
           HS_EXPECT_LE(std::fabs(progress_gap(r.t, progress)) * 2.0 *
-                           std::acos(-1.0),
+                           std::numbers::pi,
                        PROGRESS_TOL_RAD);
         }
     }
@@ -204,7 +204,7 @@ inline void test_ring_inside_band() {
   float off = 0.05f;
   math::Vector p(std::cos(off), std::sin(off), 0.0f);
   auto r = SDF::distance_of(ring, p);
-  HS_EXPECT_TRUE(r.dist < 0.0f);
+  HS_EXPECT_LT(r.dist, 0.0f);
   HS_EXPECT_NEAR(r.raw_dist, 0.05f, 1e-3f);
 
   SDF::Ring thin_ring(Render::Ring(b, 0.5f), 0.05f);
@@ -473,7 +473,7 @@ template <int LUT_N> inline void expect_polyline_distance_matches_bruteforce() {
     math::Vector p = on_sphere(pr[0], pr[1]);
     auto r = SDF::distance_of(ring, p);
     float expected = brute(p);
-    HS_EXPECT_TRUE(expected < THICKNESS);
+    HS_EXPECT_LT(expected, THICKNESS);
     HS_EXPECT_NEAR(r.raw_dist, expected, 3e-3f);
   }
 }
@@ -677,7 +677,7 @@ inline void test_polygon_at_center_inside() {
       Render::Polygon(b, /*radius*/ 0.5f / (math::PI_F / 2.0f), /*sides*/ 6));
 
   auto r = SDF::distance_of(poly, math::Vector(0, 1, 0));
-  HS_EXPECT_TRUE(r.dist < 0.0f);
+  HS_EXPECT_LT(r.dist, 0.0f);
   float apothem = 0.5f * std::cos(math::PI_F / 6.0f);
   HS_EXPECT_NEAR(r.dist, -apothem, 1e-3f);
 }
@@ -714,7 +714,7 @@ inline void test_polygon_far_point_outside() {
   SDF::PlanarPolygon poly(Render::Polygon(b, 0.3f / (math::PI_F / 2.0f), 6));
 
   auto r = SDF::distance_of(poly, math::Vector(0, -1, 0));
-  HS_EXPECT_TRUE(r.dist > 0.0f);
+  HS_EXPECT_GT(r.dist, 0.0f);
 }
 
 // ============================================================================
@@ -726,7 +726,7 @@ inline void test_spherical_polygon_far_outside() {
   math::Basis b = equator_basis();
   SDF::SphericalPolygon sp(Render::Polygon(b, 0.3f, 6));
   auto r = SDF::distance_of(sp, math::Vector(0, -1, 0));
-  HS_EXPECT_TRUE(r.dist > 0.0f);
+  HS_EXPECT_GT(r.dist, 0.0f);
 }
 
 /**
@@ -880,8 +880,8 @@ inline void test_spherical_polygon_composes_under_csg() {
   U coaxial(inner, outer);
   // Sector bisector (+u) at polar 0.7: past inner's inradius, short of outer's.
   math::Vector p(std::sin(0.7f), std::cos(0.7f), 0.0f);
-  HS_EXPECT_TRUE(SDF::distance_of(inner, p).dist > 0.0f);
-  HS_EXPECT_TRUE(SDF::distance_of(outer, p).dist < 0.0f);
+  HS_EXPECT_GT(SDF::distance_of(inner, p).dist, 0.0f);
+  HS_EXPECT_LT(SDF::distance_of(outer, p).dist, 0.0f);
   HS_EXPECT_NEAR(SDF::distance_of(coaxial, p).dist,
                  SDF::distance_of(outer, p).dist, 1e-6f);
 
@@ -911,7 +911,7 @@ inline void test_star_center_inside() {
   math::Basis b = equator_basis();
   SDF::Star star(Render::Star(b, /*radius*/ 0.6f, /*sides*/ 5));
   auto r = SDF::distance_of(star, math::Vector(0, 1, 0));
-  HS_EXPECT_TRUE(r.dist < 0.0f);
+  HS_EXPECT_LT(r.dist, 0.0f);
 }
 
 /** @brief Verifies the antipode of the star center is outside. */
@@ -919,7 +919,7 @@ inline void test_star_far_outside() {
   math::Basis b = equator_basis();
   SDF::Star star(Render::Star(b, 0.4f, 5));
   auto r = SDF::distance_of(star, math::Vector(0, -1, 0));
-  HS_EXPECT_TRUE(r.dist > 0.0f);
+  HS_EXPECT_GT(r.dist, 0.0f);
 }
 
 /**
@@ -1043,24 +1043,24 @@ inline void test_inverted_fill_stays_centered() {
   const math::Vector FAR_SIDE(0, -1, 0);
 
   SDF::SphericalPolygon sp(Render::Polygon(b, RADIUS, 5));
-  HS_EXPECT_TRUE(SDF::distance_of(sp, CENTER).dist < 0.0f);
-  HS_EXPECT_TRUE(SDF::distance_of(sp, FAR_SIDE).dist > 0.0f);
+  HS_EXPECT_LT(SDF::distance_of(sp, CENTER).dist, 0.0f);
+  HS_EXPECT_GT(SDF::distance_of(sp, FAR_SIDE).dist, 0.0f);
 
   SDF::Star star(Render::Star(b, RADIUS, 5));
-  HS_EXPECT_TRUE(SDF::distance_of(star, CENTER).dist < 0.0f);
-  HS_EXPECT_TRUE(SDF::distance_of(star, FAR_SIDE).dist > 0.0f);
+  HS_EXPECT_LT(SDF::distance_of(star, CENTER).dist, 0.0f);
+  HS_EXPECT_GT(SDF::distance_of(star, FAR_SIDE).dist, 0.0f);
 
   SDF::PlanarPolygon pp(Render::Polygon(b, RADIUS, 6));
-  HS_EXPECT_TRUE(SDF::distance_of(pp, CENTER).dist < 0.0f);
-  HS_EXPECT_TRUE(SDF::distance_of(pp, FAR_SIDE).dist > 0.0f);
+  HS_EXPECT_LT(SDF::distance_of(pp, CENTER).dist, 0.0f);
+  HS_EXPECT_GT(SDF::distance_of(pp, FAR_SIDE).dist, 0.0f);
 
   // Flower fills around the antipode of its axis, so the sides swap; sample
   // off the exact poles (azimuth is degenerate there).
   SDF::Flower fl(Render::Flower(b, RADIUS, 6));
   math::Vector near_far(std::sin(0.1f), -std::cos(0.1f), 0.0f);
   math::Vector near_center(std::sin(0.1f), std::cos(0.1f), 0.0f);
-  HS_EXPECT_TRUE(SDF::distance_of(fl, near_far).dist < 0.0f);
-  HS_EXPECT_TRUE(SDF::distance_of(fl, near_center).dist > 0.0f);
+  HS_EXPECT_LT(SDF::distance_of(fl, near_far).dist, 0.0f);
+  HS_EXPECT_GT(SDF::distance_of(fl, near_center).dist, 0.0f);
 }
 
 // ============================================================================
@@ -1116,7 +1116,7 @@ inline void test_line_perpendicular_off() {
   // Off the arc in +Y (perpendicular to the great-circle plane of a and b).
   math::Vector p = math::Vector(0.5f, 0.7f, 0.5f).normalized();
   auto r = SDF::distance_of(ln, p);
-  HS_EXPECT_TRUE(r.dist > 0.0f);
+  HS_EXPECT_GT(r.dist, 0.0f);
 }
 
 /** @brief Line distances remain stable just above the cross-product threshold. */
@@ -1149,7 +1149,7 @@ inline void test_line_degenerate_zero_length() {
 
   auto r2 = SDF::distance_of(ln, math::Vector(0, 1, 0));
   HS_EXPECT_NEAR(r2.raw_dist, math::PI_F * 0.5f, 5e-4f);
-  HS_EXPECT_TRUE(r2.dist > 0.0f);
+  HS_EXPECT_GT(r2.dist, 0.0f);
 }
 
 /**
@@ -1163,8 +1163,8 @@ inline void test_line_near_coincident_endpoints_stay_point_like() {
   SDF::Line ln(a, b, 0.1f);
 
   auto bounds = ln.get_vertical_bounds<144>();
-  HS_EXPECT_TRUE(bounds.y_min > 0);
-  HS_EXPECT_TRUE(bounds.y_max < 143);
+  HS_EXPECT_GT(bounds.y_min, 0);
+  HS_EXPECT_LT(bounds.y_max, 143);
 
   int row = (bounds.y_min + bounds.y_max) / 2;
   bool handled =

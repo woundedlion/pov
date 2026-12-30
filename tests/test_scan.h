@@ -153,7 +153,8 @@ inline int run_scan_tests() {
   HS_RUN(test_scan_pulls_back_under_column_basis);
   HS_RUN(test_scan_pulls_back_under_column_basis_through_mobius);
   HS_RUN(test_scan_pulls_back_orient_slice_under_column_basis);
-  HS_RUN(test_scan_pulls_back_through_later_and_identity_stages);
+  HS_RUN(test_scan_hole_before_orient);
+  HS_RUN(test_scan_slice_after_orient);
   HS_RUN(test_scan_pulls_back_through_mobius);
   HS_RUN(test_scan_pulls_back_through_moving_mobius);
   HS_RUN(test_flat_four_stroke_uses_endpoint_pose);

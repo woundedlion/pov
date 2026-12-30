@@ -620,8 +620,7 @@ inline void check_dreamballs_select_mid_fade(int lead_frames, bool respawned) {
   HS_EXPECT_TRUE(db.animations_paused());
   int frames = 0;
   while (!WB::holding(db) && frames++ < 2 * WB::DB::PRESET_DWELL_FRAMES) {
-    db.draw_frame();
-    db.advance_display();
+    hs_test::run_frames(db, 1);
   }
   HS_EXPECT_TRUE(WB::holding(db));
   HS_EXPECT_EQ(db.getPresetIndex(), SELECTED);
@@ -711,8 +710,7 @@ inline void test_dreamballs_column_work_is_bounded() {
     for (int frame = 0; frame < 3; ++frame) {
       pin_frame_clock(frame);
       Spacetime::geometry_counters = {};
-      fx.draw_frame();
-      fx.advance_display();
+      hs_test::run_frames(fx, 1);
       const auto &counts = Spacetime::geometry_counters;
       HS_EXPECT_GT(counts.column_samples, 0u);
       if (frame == 0) {

@@ -137,11 +137,10 @@ struct MobiusRingsWhiteBox {
               i / (first_count > 0.0f ? first_count : last_count);
           const float last_index =
               i / (last_count > 0.0f ? last_count : first_count);
-          const float index = first_index + (last_index - first_index) * t;
+          const float index = hs::lerp(first_index, last_index, t);
           const float first_opacity = std::clamp(first_count - i, 0.0f, 1.0f);
           const float last_opacity = std::clamp(last_count - i, 0.0f, 1.0f);
-          const float opacity =
-              first_opacity + (last_opacity - first_opacity) * t;
+          const float opacity = hs::lerp(first_opacity, last_opacity, t);
           math::Basis basis;
           float radius = 1;
           if (axis == 0) {
@@ -276,8 +275,7 @@ public:
     pin_frame_clock(0);
     MobiusRings<W, H> effect;
     effect.init();
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     const auto first = capture_mean_channel<W, H>(effect);
 
     HS_EXPECT_TRUE(effect.history.initialized);

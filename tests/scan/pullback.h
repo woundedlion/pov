@@ -404,11 +404,8 @@ inline void test_scan_pulls_back_orient_slice_under_column_basis() {
                20);
 }
 
-/**
- * @brief OrientSlice after Orient selects by the oriented point, and a Hole
- *        ahead of Orient masks the point before it turns.
- */
-inline void test_scan_pulls_back_through_later_and_identity_stages() {
+/** @brief A Hole ahead of Orient masks the point before it turns. */
+inline void test_scan_hole_before_orient() {
   constexpr int W = 96, H = 48;
   using Draws = PulledDraws<W, H>;
   const ScopedPoleLod lod(0.0f);
@@ -446,7 +443,12 @@ inline void test_scan_pulls_back_through_later_and_identity_stages() {
                          through_hole(motion.at(u))(pipeline, canvas);
                        })),
                40);
+}
 
+/** @brief OrientSlice after Orient selects by the oriented point. */
+inline void test_scan_slice_after_orient() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
   const ScopedTemporalSampling frame_time(false);
   for (bool flip : {false, true}) {
     const auto turn =
@@ -536,6 +538,7 @@ struct PulledCap {
     res = SDF::DistanceResult(d, 0.0f, d, 0.0f, radius);
   }
 };
+
 /** @brief Cap before the Mobius image is applied. */
 inline const PulledCap MOBIUS_CAP{math::Vector(0.4f, -0.2f, 0.9f).normalized(),
                                   0.35f};

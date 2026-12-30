@@ -115,7 +115,7 @@ inline void test_polyline_two_members_agree_with_union() {
       if (ur.dist < 0.0f) {
         ++covered_checked;
         HS_EXPECT_NEAR(pr.raw_dist, ur.raw_dist, 1e-6f);
-        HS_EXPECT_TRUE(pr.aux >= 0.0f);
+        HS_EXPECT_GE(pr.aux, 0.0f);
       }
     }
   }
@@ -209,8 +209,8 @@ inline void test_polyline_clip_planes_and_miss_lower_bound() {
   const math::Vector probe = math::Vector(1.0f, 0.1f, -0.25f).normalized();
   SDF::DistanceResult r_miss{};
   poly_inc.distance(probe, r_miss);
-  HS_EXPECT_TRUE(r_miss.aux < 0.0f);
-  HS_EXPECT_TRUE(r_miss.dist >= 0.0f);
+  HS_EXPECT_LT(r_miss.aux, 0.0f);
+  HS_EXPECT_GE(r_miss.dist, 0.0f);
   const float hemisphere_distance = asinf(-math::dot(probe, clip_n));
   HS_EXPECT_LE(r_miss.dist, hemisphere_distance +
                                 static_cast<float>(math::FAST_ACOS_MAX_ERROR));

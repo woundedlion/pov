@@ -1009,7 +1009,7 @@ inline void test_shader_chain_spherical_fragments() {
         [](const auto &, const Fragment &hit) {
           HS_EXPECT_TRUE(hit.v0 >= 0.0f && hit.v0 <= 1.0f);
           HS_EXPECT_NEAR(hit.v2 - std::floor(hit.v2), hit.v0, 1e-3f);
-          HS_EXPECT_GT(hit.v1, 0.0f - 1e-6f);
+          HS_EXPECT_GE(hit.v1, 0.0f);
         });
     params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::REGIONS);
     check.template operator()<Model>(

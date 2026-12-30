@@ -7,6 +7,8 @@
 /** @file
  * @brief Temporal modulation test cases. */
 
+#include <bit>
+
 #include "tests/pullback/color/fixture.h"
 
 namespace hs_test::pullback_tests {

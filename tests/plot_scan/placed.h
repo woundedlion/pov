@@ -12,7 +12,7 @@
 #include "core/render/plot/column_forward.h"
 #include "core/render/plot/shapes.h"
 #include "tests/plot_scan/column_forward.h"
-#include "tests/plot_scan/column_pipeline.h"
+#include "tests/plot_scan/sampling_fixture.h"
 
 namespace hs_test {
 namespace plot_scan_tests {
@@ -176,7 +176,7 @@ inline void test_placed_ring_lands_at_column_time() {
     for (const bool temporal : {true, false}) {
       HS_CONTEXT("temporal", temporal);
       const ScopedTemporalSampling sampling(temporal);
-      const auto pixels = column_pipeline_frame<W, H>([&](Canvas &canvas) {
+      const auto pixels = displayed_frame<W, H>([&](Canvas &canvas) {
         Plot::draw_ring_columns<W, H>(pipeline, canvas, scene.ring_geometry(),
                                       PlacedScene<W, H>::marker_shader(),
                                       nullptr, 0.0f, scene.stride());
@@ -229,7 +229,7 @@ inline void test_placed_line_keeps_distinct_ends() {
   Pipeline<W, H, Orient, Mobius, AA> pipeline{Orient(scene.orientation),
                                               Mobius(scene.mobius), AA()};
   const auto placement = Render::leading_placement(pipeline);
-  const auto pixels = column_pipeline_frame<W, H>([&](Canvas &canvas) {
+  const auto pixels = displayed_frame<W, H>([&](Canvas &canvas) {
     Plot::draw_forward_edges<W, H>(pipeline, canvas, 1, endpoints, shader,
                                    nullptr, false, false);
   });
@@ -284,11 +284,11 @@ inline void test_forward_edges_hoist_leading_placement() {
   Staged staged{Filter::World::Orient(scene.orientation),
                 Filter::World::Mobius(scene.mobius), AA()};
   staged.init_storage(persistent_arena);
-  const auto hoisted = column_pipeline_frame<W, H>([&](Canvas &canvas) {
+  const auto hoisted = displayed_frame<W, H>([&](Canvas &canvas) {
     Plot::draw_forward_edges<W, H>(staged, canvas, 1, endpoints, shader,
                                    nullptr, false, false);
   });
-  const auto direct = column_pipeline_frame<W, H>([&](Canvas &canvas) {
+  const auto direct = displayed_frame<W, H>([&](Canvas &canvas) {
     Plot::ForwardEdges<W, H, Staged, decltype(endpoints)> forward(
         staged, canvas, endpoints, Plot::PoseAhead(nullptr));
     forward.draw(1, shader, false, false, 0.0f);
@@ -319,7 +319,7 @@ inline void test_placed_ring_shades_local_positions() {
       off_ring += fabsf(math::dot(p, scene.basis.v) - height) > 2e-4f;
       f.color = Color4(Pixel(40000, 40000, 40000), 1.0f);
     };
-    column_pipeline_frame<W, H>([&](Canvas &canvas) {
+    displayed_frame<W, H>([&](Canvas &canvas) {
       if (local)
         Plot::draw_ring_columns<W, H, true>(
             pipeline, canvas, scene.ring_geometry(), shader, nullptr, 0.0f, 2);
@@ -367,11 +367,11 @@ inline void test_placed_ring_respects_clip_band() {
     Plot::draw_ring_columns<W, H>(pipeline, canvas, scene.ring_geometry(),
                                   shader, nullptr, 0.0f, scene.stride());
   };
-  const auto full = column_pipeline_frame<W, H>(draw);
+  const auto full = displayed_frame<W, H>(draw);
   const auto lit = forward_lit_columns<W, H>(full);
   for (const auto &band : {std::pair{0, W / 3}, std::pair{W / 3, W}}) {
     HS_CONTEXT("band", band.first);
-    const auto clipped = column_pipeline_frame<W, H>(draw, band);
+    const auto clipped = displayed_frame<W, H>(draw, band);
     int inside = 0;
     for (int x = 0; x < W; ++x) {
       const bool in_band = x >= band.first && x < band.second;
@@ -427,12 +427,12 @@ inline void test_placed_ring_preserves_mask_order() {
     Plot::draw_ring_columns<W, H>(pipeline, canvas, scene.ring_geometry(),
                                   shader, nullptr, 0.0f, scene.stride());
   };
-  const auto direct = column_pipeline_frame<W, H>(
-      [&](Canvas &canvas) { ring(masked, canvas); });
+  const auto direct =
+      displayed_frame<W, H>([&](Canvas &canvas) { ring(masked, canvas); });
   const auto reordered =
-      column_pipeline_frame<W, H>([&](Canvas &canvas) { ring(moved, canvas); });
+      displayed_frame<W, H>([&](Canvas &canvas) { ring(moved, canvas); });
   const auto unmasked =
-      column_pipeline_frame<W, H>([&](Canvas &canvas) { ring(plain, canvas); });
+      displayed_frame<W, H>([&](Canvas &canvas) { ring(plain, canvas); });
   HS_EXPECT_GT(count_lit(direct), size_t{200});
   HS_EXPECT_LT(double(frame_energy(direct)),
                0.9 * double(frame_energy(unmasked)));
@@ -477,7 +477,7 @@ inline void test_placed_static_edges_read_once_per_edge() {
   const auto draw = [&](const auto &endpoints, std::vector<Sample> &samples) {
     Pipeline<W, H, Orient, Mobius, AA> pipeline{Orient(scene.orientation),
                                                 Mobius(scene.mobius), AA()};
-    return column_pipeline_frame<W, H>([&](Canvas &canvas) {
+    return displayed_frame<W, H>([&](Canvas &canvas) {
       Plot::draw_forward_edges<W, H>(
           pipeline, canvas, count, endpoints,
           [&](const math::Vector &p, Fragment &f, float t) {

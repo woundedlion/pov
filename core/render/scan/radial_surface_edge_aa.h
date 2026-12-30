@@ -149,19 +149,15 @@ public:
       center_front &= detector.second_c >= 0;
     }
 #if HS_ENABLE_TEST_HOOKS
-    int sample_path =
-        (!center_front && detector.tip && surface.strictly_increasing_radius())
-            ? TIP_PATH
-        : (detector.paired && !detector.terminal_back && !center_front)
-            ? CORNER_PATH
-            : OFFSET_PATH;
-    if (detector.terminal_back)
-      sample_path |= TERMINAL_PATH;
+    int sample_path;
 #endif
     SurfaceColor front, back;
     int back_interval = hit.interval;
     uint32_t extra_intervals = 0;
     if (!center_front && detector.tip && surface.strictly_increasing_radius()) {
+#if HS_ENABLE_TEST_HOOKS
+      sample_path = TIP_PATH;
+#endif
       typename Surface::Hit birth_hit;
       birth_hit.interval =
           std::clamp(int(detector.birth), 0, surface.interval_count() - 1);
@@ -172,9 +168,15 @@ public:
     } else {
       Point other;
       if (detector.paired && !detector.terminal_back && !center_front) {
+#if HS_ENABLE_TEST_HOOKS
+        sample_path = CORNER_PATH;
+#endif
         if (!detector.corner(SIDE_OFFSET, SIDE_OFFSET, other))
           other = p;
       } else {
+#if HS_ENABLE_TEST_HOOKS
+        sample_path = OFFSET_PATH;
+#endif
         const float u = copysignf(1.0f, detector.a),
                     v = copysignf(1.0f, detector.b);
         const float along = center_front ? -SIDE_OFFSET : SIDE_OFFSET;
@@ -246,6 +248,8 @@ public:
                               front.b * front_weight + back.b * back_weight};
 #if HS_ENABLE_TEST_HOOKS
     if (observer) {
+      if (detector.terminal_back)
+        sample_path |= TERMINAL_PATH;
       auto adapter = [](void *shader, const typename Surface::Hit &hit) {
         return (*static_cast<std::remove_reference_t<Shade> *>(shader))(hit);
       };

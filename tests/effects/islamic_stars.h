@@ -445,8 +445,7 @@ inline void test_islamicstars_seed_sprite_fade_in() {
 
   constexpr int FADE_FRAMES = IslamicBuildProbe::sprite_fade_frames();
   for (int frame = 1; frame < FADE_FRAMES; ++frame) {
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     HS_EXPECT_FALSE(IslamicBuildProbe::build_active(effect));
   }
 
@@ -465,8 +464,7 @@ inline void test_islamicstars_seed_only_recipe() {
   effect.init();
   P::spawn_entry(effect, entry);
   for (int frame = 0; frame <= P::sprite_fade_frames(); ++frame) {
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     HS_EXPECT_FALSE(P::build_active(effect));
   }
   HS_EXPECT_EQ(P::slot_faces(effect, P::front_slot(effect)), 6u);
@@ -536,8 +534,7 @@ inline void test_islamicstars_smooth_recipe_completion() {
     bool started = false;
     bool finished = false;
     for (int frame = 0; frame < 256; ++frame) {
-      effect.draw_frame();
-      effect.advance_display();
+      hs_test::run_frames(effect, 1);
       HS_EXPECT_LE(persistent_arena.get_offset(),
                    IslamicBuildProbe::persistent_budget(effect));
       if (IslamicBuildProbe::build_active(effect))
@@ -557,8 +554,7 @@ inline void test_islamicstars_smooth_recipe_completion() {
     for (uint8_t value : landed)
       HS_EXPECT_LT(value, MeshPaletteBank::N);
     for (int frame = 0; frame < 4; ++frame) {
-      effect.draw_frame();
-      effect.advance_display();
+      hs_test::run_frames(effect, 1);
       HS_EXPECT_FALSE(IslamicBuildProbe::build_active(effect));
       HS_EXPECT_EQ(IslamicBuildProbe::front_slot(effect), slot);
       HS_EXPECT_TRUE(std::equal(landed.begin(), landed.end(),
@@ -627,8 +623,7 @@ inline void test_islamicstars_manual_select_cuts_build() {
   effect.init();
   int frames = 0;
   while (!IslamicBuildProbe::build_active(effect) && frames++ < 64) {
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
   }
   HS_EXPECT_TRUE(IslamicBuildProbe::build_active(effect));
 
@@ -642,8 +637,7 @@ inline void test_islamicstars_manual_select_cuts_build() {
   HS_EXPECT_TRUE(effect.animations_paused());
   bool built = false;
   for (int frame = 0; frame < 256 && !built; ++frame) {
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     HS_EXPECT_LE(persistent_arena.get_offset(),
                  IslamicBuildProbe::persistent_budget(effect));
     built = IslamicBuildProbe::build_active(effect);
@@ -665,8 +659,7 @@ inline void test_islamicstars_pause_holds_shape() {
   effect.setAnimationsPaused(true);
   bool built = false;
   for (int frame = 0; frame < 400; ++frame) {
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     built |= IslamicBuildProbe::build_active(effect);
   }
   HS_EXPECT_TRUE(built);
@@ -679,8 +672,7 @@ inline void test_islamicstars_pause_holds_shape() {
   int repeated_bursts = 0;
   float previous_phase = 0.0f;
   for (int frame = 0; frame < 3 * window + 3; ++frame) {
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     HS_EXPECT_EQ(effect.getPresetIndex(), held);
     if (IslamicBuildProbe::active_ripples(effect) > 0) {
       const float phase = IslamicBuildProbe::first_ripple_phase(effect);
@@ -698,8 +690,7 @@ inline void test_islamicstars_pause_holds_shape() {
   HS_EXPECT_EQ(effect.updateParameter("Trans Speed", 4.0f),
                ParamSetResult::APPLIED);
   for (int frame = 0; frame <= window; ++frame) {
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     if (IslamicBuildProbe::active_ripples(effect) == 4)
       break;
   }
@@ -711,8 +702,7 @@ inline void test_islamicstars_pause_holds_shape() {
   effect.setAnimationsPaused(false);
   int frames = 0;
   while (effect.getPresetIndex() == held && frames++ < 400) {
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
   }
   HS_EXPECT_EQ(effect.getPresetIndex(), (held + 1) % effect.getPresetCount());
 }
@@ -727,10 +717,7 @@ inline void test_islamicstars_pause_mid_fade_out() {
   effect.init();
   const size_t preset = effect.getPresetIndex();
   const int slot = P::front_slot(effect);
-  const auto draw = [&] {
-    effect.draw_frame();
-    effect.advance_display();
-  };
+  const auto draw = [&] { hs_test::run_frames(effect, 1); };
   float previous = 0.0f;
   for (int frame = 0; frame < 400; ++frame) {
     draw();
@@ -771,8 +758,7 @@ inline void test_islamicstars_recipe_build_smoke() {
   int constant_frames = 0;
   std::vector<uint8_t> built_pal;
   while (frames < MAX_FRAMES && IslamicBuildProbe::solid_idx(effect) < 2) {
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     ++frames;
     const bool building = IslamicBuildProbe::build_active(effect);
     if (building)
@@ -837,8 +823,7 @@ inline void test_islamicstars_roster_cycle_fits_budget() {
     int previous_shape = IslamicBuildProbe::solid_idx(effect);
     bool played = false;
     while (frames < MAX_FRAMES && shapes < entries) {
-      effect.draw_frame();
-      effect.advance_display();
+      hs_test::run_frames(effect, 1);
       ++frames;
       const int cur = IslamicBuildProbe::solid_idx(effect);
       // Palette variety of each finished build: distinct landed palettes on the
@@ -917,8 +902,7 @@ inline void test_islamicstars_roster_cycle_fits_budget() {
     IslamicBuildProbe::spawn_entry(effect, ISLAMIC_NEEDLE_ENTRY);
     bool was_building = false;
     while (needle_frames < NEEDLE_MAX_FRAMES) {
-      effect.draw_frame();
-      effect.advance_display();
+      hs_test::run_frames(effect, 1);
       ++needle_frames;
       const bool building = IslamicBuildProbe::build_active(effect);
       const size_t p = persistent_arena.get_offset();
@@ -1078,8 +1062,7 @@ inline void test_islamicstars_dual_bridge_fits_budget() {
   // exceeds the per-shape device budget.
   while (frames < MAX_FRAMES &&
          IslamicBuildProbe::dual_bridges(effect) < TARGET_BRIDGES) {
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     ++frames;
     a_peak = std::max(a_peak, scratch_arena_a.get_high_water_mark());
     b_peak = std::max(b_peak, scratch_arena_b.get_high_water_mark());
@@ -1141,8 +1124,7 @@ inline void test_islamicstars_opacity_history() {
   effect.init();
   const int front = P::front_slot(effect);
   HS_EXPECT_FALSE(P::phase_drawn(effect, front));
-  effect.draw_frame();
-  effect.advance_display();
+  hs_test::run_frames(effect, 1);
   HS_EXPECT_TRUE(P::phase_drawn(effect, front));
 
   HS_EXPECT_EQ(P::record_phase(effect, 1 - front, 0.2f), 0.2f);
@@ -1293,8 +1275,7 @@ inline void test_islamicstars_build_legs_hand_their_path() {
   P::record_build_draws(effect, recorder);
   size_t on_path = 0;
   for (int f = 0; f < 600 && on_path < 12; ++f) {
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     on_path = 0;
     for (const P::BuildDraw &draw : recorder.draws)
       on_path += draw.on_leg_path;

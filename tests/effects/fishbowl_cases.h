@@ -6,6 +6,8 @@
  * @brief Fishbowl white-box cases. */
 #pragma once
 
+#include <limits>
+
 #include "effects/Fishbowl.h"
 #include "tests/effects/fixture.h"
 
@@ -315,8 +317,7 @@ inline void check_fishbowl_scratch_estimate_covers_peak() {
 
     size_t worst_vertices = 0;
     for (int i = 0; i < EffectType::TRAIL_LENGTH + 4; ++i) {
-      fx.draw_frame();
-      fx.advance_display();
+      hs_test::run_frames(fx, 1);
       worst_vertices = std::max(worst_vertices, WB::tween_vertices(fx));
     }
 

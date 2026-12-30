@@ -605,7 +605,7 @@ class SearchPhaseTests(TempDirCase):
         self.assertEqual(walk.stagnant, {"loose": 1})
 
 
-class AlignmentHoleFillAndSearchTests(unittest.TestCase):
+class LayoutSearchTests(unittest.TestCase):
     def test_matching_order_keeps_the_linkers_split_stub_islands(self):
         ref = lref.build_reference_zones({"hot": ["a"]}, {"a": 32}, {"a": 32})
         incumbent = {**ref.reference_placement, "crt||.fini": (0x60004000, 4),
@@ -1010,7 +1010,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         )
 
 
-class CompactReplayAndMoveTests(TempDirCase):
+class CompactReplayAndResumeTests(TempDirCase):
     def _compact_trace_fixture(self) -> tuple[lr.TraceRecord, Path, Path]:
         trace = conflict_trace(lr.ByteRun("itcm:helper", 0, 4, 2, 0x10))
         trace_file = self.root / "w_fork.json.gz"

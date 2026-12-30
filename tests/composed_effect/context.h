@@ -541,6 +541,33 @@ verify_family_rejection(FX &effect,
   }
 }
 
+/** @brief Expected projection selector size for an authored projection.
+ * @tparam FX Composed-effect specialization.
+ * @param id Topology field identifier.
+ * @return Option count, or zero for an absent selector. */
+template <typename FX>
+constexpr int projection_selector_size(std::string_view id) {
+  using Kind = Pullback::ProjectionKind;
+  constexpr auto KIND = FX::Metadata::PROJECTION;
+  if (!FX::Metadata::PROJECTION_TOPOLOGY)
+    return 0;
+  if (id == "frame")
+    return FX::ANIMATED_PROJECTION ? 3 : 0;
+  if (id == "layout") {
+    if (KIND == Kind::PEIRCE)
+      return 4;
+    if (KIND == Kind::AIROCEAN || KIND == Kind::CUBED_SPHERE)
+      return 2;
+  }
+  if (id == "hemisphere") {
+    if (KIND == Kind::GNOMONIC || KIND == Kind::GNOMONIC_FOLDED)
+      return 4;
+    if (KIND == Kind::BONNE)
+      return 2;
+  }
+  return 0;
+}
+
 /** @brief Resource fields register one control at their native storage address.
  * @tparam FX Composed-effect specialization.
  * @param effect Initialized composed effect.
@@ -600,18 +627,17 @@ inline void check_resource_slider_registration(const FX &effect) {
     if constexpr (Resource::KIND != Pullback::ResourceKind::COLOR &&
                   requires { Family::TOPOLOGY; })
       for (const auto &field : Family::TOPOLOGY) {
-        if (!Pullback::ComposedDetail::resource_topology_open<typename FX::Spec,
-                                                              Resource>(
-                field.id))
-          continue;
-        size_t options = field.value_count;
-        if constexpr (Resource::KIND == Pullback::ResourceKind::PROJECTION)
-          options = Pullback::projection_topology_options(
-                        FX::Metadata::PROJECTION, field.id,
-                        {field.value_ids, field.value_count})
-                        .size();
-        require_target(&(family.*field.member), 0.0f,
-                       static_cast<float>(options - 1), true);
+        int options = field.value_count;
+        if constexpr (Resource::KIND == Pullback::ResourceKind::PROJECTION) {
+          options = projection_selector_size<FX>(field.id);
+          if (!options)
+            continue;
+        }
+        const auto *found =
+            require_target(&(family.*field.member), 0.0f,
+                           static_cast<float>(options - 1), true);
+        if (found)
+          HS_EXPECT_EQ(found->option_count, options);
       }
     if constexpr (Resource::KIND == Pullback::ResourceKind::COLOR) {
       constexpr int MAPPING_COUNT = static_cast<int>(

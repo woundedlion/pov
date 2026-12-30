@@ -120,15 +120,21 @@ inline void test_event_stream_contracts() {
     streams.heads[i].t = static_cast<float>(5 - i);
     streams.heads[i].merge_identity = i;
   }
+  const auto consume = [](const auto &) { return true; };
+  auto result = Raycast::trace_events(streams, {2, 1}, {}, consume);
+  HS_EXPECT_EQ(result.status, Raycast::TraceStatus::INVALID_QUERY);
+  HS_EXPECT_EQ(result.counters.candidates, 0);
+  result = Raycast::trace_events(streams, {0, 6}, {}, consume, -1);
+  HS_EXPECT_EQ(result.status, Raycast::TraceStatus::INVALID_QUERY);
+  HS_EXPECT_EQ(result.counters.candidates, 0);
   float previous = 0;
   int count = 0;
-  auto result =
-      Raycast::trace_events(streams, {0, 6}, {}, [&](const auto &hit) {
-        HS_EXPECT_GT(hit.t, previous);
-        previous = hit.t;
-        ++count;
-        return true;
-      });
+  result = Raycast::trace_events(streams, {0, 6}, {}, [&](const auto &hit) {
+    HS_EXPECT_GT(hit.t, previous);
+    previous = hit.t;
+    ++count;
+    return true;
+  });
   HS_EXPECT_EQ(count, 5);
   HS_EXPECT_EQ(result.status, Raycast::TraceStatus::RANGE_COMPLETE);
   HS_EXPECT_EQ(result.counters.candidates, 5);

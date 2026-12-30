@@ -277,8 +277,7 @@ inline void test_raymarch_hue_noise_at_column_time() {
   const float previous_spin = WB::spin_phase(fx);
   const float previous_palette = WB::palette_phase(fx);
   const float previous_noise = WB::hue_noise_phase(fx);
-  fx.draw_frame();
-  fx.advance_display();
+  hs_test::run_frames(fx, 1);
   std::vector<Pixel> drawn;
   capture_frame<W, H>(fx, drawn);
 
@@ -345,8 +344,7 @@ inline void test_raymarch_volume_random_walks_are_independent() {
   HS_EXPECT_EQ(count, raymarch_default_volume_count());
   HS_EXPECT_GE(RaymarchWhiteBox::animation_count(effect), count);
 
-  effect.draw_frame();
-  effect.advance_display();
+  hs_test::run_frames(effect, 1);
   for (int i = 0; i < count; ++i)
     for (int j = i + 1; j < count; ++j) {
       const math::Quaternion a = RaymarchWhiteBox::volume_spin(effect, i);

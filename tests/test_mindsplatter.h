@@ -234,8 +234,9 @@ inline void test_mindsplatter_base_mesh_selector() {
   }
   HS_EXPECT_GT(std::popcount(preset_meshes), 1);
 
-  const auto select = [&](MS::BaseMesh mesh, size_t emitters,
-                          size_t attractors) {
+  const auto select = [&](MS::BaseMesh mesh, size_t emitters, size_t attractors,
+                          size_t face_size) {
+    HS_CONTEXT("mesh", static_cast<int>(mesh));
     HS_EXPECT_EQ(effect.updateParameter("Base Mesh", static_cast<float>(mesh)),
                  ParamSetResult::APPLIED);
     effect.draw_frame();
@@ -243,13 +244,28 @@ inline void test_mindsplatter_base_mesh_selector() {
     HS_EXPECT_EQ(WB::active_base_mesh(effect), mesh);
     HS_EXPECT_EQ(WB::active_emitters(effect), emitters);
     HS_EXPECT_EQ(WB::active_attractors(effect), attractors);
+    for (size_t i = 0; i < WB::active_attractors(effect); ++i) {
+      HS_CONTEXT("attractor", i);
+      const auto attractor = WB::attractor_position(effect, i);
+      const auto alignment = [&](size_t j) {
+        return math::dot(attractor, WB::emitter_position(effect, j));
+      };
+      float best = -1.0f;
+      for (size_t j = 0; j < WB::active_emitters(effect); ++j)
+        best = std::max(best, alignment(j));
+      size_t nearest = 0;
+      for (size_t j = 0; j < WB::active_emitters(effect); ++j)
+        if (alignment(j) >= best - 1e-5f)
+          ++nearest;
+      HS_EXPECT_EQ(nearest, face_size);
+    }
   };
 
-  select(MS::BaseMesh::TETRAHEDRON, 4, 4);
-  select(MS::BaseMesh::CUBE, 8, 6);
-  select(MS::BaseMesh::OCTAHEDRON, 6, 8);
-  select(MS::BaseMesh::DODECAHEDRON, 20, 12);
-  select(MS::BaseMesh::ICOSAHEDRON, 12, 20);
+  select(MS::BaseMesh::TETRAHEDRON, 4, 4, 3);
+  select(MS::BaseMesh::CUBE, 8, 6, 4);
+  select(MS::BaseMesh::OCTAHEDRON, 6, 8, 3);
+  select(MS::BaseMesh::DODECAHEDRON, 20, 12, 5);
+  select(MS::BaseMesh::ICOSAHEDRON, 12, 20, 3);
 }
 
 /** @brief A captured head stays within its warped motion bound at the pole. */

@@ -603,6 +603,19 @@ inline void test_every_n_seconds_quantizes() {
   hs::clear_mock_time();
 }
 
+/** @brief Millisecond throttles fire on the exact elapsed tick across wrap. */
+inline void test_every_n_millis_wrap() {
+  hs::set_mock_time(0xFFFFFF00u, 0);
+  hs::EveryNMillis throttle(1000);
+  hs::set_mock_time(0xFFFFFFF0u, 0);
+  HS_EXPECT_FALSE(throttle.ready());
+  hs::set_mock_time(743, 0);
+  HS_EXPECT_FALSE(throttle.ready());
+  hs::set_mock_time(744, 0);
+  HS_EXPECT_TRUE(throttle.ready());
+  hs::clear_mock_time();
+}
+
 /**
  * @brief Runs every platform-mock test under the "platform" module scope.
  * @return The module's failure count.
@@ -633,6 +646,7 @@ inline int run_platform_tests() {
   HS_RUN(test_harness_counts_failures);
   HS_RUN(test_debug_telemetry_configuration);
   HS_RUN(test_every_n_seconds_quantizes);
+  HS_RUN(test_every_n_millis_wrap);
 
   return fixture.result();
 }

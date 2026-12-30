@@ -851,7 +851,6 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
         *,
         draw_a: int = 53_000,
         draw_b: int = 52_000,
-        later_draws_a: tuple[int, ...] = (),
         hex_content: bytes = b"winner-hex",
         source_sha: str | None = None,
     ) -> Path:
@@ -861,7 +860,6 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
             self.build_meta,
             (draw_a, draw_b),
             {"hex": hex_content, "elf": b"winner-elf", "map": b"winner-map"},
-            later_draws_a=later_draws_a,
             source_sha=source_sha,
         )
         return directory

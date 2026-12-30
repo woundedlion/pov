@@ -64,8 +64,8 @@ inline void test_pullback_palette_lab_nodes() {
   for (float value : {0.183f, 0.677f}) {
     const float position =
         value * static_cast<float>(PaletteLabLut::VALUES - 1);
-    const int index_value = static_cast<int>(position);
-    const float weight = position - index_value;
+    const int low_index = static_cast<int>(position);
+    const float weight = position - low_index;
     const auto node = [&](int index, float fraction) {
       const float coordinate =
           float(index) / static_cast<float>(PaletteLabLut::VALUES - 1);
@@ -75,23 +75,24 @@ inline void test_pullback_palette_lab_nodes() {
               .lerp16(b.view().get_color(coordinate), frac_to_q16(fraction));
       return pixel_to_oklab_fast(rgb);
     };
-    const auto a_value = node(index_value, 0.0f),
-               b_value = node(index_value + 1, 0.0f);
-    const auto c = node(index_value, 0.5f), d = node(index_value + 1, 0.5f);
+    const auto start_low = node(low_index, 0.0f),
+               start_high = node(low_index + 1, 0.0f);
+    const auto middle_low = node(low_index, 0.5f),
+               middle_high = node(low_index + 1, 0.5f);
     const auto actual = PaletteLabLut::sample(next.view(0.17f), value);
     HS_EXPECT_NEAR(actual.L,
-                   hs::lerp(hs::lerp(a_value.L, b_value.L, weight),
-                            hs::lerp(c.L, d.L, weight),
+                   hs::lerp(hs::lerp(start_low.L, start_high.L, weight),
+                            hs::lerp(middle_low.L, middle_high.L, weight),
                             (0.17f * (PaletteLabLut::TIMES - 1))),
                    1e-7f);
     HS_EXPECT_NEAR(actual.a,
-                   hs::lerp(hs::lerp(a_value.a, b_value.a, weight),
-                            hs::lerp(c.a, d.a, weight),
+                   hs::lerp(hs::lerp(start_low.a, start_high.a, weight),
+                            hs::lerp(middle_low.a, middle_high.a, weight),
                             (0.17f * (PaletteLabLut::TIMES - 1))),
                    1e-7f);
     HS_EXPECT_NEAR(actual.b,
-                   hs::lerp(hs::lerp(a_value.b, b_value.b, weight),
-                            hs::lerp(c.b, d.b, weight),
+                   hs::lerp(hs::lerp(start_low.b, start_high.b, weight),
+                            hs::lerp(middle_low.b, middle_high.b, weight),
                             (0.17f * (PaletteLabLut::TIMES - 1))),
                    1e-7f);
   }

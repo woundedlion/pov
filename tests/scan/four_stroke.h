@@ -19,6 +19,7 @@ template <typename Arrow>
 concept BindableFourStrokeArrow = requires(Arrow &&arrow) {
   Scan::four_stroke_tangent_direction<96, 20>(std::forward<Arrow>(arrow));
 };
+
 /** @brief Test callable returning the constant world-space X direction. */
 using FourStrokeTestArrow =
     decltype([](const math::Vector &, uint64_t) { return math::X_AXIS; });
@@ -315,6 +316,7 @@ inline void test_four_stroke_star_contour_error() {
   HS_EXPECT_GE(projected, 2);
   HS_EXPECT_LT(worst, 0.025f);
 }
+
 /** @brief Retained contours shade only covered star taps and invalidate on a pole-crossing outline. */
 inline void test_four_stroke_prepared_star() {
   constexpr int W = 96, H = 20;
@@ -357,6 +359,7 @@ inline void test_four_stroke_prepared_star() {
     HS_EXPECT_GT(expect_frames_within("prepared star", cached, fresh, 0), 0);
   }
 }
+
 /** @brief Counts SDF probes in the sampled fallback. */
 struct CountedStrokeStar : SDF::Star {
   using SDF::Star::Star;
@@ -375,6 +378,7 @@ struct CountedStrokeStar : SDF::Star {
     SDF::Star::distance<UV>(at, hit);
   }
 };
+
 /** @brief Same field with conservative bounds covering the entire frame. */
 struct UnboundedStrokeStar : CountedStrokeStar {
   using CountedStrokeStar::CountedStrokeStar;

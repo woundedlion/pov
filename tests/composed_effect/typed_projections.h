@@ -320,10 +320,27 @@ inline void check_edge_admission() {
   }
 }
 
-/** @brief Typed policies resolve their kinds, representative policies match
- * authored renders, and edge consumers refuse folded layouts. */
+/** @brief Authored projections register the selectors used by their kind.
+ * @tparam Kind Authored projection. */
+template <Pullback::ProjectionKind Kind>
+inline void check_projection_selectors() {
+  HS_CONTEXT("projection kind", static_cast<int>(Kind));
+  reset_globals();
+  ProjectionProbe<Authored<Kind>::template Policy> effect;
+  effect.init();
+  check_resource_slider_registration(effect);
+}
+
+/** @brief Projection policies expose the expected controls and match authored renders. */
 inline void test_typed_projection_policies_compose() {
   using Kind = Pullback::ProjectionKind;
+  check_projection_selectors<Kind::PEIRCE>();
+  check_projection_selectors<Kind::AIROCEAN>();
+  check_projection_selectors<Kind::CUBED_SPHERE>();
+  check_projection_selectors<Kind::GNOMONIC>();
+  check_projection_selectors<Kind::GNOMONIC_FOLDED>();
+  check_projection_selectors<Kind::BONNE>();
+  check_projection_selectors<Kind::CUBIC>();
   check_edge_admission<Kind::FOLDED_SINUSOIDAL>();
   check_edge_admission<Kind::CUBED_SPHERE>();
   check_edge_admission<Kind::CUBED_SPHERE, true>();

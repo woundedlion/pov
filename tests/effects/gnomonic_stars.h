@@ -103,8 +103,7 @@ inline void test_gnomonicstars_stars_drift_from_last_draw() {
   int moving = 0;
   for (int f = 0; f < 6; ++f) {
     const math::MobiusParams previous = WB::warp(fx);
-    fx.draw_frame();
-    fx.advance_display();
+    hs_test::run_frames(fx, 1);
     HS_EXPECT_FALSE(math::mobius_identical(previous, WB::warp(fx)));
     const math::Quaternion &q = WB::orientation(fx);
     for (int i = 0; i < WB::cached_points(fx); i += 37) {
@@ -177,8 +176,7 @@ inline void test_gnomonicstars_spiral_cache_invalidation() {
 
   auto step = [&](float points) {
     WB::set_points(fx, points);
-    fx.draw_frame();
-    fx.advance_display();
+    hs_test::run_frames(fx, 1);
   };
   auto expect_lattice = [&](int n) {
     for (int i = 0; i < n; ++i) {

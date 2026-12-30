@@ -914,7 +914,7 @@ inline void test_shader_chain_grid_motion_equivalence() {
           HS_CONTEXT("frame", frame);
           const float expected =
               coupled_grid(point, complexity, mix, p, s, angle);
-          HS_EXPECT_LT(std::fabs(actual - expected), 1e-3f);
+          HS_EXPECT_NEAR(actual, expected, 1e-3f);
         }
       }
 }
@@ -942,7 +942,7 @@ inline void test_shader_chain_spiral_rotation_equivalence() {
         HS_CONTEXT("phase and angle in milliradians",
                    static_cast<long long>(p * 1000),
                    static_cast<long long>(a * 1000));
-        HS_EXPECT_LT(std::fabs(actual - expected), 0.02f);
+        HS_EXPECT_NEAR(actual, expected, 0.02f);
       }
     }
 }

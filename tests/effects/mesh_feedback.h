@@ -227,8 +227,7 @@ inline void test_meshfeedback_base_mesh_selector() {
     HS_EXPECT_LT(static_cast<size_t>(MF::PRESETS[i].params.base_mesh),
                  Solids::BASE_MESH_COUNT);
     HS_EXPECT_TRUE(effect.selectPreset(i));
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     HS_EXPECT_EQ(WB::active_base_mesh(effect), MF::PRESETS[i].params.base_mesh);
   }
 
@@ -239,8 +238,7 @@ inline void test_meshfeedback_base_mesh_selector() {
   HS_EXPECT_EQ(
       effect.updateParameter("Base Mesh", static_cast<float>(selected)),
       ParamSetResult::APPLIED);
-  effect.draw_frame();
-  effect.advance_display();
+  hs_test::run_frames(effect, 1);
   HS_EXPECT_EQ(WB::base_mesh(effect), selected);
   HS_EXPECT_EQ(WB::active_base_mesh(effect), selected);
   HS_EXPECT_GT(WB::mesh_vertices(effect), 0u);

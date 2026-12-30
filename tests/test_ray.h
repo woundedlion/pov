@@ -329,7 +329,7 @@ inline void test_first_boundary_and_tolerances() {
   HS_EXPECT_NE(result.status, Raycast::TraceStatus::INVALID_QUERY);
 }
 
-/** @brief Zero layer and refinement budgets stop work and invalid footprints are rejected. */
+/** @brief Zero budgets stop work and invalid rays or footprints are rejected. */
 inline void test_limits_and_nonfinite() {
   HS_EXPECT_FALSE(Raycast::finite(NAN));
   HS_EXPECT_FALSE(Raycast::finite(INFINITY));
@@ -347,6 +347,15 @@ inline void test_limits_and_nonfinite() {
   HS_EXPECT_EQ(result.status, Raycast::TraceStatus::UNRESOLVED);
   result = Raycast::surface_search(ConstantQuery{}, RAY, {-1, 0});
   HS_EXPECT_EQ(result.status, Raycast::TraceStatus::INVALID_QUERY);
+  const auto reject = [](const Raycast::Ray &ray) {
+    const auto trace = Raycast::surface_search(ConstantQuery{1, 0.1f}, ray, {});
+    HS_EXPECT_EQ(trace.status, Raycast::TraceStatus::INVALID_QUERY);
+    HS_EXPECT_EQ(trace.counters.queries, 0);
+  };
+  reject({RAY.origin, math::Vector(2, 0, 0), RAY.interval});
+  reject({math::Vector(NAN, 0, 0), RAY.direction, RAY.interval});
+  reject({RAY.origin, RAY.direction, {2, 1}});
+  reject({RAY.origin, RAY.direction, {-1, 1}});
 }
 
 /** @brief Nested query wrappers validate the underlying query once across repeated samples. */

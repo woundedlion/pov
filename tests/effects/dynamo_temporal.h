@@ -51,8 +51,7 @@ struct DynamoTemporalOracle {
     run_frames(effect, 10);
     const float last = red_share(W - 1);
     const float before = fabsf(last - red_share(W - 2));
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     const float first = red_share(0);
     const float after = fabsf(first - red_share(1));
     HS_EXPECT_GT(before + after, 0.01f);
@@ -74,8 +73,7 @@ struct DynamoTemporalOracle {
     HS_EXPECT_LE(bound, DEFAULT_SCRATCH_B_SIZE);
     for (int frame = 0; frame < 3; ++frame) {
       scratch_arena_b.reset_high_water_mark();
-      effect.draw_frame();
-      effect.advance_display();
+      hs_test::run_frames(effect, 1);
       HS_EXPECT_EQ(scratch_arena_b.get_offset(), size_t{0});
       HS_EXPECT_LE(scratch_arena_b.get_high_water_mark(), bound);
       HS_EXPECT_GT(scratch_arena_b.get_high_water_mark(),

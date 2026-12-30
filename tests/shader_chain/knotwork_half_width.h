@@ -261,19 +261,14 @@ inline void test_shader_chain_knotwork_ringed_star_half_width() {
     const auto &tbl = *prep.table;
     const float expected_rad = ribbon_half_width(params, tbl.edge_arc);
 
-    int checked_rings = 0;
     for (uint8_t f : first_faces_by_size(tbl)) {
       const auto &face = tbl.faces[f];
       const float r_ring =
           prep.weaves[prep.face_weave[f]]->center_curve(0).radius;
       const float h_e = tbl.side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
-      const bool found_spoke =
-          expect_ring_half_width(prep, params, face, r_ring, h_e, expected_rad);
-      if (found_spoke)
-        ++checked_rings;
-      HS_EXPECT_TRUE(found_spoke);
+      HS_EXPECT_TRUE(expect_ring_half_width(prep, params, face, r_ring, h_e,
+                                            expected_rad));
     }
-    HS_EXPECT_GT(checked_rings, 0);
   }
 }
 

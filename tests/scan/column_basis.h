@@ -354,6 +354,22 @@ template <int W, int H> inline void with_basis_shapes(auto check) {
   check("ring stack", basis_stack_draw<W, H>(), 100);
 }
 
+/** @brief Compares the rotating basis with the per-column shape oracle.
+ * @tparam W,H Canvas dimensions.
+ * @param label Shape name in failure context.
+ * @param motion Frame endpoints.
+ * @param draw Draws the shape for a given pose.
+ * @param lit Exclusive lower bound on lit oracle pixels. */
+template <int W, int H>
+inline void expect_column_basis_matches_oracle(const char *label,
+                                               const BasisMotion &motion,
+                                               auto draw, int lit) {
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   label, render_column_basis<W, H>(motion, draw),
+                   render_column_oracle<W, H>(motion, draw)),
+               lit);
+}
+
 /**
  * @brief Rings, stars, meshes and fused ring scans through the rotated basis
  *        match the shapes rebuilt at each column's sweep time.
@@ -363,21 +379,15 @@ inline void test_column_basis_matches_rotated_shapes() {
   const ScopedPoleLod lod(0.0f);
   const BasisMotion motion = tilted_motion();
 
-  const auto compare = [](const BasisMotion &frame, const char *label,
-                          auto draw, int lit) {
-    HS_EXPECT_GT(expect_factored_tolerance<W>(
-                     label, render_column_basis<W, H>(frame, draw),
-                     render_column_oracle<W, H>(frame, draw)),
-                 lit);
-  };
   with_basis_shapes<W, H>([&](const char *label, auto draw, int lit) {
-    compare(motion, label, draw, lit);
+    expect_column_basis_matches_oracle<W, H>(label, motion, draw, lit);
   });
   const BasisMotion swing{math::Quaternion(),
                           math::make_rotation(math::X_AXIS, 0.8f)};
   const auto stack = basis_stack_draw<W, H>();
-  compare(swing, "ring stack", stack, 100);
-  compare({swing.current, swing.previous}, "ring stack", stack, 100);
+  expect_column_basis_matches_oracle<W, H>("ring stack", swing, stack, 100);
+  expect_column_basis_matches_oracle<W, H>(
+      "ring stack", {swing.current, swing.previous}, stack, 100);
 }
 
 /** @brief A ring stack suppresses pole pixels using each column's pose. */
@@ -449,23 +459,11 @@ inline void test_column_basis_matches_rotated_solids() {
     Scan::SphericalPolygon::draw_solid<W, H>(
         pipeline, canvas, Render::Polygon(basis_at(q), 0.3f, 4), color);
   };
-  HS_EXPECT_GT(expect_factored_tolerance<W>(
-                   "polygon", render_column_basis<W, H>(motion, polygon),
-                   render_column_oracle<W, H>(motion, polygon)),
-               40);
-  HS_EXPECT_GT(expect_factored_tolerance<W>(
-                   "star", render_column_basis<W, H>(motion, star),
-                   render_column_oracle<W, H>(motion, star)),
-               20);
-  HS_EXPECT_GT(expect_factored_tolerance<W>(
-                   "flower", render_column_basis<W, H>(motion, flower),
-                   render_column_oracle<W, H>(motion, flower)),
-               40);
-  HS_EXPECT_GT(expect_factored_tolerance<W>(
-                   "spherical polygon",
-                   render_column_basis<W, H>(motion, spherical),
-                   render_column_oracle<W, H>(motion, spherical)),
-               40);
+  expect_column_basis_matches_oracle<W, H>("polygon", motion, polygon, 40);
+  expect_column_basis_matches_oracle<W, H>("star", motion, star, 20);
+  expect_column_basis_matches_oracle<W, H>("flower", motion, flower, 40);
+  expect_column_basis_matches_oracle<W, H>("spherical polygon", motion,
+                                           spherical, 40);
 }
 
 /**
@@ -1077,14 +1075,12 @@ template <int W, int H> inline void check_swept_cap_clip() {
   auto basis = std::make_unique<Scan::ColumnBasisTable<W, H>>();
   const Scan::ColumnBasis time =
       basis->prepare(motion.previous, motion.current);
-  struct Band {
-    int y0, y1, x0, x1;
-  };
-  const Band BANDS[] = {{0, H / 2, 0, W / 2},
-                        {0, H / 2, W / 2, W},
-                        {H / 2, H, 0, W / 2},
-                        {H / 2, H, W / 2, W},
-                        {H / 3, H / 3 + 2, W / 3, W / 3 + 3}};
+  constexpr auto QUADRANTS = quadrant_clips<W, H>();
+  constexpr ClipWindow BANDS[] = {QUADRANTS[0],
+                                  QUADRANTS[1],
+                                  QUADRANTS[2],
+                                  QUADRANTS[3],
+                                  {H / 3, H / 3 + 2, W / 3, W / 3 + 3}};
   constexpr int SHAPES = 48;
   int ruled_out = 0;
   for (int i = 0; i < SHAPES; ++i) {
@@ -1103,7 +1099,7 @@ template <int W, int H> inline void check_swept_cap_clip() {
             Scan::rasterize<W, H, false>(pipeline, canvas, shape,
                                          basis_flat_shader);
           });
-      for (const Band &band : BANDS) {
+      for (const ClipWindow &band : BANDS) {
         hs_test::StubEffect fx(W, H);
         fx.set_clip(band.y0, band.y1, band.x0, band.x1);
         const ClipRegion &cr = fx.clip();

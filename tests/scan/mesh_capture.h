@@ -362,40 +362,59 @@ inline std::array<math::Vector, 3> ripple_face_source(float spread) {
           math::Vector::from_spherical(0.7f, 1.0f - spread)};
 }
 
+/** @brief Checks a ripple motion plan while its scratch storage is live.
+ * @tparam W,H Canvas dimensions.
+ * @param source Triangle vertices before displacement.
+ * @param placed Current position by vertex index.
+ * @param pool Active ripples.
+ * @param check Inspects the plan, mesh, model path and motion bound. */
+template <int W, int H>
+inline void with_ripple_plan(const std::array<math::Vector, 3> &source,
+                             auto placed, const auto &pool, auto check) {
+  ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
+  MeshState mesh;
+  build_single_face(mesh, source.size(), placed);
+  const Scan::ModelPath path{source.data()};
+  const float bound = Scan::motion_bound(path, source.size(), pool);
+  render_window_frame<W, H>(0, W, [&](Pipeline<W, H> &, Canvas &canvas) {
+    const auto plan = Scan::plan_motion<W>(canvas, mesh, path, bound, pool,
+                                           Scan::EndpointCamera::none(),
+                                           scratch_arena_b, scratch_arena_a);
+    check(plan, mesh, path, bound);
+  });
+}
+
 /** @brief A ripple crossing between disjoint endpoint bands stays moving. */
 inline void test_ripple_interior_motion_plan() {
   constexpr int W = 288, H = 144;
   const auto pool = make_ripple_pool(0.014f, 0.1f);
   const auto source = ripple_face_source(0.02f);
-  ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
-  MeshState mesh;
-  build_single_face(mesh, 3, [&](size_t i) { return source[i]; });
-  const Scan::ModelPath path{source.data()};
-  const float bound = Scan::motion_bound(path, 3, pool);
-  HS_EXPECT_TRUE(Scan::mesh_motion_active<W>(bound));
-  const auto expected_middle =
-      ripple_params_transform(source[0], pool.wave.during_step(0.5f));
-  HS_EXPECT_GT(hs_test::chord_angle_between(expected_middle, source[0]),
-               Scan::HELD_VERTEX_ARC<W>);
-  render_window_frame<W, H>(0, W, [&](Pipeline<W, H> &, Canvas &canvas) {
-    const auto camera = Scan::EndpointCamera::none();
-    const auto plan =
-        Scan::plan_motion<W>(canvas, mesh, path, bound, pool, camera,
-                             scratch_arena_b, scratch_arena_a);
-    HS_EXPECT_TRUE(plan.active);
-    HS_EXPECT_TRUE(plan.moving && (plan.moving[0] & Scan::VERTEX_MOVES));
-    HS_EXPECT_TRUE(plan.during != nullptr);
-    if (!plan.active || !plan.during)
-      return;
-    const auto begin =
-        Scan::capture_position(plan, path, pool, camera, 0, 0.0f);
-    const auto end = Scan::capture_position(plan, path, pool, camera, 0, 1.0f);
-    const auto middle =
-        Scan::capture_position(plan, path, pool, camera, 0, 0.5f);
-    HS_EXPECT_TRUE(begin == source[0]);
-    HS_EXPECT_TRUE(end == source[0]);
-    HS_EXPECT_LE(hs_test::chord_angle_between(middle, expected_middle), 1e-6);
-  });
+  with_ripple_plan<W, H>(
+      source, [&](size_t i) { return source[i]; }, pool,
+      [&](const Scan::MotionPlan &plan, const MeshState &,
+          const Scan::ModelPath &path, float bound) {
+        HS_EXPECT_TRUE(Scan::mesh_motion_active<W>(bound));
+        const auto expected_middle =
+            ripple_params_transform(source[0], pool.wave.during_step(0.5f));
+        HS_EXPECT_GT(hs_test::chord_angle_between(expected_middle, source[0]),
+                     Scan::HELD_VERTEX_ARC<W>);
+        const auto camera = Scan::EndpointCamera::none();
+        HS_EXPECT_TRUE(plan.active);
+        HS_EXPECT_TRUE(plan.moving && (plan.moving[0] & Scan::VERTEX_MOVES));
+        HS_EXPECT_TRUE(plan.during != nullptr);
+        if (!plan.active || !plan.during)
+          return;
+        const auto begin =
+            Scan::capture_position(plan, path, pool, camera, 0, 0.0f);
+        const auto end =
+            Scan::capture_position(plan, path, pool, camera, 0, 1.0f);
+        const auto middle =
+            Scan::capture_position(plan, path, pool, camera, 0, 0.5f);
+        HS_EXPECT_TRUE(begin == source[0]);
+        HS_EXPECT_TRUE(end == source[0]);
+        HS_EXPECT_LE(hs_test::chord_angle_between(middle, expected_middle),
+                     1e-6);
+      });
 }
 
 /** @brief Separated crests can exceed the jump bound in sum while each vertex moves smoothly. */
@@ -419,25 +438,23 @@ inline void test_ripple_separated_motion_plan() {
     wave.decay = 0.0f;
     wave.sync();
   }
-  ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
-  MeshState mesh;
-  build_single_face(mesh, source.size(), [&](size_t i) {
-    auto v = source[i];
-    for (const auto &wave : pool.waves)
-      v = ripple_params_transform(v, wave);
-    return v;
-  });
-  const Scan::ModelPath path{source.data()};
-  const float bound = Scan::motion_bound(path, source.size(), pool);
-  HS_EXPECT_GT(bound * W / math::TWO_PI_F, Scan::MAX_VERTEX_MOTION_PIXELS);
-  HS_EXPECT_TRUE(Scan::mesh_motion_active<W>(Scan::max_vertex_arc(
-      source.data(), mesh.vertices.data(), source.size())));
-  render_window_frame<W, H>(0, W, [&](Pipeline<W, H> &, Canvas &canvas) {
-    const auto plan = Scan::plan_motion<W>(canvas, mesh, path, bound, pool,
-                                           Scan::EndpointCamera::none(),
-                                           scratch_arena_b, scratch_arena_a);
-    HS_EXPECT_TRUE(plan.active);
-  });
+  with_ripple_plan<W, H>(
+      source,
+      [&](size_t i) {
+        auto v = source[i];
+        for (const auto &wave : pool.waves)
+          v = ripple_params_transform(v, wave);
+        return v;
+      },
+      pool,
+      [&](const Scan::MotionPlan &plan, const MeshState &mesh,
+          const Scan::ModelPath &, float bound) {
+        HS_EXPECT_GT(bound * W / math::TWO_PI_F,
+                     Scan::MAX_VERTEX_MOTION_PIXELS);
+        HS_EXPECT_TRUE(Scan::mesh_motion_active<W>(Scan::max_vertex_arc(
+            source.data(), mesh.vertices.data(), source.size())));
+        HS_EXPECT_TRUE(plan.active);
+      });
 }
 
 /** @brief A displaced crest retains the reach of its narrow source band. */
@@ -448,23 +465,19 @@ inline void test_ripple_displaced_motion_plan() {
   pool.wave.previous_phase = pool.wave.phase = 1.0f;
   pool.wave.sync();
   const auto source = ripple_face_source(0.05f);
-  ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
-  MeshState mesh;
-  build_single_face(mesh, 3, [&](size_t i) {
-    return ripple_params_transform(source[i], pool.wave);
-  });
-  const Scan::ModelPath path{source.data()};
-  const float bound = Scan::motion_bound(path, 3, pool);
-  const auto arc = hs_test::chord_angle_between(mesh.vertices[0], source[0]);
-  HS_EXPECT_GT(arc, pool.wave.thickness);
-  render_window_frame<W, H>(0, W, [&](Pipeline<W, H> &, Canvas &canvas) {
-    const auto plan = Scan::plan_motion<W>(canvas, mesh, path, bound, pool,
-                                           Scan::EndpointCamera::none(),
-                                           scratch_arena_b, scratch_arena_a);
-    HS_EXPECT_TRUE(plan.active);
-    if (plan.active)
-      HS_EXPECT_GE(Scan::vertex_reach(plan.moving[0]), arc);
-  });
+  with_ripple_plan<W, H>(
+      source,
+      [&](size_t i) { return ripple_params_transform(source[i], pool.wave); },
+      pool,
+      [&](const Scan::MotionPlan &plan, const MeshState &mesh,
+          const Scan::ModelPath &, float) {
+        const auto arc =
+            hs_test::chord_angle_between(mesh.vertices[0], source[0]);
+        HS_EXPECT_GT(arc, pool.wave.thickness);
+        HS_EXPECT_TRUE(plan.active);
+        if (plan.active)
+          HS_EXPECT_GE(Scan::vertex_reach(plan.moving[0]), arc);
+      });
 }
 
 /** @brief Equal endpoint captures can hide a crest inside overlapping bands. */
@@ -472,33 +485,29 @@ inline void test_ripple_overlapping_motion_plan() {
   constexpr int W = 288, H = 144;
   const auto pool = make_ripple_pool(0.024f, 0.35f);
   const auto source = ripple_face_source(0.001f);
-  ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
-  MeshState mesh;
-  build_single_face(mesh, 3, [&](size_t i) {
-    return ripple_params_transform(source[i], pool.wave);
-  });
-  const Scan::ModelPath path{source.data()};
-  const float bound = Scan::motion_bound(path, 3, pool);
-  const auto before = pool.wave.during_step(0.0f);
-  for (size_t i = 0; i < 3; ++i)
-    HS_EXPECT_LT(
-        hs_test::chord_angle_between(
-            mesh.vertices[i], ripple_params_transform(source[i], before)),
-        Scan::HELD_VERTEX_ARC<W>);
-  const auto middle =
-      ripple_params_transform(source[0], pool.wave.during_step(0.5f));
-  const auto excursion = hs_test::chord_angle_between(mesh.vertices[0], middle);
-  HS_EXPECT_GT(excursion, Scan::HELD_VERTEX_ARC<W>);
-  HS_EXPECT_TRUE(Scan::mesh_motion_active<W>(bound));
-  render_window_frame<W, H>(0, W, [&](Pipeline<W, H> &, Canvas &canvas) {
-    const auto plan = Scan::plan_motion<W>(canvas, mesh, path, bound, pool,
-                                           Scan::EndpointCamera::none(),
-                                           scratch_arena_b, scratch_arena_a);
-    HS_EXPECT_TRUE(plan.active);
-    HS_EXPECT_TRUE(plan.moving && (plan.moving[0] & Scan::VERTEX_MOVES));
-    if (plan.moving)
-      HS_EXPECT_GE(Scan::vertex_reach(plan.moving[0]), excursion);
-  });
+  with_ripple_plan<W, H>(
+      source,
+      [&](size_t i) { return ripple_params_transform(source[i], pool.wave); },
+      pool,
+      [&](const Scan::MotionPlan &plan, const MeshState &mesh,
+          const Scan::ModelPath &, float bound) {
+        const auto before = pool.wave.during_step(0.0f);
+        for (size_t i = 0; i < 3; ++i)
+          HS_EXPECT_LT(
+              hs_test::chord_angle_between(
+                  mesh.vertices[i], ripple_params_transform(source[i], before)),
+              Scan::HELD_VERTEX_ARC<W>);
+        const auto middle =
+            ripple_params_transform(source[0], pool.wave.during_step(0.5f));
+        const auto excursion =
+            hs_test::chord_angle_between(mesh.vertices[0], middle);
+        HS_EXPECT_GT(excursion, Scan::HELD_VERTEX_ARC<W>);
+        HS_EXPECT_TRUE(Scan::mesh_motion_active<W>(bound));
+        HS_EXPECT_TRUE(plan.active);
+        HS_EXPECT_TRUE(plan.moving && (plan.moving[0] & Scan::VERTEX_MOVES));
+        if (plan.moving)
+          HS_EXPECT_GE(Scan::vertex_reach(plan.moving[0]), excursion);
+      });
 }
 
 /** @brief A face with moving endpoints stays visible at the ripple crest. */
@@ -514,30 +523,25 @@ inline void test_ripple_moving_face_columns() {
       math::Vector::from_spherical(THETA, HALF_PI),
       math::Vector::from_spherical(THETA + 0.002f, HALF_PI - 0.002f),
       math::Vector::from_spherical(THETA + 0.002f, HALF_PI + 0.002f)};
-  ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
-  MeshState mesh;
-  build_single_face(mesh, source.size(), [&](size_t i) {
-    return ripple_params_transform(source[i], pool.wave);
-  });
-  const auto before = pool.wave.during_step(0.0f);
-  for (size_t i = 0; i < source.size(); ++i)
-    HS_EXPECT_GT(
-        hs_test::chord_angle_between(
-            mesh.vertices[i], ripple_params_transform(source[i], before)),
-        Scan::HELD_VERTEX_ARC<W>);
-  const auto middle =
-      ripple_params_transform(source[0], pool.wave.during_step(0.5f));
-  HS_EXPECT_NEAR(atan2f(middle.z, middle.x), HALF_PI, math::PI_F / W);
-  const Scan::ModelPath path{source.data()};
-  const float bound = Scan::motion_bound(path, source.size(), pool);
-  render_window_frame<W, H>(0, W, [&](Pipeline<W, H> &, Canvas &canvas) {
-    const auto plan = Scan::plan_motion<W>(canvas, mesh, path, bound, pool,
-                                           Scan::EndpointCamera::none(),
-                                           scratch_arena_b, scratch_arena_a);
-    HS_EXPECT_TRUE(plan.active);
-    if (plan.active)
-      HS_EXPECT_LE(math::wrap(W / 4 - plan.columns[0], W), plan.columns[1]);
-  });
+  with_ripple_plan<W, H>(
+      source,
+      [&](size_t i) { return ripple_params_transform(source[i], pool.wave); },
+      pool,
+      [&](const Scan::MotionPlan &plan, const MeshState &mesh,
+          const Scan::ModelPath &, float) {
+        const auto before = pool.wave.during_step(0.0f);
+        for (size_t i = 0; i < source.size(); ++i)
+          HS_EXPECT_GT(
+              hs_test::chord_angle_between(
+                  mesh.vertices[i], ripple_params_transform(source[i], before)),
+              Scan::HELD_VERTEX_ARC<W>);
+        const auto middle =
+            ripple_params_transform(source[0], pool.wave.during_step(0.5f));
+        HS_EXPECT_NEAR(atan2f(middle.z, middle.x), HALF_PI, math::PI_F / W);
+        HS_EXPECT_TRUE(plan.active);
+        if (plan.active)
+          HS_EXPECT_LE(math::wrap(W / 4 - plan.columns[0], W), plan.columns[1]);
+      });
 }
 
 /** @brief Every clip of a frame takes the same jump decision, whichever

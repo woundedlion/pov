@@ -50,11 +50,11 @@ struct PetalFlowWhiteBox {
         HS_EXPECT_EQ(Spacetime::geometry_counters.column_draw_setups, 1u);
       } else {
         ScratchScope guard(scratch_arena_a);
-        const float travel = previous_rho + (rho - previous_rho) * fraction;
+        const float travel = hs::lerp(previous_rho, rho, fraction);
         const float first_twist =
             previous_rho / fx.spacing() * fx.params.twist_factor;
         const float last_twist = rho / fx.spacing() * fx.params.twist_factor;
-        const float twist = first_twist + (last_twist - first_twist) * fraction;
+        const float twist = hs::lerp(first_twist, last_twist, fraction);
         const auto pose = fx.orientation.sample(fraction);
         fx.orientation.set(pose);
         auto *vertices = scratch_arena_a.make_n<math::Vector>(PF::NUM_SAMPLES);
@@ -182,8 +182,7 @@ inline void test_petalflow_spawn_gap_bounded() {
   int worst_burst = 0;
   int previous_spawns = WB::spawns(pf);
   for (int f = 0; f < frames; ++f) {
-    pf.draw_frame();
-    pf.advance_display();
+    hs_test::run_frames(pf, 1);
     const float gap = WB::gap(pf);
     HS_EXPECT_NEAR(WB::youngest_rho(pf) - WB::start_rho(), gap, 1e-5f);
     HS_EXPECT_GE(gap, 0.0f);

@@ -505,8 +505,7 @@ inline void test_angular_repeat_y_axis_cull_keeps_rows_narrows_columns() {
   HS_EXPECT_EQ(bounds.y_max, child.y_max);
   HS_EXPECT_GT(bounds.y_min, 0);
   HS_EXPECT_LT(bounds.y_max, H - 1);
-  const int rows =
-      std::min(H - 1, bounds.y_max) - std::max(0, bounds.y_min) + 1;
+  const int rows = bounds.y_max - bounds.y_min + 1;
   HS_EXPECT_GT(rows, 0);
   // Five narrow copies cannot reach half the band a full-width scan visits.
   HS_EXPECT_LT(visited_px, rows * W / 2);

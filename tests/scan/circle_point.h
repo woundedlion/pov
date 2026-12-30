@@ -7,6 +7,9 @@
 /** @file
  * @brief Circle point test cases and fixtures. */
 
+#include <iterator>
+#include <utility>
+
 #include "tests/scan/context.h"
 
 namespace hs_test::scan_tests {
@@ -275,8 +278,15 @@ inline void test_scan_epilogue_contract() {
                    (basis.u * cosf(angle) + basis.w * sinf(angle)) * sinf(0.7f))
                       .normalized();
   }
-  for (int path = 0; path < 5; ++path) {
-    HS_CONTEXT("epilogue path", path);
+  enum class Path { RING, SOLID_FACE, FACE, RING_STACK, RING_GROUP };
+  constexpr std::pair<Path, const char *> PATHS[] = {
+      {Path::RING, "ring"},
+      {Path::SOLID_FACE, "solid face"},
+      {Path::FACE, "face"},
+      {Path::RING_STACK, "ring stack"},
+      {Path::RING_GROUP, "ring group"}};
+  for (const auto &[path, label] : PATHS) {
+    HS_CONTEXT(label);
     StubEffect effect(W, H);
     EpilogueCapture capture;
     std::vector<EpilogueCapture::Point> expected;
@@ -302,18 +312,19 @@ inline void test_scan_epilogue_contract() {
             Color4(COLOR, variant == 1 ? Scan::MIN_ALPHA : OPACITY);
         fragment.age = 7.0f;
         if (variant == 2) {
-          const float coverage = path == 2 ? face_coverage(point) : fragment.v2;
+          const float coverage =
+              path == Path::FACE ? face_coverage(point) : fragment.v2;
           expected.push_back({0, 0, COLOR, 7.0f, OPACITY * coverage});
         }
       };
-      if (path == 0)
+      if (path == Path::RING)
         Scan::rasterize<W, H, false>(capture, canvas, ring, shader);
-      else if (path == 1)
+      else if (path == Path::SOLID_FACE)
         Scan::rasterize_solid<W, H>(capture, canvas, face,
                                     Color4(COLOR, OPACITY));
-      else if (path == 2)
+      else if (path == Path::FACE)
         Scan::rasterize_face<W, H>(capture, canvas, face, shader);
-      else if (path == 3)
+      else if (path == Path::RING_STACK)
         Scan::DistortedRingStack::draw<W, H>(
             capture, canvas, 1, &distorted, SLOTS, 1, stack_table,
             [&](int, const math::Vector &point, Fragment &fragment) {
@@ -325,7 +336,7 @@ inline void test_scan_epilogue_contract() {
             [&](int, const math::Vector &point, Fragment &fragment) {
               shader(point, fragment);
             });
-      if (path == 1) {
+      if (path == Path::SOLID_FACE) {
         EpilogueCapture reference;
         Scan::rasterize<W, H, false>(
             reference, canvas, face,
@@ -342,7 +353,7 @@ inline void test_scan_epilogue_contract() {
          index < std::min(capture.points.size(), expected.size()); ++index) {
       const auto &actual = capture.points[index];
       const auto &want = expected[index];
-      if (path == 1) {
+      if (path == Path::SOLID_FACE) {
         HS_EXPECT_EQ(actual.x, want.x);
         HS_EXPECT_EQ(actual.y, want.y);
       }
@@ -370,17 +381,15 @@ inline void test_replicated_clip_matches_full_frame() {
   const Color4 COLOR(Pixel(50000, 30000, 10000), 0.8f);
   const math::Vector NORMAL(0, 0, -1);
   const math::Basis basis = math::make_basis(math::Quaternion(), NORMAL);
+  constexpr std::pair<int, int> BANDS[] = {
+      {0, W},     {0, W / 2},         {W / 2, W},
+      {0, W / 3}, {W / 3, 2 * W / 3}, {2 * W / 3, W}};
   for (int count : {2, 3}) {
     std::vector<Pixel> expected(W * H);
-    for (int band = -1; band < 5; ++band) {
+    for (size_t band = 0; band < std::size(BANDS); ++band) {
+      const auto [x0, x1] = BANDS[band];
       StubEffect effect(W, H);
       effect.set_margin(0);
-      const int x0 = band < 0   ? 0
-                     : band < 2 ? band * W / 2
-                                : (band - 2) * W / 3;
-      const int x1 = band < 0   ? W
-                     : band < 2 ? (band + 1) * W / 2
-                                : (band - 1) * W / 3;
       effect.set_clip(0, H, x0, x1);
       Pipeline<W, H, Filter::World::Replicate<W>> pipeline(count);
       {
@@ -393,7 +402,7 @@ inline void test_replicated_clip_matches_full_frame() {
       for (int y = 0; y < H; ++y) {
         for (int x = 0; x < W; ++x) {
           const Pixel actual = effect.get_pixel(x, y);
-          if (band < 0) {
+          if (band == 0) {
             expected[y * W + x] = actual;
             if (x < W / 2 && !is_black(actual))
               ++lit;
@@ -404,7 +413,7 @@ inline void test_replicated_clip_matches_full_frame() {
           }
         }
       }
-      if (band < 0)
+      if (band == 0)
         HS_EXPECT_GT(lit, 0);
     }
   }

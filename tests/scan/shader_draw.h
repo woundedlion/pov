@@ -279,9 +279,9 @@ inline void test_shader_polar_segments() {
 
   for (bool incoming : {false, true})
     for (int step = 0; step <= 32; ++step) {
+      const float t = step / 32.0f;
       const auto check = [&](const auto &rows, bool melt) {
         HS_CONTEXT(incoming ? "arrival" : "departure", melt, step);
-        const float t = step / 32.0f;
 
         std::vector<Pixel> reference;
         {
@@ -298,9 +298,8 @@ inline void test_shader_polar_segments() {
           reference = canvas_pixels<W, H>(canvas);
           for (int x = 0; x < W; ++x) {
             if (t == (incoming ? 1.0f : 0.0f))
-              HS_EXPECT_TRUE(canvas(x, H - 1) ==
-                             source(x, x % (W / 2), Lut::cos_phi[H - 1]) *
-                                 0.5f);
+              HS_EXPECT_EQ(canvas(x, H - 1),
+                           source(x, x % (W / 2), Lut::cos_phi[H - 1]) * 0.5f);
             else if (!incoming && Geometry::HAS_SOUTH_POLE)
               HS_EXPECT_TRUE(is_black(canvas(x, H - 1)));
             if (t == (incoming ? 0.0f : 1.0f))
@@ -330,16 +329,15 @@ inline void test_shader_polar_segments() {
                   for (int x = 0; x < W; ++x) {
                     const bool owned = y >= start && y < start + H / bands &&
                                        x >= first && x < first + W / 2;
-                    HS_EXPECT_TRUE(canvas(x, y) ==
-                                   (owned ? reference[y * W + x] : poison));
+                    HS_EXPECT_EQ(canvas(x, y),
+                                 owned ? reference[y * W + x] : poison);
                   }
               }
               fx.advance_display();
             }
       };
-      check(Scan::MeltRows<W, H>(step / 32.0f, 0.65f, SEED, incoming), true);
-      check(Scan::CrumbleRows<W, H>(step / 32.0f, 0.65f, SEED, incoming),
-            false);
+      check(Scan::MeltRows<W, H>(t, 0.65f, SEED, incoming), true);
+      check(Scan::CrumbleRows<W, H>(t, 0.65f, SEED, incoming), false);
     }
 }
 
@@ -414,7 +412,7 @@ inline void test_shader_crumble_splat() {
                                   [&](int y) { return source(x, y); });
             for (int y = first; y < first + H / 4; ++y)
               for (int x = 0; x < W; ++x)
-                HS_EXPECT_TRUE(canvas(x, y) == reference[y * W + x]);
+                HS_EXPECT_EQ(canvas(x, y), reference[y * W + x]);
           }
           fx.advance_display();
         }
@@ -475,7 +473,7 @@ inline void test_shader_crumble_frozen_grains() {
           if (cached)
             for (int y = clip.y_start; y < clip.y_end; ++y)
               for (int x = clip.x_start; x < clip.x_end; ++x)
-                HS_EXPECT_TRUE(canvas(x, y) == canvas.prev(x, y));
+                HS_EXPECT_EQ(canvas(x, y), canvas.prev(x, y));
         }
         fx.advance_display();
       }
@@ -632,7 +630,7 @@ inline void test_melt_interior_sampling() {
           ++covered;
           const auto full =
               paint(flow.source(y, Lut::cos_theta(x), Lut::sin_theta[x]));
-          HS_EXPECT_TRUE(canvas(x, y) == full);
+          HS_EXPECT_EQ(canvas(x, y), full);
         }
       }
       HS_EXPECT_EQ(samples, covered);
@@ -651,7 +649,7 @@ inline void test_melt_interior_sampling() {
           },
           sheet);
       for (int i = 0; i < W * H; ++i)
-        HS_EXPECT_TRUE(canvas.data()[i] == reference[i]);
+        HS_EXPECT_EQ(canvas.data()[i], reference[i]);
     }
     fx.advance_display();
     for (int start = 0; start < H; start += 17) {
@@ -664,9 +662,8 @@ inline void test_melt_interior_sampling() {
         draw(canvas);
         for (int y = 0; y < H; ++y)
           for (int x = 0; x < W; ++x)
-            HS_EXPECT_TRUE(
-                canvas(x, y) ==
-                (y >= start && y < end ? reference[y * W + x] : poison));
+            HS_EXPECT_EQ(canvas(x, y),
+                         y >= start && y < end ? reference[y * W + x] : poison);
       }
       fx.advance_display();
     }
@@ -793,7 +790,7 @@ inline void test_shader_melt_coordinates() {
         else {
           const auto view =
               stream.source(y, Lut::cos_theta(x), Lut::sin_theta[x]);
-          HS_EXPECT_TRUE(canvas(x, y) == prepare(x)(view));
+          HS_EXPECT_EQ(canvas(x, y), prepare(x)(view));
         }
       }
     }

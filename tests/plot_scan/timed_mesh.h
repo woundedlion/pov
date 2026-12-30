@@ -1190,10 +1190,8 @@ inline void test_plot_steady_edge_matches_point_route() {
     const math::Vector starts[2] = {math::rotate(ends[0], rotation),
                                     math::rotate(ends[1], rotation)};
     auto render = [&](Route mode) {
-      hs_test::StubEffect effect(W, H);
-      Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> sink;
-      {
-        Canvas canvas(effect);
+      return displayed_frame<W, H>([&](Canvas &canvas) {
+        Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> sink;
         Plot::PointRoute<W, H> route;
         route.prepare(canvas, 0.02f);
         auto shade = [](float, float) {
@@ -1219,11 +1217,7 @@ inline void test_plot_steady_edge_matches_point_route() {
                 [&](float t) { return shade(float(k) / count, t); });
           }
         }
-      }
-      effect.advance_display();
-      std::vector<Pixel> pixels;
-      capture_frame<W, H>(effect, pixels);
-      return pixels;
+      });
     };
     const auto reference = render(Route::REFERENCE);
     const auto candidate = render(Route::CARRIED);

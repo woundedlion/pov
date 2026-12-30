@@ -26,10 +26,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <functional>
-#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
@@ -236,8 +234,7 @@ inline void smoke_one(const char *name) {
   HS_EXPECT(acc > 0, "effect must produce non-black output");
 
   // get_pixel must stay the row-major view of display_buffer() after a flip.
-  effect.draw_frame();
-  effect.advance_display();
+  hs_test::run_frames(effect, 1);
   const Pixel *displayed = effect.display_buffer();
   int unaliased = 0;
   for (int y = 0; y < H; ++y)
@@ -443,8 +440,7 @@ inline void lint_animated_pause(FX &effect, const char *name) {
     HS_EXPECT(written_def->get_requested() == written_value,
               "animated control must apply the requested write");
     const float eps = persistence_tolerance(*written_def);
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     const auto *after_write = effect.getParameters().find(names[index]);
     const bool persisted =
         fabsf(after_write->get_requested() - written_value) <= eps;
@@ -456,8 +452,7 @@ inline void lint_animated_pause(FX &effect, const char *name) {
     HS_EXPECT(persisted, "paused animated parameter writes must persist");
     const float held = effect.getParameters().find(names[index])->get();
     for (int frame = 0; frame < frames_per_param; ++frame) {
-      effect.draw_frame();
-      effect.advance_display();
+      hs_test::run_frames(effect, 1);
       const auto *def = effect.getParameters().find(names[index]);
       if (def->get() != held) {
         if (!leaked)

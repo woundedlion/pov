@@ -1024,8 +1024,7 @@ inline void test_displacement_field_default_cycle_frames() {
   bool returned = false;
   for (size_t frame = 0; frame < DF::cycle_frames(); ++frame) {
     DisplacementFieldWhiteBox::force_last_slow_ball(effect);
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     if (!DisplacementFieldWhiteBox::in_noise(effect)) {
       saw_balls = true;
       if (DisplacementFieldWhiteBox::ball_window(effect) == 0) {

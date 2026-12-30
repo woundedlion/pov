@@ -76,6 +76,17 @@ namespace In = Pullback::Interp;
 
 // --- fixtures -------------------------------------------------------------
 
+/** @brief Reference weights for two strands at a crossing.
+ * @param top Top strand opacity.
+ * @param under Lower strand opacity after transmission.
+ * @param z_blend Height separation factor.
+ * @return Top and lower strand weights. */
+inline std::pair<float, float> equal_height_weights(float top, float under,
+                                                    float z_blend) {
+  return {top * (1.0f - 0.5f * (1.0f - z_blend) * under),
+          under * (1.0f - 0.5f * (1.0f + z_blend) * top)};
+}
+
 /** @brief Computes the reference world-to-projection rotation.
  * @param state Projection spin and wander state.
  * @param tilted Whether to use the tilted projection frame.

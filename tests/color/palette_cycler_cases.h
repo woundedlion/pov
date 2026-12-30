@@ -717,6 +717,28 @@ inline void test_generated_palette_restore_cycler_clock_and_endpoints() {
         }
 }
 
+/** @brief A second visible cycle matches the same cycle displayed alone mid-fade. */
+inline void test_generated_palette_bank_second_cycle() {
+  using Bank = GeneratedPaletteBank;
+  constexpr BankMode MODES[] = {BankMode::TRIADIC, BankMode::COMPLEMENTARY,
+                                BankMode::ANALOGOUS, BankMode::JOURNEY};
+  alignas(std::max_align_t) uint8_t storage[2 * Bank::required_arena_bytes()];
+  for (const auto visible : MODES)
+    for (const auto second : MODES) {
+      if (visible == second)
+        continue;
+      HS_CONTEXT("visible / second", int(visible), int(second));
+      Arena arena(storage, sizeof(storage));
+      Bank bank, reference;
+      bank.init(arena, 0.62f, nullptr);
+      reference.init(arena, 0.62f, nullptr);
+      constexpr float MID_FADE = 1.0f + Bank::FADE_FRAMES / 2.0f;
+      bank.step(visible, second, MID_FADE);
+      reference.step(second, std::nullopt, MID_FADE);
+      expect_baked_equal(bank.palette(second), reference.palette(second));
+    }
+}
+
 /** @brief Hidden generated harmonies catch up with visible morph and chroma state. */
 inline void test_generated_palette_bank_routes_and_rechromas() {
   alignas(std::max_align_t) static uint8_t

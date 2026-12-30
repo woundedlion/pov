@@ -114,9 +114,10 @@ class FindKicadCliTests(unittest.TestCase):
             version.assert_not_called()
 
     def test_unreadable_release(self):
-        with mock.patch.object(kicad_common.subprocess, "run",
-                               side_effect=OSError):
-            self.assertIsNone(kicad_common.kicad_cli_version("missing"))
+        for error in (OSError(), subprocess.CalledProcessError(1, ["kicad-cli", "--version"])):
+            with self.subTest(error=error), mock.patch.object(
+                    kicad_common.subprocess, "run", side_effect=error):
+                self.assertIsNone(kicad_common.kicad_cli_version("kicad-cli"))
 
     def test_release_candidate_retains_its_version_suffix(self):
         with mock.patch.object(kicad_common.subprocess, "run") as run:

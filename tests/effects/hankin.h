@@ -261,8 +261,7 @@ inline void test_hankinsolids_manual_angle_shades_sweep() {
     for (int frame = 0; frame <= WB::EffectT::HANKIN_SWEEP_FRAMES / 2;
          ++frame) {
       HS_CONTEXT("cycle frame", frame);
-      sweep.draw_frame();
-      sweep.advance_display();
+      hs_test::run_frames(sweep, 1);
       const auto manual = WB::manual_shape_weights(WB::angle(sweep));
       const auto live = WB::handoff(frame, frame).current;
       HS_EXPECT_NEAR(manual.strap_open, live.strap_open, 1e-4f);
@@ -295,8 +294,7 @@ inline void test_hankinsolids_manual_pause_holds_morph() {
 
   int frames = 0;
   while (!HankinSolidsWhiteBox::morph_active(effect) && frames < 100) {
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     ++frames;
   }
   HS_EXPECT_TRUE(HankinSolidsWhiteBox::morph_active(effect));
@@ -336,12 +334,11 @@ inline void test_hankinsolids_arena_budget_covers_every_solid() {
     const auto from = WB::camera(effect);
     const auto to = math::make_rotation(math::Y_AXIS, 0.02f) * from;
     Scan::mesh_capture_counters = {};
-    for (int y : {0, H / 2})
-      for (int x : {0, W / 2}) {
-        effect.set_clip(y, y + H / 2, x, x + W / 2);
-        FaceCopies copies;
-        WB::draw_copies(effect, previous, from, to, copies);
-      }
+    for (const ClipWindow &q : quadrant_clips<W, H>()) {
+      effect.set_clip(q.y0, q.y1, q.x0, q.x1);
+      FaceCopies copies;
+      WB::draw_copies(effect, previous, from, to, copies);
+    }
     HS_EXPECT_GT(Scan::mesh_capture_counters.deformations, size_t{0});
   }
   configure_arenas_default();
@@ -357,11 +354,10 @@ inline void test_hankinsolids_arena_budget_covers_every_solid() {
 inline HankinSolidsDetail::ShapeWeights
 lerp_shape_weights(const HankinSolidsDetail::ShapeWeights &from,
                    const HankinSolidsDetail::ShapeWeights &to, float u) {
-  const auto lerp = [u](float a, float b) { return a + (b - a) * u; };
-  return {lerp(from.strap_open, to.strap_open),
-          lerp(from.strap_close, to.strap_close),
-          lerp(from.strap_terminal, to.strap_terminal),
-          lerp(from.star_close, to.star_close)};
+  return {hs::lerp(from.strap_open, to.strap_open, u),
+          hs::lerp(from.strap_close, to.strap_close, u),
+          hs::lerp(from.strap_terminal, to.strap_terminal, u),
+          hs::lerp(from.star_close, to.star_close, u)};
 }
 
 /**
@@ -386,8 +382,7 @@ inline void test_hankinsolids_handoffs_shade_at_column_time() {
           const auto weights =
               lerp_shape_weights(handoff.previous, handoff.current, u);
           const float strap =
-              handoff.previous_strap_blend +
-              (handoff.strap_blend - handoff.previous_strap_blend) * u;
+              hs::lerp(handoff.previous_strap_blend, handoff.strap_blend, u);
           return WB::draw(effect, {weights, weights, strap, strap, false},
                           strap);
         });
@@ -410,16 +405,14 @@ inline void test_hankinsolids_handoff_history() {
   HS_EXPECT_EQ(WB::drawn_cycle_frame(effect), -1);
   for (int f = 0; f < 4; ++f) {
     const int frame = WB::cycle_frame(effect);
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     HS_EXPECT_EQ(WB::drawn_cycle_frame(effect), frame);
     HS_EXPECT_EQ(WB::cycle_frame(effect), frame + 1);
   }
   effect.setAnimationsPaused(true);
   for (bool flat : {false, true}) {
     Spacetime::set_flat_surface(flat);
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     HS_EXPECT_EQ(WB::drawn_cycle_frame(effect), 3);
     HS_EXPECT_EQ(WB::cycle_frame(effect), 4);
   }
@@ -494,7 +487,7 @@ inline void test_hankinsolids_conway_crossfade_shades_at_column_time() {
   const std::vector<Pixel> drawn = draw(TO_WEIGHT, FROM_WEIGHT, true);
   const std::vector<Pixel> expected =
       column_time_oracle<SMALL_W, SMALL_H>([&](float u) {
-        const float weight = FROM_WEIGHT + (TO_WEIGHT - FROM_WEIGHT) * u;
+        const float weight = hs::lerp(FROM_WEIGHT, TO_WEIGHT, u);
         return draw(weight, weight, false);
       });
   HS_EXPECT_GT(expect_frames_within("conway crossfade", drawn, expected,
@@ -602,8 +595,7 @@ inline void test_hankinsolids_morph_draws_carry_previous_vertices() {
   WB::record_conway_draws(effect, recorder);
   int frames = 0;
   while (recorder.draws.size() < 8 && frames < 400) {
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::run_frames(effect, 1);
     ++frames;
   }
   HS_EXPECT_GE(recorder.draws.size(), size_t{8});
@@ -655,7 +647,7 @@ inline void test_hankinsolids_morph_motion_is_seam_free() {
   const std::vector<Pixel> held = draw(nullptr);
   expect_seam_resolved<SMALL_W, SMALL_H>(
       "hankin morph", drawn, held, [&](float u) {
-        WB::rebuild(effect, FROM + (TO - FROM) * u);
+        WB::rebuild(effect, hs::lerp(FROM, TO, u));
         return draw(nullptr);
       });
 }

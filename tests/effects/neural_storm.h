@@ -61,8 +61,7 @@ struct NeuralStormWhiteBox {
     fx.init();
     const int POPULATION = static_cast<int>(fx.params.population + .5f);
     fx.params.spark_rate = 0;
-    fx.draw_frame();
-    fx.advance_display();
+    hs_test::run_frames(fx, 1);
     HS_EXPECT_EQ(fx.particles.active(), POPULATION);
     uint32_t total = 0;
     for (int i = 0; i < ReactionGraph::RD_N; ++i)
@@ -82,8 +81,7 @@ struct NeuralStormWhiteBox {
     HS_EXPECT_NEAR(walker.velocity.magnitude(), fx.params.speed, 1e-6f);
     fx.field.step({0, 0}, {6, 24}, 0,
                   [SOURCE](int node) { return node == SOURCE; });
-    fx.draw_frame();
-    fx.advance_display();
+    hs_test::run_frames(fx, 1);
     HS_EXPECT_LT(math::dot(VIEW, fx.orientation.orient(math::Y_AXIS)), .9999f);
     HS_EXPECT_EQ(walker.color_seed & 0xff00u, TINT_SEED);
     const float ARC = fx.params.speed + .9f * fx.params.surge;
@@ -111,10 +109,8 @@ struct NeuralStormWhiteBox {
     constexpr int MAX_POPULATION = neural_storm::CAPACITY;
     NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
     fx.init();
-    const auto *population = fx.getParameters().find("Population");
-    HS_EXPECT_TRUE(population);
-    if (population)
-      HS_EXPECT_EQ(population->max, static_cast<float>(MAX_POPULATION));
+    HS_REQUIRED_PARAM(population, fx, "Population");
+    HS_EXPECT_EQ(population->max, static_cast<float>(MAX_POPULATION));
     HS_EXPECT_TRUE(fx.synchronizePreset(0));
     auto snapshot = fx.serialize_parameters();
     snapshot.params.population = MAX_POPULATION + 1;
@@ -122,8 +118,7 @@ struct NeuralStormWhiteBox {
     for (int count : {MAX_POPULATION, 256, MAX_POPULATION}) {
       snapshot.params.population = static_cast<float>(count);
       HS_EXPECT_TRUE(fx.restore_parameters(snapshot));
-      fx.draw_frame();
-      fx.advance_display();
+      hs_test::run_frames(fx, 1);
       HS_EXPECT_EQ(fx.particles.active(), count);
       HS_EXPECT_EQ(fx.particles.dropped_spawns(), 0u);
     }
@@ -135,8 +130,7 @@ struct NeuralStormWhiteBox {
     HS_EXPECT_GT(total, static_cast<uint32_t>(MAX_POPULATION) * fx.DEPOSIT);
     for (int i = 0; i < 8; ++i) {
       const auto START = fx.particles.pool[0].position;
-      fx.draw_frame();
-      fx.advance_display();
+      hs_test::run_frames(fx, 1);
       const auto &walker = fx.particles.pool[0];
       const auto EXPECTED = math::Snorm3::encode(START);
       HS_EXPECT_EQ(walker.trail.front().x, EXPECTED.x);
