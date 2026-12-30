@@ -528,26 +528,25 @@ struct RibbonShape {
 
     RibbonPolyline line{};
     line.segments = MAX_STRAND_SEGMENTS;
+    line.points[0] = a;
+    line.points[MAX_STRAND_SEGMENTS] = z;
     if (curve == KnotworkCurve::GIRIH) {
       const float miter = pull * 0.85f;
       const FacePoint2D p1{a.x + n_a.x * miter - dy * bow * 0.6f,
                            a.y + n_a.y * miter + dx * bow * 0.6f};
       const FacePoint2D p2{z.x + n_z.x * miter - dy * bow * 0.6f,
                            z.y + n_z.y * miter + dx * bow * 0.6f};
-      line.points[0] = a;
       const std::array<FacePoint2D, 4> corners{a, p1, p2, z};
       for (int i = 1; i < MAX_STRAND_SEGMENTS; ++i) {
         const int leg = (i - 1) / 4;
         const float t = static_cast<float>(i - 4 * leg) * 0.25f;
         line.points[i] = lerp_point(corners[leg], corners[leg + 1], t);
       }
-      line.points[MAX_STRAND_SEGMENTS] = z;
     } else if (curve == KnotworkCurve::OGEE) {
       const FacePoint2D p1{a.x + n_a.x * pull - dy * bow,
                            a.y + n_a.y * pull + dx * bow};
       const FacePoint2D p2{z.x + n_z.x * pull - dy * bow,
                            z.y + n_z.y * pull + dx * bow};
-      line.points[0] = a;
       for (int i = 1; i < MAX_STRAND_SEGMENTS; ++i) {
         const float t = static_cast<float>(i) *
                         (1.0f / static_cast<float>(MAX_STRAND_SEGMENTS));
@@ -561,7 +560,6 @@ struct RibbonShape {
         line.points[i] = {w0 * a.x + w1 * p1.x + w2 * p2.x + w3 * z.x,
                           w0 * a.y + w1 * p1.y + w2 * p2.y + w3 * z.y};
       }
-      line.points[MAX_STRAND_SEGMENTS] = z;
     } else if (curve == KnotworkCurve::GOTHIC) {
       FacePoint2D cusp = bowed_mid();
       if (skip != 0) {
@@ -573,7 +571,6 @@ struct RibbonShape {
                            0.5f * (a.y + cusp.y) + dx * bulge};
       const FacePoint2D m1{0.5f * (z.x + cusp.x) - dy * bulge,
                            0.5f * (z.y + cusp.y) + dx * bulge};
-      line.points[0] = a;
       for (int i = 1; i <= 5; ++i) {
         const float t = static_cast<float>(i) * (1.0f / 6.0f);
         line.points[i] = quadratic_point(a, m0, cusp, t);
@@ -583,7 +580,6 @@ struct RibbonShape {
         const float t = static_cast<float>(i) * (1.0f / 6.0f);
         line.points[6 + i] = quadratic_point(cusp, m1, z, t);
       }
-      line.points[MAX_STRAND_SEGMENTS] = z;
     } else {
       FacePoint2D pc = bowed_mid();
       if (curve == KnotworkCurve::CLOVER) {
@@ -597,13 +593,11 @@ struct RibbonShape {
           pc.y *= 0.18f;
         }
       }
-      line.points[0] = a;
       for (int i = 1; i < MAX_STRAND_SEGMENTS; ++i) {
         const float t = static_cast<float>(i) *
                         (1.0f / static_cast<float>(MAX_STRAND_SEGMENTS));
         line.points[i] = quadratic_point(a, pc, z, t);
       }
-      line.points[MAX_STRAND_SEGMENTS] = z;
     }
     if (faired_rotation()) {
       // Detect folds on the original path, before limiting its displacement.
