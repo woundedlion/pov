@@ -502,7 +502,8 @@ struct SphereKnotwork {
       for (uint8_t w = 0; w < weave_count; ++w) {
         const auto &weave = *weaves[w];
         const int k = weave.shape.sides - MIN_POLYGON_SIDES;
-        const auto normal = (*table->polygons)[k].normals[0];
+        const auto &poly = (*table->polygons)[k];
+        const auto normal = poly.normals[0];
         const float cosine = table->side_cos_inradius[k];
         const math::Vector inward{normal.x * cosine, normal.y * cosine,
                                   table->side_sin_inradius[k]};
@@ -518,7 +519,6 @@ struct SphereKnotwork {
           const auto first_port = lift(0);
           const auto last_port = lift(line.segments);
           const auto edge_mid = (first_port + last_port).normalized();
-          const auto &poly = (*table->polygons)[k];
           const auto first_corner = math::gnomonic_lift(
               poly.vertices[0].x, poly.vertices[0].y, depth);
           const auto last_corner = math::gnomonic_lift(
@@ -1626,6 +1626,8 @@ struct SphereKnotwork {
                            ? h_over_edge * tanf(total_angle) - r_poly
                            : 1.0e6f;
     }
+    const auto *grid =
+        cell_glow ? prepared.grids[prepared.face_weave[face_idx]] : nullptr;
     for (int s = 0; s < sides; ++s) {
       const auto rot = polygon.rotations[s];
       const auto local = unrotate_edge(q, rot);
@@ -1634,6 +1636,7 @@ struct SphereKnotwork {
         const auto &line = weave.canonical[b];
         if (!cell_glow && line.outside(local, cull_margin_2d))
           continue;
+        const auto *arcs = grid ? grid->glow.arcs[b] : nullptr;
         unsigned stops = (1u << line.segments) | weave.legs[b];
         int previous = -1;
         int first = 0;
@@ -1641,8 +1644,6 @@ struct SphereKnotwork {
           const int end = std::countr_zero(stops);
           stops &= stops - 1;
           ArcHit hit;
-          const auto *grid = prepared.grids[prepared.face_weave[face_idx]];
-          const auto *arcs = cell_glow && grid ? grid->glow.arcs[b] : nullptr;
           const SegDist seg = dist_polyline_sphere(
               local_u, line, h_over_edge, metrics ? &hit : nullptr,
               &weave.bends[b], first, end, arcs);
@@ -1864,11 +1865,8 @@ struct SphereKnotwork {
                             ranges[adjacent_band], metrics != nullptr, local_nu,
                             segment, arc);
       } else {
-        const float ta = math::dot(local_nu, arc.caps.start);
-        const float tb = math::dot(local_nu, arc.caps.end);
         float t;
-        d2 = other.bends[adjacent_band].distance_sq(
-            segment, math::dot(local_nu, arc.normal), ta, tb, t);
+        d2 = other.bends[adjacent_band].project(local_nu, arc, segment, t);
         if (!keep_cap && t == (start ? 1.0f : 0.0f))
           return;
       }

@@ -845,9 +845,10 @@ private:
     // A recipe shape spawns holding its seed, so these are the seed's counts.
     const MeshState &spawned = carousel.current();
     hs::log("Spawning Shape: %s (V=%d, E=%d, F=%d, I=%d)%s", entry.name,
-            (int)spawned.vertices.size(), (int)(spawned.faces.size() / 2),
-            (int)spawned.face_counts.size(), (int)spawned.faces.size(),
-            recipe ? " seed" : "");
+            static_cast<int>(spawned.vertices.size()),
+            static_cast<int>(spawned.faces.size() / 2),
+            static_cast<int>(spawned.face_counts.size()),
+            static_cast<int>(spawned.faces.size()), recipe ? " seed" : "");
 
     // The segue decides when the next shape starts relative to this one.
     timeline.add_pausable(next_delay,

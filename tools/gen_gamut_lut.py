@@ -117,9 +117,9 @@ def diamond_angle(y, x):
     return np.where((d < 1e-20) | (a >= 4.0), 0.0, a)
 
 
-def _bisect(L, a_dir, b_dir, lo, hi, iters=BISECT_ITERS):
+def _bisect(L, a_dir, b_dir, lo, hi):
     """Refines a bracket [lo, hi] straddling a gamut crossing."""
-    for _ in range(iters):
+    for _ in range(BISECT_ITERS):
         mid = 0.5 * (lo + hi)
         inside = in_gamut(L, a_dir * mid, b_dir * mid)
         lo = np.where(inside, mid, lo)

@@ -768,8 +768,7 @@ private:
         !math::mobius_identical(start_warp, math::MobiusParams()) ||
         !math::mobius_identical(end_warp, math::MobiusParams());
     const auto [shift, reach] = warp.translation_bound();
-    const float cosh_d = 1.0f + 0.5f * reach * reach;
-    const float stretch = cosh_d + sqrtf(cosh_d * cosh_d - 1.0f);
+    const float stretch = Spacetime::PathBound::translation_stretch(reach);
     const float inv_max_life =
         1.0f / static_cast<float>(particle_system.max_life);
     const float cap = particle_system.motion_cap;

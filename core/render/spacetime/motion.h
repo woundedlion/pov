@@ -154,6 +154,19 @@ struct PathBound {
     return {m2, 2.0f * m2 * sqrtf(m2)};
   }
 
+  /** @param reach Bound on the stereographic plane translation's magnitude.
+   * @return Hyperbolic cosine of the ball centre's displacement. */
+  static constexpr float translation_cosh(float reach) {
+    return 1.0f + 0.5f * reach * reach;
+  }
+
+  /** @param reach Bound on the stereographic plane translation's magnitude.
+   * @return Maximum stretch of a spherical arc under the translation. */
+  HS_HOT_INLINE static float translation_stretch(float reach) {
+    const float cosh_d = translation_cosh(reach);
+    return cosh_d + sqrtf(cosh_d * cosh_d - 1.0f);
+  }
+
   /**
    * @brief Bounds of a point turning along a great circle while a moving
    *        plane translation carries it.
@@ -172,8 +185,8 @@ struct PathBound {
    * bounds cover both motions together, checked numerically.
    */
   static PathBound warped_great_circle(float turn, float shift, float reach) {
-    const float cosh_d = 1.0f + 0.5f * reach * reach;
-    const float stretch = cosh_d + sqrtf(cosh_d * cosh_d - 1.0f);
+    const float cosh_d = translation_cosh(reach);
+    const float stretch = translation_stretch(reach);
     const float v = stretch * fabsf(turn) + 2.0f * shift;
     return {cosh_d * v * v, 1.5f * cosh_d * v * v * v};
   }
