@@ -97,16 +97,6 @@ public:
   /// Snapshot schema version; changes with the `Params` layout.
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 8;
 
-  /**
-   * @brief Shades one view direction through `RenderPipeline`.
-   * @param view Unit view direction.
-   * @param frame Prepared per-frame state.
-   * @return Shaded colour with alpha.
-   */
-  static HS_HOT_FLASH_MEMBER Color4
-  shade(const math::Vector &view, const typename AlienBrain::Frame &frame) {
-    return AlienBrain::RenderPipeline::shade(view, frame);
-  }
   // Generated params: scripts/generate_composed_presets.mjs
   // clang-format off
   /**
