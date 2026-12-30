@@ -555,7 +555,7 @@ struct EdgeWorldsheet {
            HALF - tracks[0].guard - tracks[1].guard;
   }
 
-  /** @brief Last possible lit column of a pass under bounded endpoint tracks.
+  /** @brief Exclusive end step of the lit span under bounded endpoint tracks.
    * @tparam W Display width.
    * @param pass,direction Arm pass and walk direction.
    * @param initial_arc_span,arc_span_delta Signed frame-start endpoint separation

@@ -41,6 +41,8 @@ HS_O3_BEGIN
 
 /**
  * @brief Applies 2D anti-aliasing to sub-pixel coordinates.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
  * @details Distributes intensity to the 4 nearest neighbors using a quintic kernel.
  */
 template <int W, int H> class AntiAlias : public Is2D {

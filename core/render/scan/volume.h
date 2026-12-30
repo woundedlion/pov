@@ -181,8 +181,7 @@ volume_edge_coverage(float dist, float hit_threshold, float aa_width) {
  * @brief Raymarch volume renderer with orthographic projection.
  * @details The render loop is internal: callers provide a Shape with a
  * `float distance(const Vector&) const` method (evaluated per march step) and a
- * fragment shader (evaluated once per hit to populate Fragment registers for
- * shading).
+ * fragment shader evaluated once per shaded surface, up to twice per pixel.
  *
  * Coordinate-space contract:
  *   - Rays travel radially along `-bounds_center`, a unit vector in LED space.
@@ -363,7 +362,7 @@ struct Volume {
    * @param bounds_radius Bounding sphere radius in world units, including
    *        the outward aa_width halo used by soft coverage.
    * @param shape Volume shape providing ray_to_local() and distance().
-   * @param frag_fn Fragment shader invoked once per hit.
+   * @param frag_fn Shader invoked once per shaded surface, up to twice per pixel.
    * @param max_steps Maximum sphere-tracing steps per ray.
    * @param aa_width Clearance in world units at which coverage reaches zero.
    * @details Fragment age is not forwarded; plots carry age 0.
@@ -397,7 +396,7 @@ struct Volume {
    * @param bounds_center Bounding sphere centre at the current endpoint.
    * @param bounds_radius Bounding sphere radius.
    * @param shape Volume shape at the current endpoint.
-   * @param frag_fn Fragment shader invoked once per hit.
+   * @param frag_fn Shader invoked once per shaded surface, up to twice per pixel.
    * @param max_steps Maximum sphere-tracing steps per ray.
    * @param aa_width Clearance at which coverage reaches zero.
    * @param columns Per-column placement. */
@@ -421,7 +420,7 @@ private:
    * @param bounds_center Bounding sphere centre.
    * @param bounds_radius Bounding sphere radius.
    * @param shape Volume shape.
-   * @param frag_fn Fragment shader invoked once per hit.
+   * @param frag_fn Shader invoked once per shaded surface, up to twice per pixel.
    * @param max_steps Maximum sphere-tracing steps per ray.
    * @param aa_width Clearance at which coverage reaches zero.
    */
@@ -447,8 +446,8 @@ public:
    * @param bounds_center Bounding sphere centre at the current endpoint.
    * @param bounds_radius Bounding sphere radius.
    * @param shape Volume shape at the current endpoint.
-   * @param frag_fn Fragment shader invoked once per hit with the hit's local
-   *        position and its column's sweep fraction.
+   * @param frag_fn Shader invoked once per shaded surface, up to twice per pixel,
+   *        with the hit's local position and its column's sweep fraction.
    * @param max_steps Maximum sphere-tracing steps per ray.
    * @param aa_width Clearance at which coverage reaches zero.
    * @param columns Per-column placement.
@@ -637,7 +636,7 @@ private:
    * @param bounds_center Bounding sphere centre at the current endpoint.
    * @param bounds_radius Bounding sphere radius.
    * @param shape Volume shape at the current endpoint.
-   * @param frag_fn Fragment shader invoked once per hit.
+   * @param frag_fn Shader invoked once per shaded surface, up to twice per pixel.
    * @param max_steps Maximum sphere-tracing steps per ray.
    * @param aa_width Clearance at which coverage reaches zero.
    * @param columns Per-column placement.
@@ -800,7 +799,7 @@ private:
    * @param bounds_center Bounding sphere centre.
    * @param bounds_radius Bounding sphere radius.
    * @param shape Volume shape.
-   * @param frag_fn Fragment shader invoked once per hit.
+   * @param frag_fn Shader invoked once per shaded surface, up to twice per pixel.
    * @param max_steps Maximum sphere-tracing steps per ray.
    * @param aa_width Clearance at which coverage reaches zero.
    * @param columns Installed placements when COLUMNS and no pull is needed.

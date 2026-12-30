@@ -56,11 +56,11 @@ struct DisplayWindow {
  * @brief Foreground↔ISR effect-handoff state machine.
  * @tparam T Effect pointee type.
  *
- * Single-writer per field (spec §8): live_effect is ISR-written; pending_effect
- * and pending_gen are foreground-written (published under a brief interrupts-off
- * bracket on the device); the release_req/release_ack pair is the teardown
- * handshake (foreground bumps req, ISR acks); display_window is ISR-written,
- * foreground-read.
+ * Each field has one writer (spec §8). The ISR writes live_effect,
+ * consumed_gen and display_window. The foreground reads consumed_gen and
+ * display_window and publishes pending_effect and pending_gen with interrupts
+ * briefly disabled on the device. For teardown the foreground increments
+ * release_req and the ISR acknowledges via release_ack.
  */
 template <class T> class EffectHandoff {
 public:
@@ -81,7 +81,8 @@ public:
                                 committable: the caller must trap. */
     bool adopted = false;  /**< An effect was taken live this wake. */
     bool advance = false;  /**< Run the advance hook on `live`. */
-    bool dark = false; /**< Output blocked until the requested build is live. */
+    bool dark = false;     /**< Sync requests black, no effect is live,
+                            or the live build differs from the request. */
   };
 
   // ── Foreground side ────────────────────────────────────────────────────

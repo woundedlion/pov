@@ -2,7 +2,7 @@
 # Values and helpers shared by the CI job scripts and the CI workflow; sourced,
 # not run.
 
-# CTest names of the bit-exact generated-table comparisons.
+# CTest names of generated-table comparisons requiring pinned NumPy or clang-format.
 export GENERATED_TESTS='^unit_(color_luts|gamut_lut|tangent_field_constants)$'
 
 # Paths whose change runs the PCB suite.

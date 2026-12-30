@@ -1,9 +1,9 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Host unit tests for the HD107S wire buffer and color correction
- * (hardware/hd107s_frame.h).
+ */
+/** @file
+ * @brief HD107S wire buffer and color correction tests.
  */
 #pragma once
 
@@ -20,11 +20,13 @@
 namespace hs_test {
 namespace hd107s_tests {
 
-constexpr int N = 40; // small strip: END_FRAME_BYTES=4, COMPOSITE=336 bytes
+/// Pixels in the short test strip.
+constexpr int N = 40;
 
-// Shipping Phantasm segment size; past N=64 the end frame grows to 8 bytes.
+/// Pixels per Phantasm segment.
 constexpr int PHANTASM_PPS = 72;
 
+/// Wire frame for the short strip.
 using Frame = HD107SFrame<N>;
 
 /**

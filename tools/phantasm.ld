@@ -115,9 +115,9 @@ SECTIONS
 		*(.text._ZN14CompiledHankin*)
 		*(.text._ZN8Timeline7add_getI*)
 		*(.text._ZZN8Timeline7add_getI*)
-		/* OpLeg scheduling and mesh build sections: timeline construction,
-		 * mesh move assignment. MeshState move
-		 * assignment also runs during per-frame compilation. */
+		/* OpLeg scheduling and mesh build sections include timeline construction
+		 * and MeshState move assignment, which also runs during per-frame
+		 * compilation. */
 		*(.text._ZN8Timeline3addIN9Animation*)
 		*(.text._ZNO9Animation13AnimationBaseINS_5OpLeg*)
 		*(.text._ZN9MeshStateaSEOS_*)

@@ -465,6 +465,7 @@ inline constexpr bool FORWARD_RING_COLUMNS =
 
 /** @brief Draws a closed polyline over a frame interval.
  * @tparam W,H Canvas dimensions.
+ * @tparam SOURCE_POSITIONS Pass pre-pose positions to shaders when true.
  * @tparam PipelineT,ShaderT Pipeline and fragment shader types.
  * @param pipeline Rendering pipeline.
  * @param canvas Destination canvas.
@@ -476,8 +477,6 @@ inline constexpr bool FORWARD_RING_COLUMNS =
  *        pipeline's world stages.
  * @param spin Bound on the rotation of @p poses over the frame, radians.
  * @param stride Material-grid stride, dividing W/2.
- * @tparam SOURCE_POSITIONS Shaders receive positions before @p poses rather
- *         than world positions.
  * @details Vertex indices run from zero through W-1. The endpoint route
  * captures vertices in arena storage and follows constant-rate great-circle
  * arcs between captures. Each spatial copy of the world stages is walked

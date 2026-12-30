@@ -23,12 +23,15 @@
 
 namespace hs_test::radial_surface_mask_tests {
 
+/** Surface for area sampling and mask routing. */
 using AreaTestSurface = Scan::RadialSurface<4, 7>;
+/** Sweep knots for the near surface. */
 inline constexpr std::array NEAR_AREA_KNOTS{
     AreaTestSurface::Knot{0, 0, 0}, AreaTestSurface::Knot{.2f, 0, 0},
     AreaTestSurface::Knot{.5f, .1f, .19739556f},
     AreaTestSurface::Knot{.6f, .3f, .46364761f},
     AreaTestSurface::Knot{.8f, .1f, .12435499f}};
+/** Sweep knots for the far surface. */
 inline constexpr std::array FAR_AREA_KNOTS{
     AreaTestSurface::Knot{0, 0, 0}, AreaTestSurface::Knot{.1f, 0, 0},
     AreaTestSurface::Knot{.3f, -.1f, -.32175055f},
@@ -36,7 +39,10 @@ inline constexpr std::array FAR_AREA_KNOTS{
     AreaTestSurface::Knot{.6f, 0, 0}};
 
 /** @brief Knot radius profile: monotone expansion or folded radius. */
-enum class MaskProfile { EXPANDING, FOLDED };
+enum class MaskProfile {
+  EXPANDING, /**< Radius increases monotonically. */
+  FOLDED     /**< Radius reverses direction during the sweep. */
+};
 
 /** @brief Knot radius of the expanding profile.
  * @param q Knot parameter in [0, 1].
@@ -45,7 +51,12 @@ inline float expanding_radius(float q) {
   return math::PI_F * .5f * (1.44f * q - .44f * q * q);
 }
 
-/** @brief Checks padded segment coverage independently of mask rectangles. */
+/** @brief Checks padded segment coverage independently of mask rectangles.
+ * @tparam RADIAL Radial cell count.
+ * @tparam ANGULAR Angular cell count per sector.
+ * @tparam INTERVALS Sweep interval count.
+ * @tparam PROFILE Knot radius profile.
+ * @param pad Probe distance from each segment in chart units. */
 template <int RADIAL, int ANGULAR, int INTERVALS = 24,
           MaskProfile PROFILE = MaskProfile::EXPANDING>
 inline void check_radial_surface_mask(float pad) {

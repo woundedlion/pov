@@ -465,7 +465,7 @@ inline ChainPeaks replay_build_chain(const char *name,
   return peaks;
 }
 
-/** Partition chains replayed as gated swaps, without production bridges/macros. */
+/** Single gated kis swap. */
 inline constexpr Solids::OpStep CHAIN_KIS[] = {{Solids::Op::KIS}};
 /** Consecutive gated swaps. */
 inline constexpr Solids::OpStep CHAIN_KIS_DUAL[] = {{Solids::Op::KIS},

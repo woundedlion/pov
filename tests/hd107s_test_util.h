@@ -9,10 +9,10 @@
 
 namespace hs_test {
 /**
- * @brief Restores HD107SFrame<S>'s shared static correction state to unity
+ * @brief Restores `HD107SFrame<S>`'s shared static correction state to unity
  *        (255 = exact ×1.0).
  * @tparam S Pixel count of the frame instantiation to reset; the correction
- *           state is a static of HD107SFrame<S>, so each S carries its own.
+ *           state is a static of `HD107SFrame<S>`, so each S carries its own.
  */
 template <int S> inline void reset_correction() {
   HD107SFrame<S>::set_correction(255, 255, 255);

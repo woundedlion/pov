@@ -18,7 +18,7 @@
 
 /**
  * @brief HSV color structure for non-Arduino platforms.
- * @details Mirrors FastLED's CHSV so host effects compile unchanged.
+ * @details Mirrors FastLED's CHSV.
  */
 struct CHSV {
   /** @brief Hue, saturation and value, each in [0, 255]. */

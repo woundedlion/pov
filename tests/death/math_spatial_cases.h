@@ -155,9 +155,8 @@ inline void case_spatial_kdtree_too_many_points() {
 
 /**
  * @brief Death case: a lattice index outside [0, RD_N) must trap.
- * @details The lattice index maps affinely onto the sphere, so an
- *          out-of-range one would silently return a direction off the lattice
- *          instead of naming the caller's mistake.
+ * @details An invalid index puts the row height outside [-1, 1],
+ *          which would make the ring radius NaN.
  */
 inline void case_reaction_graph_node_index_out_of_range() {
   math::Vector v = ReactionGraph::node(opaque(ReactionGraph::RD_N));

@@ -38,12 +38,12 @@ namespace Plot {
  * @tparam W Canvas width in columns.
  * @tparam H Canvas height in rows.
  * @details A point moves from its world position at t = 0 to t = 1 along
- * the endpoint chord, with a quadratic departure when plot() takes a middle offset. Both endpoints are
- * projected once, and the projected column and row are taken as linear in t
- * between them, so each arm pass is one division
+ * the endpoint chord, with a quadratic departure when plot() takes a middle
+ * offset. Both endpoints are projected once, and the projected column and row
+ * are taken as linear in t between them, so each arm pass is one division
  * (Spacetime::screen_crossings()). The pass is splatted through the sink's own
  * anti-alias stage at its position then. Taps share that position within the
- * physical tolerance; faster motion and arm cuts extrapolate projected velocity.
+ * physical tolerance. Faster motion and arm cuts extrapolate projected velocity.
  *
  * Over a frame in which a point moves an arc `m`, a rigid rotation's path
  * leaves its chord by at most `m^2 / 8`, and the projected path leaves the

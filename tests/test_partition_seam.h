@@ -1,14 +1,13 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Partition-op rasterizer seam calibration and regression: measures the
- * framebuffer delta of a `kis` or `dual` swap at the shipping canvas size. A
- * flat fill isolates coverage discontinuity from shading. Set
- * HS_SEAM_DUMP=<dir> to write the captures as PNG and to run the non-asserting
- * gradient sweep.
  */
 #pragma once
+
+/** @file test_partition_seam.h
+ * @brief Calibrates framebuffer coverage changes across kis and dual swaps.
+ * @details Set HS_SEAM_DUMP to a directory to save PNGs and run the gradient
+ * sweep. Flat fills isolate coverage changes from shading. */
 
 #include <algorithm>
 #include <cmath>
@@ -37,9 +36,13 @@ namespace partition_seam_tests {
 constexpr int PS_W = 288; /**< IslamicStars canvas width. */
 constexpr int PS_H = 144; /**< IslamicStars canvas height. */
 
+/** Geometry arena for seed and transformed meshes. */
 inline uint8_t ps_geom_buf[512 * 1024];
+/** Scratch space for mesh operations and compilation. */
 inline uint8_t ps_temp_buf[512 * 1024];
+/** Arena for compiled meshes. */
 inline uint8_t ps_aux_buf[512 * 1024];
+/** Rasterizer scratch space. */
 inline uint8_t ps_scan_buf[256 * 1024];
 
 /** Flat fill: full-scale grey, so a channel delta reads directly as a fraction
@@ -57,6 +60,7 @@ constexpr int VERT_RADIUS = 3;
 
 /**
  * @brief Renders one compiled mesh through a fragment shader.
+ * @tparam ShaderFn Fragment shader type.
  * @param mesh Compiled mesh.
  * @param shader Fragment shader body, `void(const Vector &, Fragment &)`.
  * @return Displayed PS_W x PS_H frame in row-major order.
@@ -96,7 +100,9 @@ inline std::vector<Pixel> render_gradient(const MeshState &mesh, float gain) {
 }
 
 /**
- * @brief Green channel of a capture, the measured channel under a grey fill.
+ * @brief Measures grey fill intensity.
+ * @param p Captured pixel.
+ * @return Green channel value.
  */
 inline int lum(const Pixel &p) { return static_cast<int>(p.g); }
 
@@ -133,7 +139,8 @@ struct SeamStats {
  * @brief Compares two captures and reports the seam statistics.
  * @param a Before capture.
  * @param b After capture.
- * @param verts Parent vertices, for the near-vertex split; may be empty.
+ * @param verts Parent vertices for the proximity split, or an empty span.
+ * @return Coverage and brightness changes across the swap.
  */
 inline SeamStats compare(const std::vector<Pixel> &a,
                          const std::vector<Pixel> &b,
@@ -263,32 +270,46 @@ inline SeamStats compare(const std::vector<Pixel> &a,
   return st;
 }
 
-/** Gated-swap ceilings. When the maximum band reaches PS_H, changed fraction
- * and mean band still bound the swap. Fraction and energy count only pixels
- * past DELTA_THRESH. */
+/** Relative tolerance on the fraction of deltas above DELTA_THRESH. */
 constexpr double CHANGED_FRAC_RELATIVE_MARGIN = 0.10;
+/** Changed pixel fraction for the icosahedron kis swap. */
 constexpr double MEASURED_CHANGED_FRAC_KIS_ICOSA = 0.1533;
+/** Changed pixel fraction for the cube kis swap. */
 constexpr double MEASURED_CHANGED_FRAC_KIS_CUBE = 0.1019;
+/** Changed pixel fraction for the dodecahedron kis swap. */
 constexpr double MEASURED_CHANGED_FRAC_KIS_DODECA = 0.1448;
+/** Changed pixel fraction for the icosahedron dual swap. */
 constexpr double MEASURED_CHANGED_FRAC_DUAL_ICOSA = 0.1217;
+/** Changed pixel fraction for the cube dual swap. */
 constexpr double MEASURED_CHANGED_FRAC_DUAL_CUBE = 0.0662;
+/** Changed pixel fraction for the dodecahedron dual swap. */
 constexpr double MEASURED_CHANGED_FRAC_DUAL_DODECA = 0.1217;
+/** Widest changed band in pixels for the icosahedron kis swap. */
 constexpr int MEASURED_MAX_BAND_KIS_ICOSA = 17;
+/** Widest changed band in pixels for the cube kis swap. */
 constexpr int MEASURED_MAX_BAND_KIS_CUBE = 45;
+/** Widest changed band in pixels for the dodecahedron kis swap. */
 constexpr int MEASURED_MAX_BAND_KIS_DODECA = 17;
+/** Widest changed band in pixels for the icosahedron dual swap. */
 constexpr int MEASURED_MAX_BAND_DUAL_ICOSA = 35;
 /** The dual-cube band reaches PS_H where a full changed column intersects
  * a changed horizontal run of at least PS_H pixels. */
 constexpr int MEASURED_MAX_BAND_DUAL_CUBE = PS_H;
+/** Widest changed band in pixels for the dodecahedron dual swap. */
 constexpr int MEASURED_MAX_BAND_DUAL_DODECA = 35;
+/** Extra pixels allowed above the widest calibrated band. */
 constexpr int MAX_BAND_MARGIN = 2;
+/** Upper bound on mean changed band width in pixels. */
 constexpr double MAX_MEAN_BAND = 4.5;
+/** Limit on summed absolute deltas above DELTA_THRESH per full canvas. */
 constexpr double MAX_ABS_ENERGY = 0.02;
 
 /** Deepest measured pixel delta: a seam pixel both children claim at half
  * coverage composites to 3/4 of the parent's fill. */
 constexpr float MAX_MEASURED_PIXEL_DELTA = 0.25f;
+/** Absolute tolerance on the largest normalized pixel change. */
 constexpr float PIXEL_DELTA_MARGIN = 0.05f;
+/** Maximum permitted pixel change as a fraction of full fill. */
 constexpr float MAX_PIXEL_DELTA = MAX_MEASURED_PIXEL_DELTA + PIXEL_DELTA_MARGIN;
 
 /**
@@ -323,7 +344,9 @@ inline void expect_within_envelope(const SeamStats &st,
 }
 
 /**
- * @brief Prints one statistics row.
+ * @brief Prints one capture comparison.
+ * @param tag Swap label.
+ * @param st Seam statistics.
  */
 inline void report(const char *tag, const SeamStats &st) {
   const double N = double(PS_W) * PS_H;
@@ -356,7 +379,11 @@ inline void report(const char *tag, const SeamStats &st) {
 // ---------------------------------------------------------------------------
 
 /**
- * @brief CRC-32 of a byte range, PNG polynomial.
+ * @brief Updates the PNG CRC-32 state.
+ * @param p Input bytes.
+ * @param n Byte count.
+ * @param crc Initial or running state.
+ * @return State before the final XOR.
  */
 inline uint32_t png_crc(const uint8_t *p, size_t n,
                         uint32_t crc = 0xFFFFFFFFu) {
@@ -370,6 +397,9 @@ inline uint32_t png_crc(const uint8_t *p, size_t n,
 
 /**
  * @brief Appends a PNG chunk with its length, type, payload and CRC.
+ * @param[in,out] out PNG byte stream.
+ * @param type Four-character chunk code.
+ * @param data Chunk payload.
  */
 inline void png_chunk(std::vector<uint8_t> &out, const char type[5],
                       const std::vector<uint8_t> &data) {
@@ -385,12 +415,14 @@ inline void png_chunk(std::vector<uint8_t> &out, const char type[5],
 }
 
 /**
- * @brief Dump directory named by HS_SEAM_DUMP, or nullptr when unset.
+ * @return Dump directory named by HS_SEAM_DUMP, or nullptr when unset.
  */
 inline const char *seam_dump_dir() { return hs_test::env_var("HS_SEAM_DUMP"); }
 
 /**
- * @brief Writes a capture to <HS_SEAM_DUMP>/<name>.png; no-op when unset.
+ * @brief Writes a capture as PNG when HS_SEAM_DUMP is set.
+ * @param name Filename stem in the dump directory.
+ * @param px Row-major frame.
  */
 inline void dump_png(const char *name, const std::vector<Pixel> &px) {
   const char *dir = seam_dump_dir();
@@ -459,8 +491,10 @@ inline void dump_png(const char *name, const std::vector<Pixel> &px) {
 // ---------------------------------------------------------------------------
 
 /**
- * @brief Amplified difference image: red for darkening, blue for brightening,
- *        both scaled 4x.
+ * @brief Amplifies pixel differences fourfold.
+ * @param a Before capture.
+ * @param b After capture.
+ * @return Red for darkening and blue for brightening.
  */
 inline std::vector<Pixel> diff_image(const std::vector<Pixel> &a,
                                      const std::vector<Pixel> &b) {
@@ -473,7 +507,18 @@ inline std::vector<Pixel> diff_image(const std::vector<Pixel> &a,
   return d;
 }
 
-/** @brief Measures a topology swap against its calibrated framebuffer envelope. */
+/**
+ * @brief Measures a topology swap against its calibrated framebuffer envelope.
+ * @tparam Solid Seed solid descriptor.
+ * @tparam Op Mesh transformation type.
+ * @param name Seed label.
+ * @param op_name Operation label.
+ * @param op Transforms the seed mesh.
+ * @param measured_frac Calibrated fraction of changed pixels.
+ * @param measured_band Calibrated maximum band width in pixels.
+ * @param include_degree Include the first face degree in diagnostics.
+ * @return Seam statistics for the flat fills.
+ */
 template <typename Solid, typename Op>
 inline SeamStats measure_swap(const char *name, const char *op_name, Op op,
                               double measured_frac, int measured_band,
@@ -511,7 +556,13 @@ inline SeamStats measure_swap(const char *name, const char *op_name, Op op,
   return st;
 }
 
-/** @brief Kis swaps retain coverage and darken their new spokes. */
+/**
+ * @brief Kis swaps retain coverage and darken their new spokes.
+ * @tparam Solid Seed solid descriptor.
+ * @param name Seed label.
+ * @param measured_frac Calibrated fraction of changed pixels.
+ * @param measured_band Calibrated maximum band width in pixels.
+ */
 template <typename Solid>
 inline void measure_kis(const char *name, double measured_frac,
                         int measured_band) {
@@ -526,7 +577,13 @@ inline void measure_kis(const char *name, double measured_frac,
   HS_EXPECT_GT(st.max_dark, st.max_bright);
 }
 
-/** @brief Dual swaps retain coverage within their calibrated envelope. */
+/**
+ * @brief Dual swaps retain coverage within their calibrated envelope.
+ * @tparam Solid Seed solid descriptor.
+ * @param name Seed label.
+ * @param measured_frac Calibrated fraction of changed pixels.
+ * @param measured_band Calibrated maximum band width in pixels.
+ */
 template <typename Solid>
 inline void measure_dual(const char *name, double measured_frac,
                          int measured_band) {
@@ -541,8 +598,9 @@ inline void measure_dual(const char *name, double measured_frac,
 /**
  * @brief Measures the gradient's contribution to the coverage seam over a
  *        fixed sweep of shader gains.
- * @details Reporting only, no assertions; run under HS_SEAM_DUMP.
+ * @details Reporting only when HS_SEAM_DUMP is set.
  * @tparam Solid Seed solid descriptor.
+ * @param name Seed label.
  */
 template <typename Solid> inline void measure_gradient(const char *name) {
   Arena geom(ps_geom_buf, sizeof(ps_geom_buf));

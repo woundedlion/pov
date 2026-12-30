@@ -1,9 +1,9 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Host unit tests for DMALEDController (hardware/dma_led_controller.h),
- * driven through the MockStrip recording transport.
+ */
+/** @file
+ * @brief DMA LED controller tests with a recording transport.
  */
 #pragma once
 
@@ -18,8 +18,10 @@
 namespace hs_test {
 namespace dma_controller_tests {
 
+/// Pixels in the test strip.
 constexpr int N = 8;
 
+/// Wire frame for the test strip.
 using Frame = HD107SFrame<N>;
 
 /**
@@ -30,6 +32,7 @@ using Frame = HD107SFrame<N>;
  */
 class MockStrip {
 public:
+  /// Maximum captured transfer length in bytes.
   static constexpr int CAPTURE_CAP = Frame::COMPOSITE_SIZE;
 
   /**
@@ -64,6 +67,7 @@ public:
    */
   static void reset() { state() = State{}; }
 
+  /// Default SPI clock in Hz.
   static constexpr uint32_t DEFAULT_CLOCK_HZ = 12000000;
 
   /**
@@ -111,10 +115,13 @@ public:
   }
 };
 
+/// Per-pixel colors of the reference transfer.
 inline constexpr CRGB WIRE_COLORS[N] = {
     CRGB(255, 0, 0),    CRGB(0, 255, 0), CRGB(0, 0, 255),   CRGB(255, 255, 255),
     CRGB(200, 100, 50), CRGB(0, 0, 0),   CRGB(12, 240, 60), CRGB(90, 30, 210)};
 
+/** @brief Packs the reference colors into a wire frame.
+ * @param frame Destination frame. */
 inline void pack_wire_pattern(Frame &frame) {
   for (int i = 0; i < N; ++i)
     frame.pack_pixel(i, Pixel(static_cast<uint16_t>(WIRE_COLORS[i].r * 257u),
@@ -122,6 +129,8 @@ inline void pack_wire_pattern(Frame &frame) {
                               static_cast<uint16_t>(WIRE_COLORS[i].b * 257u)));
 }
 
+/** @brief Checks the last transfer's length and contents.
+ * @param expected Reference wire frame. */
 inline void expect_captured_frame(const Frame &expected) {
   HS_EXPECT_EQ(MockStrip::state().last_len,
                static_cast<size_t>(Frame::BUFFER_SIZE));

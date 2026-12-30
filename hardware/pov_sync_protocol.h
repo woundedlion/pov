@@ -187,7 +187,7 @@ struct Config {
   }
   /**
    * @brief Beacon frame span (first to last pulse) for one payload, in columns.
-   * @param digit_sum Encoded digit sum, even from 0 through 28.
+   * @param digit_sum Sum of the five digits (at most 28 for an encoded payload).
    * @return Columns the frame's pulses span.
    * @details Mirrors SymbolEmitter::schedule_beacon's per-digit advance.
    */
@@ -205,7 +205,7 @@ struct Config {
   /**
    * @brief Columns a beacon frame occupies from its first pulse to the earliest
    * instant a boundary burst may follow it.
-   * @param digit_sum Encoded digit sum, even from 0 through 28.
+   * @param digit_sum Sum of the five digits (at most 28 for an encoded payload).
    * @return Pulse span plus the quiet a receiver needs after the last pulse.
    * @details The quiet term is acquire_quiet_cols, so the following boundary
    * burst reads as an isolated symbol.

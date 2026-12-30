@@ -936,8 +936,8 @@ private:
     return DepartureFault::NONE;
   }
 
-  /** @brief Startup parameters: the `INITIAL_PARAMS` hook when bound,
-      else the first preset row's parameters. */
+  /** @brief Startup parameters from the `INITIAL_PARAMS` hook, the first
+   * preset row or a default `Params`, in that order. */
   static constexpr Params initial_params_of() {
     if constexpr (has_hook<Control::ChoreographyHook::INITIAL_PARAMS>())
       return decltype(Derived::choreography_hooks())::template invoke_static<

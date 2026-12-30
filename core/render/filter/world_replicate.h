@@ -93,6 +93,7 @@ private:
 
 /**
  * @brief Replicates geometry by rotating it around the Y-axis.
+ * @tparam W Canvas width in pixels and maximum copy count.
  * @details Every copy shares the source `age` (replication is spatial, not
  * temporal).
  */

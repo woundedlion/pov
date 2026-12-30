@@ -74,7 +74,7 @@ def warmup_selectors(wl: SearchWorkload, trace_cache_dir: Path | None) -> frozen
 def compact_lines(
     meta: compact.CompactTraceMeta, window: compact.CompactWindowMeta, placement: lm.Placement,
 ) -> array:
-    """Expand compact byte runs to physical line numbers for Belady replay."""
+    """Expand flash byte runs to physical line numbers in execution order. Skip non-flash runs."""
     runs = compact.load_compact_window_runs(meta, window)
     lines = array("I")
     bases = lm.flash_bases(meta.selectors, placement)

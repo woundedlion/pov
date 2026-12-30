@@ -1,8 +1,9 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Host unit tests for the DMA LED framing/decision math (hardware/dma_led_core.h).
+ */
+/** @file
+ * @brief DMA LED framing and transfer timing tests.
  */
 #pragma once
 
@@ -28,10 +29,11 @@ static_assert(!dma::transfer_stale(0, 99, 100)); // just below
 static_assert(dma::transfer_stale(0, 100, 100)); // at bound
 static_assert(dma::transfer_stale(0, 101, 100)); // above
 
-// Watchdog policy tolerates this many complete back-to-back transfers.
+/// Back-to-back transfers the watchdog must tolerate.
 constexpr unsigned WATCHDOG_TOLERATED_TRANSFERS = 19;
-// A stalled transfer must be reported before this many columns at 480 RPM.
+/// Exclusive upper bound on watchdog latency in column periods.
 constexpr unsigned WATCHDOG_MAX_COLUMN_PERIODS = 12;
+/// Rotation speed in RPM for the watchdog latency bound.
 constexpr unsigned WATCHDOG_POLICY_RPM = 480;
 
 static_assert(dma::TRANSFER_WATCHDOG_US >

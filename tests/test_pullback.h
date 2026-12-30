@@ -312,7 +312,8 @@ struct RejectBinding {
   };
 };
 
-/** @brief Carrier ranks and stage descriptors satisfy the public contract. */
+/** @brief Carrier layout, family ranks and provenance defaults match the
+ * public contract. */
 inline void test_pullback_carrier_contract() {
   static_assert(std::is_trivially_copyable_v<Pullback::SphereSample>);
   static_assert(std::is_trivially_copyable_v<Pullback::PlaneSample>);
@@ -748,7 +749,8 @@ template <typename Stage> struct NoStageMatches {
   static constexpr bool value = false;
 };
 
-/** @brief Pipeline aliases expose the bound frame and descriptor types. */
+/** @brief Pipeline aliases expose their bound types and StageDescriptor
+ * rejects malformed stages. */
 inline void test_pullback_public_surface() {
   static_assert(std::is_same_v<TestPipeline::Binding, TestBinding>);
   static_assert(std::is_same_v<TestPipeline::FrameState, TestFrame>);

@@ -1,10 +1,12 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Ray tracing convergence, verification, query bounds, and status contracts.
  */
 #pragma once
+
+/** @file
+ * @brief Ray tracing convergence, verification, query bounds, and status contracts.
+ */
 
 #include <algorithm>
 #include <cmath>
@@ -16,15 +18,22 @@
 
 namespace hs_test::ray_tests {
 
+/** @brief Unit sphere centered at the origin. */
 struct Sphere {
+  /** @param p Query point.
+   * @return Signed distance to the surface. */
   float distance(const math::Vector &p) const {
     return sqrtf(math::dot(p, p)) - 1.0f;
   }
 };
 
+/** @brief Unit 4D ball translated along the fourth axis. */
 struct SliceBall {
-  float offset = 1.001f;
+  float offset = 1.001f; ///< Center w coordinate. The default misses w = 0.
+  /** @return Interior and exterior clearance with surface verification. */
   Raycast::QueryCapabilities capabilities() const { return {true, true, true}; }
+  /** @param p Query point in four dimensions.
+   * @return Signed distance, clearance and exact boundary membership. */
   Raycast::QuerySample sample(const math::Vec4 &p) const {
     const float w = p[3] - offset;
     const float field =
@@ -33,16 +42,22 @@ struct SliceBall {
   }
 };
 
+/** @brief Fixed field and clearance with no verified surface. */
 struct ConstantQuery {
-  float field = 1.0f;
-  float clearance = 0.0f;
+  float field = 1.0f;     ///< Signed field value.
+  float clearance = 0.0f; ///< Safe step length.
+  /** @return Interior and exterior clearance with surface verification. */
   Raycast::QueryCapabilities capabilities() const { return {true, true, true}; }
+  /** @return Fixed sample independent of position. */
   Raycast::QuerySample sample(const math::Vector &) const {
     return {field, clearance, false};
   }
 };
 
+/** @brief Parallel slabs of half-width 0.0002 centered 0.001 apart. */
 struct ThinNeighbors {
+  /** @param p Query point.
+   * @return Signed distance to the surface. */
   float distance(const math::Vector &p) const {
     return std::min(fabsf(p.x - 1.0f) - 0.0002f, fabsf(p.x - 1.001f) - 0.0002f);
   }

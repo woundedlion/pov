@@ -138,7 +138,7 @@ def annotations(ctx, placement, foot_nodes):
 
 
 def footprints(ctx, foot_nodes):
-    """Serialize the board's footprints."""
+    """Serialize the footprints and, for the upload board, the locked local routes."""
     unplaced = ctx.unplaced
     lines = []
     for fn in foot_nodes:

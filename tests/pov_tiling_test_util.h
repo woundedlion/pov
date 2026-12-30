@@ -12,7 +12,12 @@
 
 namespace hs_test {
 
-/** @brief Requires one write per row in the two arm columns and none elsewhere. */
+/** @brief Requires one write per row in the two arm columns and none elsewhere.
+ * @param cover Column-major pixel write counts.
+ * @param width Number of columns.
+ * @param rows Rows per column.
+ * @param column_a Arm A column index.
+ * @param column_b Arm B column index. */
 inline void check_arm_column_coverage(const std::vector<int> &cover, int width,
                                       int rows, int column_a, int column_b) {
   HS_EXPECT_SIZE_OR_RETURN(cover, static_cast<size_t>(width) * rows);

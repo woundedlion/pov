@@ -354,10 +354,11 @@ private:
   struct FlushGeometry {
     CoarseGrid grid;
     RenderBand band{};
-    /// The warp field, each node at its column's lit time.
+    /// Nodes at their columns' lit times in column-time mode with a prior
+    /// frame's field, otherwise the arm-end field.
     WarpField warp{};
     /// The field at each arm's end, which the right nodes of the arm's last
-    /// cells read; @c warp itself when the field holds still.
+    /// cells read. Equals @c warp without a prior field or when stationary.
     WarpField end{};
     ColumnRuns runs{};
     /// Per row, its interpolation and reconstruction.

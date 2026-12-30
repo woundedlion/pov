@@ -72,9 +72,11 @@ cached copper fills. It preserves tracks, vias, placement, and zone boundaries.
 The output must differ from the source; replacing an existing output requires
 `--force`. Keep the repaired board with its matching schematic, project rules,
 and libraries. **Refill all zones in `copy/phantasm.kicad_pcb` in KiCad and save.**
-Then run DRC and fabrication validation on the copy.
+Close KiCad and restore the project rules before running DRC and fabrication
+validation on the copy. Opening the project in KiCad can reset `min_clearance`.
 
 ```sh
+python hardware/phantasm/gen/heal_clearance.py copy/phantasm.kicad_pro
 python hardware/phantasm/gen/release.py validate --revision 1.2 --project copy/
 ```
 
@@ -121,14 +123,16 @@ nor release repairs source files. Rev 1.3 release is not supported.
 
 Repair a **separate copy of the whole project**, retaining its library tables
 but not its `candidate.json` (the repair tools refuse hash-manifested directories).
-Use the existing zone and clearance repair tools on that copy, review the diff,
-restore ENIG and inspect the stackup in KiCad. Update the PCB from its schematic
-and resolve placement/library differences as needed. Refill and save zones in
-KiCad, then run validation against that saved project. Validation and release
-refill zones in a disposable copy before all copper gates, retaining both
-original and evaluated source hashes. They never change zone settings. Export
-uses that evaluated copper without another refill. Check the harness, ferrules,
-connector access and Teensy height physically; these are not automated gates.
+Run `heal_zones.py` on the copy and review the diff. In KiCad, restore ENIG,
+inspect the stackup and update the PCB from its schematic. Resolve placement
+and library differences as needed. Refill all zones, save and close KiCad. Run
+`heal_clearance.py` on the saved project file before validation.
+
+Validation and release refill zones in a disposable copy before all copper
+gates, retaining both original and evaluated source hashes. They never change
+zone settings. Export uses that evaluated copper without another refill.
+Check the harness, ferrules, connector access and Teensy height physically.
+These checks are manual.
 
 Once validation passes, choose a new output directory outside the source tree:
 

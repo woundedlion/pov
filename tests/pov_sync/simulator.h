@@ -1081,7 +1081,7 @@ inline void test_sim_drops_and_missed_epoch() {
   // beacons correct it (§6.3.2, §6.3.4).
   HS_EXPECT_TRUE(to_pre_train(sim, cfg));
   sim.boards[3].drop_from = sim.g;
-  sim.boards[3].drop_to = sim.g + 7 * REV; // covers B..B+K and the repeats
+  sim.boards[3].drop_to = sim.g + 7 * REV; // covers B..B+R+K
   HS_EXPECT_TRUE(sim.run_until(
       [](Sim &s) {
         return s.boards[0].live_index == 1 && s.boards[1].live_index == 1;

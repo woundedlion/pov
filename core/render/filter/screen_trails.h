@@ -21,6 +21,7 @@ namespace Screen {
 
 /**
  * @brief Manages 2D screen-space trails.
+ * @tparam MAX_PIXELS Maximum number of live samples.
  */
 template <int MAX_PIXELS = 1024> class Trails : public Is2DWithHistory {
   static constexpr int MAX_LIFETIME =

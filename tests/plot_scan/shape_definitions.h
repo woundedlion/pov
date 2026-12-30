@@ -304,8 +304,8 @@ inline void test_distorted_ring_shift_lands_at_progress() {
     }
 }
 
-/** @brief A scanned star reports the corner-frame progress of every covered
- *         direction in v0, below and above radius 1. */
+/** @brief A scanned star reports corner-frame progress in v0 for every
+ *         covered direction away from the frame axis, below and above radius 1. */
 inline void test_scan_star_v0_is_corner_progress() {
   constexpr int W = 96, H = 48;
   const math::Basis b = oblique_basis();

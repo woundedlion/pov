@@ -613,8 +613,7 @@ public:
    * @param res Output distance result.
    * @param reject_dsq Conservative squared plane-distance rejection threshold.
    * @param probe_flags Flags captured by probe_flags() after geometry/LUT updates.
-   * @details The five-argument overload accepts a cached cosine for repeated
-   * probes.
+   * @details The `min_cos` overload accepts a cached cosine for repeated probes.
    */
   template <bool ComputeUVs = true>
   HS_O3_FN void distance_with_flags(const math::Vector &p, DistanceResult &res,

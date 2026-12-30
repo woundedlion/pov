@@ -21,6 +21,7 @@ namespace World {
 
 /**
  * @brief Replicates geometry onto the vertices of a solid.
+ * @tparam N Number of copies, one per vertex.
  * @details Precomputes rotation quaternions from vertex[0] to each other vertex.
  * Every copy carries the source age unchanged (replication is spatial).
  */

@@ -28,9 +28,13 @@
 
 namespace hs_test::radial_surface_tests {
 
+/** Surface for first-arrival and footprint queries. */
 using Surface = Scan::RadialSurface<64, 9>;
 
-/** @brief First-arrival grayscale ramp for a configured interval count. */
+/** @brief First-arrival grayscale ramp.
+ * @param intervals Sweep interval count.
+ * @param inverted Start at white and end at black.
+ * @return Shader mapping hit progress to grayscale. */
 inline auto arrival_ramp(int intervals, bool inverted = false) {
   return [intervals, inverted](const auto &hit) {
     const float q = (hit.interval + hit.fraction) / intervals;

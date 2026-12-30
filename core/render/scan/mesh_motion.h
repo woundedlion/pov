@@ -645,9 +645,10 @@ HS_HOT_INLINE inline float interior_reach(float model_arc, float length,
  * @param bound motion_bound() of the draw, past MAX_VERTEX_MOTION_PIXELS.
  * @param ripples The pool deforming the model.
  * @param arena Arena holding the ripple state for the call.
- * @return True when a vertex's motion exceeds MAX_VERTEX_MOTION_PIXELS.
- * @details Reads every vertex, whatever the clip sees, so each clip of a frame
- * takes the same answer.
+ * @return True if the ripple arc is zero or a vertex's motion bound exceeds
+ * MAX_VERTEX_MOTION_PIXELS.
+ * @details With a nonzero ripple arc, vertex checks ignore the clip so all
+ * clips of a frame agree.
  */
 template <int W, typename Pool>
 HS_HOT_FLASH_MEMBER bool motion_jumps(const ModelPath &path, size_t count,

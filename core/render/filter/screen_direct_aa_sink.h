@@ -22,6 +22,8 @@ namespace Screen {
 
 /**
  * @brief Terminal four-tap anti-alias sink with direct framebuffer writes.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
  * @details Stands in for `Pipeline<W, H, AntiAlias<W, H>>` when no downstream
  * filter is required, with the same tap order and q16 source-over blend.
  */

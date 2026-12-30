@@ -1,10 +1,12 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Analytic and periodic ray demonstrator rendering contracts.
  */
 #pragma once
+
+/** @file
+ * @brief Analytic and periodic ray demonstrator rendering contracts.
+ */
 
 #include "core/color/layer_composite.h"
 #include "core/render/ray/events.h"
@@ -43,13 +45,18 @@ inline void test_appearance_palette_interval() {
 
 /** @brief Plane crossings evaluated in world-distance units. */
 struct PlaneCrossingReference {
+  /** @brief Ray crossings of one plane family. */
   struct Cursor {
-    float next = 0.0f;
-    float step = 0.0f;
-    bool active = false;
+    float next = 0.0f;   ///< Ray distance to the next plane.
+    float step = 0.0f;   ///< Ray distance between adjacent planes.
+    bool active = false; ///< Whether crossings can advance.
   };
-  std::array<Cursor, 4> cursors{};
+  std::array<Cursor, 4> cursors{}; ///< Crossing state by plane family.
 
+  /** @brief Starts each family at its first crossing from the near bound.
+   * @param ray Ray and traversal interval.
+   * @param families Plane normals and spacings.
+   * @param origin Shared lattice origin. */
   PlaneCrossingReference(const Raycast::Ray &ray,
                          const std::array<SDF::FrameworkPlane, 4> &families,
                          const math::Vector &origin) {
@@ -70,8 +77,14 @@ struct PlaneCrossingReference {
     }
   }
 
+  /** @param index Plane family index.
+   * @return Whether the family has a pending crossing. */
   bool active(size_t index) const { return cursors[index].active; }
+  /** @param index Plane family index.
+   * @return Ray distance to the next crossing. */
   float distance(size_t index) const { return cursors[index].next; }
+  /** @brief Steps to the next crossing while distances increase.
+   * @param index Plane family index. */
   void advance(size_t index) {
     auto &cursor = cursors[index];
     const float next = cursor.next + cursor.step;
@@ -236,13 +249,23 @@ inline void test_framework_generic_event_rendering() {
   HS_EXPECT_GT(count, size_t{1});
 }
 
+/** @brief Nearly coincident events with shared and distinct materials. */
 struct CloseStreams {
+  /// Number of event streams.
   static constexpr size_t STREAM_COUNT = 3;
+  /// Ray distances in each stream.
   std::array<std::array<float, 2>, STREAM_COUNT> times = {
       {{{0.2f, 0.20003f}}, {{0.20001f, 0.9f}}, {{0.20002f, 1.0f}}}};
+  /// Current event index in each stream.
   std::array<size_t, STREAM_COUNT> indices{};
+  /** @param i Stream index.
+   * @return Whether the stream has a pending event. */
   bool active(size_t i) const { return indices[i] < times[i].size(); }
+  /** @param i Stream index.
+   * @return Ray distance to the current event. */
   float distance(size_t i) const { return times[i][indices[i]]; }
+  /** @param i Stream index.
+   * @return Current event and its material and coverage. */
   Raycast::Contribution candidate(size_t i) const {
     Raycast::Contribution result;
     result.t = distance(i);
@@ -251,6 +274,8 @@ struct CloseStreams {
     result.coverage = i == 1 ? 0.8f : 0.3f;
     return result;
   }
+  /** @brief Consumes the current event.
+   * @param i Stream index. */
   void advance(size_t i) { ++indices[i]; }
 };
 
@@ -319,29 +344,42 @@ inline void test_lattice_volume_camera_demonstrators() {
   HS_EXPECT_EQ(empty_slice.status, Raycast::TraceStatus::RANGE_COMPLETE);
 }
 
+/** @brief Opaque single-color palette. */
 struct ConstantPalette {
+  /** @return Fixed color at any depth. */
   Color4 get(float) const { return {{50000, 30000, 10000}, 1.0f}; }
 };
 
+/** @brief Placed volume and shading inputs for one frame.
+ * @tparam Shape Volume distance field. */
 template <typename Shape> struct VolumeFrame {
-  const Shape *shape;
-  Raycast::PreparedCamera camera;
-  math::Vector object_center;
-  math::Quaternion inverse_rotation;
-  Raycast::Appearance appearance;
-  mutable int preparations = 0;
+  const Shape *shape;                ///< Borrowed object geometry.
+  Raycast::PreparedCamera camera;    ///< Ray origin and interval.
+  math::Vector object_center;        ///< World-space object center.
+  math::Quaternion inverse_rotation; ///< World-to-object rotation.
+  Raycast::Appearance appearance;    ///< Depth palette and fade.
+  mutable int preparations = 0;      ///< Stage preparations so far.
 };
 
+/** @brief Traces a placed volume through a pullback ray stage.
+ * @tparam Shape Volume distance field. */
 template <typename Shape> struct VolumeRenderer {
+  /** @brief Camera and object pose shared by the frame's rays. */
   struct Prepared {
-    Raycast::PreparedCamera camera;
-    math::Vector center;
-    math::Quaternion inverse_rotation;
+    Raycast::PreparedCamera camera;    ///< Ray origin and interval.
+    math::Vector center;               ///< World-space object center.
+    math::Quaternion inverse_rotation; ///< World-to-object rotation.
   };
+  /** @param frame Frame whose preparation count is incremented.
+   * @return Camera and object pose. */
   static Prepared prepare(const VolumeFrame<Shape> &frame) {
     ++frame.preparations;
     return {frame.camera, frame.object_center, frame.inverse_rotation};
   }
+  /** @param direction Unit ray direction.
+   * @param frame Geometry and shading inputs.
+   * @param prepared Camera and object pose.
+   * @return Shaded ray and trace diagnostics. */
   static Raycast::ShadedTrace trace(const math::Vector &direction,
                                     const VolumeFrame<Shape> &frame,
                                     const Prepared &prepared) {
@@ -357,6 +395,10 @@ template <typename Shape> struct VolumeRenderer {
     return Raycast::shade_surface(domain, prepared.camera.ray(direction), {},
                                   limits, frame.appearance);
   }
+  /** @param direction Unit ray direction.
+   * @param frame Geometry and shading inputs.
+   * @param prepared Camera and object pose.
+   * @return Shaded ray color. */
   static Color4 shade(const math::Vector &direction,
                       const VolumeFrame<Shape> &frame,
                       const Prepared &prepared) {
@@ -364,11 +406,19 @@ template <typename Shape> struct VolumeRenderer {
   }
 };
 
+/** @brief Pullback pipeline binding for a placed volume.
+ * @tparam Shape Volume distance field. */
 template <typename Shape> struct VolumeBinding {
+  /// Frame inputs shared by pipeline stages.
   using FrameState = VolumeFrame<Shape>;
+  /// Disabled stage instrumentation.
   using Instrumentation = Pullback::NoInstrumentation;
 };
 
+/** @brief Checks stage shading against direct traces across object poses.
+ * @tparam Shape Volume distance field.
+ * @param shape Geometry in object space.
+ * @param palette Depth colors. */
 template <typename Shape>
 void check_placed_volume_stage(const Shape &shape,
                                const BakedPalette &palette) {
@@ -636,10 +686,21 @@ inline void test_prepared_shells_match_sphere_roots() {
                Raycast::TraceStatus::INVALID_QUERY);
 }
 
+/** @brief Periodic shell geometry and ray sampling settings. */
 struct ShellMarchCase {
-  float cell, radius, far, near_fade, angular, radial_start;
+  float cell,       ///< Cell spacing in world units.
+      radius,       ///< Sphere radius in cells.
+      far,          ///< Far ray distance.
+      near_fade,    ///< Near fade length.
+      angular,      ///< Coverage ramp span in radians.
+      radial_start; ///< Cone apex distance to the ray origin.
 };
 
+/** @brief Builds a shell camera with a randomized lattice pose.
+ * @param settings Ray origin offset and range.
+ * @param random Pose generator.
+ * @param domain Spatial or sliced sampling domain.
+ * @return Camera for the sampled pose. */
 inline Raycast::PreparedCamera shell_camera(const ShellMarchCase &settings,
                                             hs::Pcg32 &random,
                                             Raycast::SamplingDomain domain) {
@@ -653,6 +714,13 @@ inline Raycast::PreparedCamera shell_camera(const ShellMarchCase &settings,
   return camera;
 }
 
+/** @brief Traces a 3D shell ray with a single contributing cell per layer.
+ * @param prepared Shell geometry and footprint.
+ * @param camera Ray origin and interval.
+ * @param direction Unit ray direction.
+ * @param limits Traversal budget.
+ * @param appearance Depth shading inputs.
+ * @return Composited sample and traversal status. */
 inline SDF::ShellSample trace_single_owner_shell(
     const SDF::PreparedPeriodicShells &prepared,
     const Raycast::PreparedCamera &camera, const math::Vector &direction,
@@ -662,7 +730,17 @@ inline SDF::ShellSample trace_single_owner_shell(
                                        appearance);
 }
 
-/** @brief Compares shell march composites against per-cell traversal over seeded rays. */
+/** @brief Compares shell march composites against per-cell traversal.
+ * @tparam Count Number of shell configurations.
+ * @tparam CameraSetup Camera factory type.
+ * @tparam CheckPrepared Geometry check type.
+ * @tparam Trace Shell tracer type.
+ * @param cases Shell and sampling configurations.
+ * @param seed Pose and direction seed.
+ * @param frames Poses per configuration.
+ * @param camera_setup Samples the camera for a frame.
+ * @param check_prepared Checks the prepared geometry.
+ * @param trace Traces one ray through the shells. */
 template <size_t Count, typename CameraSetup, typename CheckPrepared,
           typename Trace>
 inline void compare_shell_march(const ShellMarchCase (&cases)[Count],
@@ -828,12 +906,19 @@ inline void test_shell_slice_march_matches_cell_traversal() {
 
 /** @brief One covered sphere contribution along a ray. */
 struct ShellContribution {
-  float t, coverage;
+  float t,      ///< Ray distance.
+      coverage; ///< Covered fraction.
 };
 
 /**
  * @brief Every shell contribution to a ray, from all lattice centers in a box
  *        around the ray segment, sorted by distance.
+ * @param camera Ray origin, embedding and interval.
+ * @param direction Unit ray direction.
+ * @param cell Cell spacing in world units.
+ * @param radius Sphere radius in cells.
+ * @param footprint Coverage ramp.
+ * @return Covered shell intersections in ray order.
  */
 inline std::vector<ShellContribution>
 shell_neighborhood(const Raycast::PreparedCamera &camera,
@@ -963,6 +1048,10 @@ inline void test_periodic_shell_tangent_reference() {
 
 /**
  * @brief Front-to-back composite of the first @p count contributions.
+ * @param found Contributions in ray order.
+ * @param count Number of contributions to consider.
+ * @param appearance Depth shading inputs.
+ * @param limits Layer and candidate budgets.
  * @return Premultiplied color and termination status.
  */
 inline Raycast::TraceSample
