@@ -92,7 +92,6 @@ public:
     noise_phase_value = 0.0f;
     sim_elapsed_frames = 0.0;
     stats_data = {};
-    stats_data.noise_phase = noise_phase_value;
 
     spawn_wave_event(now_q8, 0u);
     run_until(now_q8);
