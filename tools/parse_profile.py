@@ -908,9 +908,7 @@ def cmd_validate(windows, effect, scope):
     check(resets == 0,
           f"frame numbers monotonic (no epoch reset) ({resets} resets)")
 
-    # Preset markers: only cycling effects emit them. When present, require the
-    # cycle to wrap back to its first index; when absent, this is a non-cycling
-    # capture and the wrap checks do not apply.
+    # An explicit profile selection can cover a partial cycle.
     marks = [marker for w in windows for marker in w.marker_events]
     idxs = [m["idx"] for m in marks if "idx" in m]
     names = [m["name"] for m in marks]
@@ -920,8 +918,10 @@ def cmd_validate(windows, effect, scope):
     if selected:
         choices = {(m["idx"], m.get("total")) for m in selected}
         index, total = selected[0]["idx"], selected[0].get("total")
-        check(len(choices) == 1 and total is not None and index < total,
-              f"fixed profile preset {index}/{total}")
+        seen = {marker_group_key(m) for m in marks[marks.index(selected[0]):]}
+        label = (f"resumed from profile preset {index}/{total}, {len(seen)} presets seen, cycle not checked"
+                 if len(seen) > 1 else f"fixed profile preset {index}/{total}")
+        check(len(choices) == 1 and total is not None and index < total, label)
     elif idxs:
         peak = max(idxs)
         wrapped = any(idxs[i] < idxs[i - 1] for i in range(1, len(idxs)))

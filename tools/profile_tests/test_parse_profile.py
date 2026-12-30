@@ -866,6 +866,18 @@ class ValidateRequiresData(unittest.TestCase):
         fixed = "Profile preset: 1/2\n" + "\n".join(windows)
         self.assertTrue(self._validate(fixed)[0])
 
+    def test_profile_selection_reports_distinct_presets_after_resume(self):
+        windows = self._measurable(600_000, 1000).splitlines()
+        fixed = ["Preset: 1/6", "Profile preset: 3/6", *windows[:3], "Preset: 4/6"]
+        ok, report = self._validate("\n".join([*fixed, *windows[3:]]))
+        self.assertTrue(ok)
+        self.assertIn("fixed profile preset 3/6", report)
+
+        resumed = [*fixed, *windows[3:6], "Preset: 5/6", *windows[6:]]
+        ok, report = self._validate("\n".join(resumed))
+        self.assertTrue(ok)
+        self.assertIn("resumed from profile preset 3/6, 2 presets seen, cycle not checked", report)
+
     def test_cycle_requires_complete_indices_and_consistent_totals(self):
         windows = self._measurable(600_000, 1000).splitlines()
         for markers, expected in [(("0/2", "1/2", "0/2"), True),
