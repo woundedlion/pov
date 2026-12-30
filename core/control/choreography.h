@@ -142,7 +142,7 @@ public:
       return false;
     end_transition();
     adopt_target(snapshot.params);
-    preset_dwell_remaining = preset_dwell(preset_index);
+    restart_dwell();
     return true;
   }
 
@@ -520,7 +520,7 @@ protected:
                          frozen || polar ? &transition.pending : nullptr}),
                 Timeline::Pin::UNPINNED, &anims_paused,
                 &transition.serial) == nullptr) {
-          preset_dwell_remaining = preset_dwell(preset_index);
+          restart_dwell();
           return false;
         }
         transition = {
@@ -573,7 +573,7 @@ protected:
    */
   HS_FLASH_MEMBER void parameter_written() override {
     end_transition();
-    preset_dwell_remaining = preset_dwell(preset_index);
+    restart_dwell();
   }
 
   /**
@@ -585,7 +585,7 @@ protected:
     timeline.add_clear_hook(this, [](void *context) {
       auto &effect = *static_cast<ChoreographedEffect *>(context);
       effect.end_transition();
-      effect.preset_dwell_remaining = preset_dwell(effect.preset_index);
+      effect.restart_dwell();
     });
   }
 
@@ -626,7 +626,7 @@ protected:
     if (!timeline.step_owner(canvas, &transition.serial) ||
         (!anims_paused && transition.elapsed_frames == before)) {
       end_transition();
-      preset_dwell_remaining = preset_dwell(preset_index);
+      restart_dwell();
       return;
     }
     if (before == transition.elapsed_frames || transition.polar)
@@ -665,7 +665,7 @@ protected:
         if (!transition.active || !transition.defers_adoption)
           log_preset();
       } else {
-        preset_dwell_remaining = preset_dwell(preset_index);
+        restart_dwell();
       }
     }
   }
@@ -692,7 +692,7 @@ protected:
         transition.eased = progress_value;
         if (complete) {
           transition.active = false;
-          preset_dwell_remaining = preset_dwell(preset_index);
+          restart_dwell();
         }
         return;
       }
@@ -747,7 +747,7 @@ protected:
         finish_target(transition.to);
       }
       transition.active = false;
-      preset_dwell_remaining = preset_dwell(preset_index);
+      restart_dwell();
     }
   }
 
@@ -763,6 +763,9 @@ private:
   static constexpr bool BLENDS =
       has_hook<Control::ChoreographyHook::BLEND_PARAMS>() ||
       has_parameter_fields();
+
+  /** @brief Restarts the current preset's dwell. */
+  void restart_dwell() { preset_dwell_remaining = preset_dwell(preset_index); }
 
   /** @brief Applies the midpoint transition envelope.
    * @param value Visible fraction in [0, 1]. */
