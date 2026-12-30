@@ -26,7 +26,7 @@ import serial
 from serial.tools import list_ports
 
 from layout_records import FIRST_LIVE_FRAME, SHIPPING_RPM
-from parse_phantasm_profile import BUILD, FRAME, SELECTION
+from parse_phantasm_profile import BUILD, FRAME, SCREEN_MARKER, SELECTION
 
 TEENSY_VID = 0x16C0
 # Host receive queue requested where the driver supports it (Windows).
@@ -214,7 +214,7 @@ def main():
                     prefix=f".{out.name}.", suffix=".tmp", delete=False) as handle:
                 pending = Path(handle.name)
                 if args.screen_through is not None:
-                    marker = f"profile screening through={args.screen_through}".encode("ascii")
+                    marker = f"{SCREEN_MARKER}through={args.screen_through}".encode("ascii")
                     captured += record(marker, handle, tail)
                 complete = False
                 while not complete and time.monotonic() < end:
