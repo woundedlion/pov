@@ -18,6 +18,7 @@ import pcb_model
 import pcb_layouts
 import board as schematic_generator
 import check
+import revision_policy
 import sexp
 from kicad_common import (atomic_write_text, reset_uid_sequence, fmt, export_netlist,
                           kicad_cli, require_writable)
@@ -149,7 +150,7 @@ def write_footprint_library(ctx, pretty, mod_path, mod_text, existing_mod_text):
 def main(unplaced=False, force=False, force_teensy_library=False,
          revision=DEFAULT_REVISION, output_dir=None):
     """Generate the selected revision's draft or fixed-placement project."""
-    out, sch = schematic_generator.revision_paths(revision, output_dir)
+    out, sch = revision_policy.revision_paths(revision, output_dir)
     ctx = generation_context(revision, unplaced, out)
     if ctx.front_fixed_layout and not unplaced:
         sys.exit(f"ERROR revision {ctx.revision} has a fixed placement and requires --unplaced")

@@ -10,7 +10,6 @@ GENERATION_REVISIONS = ("1.2", "1.3")
 DEFAULT_REVISION = "1.2"
 PHANTASM_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_OUT = os.path.join(PHANTASM_ROOT, DEFAULT_REVISION)
-DEFAULT_SCH = os.path.join(DEFAULT_OUT, "phantasm.kicad_sch")
 
 REV12_BUFFER = "SN74LV125AT"
 REV12_BUFFER_MPN = "SN74LV125ATPWR"
@@ -18,16 +17,13 @@ REV12_BUFFER_FOOTPRINT = "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"
 REV12_BUFFER_DATASHEET = "https://www.ti.com/lit/ds/symlink/sn74lv125at.pdf"
 
 
-def revision_paths(revision, output_dir=None, *, default_out=DEFAULT_OUT,
-                   default_sch=DEFAULT_SCH):
-    """Resolve a generation revision with an optional current-project override."""
+def revision_paths(revision, output_dir=None):
+    """Return the project directory and its schematic for a generation revision."""
     if revision not in GENERATION_REVISIONS:
         raise ValueError(f"unsupported board revision: {revision!r}")
-    out = output_dir or (default_out if revision == DEFAULT_REVISION else os.path.join(
-        os.path.dirname(default_out), revision))
-    sch = default_sch if output_dir is None and revision == DEFAULT_REVISION else os.path.join(
-        out, "phantasm.kicad_sch")
-    return out, sch
+    out = output_dir or (DEFAULT_OUT if revision == DEFAULT_REVISION else os.path.join(
+        os.path.dirname(DEFAULT_OUT), revision))
+    return out, os.path.join(out, "phantasm.kicad_sch")
 
 
 @dataclass(frozen=True)

@@ -16,18 +16,15 @@ import json
 import os
 import sys
 import builder as B
+import revision_policy
 import sexp
 from constraints import (DEFAULT_CLASS_MINIMUMS, LAYOUT_VARIABLE, NEW_LAYOUT_RULES,
                          REQUIRED_SEVERITIES, RULE_MINIMUMS, UNPLACED_LAYOUT,
                          apply_project_floors, project_floors, project_text_variables)
 from kicad_common import F, atomic_write_text
 from kicad_common import require_writable, reset_uid_sequence
-from revision_policy import (DEFAULT_OUT, DEFAULT_REVISION, DEFAULT_SCH,
-                             GENERATION_REVISIONS, REV12_BUFFER_DATASHEET,
-                             circuit_policy, revision_paths as resolve_revision_paths)
-
-OUT = DEFAULT_OUT
-SCH = DEFAULT_SCH
+from revision_policy import (DEFAULT_REVISION, GENERATION_REVISIONS,
+                             REV12_BUFFER_DATASHEET, circuit_policy)
 
 
 SCH_REASON = (
@@ -84,11 +81,6 @@ def project_text(path, root_uuid="", unplaced=None):
     project["text_variables"] = variables
     apply_project_floors(project, *project_floors(project))
     return json.dumps(project, indent=2) + "\n"
-
-
-def revision_paths(revision, output_dir=None):
-    """Return the output directory and schematic path for a generation revision."""
-    return resolve_revision_paths(revision, output_dir, default_out=OUT, default_sch=SCH)
 
 
 GND = "GND"
@@ -654,7 +646,7 @@ def write_outputs(b, out, sch):
 
 
 def main(force=False, revision=DEFAULT_REVISION, output_dir=None):
-    out, sch = revision_paths(revision, output_dir)
+    out, sch = revision_policy.revision_paths(revision, output_dir)
     reset_uid_sequence()
     require_writable(sch, force, SCH_REASON)
     policy = circuit_policy(revision)

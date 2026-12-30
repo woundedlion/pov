@@ -10,6 +10,7 @@ import json
 import math
 import os
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -133,7 +134,6 @@ class GeneratorCliTests(unittest.TestCase):
     def test_missing_symbol_library_or_symbol_reports_the_override_or_file(self):
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch("revision_policy.DEFAULT_OUT", directory), \
-                mock.patch("revision_policy.DEFAULT_SCH", str(Path(directory) / "phantasm.kicad_sch")), \
                 mock.patch.object(sexp, "_LIB_CACHE", {}), \
                 mock.patch.object(sys, "argv", ["board.py"]):
             stale = Path(directory) / "stale"
@@ -149,8 +149,9 @@ class GeneratorCliTests(unittest.TestCase):
     @unittest.skipUnless(GENERATES, GENERATES_REASON)
     def test_missing_footprint_library_reports_the_override_or_file(self):
         with tempfile.TemporaryDirectory() as directory, \
-                mock.patch.object(pcb.schematic_generator, "OUT", directory), \
+                mock.patch("revision_policy.DEFAULT_OUT", directory), \
                 mock.patch.object(sys, "argv", ["pcb.py", "--unplaced"]):
+            shutil.copy(constraints.revision_schematic(), directory)
             for path, message in ((Path(directory) / "missing", "KICAD_FOOTPRINT_DIR"),
                                   (Path(directory), r"\.kicad_mod")):
                 with self.subTest(path=path), mock.patch.object(pcb_footprints, "FP_DIR", str(path)), \
@@ -165,10 +166,9 @@ class OverwriteProtectionTests(unittest.TestCase):
                 target = Path(directory) / (pcb.UNPLACED_FILE if unplaced else pcb.DRAFT_FILE)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(b"existing routed board\n")
-                with mock.patch.object(pcb.schematic_generator, "OUT", directory), \
-                        mock.patch.object(pcb, "kicad_cli", side_effect=AssertionError("KiCad called")):
+                with mock.patch.object(pcb, "kicad_cli", side_effect=AssertionError("KiCad called")):
                     with self.assertRaisesRegex(SystemExit, "refusing to overwrite"):
-                        pcb.main(unplaced=unplaced)
+                        pcb.main(unplaced=unplaced, output_dir=directory)
                 self.assertEqual(target.read_bytes(), b"existing routed board\n")
 
     @unittest.skipUnless(GENERATES, GENERATES_REASON)
@@ -346,11 +346,9 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
             library = Path(directory) / "phantasm.pretty" / "Teensy4.0.kicad_mod"
             library.write_bytes(b"hand-maintained footprint\n")
             before = board.read_bytes()
-            with mock.patch.object(pcb.schematic_generator, "OUT", directory), \
-                    mock.patch.object(pcb.schematic_generator, "SCH", str(Path(directory) / "phantasm.kicad_sch")), \
-                    contextlib.redirect_stdout(io.StringIO()):
+            with contextlib.redirect_stdout(io.StringIO()):
                 with self.assertRaises(SystemExit):
-                    pcb.main(force=True)
+                    pcb.main(force=True, output_dir=directory)
             self.assertEqual(board.read_bytes(), before)
             self.assertEqual(library.read_bytes(), b"hand-maintained footprint\n")
 
@@ -398,11 +396,10 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
             DEFAULT_REVISION)
 
     def test_old_schematic_cannot_be_stamped_with_the_new_revision(self):
-        with tempfile.TemporaryDirectory() as directory, \
-                mock.patch.object(pcb.schematic_generator, "OUT", directory), \
-                mock.patch.object(pcb.schematic_generator, "SCH", str(COMMITTED_PCB.with_suffix(".kicad_sch"))):
+        with tempfile.TemporaryDirectory() as directory:
+            shutil.copy(COMMITTED_PCB.with_suffix(".kicad_sch"), directory)
             with self.assertRaisesRegex(SystemExit, "regenerate the schematic first"):
-                pcb.main()
+                pcb.main(output_dir=directory)
 
     def test_places_every_footprint_on_the_front(self):
         self.assertEqual(self.metadata.footprint_sides[1], ("B.Cu", 0))

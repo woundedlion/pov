@@ -21,10 +21,10 @@ import board    # noqa: E402
 import builder  # noqa: E402
 import sexp     # noqa: E402
 import shorts   # noqa: E402
-from revision_policy import DEFAULT_REVISION  # noqa: E402
+from revision_policy import DEFAULT_REVISION, revision_paths  # noqa: E402
 from committed_boards import committed_project  # noqa: E402
 from constraints import (DEFAULT_CLASS_MINIMUMS, NEW_LAYOUT_RULES,  # noqa: E402
-                         RULE_MINIMUMS)
+                         RULE_MINIMUMS, revision_schematic)
 from kicad_common import F  # noqa: E402
 from kicad_env import STOCK_SYMBOLS, generate_schematic, read  # noqa: E402
 from pin_landing import dangling_pins, pin_positions  # noqa: E402
@@ -75,29 +75,23 @@ class BoardEntryPointTests(unittest.TestCase):
 
         self.assertTrue(callable(board.main))
 
-    def test_revision_paths_share_runtime_overrides_and_revision_roster(self):
+    def test_revision_paths_resolve_the_schematic_in_the_output_directory(self):
         import pcb_layouts
         self.assertEqual(tuple(pcb_layouts.REVISION_LAYOUTS), board.GENERATION_REVISIONS)
-        with unittest.mock.patch.object(board, "OUT", "/scratch/1.2"), \
-                unittest.mock.patch.object(board, "SCH", "/scratch/custom.kicad_sch"):
-            self.assertEqual(board.revision_paths("1.2"),
-                             ("/scratch/1.2", "/scratch/custom.kicad_sch"))
-            self.assertEqual(board.revision_paths("1.3"),
-                             (os.path.join("/scratch", "1.3"),
-                              os.path.join("/scratch", "1.3", "phantasm.kicad_sch")))
-            self.assertEqual(board.revision_paths("1.2", "/explicit"),
+        for revision in board.GENERATION_REVISIONS:
+            self.assertEqual(revision_paths(revision),
+                             (str(committed_project(revision)), revision_schematic(revision)))
+            self.assertEqual(revision_paths(revision, "/explicit"),
                              ("/explicit", os.path.join("/explicit", "phantasm.kicad_sch")))
-            with self.assertRaisesRegex(ValueError, "unsupported board revision"):
-                board.revision_paths("1.1")
+        with self.assertRaisesRegex(ValueError, "unsupported board revision"):
+            revision_paths("1.1")
 
     def test_refuses_to_overwrite_an_existing_schematic(self):
         out = self.enterContext(tempfile.TemporaryDirectory())
         sch = Path(out) / "phantasm.kicad_sch"
         sch.write_text("(kicad_sch)", encoding="utf-8")
-        with unittest.mock.patch.object(board, "OUT", out), \
-                unittest.mock.patch.object(board, "SCH", str(sch)):
-            with self.assertRaises(SystemExit) as caught:
-                board.main()
+        with self.assertRaises(SystemExit) as caught:
+            board.main(output_dir=out)
         self.assertIn(str(sch), str(caught.exception))
         self.assertEqual(sch.read_text(encoding="utf-8"), "(kicad_sch)")
 
@@ -146,7 +140,7 @@ class CommittedSchematicTests(SchematicWiringChecks, unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.root = read(board.SCH)
+        cls.root = read(revision_schematic())
 
     def test_teensy_control_pins_match_the_firmware(self):
         firmware = (GEN.parents[1] / "pov_segmented.h").read_text(encoding="utf-8")
