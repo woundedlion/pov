@@ -100,6 +100,14 @@ class ParseDump(unittest.TestCase):
 
 
 class Symbols(unittest.TestCase):
+    def test_addr2line_reads_addresses_in_order_from_stdin(self):
+        with mock.patch.object(pc.subprocess, "run") as run:
+            run.return_value.stdout = "fx.h:4\n??:0\nfx.h:8\n"
+            locations = pc.run_addr2line("addr2line", "fx.elf", [0x60000010, 0x10, 0x60000020])
+        self.assertEqual(run.call_args.args[0], ["addr2line", "-e", "fx.elf"])
+        self.assertEqual(run.call_args.kwargs["input"], "0x60000010\n0x10\n0x60000020\n")
+        self.assertEqual(locations, {0x60000010: "fx.h:4", 0x60000020: "fx.h:8"})
+
     def test_parse_nm_keeps_text_symbols_and_clears_thumb_bit(self):
         symbols = pc.parse_nm(NM)
         self.assertEqual([s[3] for s in symbols], [

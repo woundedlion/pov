@@ -401,7 +401,7 @@ def run_addr2line(addr2line, elf, addresses):
         return {}
     try:
         result = subprocess.run(
-            [addr2line, "-e", elf, *(f"0x{a:x}" for a in addresses)],
+            [addr2line, "-e", elf], input="".join(f"0x{a:x}\n" for a in addresses),
             check=True, capture_output=True, text=True).stdout.splitlines()
     except (OSError, subprocess.CalledProcessError):
         return {}
