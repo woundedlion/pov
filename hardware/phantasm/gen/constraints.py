@@ -68,6 +68,7 @@ ERROR_IF_PRESENT = (
     "unconnected_items", "starved_thermal", "drill_out_of_range", "solder_mask_bridge",
     "courtyards_overlap", "malformed_courtyard", "items_not_allowed", "invalid_outline",
     "through_hole_pad_without_hole", "item_on_disabled_layer", "unresolved_variable",
+    "footprint", "text_on_edge_cuts",
 )
 
 PARITY_IF_PRESENT = (
