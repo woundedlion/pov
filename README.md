@@ -2355,6 +2355,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_coverage.py      Adaptive peak trace selection and convergence checks
 │   ├── layout_frontier.py      Per-effect Belady gaps and worst-margin trade-offs
 │   ├── layout_calibration.py   Paired timing experiments and held-out model checks
+│   ├── layout_capture.py       Hardware capture parsing, sweep verification and live frame intervals
 │   ├── layout_qualify.py       Three-control interval regression checks, shortlist device selection and fresh acceptance
 │   ├── layout_pipeline.py      Checkpointed, restartable seven-stage orchestrator behind `just optimize-layout`
 │   ├── layout_cache.py         Content-addressed stage result cache for `layout_pipeline.py`

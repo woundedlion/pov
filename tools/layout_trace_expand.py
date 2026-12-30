@@ -27,11 +27,11 @@ import time
 import armv7m_trace as at
 import layout_cache as lc
 from layout_cache import file_digest, file_version, write_bytes_atomic
+import layout_capture as lcap
 import layout_compact as compact
 import layout_coverage as cov
 import layout_model as lm
 import layout_pipeline as lp
-import layout_qualify as lq
 import layout_records as lr
 from qualify_phantasm import require
 from teensy_memory import CPU_HZ
@@ -107,7 +107,7 @@ def _library(root, *, full):
 
 def _sweep(directory, roster):
     archived = lc.read_json(directory / "qualification.json")
-    proof, slots = lq.verified_sweep(directory, roster, archived["image"]["hex"])
+    proof, slots = lcap.verified_sweep(directory, roster, archived["image"]["hex"])
     # Requalified images can have a rebuilt ELF with the same HEX. Compare both upload receipts.
     keys = ("boards", "capture_source", "segment", "rpm", "frames", "passed")
     require(all(proof[k] == archived[k] for k in keys), f"{directory}: different certificate")

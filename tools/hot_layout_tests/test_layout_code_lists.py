@@ -34,15 +34,14 @@ _MANIFEST_READERS = {
 }
 _CAPTURE_EXCLUSIONS = {
     "cpp_roster.py": "the playlist is in the evidence digest",
-    "device_lock_guard.py": "serializes ledger updates independently of capture parsing",
     "hot_layout.py": "the roster and playlist are in the evidence digest",
     "layout_audit.py": "looks up the image for a new run",
     "layout_cache.py": "digests the files in the evidence key",
-    "layout_model.py": "scores layouts after parsing",
     "phantasm_report.py": "formats a finished sweep",
 }
 _CAPTURE_READERS = {
-    "layout_qualify.py": "parses calibration captures, and the fitted model is in the key",
+    "layout_capture.py": "parses calibration captures, and the fitted model is in the key",
+    "layout_qualify.py": "supplies control names for calibration, and the fitted model is in the key",
     "qualify_phantasm.py": "parses calibration captures, and the fitted model is in the key",
 }
 
@@ -108,6 +107,11 @@ class CodeListTests(unittest.TestCase):
         reached, _ = import_closure(helpers, ())
         self.assertNotIn("layout_search.py", reached)
 
+    def test_capture_keys_exclude_qualification_policy(self) -> None:
+        for modules in (layout_experiments.CAPTURE_CODE, layout_pipeline.CAPTURE_CODE):
+            self.assertIn("layout_capture.py", modules)
+            self.assertNotIn("layout_qualify.py", modules)
+
     def test_code_lists_cover_the_import_closure_of_their_entry_modules(self) -> None:
         hooks = build_hooks()
         self.assertTrue(hooks)
@@ -124,7 +128,7 @@ class CodeListTests(unittest.TestCase):
                 "layout_cache.py": "writes the trace without changing it",
                 "layout_calibration.py": "a trace does not depend on refill costs",
             }),
-            ("archived captures", layout_experiments.CAPTURE_CODE, ("layout_qualify.py",), {
+            ("archived captures", layout_experiments.CAPTURE_CODE, ("layout_capture.py",), {
                 **_CAPTURE_EXCLUSIONS,
                 "layout_calibration.py": "validates calibration models independently of capture parsing",
                 "teensy_memory.py": "defines memory regions for placement records",
@@ -138,7 +142,7 @@ class CodeListTests(unittest.TestCase):
                 "teensy_memory.py": "defines memory regions for placement records",
             }),
             ("device captures", layout_pipeline.CAPTURE_CODE,
-             ("layout_qualify.py", "profile_capture.py", "teensy_upload.py"), {
+             ("layout_capture.py", "profile_capture.py", "teensy_upload.py"), {
                 **_CAPTURE_EXCLUSIONS,
                 "layout_records.py": "validates captures whose stored values come from the log or key",
                 "teensy_memory.py": "supplies the clock for counter validation outside device capture parsing",

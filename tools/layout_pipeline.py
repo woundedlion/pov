@@ -27,6 +27,7 @@ from flash_layout import guard_output_path, load_json
 import hot_layout as hl
 import layout_audit
 import layout_cache as lc
+import layout_capture as lcap
 import layout_compact as compact
 import layout_coverage as cov
 import layout_calibration
@@ -82,7 +83,7 @@ CAPTURE_CODE: tuple[str, ...] = (
     "parse_profile.py",
     *UPLOAD_CODE,
     "qualify_phantasm.py",
-    "layout_qualify.py",
+    "layout_capture.py",
 )
 RENDER_HASH_CODE: tuple[str, ...] = (
     "teensy_render_hash.py", "layout_records.py", *UPLOAD_CODE,
@@ -167,10 +168,10 @@ def _build_flags() -> tuple[str, ...]:
 
 def _deserialize_capture(
     record: Mapping[str, Any],
-) -> tuple[list[lq.HardwareRun], dict[str, list[lq.HardwareRun]]]:
-    candidates = [lq.HardwareRun.from_dict(run) for run in record.get("candidate_runs", ())]
+) -> tuple[list[lcap.HardwareRun], dict[str, list[lcap.HardwareRun]]]:
+    candidates = [lcap.HardwareRun.from_dict(run) for run in record.get("candidate_runs", ())]
     controls = {
-        str(name): [lq.HardwareRun.from_dict(run) for run in runs]
+        str(name): [lcap.HardwareRun.from_dict(run) for run in runs]
         for name, runs in dict(record.get("extra_controls", {})).items()
     }
     return candidates, controls
@@ -204,8 +205,8 @@ class QualificationArtifact:
 
     evidence_dir: Path
     build_meta: dict[str, Any]
-    candidate_runs: tuple[lq.HardwareRun, ...]
-    control_runs: Mapping[str, Sequence[lq.HardwareRun]]
+    candidate_runs: tuple[lcap.HardwareRun, ...]
+    control_runs: Mapping[str, Sequence[lcap.HardwareRun]]
 
 
 @dataclass(frozen=True)
@@ -274,13 +275,13 @@ class PipelineHooks:
     load_reference_state_fn: Callable[[BuildAuditResult, PipelineConfig], lref.ReferenceState] | None = None
     relink_fn: Callable[[str, Mapping[str, Any], BuildAuditResult, Path], RelinkArtifact] | None = None
     control_runs_fn: (
-        Callable[[BuildAuditResult, lq.EvaluationPolicy], Mapping[str, Sequence[lq.HardwareRun]]] | None
+        Callable[[BuildAuditResult, lq.EvaluationPolicy], Mapping[str, Sequence[lcap.HardwareRun]]] | None
     ) = None
     measure_workload_fn: (
         Callable[
             [lq.ShortlistFinalist, lq.ProtectedWorkload, BuildAuditResult, Path],
-            Sequence[lq.HardwareRun]
-            | tuple[Sequence[lq.HardwareRun], Mapping[str, Sequence[lq.HardwareRun]]],
+            Sequence[lcap.HardwareRun]
+            | tuple[Sequence[lcap.HardwareRun], Mapping[str, Sequence[lcap.HardwareRun]]],
         ]
         | None
     ) = None
@@ -404,13 +405,13 @@ def _workloads_material(workloads: Sequence[ls.SearchWorkload]) -> list[dict[str
     return out
 
 
-def _control_identity(control_runs: Mapping[str, Sequence[lq.HardwareRun]]) -> list[str]:
+def _control_identity(control_runs: Mapping[str, Sequence[lcap.HardwareRun]]) -> list[str]:
     return sorted(
         {run.log_sha256 or run.raw_payload_sha256 for runs in control_runs.values() for run in runs}
     )
 
 
-def _control_serial(effect: str, control_runs: Mapping[str, Sequence[lq.HardwareRun]]) -> str | None:
+def _control_serial(effect: str, control_runs: Mapping[str, Sequence[lcap.HardwareRun]]) -> str | None:
     for run in control_runs.get("reference", ()):
         if run.board_serial and any(slot.effect == effect for slot in run.slots):
             return run.board_serial
@@ -418,7 +419,7 @@ def _control_serial(effect: str, control_runs: Mapping[str, Sequence[lq.Hardware
 
 
 def _cacheable_runs(
-    runs: Sequence[lq.HardwareRun],
+    runs: Sequence[lcap.HardwareRun],
     entry_dir: Path,
     files: dict[str, Path],
 ) -> list[dict[str, Any]]:
@@ -691,17 +692,17 @@ def _find_matching_sweep_logs(
     max_age_s: float | None = None,
     strict: bool = False,
     rejected: list[str] | None = None,
-) -> list[lq.HardwareRun]:
+) -> list[lcap.HardwareRun]:
     """Parse the sweep logs of one image, appending the reason for each invalid or wrong-image log to `rejected`."""
     if not directory.is_dir():
         return []
-    runs: list[lq.HardwareRun] = []
+    runs: list[lcap.HardwareRun] = []
     now = time.time()
     for log_path in sweep_logs(directory):
         if max_age_s is not None and now - log_path.stat().st_mtime > max_age_s:
             continue
         try:
-            run = lq.parse_hardware_capture(log_path, roster, run_order=len(runs) + 1)
+            run = lcap.parse_hardware_capture(log_path, roster, run_order=len(runs) + 1)
         except (OSError, ValueError) as exc:
             if strict:
                 raise RuntimeError(f"invalid sweep {log_path}: {exc}") from exc
@@ -718,7 +719,7 @@ def _find_matching_sweep_logs(
 
 
 def _observations_and_peaks_from_runs(
-    runs: Sequence[lq.HardwareRun],
+    runs: Sequence[lcap.HardwareRun],
 ) -> tuple[dict[str, dict[str, Any]], dict[str, tuple[int, ...]]]:
     """Derive per-effect hardware DeviceWorkloadObservations and peak frames."""
     obs_map: dict[str, dict[str, Any]] = {}
@@ -743,14 +744,14 @@ def _observations_and_peaks_from_runs(
     return obs_map, peak_map
 
 
-def _covers_full_roster(runs: Sequence[lq.HardwareRun], roster: Sequence[str]) -> bool:
+def _covers_full_roster(runs: Sequence[lcap.HardwareRun], roster: Sequence[str]) -> bool:
     if not runs or not roster:
         return False
     seen = {slot.effect for run in runs for slot in run.slots}
     return set(roster).issubset(seen)
 
 
-def _on_ports(runs: Sequence[lq.HardwareRun], ports: Sequence[str]) -> bool:
+def _on_ports(runs: Sequence[lcap.HardwareRun], ports: Sequence[str]) -> bool:
     """Whether every recorded capture port is one of `ports`."""
     attached = {qp.normalize_port(port) for port in ports}
     return all(run.port is None or qp.normalize_port(run.port) in attached for run in runs)
@@ -760,15 +761,15 @@ def _profile_runs(
     profile_path: Path,
     expected_hex: str,
     roster: Sequence[str],
-) -> tuple[list[lq.HardwareRun], list[str]]:
+) -> tuple[list[lcap.HardwareRun], list[str]]:
     """Read matching captures and rejection reasons from a sweep directory or serial log."""
     rejected: list[str] = []
-    runs: list[lq.HardwareRun] = []
+    runs: list[lcap.HardwareRun] = []
     if profile_path.is_dir():
         runs = _find_matching_sweep_logs(profile_path, expected_hex, roster, rejected=rejected)
     else:
         try:
-            run = lq.parse_hardware_capture(profile_path, roster, run_order=1)
+            run = lcap.parse_hardware_capture(profile_path, roster, run_order=1)
             if run.hex_sha256 == expected_hex:
                 runs = [run]
             else:
@@ -783,7 +784,7 @@ def _profile_baseline_runs(
     expected_hex: str,
     roster: Sequence[str],
     ports: Sequence[str],
-) -> list[lq.HardwareRun]:
+) -> list[lcap.HardwareRun]:
     """Return the baseline sweep held by `profile_path`, or report why it cannot be used."""
     runs, rejected = _profile_runs(profile_path, expected_hex, roster)
     if not _covers_full_roster(runs, roster):
@@ -809,7 +810,7 @@ def _default_baseline_runs(
     profile_path: Path | None = None,
     force_fresh: bool = False,
     max_age_s: float | None = None,
-) -> list[lq.HardwareRun]:
+) -> list[lcap.HardwareRun]:
     """Return the full-roster sweep of this HEX on `ports` from the profile, the cache or a new capture.
 
     `force_fresh` always captures one.
@@ -1038,7 +1039,7 @@ def _default_measure_workload(
     repo_root: Path,
     roster: Sequence[str],
     run_order: int = 2,
-) -> tuple[lq.HardwareRun, ...]:
+) -> tuple[lcap.HardwareRun, ...]:
     """Capture a pinned-image workload and its required entry slot via `profile_one.sh`."""
     image_dir = _relink_image(state_dir, finalist.candidate_id)
     if not qp.artifact_path(image_dir, "hex").is_file():
@@ -1077,7 +1078,7 @@ def _default_measure_workload(
     ]
     with run_log.open("wb") as receipt:
         subprocess.run(cmd, cwd=str(repo_root), env=env, stdout=receipt, stderr=subprocess.STDOUT, check=True)
-    run = lq.parse_hardware_capture(log_path, roster, run_order=run_order)
+    run = lcap.parse_hardware_capture(log_path, roster, run_order=run_order)
     return (run,)
 
 
@@ -1279,7 +1280,7 @@ def _is_valid_ordered_workload(
 def _fixed_ledger(
     path: Path,
     policy: lq.EvaluationPolicy,
-    approved: Sequence[lq.HardwareRun],
+    approved: Sequence[lcap.HardwareRun],
 ) -> lq.BaselineLedger | None:
     """Restore initial approved measurements and record baselines for new workloads."""
     if not approved and not path.is_file():
@@ -1305,14 +1306,14 @@ def _fixed_ledger(
         for workload in policy.workloads:
             wid = workload.workload_id
             if wid in entries:
-                runs = [lq.HardwareRun.from_dict(raw) for raw in entries[wid]["runs"]]
+                runs = [lcap.HardwareRun.from_dict(raw) for raw in entries[wid]["runs"]]
                 baseline = lq.BaselineEntry.from_runs(workload, runs)
             elif approved:
                 baseline = lq.BaselineEntry.from_runs(workload, approved)
                 runs = baseline.runs
                 for run in runs:
                     for slot in run.slots:
-                        lq.slice_interval(slot, workload.frame_range)
+                        lcap.slice_interval(slot, workload.frame_range)
                 entries[wid] = {
                     "context": contexts[wid],
                     "runs": [run.to_dict() for run in runs],
@@ -1339,7 +1340,7 @@ def _protected_search_inputs(
     allowances = dict(policy.allowances_us)
     fixed_peaks = {
         wid: max(
-            lq.slice_interval(slot, by_id[wid].frame_range).peak_us
+            lcap.slice_interval(slot, by_id[wid].frame_range).peak_us
             for run in entry.runs
             for slot in run.slots
         )
@@ -1416,7 +1417,7 @@ def _build_default_policy(
 def _protect_untraced_effects(
     policy: lq.EvaluationPolicy,
     roster: Sequence[str],
-    reference_runs: Sequence[lq.HardwareRun],
+    reference_runs: Sequence[lcap.HardwareRun],
     objective: str,
 ) -> lq.EvaluationPolicy:
     """Protect each effect that has no workload, using its slot in the full-roster control sweep."""
@@ -1435,7 +1436,7 @@ def _protect_untraced_effects(
             slot_index=slot_idx,
             required_predecessor=slots[effect].observed_predecessor,
         )
-        peak = lq.slice_interval(slots[effect], workload.frame_range).peak_us
+        peak = lcap.slice_interval(slots[effect], workload.frame_range).peak_us
         protected.append(workload)
         allowances[workload.workload_id, "*"] = lm.default_allowance_us(peak, objective=objective)
     return replace(policy, workloads=tuple(protected), allowances_us=allowances)
@@ -1551,7 +1552,7 @@ def _write_floors(
     return skipped
 
 
-def _coverage_slot(slot: lq.SlotCapture) -> dict[str, Any]:
+def _coverage_slot(slot: lcap.SlotCapture) -> dict[str, Any]:
     return {
         "slot": slot.slot_index, "predecessor": slot.observed_predecessor,
         "timings": {str(f): t for f, t in slot.frames_by_number.items() if f >= lr.FIRST_LIVE_FRAME},
@@ -2001,7 +2002,7 @@ def run_pipeline(
             if config.from_stage is None or PIPELINE_STAGES.index(stage) < PIPELINE_STAGES.index(config.from_stage):
                 config = replace(config, from_stage=stage)
             break
-    baseline_memo: dict[Path, list[lq.HardwareRun]] = {}
+    baseline_memo: dict[Path, list[lcap.HardwareRun]] = {}
     while True:
         result = _run_pipeline_pass(config, baseline_memo=baseline_memo, hooks=hooks, stream=stream)
         if result.status != "expanding" or config.status_only:
@@ -2281,7 +2282,7 @@ def _auto_trace_workloads(
     ctx: PassContext,
     *,
     stage: dict[str, Any],
-    shipping_baseline_runs: Callable[[], list[lq.HardwareRun]],
+    shipping_baseline_runs: Callable[[], list[lcap.HardwareRun]],
 ) -> tuple[list[ls.SearchWorkload], list[str]]:
     """Capture or restore Stage 3 traces, validate them and record their floors."""
     config, build_audit, state_dir = ctx.config, ctx.build_audit, ctx.state_dir
@@ -2308,7 +2309,7 @@ def _auto_trace_workloads(
     )
     device_obs_map = _merge_device_observations({}, cached_rhash_obs)
     supplied_obs: dict[str, Any] = {}
-    baseline_runs_s3: list[lq.HardwareRun] = []
+    baseline_runs_s3: list[lcap.HardwareRun] = []
     if config.device_observations_path is not None:
         supplied_obs = load_json(config.device_observations_path)
     if hooks.trace_effect_fn is None and qp.artifact_path(build_audit.image_dir, "hex").is_file():
@@ -2327,7 +2328,7 @@ def _auto_trace_workloads(
             for eff_name, pframes in hw_peaks.items():
                 peak_frames_by_effect.setdefault(eff_name, pframes)
 
-    slot_by_effect: dict[str, lq.SlotCapture] = {}
+    slot_by_effect: dict[str, lcap.SlotCapture] = {}
     for run in baseline_runs_s3:
         for sl in run.slots:
             slot_by_effect[sl.effect] = sl
@@ -2603,7 +2604,7 @@ def _trace_stage(
     *,
     checkpoint: dict[str, Any],
     reset_stages_if_changed: Callable[[str, str], None],
-    shipping_baseline_runs: Callable[[], list[lq.HardwareRun]],
+    shipping_baseline_runs: Callable[[], list[lcap.HardwareRun]],
     image_digest: str,
     model_digest: str,
 ) -> list[ls.SearchWorkload] | PipelineOutcome:
@@ -3025,7 +3026,7 @@ def _select_on_device(
     stage: dict[str, Any],
     policy: lq.EvaluationPolicy,
     finalists_to_measure: Sequence[lq.ShortlistFinalist],
-    control_runs: Mapping[str, Sequence[lq.HardwareRun]],
+    control_runs: Mapping[str, Sequence[lcap.HardwareRun]],
     capture_code: str,
     measurer_id: str,
     calibration_digests: frozenset[str],
@@ -3058,7 +3059,7 @@ def _select_on_device(
     def checkpointed_provider(
         finalist: lq.ShortlistFinalist,
         workload: lq.ProtectedWorkload,
-    ) -> tuple[list[lq.HardwareRun], dict[str, list[lq.HardwareRun]]]:
+    ) -> tuple[list[lcap.HardwareRun], dict[str, list[lcap.HardwareRun]]]:
         nonlocal measure_seq, used_real_boards
         cap_key = f"{finalist.candidate_id}::{workload.workload_id}"
         if cap_key in saved_captures:
@@ -3220,7 +3221,7 @@ def _supplied_trace_floors(
 def _run_pipeline_pass(
     config: PipelineConfig,
     *,
-    baseline_memo: dict[Path, list[lq.HardwareRun]],
+    baseline_memo: dict[Path, list[lcap.HardwareRun]],
     hooks: PipelineHooks | None,
     stream: Any | None,
 ) -> PipelineOutcome:
@@ -3353,7 +3354,7 @@ def _run_pipeline_pass(
         "baseline", cache.key("baseline", {"hex": base_rec.hex_sha256, "code": capture_code})
     )
 
-    def shipping_baseline_runs() -> list[lq.HardwareRun]:
+    def shipping_baseline_runs() -> list[lcap.HardwareRun]:
         if baseline_root not in baseline_memo:
             baseline_memo[baseline_root] = _default_baseline_runs(
                 build_audit,
@@ -3394,7 +3395,7 @@ def _run_pipeline_pass(
             )
             return ctx.outcome(EXIT_OK, "expanding")
     baseline_path = (state_dir if config.state_dir else state_dir.parent) / BASELINE_LEDGER_FILE
-    control_runs: dict[str, list[lq.HardwareRun]] = {}
+    control_runs: dict[str, list[lcap.HardwareRun]] = {}
     if not config.dry_run:
         if active_hooks.control_runs_fn is not None:
             raw_controls = active_hooks.control_runs_fn(build_audit, policy)
@@ -3565,7 +3566,7 @@ def _qualify_and_recommend(
     policy: lq.EvaluationPolicy,
     shortlist_entries: Sequence[Mapping[str, Any]],
     verified_finalists: Sequence[lq.ShortlistFinalist],
-    control_runs: Mapping[str, Sequence[lq.HardwareRun]],
+    control_runs: Mapping[str, Sequence[lcap.HardwareRun]],
     recommendation_path: Path,
     git_fn: Callable[[Path], tuple[str, str]],
     calibration_digests: frozenset[str],

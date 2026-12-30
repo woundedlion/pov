@@ -27,6 +27,7 @@ from fixtures import (  # noqa: E402
     TempDirCase, make_slot, shipping_model, two_effect_policy, write_capture, write_sweep_dir,
 )
 import hot_layout as hl  # noqa: E402
+import layout_capture as lcap  # noqa: E402
 import layout_coverage as cov  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_pipeline as lp  # noqa: E402
@@ -323,8 +324,8 @@ class PipelineCase(TempDirCase):
         def control_runs_fn(
             ba: lp.BuildAuditResult,
             _policy: lq.EvaluationPolicy,
-        ) -> dict[str, list[lq.HardwareRun]]:
-            ctrl = lq.HardwareRun(
+        ) -> dict[str, list[lcap.HardwareRun]]:
+            ctrl = lcap.HardwareRun(
                 source_sha=ba.image_record.source_commit,
                 hex_sha256=ba.image_record.hex_sha256,
                 slots=(
@@ -343,7 +344,7 @@ class PipelineCase(TempDirCase):
             workload: lq.ProtectedWorkload,
             ba: lp.BuildAuditResult,
             state_dir: Path,
-        ) -> list[lq.HardwareRun]:
+        ) -> list[lcap.HardwareRun]:
             key = f"{finalist.candidate_id}::{workload.workload_id}"
             counts["measure"][key] = counts["measure"].get(key, 0) + 1
             counts["measure_total"] += 1
@@ -360,7 +361,7 @@ class PipelineCase(TempDirCase):
                 hex_bytes=hex_blob,
                 tag=f"select-{finalist.candidate_id}-{workload.workload_id}",
             )
-            run = lq.HardwareRun(
+            run = lcap.HardwareRun(
                 source_sha=ba.image_record.source_commit,
                 hex_sha256=finalist.hex_sha256,
                 slots=(
@@ -370,7 +371,7 @@ class PipelineCase(TempDirCase):
                 port="COM3",
                 board_serial="SER-1",
                 log_sha256=qp.digest(logs[0]),
-                raw_payload_sha256=lq.raw_payload_digest(logs[0].read_text(encoding="utf-8")),
+                raw_payload_sha256=lcap.raw_payload_digest(logs[0].read_text(encoding="utf-8")),
                 receipt_sha256=qp.digest(logs[0].with_suffix(".run.log")),
                 log_path=logs[0],
             )
@@ -394,7 +395,7 @@ class PipelineCase(TempDirCase):
                 tag=f"accept-fresh-{counts['qualify']}",
             )
 
-            cand_run = lq.HardwareRun(
+            cand_run = lcap.HardwareRun(
                 source_sha=ba.image_record.source_commit,
                 hex_sha256=challenge.winner_hex_sha256,
                 slots=(
@@ -544,7 +545,7 @@ class PipelineCase(TempDirCase):
         requests = [(i, wl.effect, cfg.trace_frames) for i, wl in enumerate(self.workloads)]
         return cfg, hooks, observe(cfg.repo_root, "COM3", self.tmp, self.tmp, requests)
 
-    def _baseline_fixture(self, cfg: lp.PipelineConfig) -> tuple[lp.PipelineHooks, lq.HardwareRun]:
+    def _baseline_fixture(self, cfg: lp.PipelineConfig) -> tuple[lp.PipelineHooks, lcap.HardwareRun]:
         hooks, _ = self._build_hooks(supply_workloads=False)
         build = hooks.build_and_audit_fn(cfg, cfg.state_dir)
         (build.image_dir / "firmware.elf").touch()
@@ -614,7 +615,7 @@ class AdaptiveCoverageTests(PipelineCase):
             make_slot("AshCloud", 1, "boot", end_frame=3, default_us=52000),
             make_slot("ForkFest", 0, "AshCloud", end_frame=3, default_us=56000),
         )
-        run = lq.HardwareRun(self.commit_sha, self.ref_image.hex_sha256, slots)
+        run = lcap.HardwareRun(self.commit_sha, self.ref_image.hex_sha256, slots)
         build = lp.BuildAuditResult(self.tmp, self.ref_image, self.manifest)
         cfg = self._full_config(self.tmp, policy_path=None, profile_path=self.tmp, adaptive_coverage=True)
         workloads = [replace(wl, predecessor=slots[1 - i].observed_predecessor)
@@ -1095,10 +1096,10 @@ class LayoutPipelineTests(PipelineCase):
         challenge = lq.FrozenChallenge(winner, {}, self.tree_sha, self.commit_sha, self.ref_image.hex_sha256, "c" * 64)
         build = lp.BuildAuditResult(self.tmp, self.ref_image, self.manifest)
 
-        candidate = lq.HardwareRun(self.commit_sha, winner, ())
+        candidate = lcap.HardwareRun(self.commit_sha, winner, ())
         with (
             mock.patch.object(qp, "run_pair", side_effect=broken_sweep) as pair,
-            mock.patch.object(lq, "parse_hardware_capture", side_effect=[ValueError("bad receipt"), candidate, candidate]),
+            mock.patch.object(lcap, "parse_hardware_capture", side_effect=[ValueError("bad receipt"), candidate, candidate]),
         ):
             with self.assertRaisesRegex(RuntimeError, "full-sweep-com3.log.*bad receipt"):
                 lp._default_qualify(challenge, self.tmp, build, self.tmp / "first", lp.DEFAULT_PORTS, ())
@@ -1117,7 +1118,7 @@ class LayoutPipelineTests(PipelineCase):
         policy = lp._build_default_policy(cfg, tuple(w.effect for w in workloads), workloads)
         path = self.tmp / "baseline_ledger.json"
         for step in range(11):
-            control = lq.HardwareRun(
+            control = lcap.HardwareRun(
                 source_sha=str(step), hex_sha256=str(step), board_serial="A",
                 slots=(
                     make_slot("HyperLattice", 0, "boot", end_frame=3, default_us=58_458 + step * 150),
@@ -1321,7 +1322,7 @@ class LayoutPipelineTests(PipelineCase):
         roster = ("ForkFest", "AshCloud")
         path = self.tmp / "baseline_ledger.json"
         for ash_us in (50_000, 40_000):
-            control = lq.HardwareRun(source_sha=str(ash_us), hex_sha256=str(ash_us), board_serial="A", slots=(
+            control = lcap.HardwareRun(source_sha=str(ash_us), hex_sha256=str(ash_us), board_serial="A", slots=(
                 make_slot("ForkFest", 0, "boot", end_frame=3, default_us=59_000),
                 make_slot("AshCloud", 1, "boot", end_frame=3, default_us=ash_us),
             ))
@@ -1361,7 +1362,7 @@ class LayoutPipelineTests(PipelineCase):
         policy = lp._build_default_policy(lp.PipelineConfig(self.tmp), ("ForkFest", "AshCloud"), workloads)
         subset = replace(policy, workloads=policy.workloads[:1])
         path = self.tmp / "baseline_ledger.json"
-        initial = lq.HardwareRun(source_sha="initial", hex_sha256="base", board_serial="A", slots=(
+        initial = lcap.HardwareRun(source_sha="initial", hex_sha256="base", board_serial="A", slots=(
             make_slot("ForkFest", 0, "boot", end_frame=3, default_us=58_000),
         ))
         lp._fixed_ledger(path, subset, [initial])
@@ -2141,7 +2142,7 @@ class LayoutPipelineTests(PipelineCase):
 
         with (
             mock.patch.object(qp, "run_pair", side_effect=broken_sweep) as sweep,
-            mock.patch.object(lq, "parse_hardware_capture", side_effect=ValueError("bad receipt")),
+            mock.patch.object(lcap, "parse_hardware_capture", side_effect=ValueError("bad receipt")),
         ):
             with self.assertRaisesRegex(RuntimeError, "attempt_01.*bad receipt"):
                 lp._default_baseline_runs(build, cfg.state_dir, cfg.ports, roster)
@@ -2615,7 +2616,7 @@ class LayoutPipelineTests(PipelineCase):
         self.assertEqual(calls["trace"], 2)
 
     def test_observations_and_peaks_from_hardware_runs_validates_unicorn_trace(self) -> None:
-        slot = lq.SlotCapture(
+        slot = lcap.SlotCapture(
             effect="ForkFest",
             slot_index=0,
             observed_predecessor="boot",
@@ -2627,7 +2628,7 @@ class LayoutPipelineTests(PipelineCase):
             frames_by_number={2: 41_000, 497: 53_100, 498: 54_596},
             spills=0,
         )
-        run = lq.HardwareRun(
+        run = lcap.HardwareRun(
             source_sha="abc123",
             hex_sha256="f" * 64,
             slots=(slot,),
@@ -2884,7 +2885,7 @@ class LayoutPipelineTests(PipelineCase):
         seen_env: dict[str, str] = {}
         seen_commands: list[list[str]] = []
         logs: list[Path] = []
-        fake_hw_run = lq.HardwareRun(
+        fake_hw_run = lcap.HardwareRun(
             source_sha=self.ref_image.source_commit,
             hex_sha256=finalist.hex_sha256,
             slots=(make_slot("ForkFest", 0, "boot", end_frame=3, default_us=54_000),),
@@ -2900,7 +2901,7 @@ class LayoutPipelineTests(PipelineCase):
 
         with (
             mock.patch("layout_pipeline.subprocess.run", side_effect=fake_run),
-            mock.patch("layout_pipeline.lq.parse_hardware_capture", return_value=fake_hw_run),
+            mock.patch("layout_pipeline.lcap.parse_hardware_capture", return_value=fake_hw_run),
         ):
             runs = lp._default_measure_workload(
                 finalist,

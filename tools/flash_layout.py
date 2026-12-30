@@ -17,6 +17,7 @@ import armv7m_trace as at
 import hot_layout as hl
 import layout_audit
 import layout_cache as lc
+import layout_capture as lcap
 import layout_falsify as lf
 import layout_measured
 import layout_model as lm
@@ -186,15 +187,15 @@ def parse_policy(raw: Mapping[str, Any]) -> lq.EvaluationPolicy:
 def _parse_hardware_runs(
     items: Sequence[Any],
     roster: Sequence[str],
-) -> list[lq.HardwareRun]:
-    runs: list[lq.HardwareRun] = []
+) -> list[lcap.HardwareRun]:
+    runs: list[lcap.HardwareRun] = []
     for idx, entry in enumerate(items):
         if isinstance(entry, str):
-            runs.append(lq.parse_hardware_capture(Path(entry), roster, run_order=idx + 1))
+            runs.append(lcap.parse_hardware_capture(Path(entry), roster, run_order=idx + 1))
         elif isinstance(entry, Mapping):
             check_keys(entry, {"path", "seed", "run_order"}, "capture keys")
             runs.append(
-                lq.parse_hardware_capture(
+                lcap.parse_hardware_capture(
                     Path(entry["path"]),
                     roster,
                     seed=lr.require_int(entry["seed"], "seed") if entry.get("seed") is not None else None,
@@ -206,7 +207,7 @@ def _parse_hardware_runs(
     return runs
 
 
-def _parse_control_runs(spec: Mapping[str, Any], roster: Sequence[str]) -> dict[str, list[lq.HardwareRun]]:
+def _parse_control_runs(spec: Mapping[str, Any], roster: Sequence[str]) -> dict[str, list[lcap.HardwareRun]]:
     """Read the captures of each control in `control_logs`."""
     logs = spec.get("control_logs", {})
     check_keys(logs, lq.REQUIRED_CONTROLS, "control_logs names")
@@ -1004,7 +1005,7 @@ def _cmd_select(args: argparse.Namespace) -> int:
     control_runs = _parse_control_runs(spec, roster)
     finalist_ids = {finalist.candidate_id for finalist in finalists}
     workload_ids = {workload.workload_id for workload in policy.workloads}
-    cand_runs_by_wl: dict[tuple[str, str], list[lq.HardwareRun]] = {}
+    cand_runs_by_wl: dict[tuple[str, str], list[lcap.HardwareRun]] = {}
     for raw_key, paths in dict(spec.get("candidate_logs_by_workload", {})).items():
         key_str = str(raw_key)
         if "::" in key_str:
@@ -1064,8 +1065,8 @@ def _cmd_compare(args: argparse.Namespace) -> int:
 def _require_challenge_evidence(
     challenge: lq.FrozenChallenge,
     evidence_dir: Path,
-    candidate_runs: Sequence[lq.HardwareRun],
-    control_runs: Mapping[str, Sequence[lq.HardwareRun]],
+    candidate_runs: Sequence[lcap.HardwareRun],
+    control_runs: Mapping[str, Sequence[lcap.HardwareRun]],
 ) -> None:
     """Refuse a regression comparison of other images or another sweep than `challenge` certifies."""
     for name in lq.PLACEMENT_CONTROLS:
@@ -1107,7 +1108,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         ledger.update_from_dict(load_json(Path(spec["ledger_file"])))
 
     reg_report: lq.RegressionReport | None = None
-    cand_runs: Sequence[lq.HardwareRun] = ()
+    cand_runs: Sequence[lcap.HardwareRun] = ()
     if spec.get("regression") is not None:
         reg_spec = spec["regression"]
         check_keys(reg_spec, _COMPARISON_KEYS, "regression keys")

@@ -18,6 +18,7 @@ sys.path.insert(0, str(TOOLS))
 from device_lock_guard import guard  # noqa: E402
 from fixtures import TempDirCase, make_frames, make_run, make_slot, write_capture, write_sweep_dir  # noqa: E402
 from layout_audit import compare as compare_manifests  # noqa: E402
+import layout_capture as lcap  # noqa: E402
 import layout_qualify as lq  # noqa: E402
 import qualify_phantasm as qp  # noqa: E402
 
@@ -60,8 +61,8 @@ class CaptureParsingAndIntervalTests(TempDirCase):
         )
         self.assertNotEqual(qp.digest(first), qp.digest(second))
         self.assertEqual(
-            lq.raw_payload_digest(first.read_text(encoding="utf-8")),
-            lq.raw_payload_digest(second.read_text(encoding="utf-8")),
+            lcap.raw_payload_digest(first.read_text(encoding="utf-8")),
+            lcap.raw_payload_digest(second.read_text(encoding="utf-8")),
         )
 
     def test_parse_hardware_capture_tracks_boot_and_contiguous_predecessors(self) -> None:
@@ -79,7 +80,7 @@ class CaptureParsingAndIntervalTests(TempDirCase):
             "build idx=1 build=100 window=150 budget=1000 margin=850 us\n"
         )
         path = write_capture(self.root / "sweep.log", payload, serial="TEENSY-A")
-        run = lq.parse_hardware_capture(path, roster, seed=7, run_order=3)
+        run = lcap.parse_hardware_capture(path, roster, seed=7, run_order=3)
         self.assertEqual(run.board_serial, "TEENSY-A")
         self.assertEqual(run.port, "COM3")
         self.assertEqual(run.seed, 7)
@@ -107,20 +108,20 @@ class CaptureParsingAndIntervalTests(TempDirCase):
         bad_unclosed = write_capture(self.root / "unclosed.log", unclosed, with_receipt=False)
         bad_partial = write_capture(self.root / "partial.log", partial, with_receipt=False)
         with self.assertRaisesRegex(ValueError, "no completed show slots"):
-            lq.parse_hardware_capture(bad_unclosed, ["A", "B"])
+            lcap.parse_hardware_capture(bad_unclosed, ["A", "B"])
         with self.assertRaisesRegex(ValueError, "incomplete closing row"):
-            lq.parse_hardware_capture(bad_partial, ["A", "B"])
+            lcap.parse_hardware_capture(bad_partial, ["A", "B"])
         for frame, reason in (("ft 45500 4", "missing live frame"), ("ft 0 3", "invalid draw duration")):
             with self.subTest(frame=frame):
                 payload = unclosed + f"{frame}\nbuild idx=1 build=30 window=40 budget=100 margin=60 us\n"
                 path = write_capture(self.root / "invalid.log", payload, with_receipt=False)
                 with self.assertRaises(ValueError) as error:
-                    lq.parse_hardware_capture(path, ["A", "B"])
+                    lcap.parse_hardware_capture(path, ["A", "B"])
                 self.assertEqual(str(error.exception), f"{path}: A: {reason}")
 
     def test_stored_runs_must_state_overruns(self) -> None:
         run = make_run([make_slot()])
-        self.assertEqual(lq.HardwareRun.from_dict(run.to_dict()), run)
+        self.assertEqual(lcap.HardwareRun.from_dict(run.to_dict()), run)
         for record in (run, run.slots[0]):
             stored = record.to_dict()
             del stored["dma_overruns"]
@@ -129,11 +130,11 @@ class CaptureParsingAndIntervalTests(TempDirCase):
 
     def test_slice_interval_finds_peak_and_rejects_truncated_slot(self) -> None:
         slot = make_slot("ForkFest", 0, "boot", end_frame=101, default_us=40_000, overrides={90: 58_500})
-        obs = lq.slice_interval(slot, (2, 101))
+        obs = lcap.slice_interval(slot, (2, 101))
         self.assertEqual(len(obs.frames_by_number), 100)
         self.assertEqual(obs.peak_us, 58_500)
         with self.assertRaisesRegex(ValueError, "slot ended at frame 101"):
-            lq.slice_interval(slot, (50, 120))
+            lcap.slice_interval(slot, (50, 120))
 
 
 class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
@@ -437,7 +438,7 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         self.assertFalse(rep_dma.absolute_limits_passed)
         self.assertFalse(rep_dma.recommend)
 
-        def slot(**changes) -> lq.SlotCapture:
+        def slot(**changes) -> lcap.SlotCapture:
             return make_slot("ForkFest", 0, "boot", end_frame=20, default_us=55_000, **changes)
 
         clean = lq.evaluate_candidate_against_controls(policy, [make_run([slot()], hex_char="2")], controls)
@@ -505,7 +506,7 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
             repeat_count=2,
         )
 
-        def pair_run(fork_us: int, ash_us: int, hex_char: str, order: int) -> lq.HardwareRun:
+        def pair_run(fork_us: int, ash_us: int, hex_char: str, order: int) -> lcap.HardwareRun:
             return make_run(
                 [
                     make_slot("ForkFest", 0, "boot", default_us=fork_us),
@@ -581,7 +582,7 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         workload = lq.ProtectedWorkload("w", "ForkFest", 0, "boot")
         policy = self.make_policy([workload], {("w", "*"): 200}, {"w": 1_000}, repeat_count=2)
 
-        def capture(name: str, us: int, hex_char: str, order: int) -> lq.HardwareRun:
+        def capture(name: str, us: int, hex_char: str, order: int) -> lcap.HardwareRun:
             run = make_run([make_slot(default_us=us)], hex_char=hex_char, run_order=order)
             return replace(run, log_sha256=f"log-{name}", raw_payload_sha256=f"payload-{name}")
 
@@ -592,7 +593,7 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
 
         finalist = lq.ShortlistFinalist("c", "2" * 64, ("w",))
         for field in ("log_sha256", "raw_payload_sha256"):
-            def copied(runs: list[lq.HardwareRun]) -> list[lq.HardwareRun]:
+            def copied(runs: list[lcap.HardwareRun]) -> list[lcap.HardwareRun]:
                 return [runs[0], replace(runs[1], **{field: getattr(runs[0], field)})]
 
             for runs, control_runs in (
@@ -649,7 +650,7 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
             workloads, {(w.workload_id, "*"): 200 for w in workloads}, {"w_fork": 500}, repeat_count=2,
         )
 
-        def pair(hex_chars: str, fork_us: int, orders: tuple[int, int]) -> list[lq.HardwareRun]:
+        def pair(hex_chars: str, fork_us: int, orders: tuple[int, int]) -> list[lcap.HardwareRun]:
             slots = [make_slot(default_us=fork_us), make_slot("AshCloud", 1, "ForkFest")]
             return [make_run(slots, hex_char=char, run_order=order)
                     for char, order in zip(hex_chars, orders, strict=True)]
@@ -929,7 +930,7 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
         challenge = self.make_challenge()
 
         def read(directory, order):
-            return [lq.parse_hardware_capture(path, self.roster, run_order=order)
+            return [lcap.parse_hardware_capture(path, self.roster, run_order=order)
                     for path in sorted(directory.glob("full-sweep-COM?.log"))]
 
         candidates, controls = read(winner, 1), read(ctrl, 2)
@@ -949,7 +950,7 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
         other = lq.evaluate_candidate_against_controls(self.policy, other_candidates, table, roster=self.roster)
         self.assertTrue(other.recommend, other)
 
-        def reference(*runs: lq.HardwareRun) -> dict[str, dict]:
+        def reference(*runs: lcap.HardwareRun) -> dict[str, dict]:
             return {"fresh_controls": {**table, "reference": runs}}
 
         for changes, reason in (
@@ -1071,7 +1072,7 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
         self.assertFalse(missing_seg1.recommend)
         self.assertIn("segment 1", missing_seg1.reason)
 
-        def segment_run(slot_changes: dict, **run_changes) -> lq.HardwareRun:
+        def segment_run(slot_changes: dict, **run_changes) -> lcap.HardwareRun:
             slot = make_slot("ForkFest", 0, "boot", segment=1, default_us=51_000)
             changes = {"hex_sha256": challenge.winner_hex_sha256, "board_serial": "SER-1", **run_changes}
             return replace(make_run([replace(slot, **slot_changes)]), **changes)
@@ -1237,7 +1238,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
             "cand-best-headroom": "c",
         }
 
-        def provider(finalist: lq.ShortlistFinalist, workload: lq.ProtectedWorkload) -> list[lq.HardwareRun]:
+        def provider(finalist: lq.ShortlistFinalist, workload: lq.ProtectedWorkload) -> list[lcap.HardwareRun]:
             invoked.append((finalist.candidate_id, workload.workload_id))
             effect, idx, pred = workload_meta[workload.workload_id]
             peak_us = measured_peaks[(finalist.candidate_id, workload.workload_id)]
@@ -1276,7 +1277,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
     def test_supplied_capture_of_an_unlisted_workload_is_judged_and_every_supplied_run_is_registered(self) -> None:
         finalist = lq.ShortlistFinalist("a", "a" * 64, ("w_tight",), {"w_tight": 1_000})
 
-        def capture(workload: lq.ProtectedWorkload, peak_us: int) -> lq.HardwareRun:
+        def capture(workload: lq.ProtectedWorkload, peak_us: int) -> lcap.HardwareRun:
             slot = make_slot(workload.effect, workload.slot_index, workload.required_predecessor,
                              end_frame=967, default_us=peak_us)
             return replace(make_run([slot], hex_char="a"), log_sha256=lq.json_digest(workload.workload_id))
@@ -1528,7 +1529,7 @@ class DeviceShortlistSelectionTests(TempDirCase):
             (53_000, 52_000),
             {"hex": b"sel-hex", "elf": b"sel-elf", "map": b"sel-map"},
         )
-        parsed_selection_runs = [lq.parse_hardware_capture(log, roster) for log in logs]
+        parsed_selection_runs = [lcap.parse_hardware_capture(log, roster) for log in logs]
 
         ctrl_a = replace(
             make_run([make_slot("ForkFest", 0, "boot", end_frame=2, default_us=54_500)], board_serial="SER-1"),

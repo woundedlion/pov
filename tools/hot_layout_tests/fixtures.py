@@ -19,8 +19,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
 import layout_calibration
+import layout_capture as lcap
 import layout_compact as compact
-import layout_qualify as lq
 import layout_records as lr
 import layout_reference as lref
 import layout_search as ls
@@ -180,11 +180,11 @@ def make_slot(
     setup_us: int = 4_000,
     margin_us: int = 50_000,
     dma_overruns: int = 0,
-) -> lq.SlotCapture:
+) -> lcap.SlotCapture:
     """Build a synthetic `SlotCapture`."""
     frames = make_frames(end_frame, default_us, overrides)
     spills = sum(duration > DISPLAY_WINDOW_US for duration in frames.values())
-    return lq.SlotCapture(
+    return lcap.SlotCapture(
         effect=effect,
         slot_index=slot_index,
         observed_predecessor=observed_predecessor,
@@ -202,16 +202,16 @@ def make_slot(
 
 
 def make_run(
-    slots: list[lq.SlotCapture],
+    slots: list[lcap.SlotCapture],
     *,
     hex_char: str = "b",
     board_serial: str = "BOARD-1",
     dma_overruns: int = 0,
     seed: int | None = None,
     run_order: int = 0,
-) -> lq.HardwareRun:
+) -> lcap.HardwareRun:
     """Build a synthetic `HardwareRun`."""
-    return lq.HardwareRun(
+    return lcap.HardwareRun(
         source_sha="a" * 40,
         hex_sha256=hex_char * 64,
         slots=tuple(slots),

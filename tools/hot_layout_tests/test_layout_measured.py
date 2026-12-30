@@ -13,13 +13,13 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fixtures import make_run
 from layout_audit import placement_digest
+from layout_capture import SlotCapture
 import layout_compact as compact
 import layout_measured as measured
 import layout_neighborhood as neighborhood
 import layout_reference as lref
 import layout_search as ls
 from layout_records import ModelRecord
-from layout_qualify import SlotCapture
 
 
 class MeasuredTests(unittest.TestCase):
@@ -36,7 +36,7 @@ class MeasuredTests(unittest.TestCase):
 
     def test_verified_control_requires_passing_sweep_and_matching_image(self):
         spec = {"manifest": {"playlist": ["A"]}, "effects": ["A"]}
-        with TemporaryDirectory() as d, patch.object(measured.lq, "verified_sweep") as sweep, \
+        with TemporaryDirectory() as d, patch.object(measured.lcap, "verified_sweep") as sweep, \
                 patch.object(measured, "linked_manifest") as linked:
             path = Path(d)
             (path / "full-sweep-com3.log").touch()
@@ -177,7 +177,7 @@ class MeasuredTests(unittest.TestCase):
         run = make_run([self.trial])
 
         def verify(run=run, **changes):
-            with patch.object(measured.lq, "read_focused", return_value=(run, {"serial": "BOARD-1"})), \
+            with patch.object(measured.lcap, "read_focused", return_value=(run, {"serial": "BOARD-1"})), \
                     patch.object(measured, "linked_manifest", return_value=image(self.actual)), \
                     patch.object(measured.lc, "read_json", return_value=recipe | changes), \
                     patch.object(lref, "check_incumbent_recipe") as check:

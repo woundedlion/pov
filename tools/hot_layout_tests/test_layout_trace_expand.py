@@ -22,7 +22,7 @@ import layout_trace_expand as expand
 
 
 def _slot(times):
-    return expand.lq.SlotCapture("Test", 0, "Test", 0, 480, "live", 100, 100, times, 0)
+    return expand.lcap.SlotCapture("Test", 0, "Test", 0, 480, "live", 100, 100, times, 0)
 
 
 class PlanningTests(unittest.TestCase):
@@ -67,7 +67,7 @@ class PlanningTests(unittest.TestCase):
                       frames=2, passed=False, segment=0, rpm=480)
         capture = dict(stored, image={"hex": "a", "elf": "y"})
         with patch.object(expand.lc, "read_json", return_value=stored), patch.object(
-                expand.lq, "verified_sweep", return_value=(capture, {})):
+                expand.lcap, "verified_sweep", return_value=(capture, {})):
             self.assertEqual(expand._sweep(Path("."), []), ("a", {}))
             capture["boards"] = [{"log": "B"}]
             with self.assertRaisesRegex(ValueError, "different certificate"):

@@ -6,9 +6,9 @@ from collections import defaultdict
 from math import comb
 from statistics import mean, median
 
+from layout_capture import ran_clean
 import layout_features as features
 import layout_model as lm
-from layout_qualify import ran_clean
 from layout_records import peak_frames
 
 

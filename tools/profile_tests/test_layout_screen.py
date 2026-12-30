@@ -13,7 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from hot_layout import LayoutError
-import layout_qualify
+import layout_capture
 import layout_screen
 import qualify_phantasm as qualify
 from git_test_env import isolated_env
@@ -156,7 +156,7 @@ class LayoutScreenTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "screening data"):
             qualify.inspect_log(self.screen, self.roster, "a" * 64)
         with self.assertRaisesRegex(ValueError, "screening data"):
-            layout_qualify.parse_hardware_capture(self.screen, self.roster)
+            layout_capture.parse_hardware_capture(self.screen, self.roster)
 
 
 if __name__ == "__main__":

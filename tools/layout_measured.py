@@ -5,9 +5,9 @@
 import hot_layout as hl
 import layout_audit
 import layout_cache as lc
+import layout_capture as lcap
 import layout_model as lm
 import layout_moves
-import layout_qualify as lq
 from layout_records import peak_frames, require_nonnegative
 from parse_phantasm_profile import sweep_logs
 import qualify_phantasm as qp
@@ -32,7 +32,7 @@ def _measurement(before, after, minimum, margin):
     if observed > peak:
         reasons.append("slot peak regressed")
     if (observed >= lm.QUALIFICATION_LIMIT_US or lm.QUALIFICATION_LIMIT_US - observed < margin
-            or not lq.ran_clean(after.margin_us, after.spills, after.dma_overruns)):
+            or not lcap.ran_clean(after.margin_us, after.spills, after.dma_overruns)):
         reasons.append("hardware limit")
     return dict(effect=before.effect, target_frames=targets, baseline_us=peak,
                 target_us=target, target_gain_us=gain, peak_us=observed, peak_gain_us=peak - observed,
@@ -111,7 +111,7 @@ def _combine(ref, recipe, manifest, winners, group):
 def verified_controls(spec, tools, baseline, baseline_hex):
     """Bind board timings to the incumbent ELF, map and playlist."""
     manifest = spec["manifest"]
-    cert, controls = lq.verified_sweep(baseline, manifest["playlist"], baseline_hex)
+    cert, controls = lcap.verified_sweep(baseline, manifest["playlist"], baseline_hex)
     require(cert["passed"], "control sweep failed")
     folder = qp.archive_dir(sweep_logs(baseline)[0])
     linked = linked_manifest(folder, tools, spec["effects"], manifest["playlist"])
@@ -132,7 +132,7 @@ def verified_trials(ref, spec, tools, users, directories, controls, *, margin, m
     rows = []
     for directory in directories:
         log = directory / "profile.log"
-        run, proof = lq.read_focused(log, playlist)
+        run, proof = lcap.read_focused(log, playlist)
         slot = run.slots[0]
         effect = slot.effect
         require(effect_filter is None or effect_filter == effect, f"{log}: unexpected effect {effect}")

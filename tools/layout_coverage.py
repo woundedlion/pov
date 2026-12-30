@@ -21,8 +21,8 @@ import armv7m_trace as at
 import hot_layout as hl
 from elf32 import SHT_PROGBITS, read_sections
 import layout_cache as lc
+import layout_capture as lcap
 import layout_model as lm
-import layout_qualify as lq
 import layout_records as lr
 import layout_search as ls
 from parse_phantasm_profile import BUILD, FRAME, SELECTION, preset_changes, require_continuous_capture, sweep_logs
@@ -173,7 +173,7 @@ def phase_peaks(
     """Select each preset and transition peak plus local maxima across the slot."""
     lr.require_nonnegative(bins, "coverage bins")
     frames = sorted(times)
-    if phases and (not lq.are_contiguous_live(frames) or phases[-1].last != frames[-1]):
+    if phases and (not lcap.are_contiguous_live(frames) or phases[-1].last != frames[-1]):
         raise ValueError("coverage phases and benchmark live timeline differ")
 
     def peak(group: Sequence[int]) -> int:

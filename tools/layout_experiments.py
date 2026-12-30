@@ -16,9 +16,9 @@ from tempfile import TemporaryDirectory
 import hot_layout as hl
 import layout_audit
 import layout_cache as lc
+import layout_capture
 import layout_measured
 import layout_model as lm
-import layout_qualify
 from layout_records import is_sha256, json_digest
 from parse_phantasm_profile import receipt_path, sweep_logs
 import qualify_phantasm as qp
@@ -30,7 +30,7 @@ from teensy_gate import sibling_tool
 PLACEMENT_CODE = (*layout_audit.MANIFEST_CODE, "layout_measured.py", "layout_model.py")
 #: Sources under `tools/` that parse a capture into its stored slots and frames.
 CAPTURE_CODE = (
-    "layout_qualify.py", "layout_records.py", "parse_phantasm_profile.py", "parse_profile.py", "qualify_phantasm.py",
+    "layout_capture.py", "layout_records.py", "parse_phantasm_profile.py", "parse_profile.py", "qualify_phantasm.py",
 )
 
 #: Input paths accepted by the experiment importer.
@@ -140,12 +140,12 @@ def _placement(directory, compiler, effects, playlist, expected):
 
 def _verify(logs, playlist, expected):
     if len(logs) == 2:
-        cert, slots = layout_qualify.verified_sweep(logs[0].parent, playlist, expected)
+        cert, slots = layout_capture.verified_sweep(logs[0].parent, playlist, expected)
         for board in cert["boards"]:
             yield board, [slots[row["effect"]] for row in board["slots"]]
     else:
         log, = logs
-        run, board = layout_qualify.read_focused(log, playlist, expected)
+        run, board = layout_capture.read_focused(log, playlist, expected)
         yield board, run.slots
 
 
