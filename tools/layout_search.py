@@ -2260,8 +2260,6 @@ def _replay_finalists(ring: _RingReplay, starts: Sequence[dict[str, int]]) -> No
                 or not session.pending or session.expired()):
             continue
         observed = observation["observed"]
-        if observed.keys() != ring.traces.keys():
-            continue
         for remaining in session.pending:
             remaining["refined"] = True
         repairs = [[wid, int(frame)] for wid, values in observed.items()
