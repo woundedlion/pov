@@ -877,12 +877,11 @@ struct SphereKnotwork {
       const int ports = bands * 2;
       const float width_scale = 3.0f / static_cast<float>(ports + 1);
       const float relax_outer = params.line_thickness * width_scale;
-      const float outer_rad =
-          fminf(relax_outer * table->edge_arc, 0.45f * math::PI_F);
+      const float outer_rad = relax_outer * table->edge_arc;
       const float inner_rad = outer_rad * (1.0f - params.line_softness);
       outer = sinf(outer_rad);
       inner = sinf(inner_rad);
-      inv_outer = outer > 1.0e-4f ? 1.0f / outer : 0.0f;
+      inv_outer = 1.0f / outer;
       vertex = static_cast<KnotworkVertex>(params.vertex);
       border = params.border;
       profile = static_cast<KnotworkProfile>(params.profile);
@@ -905,10 +904,8 @@ struct SphereKnotwork {
       shadow_limit_sq = shadow_limit * shadow_limit;
       const float shadow_angle = asinf(shadow_limit);
       join_limit = shadow_limit;
-      vertex_max_outer =
-          sinf(fminf(0.061f * table->edge_arc, 0.45f * math::PI_F));
-      vertex_cull_cos =
-          cosf(fminf(0.32f * table->edge_arc + shadow_angle, math::PI_F));
+      vertex_max_outer = sinf(0.061f * table->edge_arc);
+      vertex_cull_cos = cosf(0.32f * table->edge_arc + shadow_angle);
 
       const auto symmetry = static_cast<KnotworkSymmetry>(params.symmetry);
       std::array<std::array<uint8_t, MAX_POLYGON_SIDES>, SIDE_BUCKETS>
