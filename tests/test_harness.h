@@ -73,11 +73,21 @@ inline std::FILE *open_file(const char *path, const char *mode) {
 #endif
 }
 
-/** @brief Reports whether a skipped case must fail the run. */
-inline bool skips_are_errors() {
-  const char *lever = hs_test::env_var("HS_SKIPS_ARE_ERRORS");
-  return lever && std::atoi(lever) != 0;
+/** @brief Reads a binary test setting, exiting on an invalid value.
+ * @param name Environment variable name.
+ * @return True for 1, false for 0, empty or unset. */
+inline bool binary_flag(const char *name) {
+  const char *value = env_var(name);
+  if (!value || !*value || std::string_view(value) == "0")
+    return false;
+  if (std::string_view(value) == "1")
+    return true;
+  std::fprintf(stderr, "run_tests: %s must be 0 or 1\n", name);
+  std::exit(2);
 }
+
+/** @brief Reports whether a skipped case must fail the run. */
+inline bool skips_are_errors() { return binary_flag("HS_SKIPS_ARE_ERRORS"); }
 
 /** Project seed for the FNV-1a 64-bit fold. */
 inline constexpr uint64_t HASH_SEED64 = hs::FNV1A_64_PROJECT_SEED;
@@ -567,7 +577,7 @@ inline constexpr const char *FAST_MATH_APPROVED_SKIPS[]{
  * @brief Records one skipped sub-case and names what retired it.
  * @param case_name Test function that skipped, normally __func__.
  * @param reason Phrase naming the configuration that retired the case.
- * @details run_tests fails on skips when HS_SKIPS_ARE_ERRORS is nonzero.
+ * @details run_tests fails on skips when HS_SKIPS_ARE_ERRORS=1.
  * Fast-math builds also count an unapproved skip name as a failure here.
  */
 inline void skip_case(const char *case_name, const char *reason) {

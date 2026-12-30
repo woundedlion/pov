@@ -235,32 +235,6 @@ constexpr ColorSliderBinding COLOR_SLIDER_BINDINGS[] = {
     {"Opacity at Value 0", "value-opacity-low"},
     {"Opacity at Value 1", "value-opacity-high"}};
 
-/** @brief Instance key, path tracking, source and form of an affine warp
- * stage.
- * @tparam Stage Stage policy to inspect.
- */
-template <typename Stage> struct AffineStageTracking {
-  static constexpr bool AFFINE = false; ///< Not an affine warp stage.
-};
-/** @brief An affine warp stage over a keyed warp provider.
- * @tparam B Pipeline binding.
- * @tparam Key Authored resource key.
- * @tparam Family Authored parameter family.
- * @tparam Track Whether the warp contributes displacement path length.
- * @tparam SourceKey Key of the sampled source the affine warp reads.
- * @tparam Form Affine operations compiled into the stage.
- */
-template <typename B, Pullback::ResourceKey Key, typename Family, bool Track,
-          Pullback::ResourceKey SourceKey, Pullback::AffineForm Form>
-struct AffineStageTracking<Pullback::Stage::Warp<Pullback::Warp::AffineFrame<
-    Pullback::WarpProvider<B, Key, Family, Track, SourceKey, Form>>>> {
-  static constexpr bool AFFINE = true;                ///< An affine warp stage.
-  static constexpr std::string_view KEY = Key.view(); ///< Instance key.
-  static constexpr bool TRACK = Track;                ///< Tracks path length.
-  static constexpr auto SOURCE_KEY = SourceKey;       ///< Source's key.
-  static constexpr Pullback::AffineForm FORM = Form;  ///< Compiled parts.
-};
-
 /** @brief Pipeline leaves under the composed discovery binding.
  * @tparam FX Composed-effect specialization. */
 template <typename FX>
@@ -278,7 +252,7 @@ constexpr void for_each_affine_stage(Visit &&visit) {
   [&]<size_t... I>(std::index_sequence<I...>) {
     (
         [&]<typename Stage>() {
-          using Tracking = AffineStageTracking<Stage>;
+          using Tracking = Pullback::ComposedDetail::AffineStageOf<Stage>;
           if constexpr (Tracking::AFFINE)
             visit.template operator()<Tracking>();
         }.template operator()<typename Leaves::template StageAt<I>>(),
@@ -297,7 +271,7 @@ template <typename FX, Pullback::ResourceKey Key>
 constexpr bool affine_field_read(std::string_view id) {
   bool read = true;
   for_each_affine_stage<FX>([&]<typename Tracking>() {
-    if (Tracking::KEY != Key.view())
+    if (Tracking::KEY.view() != Key.view())
       return;
     using Source = typename FX::Params::template Family<Tracking::SOURCE_KEY>;
     constexpr bool LATTICE = [] {

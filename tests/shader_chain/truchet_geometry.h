@@ -256,7 +256,7 @@ inline void test_shader_chain_truchet_ribbon_registers() {
   }
 }
 
-/** @brief Symmetric Truchet styles preserve quarter turns and match opposite faces. */
+/** @brief Truchet crossings follow the style order and preserve face symmetries. */
 inline void test_shader_chain_spherical_truchet_symmetry() {
   using Model = In::Op::SampleSphericalTruchet;
   auto params = truchet_ribbon_params();
@@ -271,10 +271,20 @@ inline void test_shader_chain_spherical_truchet_symmetry() {
        ++style) {
     HS_CONTEXT("truchet_style", static_cast<int>(style));
     params.style = style;
-    bool saw_arc = false, saw_crossing = false;
-    for (const float weave : {0.25f, 0.5f, 0.75f}) {
-      HS_CONTEXT("weave percent", static_cast<int>(100.0f * weave));
-      params.weave = weave;
+    using Style = Pattern::SphereTruchetStyle;
+    const auto pattern = static_cast<Style>(style);
+    const auto leads = [pattern](int row, int column) {
+      if (pattern == Style::DIAGONAL_BRAIDS)
+        return row == column || row + column == DENSITY - 1;
+      const bool border = row == 0 || row == DENSITY - 1 || column == 0 ||
+                          column == DENSITY - 1;
+      return pattern == Style::FRAMED_MEDALLIONS ? border : !border;
+    };
+    bool saw_arc = false, saw_crossing = false, saw_leading_set = false;
+    for (int step = 1; step < 8; ++step) {
+      HS_CONTEXT("weave eighths", step);
+      params.weave = step / 8.0f;
+      bool all_leading = true, any_trailing = false;
       const auto sym_prep = Model::prepare({}, params, {});
       const auto sample = [&](float x, float y, float z) {
         return Model::run({math::Vector(x, y, z).normalized(), 0.0f}, {},
@@ -290,7 +300,14 @@ inline void test_shader_chain_spherical_truchet_symmetry() {
               const auto first = sample(1.0f, y, z);
               if (u == 0.5f && v == 0.5f) {
                 saw_arc |= first.coverage == 0.0f;
-                saw_crossing |= first.coverage > 0.9f;
+                const bool crossing = first.coverage > 0.9f;
+                saw_crossing |= crossing;
+                if (pattern != Style::SEEDED) {
+                  if (leads(row, column))
+                    all_leading &= crossing;
+                  else
+                    any_trailing |= crossing;
+                }
               }
               for (const auto &other :
                    {sample(1.0f, -z, y), sample(1.0f, -y, -z),
@@ -306,7 +323,13 @@ inline void test_shader_chain_spherical_truchet_symmetry() {
           }
         }
       }
+      if (pattern != Style::SEEDED) {
+        HS_EXPECT_TRUE(all_leading || !any_trailing);
+        saw_leading_set |= all_leading && !any_trailing;
+      }
     }
+    if (pattern != Style::SEEDED)
+      HS_EXPECT_TRUE(saw_leading_set);
     HS_EXPECT_TRUE(saw_arc);
     HS_EXPECT_TRUE(saw_crossing);
   }

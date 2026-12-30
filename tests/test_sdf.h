@@ -43,7 +43,7 @@ inline void test_knot_walk_positions() {
   }
 }
 
-/** @brief Strided interpolation preserves grid, linear interior and periodic seams. */
+/** @brief Strided Catmull-Rom follows a periodic cubic Hermite curve. */
 inline void test_catmull_rom_strided_properties() {
   constexpr int N = 32;
   size_t out_of_range = 0;
@@ -67,10 +67,23 @@ inline void test_catmull_rom_strided_properties() {
         check_index(k);
         return sinf(((k + offset + N / 2) % N) * (2.0f * math::PI_F / N));
       };
-      for (int k = 0; k < N; ++k)
+      for (int k = 0; k < N; ++k) {
         HS_EXPECT_NEAR(
             SDF::catmull_rom_strided(periodic, d, (k + N / 2) % N, N),
             SDF::catmull_rom_strided(shifted, d, k, N), 2e-6f);
+        if (k % d == 0)
+          continue;
+        const int base = (k / d) * d;
+        const double p0 = periodic((base + N - d) % N), p1 = periodic(base);
+        const double p2 = periodic((base + d) % N),
+                     p3 = periodic((base + 2 * d) % N);
+        const double t = static_cast<double>(k - base) / d, u = 1.0 - t;
+        const double expected =
+            u * u * ((1.0 + 2.0 * t) * p1 + t * (p2 - p0) / 2.0) +
+            t * t * ((1.0 + 2.0 * u) * p2 - u * (p3 - p1) / 2.0);
+        HS_EXPECT_NEAR(SDF::catmull_rom_strided(periodic, d, k, N), expected,
+                       2e-6);
+      }
     }
   }
   HS_EXPECT_EQ(out_of_range, size_t{0});

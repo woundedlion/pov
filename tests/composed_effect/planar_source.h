@@ -373,11 +373,15 @@ struct TableHexProbe
   }
 };
 
-/** @brief Both RiverStones departures bind ordered hex tables until the edge ends. */
+/** @brief RiverStones hex tables meet source and framebuffer bounds. */
 inline void test_hex_morph_table_transitions() {
   using FX = TableHexProbe;
   using Policy = Pullback::SourcePolicyFor<FX::Params::Family<"source">,
                                            FX::Binding>::Type;
+  using Pipeline = FX::RenderPipeline;
+  constexpr auto LIMIT = Policy::METRICS[1];
+  static_assert(LIMIT.domain == Pullback::ApproximationDomain::FRAMEBUFFER &&
+                LIMIT.aggregation == Pullback::ApproximationAggregation::MEAN);
   reset_globals();
   pin_frame_clock(0);
   FX effect;
@@ -397,6 +401,25 @@ inline void test_hex_morph_table_transitions() {
       HS_CONTEXT("transition tick", static_cast<int>(tick));
       const auto &frame = ComposedFrameWhiteBox::current_frame(effect);
       HS_EXPECT_TRUE(frame.hex_tables.from && frame.hex_tables.to);
+      auto exact_frame = frame;
+      exact_frame.hex_tables = {};
+      const auto table = Pipeline::prepare(frame);
+      const auto exact = Pipeline::prepare(exact_frame);
+      FrameErrorStats stats;
+      for (int x = 0; x < SMALL_W; ++x) {
+        for (int y = 0; y < SMALL_H; ++y) {
+          const auto view = math::pixel_to_vector<SMALL_W, SMALL_H>(x, y);
+          const auto shade = [&](const auto &prepared) {
+            const Color4 sample = Pipeline::shade(view, prepared);
+            return sample.color * sample.alpha;
+          };
+          const Pixel actual = shade(table), expected = shade(exact);
+          stats = compare_buffers(std::span(&expected, 1),
+                                  std::span(&actual, 1), stats);
+        }
+      }
+      HS_EXPECT_GT(stats.mean_absolute_error(), 0.0);
+      HS_EXPECT_LE(stats.mean_absolute_error(), LIMIT.limit);
       const float mix = segue.easing(static_cast<float>(tick) / segue.frames);
       auto endpoint = frame;
       endpoint.source_morph = {};

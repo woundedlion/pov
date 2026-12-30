@@ -30,7 +30,7 @@ inline void split_flush_once(StubEffect &fx, auto &pipe) {
   fx.advance_display();
 }
 
-/** @brief Split feedback renders custom offsets across the backward clamp. */
+/** @brief Split feedback keeps both sweeps lit across the backward clamp. */
 inline void test_feedback_split_frame_clamps_custom_backward_warp() {
   constexpr int W = 288, H = 32;
   const ScopedTemporalSampling sampling(true);
@@ -54,15 +54,14 @@ inline void test_feedback_split_frame_clamps_custom_backward_warp() {
       style.downsample = downsample;
       Pipeline<W, H, Filter::Pixel::Feedback<W, H>> pipe{
           Filter::Pixel::Feedback<W, H>(style)};
-      publish_solid(effect, Pixel(12000, 24000, 36000));
+      const Pixel seed(12000, 24000, 36000);
+      publish_solid(effect, seed);
+      publish_solid(effect, seed);
       for (int frame = 0; frame < 3; ++frame) {
         split_flush_once(effect, pipe);
-        std::array<int, 2> lit{};
         for (int x = downsample / 2; x < W; x += downsample)
           for (int y = 1; y < H - 1; ++y)
-            lit[(x / downsample) & 1] += !is_black(effect.get_pixel(x, y));
-        HS_EXPECT_GT(lit[0], 0);
-        HS_EXPECT_GT(lit[1], 0);
+            HS_EXPECT_FALSE(is_black(effect.get_pixel(x, y)));
       }
     }
 }

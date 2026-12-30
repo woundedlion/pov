@@ -823,7 +823,7 @@ inline bool check_warp_text(const DocumentSlot &slot, std::string_view field_id,
     const std::string_view key = document_resource_key(slot);
     int tracked = -1;
     for_each_affine_stage<FX>([&]<typename Tracking>() {
-      if (Tracking::KEY == key)
+      if (Tracking::KEY.view() == key)
         tracked = Tracking::TRACK ? 1 : 0;
     });
     HS_EXPECT(tracked >= 0, "path-length names a compiled affine stage");
@@ -1305,10 +1305,10 @@ inline void check_document_values(const char *name) {
   size_t compiled_affine = 0;
   for_each_affine_stage<FX>([&]<typename Tracking>() {
     ++compiled_affine;
-    HS_CONTEXT(Tracking::KEY.data());
+    HS_CONTEXT(Tracking::KEY.text);
     const auto document = std::find_if(
         affine_forms.begin(), affine_forms.end(),
-        [](const auto &entry) { return entry.first == Tracking::KEY; });
+        [](const auto &entry) { return entry.first == Tracking::KEY.view(); });
     HS_EXPECT(document != affine_forms.end(),
               "compiled affine stage has a document instance");
     if (document != affine_forms.end())

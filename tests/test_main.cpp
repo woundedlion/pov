@@ -194,8 +194,8 @@ static int check_modules(int argc, char **argv) {
  * --list/-h/--help/--check-modules.
  * @return 0 on success, 1 if any test failed, a case was skipped under
  * HS_SKIPS_ARE_ERRORS, a required CI depth lever is missing or a narrowing
- * lever is set, 2 on an unknown module name or an invalid death-child
- * invocation, 3 on a --check-modules divergence.
+ * lever is set, 2 on an unknown module name, invalid local test setting or
+ * invalid death-child invocation, 3 on a --check-modules divergence.
  * @details Dispatches marked death-harness children, else runs the full
  * roster or only the modules named on argv.
  */
@@ -229,6 +229,9 @@ int main(int argc, char **argv) {
 
   if (check_ci_levers(!is_death_child && runs_effects(argc, argv)))
     return 1;
+  const bool fail_on_skip = hs_test::skips_are_errors();
+  if (!hs_test::runs_in_ci())
+    hs_test::effects_full_suite();
 
   if (is_death_child) {
     if (!test_suite().run_death_child_case) {
@@ -259,7 +262,7 @@ int main(int argc, char **argv) {
   const int skipped = hs_test::stats().skipped;
   if (skipped > 0) {
     std::printf("=== suite: %d case(s) SKIPPED ===\n", skipped);
-    if (hs_test::skips_are_errors()) {
+    if (fail_on_skip) {
       std::fprintf(stderr,
                    "run_tests: HS_SKIPS_ARE_ERRORS is on and %d case(s) "
                    "retired themselves — this leg is declared to assert every "

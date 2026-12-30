@@ -196,11 +196,7 @@ inline int smoke_frames() {
  * and the white-box cases in the FULL block), false for the QUICK tier.
  * @details HS_EFFECTS_FULL=1 selects the FULL tier; QUICK is the default.
  */
-inline bool effects_full_suite() {
-  if (const char *e = hs_test::env_var("HS_EFFECTS_FULL"))
-    return std::atoi(e) != 0;
-  return false;
-}
+inline bool effects_full_suite() { return binary_flag("HS_EFFECTS_FULL"); }
 
 /** @brief Reports whether the CI environment variable is set and non-empty. */
 inline bool runs_in_ci() {
