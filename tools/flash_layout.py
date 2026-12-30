@@ -823,16 +823,19 @@ def _cmd_search(args: argparse.Namespace) -> int:
         check_keys(spec, search_keys - unused, "private search keys")
         check_keys(raw_budgets, () if args.measured_private else {"max_candidates"}, "private search budgets")
         require_no_quarantine(spec, "isolated search")
-        if args.isolate_effect and len(args.seeds or spec.get("seeds", ())) > 1:
-            raise ValueError("--isolate-effect uses a single seed")
     check_keys(spec, search_keys, "search keys")
     check_keys(raw_budgets, {field.name for field in fields(ls.SearchBudgets)}, "search budgets")
+    seeds = tuple(args.seeds or _integers(spec, "seeds", [1]))
+    if not seeds:
+        raise ValueError("seeds must not be empty")
+    if args.isolate_effect and len(seeds) > 1:
+        raise ValueError("--isolate-effect uses a single seed")
     for name, value in {**solver_defaults(), "workers": 1}.items():
         if getattr(args, name) is None:
             setattr(args, name, value)
     if not private:
         require_recipe_stub_group(spec)
-        check_variant_seeds(args.search_variant, args.seeds or spec.get("seeds", ()))
+        check_variant_seeds(args.search_variant, seeds)
         phases = ls.SEARCH_VARIANTS[args.search_variant]
         if "max_steps_per_seed" in raw_budgets and not (phases.local or phases.exact):
             raise ValueError(f"--search-variant {args.search_variant} has no max_steps_per_seed budget")
@@ -878,7 +881,6 @@ def _cmd_search(args: argparse.Namespace) -> int:
             else defaults.time_limit_s
         ),
     )
-    seeds = tuple(args.seeds or _integers(spec, "seeds", [1]))
     if private:
         return _search_private(args, spec, ref_state, incumbent, workloads, model, budgets, seeds, tools)
 

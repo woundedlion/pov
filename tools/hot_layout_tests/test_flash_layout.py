@@ -526,6 +526,10 @@ class FlashLayoutCliTests(TempDirCase):
             with self.subTest(command=command, message=message):
                 self.assertIn(message, self.run_failing(command, spec))
 
+    def test_search_rejects_empty_seeds(self) -> None:
+        spec = self._search_spec() | {"seeds": []}
+        self.assertIn("seeds must not be empty", self.run_failing("search", spec, "--search-variant", "legacy"))
+
     def test_search_rejects_seeds_and_steps_its_variant_does_not_use(self) -> None:
         path = self.root / "spec.json"
         for keys, options, message in (
@@ -630,6 +634,7 @@ class FlashLayoutCliTests(TempDirCase):
         for private, spec, options, message in (
             (isolate, {}, ["--seeds", "1", "2"], "single seed"),
             (isolate, {"seeds": [1, 2]}, [], "single seed"),
+            (isolate, {"seeds": []}, [], "seeds must not be empty"),
             (measured, {"seeds": [7]}, [], "private search keys: seeds"),
             (measured, {"shortlist_size": 2}, [], "private search keys: shortlist_size"),
             (measured, {"budgets": {"max_candidates": 5}}, [], "private search budgets: max_candidates"),
