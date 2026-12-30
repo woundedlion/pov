@@ -473,7 +473,9 @@ acquire_tree_lock() {
 
 # Releases the checkout build lock this shell holds, if any.
 hs_tree_release() {
-  [ -z "$TREE_TOKEN" ] || _hs_break_lock "$TREE_LOCK" "$TREE_TOKEN" || :
+  if [ -n "$TREE_TOKEN" ] && _hs_break_lock "$TREE_LOCK" "$TREE_TOKEN"; then
+    TREE_TOKEN=""
+  fi
 }
 
 # Runs $1 (default hs_tree_release) on EXIT; INT and TERM exit 130 and 143.

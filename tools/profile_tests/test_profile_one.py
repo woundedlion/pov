@@ -483,6 +483,21 @@ class ProfileTreeLock(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.splitlines(), expected)
 
+    def test_tree_release_retries_until_the_guard_succeeds(self):
+        script = (
+            "set -euo pipefail\n"
+            '. "$1"\n'
+            'TREE_TOKEN=claim\n'
+            '_hs_break_lock() { echo "$2"; return "$status"; }\n'
+            'status=1; hs_tree_release\n'
+            'status=0; hs_tree_release; hs_tree_release\n'
+        )
+        result = subprocess.run(['bash', '-c', script, 'tree-lock-test',
+                                 (REPO / 'tools/device_lock.sh').as_posix()],
+                                capture_output=True, text=True, env=isolated_env())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["claim", "claim"])
+
     def test_abandoned_empty_lock_is_recovered(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
