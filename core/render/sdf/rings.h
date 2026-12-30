@@ -301,7 +301,6 @@ struct KnotPrefilter {
  * DistortedRing).
  */
 struct DistortedRing {
-  float radius;      /**< Ring radius as a fraction of the hemisphere. */
   float thickness;   /**< Half-width of the stroke (radians). */
   float thickness2;  /**< Squared half-width of the stroke. */
   ScalarFn shift_fn; /**< Per-azimuth centerline shift, t in [0,1) -> radians;
@@ -364,8 +363,8 @@ protected:
    * @param md Maximum magnitude of the centerline shift (radians).
    */
   DistortedRing(const Render::Ring &ring, float th, float md)
-      : radius(ring.radius), thickness(th), thickness2(th * th),
-        max_distortion(md), phase_origin(ring.phase_origin) {
+      : thickness(th), thickness2(th * th), max_distortion(md),
+        phase_origin(ring.phase_origin) {
     // A negative half-width inverts the band, culling every probe.
     HS_CHECK(thickness >= 0.0f, "DistortedRing: negative stroke half-width");
     normal = ring.basis.v;
