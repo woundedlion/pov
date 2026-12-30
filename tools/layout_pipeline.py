@@ -2613,6 +2613,8 @@ def _trace_stage(
     recorded = checkpoint["stages"]["traces_and_floors"]
     if not config.dry_run and (recorded.get("baseline_deferred") or recorded.get("baseline_unread")):
         checkpoint["stages"]["traces_and_floors"] = {"status": "pending"}
+    if config.profile_path is not None and not config.profile_path.exists():
+        raise FileNotFoundError(f"--profile path not found: {config.profile_path}")
     supplied_workloads = ctx.hooks.workloads_override
     if supplied_workloads is None and config.traces_path is not None:
         if not config.traces_path.exists():

@@ -159,6 +159,17 @@ class LayoutPipelineTests(PipelineCase):
         with self.assertRaisesRegex(FileNotFoundError, "mistyped"):
             lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
 
+    def test_supplied_traces_reject_a_missing_profile(self) -> None:
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        self._stamp_traces(self.ref_image.elf_sha256)
+        path = self.tmp / "fork.json"
+        at.write_trace_json(path, self.workloads[0].trace.to_dict())
+        cfg = self._full_config(self.tmp / "opt", traces_path=path, profile_path=self.tmp / "missing.log")
+        with mock.patch.object(lp, "_default_baseline_runs") as baseline:
+            with self.assertRaisesRegex(FileNotFoundError, r"--profile path not found: .*missing\.log"):
+                lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+            baseline.assert_not_called()
+
     def test_stage3_recomputes_floors_when_indexed_files_change(self) -> None:
         self._stamp_traces(self.ref_image.elf_sha256)
         index = self.tmp / "traces_index.json"
