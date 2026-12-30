@@ -158,8 +158,10 @@ hs_native_path() { printf '%s\\n' "$1"; }
 HS_FW_CACHE_VARS=
 HS_FW_CACHE_EXTERNAL_DIRS=
 hs_fw_stage_cleanup() { :; }
+hs_fw_stage_image() { HS_FW_IMAGE=$1; }
 hs_fw_cache_build() {
   HS_FW_ENTRY=
+  HS_FW_KEY=fixture
   HS_FW_IMAGE=../image
   eval "$FIXTURE_EDIT"
 }
@@ -168,16 +170,19 @@ hs_fw_cache_build() {
         "profile_capture.py": "import sys\nopen(sys.argv[sys.argv.index('--out') + 1], 'w').close()\n",
     }
 
-    def test_a_checkout_changed_during_an_unstored_build_is_dirty(self):
+    def test_a_checkout_changed_during_a_build_or_cache_lookup_is_dirty(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
             root = Path(directory)
             (root / "image").mkdir()
             for ext in ("elf", "hex", "map"):
                 (root / "image" / f"firmware.{ext}").touch()
+            commit = "echo edit >> source.txt; git commit --quiet -am edit"
             for name, edit, dirty in (
                     ("unchanged", ":", False),
                     ("edited", "echo edit >> source.txt", True),
-                    ("committed", "echo edit >> source.txt; git commit --quiet -am edit", True)):
+                    ("committed", commit, True),
+                    ("cached", "HS_FW_ENTRY=../image", False),
+                    ("cached-new-head", f"{commit}; HS_FW_ENTRY=../image", True)):
                 with self.subTest(name=name):
                     tree = root / name
                     (tree / "tools").mkdir(parents=True)
