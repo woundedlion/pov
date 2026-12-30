@@ -2033,7 +2033,7 @@ private:
   }
 
   template <typename Material, typename Visible = std::nullptr_t>
-  HS_HOT_ITCM_MEMBER static Sample
+  HS_HOT_FLASH_MEMBER static Sample
   sample_impl(const Coordinate &coordinate, const Prepared &prepared,
               const Metrics *fragments, const Material &material,
               const Visible &visible = nullptr) {
@@ -2278,7 +2278,7 @@ private:
     };
     const auto strand_value =
         [&](int i, StrandProfile profile, float *alpha = nullptr)
-            HS_HOT_ITCM_MEMBER -> float {
+            HS_HOT_FLASH_MEMBER -> float {
       const bool ribbons = prepared.output == KnotworkOutput::RIBBONS;
       if (alpha) {
         *alpha = ribbon::coverage(inner * profile.scale, outer * profile.scale,
@@ -2405,7 +2405,7 @@ private:
     }
 
     // Keep the short layer-count dispatch in the instruction stream on Phantasm.
-    const auto layered = [&]() HS_HOT_ITCM_MEMBER
+    const auto layered = [&]() HS_SIZE_FLASH_MEMBER
 #if defined(ARDUINO) && defined(__GNUC__) && !defined(__clang__) &&            \
     defined(__OPTIMIZE_SIZE__)
         __attribute__((optimize("no-jump-tables")))
@@ -2415,21 +2415,14 @@ private:
       float raw_alpha[MAX_NEAR];
       float raw_val[MAX_NEAR];
       int order_idx[MAX_NEAR];
-      uint16_t lit_mask = 0u;
+      uint16_t unlit = 0u;
       int order_len = 0;
       for (int i = 0; i < near_count; ++i) {
         profiles[i] = strand_profile(i);
-        float a_i = 0.0f;
-        float val_i = 0.0f;
-        if (!strand_alpha_val(i, profiles[i], a_i, val_i)) {
-          raw_alpha[i] = 0.0f;
-          raw_val[i] = 0.0f;
-        } else {
-          raw_alpha[i] = a_i;
-          raw_val[i] = val_i;
-          lit_mask = static_cast<uint16_t>(lit_mask | (1u << i));
+        if (strand_alpha_val(i, profiles[i], raw_alpha[i], raw_val[i]))
           order_idx[order_len++] = i;
-        }
+        else
+          unlit = static_cast<uint16_t>(unlit | (1u << i));
       }
 
       // Sort by descending elevation, closer strand first for near-ties.
@@ -2452,7 +2445,7 @@ private:
       }
 
       const auto pair_transmission = [&](int i, int j)
-                                         HS_HOT_ITCM_MEMBER -> float {
+                                         HS_HOT_FLASH_MEMBER -> float {
         if (!pairs_cross(i, j))
           return 1.0f;
         const float strength =
@@ -2502,32 +2495,20 @@ private:
           return {v0, 0.0f, v1, 0.0f, 1.0f, raw_val[i], raw_alpha[i], t0, t1};
         }
 
-        // With at most three strands near, two lit ones leave a single caster.
-        if (order_len == 2 && near_count <= 3) {
+        // The two-strand fast path leaves exactly one unlit caster here.
+        if (order_len == 2 && near_count == 3) {
           const int top_i = order_idx[0];
           const int bot_i = order_idx[1];
+          const int caster = 3 - top_i - bot_i;
           const float dz = near[top_i].z - near[bot_i].z;
           const float t_tb = pair_transmission(bot_i, top_i);
-          int caster = -1;
-          float best_prod = 1.0f;
-          float caster_t_top = 1.0f;
-          float caster_t_bot = 1.0f;
-          for (int j = 0; j < near_count; ++j) {
-            if ((lit_mask & (1u << j)) != 0u)
-              continue;
-            const float tt =
-                near[j].z > near[top_i].z ? pair_transmission(top_i, j) : 1.0f;
-            const float tb =
-                near[j].z > near[bot_i].z ? pair_transmission(bot_i, j) : 1.0f;
-            const float prod = tt * tb;
-            if (prod < best_prod) {
-              best_prod = prod;
-              caster = j;
-              caster_t_top = tt;
-              caster_t_bot = tb;
-            }
-          }
-          if (caster < 0)
+          const float caster_t_top = near[caster].z > near[top_i].z
+                                         ? pair_transmission(top_i, caster)
+                                         : 1.0f;
+          const float caster_t_bot = near[caster].z > near[bot_i].z
+                                         ? pair_transmission(bot_i, caster)
+                                         : 1.0f;
+          if (caster_t_top * caster_t_bot >= 1.0f)
             return ribbon::compose(raw_val[top_i], raw_alpha[top_i],
                                    raw_val[bot_i], raw_alpha[bot_i], dz, t_tb);
           const float caster_val = strand_value(caster, profiles[caster]);
@@ -2564,22 +2545,21 @@ private:
           return t;
         };
         // Strands without coverage here still shade the strands below them.
-        uint16_t casters = 0u;
-        for (int j = 0; j < near_count; ++j) {
-          if ((lit_mask & (1u << j)) != 0u)
-            continue;
-          if constexpr (!std::is_same_v<Visible, std::nullptr_t>) {
+        uint16_t casters = unlit;
+        if constexpr (!std::is_same_v<Visible, std::nullptr_t>) {
+          while (unlit != 0u) {
+            const int j = __builtin_ctz(unlit);
+            unlit = static_cast<uint16_t>(unlit & (unlit - 1u));
             if (!visible(strand_value(j, profiles[j])))
-              continue;
+              casters = static_cast<uint16_t>(casters & ~(1u << j));
           }
-          casters = static_cast<uint16_t>(casters | (1u << j));
         }
         if (casters != 0u)
           for (int pos = 0; pos < order_len; ++pos)
             raw_alpha[order_idx[pos]] *= layer_trans(order_idx[pos], casters);
-        int rep[3]{};
-        float val[3]{};
-        float cov[3]{};
+        int rep[3];
+        float val[3];
+        float cov[3];
         uint16_t mask[3]{};
         // Transmission of slot 0 over 1, 0 over 2 and 1 over 2.
         float t01 = 1.0f, t02 = 1.0f, t12 = 1.0f;
@@ -2717,7 +2697,7 @@ private:
         for (int prev = 0; prev < pos; ++prev)
           shadow *= pair_transmission(i, order_idx[prev]);
         for (int j = 0; j < near_count; ++j) {
-          if ((lit_mask & (1u << j)) == 0u && near[j].z > near[i].z)
+          if ((unlit & (1u << j)) != 0u && near[j].z > near[i].z)
             shadow *= pair_transmission(i, j);
         }
         const float a_i = raw_alpha[i] * shadow;
