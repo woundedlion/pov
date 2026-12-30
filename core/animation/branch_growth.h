@@ -739,8 +739,7 @@ private:
 
   HS_HOT_INLINE uint32_t hop_arc_to_q8(float arc, float speed_scale) const {
     const float spd = fmaxf(0.01f, params.growth_speed * speed_scale);
-    const float sec = fminf(BRANCH_MAX_HOP_SECONDS, arc / spd);
-    return seconds_to_q8(sec);
+    return seconds_to_q8(arc / spd);
   }
 
   HS_HOT_INLINE math::Vector loop_offset_at(uint32_t time_q8) const {
@@ -2648,8 +2647,8 @@ private:
 
     // Steered chain: reserve full multi-run block capacity at admission.
     const uint8_t run_cap = run_node_cap();
-    const uint16_t max_block_nodes = static_cast<uint16_t>(std::min<uint32_t>(
-        65535u, static_cast<uint32_t>(BRANCH_MAX_BLOCK_RUNS) * run_cap));
+    const uint16_t max_block_nodes =
+        static_cast<uint16_t>(BRANCH_MAX_BLOCK_RUNS * run_cap);
     const uint16_t total_hops = static_cast<uint16_t>(std::min<int>(
         static_cast<int>(max_block_nodes) - 1,
         std::max<int>(1, static_cast<int>(
@@ -2723,9 +2722,8 @@ private:
                                                  uint32_t serial,
                                                  uint16_t total_nodes) {
     const uint8_t run_cap = run_node_cap();
-    const uint8_t num_runs = static_cast<uint8_t>(std::min<uint16_t>(
-        BRANCH_MAX_BLOCK_RUNS,
-        static_cast<uint16_t>((total_nodes + run_cap - 1u) / run_cap)));
+    const uint8_t num_runs =
+        static_cast<uint8_t>((total_nodes + run_cap - 1u) / run_cap);
     const bool is_scan = params.stroke == BranchStroke::SCAN;
     const size_t node_bytes = node_stride(is_scan);
     const uint8_t side_join_res =

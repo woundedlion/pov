@@ -216,8 +216,6 @@ inline constexpr uint8_t BRANCH_SIDE_SHOOT_HOP_PERIOD = 4u;
 inline constexpr float BRANCH_MAX_PLAN_ARC = 0.1f;
 /// Leaf arc in radians at or below which subdivision stops.
 inline constexpr float BRANCH_MIN_SUBDIV_ARC = 0.05f;
-/// Maximum duration of a single hop in seconds.
-inline constexpr float BRANCH_MAX_HOP_SECONDS = 16.0f;
 /// Maximum pool capacity addressable by 16-bit 4-byte word offsets.
 inline constexpr size_t BRANCH_MAX_POOL_BYTES = 262140u;
 
