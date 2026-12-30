@@ -664,7 +664,8 @@ class TestCommentSymbols(unittest.TestCase):
             _git_repository(root, {
                 "README.md": "# Engine\n",
                 "core/ring.h": "// Draws with `draw_ring`.\nvoid draw_ring();\n",
-                "core/vendor/lib.h": "// `vendor_comment`\nint lib_name;\n",
+                "core/vendor/FastNoiseLite.h": "// `vendor_comment`\nint lib_name;\n",
+                "core/vendor/FastNoiseLite_config.h": "// `stale_config`\n",
                 "core/use.cpp": "// Calls `lib_name`; not `uncited_name`.\n"
                                 "// `comment_only_name`\n",
                 "core/other.cpp": "// `comment_only_name` is no code\n",
@@ -682,8 +683,10 @@ class TestCommentSymbols(unittest.TestCase):
                  "core/use.cpp:1: comment names `uncited_name`, which no code "
                  "spells",
                  "core/use.cpp:2: comment names `comment_only_name`, which no "
-                 "code spells"])
-            for name in ("core/use.cpp", "core/other.cpp"):
+                 "code spells",
+                 "core/vendor/FastNoiseLite_config.h:1: comment names "
+                 "`stale_config`, which no code spells"])
+            for name in ("core/use.cpp", "core/other.cpp", "core/vendor/FastNoiseLite_config.h"):
                 (root / name).write_text("// Calls `lib_name`.\n",
                                          encoding="utf-8")
             with mock.patch.object(dc, "_REQUIRED_TREES", frozenset()):
@@ -725,7 +728,7 @@ class TestCommentSymbols(unittest.TestCase):
     def test_excluding_every_source_fails_closed(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            _git_repository(root, {"core/vendor/lib.h": "// `gone_name`\n"})
+            _git_repository(root, {"core/vendor/FastNoiseLite.h": "// `gone_name`\n"})
             _, entries = dc.tracked_entries(root)
             issues = dc.repository_symbol_issues(root, entries)
         self.assertEqual(len(issues), 1)

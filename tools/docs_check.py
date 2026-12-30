@@ -949,7 +949,7 @@ SYMBOL_COMMENT_SUFFIXES = frozenset({".c", ".cc", ".cpp", ".h", ".hpp", ".inl",
                                      ".ino"})
 SCRIPT_SUFFIXES = frozenset({".cjs", ".js", ".mjs", ".mts", ".ts"})
 SYMBOL_COMMENT_EXCLUDED_RE = re.compile(
-    r"^core/vendor/|effects_legacy|" + generated_path_pattern("^"))
+    r"^core/vendor/FastNoiseLite\.h$|effects_legacy|" + generated_path_pattern("^"))
 # Other tracked text whose every word counts as code.
 _SYMBOL_INDEX_SUFFIXES = frozenset({
     "", ".cmake", ".def", ".in", ".ini", ".json", ".ld", ".py", ".sh",
