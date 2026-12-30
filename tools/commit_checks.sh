@@ -175,9 +175,11 @@ fi
     failed=
     while IFS= read -r file; do
       extract_staged "$file"
-      "$CF" --dry-run --Werror --style=file --assume-filename="$SNAPSHOT/$file" \
-        <"$STAGED_BLOB" >/dev/null 2>&1 \
-        || failed="$failed $file"
+      if ! "$CF" --dry-run --Werror --style=file --assume-filename="$SNAPSHOT/$file" \
+        <"$STAGED_BLOB" >/dev/null 2>"$SNAPSHOT_ROOT/clang-format.err"; then
+        failed="$failed $file"
+        head -n 20 "$SNAPSHOT_ROOT/clang-format.err" >&2
+      fi
     done <<EOF
 $FORMAT
 EOF

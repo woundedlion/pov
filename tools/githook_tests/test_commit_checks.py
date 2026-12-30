@@ -54,6 +54,7 @@ class CommitRangeChecks(unittest.TestCase):
         done = self.check("main~2..main")
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("clang-format failed: bad.cpp", done.stdout + done.stderr)
+        self.assertIn("format violation", done.stderr)
         self.assertNotIn("good.cpp", done.stdout + done.stderr)
 
     def test_files_are_checked_as_of_the_tip(self):

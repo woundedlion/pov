@@ -60,7 +60,8 @@ def write_gate_stubs(repo: Path) -> None:
 
 def write_formatter_stub(path: Path) -> Path:
     """Write a clang-format stub that rejects input holding UNFORMATTED."""
-    path.write_text("#!/bin/sh\ngrep -q UNFORMATTED && exit 1\nexit 0\n",
+    path.write_text("#!/bin/sh\nif grep -q UNFORMATTED; then\n"
+                    "  echo 'format violation' >&2\n  exit 1\nfi\n",
                     encoding="utf-8", newline="\n")
     path.chmod(0o755)
     return path
