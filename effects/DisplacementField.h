@@ -946,7 +946,7 @@ private:
      * @param paused Borrowed pause flag for the dwell and scheduled fade.
      * @return Whether the noise has faded out. */
     HS_HOT_INLINE bool step_noise(Timeline &timeline, const bool *paused) {
-      if (paused && *paused)
+      if (*paused)
         return false;
       if (master_gain >= 1.0f && noise_hold > 0 && --noise_hold == 0)
         schedule_gain(timeline, 0.0f, paused);
