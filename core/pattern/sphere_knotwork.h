@@ -1962,6 +1962,42 @@ struct SphereKnotwork {
   }
 
 private:
+  /** @brief Packs three lit layers in descending elevation order.
+   * @param val Strand palette coordinates.
+   * @param cov Strand coverages, consumed during packing.
+   * @param t01 Foreground transmission to the middle layer.
+   * @param t02 Foreground transmission to the bottom layer.
+   * @param t12 Middle layer transmission to the bottom layer.
+   * @param z_blend Height separation factor for the top pair.
+   * @param lower_dz Absolute elevation difference of the lower pair.
+   * @return Layered ribbon sample. */
+  HS_SIZE_FLASH_MEMBER static Sample pack_three(const float (&val)[3],
+                                                float (&cov)[3], float t01,
+                                                float t02, float t12,
+                                                float z_blend, float lower_dz) {
+    if (lower_dz < 0.25f) {
+      // Fold the lower pair's symmetric overlap into ordinary over.
+      const float blend = math::unit_smoothstep(lower_dz / 0.25f);
+      const float middle = cov[1] * t01;
+      const float bottom = cov[2] * t02 * t12;
+      // The upper pair must remain symmetric when those strands swap.
+      const float gain = z_blend < cov[0] ? z_blend / cov[0] : 1.0f;
+      const float share = 0.5f * (1.0f - blend) * bottom * gain;
+      const float shifted = middle * share;
+      if (shifted > 0.0f) {
+        const float remaining = 1.0f - middle;
+        const float raw = cov[2] * remaining + shifted;
+        const float shaded = cov[2] * t02 * remaining + shifted;
+        cov[1] *= 1.0f - share;
+        cov[2] = raw / (remaining + shifted);
+        t02 = shaded / raw;
+        t12 = (bottom * remaining + shifted) / shaded;
+      }
+    }
+    return {val[0], cov[0], val[1], cov[1], t01,
+            val[2], cov[2], t02,    t12,    z_blend};
+  }
+
   /** @brief Resolves a vertex crossing on either side of a ribbon join.
    * @param prepared Resolved knotwork.
    * @param face Containing face.
@@ -1997,7 +2033,7 @@ private:
   }
 
   template <typename Material, typename Visible = std::nullptr_t>
-  HS_HOT_FLASH_MEMBER static Sample
+  HS_HOT_ITCM_MEMBER static Sample
   sample_impl(const Coordinate &coordinate, const Prepared &prepared,
               const Metrics *fragments, const Material &material,
               const Visible &visible = nullptr) {
@@ -2242,7 +2278,7 @@ private:
     };
     const auto strand_value =
         [&](int i, StrandProfile profile, float *alpha = nullptr)
-            HS_HOT_FLASH_MEMBER -> float {
+            HS_HOT_ITCM_MEMBER -> float {
       const bool ribbons = prepared.output == KnotworkOutput::RIBBONS;
       if (alpha) {
         *alpha = ribbon::coverage(inner * profile.scale, outer * profile.scale,
@@ -2369,7 +2405,7 @@ private:
     }
 
     // Keep the short layer-count dispatch in the instruction stream on Phantasm.
-    const auto layered = [&]() HS_SIZE_FLASH_MEMBER
+    const auto layered = [&]() HS_HOT_ITCM_MEMBER
 #if defined(ARDUINO) && defined(__GNUC__) && !defined(__clang__) &&            \
     defined(__OPTIMIZE_SIZE__)
         __attribute__((optimize("no-jump-tables")))
@@ -2416,7 +2452,7 @@ private:
       }
 
       const auto pair_transmission = [&](int i, int j)
-                                         HS_HOT_FLASH_MEMBER -> float {
+                                         HS_HOT_ITCM_MEMBER -> float {
         if (!pairs_cross(i, j))
           return 1.0f;
         const float strength =
@@ -2668,8 +2704,8 @@ private:
         }
         const float z_blend = math::smooth_ramp(
             0.0f, 0.25f, fmaxf(0.0f, near[rep[0]].z - near[rep[1]].z));
-        return {val[0], cov[0], val[1], cov[1], t01,
-                val[2], cov[2], t02,    t12,    z_blend};
+        const float lower_dz = fabsf(near[rep[1]].z - near[rep[2]].z);
+        return pack_three(val, cov, t01, t02, t12, z_blend, lower_dz);
       }
 
       // Cell-glow path: front-to-back max coverage across shadowed lit strands.

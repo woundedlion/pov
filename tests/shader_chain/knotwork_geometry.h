@@ -2975,6 +2975,38 @@ inline void test_shader_chain_knotwork_preset_interiors() {
   }
 }
 
+/** @brief The visible weight of a strand is continuous as it becomes
+ *         the middle of three lit layers. */
+inline void test_shader_chain_knotwork_middle_weight() {
+  using namespace Pattern;
+  const auto check = [](size_t preset, math::Vector a, math::Vector b) {
+    HS_CONTEXT("preset", preset);
+    const auto prepared = SphereKnotwork::prepare(
+        ::Knotwork<96, 20>::preset(preset).params.template get<"source">());
+    auto slots = std::make_unique<SphereKnotwork::MetricSlots<1>>();
+    const auto &metrics = slots->prepare(prepared);
+    const auto before =
+        knotwork_identity(SphereDirection::from(a), prepared, metrics);
+    const auto after =
+        knotwork_identity(SphereDirection::from(b), prepared, metrics);
+    HS_EXPECT_EQ(before.value, after.under_value);
+    HS_EXPECT_GT(after.under2_coverage, 0.0f);
+    const float top =
+        before.coverage *
+        (1.0f - 0.5f * (1.0f - before.top_z_blend) * before.under_coverage *
+                    before.under_transmission);
+    const float middle =
+        after.under_coverage * after.under_transmission *
+        (1.0f - 0.5f * (1.0f + after.top_z_blend) * after.coverage);
+    HS_EXPECT_NEAR(top, middle, 0.001f);
+    HS_EXPECT_NEAR(knotwork_opacity(before), knotwork_opacity(after), 0.001f);
+  };
+  check(1, {-0.96174972f, 0.68f, 0.27392970f},
+        {-0.96175520f, 0.68f, 0.27391046f});
+  check(7, {-0.50423715f, 0.61101796f, -0.61024745f},
+        {-0.50424145f, 0.61101965f, -0.61024220f});
+}
+
 /** @brief Three layers keep all but the faintest strands' coverage. */
 inline void test_shader_chain_knotwork_layer_overflow() {
   using namespace Pattern;
