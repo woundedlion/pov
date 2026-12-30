@@ -2152,6 +2152,15 @@ class LayoutPipelineTests(PipelineCase):
             ["--slots", "2", "--segment", "0", "ForkFest"],
         ])
 
+        with (
+            mock.patch("layout_pipeline.subprocess.run", return_value=subprocess.CompletedProcess([], 7)),
+            self.assertRaisesRegex(RuntimeError, "ForkFest:s0.*cand-01.*exit code 7") as error,
+        ):
+            lp._default_measure_workload(
+                finalist, workload, ba, state_dir, port="COM3", repo_root=TOOLS.parent, roster=("ForkFest", "AshCloud"),
+            )
+        self.assertIn(str(logs[0].with_suffix(".run.log")), str(error.exception))
+
     def test_parallel_trace_checkpoints_successes_after_a_failure(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "parallel", workers=2, trace_frames=(2,), dry_run=True)
         hooks, _ = self._baseline_fixture(cfg)

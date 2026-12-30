@@ -1077,7 +1077,12 @@ def _default_measure_workload(
         roster[entry_slot],
     ]
     with run_log.open("wb") as receipt:
-        subprocess.run(cmd, cwd=str(repo_root), env=env, stdout=receipt, stderr=subprocess.STDOUT, check=True)
+        proc = subprocess.run(cmd, cwd=str(repo_root), env=env, stdout=receipt, stderr=subprocess.STDOUT)
+    if proc.returncode:
+        raise RuntimeError(
+            f"capture of {workload.workload_id} for {finalist.candidate_id} failed "
+            f"with exit code {proc.returncode}. See {run_log}"
+        )
     run = lcap.parse_hardware_capture(log_path, roster, run_order=run_order)
     return (run,)
 
