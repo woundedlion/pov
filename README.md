@@ -1888,6 +1888,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   │   ├── radial_surface_types.h  Surface colors and optional work counters
 │   │   │   ├── polar_rows.h      Crumble landings and inverse Melt latitudes
 │   │   │   ├── pullback_chain.h  Scans pulled back through moving world stages
+│   │   │   ├── mapped_band.h     Stroke coverage bounds for per-pixel pullback scans
 │   │   │   ├── branch_forest.h   Scan::BranchForest polyline rasterizer for BranchGrowth Scan blocks
 │   │   │   └── raster_support.h  Scan admission, shape certificates and shader validation
 │   │   ├── plot.h                  Curve rasterizer: umbrella over plot/
