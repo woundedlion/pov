@@ -83,6 +83,43 @@ inline void test_ripple_envelope_and_done_boundary() {
   HS_EXPECT_NEAR(params.phase, 0.2f * (DURATION - 1), 1e-5f);
 }
 
+/** @brief Pausing a ripple and a falling bump holds both sweep endpoints. */
+inline void test_paused_transformers_hold_sweep_endpoints() {
+  constexpr int DURATION = 40;
+  bool paused = false;
+  math::Orientation<> orientation;
+  Timeline timeline;
+  RippleTransformer<1> ripples(timeline);
+  BallDropTransformer<1> balls(timeline);
+  ripples.init_storage(persistent_arena);
+  balls.init_storage(persistent_arena);
+  ripples.template_params.amplitude = 1.0f;
+  HS_EXPECT_TRUE(ripples.spawn_pausable(&paused, 0, math::Y_AXIS, 0.2f,
+                                        DURATION) != nullptr);
+  HS_EXPECT_TRUE(balls.spawn_pausable(&paused, 0, orientation, math::Y_AXIS,
+                                      0.0f, DURATION) != nullptr);
+
+  timeline.step(fake_canvas());
+  timeline.step(fake_canvas());
+  const auto wave = ripples.active_params(0);
+  const auto bump = balls.active_params(0);
+  HS_EXPECT_GT(wave.step_arc(), 0.0f);
+  HS_EXPECT_GT(bump.envelope, bump.previous_envelope);
+  HS_EXPECT_GT(chord_angle_between(bump.center, bump.previous_center), 0.0);
+
+  paused = true;
+  timeline.step(fake_canvas());
+  const auto &held_wave = ripples.active_params(0);
+  const auto &held_bump = balls.active_params(0);
+  HS_EXPECT_EQ(held_wave.step_arc(), 0.0f);
+  HS_EXPECT_EQ(held_wave.phase, wave.phase);
+  HS_EXPECT_EQ(held_wave.amplitude, wave.amplitude);
+  HS_EXPECT_VEC(held_bump.center, bump.center, 0.0f);
+  HS_EXPECT_VEC(held_bump.previous_center, bump.center, 0.0f);
+  HS_EXPECT_EQ(held_bump.envelope, bump.envelope);
+  HS_EXPECT_EQ(held_bump.previous_envelope, bump.envelope);
+}
+
 /**
  * @brief Noise publishes its initial linear trajectory and remains perpetual.
  */

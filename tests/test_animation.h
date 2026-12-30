@@ -235,6 +235,7 @@ inline int run_animation_tests() {
   HS_RUN(test_mobiuswarp_evolving_long_uptime);
 
   HS_RUN(test_ripple_envelope_and_done_boundary);
+  HS_RUN(test_paused_transformers_hold_sweep_endpoints);
   HS_RUN(test_noise_publishes_time_and_is_perpetual);
   HS_RUN((test_noise_loop_coordinates_and_samples<Animation::NoiseParams,
                                                   Animation::Noise>));

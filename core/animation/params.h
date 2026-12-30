@@ -1067,8 +1067,7 @@ public:
    */
   void step(Canvas &canvas) override {
     AnimationBase::step(canvas);
-    params.get().previous_phase = params.get().phase;
-    params.get().previous_amplitude = params.get().amplitude;
+    settle();
 
     float progress = static_cast<float>(t) / duration;
     float envelope = 0.0f;
@@ -1093,7 +1092,16 @@ public:
     params.get().amplitude = peak_amplitude * envelope;
   }
 
+  /** @brief Holds the current wave across the column sweep. */
+  HS_FLASH_MEMBER void step_paused(Canvas &) override { settle(); }
+
 private:
+  /** @brief Copies the current wave to the start of the step. */
+  void settle() {
+    params.get().previous_phase = params.get().phase;
+    params.get().previous_amplitude = params.get().amplitude;
+  }
+
   std::reference_wrapper<RippleParams> params; /**< Ripple params to animate. */
   float speed;          /**< Wave travel speed (phase increment per frame). */
   float peak_amplitude; /**< Attack/decay envelope scale. */
@@ -1355,6 +1363,9 @@ public:
       settle();
     p.sync();
   }
+
+  /** @brief Holds the current bump across the column sweep. */
+  HS_FLASH_MEMBER void step_paused(Canvas &) override { settle(); }
 
   /** @brief Drops the fall's previous state, so the current one stands for
    *  both. */
