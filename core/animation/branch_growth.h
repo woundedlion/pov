@@ -2931,10 +2931,8 @@ private:
               const float shoot_arc = fmaxf(BRANCH_MAX_ARC_STEP * 3.0f,
                                             rem_after * params.fork_scale);
               seal_steered_tip_last_node(tip);
-              const uint8_t p_gen = handles[tip.block_slot].generation;
               const auto *blk = block_at(tip.block_slot);
               const BranchRunHeader &prh = run_header(*blk, tip.run_index);
-              const uint8_t p_node = static_cast<uint8_t>(prh.node_count - 1u);
               // The chain can still end in this run: keep its end joins free.
               const uint8_t join_keep =
                   tip.reserved_nodes + prh.node_count <= tip.run_cap + 1
@@ -2952,10 +2950,7 @@ private:
                    .root_hue = tip.root_hue,
                    .node_seed = branch_mix_seed(step_key, 16u),
                    .start_q8 = next_q8,
-                   .parent = {.slot = tip.block_slot,
-                              .generation = p_gen,
-                              .run = tip.run_index,
-                              .node = p_node},
+                   .parent = parent_link(tip),
                    .parent_join_keep = join_keep,
                    .initial_ang_vel = tip.ang_vel * 0.5f});
               if (child < i && child < retry && next_q8 <= target_q8)
