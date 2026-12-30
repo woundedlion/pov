@@ -272,10 +272,6 @@ private:
       else
         return shader(v);
     };
-    constexpr bool PREMULTIPLIED =
-        std::is_same_v<std::decay_t<decltype(sample(
-                           std::declval<const math::Vector &>(), 0, 0))>,
-                       Pixel>;
     const auto &cr = begin_traversal<W, H>(canvas);
     const auto xc = cr.x_clip();
 
@@ -289,12 +285,7 @@ private:
           math::Vector v =
               math::Vector(sp * math::TrigLUT<W, H>::cos_theta(x), cp,
                            sp * math::TrigLUT<W, H>::sin_theta[x]);
-          if constexpr (PREMULTIPLIED)
-            canvas(x, y) = sample(v, x, y);
-          else {
-            Color4 color = sample(v, x, y);
-            canvas(x, y) = color.color * color.alpha;
-          }
+          canvas(x, y) = displayed(sample(v, x, y));
         });
       }
     } else {
@@ -659,7 +650,7 @@ public:
       if constexpr (SAMPLES == 1) {
         const math::Vector v = frag_base.pos;
         fragment_shader(v, frag_base);
-        return frag_base.color.color * frag_base.color.alpha;
+        return displayed(frag_base.color);
       } else {
         return average_four([&](int i) {
           const math::Vector v = grid.at(x, i);
