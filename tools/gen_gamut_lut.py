@@ -15,6 +15,7 @@ Usage: python tools/gen_gamut_lut.py [output_path]
 import argparse
 import os
 import re
+import shlex
 import sys
 
 import numpy as np
@@ -23,6 +24,9 @@ if __package__:
     from .generated_check import check_generated
 else:
     from generated_check import check_generated
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HEADER = os.path.join(ROOT, "core", "color", "gamut_lut.h")
 
 # Flash master resolution; init_gamut_lut() downsamples by integer factors.
 ANGLE_STEPS = 256
@@ -556,19 +560,18 @@ def check_mirrors(color_h_path, math_h_path):
 
 def check_provenance(committed_path):
     """Diffs a fresh table against the committed header's whole text."""
+    command = "python tools/gen_gamut_lut.py"
+    if str(committed_path) != HEADER:
+        command += " " + shlex.quote(str(committed_path))
     return check_generated(committed_path, lambda: render(build_table()[0]),
-                           "tools/gen_gamut_lut.py", "python tools/gen_gamut_lut.py",
-                           newline="")
+                           "tools/gen_gamut_lut.py", command, newline="")
 
 
 def main():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
     parser = argparse.ArgumentParser(
         description="Generate the sRGB gamut boundary bracket table.")
     parser.add_argument(
-        "output_path", nargs="?",
-        default=os.path.join(root, "core", "color", "gamut_lut.h"),
+        "output_path", nargs="?", default=HEADER,
         help="header to write, or to diff against under --check")
     parser.add_argument(
         "--check", action="store_true",
@@ -576,8 +579,8 @@ def main():
              " constants against color_space.h and fast_math.h instead of writing")
     args = parser.parse_args()
 
-    color_h = os.path.join(root, "core", "color", "color_space.h")
-    math_h = os.path.join(root, "core", "math", "fast_math.h")
+    color_h = os.path.join(ROOT, "core", "color", "color_space.h")
+    math_h = os.path.join(ROOT, "core", "math", "fast_math.h")
 
     if args.check:
         ok = check_angle_roundtrip()

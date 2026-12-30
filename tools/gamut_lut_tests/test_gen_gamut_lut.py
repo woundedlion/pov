@@ -1,6 +1,7 @@
 import contextlib
 import io
 import re
+import shlex
 import sys
 import tempfile
 import unittest
@@ -42,11 +43,12 @@ class TestGamutLutMirrors(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.object(generator, "build_table") as build, \
                 contextlib.redirect_stderr(io.StringIO()) as error:
-            path = Path(directory) / "missing.h"
+            path = Path(directory) / "missing table.h"
             self.assertFalse(generator.check_provenance(str(path)))
             build.assert_not_called()
             self.assertIn(f"missing {path}", error.getvalue())
-            self.assertIn("Regenerate with: python tools/gen_gamut_lut.py", error.getvalue())
+            self.assertIn(f"Regenerate with: python tools/gen_gamut_lut.py {shlex.quote(str(path))}",
+                          error.getvalue())
 
     def test_cpp_logical_operators_are_evaluated(self):
         parsed = generator._cpp_float_fn(
