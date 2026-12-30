@@ -182,6 +182,15 @@ class Qualification(unittest.TestCase):
         self.assertIn("qualification failed: no show rows", errors.getvalue())
         self.assertFalse(output.exists())
 
+    def test_report_cli_identifies_missing_qualification_key(self):
+        (self.root / "qualification.json").write_text("{}", encoding="utf-8")
+        with (mock.patch.object(sys, "argv", ["phantasm_report.py", str(self.root)]),
+              mock.patch.object(sys, "stderr", new_callable=io.StringIO) as errors,
+              self.assertRaises(SystemExit) as caught):
+            report.main()
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("missing key 'boards'", errors.getvalue())
+
     def test_report_reads_raw_frames_and_rejects_stale_logs(self):
         result = self.verify()
         (self.root / "qualification.json").write_text(json.dumps(result), encoding="utf-8")

@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tarfile
 
+from layout_cache import error_message
 from layout_records import FIRST_LIVE_FRAME, SHIPPING_RPM, is_commit
 from parse_phantasm_profile import capture, preset_changes, PROVENANCE, sweep_logs
 from parse_profile import marker_group_key, parse_capture
@@ -235,7 +236,7 @@ def main():
         write_report(args.evidence, args.output or args.evidence / "report.json",
                      args.previous, args.profiles, daydream=args.daydream)
     except (OSError, ValueError, KeyError) as exc:
-        parser.error(str(exc))
+        parser.error(error_message(exc))
 
 
 if __name__ == "__main__":
