@@ -461,16 +461,16 @@ struct SphereKnotwork {
   struct Prepared {
     const PolygonSolidTable *table = nullptr; ///< Cached solid face frames.
     knotwork_detail::StrandIdKey ids{}; ///< Routing and identity numbering.
-    float cell_denom = 1.0f;            ///< Solid-wide cell glow scale.
+    float cell_denom = 0.0f;            ///< Solid-wide cell glow scale.
     float cell_span = 0.0f;             ///< Cell glow distance span in radians.
-    float inner = 0.06f;                ///< Inward alpha fade start.
-    float outer = 0.11f;                ///< Ribbon half-width.
-    float inv_outer = 9.09f;            ///< Reciprocal ribbon half-width.
-    float inv_span = 13.986f;           ///< Reciprocal shadow ramp width.
-    float shadow_limit = 0.165f;        ///< Max relevant strand distance.
-    float shadow_limit_sq = 0.027225f;  ///< Squared shadow limit.
-    float join_limit = 0.165f;          ///< Reach of adjoining face end spans.
-    float vertex_max_outer = 0.061f;    ///< Vertex ornament half-width cap.
+    float inner = 0.0f;                 ///< Inward alpha fade start.
+    float outer = 0.0f;                 ///< Ribbon half-width.
+    float inv_outer = 0.0f;             ///< Reciprocal ribbon half-width.
+    float inv_span = 0.0f;              ///< Reciprocal shadow ramp width.
+    float shadow_limit = 0.0f;          ///< Max relevant strand distance.
+    float shadow_limit_sq = 0.0f;       ///< Squared shadow limit.
+    float join_limit = 0.0f;            ///< Reach of adjoining face end spans.
+    float vertex_max_outer = 0.0f;      ///< Vertex ornament half-width cap.
     float vertex_cull_cos = 0.0f;       ///< Cosine threshold for vertex cull.
     KnotworkProfile profile = KnotworkProfile::SOLID; ///< Ribbon profile style.
     KnotworkOutput output = KnotworkOutput::RIBBONS;  ///< Scalar output.
