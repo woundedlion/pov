@@ -135,10 +135,10 @@ inline void bind_ts_types() {
       "NullableSourceMorphPreviewValue", R"(SourceMorphPreviewValue | null)");
   emscripten::register_type<ModulationMorphsPreviewValue>(
       "ModulationMorphsPreviewValue",
-      R"({instance: string; from: Record<string, number>; to: Record<string, number>; mix: number; snap?: boolean}[])");
+      R"({instance: string; from: Record<string, number>; to: Record<string, number>; mix: number}[])");
   emscripten::register_type<PaletteMorphPreviewValue>(
       "PaletteMorphPreviewValue",
-      R"({instance: string; from: Record<string, number>; to: Record<string, number>; mix: number; snap?: boolean})");
+      R"({instance: string; from: Record<string, number>; to: Record<string, number>; mix: number})");
   emscripten::register_type<NullablePaletteMorphPreviewValue>(
       "NullablePaletteMorphPreviewValue", R"(PaletteMorphPreviewValue | null)");
   emscripten::register_type<DeparturePreviewValue>(

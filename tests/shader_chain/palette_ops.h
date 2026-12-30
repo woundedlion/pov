@@ -242,7 +242,7 @@ inline void test_shader_chain_palette_preset_morph() {
     const Pixel to = sample();
     HS_EXPECT_NE(from, to);
     for (float mix : {0.0f, .25f, .5f, .75f, 1.0f}) {
-      ShaderChainColorMorphWrite morph{"colorize", MANUAL, target, mix, true};
+      ShaderChainColorMorphWrite morph{"colorize", MANUAL, target, mix};
       HS_EXPECT_EQ(
           effect.update_parameters(mix < 1.0f ? MANUAL : target,
                                    ShaderChainPreview{.palette = &morph}),
@@ -274,7 +274,7 @@ inline void test_shader_chain_cycling_palette_morph() {
   const ShaderChainParameterWrite TO[] = {
       {"colorize.palette-mode", static_cast<float>(Mode::COMPLEMENTARY)},
       {"colorize.palette-cycle-speed", SPEED}};
-  const ShaderChainColorMorphWrite morph{"colorize", FROM, TO, MIX, true};
+  const ShaderChainColorMorphWrite morph{"colorize", FROM, TO, MIX};
   const auto sample = [&](std::span<const ShaderChainParameterWrite> values,
                           bool blend) {
     reset_globals();
@@ -358,7 +358,7 @@ inline void test_shader_chain_palette_cycle_speed() {
       {"colorize.palette-type", static_cast<float>(Type::PROCEDURAL)},
       {"colorize.palette-cycle-speed", 2.0f},
       {"colorize.palette-name", 3.0f}};
-  ShaderChainColorMorphWrite morph{"colorize", CYCLING, PROCEDURAL, 0.5f, true};
+  ShaderChainColorMorphWrite morph{"colorize", CYCLING, PROCEDURAL, 0.5f};
   HS_EXPECT_EQ(effect.update_parameters(MORPH_VALUES,
                                         ShaderChainPreview{.palette = &morph}),
                ParamSetResult::APPLIED);

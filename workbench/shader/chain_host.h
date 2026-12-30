@@ -76,7 +76,6 @@ struct ShaderChainColorMorphWrite {
   std::span<const ShaderChainParameterWrite> from; ///< Outgoing controls.
   std::span<const ShaderChainParameterWrite> to;   ///< Incoming controls.
   float mix;                                       ///< Incoming weight.
-  bool snap; ///< Discard the previous temporal interval on a preview seek.
 };
 
 /** @brief A sampled timed departure in the editable preset transport. */
@@ -966,11 +965,8 @@ public:
     interrupted |= install_modulation_morphs(
         std::span(staged_modulations).first(modulations.size()),
         preview.has_value());
-    interrupted |= (!preview && resources->palette_morph.has_value()) ||
-                   (palette && palette->snap);
+    interrupted |= !preview && resources->palette_morph.has_value();
     resources->palette_morph = staged_palette;
-    for (const auto &layer : modulations)
-      interrupted |= layer.snap;
     if (morph != nullptr)
       program.set_source_morph(source_index, source_from, source_to,
                                morph->time);

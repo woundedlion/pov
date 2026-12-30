@@ -484,9 +484,6 @@ private:
     if (!hs_wasm::is_js_object(entry) || !entry["instance"].isString() ||
         !entry["mix"].isNumber())
       return ParamSetResult::MALFORMED_PAYLOAD;
-    bool snap;
-    if (!decode_snap(entry, snap))
-      return ParamSetResult::MALFORMED_PAYLOAD;
     const auto endpoints = decode_instance_and_endpoints(entry, decoded);
     if (endpoints != ParamSetResult::APPLIED)
       return endpoints;
@@ -496,7 +493,7 @@ private:
     if (mix < 0.0 || mix > 1.0)
       return ParamSetResult::INADMISSIBLE;
     write = {decoded.instance, decoded.from.writes, decoded.to.writes,
-             static_cast<float>(mix), snap};
+             static_cast<float>(mix)};
     return ParamSetResult::APPLIED;
   }
 
