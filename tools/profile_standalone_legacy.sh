@@ -149,7 +149,7 @@ case "$OUT" in
   /*|[A-Za-z]:[\\/]*) ;;
   *) OUT=$PWD/$OUT ;;
 esac
-OUT=$(hs_native_path "$OUT")
+OUT=$(hs_native_path "${OUT%.log}.log")
 # Every per-run artifact shares the log's stem, and the provenance lines name
 # them in a form the Windows Python report tools open.
 STEM=${OUT%.log}

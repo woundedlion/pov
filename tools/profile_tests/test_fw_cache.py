@@ -523,6 +523,13 @@ class StandaloneProfileCache(FirmwareCacheFixture):
                       artifact.read_text(encoding="utf-8"))
 
     def test_rebuild_preserves_the_existing_capture_provenance(self):
+        self._check_rebuild_provenance()
+
+    def test_rebuild_preserves_provenance_for_a_suffixless_output(self):
+        self.env["HS_PROFILE_OUT"] = "build/prof/fx_ship"
+        self._check_rebuild_provenance()
+
+    def _check_rebuild_provenance(self):
         first = self.profile("--build-only")
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
         original = self.provenance()
