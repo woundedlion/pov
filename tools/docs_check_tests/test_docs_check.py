@@ -78,6 +78,35 @@ class TestDocumentationChecker(unittest.TestCase):
         self.assertEqual(issues[0].line, 3)
         self.assertIn("unclosed fenced code block", issues[0].message)
 
+    def test_nested_list_fence_hides_only_its_body(self):
+        text = ("1. Outer\n   - Inner\n\n     ```python\n\n"
+                "     [example](inside.md) `tools/missing.py`\n"
+                "        ```\n   [outside](gone.md)\n")
+        issues = dc.check_text(PurePosixPath("README.md"), text, set())
+        self.assertEqual([issue.line for issue in issues], [8])
+        self.assertIn("gone.md", issues[0].message)
+
+    def test_unclosed_list_fence_stops_at_item_boundary(self):
+        text = ("10. Example\n     ~~~\n    [example](inside.md)\n"
+                "11. [outside](gone.md)\n")
+        issues = dc.check_text(PurePosixPath("README.md"), text, set())
+        self.assertEqual([issue.line for issue in issues], [2, 4])
+        self.assertIn("unclosed fenced code block", issues[0].message)
+        self.assertIn("gone.md", issues[1].message)
+
+    def test_indented_code_cannot_open_a_fence(self):
+        text = "    ```\n\n[outside](gone.md)\n"
+        issues = dc.check_text(PurePosixPath("README.md"), text, set())
+        self.assertEqual([issue.line for issue in issues], [3])
+        self.assertIn("gone.md", issues[0].message)
+
+    def test_list_fence_closer_must_fit_the_item_indent(self):
+        text = "-   ```\n        ```\n    [example](inside.md)\n    ```\n"
+        visible, fences, issues = dc.visible_lines(PurePosixPath("README.md"), text)
+        self.assertEqual(issues, [])
+        self.assertEqual(visible, [])
+        self.assertEqual([fence.start for fence in fences], [1])
+
     def test_missing_image_and_reference_targets_are_reported(self):
         text = (FIXTURES / "missing_targets.txt").read_text(encoding="utf-8")
         issues = dc.check_text(PurePosixPath("docs/readme.md"), text, set())

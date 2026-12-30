@@ -21,7 +21,7 @@ MARKDOWN_ESCAPE_RE = re.compile(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])")
 _ATX_HEADING_RE = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+(.*?))?[ \t]*$")
 
 
-_LIST_ITEM_RE = re.compile(r"^\s*(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)")
+_LIST_ITEM_RE = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?= |$)")
 
 
 _HTML_ANCHOR_RE = re.compile(
@@ -107,6 +107,7 @@ def visible_lines(path: PurePosixPath,
     fence: tuple[str, int, str] | None = None
     body: list[tuple[int, str]] = []
     block: list[tuple[int, str]] = []
+    content_columns = [0]
     pending = ""
 
     def flush_block():
@@ -115,15 +116,33 @@ def visible_lines(path: PurePosixPath,
             block.clear()
 
     for line_number, line in enumerate(text.splitlines(), 1):
+        # Both fence markers are relative to the enclosing list item's content column.
+        expanded = line.expandtabs(4)
+        if expanded.strip():
+            indent = len(expanded) - len(expanded.lstrip(" "))
+            if fence and indent < content_columns[-1]:
+                issues.append(Issue(path.as_posix(), fence[1], "unclosed fenced code block"))
+                fence = None
+                body = []
+            while indent < content_columns[-1]:
+                content_columns.pop()
+        content = expanded[content_columns[-1]:]
         if fence:
-            if _is_fence_close(line, fence[0]):
+            if _is_fence_close(content, fence[0]):
                 fences.append(Fence(fence[2], fence[1], tuple(body)))
                 fence = None
                 body = []
             else:
                 body.append((line_number, line))
             continue
-        match = _FENCE_RE.match(line)
+        item = _LIST_ITEM_RE.match(content)
+        if item:
+            rest = content[item.end():]
+            padding = len(rest) - len(rest.lstrip(" "))
+            width = item.end() + (padding if 1 <= padding <= 4 and rest.strip() else 1)
+            content_columns.append(content_columns[-1] + width)
+            content = content[width:]
+        match = _FENCE_RE.match(content)
         if match and not (match.group(1)[0] == "`" and "`" in match.group(2)):
             flush_block()
             fence = (match.group(1), line_number, pending)
@@ -136,7 +155,7 @@ def visible_lines(path: PurePosixPath,
         elif line.strip():
             pending = ""
         standalone = not line.strip() or _ATX_HEADING_RE.match(line) or line.lstrip().startswith("|")
-        if standalone or _LIST_ITEM_RE.match(line):
+        if standalone or item:
             flush_block()
         block.append((line_number, line))
         if standalone:
