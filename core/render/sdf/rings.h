@@ -385,6 +385,13 @@ protected:
                       cos_min_limit);
   }
 
+  /** @brief Widens the latitude and azimuth bounds for a sweep.
+   * @param arc Maximum displacement in radians. */
+  void grow_band(float arc) {
+    max_thickness += arc;
+    widen_band_cosines(arc, cos_max_limit, cos_min_limit);
+  }
+
 public:
   /**
    * @brief Prepares a distorted ring stroke whose shift is a knot polyline.
@@ -487,8 +494,7 @@ public:
    */
   DistortedRing swept(float arc) const {
     DistortedRing out = *this;
-    out.max_thickness = max_thickness + arc;
-    widen_band_cosines(arc, out.cos_max_limit, out.cos_min_limit);
+    out.grow_band(arc);
     return out;
   }
 
@@ -858,8 +864,7 @@ struct FlatDistortedRing : private DistortedRing {
    */
   FlatDistortedRing swept(float arc) const {
     FlatDistortedRing out = *this;
-    out.max_thickness = max_thickness + arc;
-    widen_band_cosines(arc, out.cos_max_limit, out.cos_min_limit);
+    out.grow_band(arc);
     return out;
   }
 
