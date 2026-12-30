@@ -398,7 +398,7 @@ def main(argv=None):
             print(output)
         return int(any(result["status"] != "pass" for result in report["gates"].values()))
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        parser.error(str(exc))
+        parser.error(lc.error_message(exc))
 
 
 if __name__ == "__main__":

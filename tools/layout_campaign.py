@@ -15,6 +15,7 @@ import flash_layout as flash
 import hot_layout as hl
 import layout_active as active
 import layout_audit
+import layout_cache as lc
 import layout_experiments as experiments
 import layout_features as features
 import layout_learning as learning
@@ -441,7 +442,7 @@ def main():
         run(args)
     except (OSError, LookupError, RuntimeError, ValueError, TypeError, hl.LayoutError,
             subprocess.CalledProcessError, sqlite3.Error) as exc:
-        parser.exit(2, f"layout_campaign failed: {exc}\n")
+        parser.exit(2, f"layout_campaign failed: {lc.error_message(exc)}\n")
 
 
 if __name__ == "__main__":

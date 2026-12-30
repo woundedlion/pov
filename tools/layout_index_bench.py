@@ -343,7 +343,7 @@ def _branch_main(argv):
         )
         lc.write_json_atomic(args.report, report)
     except (OSError, KeyError, RuntimeError, TypeError, ValueError, hl.LayoutError) as exc:
-        parser.error(str(exc))
+        parser.error(lc.error_message(exc))
 
 
 def main():
@@ -370,7 +370,7 @@ def main():
         lc.write_json_atomic(args.report, report, allow_nan=False)
         print(json.dumps(report["summary"]))
     except (OSError, KeyError, TypeError, ValueError, hl.LayoutError) as exc:
-        parser.error(str(exc))
+        parser.error(lc.error_message(exc))
 
 
 if __name__ == "__main__":

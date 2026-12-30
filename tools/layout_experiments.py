@@ -309,7 +309,7 @@ def main():
     try:
         print(json.dumps(scan(args.db, args.scan, args.compiler, args.records), indent=2))
     except (OSError, LookupError, ValueError, TypeError, hl.LayoutError, subprocess.CalledProcessError, sqlite3.Error) as exc:
-        parser.exit(2, f"layout_experiments failed: {exc}\n")
+        parser.exit(2, f"layout_experiments failed: {lc.error_message(exc)}\n")
 
 
 if __name__ == "__main__":

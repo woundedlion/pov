@@ -3966,7 +3966,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         outcome = run_pipeline(config)
         return outcome.exit_code
     except (ValueError, TypeError, KeyError) as exc:
-        print(f"layout_pipeline usage/validation error: {exc}", file=sys.stderr)
+        print(f"layout_pipeline usage/validation error: {lc.error_message(exc)}", file=sys.stderr)
         return EXIT_USAGE
     except (
         OSError,

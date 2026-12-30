@@ -560,7 +560,7 @@ def main(argv=None):
         return status
     except (LayoutError, ValueError, KeyError, AttributeError, TypeError, OSError,
             IndexError, OverflowError, csv.Error) as exc:
-        parser.error(str(exc))
+        parser.error(lc.error_message(exc))
 
 
 if __name__ == "__main__":

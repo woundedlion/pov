@@ -11,7 +11,7 @@ import sys
 
 from hot_layout import LayoutError, phantasm_playlist
 from layout_audit import cached_image
-from layout_cache import file_digest as digest
+from layout_cache import error_message, file_digest as digest
 from layout_records import FIRST_LIVE_FRAME, LIVE_PEAK_LIMIT_US, SHIPPING_RPM
 from parse_phantasm_profile import PROVENANCE, SELECTION, capture, raw_payload, receipt_path, sweep_logs
 
@@ -231,10 +231,10 @@ def main():
                     raise ValueError("report path conflicts with qualification output")
                 write_report(args.evidence, report, args.previous, args.profiles, result)
             except (ImportError, OSError, ValueError, KeyError) as exc:
-                print(f"Could not build report.json: {exc}", file=sys.stderr)
+                print(f"Could not build report.json: {error_message(exc)}", file=sys.stderr)
         return int(not result["passed"])
     except (LayoutError, OSError, ValueError, KeyError, StopIteration, subprocess.CalledProcessError) as exc:
-        print(f"qualification failed: {exc}", file=sys.stderr)
+        print(f"qualification failed: {error_message(exc)}", file=sys.stderr)
         return 2
 
 

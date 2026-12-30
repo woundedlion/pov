@@ -35,6 +35,11 @@ MANIFEST_FILE = "manifest.json"
 CACHED_STAGES: tuple[str, ...] = ("traces", "render_hashes", "trg", "search", "relink", "baseline", "captures")
 
 
+def error_message(exc: Exception) -> str:
+    """Describe a layout command failure, naming missing keys explicitly."""
+    return f"missing key {exc}" if isinstance(exc, KeyError) else str(exc)
+
+
 def write_bytes_atomic(path: Path, data: bytes) -> None:
     """Flush `data` to a temporary file before replacing its destination."""
     path.parent.mkdir(parents=True, exist_ok=True)

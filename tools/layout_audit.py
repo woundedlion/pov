@@ -239,7 +239,7 @@ def main():
         print("Affected effects", ", ".join(result["affected"]) or "none identified")
         return int(args.strict and result["changed"])
     except (OSError, KeyError, ValueError, hl.LayoutError, subprocess.CalledProcessError) as exc:
-        print(f"layout audit failed: {exc}", file=sys.stderr)
+        print(f"layout audit failed: {lc.error_message(exc)}", file=sys.stderr)
         return 2
 
 

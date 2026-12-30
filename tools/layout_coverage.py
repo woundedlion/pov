@@ -526,7 +526,7 @@ def main() -> None:
     try:
         _export_phases(args.profile, args.output)
     except (OSError, LookupError, ValueError, TypeError, hl.LayoutError, subprocess.CalledProcessError) as exc:
-        parser.exit(2, f"layout_coverage failed: {exc}\n")
+        parser.exit(2, f"layout_coverage failed: {lc.error_message(exc)}\n")
 
 
 if __name__ == "__main__":

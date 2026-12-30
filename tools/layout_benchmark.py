@@ -441,7 +441,7 @@ def run(args: argparse.Namespace, manifest: Record, workloads: list[Record],
         try:
             result(directory, data, workloads, manifest["search_spec"])
         except (OSError, KeyError, ValueError, StopIteration) as exc:
-            data["failure"] = f"invalid result {exc}"
+            data["failure"] = f"invalid result {lc.error_message(exc)}"
     return data
 
 
@@ -493,8 +493,8 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 shutil.rmtree(out)
             except OSError as cleanup:
-                parser.error(f"{exc}; failed to clean up {out}: {cleanup}")
-        parser.error(str(exc))
+                parser.error(f"{lc.error_message(exc)}; failed to clean up {out}: {cleanup}")
+        parser.error(lc.error_message(exc))
     write(out / "input.json", spec)
     write(out / "manifest.json", manifest)
     files = [Path(p) for p in manifest["digests"]] + [out / "input.json", out / "manifest.json"]

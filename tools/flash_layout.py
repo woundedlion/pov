@@ -1326,9 +1326,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return int(args.handler(args))
-    except KeyError as exc:
-        print(f"flash_layout {args.command} failed: missing key {exc}", file=sys.stderr)
-        return 2
     except (
         OSError,
         AttributeError,
@@ -1338,7 +1335,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         hl.LayoutError,
         at.TraceCaptureError,
     ) as exc:
-        print(f"flash_layout {args.command} failed: {exc}", file=sys.stderr)
+        print(f"flash_layout {args.command} failed: {lc.error_message(exc)}", file=sys.stderr)
         return 2
 
 

@@ -428,7 +428,7 @@ def main(argv=None):
     try:
         _run(args)
     except (OSError, ValueError, KeyError, RuntimeError) as exc:
-        parser.error(str(exc))
+        parser.error(lc.error_message(exc))
 
 
 def _run(args):
