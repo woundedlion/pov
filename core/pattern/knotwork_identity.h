@@ -11,6 +11,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include "core/math/scalar_noise.h"
 #include "core/memory.h"
@@ -67,28 +68,27 @@ inline HS_FLASH_MEMBER int ribbon_successor(const PolygonSolidTable &table,
          next_band;
 }
 
-/** @brief Counts returned by `number_strand_loops`. */
-struct StrandLoopIds {
-  uint16_t ribbon_loops = 0; ///< Ribbon loops numbered in walk order.
-  uint16_t count = 0;        ///< Distinct identities.
-};
-
 /** @brief Numbers the closed ribbon loops and each centered face's first
  *         center curve.
+ * @tparam Ribbon Oriented interval with a loop index.
  * @param key Routing and numbering.
  * @param table Solid connectivity table.
  * @param weaves Prepared face weaves.
  * @param face_weave Face-to-weave map.
  * @param owner Face index for each half-edge.
+ * @param intervals Measured ribbons in half-edge and band order.
+ * @param ribbon_loops Number of closed ribbon loops.
  * @param values Destination holding one entry per ribbon loop in walk order,
  *        then one per centered face in face order.
- * @return Ribbon loop and identity counts. */
-inline HS_FLASH_MEMBER StrandLoopIds number_strand_loops(
+ * @return Number of distinct identities. */
+template <typename Ribbon>
+inline HS_FLASH_MEMBER uint16_t number_strand_loops(
     const StrandIdKey &key, const PolygonSolidTable &table,
     const std::array<const FaceWeave *, MAX_WEAVES> &weaves,
     const std::array<uint8_t, PolygonSolidTable::MAX_FACES> &face_weave,
-    const uint8_t *owner, uint16_t *values) {
-  const int bands = static_cast<int>(key.bands);
+    const uint8_t *owner, std::span<const Ribbon> intervals,
+    uint16_t ribbon_loops, uint16_t *values) {
+  const size_t bands = key.bands;
   const auto has_center = [&](int f) HS_FLASH_INLINE {
     return weaves[face_weave[f]]->shape.ornament() != KnotworkCenter::NONE;
   };
@@ -96,17 +96,12 @@ inline HS_FLASH_MEMBER StrandLoopIds number_strand_loops(
   for (uint8_t f = 0; f < table.face_count; ++f)
     has_rings |= has_center(f);
   const bool zonal = key.symmetry == KnotworkSymmetry::ZONAL;
-  const size_t total_strands =
-      static_cast<size_t>(table.half_edge_count) * static_cast<size_t>(bands);
   const size_t max_loops =
-      total_strands + (has_rings ? static_cast<size_t>(table.face_count) : 0u);
+      ribbon_loops + (has_rings ? static_cast<size_t>(table.face_count) : 0u);
 
   ScratchScope keep_a(scratch_arena_a);
   ScratchScope keep_b(scratch_arena_b);
 
-  constexpr uint16_t UNVISITED = 0xFFFFu;
-  uint16_t *loop_of = scratch_arena_a.allocate_n<uint16_t>(total_strands);
-  std::fill_n(loop_of, total_strands, UNVISITED);
   uint16_t *ring_loop =
       has_rings ? scratch_arena_a.allocate_n<uint16_t>(table.face_count)
                 : nullptr;
@@ -115,40 +110,30 @@ inline HS_FLASH_MEMBER StrandLoopIds number_strand_loops(
   uint32_t *final_hash = scratch_arena_b.allocate_n<uint32_t>(max_loops);
   uint32_t *neighbor_acc = scratch_arena_b.allocate_n<uint32_t>(max_loops);
 
-  uint16_t num_loops = 0;
-  for (size_t start = 0; start < total_strands; ++start) {
-    if (loop_of[start] != UNVISITED)
-      continue;
-    size_t cur = start;
-    uint32_t length = 0;
-    uint32_t step_acc = 0;
-    do {
-      loop_of[cur] = num_loops;
-      const size_t he = cur / static_cast<size_t>(bands);
-      const int b = static_cast<int>(cur % static_cast<size_t>(bands));
-      const uint8_t f = owner[he];
-      const int s = static_cast<int>(he) - table.face_he_offset[f];
-      const RibbonShape &shape = weaves[face_weave[f]]->shape;
-      const int sides = shape.sides;
-      const int skip = shape.skip_for(b);
-      const int sym_band = std::min(b, shape.mate_band(b));
-      const uint32_t polar_tag =
-          zonal ? static_cast<uint32_t>(table.faces[f].polar_q) : 0u;
-      const uint32_t token =
-          static_cast<uint32_t>(sides) | (static_cast<uint32_t>(skip) << 5) |
-          (static_cast<uint32_t>(sym_band) << 10) | (polar_tag << 14);
-      step_acc += math::fmix32(token);
-      ++length;
-
-      cur = ribbon_successor(table, f, shape, s, b);
-    } while (cur != start);
-
-    base_hash[num_loops] =
-        math::fmix32((length << 1) ^ (step_acc * 0x9E3779B1u));
-    ++num_loops;
+  auto *length = scratch_arena_a.make_n<uint16_t>(ribbon_loops);
+  auto *step_acc = scratch_arena_b.make_n<uint32_t>(ribbon_loops);
+  for (size_t cur = 0; cur < intervals.size(); ++cur) {
+    const uint16_t loop = intervals[cur].loop;
+    const size_t he = cur / bands;
+    const int b = static_cast<int>(cur % bands);
+    const uint8_t f = owner[he];
+    const RibbonShape &shape = weaves[face_weave[f]]->shape;
+    const int sides = shape.sides;
+    const int skip = shape.skip_for(b);
+    const int sym_band = std::min(b, shape.mate_band(b));
+    const uint32_t polar_tag =
+        zonal ? static_cast<uint32_t>(table.faces[f].polar_q) : 0u;
+    const uint32_t token =
+        static_cast<uint32_t>(sides) | (static_cast<uint32_t>(skip) << 5) |
+        (static_cast<uint32_t>(sym_band) << 10) | (polar_tag << 14);
+    step_acc[loop] += math::fmix32(token);
+    ++length[loop];
   }
-  const uint16_t ribbon_loops = num_loops;
+  for (uint16_t loop = 0; loop < ribbon_loops; ++loop)
+    base_hash[loop] =
+        math::fmix32((length[loop] << 1) ^ (step_acc[loop] * 0x9E3779B1u));
 
+  uint16_t num_loops = ribbon_loops;
   if (has_rings) {
     for (uint8_t f = 0; f < table.face_count; ++f) {
       if (!has_center(f))
@@ -168,28 +153,18 @@ inline HS_FLASH_MEMBER StrandLoopIds number_strand_loops(
   // One-hop neighbor fold over shared faces.
   std::fill_n(neighbor_acc, num_loops, 0u);
   for (uint8_t f = 0; f < table.face_count; ++f) {
-    const uint16_t base = table.face_he_offset[f];
-    const uint8_t sides = table.faces[f].sides;
+    const auto face =
+        intervals.subspan(static_cast<size_t>(table.face_he_offset[f]) * bands,
+                          static_cast<size_t>(table.faces[f].sides) * bands);
     uint32_t face_acc = 0;
-    for (uint8_t s = 0; s < sides; ++s) {
-      for (int b = 0; b < bands; ++b) {
-        const uint16_t loop = loop_of[(static_cast<size_t>(base) + s) *
-                                          static_cast<size_t>(bands) +
-                                      static_cast<size_t>(b)];
-        face_acc += math::fmix32(base_hash[loop]);
-      }
-    }
+    for (const auto &entry : face)
+      face_acc += math::fmix32(base_hash[entry.loop]);
     if (has_center(f))
       face_acc += math::fmix32(base_hash[ring_loop[f]]);
 
-    for (uint8_t s = 0; s < sides; ++s) {
-      for (int b = 0; b < bands; ++b) {
-        const uint16_t loop = loop_of[(static_cast<size_t>(base) + s) *
-                                          static_cast<size_t>(bands) +
-                                      static_cast<size_t>(b)];
-        neighbor_acc[loop] += face_acc - math::fmix32(base_hash[loop]);
-      }
-    }
+    for (const auto &entry : face)
+      neighbor_acc[entry.loop] +=
+          face_acc - math::fmix32(base_hash[entry.loop]);
     if (has_center(f)) {
       const uint16_t loop = ring_loop[f];
       neighbor_acc[loop] += face_acc - math::fmix32(base_hash[loop]);
@@ -242,7 +217,7 @@ inline HS_FLASH_MEMBER StrandLoopIds number_strand_loops(
         table.vertex_count * key.vertex_curves;
   }
 
-  return {ribbon_loops, id_count};
+  return id_count;
 }
 
 } // namespace knotwork_detail

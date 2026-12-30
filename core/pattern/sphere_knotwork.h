@@ -1129,20 +1129,8 @@ struct SphereKnotwork {
       ScratchScope keep(scratch_arena_a);
       auto *owner = scratch_arena_a.allocate_n<uint8_t>(table.half_edge_count);
       auto *distance_at = scratch_arena_a.allocate_n<float>(ribbons);
-      auto *numbers =
-          scratch_arena_a.allocate_n<uint16_t>(ribbons + table.face_count);
       for (uint8_t f = 0; f < table.face_count; ++f)
         std::fill_n(owner + table.face_he_offset[f], table.faces[f].sides, f);
-      const auto numbered =
-          number_strand_loops(ids, table, p.weaves, face_weave, owner, numbers);
-      const float scale = numbered.count > 1
-                              ? 1.0f / static_cast<float>(numbered.count - 1)
-                              : 0.0f;
-      const auto encode = [](float value) HS_FLASH_INLINE {
-        return static_cast<uint16_t>(
-            lroundf(hs::clamp(value, 0.0f, 1.0f) / IDENTITY_SCALE));
-      };
-      const bool per_loop = ids.identity == KnotworkIdentity::STRAND;
       std::array<bool, MAX_WEAVES> measured{};
       for (int f = 0; f < table.face_count; ++f) {
         const auto w = face_weave[f];
@@ -1210,9 +1198,19 @@ struct SphereKnotwork {
         }
       }
       ribbon_loops = count;
-      // no death case: both walks start at the same entries and successors.
-      HS_CHECK(numbered.ribbon_loops == ribbon_loops,
-               "sphere knotwork: loop numbering mismatch");
+      auto *numbers =
+          scratch_arena_a.allocate_n<uint16_t>(ribbon_loops + table.face_count);
+      const uint16_t id_count = number_strand_loops(
+          ids, table, p.weaves, face_weave, owner,
+          std::span<const Ribbon>{intervals.data(), ribbons}, ribbon_loops,
+          numbers);
+      const float scale =
+          id_count > 1 ? 1.0f / static_cast<float>(id_count - 1) : 0.0f;
+      const auto encode = [](float value) HS_FLASH_INLINE {
+        return static_cast<uint16_t>(
+            lroundf(hs::clamp(value, 0.0f, 1.0f) / IDENTITY_SCALE));
+      };
+      const bool per_loop = ids.identity == KnotworkIdentity::STRAND;
       for (int loop = 0; loop < ribbon_loops; ++loop)
         identity[loop] = encode(numbers[loop] * scale);
       int ring = ribbon_loops;
@@ -1223,11 +1221,10 @@ struct SphereKnotwork {
           continue;
         const float first = numbers[ring++];
         const float second =
-            per_loop
-                ? static_cast<float>(numbered.count -
-                                     table.vertex_count * ids.vertex_curves -
-                                     table.face_count + f)
-                : first;
+            per_loop ? static_cast<float>(
+                           id_count - table.vertex_count * ids.vertex_curves -
+                           table.face_count + f)
+                     : first;
         for (int c = 0; c < weave.center_count(); ++c)
           identity[count++] = encode((c ? second : first) * scale);
       }
@@ -1237,7 +1234,7 @@ struct SphereKnotwork {
       for (int v = 0; v < table.vertex_count; ++v) {
         const float height = 0.5f + 0.5f * VertexFrame(table, v).axis.y;
         const int first =
-            numbered.count - (table.vertex_count - v) * ids.vertex_curves;
+            id_count - (table.vertex_count - v) * ids.vertex_curves;
         for (int c = 0; c < p.vertex_curves(); ++c)
           identity[count++] =
               encode(per_loop ? static_cast<float>(first + c) * scale : height);
