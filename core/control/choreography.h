@@ -589,34 +589,34 @@ protected:
     });
   }
 
+  /** @param matches Predicate on a resolved departure policy.
+   * @return Whether any preset departure matches the predicate. */
+  static consteval bool any_departure(auto matches) {
+    for (size_t index = 0; index < preset_count_of(); ++index)
+      if (matches(preset_departure(index)))
+        return true;
+    return false;
+  }
+
   /** @return Whether this bank needs owner-only dispatch. */
   static consteval bool has_frozen_departures() {
-    for (size_t index = 0; index < preset_count_of(); ++index) {
-      const auto departure = preset_departure(index);
-      if (!std::holds_alternative<Segue::Preset::Circle>(departure) &&
-          Segue::Preset::freezes_outgoing(departure))
-        return true;
-    }
-    return false;
+    return any_departure([](const auto &departure) {
+      return !std::holds_alternative<Segue::Preset::Circle>(departure) &&
+             Segue::Preset::freezes_outgoing(departure);
+    });
   }
 
   /** @return Whether a departure drains the source. */
   static consteval bool has_polar_departures() {
-    for (size_t index = 0; index < preset_count_of(); ++index)
-      if (Segue::Preset::polar(preset_departure(index)))
-        return true;
-    return false;
+    return any_departure(Segue::Preset::polar);
   }
 
   /** @return Whether a timed departure reveals the target through a cap. */
   static consteval bool has_circle_departures() {
-    for (size_t index = 0; index < preset_count_of(); ++index) {
-      const auto departure = preset_departure(index);
-      if (std::holds_alternative<Segue::Preset::Circle>(departure) &&
-          Segue::Preset::frames(departure))
-        return true;
-    }
-    return false;
+    return any_departure([](const auto &departure) {
+      return std::holds_alternative<Segue::Preset::Circle>(departure) &&
+             Segue::Preset::frames(departure);
+    });
   }
 
   /** @brief Drives transition progress at fixed simulation time.
@@ -870,10 +870,9 @@ private:
 
   /** @return Whether any authored departure uses a timed transition. */
   static consteval bool has_timed_departures() {
-    for (size_t index = 0; index < preset_count_of(); ++index)
-      if (Segue::Preset::frames(preset_departure(index)) != 0)
-        return true;
-    return false;
+    return any_departure([](const auto &departure) {
+      return Segue::Preset::frames(departure) != 0;
+    });
   }
 
   /** @brief Authored departure validation result. */

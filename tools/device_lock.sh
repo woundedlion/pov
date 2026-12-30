@@ -279,7 +279,7 @@ _hs_try_claim() {
 # hs_device_pin_transit vouches for it; any other unattached pin fails fast.
 hs_device_acquire() {
   local effect=$1 env=$2 eta=$3
-  local waited=0 wait_for forced=0 p port d grace
+  local waited=0 wait_for forced=0 port d grace
   local pin=${HS_TEENSY_PORT:-} pin_seen="" transit="" absent=0 interval
   wait_for=$(_hs_seconds HS_DEVICE_WAIT "${HS_DEVICE_WAIT:-0}") || return 2
   grace=$(_hs_seconds HS_DEVICE_ABSENT_GRACE "$HS_DEVICE_ABSENT_GRACE") || return 2
@@ -340,8 +340,7 @@ hs_device_acquire() {
       echo "device: no Teensy is enumerated; attach/replug the board" >&2
       return 1
     fi
-    for p in $ports; do
-      port=$p
+    for port in $ports; do
       d=$(_hs_lock_dir "$port")
       if _hs_try_claim "$d" "$port" "$effect" "$env" "$eta"; then
         return 0
@@ -350,8 +349,7 @@ hs_device_acquire() {
       fi
     done
     # Stale locks are broken only once every board is busy.
-    for p in $ports; do
-      port=$p
+    for port in $ports; do
       d=$(_hs_lock_dir "$port")
       local token; token=$(_hs_lock_field "$d" token)
       if _hs_lock_is_stale "$d"; then
@@ -367,8 +365,7 @@ hs_device_acquire() {
     if [ "${HS_DEVICE_FORCE:-0}" = "1" ] && [ "$forced" -eq 0 ]; then
       forced=1
       # ports is one board per line; force takes the first.
-      p=${ports%%$'\n'*}
-      port=$p
+      port=${ports%%$'\n'*}
       d=$(_hs_lock_dir "$port")
       if _hs_try_claim "$d" "$port" "$effect" "$env" "$eta"; then
         return 0
@@ -419,14 +416,13 @@ hs_device_release() {
 # and 2 if enumeration fails or the configured pin is unattached.
 hs_device_status() {
   _hs_lock_graces || return 2
-  local ports p port d rc=1
+  local ports port d rc=1
   ports=$(hs_device_ports) || return 2
   if [ -z "$ports" ]; then
     echo "no Teensy is enumerated"
     return 1
   fi
-  for p in $ports; do
-    port=$p
+  for port in $ports; do
     d=$(_hs_lock_dir "$port")
     if [ ! -d "$d" ]; then
       echo "${port} free ($d)"; rc=0

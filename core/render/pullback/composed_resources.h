@@ -247,6 +247,11 @@ struct ParameterSet<ResourceList<Resources...>>
   /// The family keyed `Key`, or void.
   template <ResourceKey Key>
   using Family = typename FamilyOf<Resource<Key>>::Type;
+  /// Parameter family of the source stage, or void.
+  using SourceFamily = Family<"source">;
+  /// Whether the source has a planar weight mix.
+  static constexpr bool HAS_PLANAR =
+      requires { typename SourceFamily::PlanarWeights; };
   /// Whether a resource keyed `Key` is stored.
   template <ResourceKey Key>
   static constexpr bool HAS = !std::is_void_v<Resource<Key>>;

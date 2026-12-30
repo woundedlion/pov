@@ -9,6 +9,7 @@
 
 #include "core/math/scalar_kernels.h"
 #include "core/math/3dmath.h"
+#include "core/platform/rng.h"
 #include "core/color/palette_selection.h"
 #include "core/render/pullback/contract.h"
 #include "core/render/pullback/fields.h"
@@ -425,7 +426,6 @@ private:
 using PaletteMappingWeights = EnumWeights<4>;
 
 using ::HueRotationLutView;
-using ::UNIT_OPEN_MAX;
 using ::prepare_hue_rotation_lut;
 using ::sample_hue_rotation_lut;
 
@@ -495,7 +495,7 @@ palette_mapping_coordinate(float value, PaletteMapping mapping, float frequency,
   if (mapping == PaletteMapping::LINEAR && frequency == 1.0f && offset == 0.0f)
     return value;
   const float phase =
-      math::wrap_t(fminf(value, UNIT_OPEN_MAX) * frequency + offset);
+      math::wrap_t(fminf(value, hs::JUST_BELOW_ONE) * frequency + offset);
   return palette_mapping_curve(phase, mapping);
 }
 
@@ -514,7 +514,7 @@ palette_mapping_coordinate(float value, const PaletteMappingWeights &weights,
     return palette_mapping_coordinate(
         value, static_cast<PaletteMapping>(weights.exact), frequency, offset);
   const float phase =
-      math::wrap_t(fminf(value, UNIT_OPEN_MAX) * frequency + offset);
+      math::wrap_t(fminf(value, hs::JUST_BELOW_ONE) * frequency + offset);
   return palette_mapping_curve(phase, weights);
 }
 
@@ -565,7 +565,7 @@ struct PaletteGapPosition {
 __attribute__((always_inline)) inline PaletteGapPosition
 palette_gap_position(float value, float frequency, float offset, float gap) {
   const float phase =
-      math::wrap_t(fminf(value, UNIT_OPEN_MAX) * frequency + offset);
+      math::wrap_t(fminf(value, hs::JUST_BELOW_ONE) * frequency + offset);
   return {phase, phase * (1.0f + gap)};
 }
 

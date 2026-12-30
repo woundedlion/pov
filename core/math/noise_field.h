@@ -11,10 +11,11 @@
 
 #include <array>
 #include <cmath>
+#include <cstdint>
 
-#include "core/math/geometry.h"
 #include "core/math/math_constants.h"
 #include "core/math/noise_basis.h"
+#include "core/math/periodic.h"
 #include "core/math/3dmath.h"
 #include "core/vendor/FastNoiseLite.h"
 

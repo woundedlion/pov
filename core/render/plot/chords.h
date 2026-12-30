@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <span>
@@ -25,9 +26,12 @@
 #include "core/render/clip.h"
 #include "core/render/plot/cull.h"
 #include "core/render/plot/band_split.h"
+#include "core/render/plot/column_geometry.h"
 #include "core/render/plot/point_route.h"
 #include "core/render/plot/polar_walk.h"
 #include "core/render/plot/raster.h"
+#include "core/render/spacetime.h"
+#include "core/render/spacetime/crossing.h"
 
 namespace Plot {
 

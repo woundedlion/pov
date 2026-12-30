@@ -26,6 +26,14 @@ enum class ProjectionCoverageMode : uint8_t {
   EDGE_FADE_SQUARED = 4 ///< Squared edge fade.
 };
 
+/** @brief Checks whether coverage reads projection edge distance.
+ * @param mode Projection coverage policy.
+ * @return True for edge-fade policies. */
+constexpr bool requires_edge_distance(ProjectionCoverageMode mode) {
+  return mode == ProjectionCoverageMode::EDGE_FADE ||
+         mode == ProjectionCoverageMode::EDGE_FADE_SQUARED;
+}
+
 /** @brief Raw-signal weighting modes consumed by the Sample crossing. */
 enum class WeightMode : uint8_t {
   NONE = 0,      ///< Raw field unweighted.

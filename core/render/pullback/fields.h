@@ -104,7 +104,7 @@ using FieldCurve = Control::FieldCurve;
  */
 struct ParamFieldInfo {
   const char *id;              /**< Stable machine id, kebab-case. */
-  const char *display_name;    /**< Nullable; cosmetic. */
+  const char *display_name;    /**< Optional scalar label, null for enums. */
   float min;                   /**< Float range minimum. */
   float max;                   /**< Float range maximum. */
   float def;                   /**< Float default. */
@@ -229,19 +229,16 @@ numeric_field_info(const Field<Owner> &field,
 
 /** @brief Builds a registered topology selector.
  * @param id Stable field id.
- * @param label Optional display name.
  * @param options Persistent value ids with a count that fits in a byte.
  * @param fallback Default option index.
  * @param gate Topology values that enable the selector.
  * @param blend Whether preview transitions blend the selector.
  * @return Enum schema row. */
-constexpr ParamFieldInfo enum_field_info(const char *id, const char *label,
-                                         std::span<const char *const> options,
-                                         uint8_t fallback,
-                                         TopologyGate gate = {},
-                                         bool blend = false) {
+constexpr ParamFieldInfo
+enum_field_info(const char *id, std::span<const char *const> options,
+                uint8_t fallback, TopologyGate gate = {}, bool blend = false) {
   return {.id = id,
-          .display_name = label,
+          .display_name = nullptr,
           .min = 0.0f,
           .max = 0.0f,
           .def = 0.0f,

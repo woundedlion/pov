@@ -24,6 +24,7 @@
 #include "core/render/shading.h"
 #include "core/render/spacetime/crossing.h"
 #include "core/render/spacetime/pose_table.h"
+#include "core/render/spacetime/surface.h"
 
 /** @file column_forward.h
  * @brief Column-time edges through world stages evaluated point by point. */
@@ -52,14 +53,15 @@ struct PoseAhead {
  *        frame end, in arena storage.
  * @tparam W Canvas width.
  * @tparam PlacementT Render::Placement type.
- * @details Entry `i` holds the placement at fraction `i / (W / 2)`, the time
- * first-arm column `i` and its opposite column share; entry `W / 2` holds the
+ * @details Entry `i` holds the placement at fraction `i / TIMES`, the time
+ * first-arm column `i` and its opposite column share; entry `TIMES` holds the
  * frame end. Other fractions prepare the placement on demand.
  */
 template <int W, typename PlacementT> class PlacementTimes {
 public:
   using AtTime = typename PlacementT::AtTime; ///< Prepared placement.
-  static constexpr int TIMES = W / 2;         ///< Distinct column times.
+  static constexpr int TIMES =
+      Spacetime::SamplingSurface<W>::TIMES; ///< Distinct column times.
 
   /**
    * @brief Prepares every column time.

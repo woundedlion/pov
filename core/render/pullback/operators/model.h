@@ -425,8 +425,8 @@ template <typename Model> consteval auto make_schema() {
   for (size_t index = 0; index < TOPOLOGY.size(); ++index) {
     const auto &topo = TOPOLOGY[index];
     out[FIELD_COUNT + index] =
-        enum_field_info(topo.id, nullptr, {topo.value_ids, topo.value_count},
-                        topo.def, topo.topology_gate, topo.blend);
+        enum_field_info(topo.id, {topo.value_ids, topo.value_count}, topo.def,
+                        topo.topology_gate, topo.blend);
   }
   if constexpr (EXTRA_COUNT > 0)
     for (size_t index = 0; index < EXTRA_COUNT; ++index)

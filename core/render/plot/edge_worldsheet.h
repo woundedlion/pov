@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <limits>
+
+#include "core/math/periodic.h"
 #include "core/render/plot/cull/samplers.h"
 #include "core/render/plot/cull/spans.h"
 #include "core/render/plot/column_bounds.h"

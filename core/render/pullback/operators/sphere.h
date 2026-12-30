@@ -12,6 +12,7 @@
 
 #include "core/math/mobius.h"
 
+#include "core/render/pullback/authored_lens.h"
 #include "core/render/pullback/lens.h"
 #include "core/render/pullback/operators/common.h"
 #include "core/render/pullback/tangent_surface.h"
@@ -332,7 +333,7 @@ using KaleidoscopeSymmetry = Lens::KaleidoscopeSymmetry;
 
 /** @brief Symmetry topology values, in KaleidoscopeSymmetry order. */
 inline constexpr auto &KALEIDOSCOPE_SYMMETRY_IDS =
-    Surface::AUTHORED_SYMMETRY_IDS;
+    Lens::KaleidoscopeParams::SYMMETRY_IDS;
 
 /** @brief Parameter family of sphere.lens.kaleidoscope.v2: the symmetry
     topology alone. */

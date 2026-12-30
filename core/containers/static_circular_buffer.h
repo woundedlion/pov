@@ -10,6 +10,7 @@
  */
 
 #include <array>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -480,17 +481,6 @@ public:
   }
 
   /**
-   * @brief Negation of operator==.
-   * @param a Left buffer.
-   * @param b Right buffer.
-   * @return True if the buffers differ in size or in any element.
-   */
-  friend bool operator!=(const StaticCircularBuffer &a,
-                         const StaticCircularBuffer &b) {
-    return !(a == b);
-  }
-
-  /**
    * @brief Visits live elements from front to back.
    * @tparam Fn Callable accepting each element and its logical index.
    * @param fn Callable invoked once per live element.
@@ -712,53 +702,13 @@ private:
     }
 
     /**
-     * @brief Tests two iterators for inequality.
-     * @param a Left iterator.
-     * @param b Right iterator.
-     * @return True if the iterators are not equal.
-     */
-    friend bool operator!=(const Derived &a, const Derived &b) {
-      return !(a == b);
-    }
-
-    /**
      * @brief Orders two iterators by position.
      * @param a Left iterator.
      * @param b Right iterator.
-     * @return True if a precedes b.
+     * @return Ordering of the logical indices.
      */
-    friend bool operator<(const Derived &a, const Derived &b) {
-      return a.index < b.index;
-    }
-
-    /**
-     * @brief Orders two iterators by position.
-     * @param a Left iterator.
-     * @param b Right iterator.
-     * @return True if a follows b.
-     */
-    friend bool operator>(const Derived &a, const Derived &b) {
-      return a.index > b.index;
-    }
-
-    /**
-     * @brief Orders two iterators by position.
-     * @param a Left iterator.
-     * @param b Right iterator.
-     * @return True if a does not follow b.
-     */
-    friend bool operator<=(const Derived &a, const Derived &b) {
-      return a.index <= b.index;
-    }
-
-    /**
-     * @brief Orders two iterators by position.
-     * @param a Left iterator.
-     * @param b Right iterator.
-     * @return True if a does not precede b.
-     */
-    friend bool operator>=(const Derived &a, const Derived &b) {
-      return a.index >= b.index;
+    friend auto operator<=>(const Derived &a, const Derived &b) {
+      return a.index <=> b.index;
     }
 
   protected:

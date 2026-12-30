@@ -370,7 +370,7 @@ HS_HOT_INLINE inline float nearest_hexagonal_offset(float u, float v, float &x,
                                                     float &y) {
   const auto centered = [](float value) HS_HOT_INLINE {
     if constexpr (Reflected)
-      return (value - floorf(value)) - 0.5f;
+      return math::wrap_t_closed(value) - 0.5f;
     return math::wrap_t(value) - 0.5f;
   };
   const float row = v * math::INV_SQRT_3;

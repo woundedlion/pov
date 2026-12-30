@@ -167,10 +167,11 @@ template <int W, typename SpecT> struct ComposedTraits {
   static_assert(!TEMPORAL_SAMPLING || (W >= 2 && W % 2 == 0),
                 "Column-time sampling requires an even two-arm canvas width");
   /// Parameter family of the effect's sample stage.
-  using SourceFamily = typename Params::template Family<"source">;
+  using SourceFamily = typename Params::SourceFamily;
+  /// Whether the source has a planar weight mix.
+  static constexpr bool HAS_PLANAR = Params::HAS_PLANAR;
   /// Whether the source policy blends authored endpoint fields.
-  static constexpr bool SOURCE_MORPH =
-      SpecT::SOURCE_MORPH || requires { typename SourceFamily::PlanarWeights; };
+  static constexpr bool SOURCE_MORPH = SpecT::SOURCE_MORPH || HAS_PLANAR;
   /// Spatial frame layout with optional column-time retention.
   using SpatialFrame =
       std::conditional_t<TEMPORAL_SAMPLING,
@@ -237,9 +238,7 @@ template <int W, typename SpecT> struct ComposedTraits {
       typename Binding::FrameState>::Type;
   static_assert(!SpecT::FACTORED_COLUMNS || RenderPipeline::LINEAR_COLUMNS,
                 "factored columns require a rotation/projection prefix");
-  static_assert((Metadata::COVERAGE != ProjectionCoverageMode::EDGE_FADE &&
-                 Metadata::COVERAGE !=
-                     ProjectionCoverageMode::EDGE_FADE_SQUARED) ||
+  static_assert(!requires_edge_distance(Metadata::COVERAGE) ||
                     Metadata::EDGE_DISTANCE_AVAILABLE,
                 "edge-fade coverage requires projection edge distance");
   static_assert(!Metadata::DISPLACEMENT || Metadata::PATH_TRACKED,

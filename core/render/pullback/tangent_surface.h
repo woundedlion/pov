@@ -244,27 +244,24 @@ struct PotentialParams {
         {"term-4-type", "term-4-kind", "term-4-l", "term-4-m",
          "term-4-amplitude", "term-4-phase"}};
     static_assert(std::size(IDS) == std::tuple_size_v<decltype(terms)>);
-    const auto enum_field = []<size_t Count>(const char *id, const char *label,
-                                             const char *const(&options)[Count],
-                                             uint8_t fallback,
-                                             TopologyGate gate = {}) {
-      static_assert(Count <= UINT8_MAX);
-      return enum_field_info(id, label, options, fallback, gate);
-    };
+    const auto enum_field =
+        []<size_t Count>(const char *id, const char *const(&options)[Count],
+                         uint8_t fallback, TopologyGate gate = {}) {
+          static_assert(Count <= UINT8_MAX);
+          return enum_field_info(id, options, fallback, gate);
+        };
     constexpr PotentialTermParams DEFAULTS{};
     for (size_t i = 0; i < std::size(IDS); ++i) {
       const auto &ids = IDS[i];
       const size_t base = POTENTIAL_TERM_FIELDS * i;
       const TopologyGate mode{ids[0],
                               live_values(math::tangent_field::TermType::MODE)};
-      fields[base] =
-          enum_field(ids[0], "Term Type", POTENTIAL_TERM_IDS, DEFAULTS.type);
-      fields[base + 1] =
-          enum_field(ids[1], "Kind", POTENTIAL_KIND_IDS, DEFAULTS.kind);
+      fields[base] = enum_field(ids[0], POTENTIAL_TERM_IDS, DEFAULTS.type);
+      fields[base + 1] = enum_field(ids[1], POTENTIAL_KIND_IDS, DEFAULTS.kind);
       fields[base + 2] =
-          enum_field(ids[2], "Degree", HARMONIC_ORDER_IDS, DEFAULTS.l, mode);
+          enum_field(ids[2], HARMONIC_ORDER_IDS, DEFAULTS.l, mode);
       fields[base + 3] =
-          enum_field(ids[3], "Order", HARMONIC_ORDER_IDS, DEFAULTS.m, mode);
+          enum_field(ids[3], HARMONIC_ORDER_IDS, DEFAULTS.m, mode);
       fields[base + 4] = numeric_field_info(
           Field<PotentialTermParams>{ids[4], &PotentialTermParams::amplitude,
                                      "Amplitude", -POTENTIAL_AMPLITUDE_LIMIT,

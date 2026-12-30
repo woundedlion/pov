@@ -684,8 +684,7 @@ struct SurfaceProvider {
    *  radians modulo 2pi; otherwise phase modulo 1. Non-ripple column-time
    *  samples may lie outside the canonical phase range. */
   HS_HOT_INLINE static float phase(const FrameState &frame) {
-    using SurfaceParams = Family;
-    if constexpr (std::is_same_v<SurfaceParams, PeriodicRippleParams>)
+    if constexpr (std::is_same_v<Family, PeriodicRippleParams>)
       return Pullback::Surface::ripple_cycle(
           frame.resources.template get<Key>().phase,
           frame.params.template get<Key>());

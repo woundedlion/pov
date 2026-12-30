@@ -1975,9 +1975,10 @@ private:
                                                 float (&cov)[3], float t01,
                                                 float t02, float t12,
                                                 float z_blend, float lower_dz) {
-    if (lower_dz < 0.25f) {
+    if (lower_dz < ribbon::HEIGHT_BLEND_SPAN) {
       // Fold the lower pair's symmetric overlap into ordinary over.
-      const float blend = math::unit_smoothstep(lower_dz / 0.25f);
+      const float blend =
+          math::unit_smoothstep(lower_dz / ribbon::HEIGHT_BLEND_SPAN);
       const float middle = cov[1] * t01;
       const float bottom = cov[2] * t02 * t12;
       // The upper pair must remain symmetric when those strands swap.
@@ -2512,7 +2513,8 @@ private:
             return ribbon::compose(raw_val[top_i], raw_alpha[top_i],
                                    raw_val[bot_i], raw_alpha[bot_i], dz, t_tb);
           const float caster_val = strand_value(caster, profiles[caster]);
-          const float z_blend = math::smooth_ramp(0.0f, 0.25f, fabsf(dz));
+          const float z_blend =
+              math::smooth_ramp(0.0f, ribbon::HEIGHT_BLEND_SPAN, fabsf(dz));
           return {caster_val,       0.0f,         raw_val[top_i],
                   raw_alpha[top_i], caster_t_top, raw_val[bot_i],
                   raw_alpha[bot_i], caster_t_bot, t_tb,
@@ -2682,8 +2684,9 @@ private:
           const float dz = fabsf(near[rep[0]].z - near[rep[1]].z);
           return ribbon::compose(val[0], cov[0], val[1], cov[1], dz, t01);
         }
-        const float z_blend = math::smooth_ramp(
-            0.0f, 0.25f, fmaxf(0.0f, near[rep[0]].z - near[rep[1]].z));
+        const float z_blend =
+            math::smooth_ramp(0.0f, ribbon::HEIGHT_BLEND_SPAN,
+                              fmaxf(0.0f, near[rep[0]].z - near[rep[1]].z));
         const float lower_dz = fabsf(near[rep[1]].z - near[rep[2]].z);
         return pack_three(val, cov, t01, t02, t12, z_blend, lower_dz);
       }

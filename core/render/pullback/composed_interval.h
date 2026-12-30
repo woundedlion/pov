@@ -185,9 +185,8 @@ HS_SIZE_FLASH_MEMBER inline bool same_interval_family(const Family &a,
 /** @brief Shared preparation for column samples of one frame interval. */
 template <typename Frame> class FrameInterval {
   using Params = decltype(Frame::params);
-  using SourceSelector = typename Params::template Family<"source">;
-  static constexpr bool HAS_PLANAR =
-      requires { typename SourceSelector::PlanarWeights; };
+  using SourceSelector = typename Params::SourceFamily;
+  static constexpr bool HAS_PLANAR = Params::HAS_PLANAR;
 
   const Frame &from;
   const Frame &to;
@@ -377,11 +376,6 @@ private:
       return;
     }
     if (fraction >= 1.0f) {
-      frame.params.visit([&]<typename Resource>(const auto &) {
-        if constexpr (std::is_same_v<typename Resource::Family,
-                                     SphereAnimation::BurstRippleParams>)
-          frame.resources.template get<Resource::KEY>().radial_fraction = -1.0f;
-      });
       bind_mobius_intervals(frame);
       return;
     }

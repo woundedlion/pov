@@ -145,10 +145,8 @@ public:
     }
 
     const HarmonicFrameState current = frame_state();
-    if (!history.initialized)
-      history.capture(current);
     if (!Spacetime::flat_surface()) {
-      draw_columns(canvas, history.previous, current);
+      draw_columns(canvas, history.start_ref(current), current);
     } else {
       const typename RenderPipeline::Frame frame =
           RenderPipeline::prepare(current);

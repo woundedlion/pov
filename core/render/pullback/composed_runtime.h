@@ -127,12 +127,9 @@ class ComposedEffect
   using Registration = ComposedRegistration<ComposedEffect, Traits>;
   using IntervalCache = ComposedIntervalCache<Traits>;
   using Clocks = ComposedClocks<Traits, ComposedEffect>;
-  using SourceResource = typename ComposedDetail::FindResource<
-      "source", typename ParamsT::ResourceTypes>::Type;
-  using SourceSelector =
-      typename ComposedDetail::FamilyOf<SourceResource>::Type;
-  static constexpr bool HAS_PLANAR =
-      requires { typename SourceSelector::PlanarWeights; };
+  using SourceResource = typename ParamsT::template Resource<"source">;
+  using SourceSelector = typename Traits::SourceFamily;
+  static constexpr bool HAS_PLANAR = Traits::HAS_PLANAR;
   static constexpr bool FRAGMENT_SOURCE =
       std::is_same_v<SourceSelector, Source::SphericalKnotworkSourceParams> &&
       Traits::RenderPipeline::Validation::CONSUMES_FRAGMENTS;
@@ -704,8 +701,8 @@ private:
         Metadata::PROJECTION == ProjectionKind::CUBED_SPHERE;
     [[maybe_unused]] constexpr auto uses_edges = [](const auto &value) {
       if constexpr (requires { value.coverage_mode; })
-        return value.coverage_mode >=
-               static_cast<uint8_t>(ProjectionCoverageMode::EDGE_FADE);
+        return requires_edge_distance(
+            static_cast<ProjectionCoverageMode>(value.coverage_mode));
       else if constexpr (requires { value.envelope; })
         return value.envelope ==
                static_cast<uint8_t>(Warp::Envelope::EDGE_FADE);
@@ -714,9 +711,7 @@ private:
     };
     if constexpr (VARIABLE_CUBE && Resource::KIND == ResourceKind::PROJECTION) {
       if (Projection::is_folded_cube(family.layout)) {
-        bool required =
-            Metadata::COVERAGE == ProjectionCoverageMode::EDGE_FADE ||
-            Metadata::COVERAGE == ProjectionCoverageMode::EDGE_FADE_SQUARED;
+        bool required = requires_edge_distance(Metadata::COVERAGE);
         controls.visit([&]<typename Other>(const auto &value) {
           if constexpr (Other::KIND == ResourceKind::WARP ||
                         Other::KIND == ResourceKind::SOURCE)
@@ -1193,11 +1188,9 @@ private:
   }
 
   template <typename Policy> static consteval bool has_departure() {
-    for (size_t index = 0; index < Choreography::authored_preset_count();
-         ++index)
-      if (std::holds_alternative<Policy>(Choreography::preset_departure(index)))
-        return true;
-    return false;
+    return Choreography::any_departure([](const auto &departure) {
+      return std::holds_alternative<Policy>(departure);
+    });
   }
 
   static consteval bool crossfades_keep_source_store() {

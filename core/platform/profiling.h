@@ -253,8 +253,11 @@ inline PlotStalls g_plot_stalls;
 
 /** @brief Enables the Cortex-M7 DWT counters used by stall captures. */
 inline void enable_plot_stall_counters() {
+  constexpr uint32_t CPIEVTENA = 1u << 17;
+  constexpr uint32_t EXCEVTENA = 1u << 18;
+  constexpr uint32_t LSUEVTENA = 1u << 20;
   ARM_DEMCR |= ARM_DEMCR_TRCENA;
-  ARM_DWT_CTRL |= (1u << 17) | (1u << 18) | (1u << 20) | ARM_DWT_CTRL_CYCCNTENA;
+  ARM_DWT_CTRL |= CPIEVTENA | EXCEVTENA | LSUEVTENA | ARM_DWT_CTRL_CYCCNTENA;
 }
 
 /** @brief Reads all four DWT counters at one stage boundary.

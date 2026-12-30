@@ -121,9 +121,8 @@ inline float projection_coverage(uint8_t coverage_mode,
  * @param coverage_mode Checked ProjectionCoverageMode value.
  * @return True for either edge-fade mode. */
 inline bool sample_requires_edge_distance(uint8_t coverage_mode) {
-  const auto mode = static_cast<ProjectionCoverageMode>(coverage_mode);
-  return mode == ProjectionCoverageMode::EDGE_FADE ||
-         mode == ProjectionCoverageMode::EDGE_FADE_SQUARED;
+  return Pullback::requires_edge_distance(
+      static_cast<ProjectionCoverageMode>(coverage_mode));
 }
 
 /** @brief Builds the field carrier from a raw source value under the family's

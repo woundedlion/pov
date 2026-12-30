@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 
+#include "core/math/periodic.h"
 #include "core/math/scalar_kernels.h"
 #include "core/math/spherical.h"
 #include "core/memory.h"
@@ -971,11 +972,11 @@ struct Ornament {
       arc = 0.5f + (sector +
                     copysignf(distance / (2.0f * (*prefix)[steps / 2]), side)) /
                        lobes;
-      arc -= floorf(arc);
+      arc = math::wrap_t_closed(arc);
     }
     const float t = 0.5f + (offset + copysignf(atan2f(foot.y, foot.x), side)) /
                                math::TWO_PI_F;
-    return {sqrtf(best), t - floorf(t), arc, inside};
+    return {sqrtf(best), math::wrap_t_closed(t), arc, inside};
   }
 
   /** @brief Visits transverse intersections on one segment.
@@ -1154,7 +1155,7 @@ struct FaceWeave {
       ang += math::TWO_PI_F;
     const float frac =
         ang * (static_cast<float>(sides) * (1.0f / math::TWO_PI_F));
-    return frac - floorf(frac);
+    return math::wrap_t_closed(frac);
   }
 
   /** @param q Point in polygon face coordinates.
@@ -1171,7 +1172,7 @@ struct FaceWeave {
     const float pos = u * static_cast<float>(RING_Z_SAMPLES);
     const int i0 = static_cast<int>(pos) & (RING_Z_SAMPLES - 1);
     const int i1 = (i0 + 1) & (RING_Z_SAMPLES - 1);
-    const float f = pos - floorf(pos);
+    const float f = math::wrap_t_closed(pos);
     const float z0 = static_cast<float>(ring_z_lut[index][i0]);
     const float z1 = static_cast<float>(ring_z_lut[index][i1]);
     return (z0 + (z1 - z0) * f) * (1.0f / 127.0f);

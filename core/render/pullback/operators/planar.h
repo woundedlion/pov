@@ -157,7 +157,7 @@ struct PlanarSampleParams : SampleCrossingParams {
       PlanarDetail::family_schema<Family::PROJECTED_NOISE,
                                   Source::NoiseSourceParams>(),
       std::array{
-          enum_field_info(PlanarDetail::SPIRAL_COORDINATE_SYSTEM, nullptr,
+          enum_field_info(PlanarDetail::SPIRAL_COORDINATE_SYSTEM,
                           Source::SpiralSourceParams::COORDINATE_SYSTEM_IDS,
                           Source::SpiralSourceParams{}.coordinate_system)});
   static_assert(EXTRA_SCHEMA.size() ==

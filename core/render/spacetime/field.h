@@ -158,9 +158,16 @@ template <typename T> struct Retained {
   /** @brief Previous endpoint, or the current endpoint before priming and on a flat surface.
    * @param end Current endpoint.
    * @return An endpoint value independent of the argument's lifetime. */
-  HS_HOT_INLINE constexpr T start(const T &end) const {
+  HS_HOT_INLINE constexpr T start(const T &end) const { return start_ref(end); }
+
+  /** @brief Borrows the start endpoint until capture or reset.
+   * @param end Current endpoint, alive throughout the borrow.
+   * @return Previous endpoint, or @p end before priming and on a flat surface. */
+  HS_HOT_INLINE constexpr const T &start_ref(const T &end) const & {
     return initialized && !flat_surface() ? previous : end;
   }
+  const T &start_ref(const T &&) const & = delete;
+  const T &start_ref(const T &) const && = delete;
 
   /** @brief Commits an endpoint for the next draw.
    * @param end Endpoint used by this draw. */

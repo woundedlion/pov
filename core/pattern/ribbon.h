@@ -114,6 +114,8 @@ HS_HOT_INLINE inline float transmission_strength(float dz) {
 
 /// Fraction of the shadow span occupied by the underpass fade.
 inline constexpr float SHADOW_GAP = 0.35f;
+/// Elevation difference over which symmetric overlap fades to ordinary over.
+inline constexpr float HEIGHT_BLEND_SPAN = 0.25f;
 
 /** @brief Lower strand transmission at a known shadow strength.
  * @param strength Shadow strength in [0, 1].
@@ -161,7 +163,7 @@ inline Sample compose(float top_val, float top_a, float bot_val, float bot_a,
       return Sample{top_val, 0.0f, bot_val, bot_a, transmission};
     return Sample{bot_val, bot_a};
   }
-  const float z_blend = math::smooth_ramp(0.0f, 0.25f, fabsf(dz));
+  const float z_blend = math::smooth_ramp(0.0f, HEIGHT_BLEND_SPAN, fabsf(dz));
   return {top_val, top_a, bot_val, bot_a, transmission,
           0.0f,    0.0f,  1.0f,    1.0f,  z_blend};
 }

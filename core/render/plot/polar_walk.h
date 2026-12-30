@@ -9,7 +9,11 @@
  */
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
+
+#include "core/color/color.h"
+#include "core/math/periodic.h"
 #include "core/math/pixel_mapping.h"
 #include "core/render/spacetime.h"
 #include "core/render/canvas.h"

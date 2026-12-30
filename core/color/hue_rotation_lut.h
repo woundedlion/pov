@@ -13,10 +13,6 @@
 /** @file hue_rotation_lut.h
  * @brief Palette-coordinate by hue-rotation acceleration. */
 
-/** @brief Largest float below 1: the top of the half-open palette coordinate
- *  the hue-rotation LUT is baked over and sampled at. */
-inline constexpr float UNIT_OPEN_MAX = hs::JUST_BELOW_ONE;
-
 struct HueRotationGamutMask;
 
 /** @brief View over palette-coordinate by hue-rotation colors. */
@@ -205,8 +201,8 @@ prepare_hue_rotation_lut(std::span<Pixel, HueRotationLutView::SIZE> output,
   hue_rotation_steps(cosines, sines);
   for (int value_index = 0; value_index < HueRotationLutView::VALUE_STEPS;
        ++value_index) {
-    const float value =
-        UNIT_OPEN_MAX * value_index / (HueRotationLutView::VALUE_STEPS - 1);
+    const float value = hs::JUST_BELOW_ONE * value_index /
+                        (HueRotationLutView::VALUE_STEPS - 1);
     const HueRotateBase base = make_hue_rotate_base(palette.get(value));
     bake_hue_rotation_row(output.data() +
                               value_index * HueRotationLutView::HUE_STEPS,

@@ -187,13 +187,13 @@ inline bool axial_phase_compatible(const Config &a, const Config &b) {
  *         controls or seed may differ.
  * @param a Previous recipe.
  * @param b Current recipe.
+ * @pre Both recipes are valid.
  * @return Whether both endpoints can be sampled at one column loop phase. */
 inline bool noise_pair_compatible(const Config &a, const Config &b) {
   return same_topology(a, b) && b.source == Pattern::SourceKind::NOISE &&
          b.evaluation == Pattern::Evaluation::DIRECT &&
          a.noise.variant == Pattern::NoiseVariant::CONFIGURED_SINGLE &&
-         b.noise.variant == Pattern::NoiseVariant::CONFIGURED_SINGLE &&
-         a.noise.basis == b.noise.basis && a.noise.contrast == b.noise.contrast;
+         b.noise.variant == Pattern::NoiseVariant::CONFIGURED_SINGLE;
 }
 /** @brief Interpolates controls within one recipe topology.
  * @param a Previous controls.
