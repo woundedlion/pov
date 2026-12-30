@@ -5,7 +5,10 @@
 #pragma once
 
 /** @file
- * @brief Stroke contract test cases and fixtures. */
+ * @brief Scan shader, epilogue and stroke contracts. */
+
+#include <iterator>
+#include <utility>
 
 #include "core/math/scalar_kernels.h"
 #include "tests/scan/context.h"
@@ -13,7 +16,7 @@
 namespace hs_test::scan_tests {
 
 // ============================================================================
-// Scan shader v2 contract, CSG stretch and stroke AA
+// Scan shader, epilogue and stroke contracts
 // ============================================================================
 
 /**
@@ -589,6 +592,168 @@ inline void test_stroke_aa_is_monotone_ramp() {
   HS_EXPECT_TRUE(saw_one);
   HS_EXPECT_TRUE(saw_zero);
   HS_EXPECT_TRUE(saw_mid);
+}
+
+/** @brief Every scan tail preserves shader output and multiplies coverage once. */
+inline void test_scan_epilogue_contract() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const Pixel COLOR(45000, 17000, 32000);
+  constexpr float OPACITY = 0.37f;
+  const auto basis = math::make_basis(math::Quaternion(), math::X_AXIS);
+  SDF::Ring ring(Render::Ring(basis, 1.0f), 0.18f);
+  float knots[9]{};
+  SDF::DistortedRing distorted(Render::Ring(basis, 1.0f), 0.18f, knots, 8,
+                               nullptr);
+  const int8_t SLOTS[1] = {0};
+  Scan::DistortedRingStack::CandidateTable<W, H> stack_table;
+  math::Vector vertices[4];
+  const uint16_t INDICES[4] = {0, 1, 2, 3};
+  for (int i = 0; i < 4; ++i) {
+    const float angle = i * math::PI_F * 0.5f;
+    vertices[i] = (basis.v * cosf(0.7f) +
+                   (basis.u * cosf(angle) + basis.w * sinf(angle)) * sinf(0.7f))
+                      .normalized();
+  }
+  enum class Path { RING, SOLID_FACE, FACE, RING_STACK, RING_GROUP };
+  constexpr std::pair<Path, const char *> PATHS[] = {
+      {Path::RING, "ring"},
+      {Path::SOLID_FACE, "solid face"},
+      {Path::FACE, "face"},
+      {Path::RING_STACK, "ring stack"},
+      {Path::RING_GROUP, "ring group"}};
+  for (const auto &[path, label] : PATHS) {
+    HS_CONTEXT(label);
+    StubEffect effect(W, H);
+    EpilogueCapture capture;
+    std::vector<EpilogueCapture::Point> expected;
+    size_t shaded = 0;
+    {
+      Canvas canvas(effect);
+      SDF::FaceScratchBuffer scratch;
+      SDF::PreparedFace face(vertices, INDICES, scratch,
+                             math::LatitudeGeometry(H), H, &canvas.clip(),
+                             nullptr, SDF::BOUNDS_MARGIN);
+      const auto face_coverage = [&](const math::Vector &point) {
+        const float d = SDF::distance_of(face, point).dist;
+        return Scan::solid_coverage(d, math::TWO_PI_F / W);
+      };
+      auto shader = [&](const math::Vector &point, Fragment &fragment) {
+        HS_EXPECT_PIXEL(fragment.color.color, 0, 0, 0);
+        HS_EXPECT_EQ(fragment.color.alpha, 0.0f);
+        HS_EXPECT_EQ(fragment.age, 0.0f);
+        const size_t variant = shaded++ % 3;
+        if (variant == 0)
+          return;
+        fragment.color =
+            Color4(COLOR, variant == 1 ? Scan::MIN_ALPHA : OPACITY);
+        fragment.age = 7.0f;
+        if (variant == 2) {
+          const float coverage =
+              path == Path::FACE ? face_coverage(point) : fragment.v2;
+          expected.push_back({0, 0, COLOR, 7.0f, OPACITY * coverage});
+        }
+      };
+      if (path == Path::RING)
+        Scan::rasterize<W, H, false>(capture, canvas, ring, shader);
+      else if (path == Path::SOLID_FACE)
+        Scan::rasterize_solid<W, H>(capture, canvas, face,
+                                    Color4(COLOR, OPACITY));
+      else if (path == Path::FACE)
+        Scan::rasterize_face<W, H>(capture, canvas, face, shader);
+      else if (path == Path::RING_STACK)
+        Scan::DistortedRingStack::draw<W, H>(
+            capture, canvas, 1, &distorted, SLOTS, 1, stack_table,
+            [&](int, const math::Vector &point, Fragment &fragment) {
+              shader(point, fragment);
+            });
+      else
+        Scan::RingGroup::draw<W, H>(
+            capture, canvas, &ring, 1,
+            [&](int, const math::Vector &point, Fragment &fragment) {
+              shader(point, fragment);
+            });
+      if (path == Path::SOLID_FACE) {
+        EpilogueCapture reference;
+        Scan::rasterize<W, H, false>(
+            reference, canvas, face,
+            [&](const math::Vector &, Fragment &fragment) {
+              fragment.color = Color4(COLOR, OPACITY);
+            });
+        expected = std::move(reference.points);
+      }
+    }
+    effect.advance_display();
+    HS_EXPECT_GT(capture.points.size(), size_t{20});
+    HS_EXPECT_EQ(capture.points.size(), expected.size());
+    for (size_t index = 0;
+         index < std::min(capture.points.size(), expected.size()); ++index) {
+      const auto &actual = capture.points[index];
+      const auto &want = expected[index];
+      if (path == Path::SOLID_FACE) {
+        HS_EXPECT_EQ(actual.x, want.x);
+        HS_EXPECT_EQ(actual.y, want.y);
+      }
+      HS_EXPECT_PIXEL(actual.color, want.color.r, want.color.g, want.color.b);
+      HS_EXPECT_EQ(actual.age, want.age);
+      HS_EXPECT_NEAR(actual.alpha, want.alpha, 1e-5f);
+    }
+  }
+}
+
+// A ScanRef erases only pipelines whose world stages leave points unmoved.
+static_assert(Scan::leaves_world_unmoved<Pipeline<96, 48>>);
+static_assert(!Scan::leaves_world_unmoved<
+              Pipeline<96, 48, Filter::World::Replicate<96>>>);
+static_assert(!Scan::leaves_world_unmoved<PipelineRef>);
+static_assert(Scan::leaves_world_unmoved<Scan::ScanRef>);
+static_assert(std::is_constructible_v<Scan::ScanRef, Pipeline<96, 48> &>);
+static_assert(!std::is_constructible_v<
+              Scan::ScanRef, Pipeline<96, 48, Filter::World::Replicate<96>> &>);
+static_assert(!std::is_constructible_v<Scan::ScanRef, PipelineRef &>);
+
+/** @brief Replicated solid source pixels survive destination-band clipping. */
+inline void test_replicated_clip_matches_full_frame() {
+  constexpr int W = 96, H = 48;
+  const Color4 COLOR(Pixel(50000, 30000, 10000), 0.8f);
+  const math::Vector NORMAL(0, 0, -1);
+  const math::Basis basis = math::make_basis(math::Quaternion(), NORMAL);
+  constexpr std::pair<int, int> BANDS[] = {
+      {0, W},     {0, W / 2},         {W / 2, W},
+      {0, W / 3}, {W / 3, 2 * W / 3}, {2 * W / 3, W}};
+  for (int count : {2, 3}) {
+    std::vector<Pixel> expected(W * H);
+    for (size_t band = 0; band < std::size(BANDS); ++band) {
+      const auto [x0, x1] = BANDS[band];
+      StubEffect effect(W, H);
+      effect.set_margin(0);
+      effect.set_clip(0, H, x0, x1);
+      Pipeline<W, H, Filter::World::Replicate<W>> pipeline(count);
+      {
+        Canvas canvas(effect);
+        SDF::PlanarPolygon shape(Render::Polygon(basis, 0.2f, 5));
+        Scan::rasterize_solid<W, H>(pipeline, canvas, shape, COLOR);
+      }
+      effect.advance_display();
+      int lit = 0;
+      for (int y = 0; y < H; ++y) {
+        for (int x = 0; x < W; ++x) {
+          const Pixel actual = effect.get_pixel(x, y);
+          if (band == 0) {
+            expected[y * W + x] = actual;
+            if (x < W / 2 && !is_black(actual))
+              ++lit;
+          } else {
+            const Pixel want =
+                x >= x0 && x < x1 ? expected[y * W + x] : Pixel(0, 0, 0);
+            HS_EXPECT_PIXEL(actual, want.r, want.g, want.b);
+          }
+        }
+      }
+      if (band == 0)
+        HS_EXPECT_GT(lit, 0);
+    }
+  }
 }
 
 } // namespace hs_test::scan_tests

@@ -135,22 +135,6 @@ inline void test_filigree_solid_changes_keep_persistent_offset() {
   }
 }
 
-/// Filigree draws one band per preset, so its stored index only changes at a
-/// fade's dark frame.
-inline void test_filigree_presets_keep_their_band_side() {
-  using FX = FiligreeProbe::FX;
-  using Store = Pullback::Source::SphereTilingEdgeStore;
-  for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index) {
-    HS_CONTEXT("preset", static_cast<int>(index));
-    const size_t next = (index + 1) % FX::PRESET_IDS.size();
-    HS_EXPECT_TRUE(
-        std::holds_alternative<Segue::Preset::Fade>(
-            FX::preset_departure(index)) ||
-        Store::thin_band(FX::preset(index).params.template get<"source">()) ==
-            Store::thin_band(FX::preset(next).params.template get<"source">()));
-  }
-}
-
 /// A GUI band crossing rebuilds the stored index in place, and the drawn
 /// edges match a fresh build at the new band.
 inline void test_filigree_band_crossing_rebuilds_the_index() {

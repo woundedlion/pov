@@ -376,9 +376,12 @@ inline void test_random_vector_distribution() {
   HS_EXPECT_NEAR(sx / N, 0.0f, 0.08f);
   HS_EXPECT_NEAR(sy / N, 0.0f, 0.08f);
   HS_EXPECT_NEAR(sz / N, 0.0f, 0.08f);
-  HS_EXPECT_TRUE(posx > N * 4 / 10 && posx < N * 6 / 10);
-  HS_EXPECT_TRUE(posy > N * 4 / 10 && posy < N * 6 / 10);
-  HS_EXPECT_TRUE(posz > N * 4 / 10 && posz < N * 6 / 10);
+  HS_EXPECT_GT(posx, N * 4 / 10);
+  HS_EXPECT_LT(posx, N * 6 / 10);
+  HS_EXPECT_GT(posy, N * 4 / 10);
+  HS_EXPECT_LT(posy, N * 6 / 10);
+  HS_EXPECT_GT(posz, N * 4 / 10);
+  HS_EXPECT_LT(posz, N * 6 / 10);
   for (int count : abs_bins) {
     HS_EXPECT_GE(count, MIN_BIN_SIZE);
     HS_EXPECT_LE(count, MAX_BIN_SIZE);
@@ -677,8 +680,10 @@ inline void test_wrap_float() {
   HS_EXPECT_EQ(math::wrap(-1e-7f, 8.0f), 0.0f);
 
   for (int i = -30; i <= 30; ++i) {
+    HS_CONTEXT("sample", i);
     float w = math::wrap(i * 0.37f, 2.0f);
-    HS_EXPECT_TRUE(w >= 0.0f && w < 2.0f);
+    HS_EXPECT_GE(w, 0.0f);
+    HS_EXPECT_LT(w, 2.0f);
   }
 }
 
@@ -694,11 +699,14 @@ inline void test_wrap_t() {
   // Tiny negative t: t - floorf(t) rounds up to exactly 1.0f, which the guard
   // must fold back to 0 to keep the half-open [0, 1) contract.
   float tiny = math::wrap_t(-1e-8f);
-  HS_EXPECT_TRUE(tiny >= 0.0f && tiny < 1.0f);
+  HS_EXPECT_GE(tiny, 0.0f);
+  HS_EXPECT_LT(tiny, 1.0f);
   HS_EXPECT_NEAR(tiny, 0.0f, 1e-6f);
   for (int i = -50; i <= 50; ++i) {
+    HS_CONTEXT("sample", i);
     float w = math::wrap_t(i * 0.13f);
-    HS_EXPECT_TRUE(w >= 0.0f && w < 1.0f);
+    HS_EXPECT_GE(w, 0.0f);
+    HS_EXPECT_LT(w, 1.0f);
   }
 }
 
@@ -715,8 +723,10 @@ inline void test_wrap_int() {
   HS_EXPECT_EQ(math::wrap(-1, 5), 4);
   HS_EXPECT_EQ(math::wrap(-6, 5), 4);
   for (int i = -17; i <= 17; ++i) {
+    HS_CONTEXT("sample", i);
     int w = math::wrap(i, 6);
-    HS_EXPECT_TRUE(w >= 0 && w < 6);
+    HS_EXPECT_GE(w, 0);
+    HS_EXPECT_LT(w, 6);
   }
   // A non-positive modulus returns x rather than dividing: [0, m) is empty and
   // INT_MIN % -1 would overflow.
@@ -762,8 +772,10 @@ inline void test_fast_wrap() {
   HS_EXPECT_EQ(math::fast_wrap(0, LARGE), 0);
   HS_EXPECT_EQ(math::fast_wrap(LARGE, LARGE), 0);
   for (int x = -W; x < 2 * W; ++x) {
+    HS_CONTEXT("sample", x);
     int w = math::fast_wrap(x, W);
-    HS_EXPECT_TRUE(w >= 0 && w < W);
+    HS_EXPECT_GE(w, 0);
+    HS_EXPECT_LT(w, W);
   }
 }
 
@@ -783,8 +795,10 @@ inline void test_fast_wrap_float() {
   // -1e-9f + 8.0f is exactly 8.0f in float; the fold must return 0.
   HS_EXPECT_EQ(math::fast_wrap(-1e-9f, W), 0.0f);
   for (int i = -79; i < 160; ++i) {
+    HS_CONTEXT("sample", i);
     float w = math::fast_wrap(i * 0.1f, W);
-    HS_EXPECT_TRUE(w >= 0.0f && w < PERIOD);
+    HS_EXPECT_GE(w, 0.0f);
+    HS_EXPECT_LT(w, PERIOD);
   }
 }
 
@@ -810,8 +824,10 @@ inline void test_shortest_distance() {
   HS_EXPECT_NEAR(math::shortest_distance(1.0f, 9.0f, 10.0f), 2.0f, 1e-5f);
   HS_EXPECT_NEAR(math::shortest_distance(0.0f, 5.0f, 10.0f), 5.0f, 1e-5f);
   for (int i = 0; i < 20; ++i) {
+    HS_CONTEXT("sample", i);
     float d = math::shortest_distance(i * 0.5f, 3.3f, 10.0f);
-    HS_EXPECT_TRUE(d >= 0.0f && d <= 5.0f + 1e-5f);
+    HS_EXPECT_GE(d, 0.0f);
+    HS_EXPECT_LE(d, 5.0f + 1e-5f);
   }
 }
 

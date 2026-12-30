@@ -118,8 +118,9 @@ inline void test_quintic_kernel() {
 
   float prev = -1.0f;
   for (int i = 0; i <= 200; ++i) {
+    HS_CONTEXT("sample", i);
     float v = math::quintic_kernel(i / 200.0f);
-    HS_EXPECT_TRUE(v >= prev);
+    HS_EXPECT_GE(v, prev);
     prev = v;
   }
 
@@ -129,8 +130,8 @@ inline void test_quintic_kernel() {
   // Quintic endpoint increments are cubic in the step size.
   float dl = math::quintic_kernel(0.01f) - math::quintic_kernel(0.0f);
   float dr = math::quintic_kernel(1.0f) - math::quintic_kernel(0.99f);
-  HS_EXPECT_TRUE(std::abs(dl) < 2e-5f);
-  HS_EXPECT_TRUE(std::abs(dr) < 2e-5f);
+  HS_EXPECT_LT(std::abs(dl), 2e-5f);
+  HS_EXPECT_LT(std::abs(dr), 2e-5f);
 }
 
 // ============================================================================
@@ -237,10 +238,12 @@ inline void test_diamond_angle() {
   // Strictly increasing over one counter-clockwise turn, always in [0, 4).
   float prev = -1.0f;
   for (int i = 0; i < 1024; ++i) {
+    HS_CONTEXT("sample", i);
     float a = (i * 2.0f * math::PI_F) / 1024.0f;
     float d = math::diamond_angle(std::sin(a), std::cos(a));
-    HS_EXPECT_TRUE(d >= 0.0f && d < 4.0f);
-    HS_EXPECT_TRUE(d > prev);
+    HS_EXPECT_GE(d, 0.0f);
+    HS_EXPECT_LT(d, 4.0f);
+    HS_EXPECT_GT(d, prev);
     prev = d;
   }
 
@@ -249,7 +252,8 @@ inline void test_diamond_angle() {
   // Fourth-quadrant seam: y -> 0- with x > 0 must stay inside [0, 4).
   for (float y : {-1e-3f, -1e-6f, -1e-9f, -1e-12f, -1e-20f, -1e-30f}) {
     float d = math::diamond_angle(y, 1.0f);
-    HS_EXPECT_TRUE(d >= 0.0f && d < 4.0f);
+    HS_EXPECT_GE(d, 0.0f);
+    HS_EXPECT_LT(d, 4.0f);
   }
 }
 
@@ -1121,18 +1125,19 @@ inline void test_least_parallel_axis() {
     for (float sign : {-1.0f, 1.0f}) {
       const math::Vector v(sign * x, std::sqrt(1.0f - x * x), 0.0f);
       const math::Vector c = math::cross(math::least_parallel_axis(v), v);
-      HS_EXPECT_TRUE(math::dot(c, c) >= 1e-4f);
+      HS_EXPECT_GE(math::dot(c, c), 1e-4f);
     }
   }
 
   for (int i = 0; i <= 128; ++i) {
     for (int j = 0; j <= 128; ++j) {
+      HS_CONTEXT("sample", i, j);
       float phi = (i * math::PI_F) / 128.0f;
       float theta = (j * 2.0f * math::PI_F) / 128.0f;
       math::Vector v(std::sin(phi) * std::cos(theta), std::cos(phi),
                      std::sin(phi) * std::sin(theta));
       math::Vector c = math::cross(math::least_parallel_axis(v), v);
-      HS_EXPECT_TRUE(math::dot(c, c) >= 1e-4f);
+      HS_EXPECT_GE(math::dot(c, c), 1e-4f);
       math::Vector t = math::perpendicular_axis(v);
       HS_EXPECT_NEAR(math::dot(t, t), 1.0f, 1e-5f);
       HS_EXPECT_NEAR(math::dot(t, v), 0.0f, 1e-6f);
@@ -1761,7 +1766,7 @@ inline void test_project_div_conventions() {
   // direction.
   math::Complex inf_dir =
       math::project_div(math::Complex(1, 0), math::Complex(0, 0));
-  HS_EXPECT_TRUE(std::abs(inf_dir.re) > 1e3f);
+  HS_EXPECT_GT(std::abs(inf_dir.re), 1e3f);
 
   // A saturating quotient over a nonzero divisor keeps the quotient's
   // direction: 1e4 / -i = 1e4 i.
@@ -1916,7 +1921,7 @@ inline void test_gnomonic_roundtrip() {
 
   // Near-equator inputs get clamped to STEREO_INF
   math::Complex zEq = projections::gnomonic(math::Vector(1.0f, 1e-10f, 0.0f));
-  HS_EXPECT_TRUE(std::abs(zEq.re) >= projections::STEREO_INF - 1.0f);
+  HS_EXPECT_GE(std::abs(zEq.re), projections::STEREO_INF - 1.0f);
 
   // Below |v.y| ~2e-4 the inverse snaps to the equator; below ~1e-4 the
   // forward projection also clamps to STEREO_INF.
@@ -1966,8 +1971,10 @@ inline void test_wrap_index() {
   HS_EXPECT_NEAR(wrap_index(-static_cast<float>(M) + 0.25f, M), 0.25f, 1e-3f);
 
   for (int i = -3 * M; i <= 3 * M; ++i) {
+    HS_CONTEXT("sample", i);
     float w = wrap_index(i * 0.5f, M);
-    HS_EXPECT_TRUE(w >= 0.0f && w < static_cast<float>(M));
+    HS_EXPECT_GE(w, 0.0f);
+    HS_EXPECT_LT(w, static_cast<float>(M));
   }
 }
 

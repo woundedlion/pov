@@ -14,8 +14,12 @@
 #include <cmath>
 #include <concepts>
 #include <cstdio>
+#include <span>
 
 namespace hs_test::shader_chain_tests {
+
+using effects_tests::SMALL_H;
+using effects_tests::SMALL_W;
 
 /** @brief Late-bound temporal storage retains two fragment geometry recipes. */
 inline void test_shader_chain_late_fragment_cache_binding() {
@@ -128,7 +132,7 @@ inline void test_shader_chain_segue_preview() {
   };
   auto lit = [&](int first, int end) {
     for (int y = first; y < end; ++y)
-      for (int x = 0; x < 96; ++x) {
+      for (int x = 0; x < SMALL_W; ++x) {
         const Pixel p = chain.get_pixel(x, y);
         if (!is_black(p))
           return true;
@@ -143,18 +147,18 @@ inline void test_shader_chain_segue_preview() {
   draw();
   HS_EXPECT_TRUE(lit(5, 15));
   HS_EXPECT_FALSE(lit(0, 4));
-  HS_EXPECT_FALSE(lit(16, 20));
+  HS_EXPECT_FALSE(lit(16, SMALL_H));
   HS_EXPECT_EQ(preview(1.0f, 0.0f), ParamSetResult::APPLIED);
   HS_EXPECT_EQ(preview(1.0f, 1.1f), ParamSetResult::INADMISSIBLE);
   draw();
-  HS_EXPECT_FALSE(lit(0, 20));
+  HS_EXPECT_FALSE(lit(0, SMALL_H));
   HS_EXPECT_EQ(preview(0.0f, 1.0f), ParamSetResult::APPLIED);
   draw();
-  HS_EXPECT_FALSE(lit(0, 20));
+  HS_EXPECT_FALSE(lit(0, SMALL_H));
   HS_EXPECT_EQ(chain.update_parameters({}), ParamSetResult::APPLIED);
   draw();
   HS_EXPECT_TRUE(lit(0, 4));
-  HS_EXPECT_TRUE(lit(16, 20));
+  HS_EXPECT_TRUE(lit(16, SMALL_H));
 }
 
 /** @brief Every curve and cell glow region read of Knotwork shades alike on
@@ -189,7 +193,7 @@ inline void test_shader_chain_knotwork_fragment_coordinate() {
   };
   if (!expect_compiled(chain.set_chain(STRAND)))
     return;
-  const auto params = Knotwork<96, 20>::initial_params();
+  const auto params = Knotwork<SMALL_W, SMALL_H>::initial_params();
   auto &program = WB::program(chain);
   param_as<In::Op::RotateChainParams>(program, 0).wander = 0;
   auto &source = param_as<Source::Params>(program, 1);
@@ -358,7 +362,7 @@ inline void test_shader_chain_paired_reader_shares_source_endpoint() {
     return;
   auto &program = WB::program(chain);
   param_as<Source::Params>(program, 0) =
-      Knotwork<96, 20>::initial_params().template get<"source">();
+      Knotwork<SMALL_W, SMALL_H>::initial_params().template get<"source">();
   const auto pair = [&](Pattern::KnotworkOutput output, uint8_t read,
                         float repeats) {
     const ShaderChainParameterWrite WRITES[] = {
@@ -425,7 +429,7 @@ struct AffineThroughMirrorSpec : AlienCoreSpec {
 
 /** @brief AlienCore's preset over `AffineThroughMirrorSpec`. */
 struct AffineThroughMirrorProbe
-    : Pullback::ComposedEffect<96, 20, AffineThroughMirrorProbe,
+    : Pullback::ComposedEffect<SMALL_W, SMALL_H, AffineThroughMirrorProbe,
                                AffineThroughMirrorSpec,
                                Control::HookOwnership::INHERITED> {
   /// Snapshot layout version of the probe.
@@ -434,7 +438,7 @@ struct AffineThroughMirrorProbe
   static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
   /// AlienCore's initial parameters.
   static constexpr auto PRESETS = [] {
-    const auto alien = AlienCore<96, 20>::initial_params();
+    const auto alien = AlienCore<SMALL_W, SMALL_H>::initial_params();
     std::array<PresetEntry<Params>, 1> rows{};
     auto &params = rows[0].params;
     params.template get<"projection">() = alien.template get<"projection">();
@@ -536,7 +540,7 @@ void check_composed_frame_parity(typename FX::Params params) {
 
 /** @brief Interpreter shading matches compiled AlienCore. */
 inline void test_shader_chain_composed_frame_parity() {
-  using FX = AlienCore<96, 20>;
+  using FX = AlienCore<SMALL_W, SMALL_H>;
   check_composed_frame_parity<FX, false>(FX::initial_params());
 }
 
@@ -550,7 +554,7 @@ inline void test_shader_chain_composed_frame_parity_affine_through_warp() {
 /// The default effect registers its schema and accepts coverage edits.
 inline void test_shader_chain_effect_registers_params() {
   reset_globals();
-  ShaderChain<96, 20> effect;
+  ShaderChain<SMALL_W, SMALL_H> effect;
   effect.init();
   HS_EXPECT_TRUE(effect.strobe_columns());
   size_t expected = 0;
@@ -590,13 +594,13 @@ inline void test_shader_chain_effect_registers_params() {
                static_cast<uint8_t>(In::Op::ProjectionCoverageMode::EDGE_FADE));
 
   hs_test::run_frames(effect, 4);
-  HS_EXPECT_GT((frame_energy<96, 20>(effect)), 0u);
+  HS_EXPECT_GT((frame_energy<SMALL_W, SMALL_H>(effect)), 0u);
 }
 
 /// Invalid axis edits and failed batches leave requested values intact.
 inline void test_shader_chain_parameter_admission() {
   reset_globals();
-  ShaderChain<96, 20> effect;
+  ShaderChain<SMALL_W, SMALL_H> effect;
   effect.init();
   const In::ChainEntryRequest CHAIN[] = {
       {"lens", "sphere.lens.mobius.v3"},
@@ -715,7 +719,7 @@ inline void test_shader_chain_edge_distance_admission() {
     HS_EXPECT_GE(checked, 9u);
   }(In::OperatorModels{});
   reset_globals();
-  ShaderChain<96, 20> effect;
+  ShaderChain<SMALL_W, SMALL_H> effect;
   effect.init();
   const In::ChainEntryRequest CHAIN[] = {
       {"project", "project.folded-sinusoidal.v2"},
@@ -1029,7 +1033,7 @@ inline void test_shader_chain_manual_write_ends_preview() {
 /// Changing an instance name refreshes the schema and parameter names.
 inline void test_shader_chain_effect_rebind_generation() {
   reset_globals();
-  ShaderChain<96, 20> effect;
+  ShaderChain<SMALL_W, SMALL_H> effect;
   effect.init();
   const uint32_t initial = effect.getParameterSchemaGeneration();
   const In::ChainEntryRequest EDITED[] = {
@@ -1051,7 +1055,7 @@ inline void test_shader_chain_effect_rebind_generation() {
 /// A refused chain preserves the schema and renders the committed program.
 inline void test_shader_chain_effect_refusal_keeps_schema() {
   reset_globals();
-  ShaderChain<96, 20> effect;
+  ShaderChain<SMALL_W, SMALL_H> effect;
   effect.init();
   const uint32_t committed = effect.getParameterSchemaGeneration();
   const size_t param_count = effect.getParameters().size();
@@ -1068,7 +1072,7 @@ inline void test_shader_chain_effect_refusal_keeps_schema() {
   HS_EXPECT_EQ(effect.getParameters().size(), param_count);
   HS_EXPECT_TRUE(effect.getParameters().find("camera.wander") != nullptr);
   hs_test::run_frames(effect, 2);
-  HS_EXPECT_GT((frame_energy<96, 20>(effect)), 0u);
+  HS_EXPECT_GT((frame_energy<SMALL_W, SMALL_H>(effect)), 0u);
 }
 
 /** @brief Pause gates preset selection only: chain clocks and the visible
@@ -1100,7 +1104,7 @@ inline void test_shader_chain_pause_semantics() {
       wander_before);
   const Pixel color_after = WB::palette_color(effect, 0.25f);
   HS_EXPECT_TRUE(color_after != color_before);
-  HS_EXPECT_GT((frame_energy<96, 20>(effect)), 0u);
+  HS_EXPECT_GT((frame_energy<SMALL_W, SMALL_H>(effect)), 0u);
 }
 
 /**
@@ -1110,10 +1114,8 @@ inline void test_shader_chain_pause_semantics() {
  * @return Every displayed frame.
  */
 inline RenderRun
-shader_chain_instantaneous_run(const ClipSchedule<96, 20> *clips) {
+shader_chain_instantaneous_run(const ClipSchedule<SMALL_W, SMALL_H> *clips) {
   using WB = ShaderChainWhiteBox;
-  constexpr int W = 96;
-  constexpr int H = 20;
   reset_globals();
   const ScopedTemporalSampling instantaneous(false);
   HS_EXPECT_TRUE(Spacetime::flat_surface());
@@ -1139,7 +1141,7 @@ shader_chain_instantaneous_run(const ClipSchedule<96, 20> *clips) {
     }
     chain.draw_frame();
     chain.advance_display();
-    record_frame<W, H>(run, chain);
+    record_frame<SMALL_W, SMALL_H>(run, chain);
   }
   hs::clear_mock_time();
   return run;
@@ -1149,11 +1151,14 @@ shader_chain_instantaneous_run(const ClipSchedule<96, 20> *clips) {
  *  programs, and its clipped frames match the unclipped render inside each
  *  clip. */
 inline void test_shader_chain_instantaneous_clips_match_full_render() {
-  constexpr ClipSchedule<96, 20> CLIPS{20};
+  constexpr ClipSchedule<SMALL_W, SMALL_H> CLIPS{20};
   const RenderRun full = shader_chain_instantaneous_run(nullptr);
   expect_lit("ShaderChain 96x20", full);
+  HS_EXPECT_GT(
+      count_lit(std::span<const Pixel>(full.frames).last(SMALL_W * SMALL_H)),
+      size_t{0});
   const RenderRun clipped = shader_chain_instantaneous_run(&CLIPS);
-  expect_clip_matches_full<96, 20>(
+  expect_clip_matches_full<SMALL_W, SMALL_H>(
       "ShaderChain 96x20 clips", full, clipped,
       [&](int frame) { return CLIPS.window(frame); });
   print_render_hash("ShaderChain-96x20", "full", full.fold.hash);
@@ -1185,7 +1190,7 @@ inline void test_shader_chain_departure_replay() {
   };
   const auto draw = [&](int step) {
     draw_pinned_frame(chain, step);
-    return frame_hash<96, 20>(chain);
+    return frame_hash<SMALL_W, SMALL_H>(chain);
   };
   draw(0);
   const size_t warmed = persistent_arena.get_offset();
@@ -1296,7 +1301,7 @@ inline void test_shader_chain_circle_fidelity_toggle() {
     const ScopedTemporalSampling sampling(true);
     draw_pinned_frame(chain, LAST);
     std::vector<Pixel> pixels;
-    capture_frame<96, 20>(chain, pixels);
+    capture_frame<SMALL_W, SMALL_H>(chain, pixels);
     return pixels;
   };
   const auto expected = redraw(false);
@@ -1334,7 +1339,7 @@ inline void test_shader_chain_circle() {
       if (seek)
         ShaderChainWhiteBox::clear_history(chain);
       draw_pinned_frame(chain, step);
-      record_frame<96, 20>(run, chain);
+      record_frame<SMALL_W, SMALL_H>(run, chain);
     }
     return run.frames;
   };
@@ -1357,15 +1362,16 @@ inline void test_shader_chain_circle() {
       int worst_blend = 0;
       for (int step = 0; step <= 8; ++step) {
         const float radius = math::PI_F * math::ease_in_sin(step / 8.0f);
-        const float half_width = std::min(
-            {antialias * (math::PI_F / 40.0f), radius, math::PI_F - radius});
+        const float half_width =
+            std::min({antialias * math::PI_F / (2.0f * SMALL_H), radius,
+                      math::PI_F - radius});
         const float inner = cosf(radius - half_width);
         const float outer = cosf(radius + half_width);
-        for (int y = 0; y < 20; ++y)
-          for (int x = 0; x < 96; ++x) {
-            const int pixel = y * 96 + x;
-            const int index = step * 96 * 20 + pixel;
-            const float z = math::pixel_to_vector<96, 20>(x, y).z;
+        for (int y = 0; y < SMALL_H; ++y)
+          for (int x = 0; x < SMALL_W; ++x) {
+            const int pixel = y * SMALL_W + x;
+            const int index = step * SMALL_W * SMALL_H + pixel;
+            const float z = math::pixel_to_vector<SMALL_W, SMALL_H>(x, y).z;
             const auto &old = from[freeze ? pixel : index];
             const auto &next = to[index];
             const auto &actual = circle[index];
@@ -1420,12 +1426,13 @@ inline Pixel chain_pixel_at_spin(ShaderChainWhiteBox::FX &chain,
 inline int chain_column_gap(ShaderChainWhiteBox::FX &chain, int x,
                             float angle) {
   int worst = 0;
-  for (int y = 0; y < 20; ++y)
+  for (int y = 0; y < SMALL_H; ++y)
     worst = std::max<int>(
-        worst, max_channel_gap(
-                   chain.get_pixel(x, y),
-                   chain_pixel_at_spin(
-                       chain, math::pixel_to_vector<96, 20>(x, y), angle)));
+        worst,
+        max_channel_gap(
+            chain.get_pixel(x, y),
+            chain_pixel_at_spin(
+                chain, math::pixel_to_vector<SMALL_W, SMALL_H>(x, y), angle)));
   return worst;
 }
 
@@ -1447,9 +1454,10 @@ inline void test_shader_chain_columns_follow_sweep_time() {
     if (draw > 2 && draw < 123)
       continue;
     HS_CONTEXT("draw", draw);
-    for (int x = 0; x < 96; ++x) {
+    for (int x = 0; x < SMALL_W; ++x) {
       const float time =
-          draw == 0 ? 1.0f : draw + Spacetime::SamplingSurface<96>::time(x);
+          draw == 0 ? 1.0f
+                    : draw + Spacetime::SamplingSurface<SMALL_W>::time(x);
       worst = std::max(worst, chain_column_gap(chain, x, CHAIN_SPIN * time));
       held =
           std::max(held, chain_column_gap(chain, x, CHAIN_SPIN * (draw + 1)));
@@ -1465,8 +1473,8 @@ inline void test_shader_chain_columns_follow_sweep_time() {
 /** @brief Segmented ShaderChain engines, including clips crossing both arm
  *  boundaries, draw the same pixels as one full-frame engine. */
 inline void test_shader_chain_segmented_matches_single_engine() {
-  expect_segments_match_single_engine<ShaderChainWhiteBox::FX, 96, 20>(
-      12, spin_default_chain);
+  expect_segments_match_single_engine<ShaderChainWhiteBox::FX, SMALL_W,
+                                      SMALL_H>(12, spin_default_chain);
 }
 
 /** @brief Evaluates the premultiplied endpoint color of a pixel.
@@ -1478,7 +1486,7 @@ inline void test_shader_chain_segmented_matches_single_engine() {
 inline Pixel endpoint_pixel(const ShaderChainWhiteBox::FX &chain,
                             const In::FrameContext &ctx, int x, int y) {
   const Color4 color = ShaderChainWhiteBox::program(chain).evaluate(
-      math::pixel_to_vector<96, 20>(x, y), ctx);
+      math::pixel_to_vector<SMALL_W, SMALL_H>(x, y), ctx);
   return color.color * color.alpha;
 }
 
@@ -1492,8 +1500,8 @@ inline void test_shader_chain_discrete_changes_reset_history() {
   const auto current_gap = [&] {
     const In::FrameContext ctx = WB::frame_context(chain);
     int worst = 0;
-    for (int x = 0; x < 96; ++x)
-      for (int y = 0; y < 20; ++y)
+    for (int x = 0; x < SMALL_W; ++x)
+      for (int y = 0; y < SMALL_H; ++y)
         worst = std::max<int>(
             worst, max_channel_gap(chain.get_pixel(x, y),
                                    endpoint_pixel(chain, ctx, x, y)));
@@ -1538,10 +1546,11 @@ inline void test_shader_chain_fidelity_toggle_keeps_history() {
     HS_CONTEXT("draw", draw);
     const ScopedTemporalSampling sampling(enabled);
     draw_pinned_frame(chain, draw);
-    for (int x = 0; x < 96; ++x) {
-      const float time = draw == 0 || !enabled
-                             ? draw + 1.0f
-                             : draw + Spacetime::SamplingSurface<96>::time(x);
+    for (int x = 0; x < SMALL_W; ++x) {
+      const float time =
+          draw == 0 || !enabled
+              ? draw + 1.0f
+              : draw + Spacetime::SamplingSurface<SMALL_W>::time(x);
       worst = std::max(worst, chain_column_gap(chain, x, CHAIN_SPIN * time));
     }
     ++draw;
@@ -1556,10 +1565,10 @@ inline void test_shader_chain_fidelity_toggle_keeps_history() {
  * @return Row-major endpoint pixels. */
 inline std::vector<Pixel> capture_endpoint(ShaderChainWhiteBox::FX &chain,
                                            const In::FrameContext &ctx) {
-  std::vector<Pixel> pixels(96 * 20);
-  for (int x = 0; x < 96; ++x)
-    for (int y = 0; y < 20; ++y)
-      pixels[y * 96 + x] = endpoint_pixel(chain, ctx, x, y);
+  std::vector<Pixel> pixels(SMALL_W * SMALL_H);
+  for (int x = 0; x < SMALL_W; ++x)
+    for (int y = 0; y < SMALL_H; ++y)
+      pixels[y * SMALL_W + x] = endpoint_pixel(chain, ctx, x, y);
   return pixels;
 }
 
@@ -1573,11 +1582,11 @@ inline std::pair<int, int> frame_blend_gap(ShaderChainWhiteBox::FX &chain,
   const In::FrameContext after = WB::frame_context(chain);
   int worst = 0;
   int changed = 0;
-  for (int x = 0; x < 96; ++x) {
-    const float fraction = Spacetime::SamplingSurface<96>::time(x);
-    for (int y = 0; y < 20; ++y) {
+  for (int x = 0; x < SMALL_W; ++x) {
+    const float fraction = Spacetime::SamplingSurface<SMALL_W>::time(x);
+    for (int y = 0; y < SMALL_H; ++y) {
       const Pixel current = endpoint_pixel(chain, after, x, y);
-      const Pixel &old = previous[y * 96 + x];
+      const Pixel &old = previous[y * SMALL_W + x];
       changed += max_channel_gap(old, current) > 1024;
       const auto blend = [&](uint16_t a, uint16_t b) {
         return static_cast<uint16_t>(a + (b - a) * fraction + 0.5f);

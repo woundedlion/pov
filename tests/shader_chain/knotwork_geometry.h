@@ -15,7 +15,6 @@
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <functional>
 #include <utility>
 #include <vector>
 
@@ -39,6 +38,25 @@ first_faces_by_size(const Pattern::PolygonSolidTable &table) {
     }
   }
   return faces;
+}
+
+/** @brief Face geometry by side count.
+ * @param table Polygonal solid.
+ * @param sides Number of face sides.
+ * @return Geometry of the regular polygon. */
+inline const Pattern::knotwork_detail::PolygonGeometry &
+knotwork_polygon(const Pattern::PolygonSolidTable &table, int sides) {
+  return (*table.polygons)[sides - Pattern::knotwork_detail::MIN_POLYGON_SIDES];
+}
+
+/** @brief Face height by side count.
+ * @param table Polygonal solid.
+ * @param sides Number of face sides.
+ * @return Face height in edge lengths. */
+inline float knotwork_face_height(const Pattern::PolygonSolidTable &table,
+                                  int sides) {
+  return table
+      .side_h_over_edge[sides - Pattern::knotwork_detail::MIN_POLYGON_SIDES];
 }
 
 /** @brief Solid face tables pair opposite selectors and knotwork fits the weave budget. */
@@ -210,7 +228,6 @@ knotwork_exit(const Pattern::PolygonSolidTable &table,
 
 /**
  * @brief Checks spherical proximity to strands outside a selected pair.
- * @tparam Compare Distance comparison.
  * @param dir Unit sample direction.
  * @param strands Face centerlines.
  * @param count Active centerline count.
@@ -218,18 +235,16 @@ knotwork_exit(const Pattern::PolygonSolidTable &table,
  * @param skip_a First excluded strand.
  * @param skip_b Second excluded strand, or the same strand again.
  * @param limit Distance threshold.
- * @param compare Inclusive by default.
  * @return Whether any remaining strand meets the threshold.
  */
-template <typename Compare = std::less_equal<>>
 inline bool
 knotwork_strand_near(const math::Vector &dir,
                      const Pattern::knotwork_detail::FaceWeave::Lines &strands,
                      int count, float h_over_edge, int skip_a, int skip_b,
-                     float limit, Compare compare = {}) {
+                     float limit) {
   for (int k = 0; k < count; ++k) {
     if (k != skip_a && k != skip_b &&
-        compare(dist_polyline_sphere(dir, strands[k], h_over_edge).dist, limit))
+        dist_polyline_sphere(dir, strands[k], h_over_edge).dist <= limit)
       return true;
   }
   return false;
@@ -323,8 +338,7 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
             const auto prepared = SphereKnotwork::prepare(params);
             const auto &distances = metrics->prepare(prepared);
             const auto &face = prepared.table->faces[0];
-            const auto &polygon =
-                (*prepared.table->polygons)[face.sides - MIN_POLYGON_SIDES];
+            const auto &polygon = knotwork_polygon(*prepared.table, face.sides);
             const auto &face_weave = *prepared.weaves[prepared.face_weave[0]];
             const auto &shape = face_weave.shape;
             const int first_entry =
@@ -572,7 +586,7 @@ inline void test_shader_chain_knotwork_strand_id_seam() {
   const auto prep = SphereKnotwork::prepare(params);
   const auto &data = metrics->prepare(prep);
   const auto &table = *prep.table;
-  const auto &poly = (*table.polygons)[5 - MIN_POLYGON_SIDES];
+  const auto &poly = knotwork_polygon(table, 5);
   const PolygonEdgeTwin twin = table.twins[table.face_he_offset[0] + 0];
   for (int slot = 0; slot < 4; ++slot) {
     const FacePoint2D p_a = polygon_port(poly, 0, slot, 4);
@@ -604,9 +618,7 @@ inline void test_shader_chain_knotwork_equal_height_ring_layers() {
   const auto view = SphereKnotwork::prepare(cube);
   auto cube_metrics = std::make_unique<SphereKnotwork::MetricSlots<1>>();
   const auto &cube_distances = cube_metrics->prepare(view);
-  const auto normal =
-      (*view.table->polygons)[4 - knotwork_detail::MIN_POLYGON_SIDES]
-          .normals[0];
+  const auto normal = knotwork_polygon(*view.table, 4).normals[0];
   const auto &weave = *view.weaves[view.face_weave[0]];
   const float depth = weave.shape.depth;
   const float ring_ratio = weave.center_curve(0).radius / depth;
@@ -750,8 +762,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
       HS_CONTEXT("face", f);
       const auto &face = prepared.table->faces[f];
 
-      const auto &polygon =
-          (*prepared.table->polygons)[face.sides - MIN_POLYGON_SIDES];
+      const auto &polygon = knotwork_polygon(*prepared.table, face.sides);
       const auto &face_weave = *prepared.weaves[prepared.face_weave[f]];
       const int strand_count = face.sides * face_weave.shape.bands;
       const int first_entry =
@@ -768,8 +779,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
                 if (!knotwork_inside_face(polygon, face.sides, center, 1.0e-4f))
                   return;
                 const float h_over_edge =
-                    prepared.table
-                        ->side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
+                    knotwork_face_height(*prepared.table, face.sides);
                 const math::Vector center_u =
                     math::gnomonic_lift(center.x, center.y, h_over_edge);
                 if (knotwork_strand_near(center_u, strands, strand_count,
@@ -843,15 +853,13 @@ inline void test_shader_chain_knotwork_parallel_strands_cast_no_shadow() {
   parallel_params.line_softness = 0.12f;
   const auto prepared = SphereKnotwork::prepare(parallel_params);
   const auto &face = prepared.table->faces[0];
-  const auto &polygon =
-      (*prepared.table->polygons)[face.sides - MIN_POLYGON_SIDES];
+  const auto &polygon = knotwork_polygon(*prepared.table, face.sides);
   const auto &face_weave = *prepared.weaves[prepared.face_weave[0]];
   FaceWeave::Lines strands{};
   face_weave.fill_centerlines(polygon, strands);
   const int strand_count = face.sides * face_weave.shape.bands;
 
-  const float parallel_h =
-      prepared.table->side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
+  const float parallel_h = knotwork_face_height(*prepared.table, face.sides);
   const float parallel_radius = 1.5f * prepared.outer;
   const auto check_opacity = [&](FacePoint2D pt) {
     const auto s =
@@ -907,8 +915,7 @@ inline void test_shader_chain_knotwork_polyline_vertex_crossings_alternate() {
     for (uint8_t f : first_faces_by_size(*vprep.table)) {
       HS_CONTEXT("face", f);
       const auto &face = vprep.table->faces[f];
-      const auto &poly =
-          (*vprep.table->polygons)[face.sides - MIN_POLYGON_SIDES];
+      const auto &poly = knotwork_polygon(*vprep.table, face.sides);
       const auto &fw = *vprep.weaves[vprep.face_weave[f]];
       const int bands = fw.shape.bands;
       FaceWeave::Lines fstrands{};
@@ -961,15 +968,13 @@ inline void test_shader_chain_knotwork_polyline_vertex_crossings_alternate() {
               if (c.solid == KnotworkSolid::TRUNCATED_OCTAHEDRON &&
                   face.sides == 6) {
                 const float h_e =
-                    vprep.table
-                        ->side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
+                    knotwork_face_height(*vprep.table, face.sides);
                 const math::Vector pt_u = math::gnomonic_lift(pt.x, pt.y, h_e);
                 const auto top = knotwork_top_entry(knotwork_face_ray(face, pt),
                                                     vprep, vdistances);
                 HS_EXPECT_GT(top.coverage, 0.5f);
                 if (!knotwork_strand_near(pt_u, fstrands, face.sides * bands,
-                                          h_e, band, other, vprep.outer,
-                                          std::less<>{})) {
+                                          h_e, band, other, vprep.outer)) {
                   HS_EXPECT_EQ(top.entry -
                                    vprep.table->face_he_offset[f] * bands,
                                is_over ? band : other);
@@ -1026,7 +1031,7 @@ inline void test_shader_chain_knotwork_port_coverage() {
     const auto view = Model::prepare({}, p, *state);
     const auto &table = *view.table;
     const auto &face = table.faces[0];
-    const auto &polygon = (*table.polygons)[face.sides - MIN_POLYGON_SIDES];
+    const auto &polygon = knotwork_polygon(table, face.sides);
     const auto &weave = *view.weaves[view.face_weave[0]];
 
     const auto chord = [&](const auto &line, int i, int step, int edge) {
@@ -1146,8 +1151,7 @@ inline void test_shader_chain_knotwork_curve_turns() {
     const auto &face_b = table.faces[twin.face];
     const auto &incoming = *view.weaves[view.face_weave[twin.face]];
     FaceWeave::Lines lines{};
-    incoming.fill_centerlines(
-        (*table.polygons)[face_b.sides - MIN_POLYGON_SIDES], lines);
+    incoming.fill_centerlines(knotwork_polygon(table, face_b.sides), lines);
     for (int b = 0; b < weave.shape.bands; ++b) {
       const auto &la = weave.canonical[b];
       const int inc_b = weave.shape.mate_band(b);
@@ -1234,8 +1238,7 @@ inline void test_shader_chain_knotwork_cube_leaf_seam() {
   const auto &neighbor = table.faces[twin.face];
   const auto &incoming = *cube.weaves[cube.face_weave[twin.face]];
   FaceWeave::Lines lines{};
-  incoming.fill_centerlines(
-      (*table.polygons)[neighbor.sides - MIN_POLYGON_SIDES], lines);
+  incoming.fill_centerlines(knotwork_polygon(table, neighbor.sides), lines);
   for (int b = 0; b < weave.shape.bands; ++b) {
     HS_CONTEXT("cube_band", b);
     const auto &line = weave.canonical[b];
@@ -1427,8 +1430,8 @@ inline void test_shader_chain_knotwork_arc_metrics() {
             const auto &weave = *prepared.weaves[prepared.face_weave[face]];
             const auto &frame = solid.faces[face];
             const auto &line = weave.canonical[band];
-            const auto &rot = (*solid.polygons)[frame.sides - MIN_POLYGON_SIDES]
-                                  .rotations[side];
+            const auto &rot =
+                knotwork_polygon(solid, frame.sides).rotations[side];
             const auto point = [&](int i) {
               const auto p = line.points[i];
               return knotwork_face_ray(frame, {p.x * rot.x - p.y * rot.y,
@@ -1679,7 +1682,7 @@ inline void test_shader_chain_knotwork_cell_glow_scale() {
   const auto &table = *prepared.table;
   const auto scale = [&](int face, int edge, float inset) {
     const auto &frame = table.faces[face];
-    const auto &poly = (*table.polygons)[frame.sides - MIN_POLYGON_SIDES];
+    const auto &poly = knotwork_polygon(table, frame.sides);
     const auto mid = polygon_port(poly, edge, 0, 1);
     const auto n = poly.normals[edge];
     const auto ray =
@@ -1881,236 +1884,6 @@ inline void test_shader_chain_knotwork_weave_cache_clock_wrap() {
   }
 }
 
-/** @return A six-port rope for sampling the grid and full scan. */
-inline Pattern::SphereKnotwork::Params knotwork_rope_params() {
-  using namespace Pattern;
-  SphereKnotwork::Params probe;
-  probe.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
-  probe.motif = static_cast<uint8_t>(KnotworkMotif::TWISTED_ROPE);
-  return probe;
-}
-
-/** @return A spiral with overlapping legs at a fold. */
-inline Pattern::SphereKnotwork::Params knotwork_fold_params() {
-  using namespace Pattern;
-  SphereKnotwork::Params probe;
-  probe.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_CUBOCTAHEDRON);
-  probe.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
-  probe.curve = static_cast<uint8_t>(KnotworkCurve::SPIRAL);
-  probe.motif = static_cast<uint8_t>(KnotworkMotif::TRISKELE);
-  probe.weave = 0.0f;
-  probe.line_thickness = 0.10944444f;
-  probe.line_softness = 1.0f;
-  return probe;
-}
-
-/** @brief Grid and full scan of one knotwork recipe. */
-struct KnotworkGridProbe {
-  /// Spherical knotwork sampler.
-  using Model = Pattern::SphereKnotwork;
-  /// Backing store for face weaves.
-  Pattern::knotwork_detail::FaceWeaveCache weaves{};
-  /// Backing store for solid geometry.
-  Pattern::knotwork_detail::PolygonSolidCache solids{};
-  /// Sector lookup tables for accelerated sampling.
-  Pattern::knotwork_detail::SectorGridCache grids{};
-  /// Loop metric storage shared by both views.
-  Model::MetricSlots<1> cache;
-  /// Prepared view with sector lookup.
-  Model::Prepared grid;
-  /// Equivalent view with exhaustive leg search.
-  Model::Prepared scan;
-  /// Distances along weave loops.
-  const Model::Metrics &metrics;
-
-  /** @brief Prepares matching accelerated and exhaustive views.
-   * @param params Knotwork recipe. */
-  explicit KnotworkGridProbe(const Model::Params &params)
-      : grid(Model::prepare(params, weaves, solids, &grids)), scan(grid),
-        metrics(cache.prepare(grid)) {
-    HS_EXPECT_TRUE(grid.grids.front() && grid.grids.front()->grid_valid);
-    scan.grids = {};
-  }
-
-  /** @brief Shades a sample by its loop phase.
-   * @param t Phase along the loop.
-   * @return Unmodified phase. */
-  static float phase(float, float t, float, float, float) { return t; }
-};
-
-/** @brief Grid and scan agree under phase shading. */
-inline void test_shader_chain_knotwork_grid_matches_scan() {
-  using namespace Pattern;
-  const auto probe =
-      std::make_unique<KnotworkGridProbe>(knotwork_rope_params());
-  for (int i = 0; i < 1024; ++i) {
-    const auto dir = SphereDirection::admit(math::fib_spiral(1024, 0.37f, i));
-    const auto a = SphereKnotwork::sample(dir, probe->grid, probe->metrics,
-                                          KnotworkGridProbe::phase);
-    const auto b = SphereKnotwork::sample(dir, probe->scan, probe->metrics,
-                                          KnotworkGridProbe::phase);
-    HS_EXPECT_NEAR(a.coverage, b.coverage, 1e-4f);
-    if (a.coverage > 1e-4f)
-      HS_EXPECT_LT(math::shortest_distance(a.value, b.value, 1.0f), 1e-4f);
-  }
-}
-
-/** @brief Loop metrics leave unshaded scan samples unchanged. */
-inline void test_shader_chain_knotwork_plain_scan_metrics() {
-  using namespace Pattern;
-  const auto slow = SphereKnotwork::prepare(knotwork_rope_params());
-  auto cache = std::make_unique<SphereKnotwork::MetricSlots<1>>();
-  const auto &distances = cache->prepare(slow);
-  for (int i = 0; i < 1024; ++i) {
-    const auto dir = SphereDirection::admit(math::fib_spiral(1024, 0.37f, i));
-    const auto plain = SphereKnotwork::sample(dir, slow);
-    for (const auto sample :
-         {SphereKnotwork::sample(dir, slow, distances, nullptr),
-          SphereKnotwork::sample(dir, slow, &distances, nullptr)}) {
-      HS_EXPECT_EQ(sample.value, plain.value);
-      HS_EXPECT_EQ(sample.coverage, plain.coverage);
-      HS_EXPECT_EQ(sample.under_value, plain.under_value);
-      HS_EXPECT_EQ(sample.under_coverage, plain.under_coverage);
-    }
-  }
-}
-
-/** @brief The closest leg takes the top layer across a spiral fold. */
-inline void test_shader_chain_knotwork_fold_layers() {
-  using namespace Pattern;
-  const auto probe =
-      std::make_unique<KnotworkGridProbe>(knotwork_fold_params());
-  std::array<float, 2> fold_phases{};
-  for (float delta : {-0.00012f, 0.00012f}) {
-    const auto ray =
-        SphereDirection::from({0.190667f + delta, 0.946f + delta, 1.0f});
-    for (const auto *view : {&probe->grid, &probe->scan}) {
-      const auto hit = SphereKnotwork::sample(ray, *view, probe->metrics,
-                                              KnotworkGridProbe::phase);
-      HS_EXPECT_GT(hit.coverage, 0.98f);
-      HS_EXPECT_GT(hit.under_coverage, 0.98f);
-      HS_EXPECT_NEAR(hit.top_z_blend, 0.0f, 1e-5f);
-      if (delta < 0.0f && view == &probe->grid)
-        fold_phases = {hit.value, hit.under_value};
-      HS_EXPECT_GT(fabsf(hit.value - hit.under_value), 0.05f);
-      HS_EXPECT_NEAR(hit.value, fold_phases[delta > 0.0f], 0.002f);
-      HS_EXPECT_NEAR(hit.under_value, fold_phases[delta < 0.0f], 0.002f);
-      HS_EXPECT_EQ(SphereKnotwork::sample(ray, *view).under_coverage, 0.0f);
-    }
-  }
-}
-
-/** @brief The two legs of a fold cover their shared cap once. */
-inline void test_shader_chain_knotwork_fold_cap() {
-  using namespace Pattern;
-  const auto probe =
-      std::make_unique<KnotworkGridProbe>(knotwork_fold_params());
-  const auto tip = SphereDirection::from({0.902f, 0.758f, 1.0f});
-  for (const auto *view : {&probe->grid, &probe->scan}) {
-    const auto plain = SphereKnotwork::sample(tip, *view);
-    const auto shaded = SphereKnotwork::sample(tip, *view, probe->metrics,
-                                               KnotworkGridProbe::phase);
-    HS_EXPECT_GT(plain.coverage, 0.0f);
-    HS_EXPECT_LT(plain.coverage, 1.0f);
-    HS_EXPECT_NEAR(shaded.coverage +
-                       (1.0f - shaded.coverage) * shaded.under_coverage,
-                   plain.coverage, 0.01f);
-  }
-}
-
-/** @brief A neighboring arc updates only its continuation leg at an exit. */
-inline void test_shader_chain_knotwork_folded_exit_join() {
-  using namespace Pattern;
-  using namespace Pattern::knotwork_detail;
-  using Model = SphereKnotwork;
-  Model::Params p;
-  p.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_DODECAHEDRON);
-  p.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
-  p.curve = static_cast<uint8_t>(KnotworkCurve::SPIRAL);
-  p.motif = static_cast<uint8_t>(KnotworkMotif::TRISKELE);
-  p.weave = 1.0f / 9.0f;
-  p.line_thickness = 0.25f;
-  p.line_softness = 1.0f;
-  const auto prepared = Model::prepare(p);
-  const auto &table = *prepared.table;
-  auto cache = std::make_unique<Model::MetricCache>();
-  const auto &metrics = cache->prepare(prepared);
-
-  int checked = 0;
-  for (uint8_t f = 0; f < table.face_count; ++f) {
-    const auto &face = table.faces[f];
-    if (face.sides != 10)
-      continue;
-    const auto &weave = *prepared.weaves[prepared.face_weave[f]];
-    const auto &line = weave.canonical[0];
-    const unsigned folds = weave.folds(0);
-    HS_EXPECT_TRUE(std::has_single_bit(folds));
-    HS_EXPECT_EQ(weave.shape.skip_for(0), 0);
-    if (!std::has_single_bit(folds))
-      continue;
-    const int fold = std::countr_zero(folds);
-    const auto twin = table.twins[table.face_he_offset[f]];
-    const auto &other_face = table.faces[twin.face];
-    const auto &other = *prepared.weaves[prepared.face_weave[twin.face]];
-    const auto &poly = (*table.polygons)[face.sides - MIN_POLYGON_SIDES];
-    const auto &poly_other =
-        (*table.polygons)[other_face.sides - MIN_POLYGON_SIDES];
-    FaceWeave::Lines other_lines{};
-    other.fill_centerlines(poly_other, other_lines);
-    const auto &neighbor_start = other_lines[twin.edge];
-    const int neighbor_side = knotwork_entry_side(other.shape, twin.edge, 0);
-    const auto &neighbor_end = other_lines[neighbor_side];
-
-    for (int step = 30; step <= 70; ++step) {
-      const float t = step * 0.01f;
-      const auto a = poly.vertices[0];
-      const auto b = poly.vertices[1];
-      const auto ray =
-          knotwork_face_ray(face, {(a.x + (b.x - a.x) * t) * 0.9999f,
-                                   (a.y + (b.y - a.y) * t) * 0.9999f});
-      const auto project = [&](const PolygonFaceFrame &frame) {
-        const int k = frame.sides - MIN_POLYGON_SIDES;
-        return math::Vector{
-            math::dot(ray.value(), frame.ex) * table.side_edge_len[k],
-            math::dot(ray.value(), frame.ey) * table.side_edge_len[k],
-            math::dot(ray.value(), frame.selector) * table.side_height[k]};
-      };
-      const auto local = project(face);
-      const auto other_local = project(other_face);
-      const auto first = dist_polyline_sphere(
-          local, line, weave.shape.depth, nullptr, &weave.bends[0], 0, fold);
-      const auto last = dist_polyline_sphere(local, line, weave.shape.depth,
-                                             nullptr, &weave.bends[0], fold);
-      const auto joined_first = dist_polyline_sphere(
-          other_local, neighbor_end, other.shape.depth, nullptr,
-          &other.bends[0], neighbor_end.segments - 1);
-      const auto joined_last =
-          dist_polyline_sphere(other_local, neighbor_start, other.shape.depth,
-                               nullptr, &other.bends[0], 0, 1);
-      if (first.dist >= prepared.shadow_limit ||
-          joined_last.dist + 1.0e-4f >= last.dist ||
-          joined_last.dist >= prepared.shadow_limit || joined_last.t <= 0.0f)
-        continue;
-      const float expected_first = joined_first.t < 1.0f
-                                       ? fminf(first.dist, joined_first.dist)
-                                       : first.dist;
-      Model::NearStrand near[Model::MAX_NEAR] = {
-          {first.dist, first.t, weave.sample_z(0, first.t), 0, 0, 0, true},
-          {last.dist, last.t, weave.sample_z(0, last.t), 0, 0, 0, true}};
-      Model::Strand attributes[Model::MAX_NEAR]{};
-      float min_dist = fminf(first.dist, last.dist);
-      int count = 2;
-      Model::sample_cross_edge_join(ray.value(), f, 0, weave, prepared, near,
-                                    count, min_dist, attributes, &metrics);
-      HS_EXPECT_EQ(count, 2);
-      HS_EXPECT_NEAR(near[0].dist, expected_first, 2.0e-5f);
-      HS_EXPECT_NEAR(near[1].dist, joined_last.dist, 2.0e-5f);
-      ++checked;
-    }
-  }
-  HS_EXPECT_GT(checked, 0);
-}
-
 /** @brief Strands crossing center rings take the over/under z order they report,
  *         for every center kind and motif. */
 inline void test_shader_chain_knotwork_ring_crossings() {
@@ -2138,7 +1911,7 @@ inline void test_shader_chain_knotwork_ring_crossings() {
         if (!weave)
           break;
         const auto &polygon =
-            (*prepared.table->polygons)[weave->shape.sides - MIN_POLYGON_SIDES];
+            knotwork_polygon(*prepared.table, weave->shape.sides);
         weave->fill_centerlines(polygon, *lines);
         for (int b = 0; b < weave->shape.bands; ++b) {
           const bool transverse = weave->visit_crossings(
@@ -2183,8 +1956,7 @@ inline void test_shader_chain_knotwork_medallion_cull() {
     const auto &weave = *prepared.weaves[prepared.face_weave[f]];
     const int bands = weave.shape.bands;
     const int offset = table.face_he_offset[f];
-    weave.fill_centerlines((*table.polygons)[face.sides - MIN_POLYGON_SIDES],
-                           lines);
+    weave.fill_centerlines(knotwork_polygon(table, face.sides), lines);
     for (int c = 0; c < face.sides; ++c) {
       const int vertex = table.corner[offset + c];
       const VertexFrame frame(table, vertex);
@@ -2532,8 +2304,7 @@ inline void test_shader_chain_knotwork_nested_return_separation() {
 
       const auto prepared = SphereKnotwork::prepare(params);
       const auto &face = prepared.table->faces[0];
-      const auto &poly =
-          (*prepared.table->polygons)[face.sides - MIN_POLYGON_SIDES];
+      const auto &poly = knotwork_polygon(*prepared.table, face.sides);
       const auto &fw = *prepared.weaves[prepared.face_weave[0]];
       HS_EXPECT_EQ(fw.shape.base_skip, uint8_t{0});
 
@@ -2662,7 +2433,7 @@ inline void test_shader_chain_knotwork_catalan_ports() {
       const int count = 2 * (ports + 1);
       for (uint8_t f = 0; f < table.face_count; ++f) {
         const auto &face = table.faces[f];
-        const auto &polygon = (*table.polygons)[face.sides - MIN_POLYGON_SIDES];
+        const auto &polygon = knotwork_polygon(table, face.sides);
         for (int e = 0; e < face.sides; ++e) {
           const int base = table.face_he_offset[f];
           const auto twin = table.twins[base + e];
@@ -2716,10 +2487,10 @@ inline void test_shader_chain_knotwork_solid_scale() {
     for (uint8_t f = 0; f < tbl.face_count; ++f) {
       const auto &face = tbl.faces[f];
       const size_t side_k = static_cast<size_t>(face.sides - MIN_POLYGON_SIDES);
-      const float expected_h_e = tbl.side_h_over_edge[side_k];
+      const float expected_h_e = knotwork_face_height(tbl, face.sides);
       HS_EXPECT_NEAR(tbl.side_height[side_k] / tbl.side_edge_len[side_k],
                      expected_h_e, expected_h_e * 1.0e-5f);
-      const auto &poly = (*tbl.polygons)[side_k];
+      const auto &poly = knotwork_polygon(tbl, face.sides);
       const FacePoint2D probes[] = {
           {0.0f, 0.0f},
           {0.5f * poly.vertices[0].x, 0.5f * poly.vertices[0].y},
@@ -2795,7 +2566,7 @@ inline void test_shader_chain_knotwork_grid_parity() {
   params.line_softness = 0.125f;
   const auto grid = Model::prepare({}, params, *grid_state);
   const auto &face = grid.table->faces[0];
-  const auto &poly = (*grid.table->polygons)[face.sides - MIN_POLYGON_SIDES];
+  const auto &poly = knotwork_polygon(*grid.table, face.sides);
   const auto a = knotwork_face_ray(face, poly.vertices[0]).value();
   const auto b = knotwork_face_ray(face, poly.vertices[1]).value();
   auto across = math::cross(a, b).normalized();
@@ -2851,7 +2622,7 @@ inline void test_shader_chain_knotwork_mixed_face_seams() {
       for (uint8_t f = 0; f < tbl.face_count; ++f) {
         const uint16_t base = tbl.face_he_offset[f];
         const uint8_t sides = tbl.faces[f].sides;
-        const auto &poly_a = (*tbl.polygons)[sides - MIN_POLYGON_SIDES];
+        const auto &poly_a = knotwork_polygon(tbl, sides);
         for (uint8_t e = 0; e < sides; ++e) {
           const PolygonEdgeTwin twin = tbl.twins[base + e];
           if (tbl.faces[twin.face].sides == sides)
@@ -3149,7 +2920,7 @@ inline void test_shader_chain_knotwork_preset_seams() {
       float greatest_step = 0.0f;
       for (uint8_t f = 0; f < table.face_count; ++f) {
         const auto &face = table.faces[f];
-        const auto &polygon = (*table.polygons)[face.sides - MIN_POLYGON_SIDES];
+        const auto &polygon = knotwork_polygon(table, face.sides);
         for (uint8_t edge = 0; edge < face.sides; ++edge) {
           const auto twin = table.twins[table.face_he_offset[f] + edge];
           if (twin.face <= f)

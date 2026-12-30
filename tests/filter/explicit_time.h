@@ -36,6 +36,19 @@ inline math::Orientation<> spin_history(float start, float half_turns,
 }
 
 /**
+ * @brief surface_column inverts surface_time on both arms.
+ */
+inline void test_surface_column_inverts_surface_time() {
+  for (int width = 4; width <= 512; width += 2) {
+    HS_CONTEXT("width", static_cast<long long>(width));
+    for (int x = 0; x < width; ++x)
+      HS_EXPECT_EQ(
+          Spacetime::surface_column(Spacetime::surface_time(x, width), width),
+          x % (width / 2));
+  }
+}
+
+/**
  * @brief Sweep slabs tile the half-turn in sweep order, and a slab of an even
  *        division holds exactly the columns whose sweep fractions fall in its
  *        share of the frame.
@@ -49,7 +62,6 @@ inline void test_sweep_slabs_tile_the_half_turn() {
       const double fraction = static_cast<double>(x % half) / half;
       const float actual = Spacetime::surface_time(x, width);
       HS_EXPECT_NEAR(actual, fraction, GAMMA * fraction);
-      HS_EXPECT_EQ(Spacetime::surface_column(actual, width), x % half);
     }
     for (int count : {1, 2, 3, 5, 6, 7, half}) {
       HS_CONTEXT("width, slabs", width, count);

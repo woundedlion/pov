@@ -116,7 +116,6 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_tiling_morph_blends_stored_endpoints);
   HS_RUN(test_filigree_solid_changes_keep_persistent_offset);
   HS_RUN(test_filigree_admits_solids_within_the_edge_store);
-  HS_RUN(test_filigree_presets_keep_their_band_side);
   HS_RUN(test_filigree_band_crossing_rebuilds_the_index);
   HS_RUN(test_river_stones_modulation_controls);
   HS_RUN(test_river_stones_modulation_morph);

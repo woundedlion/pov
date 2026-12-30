@@ -1167,17 +1167,6 @@ inline void test_gridspace_column_basis_geometry() {
   HS_EXPECT_LE(maximum_error, 1e-6f);
 }
 
-/** @brief Current context borrowing the palette base cache of the latest draw.
- * @tparam FX Composed effect specialization.
- * @param effect Effect after its latest draw.
- * @return Frame context shading the drawn interval. */
-template <typename FX> typename FX::FrameState drawn_frame(FX &effect) {
-  auto frame = effect.frame_for_test();
-  frame.palette_lab_lut =
-      ComposedFrameWhiteBox::current_frame(effect).palette_lab_lut;
-  return frame;
-}
-
 /** @brief Binds a caller-owned palette cache to the retained interval.
  * @tparam Cache Retained palette cache type.
  * @param current Current frame receiving the retained palette view.
@@ -1214,7 +1203,7 @@ inline void test_gridspace_canonical_columns() {
     run_frames(effect, 1);
     if (step >= 8 && step != 46)
       continue;
-    auto current = drawn_frame(effect);
+    auto current = ComposedFrameWhiteBox::current_frame(effect);
     using Cache = PaletteLabLutStorage<FX::Spec::PALETTE_LAB_VALUES>;
     std::optional<Cache> reference_cache;
     bind_retained_lab_reference(current, history.previous, reference_cache);

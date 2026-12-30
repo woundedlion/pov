@@ -91,6 +91,7 @@ inline int run_filter_tests() {
   HS_RUN(test_oriented_cull_keeps_visible_history_edges);
   HS_RUN(test_timed_replicate_selected_copy);
   HS_RUN(test_timed_vertex_replicate_selected_copy);
+  HS_RUN(test_surface_column_inverts_surface_time);
   HS_RUN(test_sweep_slabs_tile_the_half_turn);
   HS_RUN(test_world_orient_cull_edge_mirrors_plot);
   HS_RUN(test_world_orient_slice_selects_by_projection);

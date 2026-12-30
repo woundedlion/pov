@@ -30,21 +30,32 @@ inline void test_snap_gate() {
   Config exact = cfg;
   exact.cycles_per_half_rev = COL * (exact.W / 2);
   const uint32_t period = exact.cycles_per_half_rev;
-  for (int sign : {-1, 1}) {
-    for (int offset : {-1, 0, 1, static_cast<int>(COL / 2)}) {
-      SyncBoard board(exact);
-      board.seed(0u, false);
-      flywheel_mut(board).force_lock();
-      const uint32_t t =
-          period + sign * (exact.gate_cols * static_cast<int>(COL) + offset);
-      const BurstSnapshot half{1, t, t};
-      board.tick(t + exact.gap_timeout_cycles(), &half);
-      const uint32_t accepted = offset <= 0 ? 1u : 0u;
-      HS_EXPECT_EQ(board.telemetry_snapshot().symbols_accepted, accepted);
-      HS_EXPECT_EQ(board.telemetry_snapshot().symbols_rejected_gate, 0u);
-      const BurstSnapshot zero{3, 2 * period, 2 * period + 4 * COL};
-      board.tick(zero.last_cycles + exact.gap_timeout_cycles(), &zero);
-      HS_EXPECT_EQ(board.telemetry_snapshot().symbols_accepted, accepted + 1u);
+  auto burst = [&](Symbol symbol, uint32_t t) {
+    const uint32_t count = symbol_pulse_count(symbol);
+    return BurstSnapshot{count, t,
+                         t + (count - 1) * exact.pulse_pitch_cycles()};
+  };
+  for (Symbol symbol : {Symbol::HALF, Symbol::ZERO}) {
+    const uint32_t instant = symbol == Symbol::HALF ? period : 2 * period;
+    const Symbol next = symbol == Symbol::HALF ? Symbol::ZERO : Symbol::HALF;
+    const BurstSnapshot follow_up = burst(next, instant + period);
+    for (int sign : {-1, 1}) {
+      for (int offset : {-1, 0, 1, static_cast<int>(COL / 2)}) {
+        SyncBoard board(exact);
+        board.seed(0u, false);
+        flywheel_mut(board).force_lock();
+        const uint32_t t =
+            instant + sign * (exact.gate_cols * static_cast<int>(COL) + offset);
+        const BurstSnapshot probe = burst(symbol, t);
+        board.tick(probe.last_cycles + exact.gap_timeout_cycles(), &probe);
+        const uint32_t accepted = offset <= 0 ? 1u : 0u;
+        HS_EXPECT_EQ(board.telemetry_snapshot().symbols_accepted, accepted);
+        HS_EXPECT_EQ(board.telemetry_snapshot().symbols_rejected_gate, 0u);
+        board.tick(follow_up.last_cycles + exact.gap_timeout_cycles(),
+                   &follow_up);
+        HS_EXPECT_EQ(board.telemetry_snapshot().symbols_accepted,
+                     accepted + 1u);
+      }
     }
   }
 

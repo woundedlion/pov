@@ -732,6 +732,7 @@ inline void test_islamicstars_pause_mid_fade_out() {
   for (int frame = 0; frame < 400 && !P::holding(effect); ++frame)
     draw();
   HS_EXPECT_TRUE(P::holding(effect));
+  HS_EXPECT_EQ(P::sprite_phase(effect), 1.0f);
   HS_EXPECT_NE(P::front_slot(effect), slot);
   HS_EXPECT_EQ(effect.getPresetIndex(), preset);
 }

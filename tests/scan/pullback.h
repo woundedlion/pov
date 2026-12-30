@@ -120,8 +120,7 @@ inline void test_scan_pulls_back_through_orient() {
   using Draws = PulledDraws<W, H>;
   const ScopedPoleLod lod(0.0f);
   const BasisMotion motion = tilted_motion();
-  math::Orientation<> orientation(motion.previous);
-  orientation.push(motion.current);
+  const auto orientation = motion.history();
   Pipeline<W, H, Filter::World::Orient> oriented(orientation);
   for (const bool solid : {true, false}) {
     HS_CONTEXT(solid ? "solid" : "stroke");
@@ -201,8 +200,7 @@ inline void test_scan_pulls_back_through_replicas() {
                200);
 
   const BasisMotion motion = tilted_motion();
-  math::Orientation<> orientation(motion.previous);
-  orientation.push(motion.current);
+  const auto orientation = motion.history();
   Pipeline<W, H, Filter::World::Replicate<W>, Filter::World::Orient> spun(
       COPIES, orientation);
   HS_EXPECT_GT(expect_factored_tolerance<W>(
@@ -235,10 +233,7 @@ inline void test_scan_pulls_back_through_orient_slice() {
   const BasisMotion swing{math::make_rotation(math::Y_AXIS, 0.4f),
                           math::make_rotation(math::Y_AXIS, 0.7f)};
   const BasisMotion tilt = tilted_motion(0.2f);
-  math::Orientation<> slices[2] = {math::Orientation<>(swing.previous),
-                                   math::Orientation<>(tilt.previous)};
-  slices[0].push(swing.current);
-  slices[1].push(tilt.current);
+  const math::Orientation<> slices[2] = {swing.history(), tilt.history()};
   const Filter::World::OrientSlice selector(
       std::span<const math::Orientation<>>(slices), math::Y_AXIS);
   Pipeline<W, H, Filter::World::OrientSlice> sliced(selector);
@@ -410,8 +405,7 @@ inline void test_scan_hole_before_orient() {
   using Draws = PulledDraws<W, H>;
   const ScopedPoleLod lod(0.0f);
   const BasisMotion motion = tilted_motion();
-  math::Orientation<> orientation(motion.previous);
-  orientation.push(motion.current);
+  const auto orientation = motion.history();
 
   const math::Vector origin =
       math::rotate(PULLED_NORMAL, math::make_rotation(math::Y_AXIS, 0.2f));
@@ -798,8 +792,7 @@ inline void test_scan_pulls_back_through_prepared_frame() {
   using Draws = PulledDraws<W, H>;
   const ScopedPoleLod lod(0.0f);
   const BasisMotion motion = tilted_motion();
-  math::Orientation<> orientation(motion.previous);
-  orientation.push(motion.current);
+  const auto orientation = motion.history();
   Pipeline<W, H, Filter::World::Orient, ForwardingReplacer> replacing(
       orientation);
   const auto draw = [](auto &pipeline, Canvas &canvas,
@@ -1046,8 +1039,7 @@ inline void test_scan_walkers_pull_back_through_orient() {
   constexpr int W = 96, H = 48;
   const ScopedPoleLod lod(0.0f);
   const BasisMotion motion = tilted_motion();
-  math::Orientation<> orientation(motion.previous);
-  orientation.push(motion.current);
+  const auto orientation = motion.history();
   Pipeline<W, H, Filter::World::Orient> oriented(orientation);
   check_walkers_follow_motion<W, H>(
       motion, [&](auto draw) { return render_through<W, H>(oriented, draw); });
@@ -1633,8 +1625,7 @@ inline void test_moving_ring_group_fits_through_orient_and_mobius() {
                                    DEFAULT_SCRATCH_B_SIZE,
                                DEFAULT_SCRATCH_A_SIZE, DEFAULT_SCRATCH_B_SIZE);
   const BasisMotion motion = tilted_motion();
-  math::Orientation<> orientation(motion.previous);
-  orientation.push(motion.current);
+  const auto orientation = motion.history();
   Render::MobiusPlacement placement(MOBIUS_STRETCH);
   placement.reset();
   Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius> pipeline(
@@ -1673,8 +1664,7 @@ inline void test_moving_ring_group_pulls_back_at_column_times() {
   constexpr int W = 96, H = 48, N = 3;
   const ScopedPoleLod lod(0.0f);
   const BasisMotion motion = tilted_motion();
-  math::Orientation<> orientation(motion.previous);
-  orientation.push(motion.current);
+  const auto orientation = motion.history();
   Render::MobiusPlacement placement(MOBIUS_STRETCH);
   placement.reset();
   const auto mobius = mobius_pull(MOBIUS_STRETCH);
@@ -1821,8 +1811,7 @@ inline void test_scan_matches_leading_placement_inverse() {
   constexpr int W = 96, H = 48;
   const ScopedPoleLod lod(0.0f);
   const BasisMotion motion = tilted_motion();
-  math::Orientation<> orientation(motion.previous);
-  orientation.push(motion.current);
+  const auto orientation = motion.history();
   const math::MobiusGenerator flow{{0.1f, 0.2f}, {0.2f, -0.1f}, {-0.1f, 0.15f}};
   math::MobiusParams controls = math::mobius_exp(flow, 0.1f);
   Render::MobiusPlacement mobius(controls);
@@ -1950,8 +1939,7 @@ inline void test_mapped_stroke_scans_by_column_time_within_its_band() {
   const ScopedPoleLod lod(0.0f);
   const ScopedTemporalSampling sampling(true);
   const BasisMotion motion = tilted_motion();
-  math::Orientation<> orientation(motion.previous);
-  orientation.push(motion.current);
+  const auto orientation = motion.history();
   const math::MobiusGenerator flow{
       {0.55f, 0.15f}, {0.18f, -0.06f}, {-0.12f, 0.1f}};
   math::MobiusParams controls = math::mobius_exp(flow, 0.2f);

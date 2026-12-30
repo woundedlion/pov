@@ -139,7 +139,7 @@ inline void test_unequal_rings_have_independent_longitude_mix() {
   HS_EXPECT_TRUE(lower.samples != upper.samples);
   const auto a = LAYOUT.longitude(lower, 17.0f);
   const auto b = LAYOUT.longitude(upper, 17.0f);
-  HS_EXPECT_TRUE(std::abs(a.mix - b.mix) > 0.05f);
+  HS_EXPECT_GT(std::abs(a.mix - b.mix), 0.05f);
 }
 
 /** @brief Longitude stays in ring at negative seam. */

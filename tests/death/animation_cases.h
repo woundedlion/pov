@@ -350,20 +350,32 @@ struct OpLegCubeFixture {
 
   /** @brief Builds the cube in the seed arena. */
   OpLegCubeFixture() { build_solid<Solids::Cube>(seed, seed_arena); }
+
+  /** @return A gated KIS swap backed by the leg arena. */
+  Animation::OpLeg gated_swap() {
+    using Animation::OpLeg;
+    static const BakedPaletteBank bank;
+    static const uint8_t PALETTES[6]{};
+    const OpLeg::PaletteHandoff handoff{
+        .bank = &bank, .prev_face_palette = PALETTES, .prev_faces = 6};
+    return OpLeg(
+        seed, OpLeg::GatedSwapSpec{.op = OpLeg::SwapOp::KIS, .gate_frames = 1},
+        leg_arena, death_opleg_draw, handoff);
+  }
 };
+
+/** @brief Landing rejects a rewind into the final leg allocation. */
+inline void case_opleg_rewind() {
+  static OpLegCubeFixture fixture;
+  auto leg = fixture.gated_swap();
+  fixture.leg_arena.set_offset(fixture.leg_arena.get_offset() - 1);
+  (void)leg.landing();
+}
 
 /** @brief Landing rejects leg storage reclaimed and refilled in the arena. */
 inline void case_opleg_rewind_refill() {
   static OpLegCubeFixture fixture;
-  static const BakedPaletteBank bank;
-  static const uint8_t PALETTES[6]{};
-  const Animation::OpLeg::PaletteHandoff handoff{
-      .bank = &bank, .prev_face_palette = PALETTES, .prev_faces = 6};
-  Animation::OpLeg leg(
-      fixture.seed,
-      Animation::OpLeg::GatedSwapSpec{.op = Animation::OpLeg::SwapOp::KIS,
-                                      .gate_frames = 1},
-      fixture.leg_arena, death_opleg_draw, handoff);
+  auto leg = fixture.gated_swap();
   const size_t bytes = fixture.leg_arena.get_offset();
   fixture.leg_arena.set_offset(0);
   fixture.leg_arena.allocate(bytes);
@@ -435,7 +447,6 @@ inline void case_opleg_incompatible_prepared_bridge() {
   auto handoff = death_opleg_handoff();
   handoff.prev_face_palette = PALETTES;
   handoff.prev_faces = std::size(PALETTES);
-  handoff.prev_face_centroid = nullptr;
   OpLeg leg(OpLeg::SweepSeed::borrow(fixture.seed),
             OpLeg::ParamSweepSpec{.t_end = 0.5f,
                                   .sweep_frames = 1,
@@ -641,6 +652,13 @@ inline void case_opleg_gated_swap_incomplete_handoff() {
       .op = Animation::OpLeg::SwapOp::KIS, .gate_frames = opaque(1)});
 }
 
+/** @brief Landing rejects a palette lookup past the last face. */
+inline void case_opleg_landed_palette_out_of_range() {
+  const uint16_t TOPOLOGY[] = {0};
+  const Animation::OpLeg::Landing landing{.topology = TOPOLOGY, .faces = 1};
+  (void)landing.landed_palette(opaque<size_t>(1));
+}
+
 /**
  * @brief Death case: a crossfade lookup past the leg's face table must trap.
  */
@@ -727,7 +745,6 @@ inline void case_driver_null_speed_src() {
   static float mutant = 0.0f;
   Animation::Driver d(mutant, opaque<const float *>(nullptr), 1.0f);
   (void)d;
-  (void)mutant;
 }
 
 /**
@@ -842,6 +859,31 @@ inline void case_transition_nonfinite_target() {
   (void)transition.done();
 }
 
+/** @brief An animation rejects a second completion callback. */
+inline void case_animation_double_then() {
+  float value = 0.0f;
+  Animation::Transition transition(value, 1.0f, 1, math::ease_linear);
+  transition.then([] {}).then([] {});
+}
+
+/** @brief Pausable events require a pause flag. */
+inline void case_timeline_null_pause_flag() {
+  Timeline tl;
+  float value = 0.0f;
+  tl.add_pausable(0, Animation::Transition(value, 1.0f, 1, math::ease_linear),
+                  opaque<const bool *>(nullptr));
+}
+
+/** @brief The first clear hook past capacity is rejected. */
+inline void case_timeline_clear_hook_overflow() {
+  Timeline tl;
+  auto hook = [](void *) {};
+  for (int i = 0; i < Timeline::MAX_CLEAR_HOOKS; ++i)
+    tl.add_clear_hook(&tl, hook);
+  death_admitted();
+  tl.add_clear_hook(&tl, hook);
+}
+
 /** @brief Death case: clear hooks must not mutate timeline event storage. */
 inline void case_timeline_clear_hook_adds_event() {
   Timeline tl;
@@ -907,7 +949,6 @@ inline void case_mesh_carousel_unclassified_face_phases() {
 inline void case_timeline_double_construct() {
   Timeline a;
   Timeline b; // second live ctor
-  (void)global_timeline_num_events;
 }
 
 /** @brief RandomWalk rejects a NaN drift. */
@@ -1048,6 +1089,13 @@ inline void case_rotation_nonfinite_axis() {
   math::Orientation<> orientation;
   Animation::Rotation<32> rotation(orientation, {opaque(INFINITY), 0.0f, 0.0f},
                                    0.5f, 4, math::ease_linear);
+}
+
+/** @brief Rotation rejects a nonfinite angle. */
+inline void case_rotation_nonfinite_angle() {
+  math::Orientation<> orientation;
+  Animation::Rotation<32> rotation(orientation, math::Y_AXIS, opaque(NAN), 4,
+                                   math::ease_linear);
 }
 
 } // namespace hs_test::death_tests

@@ -1422,16 +1422,47 @@ inline void test_burst_wave_retirement() {
   HS_EXPECT_GT(burst.sim->stats().live_blocks, 0u);
 }
 
-/** @brief Relay mode sustains live runs across waves. */
+/** @brief Repeated relay grafts continue from the preceding block's last node. */
 inline void test_relay_liveness() {
-  OwnedSim<TestSim> relay;
-  BranchingParams rp = branch_configs::RELAY_PARAMS;
-  rp.growth_mode = BranchGrowthMode::RELAY;
-  rp.fade_seconds = 1.0f;
-  relay.sim->regrow(rp);
-  for (int f = 0; f < 64; ++f)
-    relay.sim->advance(1.0f);
-  HS_EXPECT_GT(relay.sim->stats().live_runs, 0u);
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  sim.regrow({.growth_mode = BranchGrowthMode::RELAY,
+              .root_layout = BranchRootLayout::SINGLE,
+              .seeds = 1,
+              .max_depth = 1,
+              .subdivisions = 2,
+              .fork_depth = 0,
+              .fade_seconds = 8.0f});
+  for (int frame = 0; frame < 64 && sim.stats().live_blocks < 3u; ++frame)
+    sim.advance(1.0f);
+
+  int roots = 0, grafts = 0;
+  const BranchBlockHeader *previous = nullptr;
+  for (auto *block = sim.first_block(); block; block = sim.next_block(block)) {
+    if (!block->is_live())
+      continue;
+    if (block->parent_slot == BRANCH_NO_SLOT) {
+      ++roots;
+    } else {
+      const BranchBlockHeader *parent = nullptr;
+      HS_EXPECT_TRUE(sim.resolve_block_parent(*block, parent));
+      if (!parent)
+        return;
+      HS_EXPECT_EQ(parent, previous);
+      const uint8_t last_run = parent->run_count - 1u;
+      const uint8_t last_node =
+          sim.run_header(*parent, last_run).node_count - 1u;
+      HS_EXPECT_EQ(block->parent_run, last_run);
+      HS_EXPECT_EQ(block->parent_node, last_node);
+      const auto end = sim.read_plot_node(*parent, last_run, last_node).pos();
+      const auto start = sim.read_plot_node(*block, 0, 0).pos();
+      HS_EXPECT_LT((start - end).length(), 1e-4f);
+      ++grafts;
+    }
+    previous = block;
+  }
+  HS_EXPECT_EQ(roots, 1);
+  HS_EXPECT_GE(grafts, 2);
 }
 
 /** @brief Rebasing preserves live block ages and growing tip clocks. */
@@ -1962,6 +1993,82 @@ inline void test_endpoint_split_fan_and_pruning() {
   check(2, 1.0f);
 }
 
+/** @brief Stronger endpoint noise widens the fan and shortens both children. */
+inline void test_modulated_endpoint_split() {
+  struct Split {
+    uint32_t seed;
+    float noise, fan;
+    std::array<float, 2> arcs;
+  };
+  std::vector<Split> splits;
+  for (uint32_t seed = 1; seed <= 16; ++seed) {
+    HS_CONTEXT("seed", static_cast<int>(seed));
+    const BranchingParams p{.growth_mode = BranchGrowthMode::BURST,
+                            .root_layout = BranchRootLayout::SINGLE,
+                            .seeds = 1,
+                            .max_depth = 2,
+                            .branches = 2,
+                            .asymmetry = 0.0f,
+                            .spiral = 0.0f,
+                            .span_arc = 0.4f,
+                            .angle_jitter = 0.0f,
+                            .interval_jitter = 0.0f,
+                            .subdivisions = 0,
+                            .fork_depth = 0,
+                            .leader_bias = 0.0f,
+                            .tropism = 0.0f,
+                            .fade_seconds = 4.0f,
+                            .noise_type = BranchNoiseType::SIMPLEX,
+                            .steering_mode = BranchSteeringMode::MODULATED,
+                            .animate_noise = false,
+                            .noise_strength = 0.0f,
+                            .seed = seed};
+    OwnedSim<TestSim> owned;
+    auto &sim = *owned.sim;
+    sim.regrow(p);
+    for (int frame = 0; frame < 16; ++frame)
+      sim.advance(1.0f);
+
+    std::vector<math::Vector> ends;
+    for (auto *b = sim.first_block(); b; b = sim.next_block(b)) {
+      const auto count = sim.run_header(*b, 0).node_count;
+      HS_EXPECT_GE(count, 2u);
+      if (count < 2)
+        return;
+      ends.push_back(sim.read_plot_node(*b, 0, count - 1).pos());
+    }
+    HS_EXPECT_SIZE_OR_RETURN(ends, 3u);
+    const auto &joint = ends[0];
+    BranchNoiseField field;
+    field.configure(p);
+    const float noise =
+        field.sample_scalar(joint, p.noise_scale,
+                            math::noise_sphere_loop_offset(sim.noise_phase()));
+    const auto left = math::cross(joint, ends[1]).normalized();
+    const auto right = math::cross(joint, ends[2]).normalized();
+    using Animation::detail::unit_arc;
+    splits.push_back({seed,
+                      noise,
+                      unit_arc(left, right),
+                      {unit_arc(joint, ends[1]), unit_arc(joint, ends[2])}});
+  }
+
+  int positive = 0, negative = 0;
+  for (const auto &strong : splits) {
+    for (const auto &weak : splits) {
+      if (std::fabs(strong.noise) < std::fabs(weak.noise) + 0.1f)
+        continue;
+      HS_CONTEXT("strong and weak seeds", strong.seed, weak.seed);
+      HS_EXPECT_GT(strong.fan, weak.fan);
+      HS_EXPECT_LT(strong.arcs[0], weak.arcs[0]);
+      HS_EXPECT_LT(strong.arcs[1], weak.arcs[1]);
+      ++(strong.noise > 0.0f ? positive : negative);
+    }
+  }
+  HS_EXPECT_GT(positive, 0);
+  HS_EXPECT_GT(negative, 0);
+}
+
 /** @brief Retiring a fork's first run releases its growth count during a tail. */
 inline void test_fork_count_released_when_root_retires() {
   OwnedSim<TestSim> owned;
@@ -2445,6 +2552,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_adaptive_subdivisions);
   HS_RUN(test_planned_scan_split_keeps_visible_endpoint);
   HS_RUN(test_endpoint_split_fan_and_pruning);
+  HS_RUN(test_modulated_endpoint_split);
   HS_RUN(test_planned_scan_terminal_continuation_heading);
   HS_RUN(test_fork_count_released_when_root_retires);
   return fixture.result();

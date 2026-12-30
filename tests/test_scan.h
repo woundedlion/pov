@@ -193,7 +193,6 @@ inline int run_scan_tests() {
   HS_RUN((test_volume_read_columns_cover_hits<96, 48>));
   HS_RUN((test_volume_read_columns_cover_hits<288, 144>));
   HS_RUN(test_ring_group_previous_axes_match_column_rings);
-  HS_RUN(test_normalized_chord_error_bounds_the_turn);
   HS_RUN(test_ring_group_column_rows_cover_band);
   HS_RUN(test_ring_group_column_rows_window_matches_full);
   HS_RUN(test_object_column_basis_matches_rotated_meridian);
@@ -202,7 +201,6 @@ inline int run_scan_tests() {
   HS_RUN(test_timed_shader_reads_column_sweep_time);
   HS_RUN(test_face_palette_shader_moves_at_column_time);
   HS_RUN(test_volume_timed_shader_reads_column_sweep_time);
-  HS_RUN(test_surface_column_inverts_surface_time);
   HS_RUN(test_column_basis_prepares_for_moving_state);
   HS_RUN(test_drift_matches_shape_at_column_centre);
   HS_RUN(test_settled_drift_matches_column_drift);

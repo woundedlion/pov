@@ -201,19 +201,6 @@ inline void test_volume_timed_shader_reads_column_sweep_time() {
 }
 
 /**
- * @brief surface_column inverts surface_time on both arms.
- */
-inline void test_surface_column_inverts_surface_time() {
-  for (int width = 4; width <= 512; width += 2) {
-    HS_CONTEXT("width", static_cast<long long>(width));
-    for (int x = 0; x < width; ++x)
-      HS_EXPECT_EQ(
-          Spacetime::surface_column(Spacetime::surface_time(x, width), width),
-          x % (width / 2));
-  }
-}
-
-/**
  * @brief Moving per-column state prepares a table without rotation, and only
  *        with temporal sampling on.
  */

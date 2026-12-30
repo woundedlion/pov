@@ -47,6 +47,14 @@ struct BasisMotion {
   math::Quaternion previous; /**< Orientation at the previous endpoint. */
   math::Quaternion current;  /**< Orientation at the current endpoint. */
 
+  /** @brief Builds the orientation history of this frame.
+   * @return The previous pose followed by the current pose. */
+  math::Orientation<> history() const {
+    math::Orientation<> orientation(previous);
+    orientation.push(current);
+    return orientation;
+  }
+
   /** @brief Interpolates the reference pose.
    * @param u Frame fraction.
    * @return Normalized spherical interpolation of the endpoints. */
@@ -1341,28 +1349,6 @@ check_ring_group_previous_axes(const std::array<AxisPair, 3> &pairs) {
                100);
   HS_EXPECT_GT(arcs, 0);
   HS_EXPECT_LT(arcs, N);
-}
-
-/**
- * @brief The normalized chord of a constant-rate turn stays within
- *        PathBound::normalized_chord_error() of the turn up to a quarter turn.
- */
-inline void test_normalized_chord_error_bounds_the_turn() {
-  for (int i = 1; i <= 64; ++i) {
-    const float angle = 0.5f * math::PI_F * static_cast<float>(i) / 64.0f;
-    const double bound =
-        Spacetime::PathBound::rotation(angle).normalized_chord_error();
-    double worst = 0.0;
-    for (int k = 0; k <= 256; ++k) {
-      const double u = k / 256.0;
-      const double lead =
-          std::atan2(u * std::sin(angle), 1.0 - u + u * std::cos(angle));
-      worst = std::max(worst, std::fabs(lead - u * angle));
-    }
-    HS_CONTEXT("angle milliradians", static_cast<int>(angle * 1000.0f));
-    HS_EXPECT_LE(worst, bound);
-    HS_EXPECT_GE(worst, 0.8 * bound);
-  }
 }
 
 /**

@@ -17,6 +17,21 @@ namespace plot_scan_tests {
 // Plot::screen_step — adaptive-density sub-step
 // ============================================================================
 
+/** @brief Screen spacing stays within the one-dot gate's relative error bound. */
+inline void test_screen_rsqrt_relative_error() {
+  constexpr int SAMPLES = 1 << 16;
+  for (int exponent : {-40, -8, 0, 8, 40}) {
+    HS_CONTEXT("exponent", exponent);
+    for (int i = 0; i < SAMPLES; ++i) {
+      HS_CONTEXT("sample", i);
+      const float x = std::ldexp(1.0f + 3.0f * i / SAMPLES, exponent);
+      const double ratio =
+          Plot::screen_rsqrt(x) * std::sqrt(static_cast<double>(x));
+      HS_EXPECT_LT(std::abs(ratio - 1.0), 1e-3);
+    }
+  }
+}
+
 /**
  * @brief Pins screen_step against an independent screen-velocity oracle in the
  *        unclamped regime.

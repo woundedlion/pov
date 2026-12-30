@@ -768,7 +768,7 @@ inline void test_generated_palette_bank_routes_and_rechromas() {
     GenerativePalette morph;
     morph.morph_palettes(from, to, progress);
     expected.rebake(morph);
-    hs_test::expect_baked_equal(bank.palette(mode), expected);
+    expect_baked_equal(bank.palette(mode), expected);
   };
   // Step n of a fade sits at progress (n - 1) / FADE.
   constexpr int QUARTER_STEPS = FADE / 4 + 1;
@@ -792,14 +792,14 @@ inline void test_generated_palette_bank_routes_and_rechromas() {
   }
   const PaletteCycleStyle journey{};
   expected.rebake(journey.endpoint(0, 0, 0.62f));
-  hs_test::expect_baked_equal(bank.palette(BankMode::JOURNEY), expected);
+  expect_baked_equal(bank.palette(BankMode::JOURNEY), expected);
   bank.step(BankMode::JOURNEY, std::nullopt, 0.0f);
   GenerativePalette journey_morph;
   journey_morph.morph_palettes(journey.endpoint(0, 0, 0.4f),
                                journey.endpoint(1, STEP, 0.4f),
                                float(QUARTER_STEPS + 3) / FADE);
   expected.rebake(journey_morph);
-  hs_test::expect_baked_equal(bank.palette(BankMode::JOURNEY), expected);
+  expect_baked_equal(bank.palette(BankMode::JOURNEY), expected);
 
   // The next fade starts after FADE_FRAMES + DWELL_FRAMES + 1 steps.
   for (int i = QUARTER_STEPS + 4;

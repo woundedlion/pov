@@ -143,6 +143,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_pose_table_holds_a_still_history);
   HS_RUN(test_pose_table_rotates_between_column_times);
   HS_RUN(test_column_poses_match_endpoint_slerp);
+  HS_RUN(test_normalized_chord_error_bounds_the_turn);
   HS_RUN(test_interpolants_bound_rotation);
   HS_RUN(test_interpolants_bound_turning);
   HS_RUN(test_interpolants_bound_meridian);
@@ -200,6 +201,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_gate_trail_edges_matches_edge_visible);
   HS_RUN(test_mesh_clip_cut_separates_band);
   HS_RUN(test_rasterize_gate_bits_pixel_parity);
+  HS_RUN(test_screen_rsqrt_relative_error);
   HS_RUN(test_screen_step_matches_analytic_unclamped);
   HS_RUN(test_edge_fits_one_dot_is_conservative);
   HS_RUN(test_antialiased_dot_clip_footprint);

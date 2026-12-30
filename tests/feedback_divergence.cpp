@@ -202,9 +202,8 @@ int dump(const char *path, int frames) {
 /** @brief Reads a dump or exits on malformed or missing input.
  * @param path Input dump path.
  * @param frames Receives the frame count per preset.
- * @param np Receives the preset count.
  * @return Packed RGB codes in preset, frame and pixel order. */
-std::vector<uint16_t> load(const char *path, int &frames, int &np) {
+std::vector<uint16_t> load(const char *path, int &frames) {
   FILE *f = fopen(path, "rb");
   if (!f) {
     std::fprintf(stderr, "cannot open %s\n", path);
@@ -215,6 +214,7 @@ std::vector<uint16_t> load(const char *path, int &frames, int &np) {
     std::fprintf(stderr, "%s: not a divergence dump\n", path);
     exit(1);
   }
+  int np = 0;
   size_t got = fread(&frames, sizeof(frames), 1, f);
   got += fread(&np, sizeof(np), 1, f);
   if (got != 2) {
@@ -253,17 +253,16 @@ std::vector<uint16_t> load(const char *path, int &frames, int &np) {
  * @param pb Second dump path.
  * @return 0 for identical dumps, 1 if their data or dimensions differ. */
 int compare(const char *pa, const char *pb) {
-  int fa = 0, na = 0, fb = 0, nb = 0;
-  std::vector<uint16_t> a = load(pa, fa, na);
-  std::vector<uint16_t> b = load(pb, fb, nb);
-  if (fa != fb || na != nb) {
-    std::fprintf(stderr, "dump mismatch: %d frames/%d presets vs %d/%d\n", fa,
-                 na, fb, nb);
+  int fa = 0, fb = 0;
+  std::vector<uint16_t> a = load(pa, fa);
+  std::vector<uint16_t> b = load(pb, fb);
+  if (fa != fb) {
+    std::fprintf(stderr, "dump mismatch: %d frames vs %d frames\n", fa, fb);
     return 1;
   }
   const bool equal = a == b;
 
-  for (int p = 0; p < na; ++p) {
+  for (int p = 0; p < NPRESET; ++p) {
     printf("\n=== %s: %d frames ===\n", PRESETS[p].name, fa);
     printf("%6s %12s %10s %10s\n", "frame", "differing", "max|d|", "mean|d|");
     int worst = 0, worst_frame = 0;

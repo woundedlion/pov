@@ -83,6 +83,28 @@ inline void check_interpolants(Exact &&exact, const Spacetime::PathBound &bound,
                                                      : bound.quadratic_error());
 }
 
+/**
+ * @brief The normalized chord of a constant-rate turn stays within
+ *        PathBound::normalized_chord_error() of the turn up to a quarter turn.
+ */
+inline void test_normalized_chord_error_bounds_the_turn() {
+  for (int i = 1; i <= 64; ++i) {
+    const float angle = 0.5f * math::PI_F * static_cast<float>(i) / 64.0f;
+    const double bound =
+        Spacetime::PathBound::rotation(angle).normalized_chord_error();
+    double worst = 0.0;
+    for (int k = 0; k <= 256; ++k) {
+      const double u = k / 256.0;
+      const double lead =
+          std::atan2(u * std::sin(angle), 1.0 - u + u * std::cos(angle));
+      worst = std::max(worst, std::fabs(lead - u * angle));
+    }
+    HS_CONTEXT("angle milliradians", static_cast<int>(angle * 1000.0f));
+    HS_EXPECT_LE(worst, bound);
+    HS_EXPECT_GE(worst, 0.8 * bound);
+  }
+}
+
 /** @brief Rigid rotation: the chord bound holds and is tight, and the arc
  *         about the rotation axis is exact. */
 inline void test_interpolants_bound_rotation() {

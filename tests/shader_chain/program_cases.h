@@ -635,15 +635,15 @@ inline void test_shader_chain_default_chain_renders() {
   HS_EXPECT_LE(program.used_bytes(), In::CHAIN_ARENA_BYTES);
   const In::FrameContext ctx = shared_resources().context();
   program.prepare(ctx);
-  bool any_opaque = false;
+  bool any_visible = false;
   for (const math::Vector &view : sweep_views()) {
     const Color4 color = program.evaluate(view, ctx);
     HS_EXPECT_TRUE(std::isfinite(color.alpha));
     HS_EXPECT_GE(color.alpha, 0.0f);
     if (carrier_live(color))
-      any_opaque = true;
+      any_visible = true;
   }
-  HS_EXPECT_TRUE(any_opaque);
+  HS_EXPECT_TRUE(any_visible);
   program.clear();
   HS_EXPECT_FALSE(program.compiled());
 }

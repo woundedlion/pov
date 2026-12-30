@@ -238,6 +238,7 @@ struct DreamBallsWhiteBox {
     return db.baked_palette.view().same_entries(expected.view());
   }
   static bool holding(const DB &db) { return db.plateau_hold.held(); }
+  static float drawn_opacity(const DB &db) { return db.drawn_opacity; }
   // Advance the choreography, then re-spawn.
   static void advance(DB &db) {
     HS_EXPECT_TRUE(db.advance_preset());
@@ -623,6 +624,7 @@ inline void check_dreamballs_select_mid_fade(int lead_frames, bool respawned) {
     hs_test::run_frames(db, 1);
   }
   HS_EXPECT_TRUE(WB::holding(db));
+  HS_EXPECT_EQ(WB::drawn_opacity(db), 1.0f);
   HS_EXPECT_EQ(db.getPresetIndex(), SELECTED);
   HS_EXPECT_EQ(WB::spawn_count(db), spawns + (respawned ? 1 : 0));
   HS_EXPECT_TRUE(WB::palette_matches(db, SELECTED));

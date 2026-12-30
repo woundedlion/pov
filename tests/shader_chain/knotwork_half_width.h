@@ -11,7 +11,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <memory>
 
 namespace hs_test::shader_chain_tests {
@@ -164,8 +163,8 @@ inline void test_shader_chain_knotwork_strand_half_width() {
 
       for (uint8_t f : first_faces_by_size(tbl)) {
         const auto &face = tbl.faces[f];
-        const auto &poly = (*tbl.polygons)[face.sides - MIN_POLYGON_SIDES];
-        const float h_e = tbl.side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
+        const auto &poly = knotwork_polygon(tbl, face.sides);
+        const float h_e = knotwork_face_height(tbl, face.sides);
         const auto &fw = *prep.weaves[prep.face_weave[f]];
         const int strand_count = face.sides * fw.shape.bands;
         FaceWeave::Lines strands{};
@@ -178,7 +177,7 @@ inline void test_shader_chain_knotwork_strand_half_width() {
           const math::Vector mid_u =
               math::gnomonic_lift(mid_2d.x, mid_2d.y, h_e);
           if (knotwork_strand_near(mid_u, strands, strand_count, h_e, 0, 0,
-                                   iso_limit, std::less<>{}))
+                                   iso_limit))
             continue;
 
           const math::Vector a =
@@ -265,7 +264,7 @@ inline void test_shader_chain_knotwork_ringed_star_half_width() {
       const auto &face = tbl.faces[f];
       const float r_ring =
           prep.weaves[prep.face_weave[f]]->center_curve(0).radius;
-      const float h_e = tbl.side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
+      const float h_e = knotwork_face_height(tbl, face.sides);
       HS_EXPECT_TRUE(expect_ring_half_width(prep, params, face, r_ring, h_e,
                                             expected_rad));
     }
@@ -289,7 +288,7 @@ inline void test_shader_chain_knotwork_center_half_width() {
     const auto &face = tbl.faces[0];
     const size_t side_k = static_cast<size_t>(face.sides - MIN_POLYGON_SIDES);
     const auto &weave = *prep.weaves[prep.face_weave[0]];
-    const float h_e = tbl.side_h_over_edge[side_k];
+    const float h_e = knotwork_face_height(tbl, face.sides);
     const float expected_rad = ornament_half_width(
         params, tbl.edge_arc, SphereKnotwork::MAX_CENTER_SCALE,
         SphereKnotwork::CENTER_INRADIUS_SHARE * tbl.side_sin_inradius[side_k]);
@@ -350,7 +349,7 @@ template <typename Visit> void for_each_knotwork_vertex_transect(Visit visit) {
   while (tri_f < tbl.face_count && tbl.faces[tri_f].sides != 3)
     ++tri_f;
   HS_EXPECT_LT(tri_f, tbl.face_count);
-  const auto &poly_tri = (*tbl.polygons)[3 - MIN_POLYGON_SIDES];
+  const auto &poly_tri = knotwork_polygon(tbl, 3);
   const math::Vector v_axis =
       knotwork_face_ray(tbl.faces[tri_f], poly_tri.vertices[0]).value();
   const math::Vector pole =
