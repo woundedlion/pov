@@ -267,6 +267,7 @@ class CommitJobs(unittest.TestCase):
             ("cmake/engine_sources.ini", platform_jobs),
             ("targets/Phantasm/phantasm_playlist.def", {"teensy-phantasm"}),
             ("tools/pio_ccache.py", {"teensy-phantasm"}),
+            ("tools/layout_cache.py", {"teensy-phantasm"}),
             *((entry, {"teensy-phantasm"}) for entry in BUILD_INPUTS if entry.endswith(".py")),
             ("tools/phantasm_layout.json", {"teensy-phantasm"}),
             ("core/render/scan/plot.h", platform_jobs),
