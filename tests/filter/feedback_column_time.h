@@ -43,13 +43,12 @@ inline void test_feedback_split_frame_clamps_custom_backward_warp() {
       ::Feedback::Style style{};
       style.space_fn = [](const math::Vector &v,
                           const ::Feedback::Style &params) {
-        const math::Spherical point(v);
         const float column = math::vector_to_column<W>(v);
         const int cell =
             static_cast<int>(floorf((column + 0.25f) / params.downsample));
         const float shift =
             (cell & 1) ? 0.1f * math::PI_F : -params.scale * math::PI_F;
-        return math::Vector(math::Spherical(point.theta + shift, point.phi));
+        return shift_longitude(v, shift);
       };
       style.scale = scale;
       style.downsample = downsample;
@@ -80,9 +79,7 @@ inline void test_feedback_split_frame_black_previous() {
     style.scale = forward ? 0.2f : -0.2f;
     style.space_fn = [](const math::Vector &v,
                         const ::Feedback::Style &params) {
-      const math::Spherical point(v);
-      return math::Vector(
-          math::Spherical(point.theta + params.scale * math::PI_F, point.phi));
+      return shift_longitude(v, params.scale * math::PI_F);
     };
     Pipeline<W, H, Terminal> pipe{Terminal(style)};
     const Pixel seed(12000, 0, 0);
@@ -112,15 +109,13 @@ inline void test_feedback_split_frame_reads_straddled_cell() {
   StubEffect effect(W, H, pipeline_config<Pipeline<W, H, Terminal>>());
   auto style = unity_feedback_style(32);
   style.space_fn = [](const math::Vector &v, const ::Feedback::Style &) {
-    const math::Spherical point(v);
     const int column =
         static_cast<int>(std::round(math::vector_to_column<W>(v)));
     const float reach = column == 32                     ? 40.0f
                         : column == 128 || column == 160 ? 85.0f
                                                          : 0.0f;
     const float shift = reach * (W / 2.0f) / (W / 2.0f + reach);
-    return math::Vector(math::Spherical(
-        point.theta - shift * math::RADIANS_PER_COLUMN<W>, point.phi));
+    return shift_longitude(v, -(shift * math::RADIANS_PER_COLUMN<W>));
   };
   Pipeline<W, H, Terminal> pipe{Terminal(style)};
   const Pixel back(12000, 0, 0), previous(0, 24000, 0);
@@ -144,9 +139,7 @@ inline void test_feedback_split_frame_covers_odd_quarter_turn() {
     auto style = unity_feedback_style(2);
     style.pole_half_res = 4.0f;
     style.space_fn = [](const math::Vector &v, const ::Feedback::Style &) {
-      const math::Spherical point(v);
-      return math::Vector(
-          math::Spherical(point.theta + 0.95f * math::PI_F, point.phi));
+      return shift_longitude(v, 0.95f * math::PI_F);
     };
     Pipeline<W, H, Terminal> pipe{Terminal(style)};
     const Pixel seed(12000, 24000, 36000);
@@ -233,9 +226,7 @@ inline void test_feedback_fractional_hue_turn() {
   style.fade = expf(-2.0f);
   style.hue_shift = 0.5f;
   style.space_fn = [](const math::Vector &v, const ::Feedback::Style &) {
-    const math::Spherical point(v);
-    return math::Vector(
-        math::Spherical(point.theta + math::PI_F / 3.0f, point.phi));
+    return shift_longitude(v, math::PI_F / 3.0f);
   };
   Pipeline<W, H, Terminal> pipe{Terminal(style)};
   const Pixel source(60000, 0, 0);

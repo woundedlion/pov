@@ -724,16 +724,19 @@ run_fragments(const PB::SphereSample &input, const In::FrameContext &ctx,
   return out;
 }
 
+/// Woven stroke with crossings on both polar sweeps.
+inline constexpr In::Op::SampleSphericalLissajous::Params LISSAJOUS_STROKE{
+    .azimuth_turns = 12,
+    .polar_turns = 5,
+    .phase = 0.71f,
+    .line_thickness = 0.014f,
+    .line_softness = 0.5f,
+    .weave = 1};
+
 /** @brief The Lissajous stroke follows the forward path through both polar sweeps. */
 inline void test_shader_chain_spherical_lissajous() {
   using Model = In::Op::SampleSphericalLissajous;
-  Model::Params params;
-  params.azimuth_turns = 12;
-  params.polar_turns = 5;
-  params.line_thickness = 0.014f;
-  params.line_softness = 0.5f;
-  params.weave = 1;
-  params.phase = 0.71f;
+  const auto params = LISSAJOUS_STROKE;
   const auto prepared = Model::prepare({}, params, {});
   for (int i = 0; i < 1024; ++i) {
     const float t = math::TWO_PI_F * i / 1024;
@@ -744,7 +747,13 @@ inline void test_shader_chain_spherical_lissajous() {
     HS_EXPECT_EQ(actual.path_length, 0.375f);
     HS_EXPECT_EQ(actual.sphere, point);
   }
+}
 
+/** @brief Crossing fragments retain path progress as the upper sweep alternates. */
+inline void test_shader_chain_lissajous_crossing_weave() {
+  using Model = In::Op::SampleSphericalLissajous;
+  const auto params = LISSAJOUS_STROKE;
+  const auto prepared = Model::prepare({}, params, {});
   const auto crossing = math::lissajous(12, 5, params.phase, math::PI_F / 24);
   std::vector<Fragment> hits;
   const auto paired =
@@ -770,8 +779,14 @@ inline void test_shader_chain_spherical_lissajous() {
     HS_EXPECT_NEAR(woven.under_value(), hits[1 - i % 2].v0, 2e-5f);
     HS_EXPECT_NEAR(woven.under_transmission(), 0, 2e-5f);
   }
+}
 
-  // Just outside the upper stroke a palette gap must release its shadow.
+/** @brief Crossing shadows follow weave strength and vanish in palette gaps. */
+inline void test_shader_chain_lissajous_crossing_shadow() {
+  using Model = In::Op::SampleSphericalLissajous;
+  auto params = LISSAJOUS_STROKE;
+  const auto prepared = Model::prepare({}, params, {});
+  const auto crossing = math::lissajous(12, 5, params.phase, math::PI_F / 24);
   const auto lower = math::lissajous(
       12, 5, params.phase, math::TWO_PI_F - math::PI_F / 24 + 0.0019f);
   const auto shadow = Model::run({lower, 0}, {}, params, prepared);
@@ -802,33 +817,40 @@ inline void test_shader_chain_spherical_lissajous() {
   };
   const auto equal = crossing_color(0.0f);
   HS_EXPECT_LE(max_channel_gap(equal, crossing_color(1e-5f)), 2);
-  params.weave = 1;
+}
 
-  // Even polar winding counts put crossings at whole latitude intervals.
+/** @brief Even polar winding counts put crossings at whole latitude intervals. */
+inline void test_shader_chain_lissajous_even_winding() {
+  using Model = In::Op::SampleSphericalLissajous;
+  auto params = LISSAJOUS_STROKE;
   params.azimuth_turns = 6;
   params.polar_turns = 4;
   const auto even = Model::prepare({}, params, {});
   for (int i = 1; i <= 2; ++i) {
     const auto point = math::lissajous(3, 2, params.phase, i * math::PI_F / 6);
-    hits.clear();
+    std::vector<Fragment> hits;
     const auto woven =
         run_fragments<Model>({point, 0}, {}, params, even, true, hits);
     HS_EXPECT_SIZE_OR_RETURN(hits, 2);
     HS_EXPECT_NEAR(woven.value, hits[i % 2].v0, 1e-5f);
     HS_EXPECT_NEAR(woven.under_transmission(), 0, 2e-5f);
   }
+}
 
+/** @brief The reduced 1:1 curve reports pole-to-equator arc length. */
+inline void test_shader_chain_lissajous_arc_length() {
+  using Model = In::Op::SampleSphericalLissajous;
+  auto params = LISSAJOUS_STROKE;
   params.azimuth_turns = 3;
   params.polar_turns = 3;
   params.phase = 0;
   const auto simple = Model::prepare({}, params, {});
   HS_EXPECT_EQ(Model::run({{0, 0, -1}, 0}, {}, params, simple).coverage, 0);
-  hits.clear();
+  std::vector<Fragment> hits;
   run_fragments<Model>({{0, 0, 1}, 0}, {}, params, simple, true, hits);
   HS_EXPECT_SIZE_OR_RETURN(hits, 2);
   HS_EXPECT_NEAR(hits[0].v0, 0.25f, 1e-5f);
   HS_EXPECT_NEAR(hits[1].v0, 0.75f, 1e-5f);
-  // Pole-to-equator arc of the reduced 1:1 curve.
   constexpr int INTERVALS = 32;
   constexpr double STEP = std::numbers::pi / (2 * INTERVALS);
   double arc = 0;

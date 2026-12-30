@@ -374,14 +374,14 @@ inline void case_plot_raster_sink_unprepared() {
 
 /** @brief Default raster sampling rejects a balanced-sampling request. */
 inline void case_raster_default_policy_balanced_sampling() {
-  ArenaVector<Fragment> points;
+  Fragments points;
   points.bind(scratch_arena_a, 1);
   rasterize_points(points, {.balanced_sampling = opaque(true)});
 }
 
 /** @brief Rasterization requires a shader even for an empty path. */
 inline void case_raster_empty_path_null_shader() {
-  ArenaVector<Fragment> points;
+  Fragments points;
   points.bind(scratch_arena_a, 1);
   DeathEffect fx;
   Canvas canvas(fx);
@@ -391,11 +391,10 @@ inline void case_raster_empty_path_null_shader() {
 
 /** @brief Rasterization rejects a one-point path with a NaN coordinate. */
 inline void case_raster_single_nonfinite_point() {
-  ArenaVector<Fragment> points;
-  points.bind(scratch_arena_a, 1);
-  Fragment point;
-  point.pos.x = opaque(std::numeric_limits<float>::quiet_NaN());
-  points.push_back(point);
+  Fragments points;
+  fill_points(points,
+              {math::Vector(opaque(std::numeric_limits<float>::quiet_NaN()),
+                            0.0f, 0.0f)});
   rasterize_points(points);
 }
 

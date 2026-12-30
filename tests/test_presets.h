@@ -1125,7 +1125,9 @@ struct PolarProbe : ChoreographedEffect<PolarProbe, HoldParams> {
   static constexpr uint16_t PRESET_DWELL_FRAMES = 64;
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
   static constexpr std::array<PresetEntry<HoldParams>, 5> PRESETS{{
-      {{1.0f}, Segue::Preset::Crumble{}},
+      {{1.0f},
+       Segue::Preset::Crumble{
+           .frames = 42, .freeze_outgoing = true, .easing = math::ease_linear}},
       {{2.0f}, Segue::Preset::Melt{12, 0.5f, false, math::ease_in_out_sin}},
       {{3.0f}, Segue::Preset::Lerp{5, math::ease_linear, true}},
       {{4.0f}, Segue::Preset::Fade{5, math::ease_linear, true}},

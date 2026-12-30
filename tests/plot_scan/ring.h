@@ -44,38 +44,25 @@ inline void test_ring_draw_stride_tracks_full_grid() {
     for (float radius : {0.06f, 0.15f, 0.3f}) {
       HS_EXPECT_GT(Plot::ring_lut_stride<W>(ring_arc_scale(radius)), 1);
 
-      auto render = [&](auto &&draw_one) {
-        std::vector<uint8_t> mask(static_cast<size_t>(W) * H, 0);
-        hs_test::StubEffect fx(W, H);
+      const std::vector<Pixel> ref = displayed_frame<W, H>([&](Canvas &c) {
         Pipeline<W, H> filters;
-        {
-          Canvas c(fx);
-          draw_one(filters, c);
-        }
-        fx.advance_display();
-        for (int y = 0; y < H; ++y)
-          for (int x = 0; x < W; ++x)
-            mask[static_cast<size_t>(y) * W + x] =
-                is_black(fx.get_pixel(x, y)) ? 0 : 1;
-        return mask;
+        Plot::draw_fragments<W, H>(
+            filters, c, {}, shade, {.capacity = W + 2, .omit_end = true},
+            [&](Fragments &pts) {
+              Plot::Ring::sample(pts, Render::Ring(b, radius), W);
+            });
+      });
+      const std::vector<Pixel> cur = displayed_frame<W, H>([&](Canvas &c) {
+        Pipeline<W, H> filters;
+        Plot::Ring::draw<W, H>(filters, c, Render::Ring(b, radius), shade);
+      });
+
+      const auto lit_pixel = [](const Pixel &pixel) {
+        return !is_black(pixel);
       };
-
-      std::vector<uint8_t> ref =
-          render([&](Pipeline<W, H> &filters, Canvas &c) {
-            Plot::draw_fragments<W, H>(
-                filters, c, {}, shade, {.capacity = W + 2, .omit_end = true},
-                [&](Fragments &pts) {
-                  Plot::Ring::sample(pts, Render::Ring(b, radius), W);
-                });
-          });
-      std::vector<uint8_t> cur =
-          render([&](Pipeline<W, H> &filters, Canvas &c) {
-            Plot::Ring::draw<W, H>(filters, c, Render::Ring(b, radius), shade);
-          });
-
       int lit = 0, seed = -1;
       for (int i = 0; i < W * H; ++i)
-        if (cur[static_cast<size_t>(i)]) {
+        if (lit_pixel(cur[static_cast<size_t>(i)])) {
           ++lit;
           if (seed < 0)
             seed = i;
@@ -101,7 +88,7 @@ inline void test_ring_draw_stride_tracks_full_grid() {
               continue;
             int nx = ((x + dx) % W + W) % W;
             size_t j = static_cast<size_t>(ny) * W + nx;
-            if (cur[j] && !seen[j]) {
+            if (lit_pixel(cur[j]) && !seen[j]) {
               seen[j] = 1;
               stack.push_back(static_cast<int>(j));
             }
@@ -109,7 +96,6 @@ inline void test_ring_draw_stride_tracks_full_grid() {
       }
       HS_EXPECT_EQ(reached, lit);
 
-      const auto lit_pixel = [](uint8_t value) { return value != 0; };
       HS_EXPECT_EQ(
           (pixels_without_lit_neighbor<W, H>(ref, cur, lit_pixel, lit_pixel)),
           size_t{0});

@@ -2602,6 +2602,14 @@ inline std::span<const Case> all_cases() {
                "pass.visibility_vertex_count == vertices)) mesh visibility "
                "dimensions disagree with the mesh",
                false, ADMITTED_MARKER},
+              {"scan_mesh_visibility_face_count",
+               case_scan_mesh_visibility_face_count,
+               "core/render/scan/face_raster.h",
+               "((!pass.visible_faces && !pass.visible_vertices) || "
+               "(pass.visibility_face_count == faces && "
+               "pass.visibility_vertex_count == vertices)) mesh visibility "
+               "dimensions disagree with the mesh",
+               false, ADMITTED_MARKER},
               {"scan_face_block_probe_past_report_radius",
                case_scan_face_block_probe_past_report_radius,
                "core/render/scan/face_raster.h",
@@ -2610,6 +2618,14 @@ inline std::span<const Case> all_cases() {
                false, ADMITTED_MARKER},
               {"scan_mesh_selection_dimensions",
                case_scan_mesh_selection_dimensions,
+               "core/render/scan/face_raster.h",
+               "((!pass.selected_faces && !pass.face_copy && !pass.face_sweep) || "
+               "(pass.selection_face_count == faces && "
+               "pass.selection_vertex_count == vertices)) mesh deformation "
+               "dimensions disagree with the mesh",
+               false, ADMITTED_MARKER},
+              {"scan_mesh_selection_face_count",
+               case_scan_mesh_selection_face_count,
                "core/render/scan/face_raster.h",
                "((!pass.selected_faces && !pass.face_copy && !pass.face_sweep) || "
                "(pass.selection_face_count == faces && "
@@ -2976,6 +2992,30 @@ inline std::span<const Case> all_cases() {
                "ChainProgram::prepare_column without continuous history", false, ADMITTED_MARKER},
               {"chain_source_morph_zero_duration",
                case_chain_source_morph_zero_duration,
+               "core/render/pullback/interpreter.h",
+               "(index < sides[active].count && "
+               "supports_source_morph(*sides[active].ops[index].op) && "
+               "sides[active].ops[index].stride == 1 && "
+               "time.duration > 0 && time.evaluation <= time.duration && time.easing) "
+               "ChainProgram::set_source_morph: invalid source morph", false, ADMITTED_MARKER},
+              {"chain_source_morph_past_end",
+               case_chain_source_morph_past_end,
+               "core/render/pullback/interpreter.h",
+               "(index < sides[active].count && "
+               "supports_source_morph(*sides[active].ops[index].op) && "
+               "sides[active].ops[index].stride == 1 && "
+               "time.duration > 0 && time.evaluation <= time.duration && time.easing) "
+               "ChainProgram::set_source_morph: invalid source morph", false, ADMITTED_MARKER},
+              {"chain_source_morph_projection",
+               case_chain_source_morph_projection,
+               "core/render/pullback/interpreter.h",
+               "(index < sides[active].count && "
+               "supports_source_morph(*sides[active].ops[index].op) && "
+               "sides[active].ops[index].stride == 1 && "
+               "time.duration > 0 && time.evaluation <= time.duration && time.easing) "
+               "ChainProgram::set_source_morph: invalid source morph", false, ADMITTED_MARKER},
+              {"chain_source_morph_late_evaluation",
+               case_chain_source_morph_late_evaluation,
                "core/render/pullback/interpreter.h",
                "(index < sides[active].count && "
                "supports_source_morph(*sides[active].ops[index].op) && "

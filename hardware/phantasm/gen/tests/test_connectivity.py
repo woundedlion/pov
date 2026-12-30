@@ -214,6 +214,10 @@ class ExactLandTests(unittest.TestCase):
                         self.assertEqual(contact.touches(land), touches)
 
     def test_unfilled_custom_circle_preserves_its_hole(self):
+        def square(x):
+            return connectivity.Polygon(
+                [(x - 0.3, -0.3), (x + 0.3, -0.3), (x + 0.3, 0.3), (x - 0.3, 0.3)], {"F.Cu"})
+
         for fill, inside in (("none", False), ("yes", True)):
             pad = sexp.parse_one(
                 '(pad "1" smd custom (at 0 0) (size 0.1 0.1) (layers "F.Cu") '
@@ -223,6 +227,17 @@ class ExactLandTests(unittest.TestCase):
             self.assertEqual(land.touches(probe((3, 0))), inside)
             self.assertTrue(land.touches(probe((4.09, 0))))
             self.assertFalse(land.touches(probe((4.12, 0))))
+            for x, contact, expected in (
+                    (3, square(3), inside), (4, square(4), True), (5, square(5), False),
+                    (3, connectivity.Ring((3, 0), 0.5, 0.1, {"F.Cu"}), inside),
+                    (4, connectivity.Ring((4, 0), 1, 0.1, {"F.Cu"}), True)):
+                with self.subTest(fill=fill, x=x, shape=type(contact).__name__):
+                    self.assertEqual(land.touches(contact), expected)
+                    self.assertEqual(contact.touches(land), expected)
+
+        ring = connectivity.Ring((3, 0), 1, 0.1, {"F.Cu"})
+        self.assertFalse(square(3).touches(ring))
+        self.assertTrue(square(4).touches(ring))
 
     def test_custom_polygon_retains_concavity_and_stroke(self):
         pad = sexp.parse_one(

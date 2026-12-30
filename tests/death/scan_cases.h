@@ -420,8 +420,22 @@ inline void case_scan_face_block_probe_past_report_radius() {
   Scan::rasterize_face<W, H, Pipeline<W, H>>(pipeline, canvas, face, shader);
 }
 
-/** @brief Traps when a deformation pass belongs to a differently sized mesh. */
-inline void case_scan_mesh_selection_dimensions() {
+/** @brief Visibility bits cannot describe a mesh with an extra face. */
+inline void case_scan_mesh_visibility_face_count() {
+  uint8_t visible = 1;
+  Scan::detail::MeshPass pass;
+  pass.visible_faces = &visible;
+  pass.visibility_face_count = 1;
+  pass.visibility_vertex_count = 3;
+  Scan::check_mesh_pass(pass, 1, 3);
+  death_admitted();
+  Scan::check_mesh_pass(pass, 2, 3);
+}
+
+/** @brief Checks a triangle selection against a differently sized mesh.
+ * @param faces Consumer face count.
+ * @param vertices Consumer vertex count. */
+inline void mesh_selection_mismatch(size_t faces, size_t vertices) {
   uint8_t selected = 0;
   Scan::detail::MeshPass pass;
   pass.selected_faces = &selected;
@@ -429,7 +443,17 @@ inline void case_scan_mesh_selection_dimensions() {
   pass.selection_vertex_count = 3;
   Scan::check_mesh_pass(pass, 1, 3);
   death_admitted();
-  Scan::check_mesh_pass(pass, 1, 4);
+  Scan::check_mesh_pass(pass, faces, vertices);
+}
+
+/** @brief A deformation pass rejects an extra vertex. */
+inline void case_scan_mesh_selection_dimensions() {
+  mesh_selection_mismatch(1, 4);
+}
+
+/** @brief A deformation pass rejects an extra face. */
+inline void case_scan_mesh_selection_face_count() {
+  mesh_selection_mismatch(2, 3);
 }
 
 /** @brief Active deformation rejects an absent azimuth table. */

@@ -15,8 +15,6 @@ namespace hs_test::composed_effect_tests {
 // Derivation reach of the composed layer over the operator catalog
 // ============================================================================
 
-namespace In = Pullback::Interp;
-
 /** @brief Discovery binding used to derive authored policies. */
 using ReachBinding = Pullback::ComposedDetail::DiscoveryBinding;
 

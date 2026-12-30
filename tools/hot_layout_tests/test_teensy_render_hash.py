@@ -78,9 +78,12 @@ class ProbeBuildTests(TempDirCase):
         output.mkdir(parents=True)
         (output / "firmware.hex").touch()
 
-        with patch.object(trh.subprocess, "check_output", return_value=f"{primary / '.git'}\n") as git:
-            with patch.object(trh.subprocess, "run") as pio:
-                self.assertEqual(trh.build_render_hash_probe(worktree, build), output)
+        with (
+            patch.dict("os.environ", PLATFORMIO_BUILD_FLAGS="-D EXISTING"),
+            patch.object(trh.subprocess, "check_output", return_value=f"{primary / '.git'}\n") as git,
+            patch.object(trh.subprocess, "run") as pio,
+        ):
+            self.assertEqual(trh.build_render_hash_probe(worktree, build), output)
         self.assertEqual((worktree / libdeps / source.name).read_bytes(), b"cached-lib")
         git.assert_called_once_with(
             ["git", "-C", str(worktree), "rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -88,6 +91,9 @@ class ProbeBuildTests(TempDirCase):
         )
         self.assertEqual(pio.call_args.args[0],
                          ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"])
+        env = pio.call_args.kwargs["env"]
+        self.assertEqual(env["PLATFORMIO_BUILD_DIR"], str(build.resolve()))
+        self.assertEqual(env["PLATFORMIO_BUILD_FLAGS"].split(), ["-D", "EXISTING", "-D", "HS_RENDER_HASH_PROBE"])
 
 
 class RenderHashCaptureTests(TempDirCase):
@@ -228,11 +234,13 @@ class RenderHashCaptureTests(TempDirCase):
         restore_wait = wait or self.flash_env["HS_DEVICE_ABSENT_GRACE"]
         self.assertEqual(
             (self.root / "flash.log").read_text(encoding="utf-8").splitlines(),
-            ["claim", f"{self.probe.name}:{wait}", f"{self.restore.name}:{restore_wait}", "release"],
+            ["claim", f"{self.probe.name}:{wait}:COM3", f"{self.restore.name}:{restore_wait}:COM3", "release"],
         )
 
     def write_flash_stubs(self, wait=""):
-        self.flash_env = self.enterContext(patch.dict("os.environ", HS_DEVICE_WAIT=wait, HS_DEVICE_ABSENT_GRACE="35"))
+        self.flash_env = self.enterContext(
+            patch.dict("os.environ", HS_TEENSY_PORT="COM4", HS_DEVICE_WAIT=wait, HS_DEVICE_ABSENT_GRACE="35")
+        )
         tools = self.root / "tools"
         tools.mkdir()
         (tools / "device_lock.sh").write_text(
@@ -248,7 +256,7 @@ hs_device_release() { rm claimed; echo release >> flash.log; }
             """
 hs_teensy_flash() {
     [ -f claimed ] || return 2
-    printf '%s:%s\n' "${1##*/}" "${HS_DEVICE_WAIT:-}" >> flash.log
+    printf '%s:%s:%s\n' "${1##*/}" "${HS_DEVICE_WAIT:-}" "${HS_TEENSY_PORT:-}" >> flash.log
     [ ! -f fail-probe ] || [ "${1##*/}" != 'image $probe' ] || return 1
     [ ! -f fail-restore ] || [ "${1##*/}" != 'image restore' ]
 }

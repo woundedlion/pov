@@ -2124,6 +2124,7 @@ selected `tests/` files, which the exhaustive check exempts.
 ├── platformio.ini              Teensy envs: shipping images, bench test images, and compile-check and profiling profiles
 ├── tests/                      Unit tests (CMake subdirectory)
 │   ├── branch_configs.h Shared branching test configurations
+│   ├── branch_growth/ Branching simulation fixtures and Scan stroke tests
 │   ├── module_registry.h Native module registry and death-harness hook contract
 │   ├── process_setup.cpp Shared native error-dialog suppression
 │   ├── test_main.cpp Shared native module CLI, CI levers and exit policy
@@ -2153,7 +2154,6 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── comets_cases.h Comets cases
 │   │   ├── dynamo_cases.h Dynamo cases
 │   │   ├── fishbowl_cases.h Fishbowl cases
-│   │   ├── fishbowl_oracle.h Fishbowl oracle cases
 │   │   ├── fixture.h Shared engine-only effect rendering fixtures
 │   │   ├── mesh_seam_oracle.h Mesh seam geometry and colour comparisons
 │   │   ├── column_time_fidelity.h Column-time scan engagement checks
@@ -2163,7 +2163,6 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── mesh_capture_cases.h Mesh effect capture and profile cases
 │   │   ├── mobius_rings.h Mobius rings cases
 │   │   ├── petal_flow.h Petal flow cases
-│   │   ├── petal_flow_oracle.h Petal flow oracle cases
 │   │   ├── raymarch_cases.h Raymarch cases
 │   │   ├── ring_spin.h Ring spin cases
 │   │   ├── ring_whitebox.h RingShower and Thrusters white-box accessors

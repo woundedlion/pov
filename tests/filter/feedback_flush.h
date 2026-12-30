@@ -935,7 +935,7 @@ inline math::Vector opposed_seam_warp(const math::Vector &v,
   const int band =
       static_cast<int>(std::floor(s.theta * (256.0f / (2.0f * math::PI_F))));
   const float shift = (band & 1) ? (0.999f * math::PI_F) : (-0.1f * math::PI_F);
-  return math::Vector(math::Spherical(s.theta + shift, s.phi));
+  return shift_longitude(s, shift);
 }
 
 /**
@@ -1320,9 +1320,7 @@ struct FeedbackFadeProbe {
    * @return Direction shifted by an eighth-turn in longitude. */
   static math::Vector warp(const math::Vector &point,
                            const ::Feedback::Style &) {
-    const math::Spherical coordinates(point);
-    return math::Vector(
-        math::Spherical(coordinates.theta + math::PI_F / 4, coordinates.phi));
+    return shift_longitude(point, math::PI_F / 4);
   }
   /** @param fade Feedback multiplier to record.
    * @return Gray pixel encoding the multiplier. */

@@ -5,7 +5,6 @@
  * Mesh wireframe and fill rasterization tests.
  */
 #pragma once
-#include "core/animation/transformer.h"
 
 #include <algorithm>
 #include <array>
@@ -16,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/animation/transformer.h"
 #include "core/render/canvas.h"
 #include "core/math/geometry.h"
 #include "core/mesh/mesh.h"

@@ -12,7 +12,6 @@
 #include "core/render/pullback/operators/sample.h"
 #include "targets/wasm/document_parameters.h"
 #include "tests/composed_effect/context.h"
-#include "tests/composed_effect/derivation_reach.h"
 #include "tests/json_test_util.h"
 
 namespace hs_test::composed_effect_tests {
@@ -153,9 +152,8 @@ inline void test_json_duplicate_key() {
  * Exported catalog JSON agrees with the engine operator table and schemas.
  */
 inline void test_catalog_semantic_export() {
-  namespace Catalog = Pullback::Interp;
   std::string text;
-  Catalog::append_catalog_json(text);
+  In::append_catalog_json(text);
   JsonParser parser{text};
   const JsonValue root = parser.parse_value();
   HS_EXPECT_TRUE(parser.complete());
@@ -167,19 +165,18 @@ inline void test_catalog_semantic_export() {
     return value != nullptr ? *value : empty;
   };
   const auto &operators = member(root, "operators").items;
-  HS_EXPECT_EQ(operators.size(), Catalog::OPERATOR_TABLE.size());
-  if (operators.size() != Catalog::OPERATOR_TABLE.size())
+  HS_EXPECT_EQ(operators.size(), In::OPERATOR_TABLE.size());
+  if (operators.size() != In::OPERATOR_TABLE.size())
     return;
   for (size_t index = 0; index < operators.size(); ++index) {
-    const auto &expected = Catalog::OPERATOR_TABLE[index];
+    const auto &expected = In::OPERATOR_TABLE[index];
     const auto &actual = operators[index];
     HS_CONTEXT(expected.operator_id);
     HS_EXPECT_TRUE(member(actual, "id").text == expected.operator_id);
     HS_EXPECT_TRUE(member(actual, "input").text ==
-                   Catalog::CARRIER_NAMES[static_cast<size_t>(expected.input)]);
-    HS_EXPECT_TRUE(
-        member(actual, "output").text ==
-        Catalog::CARRIER_NAMES[static_cast<size_t>(expected.output)]);
+                   In::CARRIER_NAMES[static_cast<size_t>(expected.input)]);
+    HS_EXPECT_TRUE(member(actual, "output").text ==
+                   In::CARRIER_NAMES[static_cast<size_t>(expected.output)]);
     const auto &params = member(actual, "params").items;
     HS_EXPECT_EQ(params.size(), expected.schema_count);
     if (params.size() != expected.schema_count)
@@ -327,7 +324,7 @@ inline bool assign_field(Family &family, std::string_view id, float value) {
         return true;
       }
   if constexpr (requires { family.modulation; }) {
-    Pullback::Interp::Op::ModulationParams bridge;
+    In::Op::ModulationParams bridge;
     bridge.modulation = family.modulation;
     for (size_t index = 0; index < bridge.EXTRA_SCHEMA.size(); ++index)
       if (id == bridge.EXTRA_SCHEMA[index].id &&
@@ -340,7 +337,7 @@ inline bool assign_field(Family &family, std::string_view id, float value) {
   return false;
 }
 
-namespace ChainOp = Pullback::Interp::Op;
+namespace ChainOp = In::Op;
 
 /** @brief Maps a planar document value onto the compiled source families.
  * @tparam Params Composed parameter set.
@@ -364,7 +361,7 @@ bool apply_planar_document_value(Params &built, std::string_view id,
     return false;
   }
   const uint16_t mask = Source::planar_field_sources(id);
-  const auto *op = Pullback::Interp::find_operator("sample.planar.v1");
+  const auto *op = In::find_operator("sample.planar.v1");
   if (op == nullptr)
     return false;
   const auto fields = std::span(op->schema, op->schema_count);

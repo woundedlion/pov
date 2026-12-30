@@ -61,7 +61,7 @@
   X("animation", run_animation_tests, false)                                   \
   X("branch_growth", run_branch_growth_tests, false)                           \
   X("effects", run_effects_tests, true)                                        \
-  X("mindsplatter", run_mindsplatter_tests, true)                              \
+  X("mindsplatter", run_mindsplatter_tests, false)                             \
   X("effects_smoke", run_effects_smoke_tests, true)                            \
   X("effect_factory", run_effect_factory_tests, true)                          \
   X("kaleidoscope_melt", run_kaleidoscope_melt_tests, false)                   \

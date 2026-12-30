@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <set>
 #include <vector>
 
@@ -683,7 +684,7 @@ inline void test_dual_swap_crossover_framebuffer() {
 
 /** Sample coordinates for exact LUT comparisons. */
 constexpr float RAMP_SAMPLES[] = {0.0f, 0.37f, 1.0f};
-constexpr int NUM_RAMP_SAMPLES = 3;
+constexpr int NUM_RAMP_SAMPLES = static_cast<int>(std::size(RAMP_SAMPLES));
 
 /**
  * @brief One frame's shading, copied out of the scratch-backed Shading.

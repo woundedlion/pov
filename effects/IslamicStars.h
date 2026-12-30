@@ -390,6 +390,16 @@ private:
   inline static bool test_reference_endpoints = false; ///< Ungrouped chain.
   inline static size_t test_endpoint_groups = 0; ///< Group rejection tests.
   inline static size_t test_endpoint_bands = 0;  ///< Individual band tests.
+
+  /** @brief Counts per-vertex band tests in the ungrouped endpoint chain.
+   * @param vertex_count Vertices in the transformed mesh. */
+  void count_reference_bands(size_t vertex_count) const {
+    for (int k = 0; k < ripple_gen.active_count(); ++k)
+      if (ripple_gen.active_params(k).amplitude >
+          RippleKernel::NEGLIGIBLE_AMPLITUDE)
+        test_endpoint_bands += vertex_count;
+  }
+
   /// Observes each deformed mesh copy before its raster scan.
   FunctionRef<void(const Canvas &, const MeshState &)> test_shape_scan;
   /// Observes the face index and inradius received by its shader setup.
@@ -415,10 +425,7 @@ private:
       if (test_reference_endpoints) {
         MeshOps::transform(base_state, transformed_state, scratch_arena_a,
                            ripple_gen, camera);
-        for (int k = 0; k < ripple_gen.active_count(); ++k)
-          if (ripple_gen.active_params(k).amplitude >
-              RippleKernel::NEGLIGIBLE_AMPLITUDE)
-            test_endpoint_bands += base_state.vertices.size();
+        count_reference_bands(base_state.vertices.size());
       } else
 #endif
       {
@@ -627,10 +634,7 @@ private:
 #if HS_ENABLE_TEST_HOOKS
       if (test_reference_endpoints) {
         MeshOps::transform_in_place(mesh, ripple_gen, camera);
-        for (int k = 0; k < ripple_gen.active_count(); ++k)
-          if (ripple_gen.active_params(k).amplitude >
-              RippleKernel::NEGLIGIBLE_AMPLITUDE)
-            test_endpoint_bands += mesh.vertices.size();
+        count_reference_bands(mesh.vertices.size());
       } else
 #endif
       {

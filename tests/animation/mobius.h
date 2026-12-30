@@ -28,7 +28,7 @@ namespace hs_test::animation_tests {
 // ============================================================================
 
 /** @brief MobiusWarpEvolving's per-channel modulation frequencies. */
-constexpr const auto &MOBIUS_FREQUENCIES =
+inline constexpr const auto &MOBIUS_FREQUENCIES =
     Animation::MobiusWarpEvolving::FREQUENCIES;
 /// Period of each independently wrapped channel clock.
 constexpr double MOBIUS_PERIOD = 2.0 * std::numbers::pi;

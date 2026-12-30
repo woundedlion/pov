@@ -91,6 +91,15 @@ inline void test_gs_shared_noise_palette_modifiers() {
     HS_EXPECT_GT(pixel_to_oklab(shimmer).L, pixel_to_oklab(base).L);
   }
   HS_EXPECT_EQ(rotated, GSWhiteBox::SEEDS);
+  HS_EXPECT_EQ(persistent_arena.get_offset(), offset);
+}
+
+/** @brief Color noise phase and scale change independently of the reaction. */
+inline void test_gs_color_noise_phase_and_scale() {
+  hs_test::reset_globals();
+  GSWhiteBox::GS gs;
+  gs.init();
+  const size_t offset = persistent_arena.get_offset();
 
   GSWhiteBox::set_color_params(gs, 0.0f, 2.0f, 0.35f, 0.25f);
   GSWhiteBox::advance_color_noise(gs);

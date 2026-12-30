@@ -8,7 +8,6 @@
 #include "tests/effects/case_runners.h"
 
 #include "tests/effects/fishbowl_cases.h"
-#include "tests/effects/fishbowl_oracle.h"
 
 namespace hs_test::effects_tests {
 

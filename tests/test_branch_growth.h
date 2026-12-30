@@ -13,72 +13,20 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
-#include <memory>
 #include <vector>
 
 #include "core/animation/branch_growth.h"
 #include "effects/ForkFest.h"
 #include "targets/wasm/branch_growth_sim.h"
 #include "tests/branch_configs.h"
+#include "tests/branch_growth/fixture.h"
+#include "tests/branch_growth/scan.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include "tests/vec_test_util.h"
 
 namespace hs_test {
 namespace branch_growth_tests {
-
-using Animation::BRANCH_BURST_WAIT_FRACTION;
-using Animation::BRANCH_DEFAULT_SCAN_JOIN_LIMIT;
-using Animation::BRANCH_DEFAULT_SCAN_RUN;
-using Animation::BRANCH_DEFAULT_SCAN_SIDESHOOT_RESERVE;
-using Animation::BRANCH_NO_SLOT;
-using Animation::BRANCH_REBASE_THRESHOLD;
-using Animation::BRANCH_TIME_SCALE;
-using Animation::BranchBlockHeader;
-using Animation::BranchEvent;
-using Animation::BranchEventKind;
-using Animation::BranchFadeCurve;
-using Animation::BranchGrowth;
-using Animation::BranchGrowthMode;
-using Animation::BranchingParams;
-using Animation::BranchJoinedEntry;
-using Animation::BranchMidpointMode;
-using Animation::BranchNoiseField;
-using Animation::BranchNoiseType;
-using Animation::BranchPlotNode;
-using Animation::BranchRootLayout;
-using Animation::BranchRunHeader;
-using Animation::BranchScanGroupRecord;
-using Animation::BranchScanNode;
-using Animation::BranchSteeringMode;
-using Animation::BranchStroke;
-using Animation::BranchTip;
-
-/// Simulation with reduced pool and table capacities.
-using TestSim = BranchGrowth<144, 65536, 128, 128, 256>;
-/// Shipping presets and simulation capacities for the Phantasm.
-using ForkFestFixture = ForkFest<288, 144>;
-
-/**
- * @brief Heap-backed simulation fixture.
- * @tparam SimT BranchGrowth specialization under test.
- */
-template <typename SimT> struct OwnedSim {
-  std::vector<uint8_t> backing; ///< Owned arena storage.
-  Arena arena;                  ///< Allocator over the backing storage.
-  std::unique_ptr<SimT> sim;    ///< Simulation initialized with the arena.
-
-  /**
-   * @brief Initializes a simulation with dedicated arena storage.
-   * @param arena_bytes Size of the backing storage.
-   * @param fps Simulation frames per second.
-   */
-  OwnedSim(size_t arena_bytes = sizeof(SimT) + 262144u, float fps = 16.0f)
-      : backing(arena_bytes), arena(backing.data(), backing.size()),
-        sim(std::make_unique<SimT>()) {
-    sim->init(arena, fps);
-  }
-};
 
 /** @brief The workbench fits each branch configuration for 480 frames in either stroke. */
 inline void test_workbench_preset_capacity() {
@@ -141,8 +89,7 @@ inline void test_late_chain_end_preserves_recycled_block() {
     for (const auto &tip : sim.tip_pool()) {
       if (!tip.active() || !tip.growing() || tip.reserved_nodes == 0u)
         continue;
-      const auto *block = sim.block_by_slot(
-          tip.block_slot, sim.handle(tip.block_slot).generation);
+      const auto *block = tip_block(sim, tip);
       HS_EXPECT_TRUE(block && block->is_growing());
       if (!block || !block->is_growing())
         return;
@@ -503,8 +450,7 @@ inline void test_steered_births_track_tip_time() {
       for (const BranchTip &tip : sim.tip_pool()) {
         if (!tip.active() || !tip.growing())
           continue;
-        const auto *block = sim.block_by_slot(
-            tip.block_slot, sim.handle(tip.block_slot).generation);
+        const auto *block = tip_block(sim, tip);
         HS_EXPECT_TRUE(block);
         if (!block)
           continue;
@@ -537,16 +483,6 @@ inline void test_steered_births_track_tip_time() {
     }
     HS_EXPECT_GE(observed, 16);
   }
-}
-
-/** @brief Finds the first active tip still growing.
- * @param sim Simulation to inspect.
- * @return Borrowed tip or null if none is growing. */
-inline const BranchTip *first_growing_tip(const TestSim &sim) {
-  for (const BranchTip &tip : sim.tip_pool())
-    if (tip.active() && tip.growing())
-      return &tip;
-  return nullptr;
 }
 
 /** @brief A steered node born before its run's decoded start lands on that
@@ -589,8 +525,7 @@ inline void test_steered_continuation_birth_after_slowdown() {
       now = due;
     }
     HS_EXPECT_EQ(root->run_index, 1u);
-    const auto *block = sim.block_by_slot(
-        root->block_slot, sim.handle(root->block_slot).generation);
+    const auto *block = tip_block(sim, *root);
     HS_EXPECT_TRUE(block != nullptr);
     if (root->run_index != 1u || !block)
       continue;
@@ -625,8 +560,7 @@ inline void test_steered_speed_edit() {
   for (const BranchTip &tip : sim.tip_pool()) {
     if (!tip.active() || !tip.growing())
       continue;
-    const auto *block = sim.block_by_slot(
-        tip.block_slot, sim.handle(tip.block_slot).generation);
+    const auto *block = tip_block(sim, tip);
     HS_EXPECT_TRUE(block);
     if (!block)
       continue;
@@ -1031,60 +965,120 @@ inline void test_root_layouts() {
   }
 }
 
+/** @brief Endpoints of an equatorial root. */
+struct RootSpan {
+  math::Vector start; ///< Root position.
+  math::Vector end;   ///< Terminal position.
+};
+
+/**
+ * @brief Grows equatorial roots with deterministic bends.
+ * @param subdivisions Midpoint subdivision depth.
+ * @param tropism Polar pull.
+ * @param spiral Intrinsic curvature.
+ * @return Root spans in block order.
+ */
+inline std::vector<RootSpan> equatorial_spans(int subdivisions, float tropism,
+                                              float spiral) {
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::EQUATOR;
+  p.noise_type = BranchNoiseType::NONE;
+  p.subdivisions = subdivisions;
+  p.fork_depth = 0;
+  p.angle_jitter = 0.0f;
+  p.interval_jitter = 0.0f;
+  p.jaggedness = 0.0f;
+  p.span_arc = 1.0f;
+  p.tropism = tropism;
+  p.spiral = spiral;
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  sim.regrow(p);
+  sim.advance(16.0f);
+  std::vector<RootSpan> spans;
+  for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
+    for (uint8_t r = b->run_count; r > 0; --r) {
+      const auto count = sim.run_header(*b, r - 1).node_count;
+      if (count != 0) {
+        spans.push_back({sim.read_plot_node(*b, 0, 0).pos(),
+                         sim.read_plot_node(*b, r - 1, count - 1).pos()});
+        break;
+      }
+    }
+  }
+  HS_EXPECT_EQ(spans.size(), p.seeds);
+  return spans;
+}
+
 /** @brief Positive tropism bends equatorial roots farther north than negative tropism. */
 inline void test_tropism_direction() {
   for (const int subdivisions : {0, 2}) {
     HS_CONTEXT("subdivisions", subdivisions);
-    const auto end_heights = [&](float tropism) {
-      BranchingParams p{};
-      p.growth_mode = BranchGrowthMode::BURST;
-      p.root_layout = BranchRootLayout::EQUATOR;
-      p.noise_type = BranchNoiseType::NONE;
-      p.subdivisions = subdivisions;
-      p.fork_depth = 0;
-      p.interval_jitter = 0.0f;
-      p.jaggedness = 0.0f;
-      p.span_arc = 1.0f;
-      p.tropism = tropism;
-      OwnedSim<TestSim> owned;
-      auto &sim = *owned.sim;
-      sim.regrow(p);
-      sim.advance(16.0f);
-      std::vector<float> heights;
-      for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
-        for (uint8_t r = b->run_count; r > 0; --r) {
-          const auto count = sim.run_header(*b, r - 1).node_count;
-          if (count != 0) {
-            heights.push_back(sim.read_plot_node(*b, r - 1, count - 1).pos().y);
-            break;
-          }
-        }
-      }
-      HS_EXPECT_EQ(heights.size(), p.seeds);
-      return heights;
-    };
-    const auto north = end_heights(1.0f);
-    const auto south = end_heights(-1.0f);
+    const auto north = equatorial_spans(subdivisions, 1.0f, 0.0f);
+    const auto south = equatorial_spans(subdivisions, -1.0f, 0.0f);
     HS_EXPECT_SIZE_OR_RETURN(north, south.size());
     for (size_t i = 0; i < north.size(); ++i)
-      HS_EXPECT_GT(north[i], south[i]);
+      HS_EXPECT_GT(north[i].end.y, south[i].end.y);
   }
 }
 
+/** @brief Spiral bends steered and planned roots to the signed side of the straight span. */
+inline void test_spiral_direction() {
+  for (const int subdivisions : {0, 2}) {
+    HS_CONTEXT("subdivisions", subdivisions);
+    const auto straight = equatorial_spans(subdivisions, 0.0f, 0.0f);
+    const auto positive = equatorial_spans(subdivisions, 0.0f, 0.5f);
+    const auto negative = equatorial_spans(subdivisions, 0.0f, -0.5f);
+    HS_EXPECT_SIZE_OR_RETURN(positive, straight.size());
+    HS_EXPECT_SIZE_OR_RETURN(negative, straight.size());
+    for (size_t i = 0; i < straight.size(); ++i) {
+      HS_CONTEXT("root", static_cast<int>(i));
+      const auto normal = math::cross(straight[i].start, straight[i].end);
+      HS_EXPECT_GT(math::dot(positive[i].end, normal), 0.0f);
+      HS_EXPECT_LT(math::dot(negative[i].end, normal), 0.0f);
+    }
+  }
+}
+
+/** @brief Noise and steering pair with its expected lateral driver. */
+struct NoiseCase {
+  BranchNoiseType noise;       ///< Noise basis.
+  BranchSteeringMode steering; ///< Steering rule.
+
+  /** @return Whether the driver is the lateral flow component. */
+  bool needs_flow() const {
+    return steering == BranchSteeringMode::ALIGN ||
+           noise == BranchNoiseType::CURL;
+  }
+
+  /**
+   * @param field Configured noise field.
+   * @param pos Sample position.
+   * @param heading Unit tangent heading.
+   * @param scale Spatial noise scale.
+   * @param offset Noise loop offset.
+   * @return Signed lateral driver.
+   */
+  float driver(const BranchNoiseField &field, const math::Vector &pos,
+               const math::Vector &heading, float scale,
+               const math::Vector &offset) const {
+    float scalar, flow_h, flow_b;
+    field.sample_tangent_field(pos, heading, scale, offset, needs_flow(),
+                               scalar, flow_h, flow_b);
+    return needs_flow() ? flow_b : scalar;
+  }
+};
+
 /** @brief Noise turns a growing tip toward the side its sampled driver points to. */
 inline void test_noise_steering_direction() {
-  struct Case {
-    BranchNoiseType noise;
-    BranchSteeringMode steering;
-  };
-  for (const auto [noise, steering] :
-       {Case{BranchNoiseType::SIMPLEX, BranchSteeringMode::ALIGN},
-        Case{BranchNoiseType::CURL, BranchSteeringMode::DEFLECT},
-        Case{BranchNoiseType::SIMPLEX, BranchSteeringMode::DEFLECT}}) {
+  for (const auto sample :
+       {NoiseCase{BranchNoiseType::SIMPLEX, BranchSteeringMode::ALIGN},
+        NoiseCase{BranchNoiseType::CURL, BranchSteeringMode::DEFLECT},
+        NoiseCase{BranchNoiseType::SIMPLEX, BranchSteeringMode::DEFLECT}}) {
+    const auto [noise, steering] = sample;
     HS_CONTEXT("noise type", static_cast<int>(noise));
     HS_CONTEXT("steering", static_cast<int>(steering));
-    const bool needs_flow =
-        steering == BranchSteeringMode::ALIGN || noise == BranchNoiseType::CURL;
     int left = 0, right = 0;
     for (uint32_t seed = 1u; seed <= 12u; ++seed) {
       HS_CONTEXT("seed", static_cast<int>(seed));
@@ -1123,10 +1117,8 @@ inline void test_noise_steering_direction() {
 
       BranchNoiseField field;
       field.configure(p);
-      float scalar, flow_h, flow_b;
-      field.sample_tangent_field(start, heading, p.noise_scale, offset,
-                                 needs_flow, scalar, flow_h, flow_b);
-      const float driver = needs_flow ? flow_b : scalar;
+      const float driver =
+          sample.driver(field, start, heading, p.noise_scale, offset);
       if (std::fabs(driver) < 0.1f)
         continue;
       const float lateral =
@@ -1142,18 +1134,13 @@ inline void test_noise_steering_direction() {
 /** @brief Noise displaces a span's midpoint toward the side its sampled driver
  *         points to. */
 inline void test_noise_midpoint_displacement() {
-  struct Case {
-    BranchNoiseType noise;
-    BranchSteeringMode steering;
-  };
-  for (const auto [noise, steering] :
-       {Case{BranchNoiseType::RIDGED, BranchSteeringMode::MODULATED},
-        Case{BranchNoiseType::CURL, BranchSteeringMode::MODULATED},
-        Case{BranchNoiseType::SIMPLEX, BranchSteeringMode::ALIGN}}) {
+  for (const auto sample :
+       {NoiseCase{BranchNoiseType::RIDGED, BranchSteeringMode::MODULATED},
+        NoiseCase{BranchNoiseType::CURL, BranchSteeringMode::MODULATED},
+        NoiseCase{BranchNoiseType::SIMPLEX, BranchSteeringMode::ALIGN}}) {
+    const auto [noise, steering] = sample;
     HS_CONTEXT("noise type", static_cast<int>(noise));
     HS_CONTEXT("steering", static_cast<int>(steering));
-    const bool needs_flow =
-        steering == BranchSteeringMode::ALIGN || noise == BranchNoiseType::CURL;
     int left = 0, right = 0;
     for (uint32_t seed = 1u; seed <= 4u; ++seed) {
       HS_CONTEXT("seed", static_cast<int>(seed));
@@ -1205,10 +1192,8 @@ inline void test_noise_midpoint_displacement() {
         const auto &[start, still_mid, end] = still[i];
         const auto mid = (start + end).normalized();
         const auto normal = math::cross(start, end).normalized();
-        float scalar, flow_h, flow_b;
-        field.sample_tangent_field(mid, math::cross(normal, mid), p.noise_scale,
-                                   offset, needs_flow, scalar, flow_h, flow_b);
-        const float driver = needs_flow ? flow_b : scalar;
+        const float driver = sample.driver(field, mid, math::cross(normal, mid),
+                                           p.noise_scale, offset);
         if (std::fabs(driver) < 0.1f)
           continue;
         const float shift = math::dot(driven[i].mid - still_mid, normal);
@@ -1811,189 +1796,6 @@ inline void test_overflow_drop_and_recovery() {
   HS_EXPECT_EQ(sim.stats().dropped_spawns, drops);
 }
 
-/** @brief Scan stroke metadata maintains lat bands, cap radius, turn flags, and joined slots. */
-inline void test_scan_metadata_invariants() {
-  OwnedSim<TestSim> o;
-  o.sim->set_scan_limits(BRANCH_DEFAULT_SCAN_RUN,
-                         BRANCH_DEFAULT_SCAN_JOIN_LIMIT,
-                         BRANCH_DEFAULT_SCAN_SIDESHOOT_RESERVE);
-  BranchingParams p = branch_configs::LICHTENBERG_PARAMS;
-  p.stroke = BranchStroke::SCAN;
-  p.seeds = 2;
-  o.sim->regrow(p);
-  for (int f = 0; f < 8; ++f)
-    o.sim->advance(1.0f);
-
-  const BranchBlockHeader *b = o.sim->first_block();
-  HS_EXPECT_TRUE(b != nullptr);
-  if (!b)
-    return;
-  HS_EXPECT_TRUE(b->is_scan());
-  bool checked_group = false;
-  while (b) {
-    if (b->is_scan() && b->is_live()) {
-      for (uint8_t r = b->retired_count; r < b->run_count; ++r) {
-        const BranchRunHeader &rh = o.sim->run_header(*b, r);
-        if (rh.is_dead() || rh.node_count == 0u)
-          continue;
-        const BranchScanGroupRecord &grp = o.sim->scan_group_record(*b, r);
-        HS_EXPECT_LE(grp.lat_min_i16, grp.lat_max_i16);
-        const math::Vector cap_axis =
-            Animation::branch_decode_octahedral(grp.cap_oct_x, grp.cap_oct_y);
-        const float cap_rad =
-            (static_cast<float>(grp.cap_radius_u16) / 65535.0f) * math::PI_F +
-            1e-3f;
-        math::Vector join_p{};
-        bool have_join = false;
-        if (!rh.owns_first() && rh.parent_run != BranchRunHeader::NO_PARENT &&
-            rh.parent_run >= b->dropped_count) {
-          join_p =
-              o.sim->read_plot_node(*b, rh.parent_run, rh.parent_node).pos();
-          have_join = true;
-        }
-        if (have_join) {
-          const float jd = Animation::detail::unit_arc(cap_axis, join_p);
-          HS_EXPECT_LE(jd, cap_rad);
-        }
-        auto member_start = join_p;
-        const float unit =
-            Animation::detail::decode_arc_unit(grp.arc_unit_code);
-        for (uint8_t k = 0u; k < rh.node_count; ++k) {
-          const BranchScanNode sn = o.sim->read_scan_node(*b, r, k);
-          if (sn.base.member_end()) {
-            if (k > 0u || have_join) {
-              const float arc =
-                  Animation::detail::unit_arc(member_start, sn.base.pos());
-              HS_EXPECT_GE(sn.arc_units * unit, arc);
-              HS_EXPECT_LT(sn.arc_units * unit - arc, unit);
-            }
-            member_start = sn.base.pos();
-          }
-          HS_EXPECT_GE(sn.lat_i16, grp.lat_min_i16 - 2);
-          HS_EXPECT_LE(sn.lat_i16, grp.lat_max_i16 + 2);
-          const float d = Animation::detail::unit_arc(cap_axis, sn.base.pos());
-          HS_EXPECT_LE(d, cap_rad);
-          checked_group = true;
-        }
-        const BranchJoinedEntry *je = o.sim->scan_joined_entries(*b, r);
-        HS_EXPECT_LE(grp.joined_cap, o.sim->scan_join_limit_value());
-        for (uint8_t j = 0u; j < grp.joined_cap; ++j) {
-          if (!je[j].is_empty() && !je[j].is_block_slot()) {
-            HS_EXPECT_TRUE(je[j].index() < b->run_count);
-          }
-        }
-      }
-    }
-    b = o.sim->next_block(b);
-  }
-  HS_EXPECT_TRUE(checked_group);
-
-  p.root_layout = BranchRootLayout::LOOP;
-  p.tropism = 0.5f;
-  p.seeds = 6;
-  p.subdivisions = 0;
-  p.fork_depth = 0;
-  o.sim->regrow(p);
-  bool checked_turn = false;
-  for (b = o.sim->first_block(); b; b = o.sim->next_block(b)) {
-    if (!b->is_scan() || !b->is_live())
-      continue;
-    for (uint8_t r = b->retired_count; r < b->run_count; ++r) {
-      const auto &run = o.sim->run_header(*b, r);
-      if (run.is_dead() || !run.owns_first() || run.node_count < 2)
-        continue;
-      auto previous = o.sim->read_scan_node(*b, r, 0).base.pos();
-      for (uint8_t k = 1; k < run.node_count; ++k) {
-        const auto node = o.sim->read_scan_node(*b, r, k);
-        if (!node.base.member_end())
-          continue;
-        const auto current = node.base.pos();
-        const auto midpoint = (previous + current).normalized();
-        constexpr float MARGIN = 2 * Animation::detail::LAT_QUANTUM;
-        if (midpoint.y > std::max(previous.y, current.y) + MARGIN ||
-            midpoint.y < std::min(previous.y, current.y) - MARGIN) {
-          HS_EXPECT_TRUE(node.turn_flag & 1u);
-          checked_turn = true;
-        }
-        previous = current;
-      }
-    }
-  }
-  HS_EXPECT_TRUE(checked_turn);
-}
-
-/** @brief Scan simplification merges flat spans and keeps member ends sealed. */
-inline void test_scan_simplification_seals_member_ends() {
-  OwnedSim<TestSim> o;
-  BranchingParams p = ForkFestFixture::STORM_PARAMS;
-  p.stroke = BranchStroke::SCAN;
-  p.subdivisions = 0u;
-  p.noise_type = BranchNoiseType::NONE;
-  p.noise_strength = 0.0f;
-  p.seeds = 1u;
-  p.span_arc = 0.55f;
-  o.sim->regrow(p);
-  o.sim->advance(1.0f);
-
-  // Track member_end flags along run 0 across growing steered frames: once true, stays true.
-  bool sealed_flags[64]{};
-  bool saw_simplified_interior = false;
-  for (int f = 0; f < 30; ++f) {
-    o.sim->advance(1.0f);
-    const BranchBlockHeader *b = o.sim->first_block();
-    if (!b || !b->is_live() || !b->is_scan())
-      continue;
-    const BranchRunHeader &rh = o.sim->run_header(*b, 0u);
-    for (uint8_t k = 0u; k < rh.node_count; ++k) {
-      const BranchScanNode sn = o.sim->read_scan_node(*b, 0u, k);
-      if (sealed_flags[k]) {
-        HS_EXPECT_TRUE(sn.base.member_end());
-      }
-      if (sn.base.member_end())
-        sealed_flags[k] = true;
-      if (k > 0u && k + 1u < rh.node_count && !sn.base.member_end())
-        saw_simplified_interior = true;
-    }
-  }
-  HS_EXPECT_TRUE(saw_simplified_interior);
-}
-
-/** @brief An idle frame preserves the scan block bytes. */
-inline void test_scan_idle_frame_preserves_block_bytes() {
-  OwnedSim<TestSim> o;
-  BranchingParams p = ForkFestFixture::STORM_PARAMS;
-  p.stroke = BranchStroke::SCAN;
-  p.noise_type = BranchNoiseType::NONE;
-  p.noise_strength = 0.0f;
-  p.seeds = 1u;
-  p.span_arc = 0.55f;
-  p.growth_mode = BranchGrowthMode::BURST;
-  p.subdivisions = 3u;
-  p.max_depth = 1u;
-  p.fade_seconds = 10.0f;
-  o.sim->regrow(p);
-  for (int f = 0; f < 32; ++f)
-    o.sim->advance(1.0f);
-  std::vector<uint8_t> snap_before, snap_after;
-  const auto snap_first_block = [&](std::vector<uint8_t> &out) {
-    const BranchBlockHeader *b = o.sim->first_block();
-    HS_EXPECT_TRUE(b != nullptr);
-    if (!b)
-      return;
-    const auto *ptr = reinterpret_cast<const uint8_t *>(b);
-    out.assign(ptr, ptr + b->byte_size());
-  };
-  snap_first_block(snap_before);
-  if (snap_before.empty())
-    return;
-  o.sim->advance(0.05f);
-  snap_first_block(snap_after);
-  if (snap_after.empty())
-    return;
-  HS_EXPECT_EQ(snap_after.size(), snap_before.size());
-  HS_EXPECT_TRUE(snap_before == snap_after);
-}
-
 /** @brief Relay staggers root spawns while burst spawns them together. */
 inline void test_relay_stagger() {
   OwnedSim<TestSim> relay_sim;
@@ -2065,387 +1867,10 @@ inline void test_adaptive_subdivisions() {
   HS_EXPECT_GT(count_nodes_for_arc(BranchMidpointMode::KOCH, 4u, 1.57f), 200u);
 }
 
-/**
- * @brief Advances a growing root while its handle remains valid.
- * @param sim Simulator owning the root.
- * @param root Live root block.
- * @param max_frames Maximum number of simulation steps.
- * @return The finished root, or null on timeout or retirement.
- */
-inline const BranchBlockHeader *
-finish_root(TestSim &sim, const BranchBlockHeader *root, int max_frames) {
-  const uint16_t slot = root->slot;
-  const uint8_t generation = sim.handle(slot).generation;
-  for (int f = 0; f < max_frames && root && root->is_growing(); ++f) {
-    sim.advance(1.0f);
-    root = sim.block_by_slot(slot, generation);
-  }
-  HS_EXPECT_TRUE(root && !root->is_growing());
-  return root && !root->is_growing() ? root : nullptr;
-}
-
-/** @brief A steered Scan chain that stops one hop early joins every apical child. */
-inline void test_steered_scan_early_stop_joins_apical_children() {
-  OwnedSim<TestSim> o;
-  auto &sim = *o.sim;
-  BranchingParams p{};
-  p.growth_mode = BranchGrowthMode::BURST;
-  p.root_layout = BranchRootLayout::SINGLE;
-  p.seeds = 1u;
-  p.max_depth = 2u;
-  p.branches = 2u;
-  p.termination_chance = 0.0f;
-  p.interval_jitter = 0.0f;
-  p.subdivisions = 0u;
-  p.fork_depth = 0u;
-  p.midpoint_fork = 0.0f;
-  p.noise_type = BranchNoiseType::NONE;
-  p.stroke = BranchStroke::SCAN;
-  p.fade_seconds = 30.0f;
-  // Reserves one node past a full run; the stop test fires a hop earlier.
-  p.span_arc = static_cast<float>(BRANCH_DEFAULT_SCAN_RUN - 1u) *
-                   Animation::BRANCH_MAX_ARC_STEP +
-               4e-6f;
-  sim.regrow(p);
-
-  const BranchBlockHeader *root = sim.first_block();
-  HS_EXPECT_TRUE(root && root->is_scan() && root->is_steered());
-  if (!root || !root->is_scan() || !root->is_steered())
-    return;
-  HS_EXPECT_EQ(root->run_count, 2u);
-  root = finish_root(sim, root, 240);
-  if (!root)
-    return;
-  HS_EXPECT_EQ(sim.run_header(*root, 0u).node_count, BRANCH_DEFAULT_SCAN_RUN);
-  HS_EXPECT_EQ(sim.run_header(*root, 1u).node_count, 0u);
-  const BranchScanGroupRecord &grp = sim.scan_group_record(*root, 0u);
-  const BranchJoinedEntry *je = sim.scan_joined_entries(*root, 0u);
-  uint8_t joined = 0u;
-  for (uint8_t j = 0u; j < grp.joined_cap; ++j)
-    joined += je[j].is_block_slot() ? 1u : 0u;
-  HS_EXPECT_EQ(joined, p.branches);
-}
-
-/** @brief Changing Scan limits mid-growth keeps the steered block's reserved run layout. */
-inline void test_steered_scan_limit_change_keeps_layout() {
-  OwnedSim<TestSim> o;
-  auto &sim = *o.sim;
-  BranchingParams p{};
-  p.growth_mode = BranchGrowthMode::BURST;
-  p.root_layout = BranchRootLayout::SINGLE;
-  p.seeds = 1u;
-  p.max_depth = 1u;
-  p.interval_jitter = 0.0f;
-  p.subdivisions = 0u;
-  p.fork_depth = 0u;
-  p.midpoint_fork = 0.0f;
-  p.noise_type = BranchNoiseType::NONE;
-  p.stroke = BranchStroke::SCAN;
-  p.growth_speed = 0.3f;
-  p.fade_seconds = 30.0f;
-  p.span_arc = 60.0f * Animation::BRANCH_MAX_ARC_STEP;
-  sim.regrow(p);
-  sim.advance(1.0f);
-
-  const BranchBlockHeader *root = sim.first_block();
-  HS_EXPECT_TRUE(root && root->is_scan() && root->is_steered());
-  if (!root || !root->is_scan() || !root->is_steered())
-    return;
-  HS_EXPECT_GT(root->run_count, 2u);
-  HS_EXPECT_LT(sim.run_header(*root, 0u).node_count, 8u);
-  sim.set_scan_limits(8u, BRANCH_DEFAULT_SCAN_JOIN_LIMIT,
-                      BRANCH_DEFAULT_SCAN_SIDESHOOT_RESERVE);
-  root = finish_root(sim, root, 480);
-  if (!root)
-    return;
-  HS_EXPECT_LE(sim.run_payload_offset(*root, root->run_count),
-               root->byte_size());
-  for (uint8_t r = 0u; r + 1u < root->run_count; ++r) {
-    HS_CONTEXT("run", r);
-    if (sim.run_header(*root, r + 1u).node_count == 0u)
-      break;
-    HS_EXPECT_EQ(sim.run_header(*root, r).node_count, BRANCH_DEFAULT_SCAN_RUN);
-    HS_EXPECT_GT(sim.scan_group_record(*root, r + 1u).joined_cap, 0u);
-  }
-}
-
-/**
- * @brief Steered Scan root whose last run takes two forced side shoots.
- * @return Branching parameters for the forced side-shoot fixtures.
- */
-inline BranchingParams forced_side_shoot_scan_params() {
-  BranchingParams p{};
-  p.growth_mode = BranchGrowthMode::BURST;
-  p.root_layout = BranchRootLayout::SINGLE;
-  p.seeds = 1u;
-  p.max_depth = 2u;
-  p.branches = 2u;
-  p.termination_chance = 0.0f;
-  p.interval_jitter = 0.0f;
-  p.subdivisions = 0u;
-  p.fork_depth = 1u;
-  // Saturate the side-shoot chance for every eligible hop.
-  p.midpoint_fork = 3.0f;
-  p.fork_scale = 0.2f;
-  p.noise_type = BranchNoiseType::NONE;
-  p.stroke = BranchStroke::SCAN;
-  p.fade_seconds = 30.0f;
-  p.fork_ttl = 1.0f;
-  // Six full runs; the apical split ends the last one.
-  p.span_arc = static_cast<float>(6u * BRANCH_DEFAULT_SCAN_RUN - 1u) *
-               Animation::BRANCH_MAX_ARC_STEP;
-  return p;
-}
-
-/**
- * @brief Grows the root to its end.
- * @param sim Simulator seeded with forced_side_shoot_scan_params().
- * @return The finished root block, or null on failure.
- */
-inline const BranchBlockHeader *grow_forced_side_shoot_root(TestSim &sim) {
-  const BranchBlockHeader *root = sim.first_block();
-  HS_EXPECT_TRUE(root && root->is_scan() && root->is_steered());
-  if (!root || !root->is_scan() || !root->is_steered())
-    return nullptr;
-  root = finish_root(sim, root, 480);
-  if (!root)
-    return nullptr;
-  const uint16_t slot = root->slot;
-  const uint8_t generation = sim.handle(slot).generation;
-  // The chain-end event that splits the root can land on a later frame.
-  for (int f = 0; f < 4; ++f)
-    sim.advance(1.0f);
-  root = sim.block_by_slot(slot, generation);
-  HS_EXPECT_TRUE(root != nullptr);
-  return root;
-}
-
-/** @brief Every side shoot and apical child of a steered Scan run is joined. */
-inline void test_steered_scan_side_shoots_all_joined() {
-  OwnedSim<TestSim> o;
-  auto &sim = *o.sim;
-  const BranchingParams p = forced_side_shoot_scan_params();
-  sim.regrow(p);
-  const BranchBlockHeader *root = grow_forced_side_shoot_root(sim);
-  if (!root)
-    return;
-  HS_EXPECT_EQ(root->run_count, 6u);
-  const uint8_t last_run = static_cast<uint8_t>(root->run_count - 1u);
-  const uint8_t end_node =
-      static_cast<uint8_t>(sim.run_header(*root, last_run).node_count - 1u);
-
-  std::array<uint8_t, 256> shoots_per_run{};
-  uint32_t apical = 0u;
-  for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
-    if (!b->is_live() || b->parent_slot != root->slot)
-      continue;
-    if (b->parent_run == last_run && b->parent_node == end_node)
-      ++apical;
-    else
-      ++shoots_per_run[b->parent_run];
-    HS_CONTEXT("parent_run", b->parent_run);
-    HS_CONTEXT("parent_node", b->parent_node);
-    HS_EXPECT_TRUE(branch_configs::joined_to_parent(
-        sim.scan_run(*root, b->parent_run), b->slot));
-  }
-  HS_EXPECT_EQ(apical, uint32_t{p.branches});
-  HS_EXPECT_GE(shoots_per_run[last_run], uint8_t{2});
-  HS_EXPECT_EQ(sim.stats().dropped_forks, 0u);
-}
-
-/** @brief A capped join limit keeps the apical children's slots in the end run. */
-inline void test_steered_scan_capped_joins_keep_apical_slots() {
-  OwnedSim<TestSim> o;
-  auto &sim = *o.sim;
-  const BranchingParams p = forced_side_shoot_scan_params();
-  sim.set_scan_limits(BRANCH_DEFAULT_SCAN_RUN, 3u, 1u);
-  sim.regrow(p);
-  const BranchBlockHeader *root = grow_forced_side_shoot_root(sim);
-  if (!root)
-    return;
-  const uint8_t last_run = static_cast<uint8_t>(root->run_count - 1u);
-  const uint8_t end_node =
-      static_cast<uint8_t>(sim.run_header(*root, last_run).node_count - 1u);
-
-  uint32_t apical = 0u;
-  uint32_t end_run_shoots = 0u;
-  for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
-    if (!b->is_live() || b->parent_slot != root->slot ||
-        b->parent_run != last_run)
-      continue;
-    if (b->parent_node != end_node) {
-      ++end_run_shoots;
-      continue;
-    }
-    ++apical;
-    HS_EXPECT_TRUE(branch_configs::joined_to_parent(
-        sim.scan_run(*root, last_run), b->slot));
-  }
-  HS_EXPECT_EQ(apical, uint32_t{p.branches});
-  HS_EXPECT_GE(end_run_shoots, 2u);
-}
-
-/** @brief Terminal planned runs reserve only the relay graft, if any. */
-inline void test_planned_scan_terminal_joins() {
-  OwnedSim<TestSim> owned;
-  auto &sim = *owned.sim;
-  auto p = forced_side_shoot_scan_params();
-  p.max_depth = 1u;
-  p.span_arc = 0.12f;
-  p.subdivisions = 2u;
-  p.fork_depth = 0u;
-  for (auto mode : {BranchGrowthMode::BURST, BranchGrowthMode::RELAY}) {
-    p.growth_mode = mode;
-    sim.regrow(p);
-    const auto *root = sim.first_block();
-    HS_EXPECT_TRUE(root && root->run_count == 1u);
-    if (!root || root->run_count != 1u)
-      return;
-    HS_EXPECT_EQ(sim.scan_group_record(*root, 0u).joined_cap,
-                 mode == BranchGrowthMode::RELAY ? 1u : 0u);
-  }
-}
-
-/** @brief Terminal steered runs leave the end joins open for side shoots. */
-inline void test_steered_scan_terminal_joins() {
-  OwnedSim<TestSim> owned;
-  auto &sim = *owned.sim;
-  auto p = forced_side_shoot_scan_params();
-  p.max_depth = 1u;
-  p.branches = 6u;
-  sim.regrow(p);
-  const auto *root = grow_forced_side_shoot_root(sim);
-  if (!root)
-    return;
-  const uint8_t last_run = root->run_count - 1u;
-  HS_EXPECT_EQ(sim.scan_group_record(*root, last_run).joined_cap,
-               sim.scan_group_record(*root, 0u).joined_cap);
-  uint32_t shoots = 0u;
-  for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
-    if (!b->is_live() || b->parent_slot != root->slot ||
-        b->parent_run != last_run)
-      continue;
-    ++shoots;
-    HS_EXPECT_TRUE(branch_configs::joined_to_parent(
-        sim.scan_run(*root, last_run), b->slot));
-  }
-  HS_EXPECT_GE(shoots, 2u);
-}
-
-/**
- * @brief Finds the first run without an in-block parent.
- * @param sim Simulation that owns the block.
- * @param block Block to search.
- * @param start First run index to inspect.
- * @return Matching index or the block's run count.
- */
-inline uint8_t find_main_run(const TestSim &sim, const BranchBlockHeader &block,
-                             uint8_t start) {
-  while (start < block.run_count &&
-         sim.run_header(block, start).parent_run != BranchRunHeader::NO_PARENT)
-    ++start;
-  return start;
-}
-
-/** @brief Planned forks use only the slots left after the apical split. */
-inline void test_planned_scan_capped_joins_keep_apical_slots() {
-  OwnedSim<TestSim> owned;
-  auto &sim = *owned.sim;
-  auto p = forced_side_shoot_scan_params();
-  p.span_arc = 0.12f;
-  p.subdivisions = 2u;
-  p.branches = 6u;
-  p.midpoint_fork = 1.0f;
-  p.steering_mode = BranchSteeringMode::DEFLECT;
-  sim.regrow(p);
-  sim.advance(8.0f);
-  const auto *root = sim.first_block();
-  HS_EXPECT_TRUE(root && root->run_count == 6u);
-  if (!root || root->run_count != 6u)
-    return;
-  const uint8_t main_run = find_main_run(sim, *root, 0u);
-  HS_EXPECT_LT(main_run, root->run_count);
-  if (main_run == root->run_count)
-    return;
-  const auto run = sim.scan_run(*root, main_run);
-  uint32_t forks = 0u;
-  for (uint8_t j = 0u; j < run.group.joined_cap; ++j)
-    forks += !run.joined[j].is_empty() && !run.joined[j].is_block_slot();
-  HS_EXPECT_EQ(forks, 2u);
-
-  uint32_t apical = 0u;
-  for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
-    if (!b->is_live() || b->parent_slot != root->slot)
-      continue;
-    ++apical;
-    HS_EXPECT_TRUE(branch_configs::joined_to_parent(
-        sim.scan_run(*root, main_run), b->slot));
-  }
-  HS_EXPECT_EQ(apical, uint32_t{p.branches});
-}
-
-/** @brief A planned chain splits at its last stored node across the time window. */
-inline void test_planned_scan_split_keeps_visible_endpoint() {
-  OwnedSim<TestSim> owned;
-  auto &sim = *owned.sim;
-  BranchingParams p = ForkFestFixture::STORM_PARAMS;
-  p.growth_mode = BranchGrowthMode::BURST;
-  p.root_layout = BranchRootLayout::SINGLE;
-  p.stroke = BranchStroke::SCAN;
-  p.seeds = 1;
-  p.seed = 1337;
-  p.subdivisions = 6;
-  p.max_depth = 2;
-  p.fork_depth = 0;
-  p.branches = 2;
-  p.growth_speed = 0.1f;
-  p.span_arc = 2.0f;
-  p.interval_jitter = 0.0f;
-  p.jaggedness = 0.1f;
-  p.fade_seconds = 0.4f;
-  p.noise_type = BranchNoiseType::NONE;
-  p.steering_mode = BranchSteeringMode::DEFLECT;
-  sim.regrow(p);
-  const BranchBlockHeader *root = sim.first_block();
-  HS_EXPECT_TRUE(root != nullptr);
-  if (!root)
-    return;
-  HS_EXPECT_GT(root->run_count, 1u);
-  HS_EXPECT_EQ(sim.stats().scheduled_chains, 0u);
-  HS_EXPECT_EQ(sim.stats().live_runs, root->run_count);
-  for (uint8_t run = 0; run < root->run_count; ++run)
-    HS_EXPECT_FALSE(sim.run_header(*root, run).is_dead());
-  const uint16_t root_slot = root->slot;
-  const uint8_t last_run = root->run_count - 1u;
-  const uint8_t last_node = sim.run_header(*root, last_run).node_count - 1u;
-  const auto endpoint = sim.read_plot_node(*root, last_run, last_node).pos();
-
-  size_t children = 0;
-  for (int frame = 0; frame < 512 && children == 0; ++frame) {
-    sim.advance(1.0f);
-    sim.compact_now();
-    for (auto *block = sim.first_block(); block;
-         block = sim.next_block(block)) {
-      if (!block->is_live() || block->parent_slot != root_slot)
-        continue;
-      ++children;
-      HS_EXPECT_EQ(block->parent_run, last_run);
-      HS_EXPECT_EQ(block->parent_node, last_node);
-      for (uint8_t run = block->dropped_count; run < block->run_count; ++run) {
-        const auto &header = sim.run_header(*block, run);
-        if (header.parent_run == BranchRunHeader::NO_PARENT) {
-          const auto start = sim.read_plot_node(*block, run, 0).pos();
-          HS_EXPECT_LT((start - endpoint).length(), 1e-4f);
-        }
-      }
-    }
-  }
-  HS_EXPECT_EQ(children, 2u);
-}
-
-/** @brief Endpoint splits honor fan angle, leader bias and pruning depth. */
+/** @brief Endpoint splits honor fan angle, skew, leader bias and pruning depth. */
 inline void test_endpoint_split_fan_and_pruning() {
-  const auto check = [](uint8_t branches, float leader_bias) {
+  const auto check = [](uint8_t branches, float leader_bias,
+                        float asymmetry = 0.0f) {
     HS_CONTEXT("branches", branches);
     HS_CONTEXT("leader_bias", static_cast<int>(leader_bias));
     OwnedSim<TestSim> owned;
@@ -2456,7 +1881,7 @@ inline void test_endpoint_split_fan_and_pruning() {
                             .max_depth = 3,
                             .branches = branches,
                             .branch_angle_rad = 0.6f,
-                            .asymmetry = 0.0f,
+                            .asymmetry = asymmetry,
                             .spiral = 0.0f,
                             .span_arc = 0.4f,
                             .fork_scale = 0.75f,
@@ -2517,7 +1942,10 @@ inline void test_endpoint_split_fan_and_pruning() {
       turns[i] = atan2f(math::dot(joint, math::cross(incoming, outgoing)),
                         math::dot(incoming, outgoing));
     }
-    if (leader_bias == 0.0f) {
+    if (asymmetry != 0.0f) {
+      const float mean = (turns[0] + turns[1]) * 0.5f;
+      HS_EXPECT_GT(mean * asymmetry, 0.0f);
+    } else if (leader_bias == 0.0f) {
       constexpr float OCT_TOLERANCE = 0.02f;
       HS_EXPECT_NEAR(std::min(turns[0], turns[1]), -p.branch_angle_rad,
                      OCT_TOLERANCE);
@@ -2529,59 +1957,9 @@ inline void test_endpoint_split_fan_and_pruning() {
   };
   check(3, 0.0f);
   check(2, 0.0f);
+  check(2, 0.0f, -0.5f);
+  check(2, 0.0f, 0.5f);
   check(2, 1.0f);
-}
-
-/** @brief A split continues forward after a terminal Scan run seal. */
-inline void test_planned_scan_terminal_continuation_heading() {
-  OwnedSim<TestSim> owned;
-  auto &sim = *owned.sim;
-  sim.set_scan_limits(2u, BRANCH_DEFAULT_SCAN_JOIN_LIMIT);
-  BranchingParams p = ForkFestFixture::STORM_PARAMS;
-  p.growth_mode = BranchGrowthMode::BURST;
-  p.root_layout = BranchRootLayout::SINGLE;
-  p.stroke = BranchStroke::SCAN;
-  p.seeds = 1;
-  p.seed = 1337;
-  p.subdivisions = 2;
-  p.max_depth = 2;
-  p.fork_depth = 0;
-  p.branches = 1;
-  p.asymmetry = 0.0f;
-  p.angle_jitter = 0.0f;
-  p.interval_jitter = 0.0f;
-  p.jaggedness = 0.0f;
-  p.noise_type = BranchNoiseType::NONE;
-  p.steering_mode = BranchSteeringMode::DEFLECT;
-  sim.regrow(p);
-
-  const auto *root = sim.first_block();
-  HS_EXPECT_TRUE(root && root->run_count >= 2);
-  if (!root || root->run_count < 2)
-    return;
-  const uint16_t root_slot = root->slot;
-  const uint8_t last_run = root->run_count - 1u;
-  const auto &terminal = sim.run_header(*root, last_run);
-  HS_EXPECT_TRUE(terminal.is_continuation());
-  HS_EXPECT_EQ(terminal.node_count, 1u);
-  const auto endpoint = sim.read_plot_node(*root, last_run, 0).pos();
-  const auto predecessor = sim.read_plot_node(*root, last_run - 1u, 0).pos();
-  const auto incoming = endpoint - predecessor;
-
-  for (int frame = 0; frame < 512; ++frame) {
-    sim.advance(1.0f);
-    for (const auto *block = sim.first_block(); block;
-         block = sim.next_block(block)) {
-      if (!block->is_live() || block->parent_slot != root_slot)
-        continue;
-      const auto outgoing = sim.read_plot_node(*block, 0, 1).pos() -
-                            sim.read_plot_node(*block, 0, 0).pos();
-      HS_EXPECT_GT(math::dot(incoming.normalized(), outgoing.normalized()),
-                   0.9f);
-      return;
-    }
-  }
-  HS_EXPECT(false, "no child block was found after the terminal run");
 }
 
 /** @brief Retiring a fork's first run releases its growth count during a tail. */
@@ -3037,6 +2415,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_short_scan_span);
   HS_RUN(test_root_layouts);
   HS_RUN(test_tropism_direction);
+  HS_RUN(test_spiral_direction);
   HS_RUN(test_noise_steering_direction);
   HS_RUN(test_noise_midpoint_displacement);
   HS_RUN(test_modulated_fork_chance);

@@ -15,7 +15,6 @@
 #include "tools/profile_isr_window.h"
 
 #include <cstdint>
-#include <cstdio>
 #include <cstring>
 #include <map>
 #include <optional>

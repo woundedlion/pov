@@ -9,7 +9,6 @@
  * independent oracles. */
 
 #include "core/render/plot/contour_layout.h"
-#include "core/render/plot/shapes.h"
 #include "core/render/render_policy.h"
 #include <algorithm>
 #include <array>

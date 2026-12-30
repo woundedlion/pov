@@ -206,6 +206,10 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_spherical_cells_policy);
   HS_RUN(test_shader_chain_spherical_fragments);
   HS_RUN(test_shader_chain_spherical_lissajous);
+  HS_RUN(test_shader_chain_lissajous_crossing_weave);
+  HS_RUN(test_shader_chain_lissajous_crossing_shadow);
+  HS_RUN(test_shader_chain_lissajous_even_winding);
+  HS_RUN(test_shader_chain_lissajous_arc_length);
   HS_RUN(test_shader_chain_lissajous_subsample_coverage);
   HS_RUN(test_shader_chain_lissajous_polar_coverage);
   HS_RUN(test_shader_chain_spherical_tiling_edges);

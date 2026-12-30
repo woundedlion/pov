@@ -131,16 +131,14 @@ inline void test_mobius_generator_interpolation() {
   }
 }
 
-/** @brief MobiusGrid's lens b at a continuous frame time.
- * @param time Frames since init; draw k spans [k, k + 1].
- * @return The circular warp's b at the eased phase of @p time. */
-inline math::Complex mobius_grid_b_at(double time) {
+/** @brief MobiusGrid's lens phase at a continuous frame time.
+ * @param time Frames since init.
+ * @return Eased lens phase in radians. */
+inline float mobius_grid_phase_at(double time) {
   constexpr double PERIOD = MobiusGrid<SMALL_W, SMALL_H>::LENS_PERIOD_FRAMES;
   const double cycle = std::fmod(time, PERIOD) / PERIOD;
-  const float angle =
-      static_cast<float>(2.0 * std::numbers::pi *
-                         math::ease_in_out_sin(static_cast<float>(cycle)));
-  return {std::cos(angle), -std::sin(angle)};
+  return static_cast<float>(2.0 * std::numbers::pi *
+                            math::ease_in_out_sin(static_cast<float>(cycle)));
 }
 
 /** @brief Frame the MobiusGrid schedule selects preset 0 by hand, after its
@@ -207,9 +205,9 @@ inline void test_mobius_grid_instantaneous_clips_match_full_render() {
       [&](int frame) { return CLIPS.window(frame); });
   for (int draw = 0; draw < MOBIUS_GRID_FRAMES; ++draw) {
     HS_CONTEXT("draw", draw);
-    const math::Complex expected = mobius_grid_b_at(draw + 1.0);
-    HS_EXPECT_NEAR(cosf(lens_angles[draw]), expected.re, 1e-6f);
-    HS_EXPECT_NEAR(-sinf(lens_angles[draw]), expected.im, 1e-6f);
+    const float expected = mobius_grid_phase_at(draw + 1.0);
+    HS_EXPECT_NEAR(cosf(lens_angles[draw]), cosf(expected), 1e-6f);
+    HS_EXPECT_NEAR(sinf(lens_angles[draw]), sinf(expected), 1e-6f);
   }
   print_render_hash("MobiusGrid-96x20", "full", full.fold.hash);
   print_render_hash("MobiusGrid-96x20", "clipped", clipped.fold.hash);
@@ -227,9 +225,9 @@ inline void test_mobius_grid_lens_follows_phase() {
     draw_pinned_frame(effect, draw);
     const auto current = effect.frame_for_test();
     const auto &endpoint = current.resources.template get<"lens">();
-    const auto expected_endpoint = mobius_grid_b_at(draw + 1.0);
-    HS_EXPECT_NEAR(cosf(endpoint.angle), expected_endpoint.re, 1e-6f);
-    HS_EXPECT_NEAR(-sinf(endpoint.angle), expected_endpoint.im, 1e-6f);
+    const float expected = mobius_grid_phase_at(draw + 1.0);
+    HS_EXPECT_NEAR(cosf(endpoint.angle), cosf(expected), 1e-6f);
+    HS_EXPECT_NEAR(sinf(endpoint.angle), sinf(expected), 1e-6f);
     if (history.initialized) {
       const Pullback::FrameInterval sampler(history.previous, current);
       for (float fraction : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {

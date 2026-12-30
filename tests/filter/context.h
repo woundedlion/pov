@@ -11,6 +11,7 @@
 
 #include "core/animation/orientation.h"
 #include "core/math/mobius.h"
+#include "core/math/vector.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -58,6 +59,23 @@ inline ::Feedback::Style unity_feedback_style(int downsample = 4) {
   style.fade = 1.0f;
   style.downsample = downsample;
   return style;
+}
+
+/** @brief Shifts longitude at fixed latitude.
+ * @param point Spherical coordinates.
+ * @param radians Longitude offset.
+ * @return Shifted direction. */
+inline math::Vector shift_longitude(const math::Spherical &point,
+                                    float radians) {
+  return math::Vector(math::Spherical(point.theta + radians, point.phi));
+}
+
+/** @brief Shifts longitude at fixed latitude.
+ * @param v Sample direction.
+ * @param radians Longitude offset.
+ * @return Shifted direction. */
+inline math::Vector shift_longitude(const math::Vector &v, float radians) {
+  return shift_longitude(math::Spherical(v), radians);
 }
 
 /** @brief Accepts a direct plot at integer screen coordinates. */

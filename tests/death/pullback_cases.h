@@ -167,10 +167,11 @@ inline void prepare_palette_after(auto invalidate) {
 }
 
 /** @brief Prepares a valid palette before rejecting one selector.
- * @tparam Field Palette selector member. */
-template <auto Field> void prepare_palette_with_invalid() {
+ * @tparam Field Palette selector member.
+ * @param value Invalid selector value. */
+template <auto Field> void prepare_palette_with_invalid(uint8_t value = 0xff) {
   prepare_palette_after(
-      [](auto &params, auto &) { params.*Field = opaque<uint8_t>(0xff); });
+      [value](auto &params, auto &) { params.*Field = opaque(value); });
 }
 
 /** @brief Death case: the generated-palette operator rejects an unknown
@@ -290,7 +291,8 @@ inline void case_pullback_planar_invalid_spiral() {
   using Op = Pullback::Interp::Op::SamplePlanar;
   Op::Params params;
   Op::State state;
-  params.spiral.coordinate_system = opaque<uint8_t>(0xff);
+  params.spiral.coordinate_system = opaque<uint8_t>(
+      std::size(Pullback::Source::SpiralSourceParams::COORDINATE_SYSTEM_IDS));
   (void)Op::prepare({}, params, state);
 }
 
@@ -300,7 +302,8 @@ inline void case_pullback_planar_invalid_exact_arm() {
   Op::Params params;
   Op::State state;
   params.source_blend.active = true;
-  params.source_blend.weights.exact = opaque<uint8_t>(0xfe);
+  params.source_blend.weights.exact =
+      opaque<uint8_t>(Pullback::Source::PLANAR_KIND_COUNT);
   (void)Op::prepare({}, params, state);
 }
 
@@ -524,7 +527,8 @@ inline void case_pullback_operator_invalid_modulation_source() {
     mode. */
 inline void case_pullback_operator_invalid_palette_mode() {
   prepare_palette_with_invalid<
-      &Pullback::Interp::Op::GeneratedPaletteParams::palette_mode>();
+      &Pullback::Interp::Op::GeneratedPaletteParams::palette_mode>(
+      std::size(Pullback::Color::PALETTE_MODE_IDS));
 }
 
 /** @brief Death case: the generated-palette operator rejects an unknown palette
@@ -772,8 +776,11 @@ inline void case_chain_column_after_clear_history() {
   chain_column_rechecks_history<ColumnReset::CLEAR_HISTORY>();
 }
 
-/** @brief Source morph timing requires a positive duration. */
-inline void case_chain_source_morph_zero_duration() {
+/** @brief Admits a grid morph before submitting an invalid one.
+ * @param index Target operator index.
+ * @param time Source morph timing. */
+inline void invalid_source_morph(size_t index,
+                                 Pullback::Interp::SourceMorphTime time) {
   static ChainTemporalBlocks blocks;
   Pullback::Interp::ChainProgram program;
   compile_temporal_chain(program, blocks, false);
@@ -781,8 +788,27 @@ inline void case_chain_source_morph_zero_duration() {
   program.set_source_morph(1, grid, grid,
                            {.evaluation = 0, .duration = 1, .snap = true});
   death_admitted();
-  program.set_source_morph(1, grid, grid,
-                           {.evaluation = 0, .duration = 0, .snap = true});
+  program.set_source_morph(index, grid, grid, time);
+}
+
+/** @brief Source morph timing requires a positive duration. */
+inline void case_chain_source_morph_zero_duration() {
+  invalid_source_morph(1, {.evaluation = 0, .duration = 0, .snap = true});
+}
+
+/** @brief A source morph rejects the index just past the program. */
+inline void case_chain_source_morph_past_end() {
+  invalid_source_morph(3, {.evaluation = 0, .duration = 1, .snap = true});
+}
+
+/** @brief A source morph cannot target a projection. */
+inline void case_chain_source_morph_projection() {
+  invalid_source_morph(0, {.evaluation = 0, .duration = 1, .snap = true});
+}
+
+/** @brief A source morph rejects evaluation beyond its duration. */
+inline void case_chain_source_morph_late_evaluation() {
+  invalid_source_morph(1, {.evaluation = 2, .duration = 1, .snap = true});
 }
 
 /** @brief Readiness requires a committed chain. */

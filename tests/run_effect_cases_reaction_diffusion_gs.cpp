@@ -19,6 +19,7 @@ void run_reaction_diffusion_gs_cases() {
   HS_RUN(run_case, test_gs_dot_kernel_matches_squared_distance);
   HS_RUN(run_case, test_gs_shared_cube_projection);
   HS_RUN(run_case, test_gs_shared_noise_palette_modifiers);
+  HS_RUN(run_case, test_gs_color_noise_phase_and_scale);
   HS_RUN(run_case, test_gs_noise_bake_matches_reference);
   HS_RUN(run_case, test_gs_reseed_generates_palette);
   HS_RUN(run_case, test_gs_render_certificates_bound_lattice);

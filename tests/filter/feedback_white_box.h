@@ -149,9 +149,7 @@ struct FeedbackWhiteBox {
       style.scale = shift * math::TWO_PI_F / W;
       style.space_fn = [](const math::Vector &v,
                           const ::Feedback::Style &params) {
-        const math::Spherical point(v);
-        return math::Vector(
-            math::Spherical(point.theta - params.scale, point.phi));
+        return filter_tests::shift_longitude(v, -params.scale);
       };
       Feedback feedback(style);
       filter_tests::publish_solid(effect, Pixel(12000, 24000, 36000));
@@ -327,7 +325,7 @@ struct FeedbackWhiteBox {
       const bool ring = fabsf(point.phi - 0.5f * math::PI_F) < 0.03f;
       const float shift =
           ring && past < DOWNSAMPLE + 0.5f ? -0.9f / 1.9f * math::PI_F : 0.0f;
-      return math::Vector(math::Spherical(point.theta + shift, point.phi));
+      return filter_tests::shift_longitude(point, shift);
     };
     Feedback feedback(style);
     feedback.init_storage(persistent_arena);

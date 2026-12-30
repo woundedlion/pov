@@ -337,4 +337,18 @@ inline void test_fishbowl_scratch_estimate_covers_peak() {
   check_fishbowl_scratch_estimate_covers_peak<DEFAULT_W, DEFAULT_H>();
 }
 
+/** @brief Fishbowl motion, births, fade and palette match frozen columns. */
+inline void test_fishbowl_temporal_trail_oracle() {
+  const ScopedTemporalSampling temporal_sampling(true);
+  for (bool full : {false, true}) {
+    HS_CONTEXT("full", full);
+    auto render = [full](bool timed, float fraction, float displacement) {
+      return FishbowlWhiteBox::render_temporal_trail(timed, fraction,
+                                                     displacement, full);
+    };
+    hs_test::seam_compare_render<DEFAULT_W, DEFAULT_H>(render,
+                                                       "Fishbowl trail");
+  }
+}
+
 } // namespace hs_test::effects_tests

@@ -314,6 +314,13 @@ inline void test_screen_step_axes_match_stage_walk() {
   Pipeline<W, H, Slice> sliced{Slice(slices, math::X_AXIS)};
   sliced.init_storage(persistent_arena);
   check(sliced, slices[0].length() + slices[1].length());
+
+  auto &copies = replicated.get<Filter::World::Replicate<W>>();
+  copies.set_count(Plot::ScreenStepAxes::CAPACITY);
+  check(replicated, Plot::ScreenStepAxes::CAPACITY);
+  copies.set_count(Plot::ScreenStepAxes::CAPACITY + 1);
+  PipelineRef erased(replicated);
+  HS_EXPECT_FALSE(Plot::screen_step_axes(erased).usable());
 }
 
 } // namespace plot_scan_tests

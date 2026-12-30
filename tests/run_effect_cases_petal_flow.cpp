@@ -8,7 +8,6 @@
 #include "tests/effects/case_runners.h"
 
 #include "tests/effects/petal_flow.h"
-#include "tests/effects/petal_flow_oracle.h"
 
 namespace hs_test::effects_tests {
 

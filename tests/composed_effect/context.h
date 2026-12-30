@@ -53,6 +53,8 @@ struct ExportNoop {
 
 namespace hs_test::composed_effect_tests {
 
+namespace In = Pullback::Interp;
+
 /**
  * @brief Inverts tail padding while preserving value equality.
  * @tparam T Object type.

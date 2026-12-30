@@ -757,6 +757,13 @@ inline void test_shader_chain_edge_distance_admission() {
                ParamSetResult::INADMISSIBLE);
   HS_EXPECT_EQ(requested_param(effect, "project.layout"),
                static_cast<float>(PB::Projection::CubedSphereLayout::UNFOLDED));
+  const ShaderChainParameterWrite FOLD_ONLY[] = {{"project.layout", FOLDED}};
+  HS_EXPECT_EQ(effect.update_parameters(FOLD_ONLY),
+               ParamSetResult::INADMISSIBLE);
+  HS_EXPECT_EQ(requested_param(effect, "project.layout"),
+               static_cast<float>(PB::Projection::CubedSphereLayout::UNFOLDED));
+  HS_EXPECT_TRUE(effect.parameter_warning("project.layout") != nullptr);
+  HS_EXPECT_TRUE(effect.parameter_warning("sample.coverage-mode") == nullptr);
   const ShaderChainParameterWrite FOLD[] = {
       {"project.layout", FOLDED},
       {"sample.coverage-mode",

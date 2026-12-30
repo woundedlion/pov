@@ -242,6 +242,7 @@ inline void test_ash_cloud_shared_column_fallbacks() {
     return;
   HS_EXPECT_TRUE(FX::prepare_column_shader(*current, 0).shared);
   for (int mode = 0; mode < 9; ++mode) {
+    HS_CONTEXT("fallback mode", mode);
     FX::Frame frame(current->ctx);
     auto &base = std::get<PALETTE>(frame.prepared);
     if (mode == 0)
@@ -276,7 +277,7 @@ inline void test_ash_cloud_shared_column_fallbacks() {
         const auto expected =
             FX::shade(math::pixel_to_vector<288, 144>(x, y), frame);
         const auto actual = shader(sine, cosine);
-        HS_EXPECT_TRUE(actual.color == expected.color);
+        HS_EXPECT_EQ(actual.color, expected.color);
         HS_EXPECT_EQ(bits(actual.alpha), bits(expected.alpha));
       }
     }
