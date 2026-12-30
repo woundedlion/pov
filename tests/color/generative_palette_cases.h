@@ -1050,14 +1050,20 @@ inline void test_generative_palette_get_clamps_out_of_range() {
   HS_EXPECT_EQ(high, last);
 }
 
-/** @brief Generative palette get nan saturates to endpoint. */
+/** @brief NaN samples return the palette's upper endpoint. */
 inline void test_generative_palette_get_nan_saturates_to_endpoint() {
-  const GenerativePalette palette(
+  constexpr float NAN_VALUE = std::numeric_limits<float>::quiet_NaN();
+  PaletteRecipe recipe =
       PaletteRecipes::profile(PaletteDomain::STRAIGHT, PaletteHarmony::TRIADIC,
-                              AxisCurve::CONSTANT, 0.0f, 0.86f));
-  const Color4 endpoint = palette.get(1.0f);
-  const Color4 singular = palette.get(std::numeric_limits<float>::quiet_NaN());
-  HS_EXPECT_EQ(singular.color, endpoint.color);
+                              AxisCurve::CONSTANT, 0.0f, 0.86f);
+  const GenerativePalette straight(recipe);
+  HS_EXPECT_EQ(straight.get(NAN_VALUE).color, straight.get(1.0f).color);
+
+  recipe.domain = PaletteDomain::LOOP;
+  recipe.color_path = ColorPath::OKLAB_CARTESIAN;
+  recipe.input = {.offset = 0.25f, .span = 0.5f};
+  const GenerativePalette loop(recipe);
+  HS_EXPECT_EQ(loop.get(NAN_VALUE).color, loop.get(1.0f).color);
 }
 
 /** @brief Compatible palette recipes admit their declared morph path. */

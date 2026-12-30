@@ -1270,7 +1270,7 @@ private:
         color_path == ColorPath::OKLAB_CARTESIAN && !complementary_harmony &&
         (input_offset != 0.0f || input_span != 1.0f)) {
       const float main_end = (key_count - 1.0f) / key_count;
-      if (t >= main_end) {
+      if (!(t < main_end)) {
         const Segment end = select_base_segment(window_position(1.0f));
         const Segment start = select_base_segment(window_position(0.0f));
         const auto endpoint = [&](const Segment &edge) {
