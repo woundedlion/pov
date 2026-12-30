@@ -390,7 +390,7 @@ public:
     }
     // Each arm's polar angles, widened by the reach and math::fast_acos's
     // error, and past either pole onto the other arm.
-    const float PAD = REACH + static_cast<float>(math::FAST_ACOS_MAX_ERROR);
+    constexpr float PAD = REACH + static_cast<float>(math::FAST_ACOS_MAX_ERROR);
     float first[2], last[2];
     for (int arm = 0; arm < 2; ++arm) {
       const bool empty = lo[arm] > hi[arm];

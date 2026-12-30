@@ -322,7 +322,7 @@ rasterize_face_body(PipelineT &pipeline, Canvas &canvas,
     up = time->up;
     column_rotation = time->sweep_rate / (W / 2);
   }
-  constexpr float PIXEL_WIDTH = 2.0f * math::PI_F / W;
+  constexpr float PIXEL_WIDTH = math::RADIANS_PER_COLUMN<W>;
   const uint32_t probe_flags = shape.probe_flags();
   constexpr bool TIMED_SHADER =
       COLUMN_TIME &&

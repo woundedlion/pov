@@ -19,6 +19,7 @@
 #include "core/render/plot/contour_layout.h"
 #include "core/render/plot/flat_contour_stack.h"
 #include "core/render/plot/timed_contour_stack.h"
+#include "core/render/render_policy.h"
 #include "core/render/scan/radial_star_surface.h"
 
 namespace hs_test {
@@ -385,7 +386,7 @@ private:
     const Render::Star star(basis, 2.0f * geometry_radius_t, sides);
     constexpr float CAP_EDGE_OVERLAP = 8.0f / W;
     const float cap_radius =
-        star.corner_radius() * Plot::STAR_INNER_RATIO + CAP_EDGE_OVERLAP;
+        star.corner_radius() * Render::STAR_INNER_RATIO + CAP_EDGE_OVERLAP;
 
     Color4 color = palette.get(palette_radius_t);
     color.alpha *=

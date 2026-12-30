@@ -47,8 +47,8 @@ public:
       : Effect(W, H, pipeline_config<decltype(filters)>({.strobe = true})),
         palette({0.029f, 0.029f, 0.029f}, {0.500f, 0.500f, 0.500f},
                 {0.461f, 0.461f, 0.461f}, {0.539f, 0.701f, 0.809f}),
-        orientation(), filters(Filter::World::Orient(orientation),
-                               Filter::Screen::AntiAlias<W, H>()) {}
+        filters(Filter::World::Orient(orientation),
+                Filter::Screen::AntiAlias<W, H>()) {}
 
   /**
    * @brief Registers sliders, builds the ring edges and petal table, and seeds the

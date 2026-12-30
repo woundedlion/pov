@@ -119,7 +119,7 @@ public:
   HS_FLASH_MEMBER IslamicStars()
       : Choreography(W, H,
                      pipeline_config<decltype(filters)>({.strobe = true})),
-        filters(), ripple_gen(timeline) {}
+        ripple_gen(timeline) {}
 
   /**
    * @brief Bakes palettes, registers the UI sliders, and seeds the timeline

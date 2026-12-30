@@ -186,7 +186,7 @@ public:
             geometry.edge_ids,
             {reinterpret_cast<const uint8_t *>(geometry.packed_words.data()),
              geometry.packed_words.size() * sizeof(uint16_t)},
-            geometry.steps};
+            geometry.grid_steps};
   }
 
 private:

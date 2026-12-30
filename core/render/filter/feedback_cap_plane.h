@@ -145,7 +145,7 @@ template <int W, int H> struct FeedbackCapPlane {
   polar_lane(const CapCell &cell, int x, float cap_angle, bool north,
              bool midpoint, float fx) {
     const CapPoint p = cap_lane(cell, x, cap_angle, midpoint, fx);
-    return {math::precise_atan2(p.v, p.u) * (W / (2.0f * math::PI_F)),
+    return {math::precise_atan2(p.v, p.u) * math::COLUMNS_PER_RADIAN<W>,
             cap_row(p, north)};
   }
 

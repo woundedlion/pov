@@ -19,11 +19,9 @@
 #include "core/render/pullback/color.h"
 #include "core/render/pullback/contract.h"
 #include "core/render/pullback/fields.h"
-#include "core/render/pullback/material.h"
 #include "core/render/pullback/runtime_snapshot.h"
 #include "core/render/pullback/runtime_seeds.h"
 #include "core/render/pullback/translation_lattice.h"
-#include "core/render/pullback/warp.h"
 
 /**
  * @file model.h
@@ -51,14 +49,10 @@ consteval bool appended_block_size_matches() {
 
 /** @brief Carrier identity of a chain endpoint; the CarrierList rank. */
 enum class CarrierId : uint8_t {
-  SPHERE = static_cast<uint8_t>(
-      ::Pullback::Detail::FamilyRank<SphereSample, CarrierList>::VALUE),
-  PLANE = static_cast<uint8_t>(
-      ::Pullback::Detail::FamilyRank<PlaneSample, CarrierList>::VALUE),
-  FIELD = static_cast<uint8_t>(
-      ::Pullback::Detail::FamilyRank<FieldSample, CarrierList>::VALUE),
-  COLOR = static_cast<uint8_t>(
-      ::Pullback::Detail::FamilyRank<ColorSample, CarrierList>::VALUE)
+  SPHERE = static_cast<uint8_t>(::Pullback::FAMILY_OF<SphereSample>),
+  PLANE = static_cast<uint8_t>(::Pullback::FAMILY_OF<PlaneSample>),
+  FIELD = static_cast<uint8_t>(::Pullback::FAMILY_OF<FieldSample>),
+  COLOR = static_cast<uint8_t>(::Pullback::FAMILY_OF<ColorSample>)
 };
 
 /** @brief Result of a fallible lifecycle callback. */
@@ -68,8 +62,7 @@ enum class Status : uint8_t { OK, FAILED };
  *  @tparam T Canonical carrier.
  *  @return The carrier's identity. */
 template <CanonicalCarrier T> consteval CarrierId carrier_id_of() {
-  return static_cast<CarrierId>(
-      ::Pullback::Detail::FamilyRank<T, CarrierList>::VALUE);
+  return static_cast<CarrierId>(::Pullback::FAMILY_OF<T>);
 }
 
 /** @brief Catalog spelling of each carrier, indexed by CarrierId. */
@@ -1230,10 +1223,8 @@ constexpr OperatorDescriptor make_operator_descriptor() {
   static_assert(CanonicalCarrier<typename Model::Input> &&
                     CanonicalCarrier<typename Model::Output>,
                 "operator model: carriers must be canonical");
-  static_assert(::Pullback::Detail::FamilyRank<typename Model::Input,
-                                               CarrierList>::VALUE <=
-                    ::Pullback::Detail::FamilyRank<typename Model::Output,
-                                                   CarrierList>::VALUE,
+  static_assert(::Pullback::FAMILY_OF<typename Model::Input> <=
+                    ::Pullback::FAMILY_OF<typename Model::Output>,
                 "operator model: family rank may not decrease");
   static_assert(
       !std::is_same_v<typename Model::Output, PlaneSample> ||

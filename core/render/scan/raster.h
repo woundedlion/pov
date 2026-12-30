@@ -124,7 +124,7 @@ __attribute__((always_inline)) inline float solid_coverage(float d,
  * @details Counts each sample inside the AA reach as a shade candidate.
  */
 template <int W> HS_HOT_INLINE inline bool solid_admit(float d, float &alpha) {
-  constexpr float PIXEL_WIDTH = 2.0f * math::PI_F / W;
+  constexpr float PIXEL_WIDTH = math::RADIANS_PER_COLUMN<W>;
   if (d >= PIXEL_WIDTH)
     return false;
   HS_SCAN_METRIC(hs::g_scan_metrics.shade_candidates++);
@@ -453,7 +453,7 @@ prepare_probe_row(Probe &probe, const ShapeT &shape, int y, bool debug) {
       const float block_slack =
           pole_lod_block_slack<W>(run, math::TrigLUT<W, H>::cos_phi[y], shape);
       constexpr float THRESHOLD =
-          ShapeT::is_solid ? 2.0f * math::PI_F / W : 0.0f;
+          ShapeT::is_solid ? math::RADIANS_PER_COLUMN<W> : 0.0f;
       probe.prepare_row(shape, THRESHOLD + block_slack,
                         math::TrigLUT<W, H>::sin_phi[y],
                         math::TrigLUT<W, H>::cos_phi[y]);
@@ -473,7 +473,7 @@ template <int W> struct SampleCoverage {
    * @return Coverage in [0, 1]; 0 outside the path's reach.
    */
   float operator()(const SDF::DistanceResult &res, bool solid) const {
-    constexpr float PIXEL_WIDTH = 2.0f * math::PI_F / W;
+    constexpr float PIXEL_WIDTH = math::RADIANS_PER_COLUMN<W>;
     if (solid)
       return res.dist < PIXEL_WIDTH ? solid_coverage(res.dist, PIXEL_WIDTH)
                                     : 0.0f;
@@ -570,7 +570,7 @@ process_pixel_body(int x, int y, const math::Vector &p, PipelineT &pipeline,
   }
 
   float d = result_scratch.dist;
-  constexpr float PIXEL_WIDTH = 2.0f * math::PI_F / W;
+  constexpr float PIXEL_WIDTH = math::RADIANS_PER_COLUMN<W>;
   float threshold = SOLID ? PIXEL_WIDTH : 0.0f;
 
   // Strokes never splat: their coverage varies inside the band, so only the
@@ -702,7 +702,7 @@ int process_mixed_pixel(int x, int y, const math::Vector &p,
       shape, p, result_scratch, SampleCoverage<W>{});
   if constexpr (pole_lod_blocks<ShapeT>) {
     if (max_run > 1 && !debug_bb) {
-      constexpr float PIXEL_WIDTH = 2.0f * math::PI_F / W;
+      constexpr float PIXEL_WIDTH = math::RADIANS_PER_COLUMN<W>;
       const float block_slack = pole_lod_block_slack<W>(
           max_run, block_y > 1.0f ? p.y : block_y, shape, block_turn);
       if (pole_lod_settle_with_slack<false>(result_scratch.dist, PIXEL_WIDTH,
@@ -2171,7 +2171,7 @@ rasterize_solid(PipelineT &pipeline, Canvas &canvas, const auto &shape,
       return;
 
     SDF::DistanceResult result;
-    constexpr float PIXEL_WIDTH = 2.0f * math::PI_F / W;
+    constexpr float PIXEL_WIDTH = math::RADIANS_PER_COLUMN<W>;
     auto probe = prepare_distance(shape);
     Pixel plot_color = color.color;
     if (effective_debug)

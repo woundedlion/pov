@@ -87,8 +87,7 @@ public:
    * @brief Constructs the effect with a W x H canvas and empty filter pipeline.
    */
   HS_FLASH_MEMBER HankinSolids()
-      : Effect(W, H, pipeline_config<decltype(filters)>({.strobe = true})),
-        filters() {}
+      : Effect(W, H, pipeline_config<decltype(filters)>({.strobe = true})) {}
 
   /** Render-path peak over the show: the column basis, the transformed mesh,
    * the scan's face scratch, column projections and row pads and, on morph

@@ -8,6 +8,7 @@
  * @brief Column-time and edge-mask parity for the continuous star preset. */
 
 #include "core/render/plot/contour_layout.h"
+#include "core/render/render_policy.h"
 #include "tests/shapeshifter_oracle/context.h"
 #include "tests/test_radial_surface.h"
 
@@ -249,7 +250,7 @@ struct ContourSweepReference {
         sine > 0.0 ? std::atan2(sine, double(math::dot(p, corners.v))) / sine
                    : 1.0;
     const double hit = radial_surface_tests::reference_hit(
-        {x * scale, y * scale}, knots, sides, Plot::STAR_INNER_RATIO);
+        {x * scale, y * scale}, knots, sides, Render::STAR_INNER_RATIO);
     return hit < 0.0 ? -1.0 : 0.5 * hit / SPANS;
   }
 };

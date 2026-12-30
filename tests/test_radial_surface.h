@@ -10,6 +10,7 @@
 
 #include "core/render/plot/contour_layout.h"
 #include "core/render/plot/shapes.h"
+#include "core/render/render_policy.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -771,7 +772,7 @@ inline void check_terminal_overlap(std::span<const Surface::Knot> knots,
   HS_CONTEXT(label);
   ScratchScope scope(scratch_arena_a);
   Surface surface;
-  surface.prepare(scratch_arena_a, 7, Plot::STAR_INNER_RATIO, knots);
+  surface.prepare(scratch_arena_a, 7, Render::STAR_INNER_RATIO, knots);
   Scan::RadialSurfaceEdgeAA<Surface> aa;
   const auto shade = arrival_ramp(static_cast<int>(knots.size() - 1));
   Scan::SurfaceAreaStats stats;
@@ -817,7 +818,7 @@ inline void test_radial_surface_hidden_terminal() {
   ScratchScope scope(scratch_arena_a);
   const auto KNOTS = balanced_sine_sweep<24>(2.36248887f);
   Surface surface;
-  surface.prepare(scratch_arena_a, 7, Plot::STAR_INNER_RATIO, KNOTS);
+  surface.prepare(scratch_arena_a, 7, Render::STAR_INNER_RATIO, KNOTS);
   Scan::RadialSurfaceEdgeAA<Surface> aa;
   for (int sector = 0; sector < 7; ++sector) {
     const float angle = sector * math::TWO_PI_F / 7;
@@ -834,7 +835,7 @@ inline void test_radial_surface_hidden_terminal() {
         const double u = (x + .5) / 16 - .5, v = (y + .5) / 16 - .5;
         const double hit = reference_hit(
             {center.x + u * dx.x + v * dy.x, center.y + u * dx.y + v * dy.y},
-            KNOTS, 7, Plot::STAR_INNER_RATIO);
+            KNOTS, 7, Render::STAR_INNER_RATIO);
         HS_EXPECT_GT(hit, 8.0);
         HS_EXPECT_LT(hit, 10.0);
         reference += 1 - hit / 24;
@@ -872,7 +873,7 @@ inline void test_radial_surface_footprint_colours() {
   ScratchScope scope(scratch_arena_a);
   const auto KNOTS = balanced_sine_sweep<24>(2.26194198f);
   Surface surface;
-  surface.prepare(scratch_arena_a, 7, Plot::STAR_INNER_RATIO, KNOTS);
+  surface.prepare(scratch_arena_a, 7, Render::STAR_INNER_RATIO, KNOTS);
   Scan::RadialSurfaceEdgeAA<Surface> aa;
   const Surface::Point P{-.700527012f, -.636006296f};
   const Surface::Point DX{.00336223631f, .00599108543f};
@@ -884,7 +885,7 @@ inline void test_radial_surface_footprint_colours() {
       const double u = x / 64.0 - .5, v = y / 64.0 - .5;
       const double hit =
           reference_hit({P.x + u * DX.x + v * DY.x, P.y + u * DX.y + v * DY.y},
-                        KNOTS, 7, Plot::STAR_INNER_RATIO);
+                        KNOTS, 7, Render::STAR_INNER_RATIO);
       HS_EXPECT_GT(hit, 0.0);
       minimum = std::min(minimum, 1 - hit / 24);
     }

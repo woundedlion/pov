@@ -227,8 +227,8 @@ public:
   /** @brief Views the edge geometry with its indices.
    * @return Indexed projected edges owned by the block. */
   SphereTilingEdgeView edge_view() const {
-    return {vertices, edges, edge_offsets,
-            edge_ids, steps, {narrow_cells, narrow_candidates}};
+    return {vertices, edges,      edge_offsets,
+            edge_ids, grid_steps, {narrow_cells, narrow_candidates}};
   }
 
 private:
@@ -350,7 +350,7 @@ private:
   std::span<const SphereTilingEdge> edges;
   std::span<const uint32_t> edge_offsets;
   std::span<const uint16_t> edge_ids;
-  int steps = 0;
+  int grid_steps = 0;
   std::span<const uint16_t> narrow_cells;
   std::span<const uint16_t> narrow_candidates;
   std::span<const Face> faces;
@@ -619,39 +619,40 @@ private:
                    Block &block, Arena &scratch, Arena &rows) {
     using namespace tiling_edges_detail;
     ScratchScope transient(scratch);
-    steps = edge_steps(edge_count);
-    const int cells = 6 * steps * steps;
+    grid_steps = edge_steps(edge_count);
+    const int cells = 6 * grid_steps * grid_steps;
     auto *offsets = block.take<uint32_t>(cells + 1);
     offsets[0] = 0;
-    auto *row_reach = scratch.make_n<float>(6 * steps);
-    GridRow grid(steps, scratch);
+    auto *row_reach = scratch.make_n<float>(6 * grid_steps);
+    GridRow grid(grid_steps, scratch);
     // Nearest chords up to this were found among the reached edges.
     const float resolved = chord_squared(nearest_reach);
     float widest = 0.0f;
     sweep_cells(
-        edge_count, edge_at, steps, nearest_reach,
+        edge_count, edge_at, grid_steps, nearest_reach,
         [&](int, int) { return nearest_reach; }, scratch, rows,
         [&](int face, int x, int y, std::span<const uint16_t> near) {
           grid.load(face, y);
           float nearest = nearest_chord(edge_at, grid.centers[x], near);
           if (near.empty() || nearest > resolved)
             nearest = nearest_chord_full(edge_count, edge_at, grid.centers[x]);
-          offsets[(face * steps + y) * steps + x + 1] =
+          offsets[(face * grid_steps + y) * grid_steps + x + 1] =
               std::bit_cast<uint32_t>(nearest);
           const float angle = cell_limit(nearest, grid.radius_chords[x]).angle;
-          float &reach = row_reach[face * steps + y];
+          float &reach = row_reach[face * grid_steps + y];
           reach = std::max(reach, angle);
           widest = std::max(widest, angle);
         });
     Ids ids(block);
     sweep_cells(
-        edge_count, edge_at, steps, widest,
-        [&](int face, int y) { return row_reach[face * steps + y]; }, scratch,
-        rows,
+        edge_count, edge_at, grid_steps, widest,
+        [&](int face, int y) { return row_reach[face * grid_steps + y]; },
+        scratch, rows,
         [&](int face, int x, int y, std::span<const uint16_t> near) {
           grid.load(face, y);
           const auto &center = grid.centers[x];
-          uint32_t &slot = offsets[(face * steps + y) * steps + x + 1];
+          uint32_t &slot =
+              offsets[(face * grid_steps + y) * grid_steps + x + 1];
           const float nearest = std::bit_cast<float>(slot);
           const float radius_chord = grid.radius_chords[x];
           const CellLimit bounds = cell_limit(nearest, radius_chord);
@@ -857,9 +858,9 @@ private:
             return;
           grid.load(face, y);
           const auto &center = grid.centers[x];
-          const math::Vector corners[] = {grid.top_left[x], grid.top_right[x],
-                                          grid.bottom_left[x],
-                                          grid.bottom_right[x]};
+          const math::Vector cell_corners[] = {
+              grid.top_left[x], grid.top_right[x], grid.bottom_left[x],
+              grid.bottom_right[x]};
           const float radius_chord = grid.radius_chords[x];
           float angle;
           float estimate;
@@ -881,7 +882,7 @@ private:
                              [&] { return narrow_exact_limit(radius_chord); }))
               continue;
             bool front = true, back = true, interior = edge.inv_length > 0.0f;
-            for (const auto &corner : corners) {
+            for (const auto &corner : cell_corners) {
               const float corner_sine = math::dot(edge.normal, corner);
               front &= corner_sine > limit_sine;
               back &= corner_sine < -limit_sine;

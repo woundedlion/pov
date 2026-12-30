@@ -33,7 +33,7 @@ inline void test_mobius_automatic_departures_interpolate_generator() {
     effect.transition.to = target;
     effect.transition.frames = 3;
     effect.transition.elapsed_frames = 0;
-    effect.transition.swaps_at_midpoint = fade;
+    effect.transition.defers_adoption = fade;
     effect.transition.adopted = false;
     effect.transition.active = true;
     effect.run_transition(0.25f);

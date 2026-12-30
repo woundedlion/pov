@@ -22,6 +22,7 @@
 #include "core/platform/profiling.h"
 #include "core/render/canvas.h"
 #include "core/render/plot/contour_layout.h"
+#include "core/render/render_policy.h"
 #include "core/render/scan/column_basis.h"
 #include "core/render/scan/radial_surface_candidate_mask.h"
 #include "core/render/scan/radial_surface_renderer.h"
@@ -111,8 +112,8 @@ public:
 #else
     Family near, far;
 #endif
-    near.bind(scratch_arena_a, SIDES, Plot::STAR_INNER_RATIO, intervals);
-    far.bind(scratch_arena_a, SIDES, Plot::STAR_INNER_RATIO, intervals);
+    near.bind(scratch_arena_a, SIDES, Render::STAR_INNER_RATIO, intervals);
+    far.bind(scratch_arena_a, SIDES, Render::STAR_INNER_RATIO, intervals);
     RadialSurfaceCandidateMask<> near_mask, far_mask;
     if constexpr (MASK) {
       near_mask.bind(scratch_arena_b);

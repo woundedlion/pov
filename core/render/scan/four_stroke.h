@@ -113,7 +113,7 @@ inline auto four_stroke_output_direction(FourStroke::Direction direction) {
 template <int W, int H, typename Arrow>
 auto four_stroke_tangent_direction(Arrow &arrow) {
   return [&arrow](float x, float y, uint64_t time, FourStroke::Direction n) {
-    constexpr float STEP = 2 * math::PI_F / W;
+    constexpr float STEP = math::RADIANS_PER_COLUMN<W>;
     const float phi = math::DisplayGeometry<H>::row_to_phi(y);
     const float st = std::sin(x * STEP), ct = std::cos(x * STEP);
     const float sp = std::sin(phi), cp = std::cos(phi);
@@ -240,8 +240,7 @@ void rasterize_four_stroke_sdf(
                       return contour.contains(sx, sy, rows[y - y0]);
                     });
               return contour.query(ux + dx, y + dy, align,
-                                   boundary_shader ? INFINITY
-                                                   : float(controls.width),
+                                   boundary_shader ? INFINITY : controls.width,
                                    rows ? &rows[y - y0] : nullptr);
             };
             emit(x, y,
@@ -265,7 +264,7 @@ void rasterize_four_stroke_sdf(
   const auto &clip = source_clip<W, H>(pipeline, canvas);
   const auto pieces = window_pieces<W>(clip.x_clip(), canvas.time_window());
   const float halo =
-      2 * math::PI_F / W + math::DisplayGeometry<H>::RADIANS_PER_ROW;
+      math::RADIANS_PER_COLUMN<W> + math::DisplayGeometry<H>::RADIANS_PER_ROW;
   const auto *basis = column_basis(pipeline, canvas);
   const bool moving = basis && basis->azimuth;
   const float padding =
@@ -404,7 +403,7 @@ void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
             int center = 0;
             const auto view = [&](float x, float y, uint64_t) {
               const math::Vector q(
-                  math::Spherical(x * (2 * math::PI_F / W),
+                  math::Spherical(x * math::RADIANS_PER_COLUMN<W>,
                                   math::DisplayGeometry<H>::row_to_phi(y)));
               return pixels.direction(
                   Spacetime::SamplingSurface<W>::index(center), q);
@@ -430,8 +429,9 @@ void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
       const auto view = [&](float x, float y, uint64_t) {
         const float phi = math::DisplayGeometry<H>::row_to_phi(y);
         if (!basis || !basis->azimuth)
-          return math::Vector(math::Spherical(x * (2 * math::PI_F / W), phi));
-        const float d = (x - center) * (2 * math::PI_F / W);
+          return math::Vector(
+              math::Spherical(x * math::RADIANS_PER_COLUMN<W>, phi));
+        const float d = (x - center) * math::RADIANS_PER_COLUMN<W>;
         return (frame.radial * std::cos(d) + frame.tangent * std::sin(d)) *
                    std::sin(phi) +
                frame.up * std::cos(phi);

@@ -41,7 +41,7 @@ public:
    */
   HS_FLASH_MEMBER GnomonicStars()
       : Effect(W, H, pipeline_config<decltype(filters)>({.strobe = true})),
-        orientation(), timeline(), transformer(timeline) {}
+        transformer(timeline) {}
 
   /**
    * @brief Registers the user params and arms the timeline.

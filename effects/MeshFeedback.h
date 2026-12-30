@@ -179,7 +179,6 @@ public:
   HS_FLASH_MEMBER MeshFeedback()
       : Choreography(W, H,
                      pipeline_config<decltype(filters)>({.strobe = true})),
-        noise_params(), orientation(),
         filters(Filter::World::Orient(orientation),
                 Filter::Screen::AntiAlias<W, H>(),
                 Filter::Pixel::Feedback<W, H>(params.style)) {}

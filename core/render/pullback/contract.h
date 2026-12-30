@@ -655,8 +655,7 @@ inline constexpr size_t FAMILY_OF = Detail::FamilyRank<T, CarrierList>::VALUE;
 
 /** @brief Membership in the closed carrier set. */
 template <typename T>
-concept CanonicalCarrier =
-    Detail::FamilyRank<T, CarrierList>::VALUE != FOREIGN_FAMILY_RANK;
+concept CanonicalCarrier = FAMILY_OF<T> != FOREIGN_FAMILY_RANK;
 
 /** @brief Pipeline segment a profiling span is attributed to. */
 enum class ProfileEvent : uint8_t {
@@ -1415,10 +1414,8 @@ struct ColumnPrefix<TypeList<Rotation, Projection, Rest...>> {
   using RotationNode = typename ColumnLeaf<Rotation>::Type; ///< Rotation stage.
   using ProjectionNode = typename ProjectionLeaf::Type; ///< Projection stage.
   /// Whether the prefix can be replaced by a column basis.
-  static constexpr bool SUPPORTED = [] {
-    return sizeof...(Rest) > 0 &&
-           LINEAR_COLUMN_PREFIX<RotationNode, ProjectionNode>;
-  }();
+  static constexpr bool SUPPORTED =
+      sizeof...(Rest) > 0 && LINEAR_COLUMN_PREFIX<RotationNode, ProjectionNode>;
 };
 
 /** @brief `TypeList` of the non-void types.
@@ -1925,8 +1922,7 @@ public:
                                      ...);
   /// No stage decreases family rank.
   static constexpr bool MONOTONE =
-      ((Detail::FamilyRank<typename Ls::Input, CarrierList>::VALUE <=
-        Detail::FamilyRank<typename Ls::Output, CarrierList>::VALUE) &&
+      ((FAMILY_OF<typename Ls::Input> <= FAMILY_OF<typename Ls::Output>) &&
        ...);
   /// Adjacent carriers agree.
   static constexpr bool CARRIERS =

@@ -823,12 +823,9 @@ private:
     // bounds. Fixed draws share `ray_local` across pixels. Column draws use
     // each column's `local_vd`.
     auto [local_bc, ray_local] = shape.ray_to_local(bounds_center, ray);
-    HS_CHECK(fabsf(ray_local.x * ray_local.x + ray_local.y * ray_local.y +
-                   ray_local.z * ray_local.z - 1.0f) < math::TOLERANCE,
+    HS_CHECK(fabsf(math::dot(ray_local, ray_local) - 1.0f) < math::TOLERANCE,
              "Scan::Volume: ray_to_local must preserve length");
-    HS_CHECK(local_bc.x * local_bc.x + local_bc.y * local_bc.y +
-                     local_bc.z * local_bc.z <
-                 math::TOLERANCE,
+    HS_CHECK(math::dot(local_bc, local_bc) < math::TOLERANCE,
              "Scan::Volume: bounds_center must map to the shape's origin");
 
     const auto &cr = source_clip<W, H>(pipeline, canvas);

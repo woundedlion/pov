@@ -205,9 +205,9 @@ public:
   }
 
 #if defined(__EMSCRIPTEN__) || HS_ENABLE_TEST_HOOKS
-  /** @brief Finishes an unpaused Lerp without disturbing midpoint departures. */
+  /** @brief Finishes an unpaused Lerp without disturbing deferred departures. */
   void settlePresetBlend() override {
-    if (!anims_paused && transition.active && !transition.swaps_at_midpoint)
+    if (!anims_paused && transition.active && !transition.defers_adoption)
       change_preset(preset_index, PresetChangeOrigin::SYNCHRONIZED);
   }
 
@@ -341,7 +341,7 @@ protected:
   /** @return The outgoing preset until a non-Lerp transition adopts its
    *          target, otherwise the committed preset. */
   HS_SIZE_FLASH_MEMBER size_t displayed_preset_index() const override {
-    return transition.active && transition.swaps_at_midpoint &&
+    return transition.active && transition.defers_adoption &&
                    !transition.adopted
                ? transition.from_index
                : preset_index;
@@ -376,7 +376,7 @@ protected:
     bool active = false;         /**< False when no transition is in flight. */
     uint16_t elapsed_frames = 0; /**< Unpaused steps elapsed. */
     uint16_t frames = 0;         /**< Steps the departure spans. */
-    bool swaps_at_midpoint =
+    bool defers_adoption =
         false;              ///< Defers target adoption to a visual handoff.
     bool collapses = false; ///< Scales latitude during the handoff.
     bool adopted = false;   /**< The target has been adopted. */
@@ -528,7 +528,7 @@ protected:
             .to = target,
             .active = true,
             .frames = frames,
-            .swaps_at_midpoint = lerp == nullptr,
+            .defers_adoption = lerp == nullptr,
             .collapses =
                 std::holds_alternative<Segue::Preset::Collapse>(departure),
             .pending = frozen || polar,
@@ -631,7 +631,7 @@ protected:
     }
     if (before == transition.elapsed_frames || transition.polar)
       return;
-    if (!transition.swaps_at_midpoint)
+    if (!transition.defers_adoption)
       derived().capture_frozen_lerp();
     apply_progress(transition.eased);
   }
@@ -652,7 +652,7 @@ protected:
         }
       }
       if (anims_paused) {
-        if (transition.active && transition.swaps_at_midpoint &&
+        if (transition.active && transition.defers_adoption &&
             !transition.polar)
           set_envelope(1.0f);
         return;
@@ -662,7 +662,7 @@ protected:
       if (preset_dwell_remaining > 0 && --preset_dwell_remaining > 0)
         return;
       if (advance_preset()) {
-        if (!transition.active || !transition.swaps_at_midpoint)
+        if (!transition.active || !transition.defers_adoption)
           log_preset();
       } else {
         preset_dwell_remaining = preset_dwell(preset_index);
@@ -732,7 +732,7 @@ protected:
   HS_FLASH_MEMBER void apply_progress(float progress_value) {
     if (has_polar_departures() && transition.polar) {
       set_envelope(1.0f);
-    } else if (transition.swaps_at_midpoint) {
+    } else if (transition.defers_adoption) {
       if (progress_value >= 0.5f && !transition.adopted)
         adopt_departure();
       set_envelope(fabsf(1.0f - 2.0f * progress_value));
@@ -743,7 +743,7 @@ protected:
         blend_params(progress_value);
     }
     if (transition.elapsed_frames >= transition.frames) {
-      if (!transition.swaps_at_midpoint) {
+      if (!transition.defers_adoption) {
         finish_target(transition.to);
       }
       transition.active = false;
@@ -799,15 +799,17 @@ private:
         derived().release_departure();
     }
     transition.pending = false;
-    const bool fading = transition.active && transition.swaps_at_midpoint;
-    const bool restore = fading && !transition.adopted && restore_preset &&
+    const bool defers_adoption =
+        transition.active && transition.defers_adoption;
+    const bool restore = defers_adoption && !transition.adopted &&
+                         restore_preset &&
                          preset_index != transition.from_index;
     const PresetChange change{preset_index, transition.from_index,
                               PresetChangeOrigin::RESTORED};
     transition.active = false;
     if (restore)
       preset_index = change.to;
-    if (fading)
+    if (defers_adoption)
       set_envelope(1.0f);
     if (restore)
       preset_changed(change);

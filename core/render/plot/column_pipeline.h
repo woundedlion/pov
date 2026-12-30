@@ -4,6 +4,9 @@
  */
 #pragma once
 
+#include <limits>
+#include <utility>
+
 #include "core/engine/concepts.h"
 #include "core/memory.h"
 #include "core/render/canvas.h"
@@ -11,7 +14,6 @@
 #include "core/render/filter/pipeline.h"
 #include "core/render/filter/screen_anti_alias.h"
 #include "core/render/spacetime/pose_table.h"
-#include <limits>
 
 /** @file column_pipeline.h
  * @brief Pipeline views and world poses for the column-time walks. */

@@ -384,7 +384,7 @@ public:
             return;
           }
         }
-        if (transition.holding() && (transition.swaps_at_midpoint ||
+        if (transition.holding() && (transition.defers_adoption ||
                                      elapsed == transition.elapsed_frames)) {
           draw_interval(canvas, true);
           return;

@@ -14,6 +14,7 @@
 
 #include "core/math/periodic.h"
 #include "core/render/four_stroke.h"
+#include "core/render/render_policy.h"
 #include "core/render/sdf/shapes.h"
 
 namespace Scan {
@@ -102,7 +103,7 @@ public:
              math::COLUMNS_PER_RADIAN<W>;
     const auto vertex = [&](int k) {
       const float r =
-          star.circumradius * (k % 2 ? SDF::STAR_INNER_RATIO : 1.0f);
+          star.circumradius * (k % 2 ? Render::STAR_INNER_RATIO : 1.0f);
       const float theta =
           k * (math::PI_F / star.sides) + star.sectors.phase_origin;
       return Point{r * std::cos(theta), r * std::sin(theta)};

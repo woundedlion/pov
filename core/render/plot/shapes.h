@@ -40,11 +40,6 @@ HS_HOT_INLINE inline math::Vector polar_point(const math::Basis &basis,
 }
 
 /**
- * @brief Inner/outer radius ratio for star shapes.
- */
-inline constexpr float STAR_INNER_RATIO = Render::STAR_INNER_RATIO;
-
-/**
  * @brief Per-primitive geometry/rasterization options for draw_fragments.
  *
  * Every field but `capacity` defaults to an open geodesic line;
@@ -1160,10 +1155,10 @@ private:
     const float outer_radius = radius * (math::PI_F / 2.0f);
     const float inner_radius =
         radius <= 1.0f
-            ? outer_radius * STAR_INNER_RATIO
-            : STAR_INNER_RATIO * (math::PI_F / 2.0f) +
-                  (radius - 1.0f) *
-                      (math::PI_F - STAR_INNER_RATIO * (math::PI_F / 2.0f));
+            ? outer_radius * Render::STAR_INNER_RATIO
+            : Render::STAR_INNER_RATIO * (math::PI_F / 2.0f) +
+                  (radius - 1.0f) * (math::PI_F - Render::STAR_INNER_RATIO *
+                                                      (math::PI_F / 2.0f));
     const float sin_radius[2] = {sinf(outer_radius), sinf(inner_radius)};
     const float cos_radius[2] = {cosf(outer_radius), cosf(inner_radius)};
     sample_exact<EmitRegisters>(points, star.basis, sin_radius, cos_radius,
@@ -1192,7 +1187,7 @@ public:
   static RadiusTrig radius_trig(float radius) {
     const float outer_radius =
         Render::RegularShape::corner_radius_of(radius) * (math::PI_F / 2.0f);
-    const float inner_radius = outer_radius * STAR_INNER_RATIO;
+    const float inner_radius = outer_radius * Render::STAR_INNER_RATIO;
     return {{sinf(outer_radius), sinf(inner_radius)},
             {cosf(outer_radius), cosf(inner_radius)}};
   }

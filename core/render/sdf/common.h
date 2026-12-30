@@ -13,7 +13,6 @@
 #include <utility>
 #include "core/math/geometry.h"
 #include "core/math/scalar_kernels.h"
-#include "core/render/render_policy.h"
 #include "core/memory.h"
 #include "core/containers/static_circular_buffer.h"
 
@@ -49,8 +48,6 @@ inline constexpr float RING_LINEARIZE_TAN_FRAC = 0.1f;
 inline constexpr float RING_LINEARIZE_MAX_THICKNESS = 0.5f;
 /** Pole-on-boundary tolerance, as a fraction of a face's 2D circumradius. */
 inline constexpr float POLE_BOUNDARY_TOL = 1e-3f;
-/** Inner/outer radius ratio for star shapes. */
-inline constexpr float STAR_INNER_RATIO = Render::STAR_INNER_RATIO;
 /** Minimum inradius-to-circumradius ratio used to floor PreparedFace::size,
  *  preventing degenerate near-zero inradii from collapsing AA. */
 inline constexpr float MIN_SIZE_RADIUS_RATIO = 0.25f;

@@ -403,7 +403,7 @@ private:
                                      size_t index,
                                      const WindowPieces &columns) {
             const SDF::Face face(vertices, indices, storage, latitude, H,
-                                 nullptr, nullptr, 2.0f * math::PI_F / W);
+                                 nullptr, nullptr, math::RADIANS_PER_COLUMN<W>);
             if (face.prepared().culled())
               return;
             const MappedFace<W, std::remove_cvref_t<decltype(pixels)>> probe{

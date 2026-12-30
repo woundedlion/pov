@@ -107,7 +107,7 @@ __attribute__((always_inline)) inline int pole_lod_block_anchor(int x,
 template <int W>
 __attribute__((always_inline)) inline float pole_lod_arc(int run,
                                                          float sin_phi) {
-  return static_cast<float>(run - 1) * (2.0f * math::PI_F / W) * sin_phi;
+  return static_cast<float>(run - 1) * math::RADIANS_PER_COLUMN<W> * sin_phi;
 }
 
 /** @brief Shapes, or shapes derived from them, whose distance() reports
