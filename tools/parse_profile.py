@@ -411,8 +411,10 @@ def cmd_windows(windows, scope):
     if not any(scope in window.counters for window in windows):
         print(f"no window carries the counter '{scope}'", file=sys.stderr)
         return 2
-    print(f"# window  frames        {scope} ms/f  calls/f  wall_ms  "
-          f"peak_ms  spill  marker")
+    scope_label = f"{scope} ms/f"
+    scope_width = max(8, len(scope_label))
+    print(f"{'# window':<13} {scope_label:>{scope_width}}  calls/f  wall_ms  "
+          "peak_ms spill  marker")
     # peak_ms is the worst frame's RENDER: exact from the per-frame telemetry,
     # else '~' = the worst window's MEAN render as a placeholder.
     agg_spill, agg_frames = 0, 0
@@ -430,7 +432,7 @@ def cmd_windows(windows, scope):
         cf_s = f"{cf:7.1f}" if cf is not None else "    n/a"
         peak_s = ("    n/a " if peak is None
                   else f"{peak:7.2f}" + (" " if exact else "~"))
-        print(f"{w.f_start:6d}-{w.f_end:<6d} {pf_s}  {cf_s}  {wall_s}  "
+        print(f"{w.f_start:6d}-{w.f_end:<6d} {pf_s:>{scope_width}}  {cf_s}  {wall_s}  "
               f"{peak_s}{spill:5d}  {_marker_label(w.marker)}")
         if peak is not None and peak > worst_peak:
             worst_peak, worst_peak_w = peak, w

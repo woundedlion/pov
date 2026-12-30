@@ -67,6 +67,17 @@ class PresetAttribution(unittest.TestCase):
             self.assertEqual(pp.cmd_buckets([window], "fx_buffer_wait", None), 0)
         self.assertIn("Preset attribution is by window", output.getvalue())
 
+    def test_windows_header_matches_the_frame_range_and_counter_columns(self):
+        window = _window([1000], wall_sum=62_500)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(pp.cmd_windows([window], "fx_buffer_wait"), 0)
+        header, row = output.getvalue().splitlines()[:2]
+        self.assertEqual(header[:13].strip(), "# window")
+        self.assertEqual(row[:13].strip(), "1-1")
+        self.assertEqual(header[13:].split(), [
+            "fx_buffer_wait", "ms/f", "calls/f", "wall_ms", "peak_ms", "spill", "marker"])
+        self.assertEqual(header.index("marker"), row.rindex("-"))
+
     def test_windows_refuses_an_unknown_scope(self):
         with mock.patch.object(sys, "argv",
                                ["parse_profile", "capture", "windows", "--scope", "typo"]), \
