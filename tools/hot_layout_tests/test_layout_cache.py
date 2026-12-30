@@ -194,6 +194,30 @@ class LayoutCacheTests(TempDirCase):
         cache.put("search", key, {"decision": "third"}, replace=True)
         self.assertEqual(cache.get("search", key), {"decision": "third"})
 
+    def test_put_accepts_a_concurrent_publish_only_when_reuse_is_allowed(self) -> None:
+        rename = os.replace
+        for replace, bypass in ((False, False), (True, False), (False, True)):
+            with self.subTest(replace=replace, bypass=bypass):
+                root = self.root / f"cache-{replace}-{bypass}"
+                cache = lc.StageCache(root, bypass=("search",) if bypass else ())
+                key = cache.key("search", {})
+                entry = cache.entry_dir("search", key)
+                peer = lc.StageCache(self.root / "peer")
+                peer.put("search", key, {"score": 1})
+
+                def publish_first(src, dst):
+                    rename(peer.entry_dir("search", key), dst)
+                    rename(src, dst)
+
+                with patch.object(lc.os, "replace", side_effect=publish_first):
+                    if replace or bypass:
+                        with self.assertRaises(OSError):
+                            cache.put("search", key, {"score": 2}, replace=replace)
+                    else:
+                        cache.put("search", key, {"score": 2})
+                self.assertEqual(lc.StageCache(root).get("search", key), {"score": 1})
+                self.assertEqual(list(entry.parent.iterdir()), [entry])
+
     def test_put_refills_incomplete_entry(self) -> None:
         cache = lc.StageCache(self.root / "cache")
         key = cache.key("relink", {"recipe": {}})

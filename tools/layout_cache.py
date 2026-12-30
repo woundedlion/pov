@@ -223,13 +223,16 @@ class StageCache:
             (tmp / "entry.json").write_text(
                 json.dumps(body, indent=2, sort_keys=True) + "\n", encoding="utf-8"
             )
+            keep_existing = not replace and stage not in self.bypass
             if final.exists():
-                if not replace and stage not in self.bypass and (final / "entry.json").is_file():
+                if keep_existing and (final / "entry.json").is_file():
                     return
                 os.replace(final, old)
             try:
                 os.replace(tmp, final)
             except OSError:
+                if keep_existing and (final / "entry.json").is_file():
+                    return
                 if old.exists() and not final.exists():
                     os.replace(old, final)
                 raise
