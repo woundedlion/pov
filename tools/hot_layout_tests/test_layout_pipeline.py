@@ -549,6 +549,35 @@ class LayoutPipelineTests(PipelineCase):
                 [replace(control, slots=control.slots[:1])], cfg.objective,
             )
 
+    def test_fresh_run_protects_supplied_inputs_before_removing_reports(self) -> None:
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        for reset in (True, False):
+            state = self.tmp / "opt" / str(reset)
+            (state / "traces" / "nested").mkdir(parents=True)
+            report = state / "floors.json"
+            report.write_bytes(b"{}")
+            checkpoint = lp._empty_checkpoint(self.tree_sha, self.commit_sha if reset else "d" * 40)
+            (state / "checkpoint.json").write_text(json.dumps(checkpoint), encoding="utf-8")
+            cfg = self._full_config(state, reset=reset)
+            for option, name in (
+                ("--traces", "traces"),
+                ("--traces", "traces_index.json"),
+                ("--traces", "traces/nested/trace.json"),
+                ("--device-observations", "device_observations.json"),
+            ):
+                with self.subTest(reset=reset, name=name):
+                    evidence = state / name
+                    sample = evidence / "trace.json" if name == "traces" else evidence
+                    sample.write_bytes(b"{}")
+                    if option == "--traces":
+                        run = replace(cfg, traces_path=evidence)
+                    else:
+                        run = replace(cfg, device_observations_path=evidence)
+                    with self.assertRaisesRegex(ValueError, f"{option}.*reset"):
+                        lp.run_pipeline(run, hooks=hooks, stream=io.StringIO())
+                    self.assertEqual(sample.read_bytes(), b"{}")
+                    self.assertTrue(report.exists())
+
     def test_blocked_reset_discards_previous_recommendation_artifacts(self) -> None:
         state_dir = self.tmp / "opt" / "reset"
         state_dir.mkdir(parents=True)

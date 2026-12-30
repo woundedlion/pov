@@ -3225,6 +3225,24 @@ def _supplied_trace_floors(
     return _write_floors(state_dir, floors_out, config.min_gain_us)
 
 
+def _reset_stage_files(config: PipelineConfig, state_dir: Path) -> None:
+    """Remove previous reports and traces unless a supplied input would be lost."""
+    reports = [state_dir / name for name in RESET_FILES]
+    traces = state_dir / "traces"
+    for option, path in (
+        ("--traces", config.traces_path),
+        ("--device-observations", config.device_observations_path),
+    ):
+        if path is None:
+            continue
+        if any(p in reports or p.is_relative_to(traces) for p in (path.absolute(), path.resolve())):
+            raise ValueError(f"{option} input would be deleted by reset: {path}")
+    for report in reports:
+        report.unlink(missing_ok=True)
+    if traces.is_dir():
+        shutil.rmtree(traces, ignore_errors=True)
+
+
 def _run_pipeline_pass(
     config: PipelineConfig,
     *,
@@ -3292,13 +3310,8 @@ def _run_pipeline_pass(
             checkpoint = None
             fresh_run = True
     if checkpoint is None:
-        # Remove stage reports and traces from the previous checkpoint.
         if fresh_run:
-            for name in RESET_FILES:
-                (state_dir / name).unlink(missing_ok=True)
-            traces_old = state_dir / "traces"
-            if traces_old.is_dir():
-                shutil.rmtree(traces_old, ignore_errors=True)
+            _reset_stage_files(config, state_dir)
         checkpoint = _empty_checkpoint(current_tree, current_commit)
         fl.write_json(checkpoint_path, checkpoint)
 
