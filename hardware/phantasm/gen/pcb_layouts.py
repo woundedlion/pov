@@ -1,7 +1,7 @@
 """Revision placements, labels and locked local routes."""
 import connectivity
 import sexp
-from constraints import GROUND_NET
+from constraints import GROUND_NET, UNPLACED_DEFAULT_CLASS, UNPLACED_RULES
 from kicad_common import (uid, fmt, F, rotate_point, footprint_pose)
 from pcb_model import TERMINAL_LIBIDS, GenerationContext, silk_revision
 from revision_policy import DEFAULT_REVISION, RevisionLayout, revision_paths
@@ -223,7 +223,8 @@ def local_routes(ctx, footprints):
         points = (start, *bends, end)
         for a, b in zip(points, points[1:]):
             lines.append(f'\t(segment (start {fmt(a[0])} {fmt(a[1])}) '
-                         f'(end {fmt(b[0])} {fmt(b[1])}) (width 0.2) '
+                         f'(end {fmt(b[0])} {fmt(b[1])}) '
+                         f'(width {fmt(UNPLACED_RULES["min_track_width"])}) '
                          f'(layer "F.Cu") (net {net[0]}) '
                          f'(uuid "{uid(site=LOCAL_ROUTE_UID_SITE)}") (locked yes))')
     for source, end in layout.ground_routes:
@@ -231,11 +232,13 @@ def local_routes(ctx, footprints):
         if str(net[-1]).lstrip("/") != GROUND_NET:
             raise ValueError(f"local ground via net mismatch: {source}")
         lines.append(f'\t(segment (start {fmt(start[0])} {fmt(start[1])}) '
-                     f'(end {fmt(end[0])} {fmt(end[1])}) (width 0.3) '
+                     f'(end {fmt(end[0])} {fmt(end[1])}) '
+                     f'(width {fmt(UNPLACED_DEFAULT_CLASS["track_width"])}) '
                      f'(layer "F.Cu") (net {net[0]}) '
                      f'(uuid "{uid(site=LOCAL_ROUTE_UID_SITE)}") (locked yes))')
         lines.append(f'\t(via (at {fmt(end[0])} {fmt(end[1])}) '
-                     '(size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") '
+                     f'(size {fmt(UNPLACED_DEFAULT_CLASS["via_diameter"])}) '
+                     f'(drill {fmt(UNPLACED_DEFAULT_CLASS["via_drill"])}) (layers "F.Cu" "B.Cu") '
                      f'(net {net[0]}) (uuid "{uid(site=LOCAL_ROUTE_UID_SITE)}") (locked yes))')
     return lines
 
