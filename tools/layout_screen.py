@@ -18,7 +18,7 @@ import re
 from hot_layout import LayoutError, phantasm_playlist
 import layout_cache as lc
 import layout_model as lm
-from layout_records import FIRST_LIVE_FRAME, SHIPPING_RPM, is_commit, is_sha256
+from layout_records import FIRST_LIVE_FRAME, SHIPPING_RPM, is_commit, is_sha256, peak_frames
 from parse_phantasm_profile import (
     DISPLAY_WINDOW_US, FRAME, PROVENANCE, SCREEN_MARKER, SELECTION, raw_payload, receipt_path,
     require_continuous_capture,
@@ -83,7 +83,7 @@ def read_capture(path, roster, *, prefix):
 def plan(continuous, roster, *, targets=()):
     """Estimate speed from the recorded staging and upload cost plus scheduled playback."""
     full, times = read_capture(continuous, roster, prefix=False)
-    frames = sorted(set(targets) or {max(times, key=times.get)})
+    frames = sorted(set(targets) or peak_frames(times))
     require(all(f in times for f in frames), "Target outside continuous capture")
     wall = full["wall_us"]
     require(wall is not None, "Planning needs a timed profile_one.sh receipt")

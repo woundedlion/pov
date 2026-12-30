@@ -111,6 +111,14 @@ class LayoutScreenTests(unittest.TestCase):
         self.assertEqual(plan["through"], 100)
         self.assertLess(plan["estimated_speedup"], 5)
 
+    def test_plan_includes_every_frame_tied_for_peak(self):
+        times = [12000] * 179
+        times[8] = times[98] = 21000
+        plan = layout_screen.plan(self.capture("tied", full=True, times=times), self.roster)
+        self.assertEqual(plan["within_budget"], [10])
+        self.assertEqual(plan["outside_budget"], [100])
+        self.assertEqual(plan["through"], 100)
+
     def test_wrapper_rejects_incompatible_modes_before_upload(self):
         for args in (["--screen-through", "1"], ["--screen-through", "10", "--slots", "2"],
                      ["--screen-through", "10", "--synchronized"], ["--screen-through", "10"]):
