@@ -84,15 +84,8 @@ protected:
   bool with_effect(Callback &&callback) {
     if (!isValid())
       return false;
-    bool invoked = false;
-    hs_wasm::dispatch_resolution(
-        state->width, state->height, [&]<int W, int H>() {
-          if (state->entry->type_key == effect_type_key<EffectT<W, H>>()) {
-            callback(static_cast<EffectT<W, H> &>(*state->effect));
-            invoked = true;
-          }
-        });
-    return invoked;
+    return hs_wasm::with_effect_type<EffectT>(
+        state->effect, state->entry, state->width, state->height, callback);
   }
 
 private:

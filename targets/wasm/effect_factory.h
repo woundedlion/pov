@@ -107,6 +107,32 @@ template <typename F> inline bool dispatch_resolution(int w, int h, F &&f) {
 }
 
 /**
+ * @brief Visits a live effect if its factory type and resolution match.
+ * @tparam EffectT Effect class template to match.
+ * @tparam Callback Callable taking the concrete effect by reference.
+ * @param effect Live effect or null.
+ * @param entry Factory entry that created the effect, or null.
+ * @param w Canvas width in pixels.
+ * @param h Canvas height in pixels.
+ * @param callback Invoked on a match.
+ * @return True if the callback ran.
+ */
+template <template <int, int> class EffectT, typename Callback>
+bool with_effect_type(Effect *effect, const FactoryEntry *entry, int w, int h,
+                      Callback &&callback) {
+  if (!effect || !entry)
+    return false;
+  bool invoked = false;
+  dispatch_resolution(w, h, [&]<int W, int H>() {
+    if (entry->type_key == effect_type_key<EffectT<W, H>>()) {
+      callback(static_cast<EffectT<W, H> &>(*effect));
+      invoked = true;
+    }
+  });
+  return invoked;
+}
+
+/**
  * @brief Reports whether (w,h) is a resolution the factory can build.
  * @param w Candidate canvas width in pixels.
  * @param h Candidate canvas height in pixels.

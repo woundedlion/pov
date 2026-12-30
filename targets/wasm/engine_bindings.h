@@ -1071,14 +1071,9 @@ public:
 
 private:
   template <typename Visit> void visit_fork_fest(Visit &&visit) const {
-    if (!current_effect || !current_factory_entry)
-      return;
-    hs_wasm::dispatch_resolution(
-        pixel_width, pixel_height, [&]<int W, int H>() {
-          if (current_factory_entry->type_key ==
-              effect_type_key<ForkFest<W, H>>())
-            visit(static_cast<ForkFest<W, H> &>(*current_effect));
-        });
+    hs_wasm::with_effect_type<ForkFest>(current_effect.get(),
+                                        current_factory_entry, pixel_width,
+                                        pixel_height, visit);
   }
 
   void teardown_effect() {
