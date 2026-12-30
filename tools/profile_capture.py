@@ -240,7 +240,12 @@ def main():
             raise SystemExit(
                 f"profile_capture: {port} streamed nothing in "
                 f"{args.seconds:.0f} s; no log written")
-        pending.replace(out)
+        saved, pending = pending, None
+        try:
+            saved.replace(out)
+        except OSError as exc:
+            raise SystemExit(
+                f"profile_capture: cannot replace {out}: {exc}; capture kept at {saved}") from None
     except serial.SerialException as exc:
         for line in tail:
             print(line, file=sys.stderr)

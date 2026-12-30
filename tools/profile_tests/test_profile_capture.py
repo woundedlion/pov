@@ -330,6 +330,20 @@ class TestMain(unittest.TestCase):
         self.assertIn("phase 2", printed)
         self.assertIn("2 lines", printed)
 
+    def test_failed_replace_preserves_both_logs_and_reports_the_capture_path(self):
+        path = Path(self.out)
+        path.parent.mkdir()
+        path.write_bytes(b"previous run\n")
+        opened = FakeSerial("COM3", [b"new run\r\n"], self.clock)
+        with mock.patch.object(Path, "replace", side_effect=PermissionError("locked")), \
+                self.assertRaises(SystemExit) as error:
+            self._run(opened)
+        self.assertEqual(path.read_bytes(), b"previous run\n")
+        saved, = set(path.parent.iterdir()) - {path}
+        self.assertEqual(saved.read_bytes(), b"new run\n")
+        self.assertIn(f"cannot replace {path}: locked", str(error.exception))
+        self.assertIn(f"capture kept at {saved}", str(error.exception))
+
     def test_screen_stops_inside_usb_burst_and_marks_the_transcript(self):
         start = (b"profile selected index=0 segment=0 role=standalone rows=46 rpm=480\r\n"
                  + build_row(0) + b"\r\nft 8000 2\r\nft 9000 3\r\n")
