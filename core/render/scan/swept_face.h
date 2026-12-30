@@ -181,7 +181,7 @@ public:
    *        scope.
    */
   HS_HOT_FLASH_MEMBER SweptFace(const Scan::PoleFaceSweep &sweep, Arena &arena)
-      : count(static_cast<int>(sweep.count)), north(sweep.north) {
+      : count(static_cast<int>(sweep.count)) {
     edges = arena.allocate_n<Edge>(sweep.count);
     planes = arena.allocate_n<Plane>(sweep.count);
     motion = arena.allocate_n<Motion>(sweep.count);
@@ -310,6 +310,7 @@ public:
       along_y = line_y;
     }
     const float pole_depth = math::dot(axis, up);
+    north = !std::signbit(pole_depth);
     const float pole_along = pole_depth != 0.0f
                                  ? (line_x * math::dot(basis_u, up) +
                                     line_y * math::dot(basis_w, up)) /
@@ -598,7 +599,7 @@ private:
   }
 
   int count;               ///< Number of vertices.
-  bool north;              ///< Whether it lies around the north pole.
+  bool north = false;      ///< Whether the pair's north pole projects in front.
   bool convex = false;     ///< Whether it probes by its half-planes.
   bool linear = true;      ///< Whether distances stay in plane units.
   Edge *edges;             ///< The vertices and edges.

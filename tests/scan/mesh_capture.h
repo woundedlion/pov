@@ -1193,6 +1193,8 @@ template <typename Position> struct PolarFaceCase {
   BasisMotion motion;
   /// Vertex trajectory.
   Position position;
+  /// Optional world rotation for both swept and frozen draws.
+  Pipeline<W, H, Filter::World::Orient> *oriented = nullptr;
   /// Per-vertex VertexCapture moving flags, set after face selection.
   std::vector<uint8_t> moving;
   /// Per-vertex frame-start columns for VertexCapture start.
@@ -1238,8 +1240,12 @@ template <typename Position> struct PolarFaceCase {
       f.color = Color4(
           Pixel(static_cast<uint16_t>(2000 + 60000 * depth), 20000, 30000), 1);
     };
-    Scan::Mesh::draw_specialized<W, H>(pipeline, canvas, mesh, shader,
-                                       scratch_arena_b, nullptr, setup);
+    if (oriented)
+      Scan::Mesh::draw_specialized<W, H>(*oriented, canvas, mesh, shader,
+                                         scratch_arena_a, nullptr, setup);
+    else
+      Scan::Mesh::draw_specialized<W, H>(pipeline, canvas, mesh, shader,
+                                         scratch_arena_b, nullptr, setup);
   }
 
   /**
@@ -1559,6 +1565,26 @@ inline void test_mesh_polar_face_sweep() {
   check_polar_face_sweep(3, 0.12f, true, 0.0f);
   check_polar_face_sweep(4, 0.2f, true, 0.02f, true);
   check_polar_face_sweep(6, 0.12f, true, 0.02f, false, 0.485f);
+
+  constexpr float TIP = 0.4f, SPIN = 0.2f;
+  using Case = PolarFaceCase<PolarStarMotion>;
+  const math::Orientation<> flip(math::make_rotation(math::X_AXIS, math::PI_F));
+  Pipeline<Case::W, Case::H, Filter::World::Orient> pipeline{flip};
+  ScratchScope scope(persistent_arena);
+  pipeline.init_storage(persistent_arena);
+  for (float notch : {TIP, 0.12f}) {
+    HS_CONTEXT("flipped notch milliradians", static_cast<int>(notch * 1000));
+    const PolarStarMotion star{8, notch, TIP, SPIN, 0.0f, true};
+    Case test(star.count, SPIN * sinf(TIP), {}, star);
+    test.oriented = &pipeline;
+    const auto drawn = test.draw([](Canvas &canvas) {
+      HS_EXPECT_TRUE(canvas.column_basis()->mesh.face_sweep != nullptr);
+    });
+    HS_EXPECT_EQ(Scan::mesh_capture_counters.swept_faces, size_t(1));
+    HS_EXPECT_GT(expect_frames_within("flipped polar sweep", drawn,
+                                      test.reference(), POLAR_SWEEP_BOUND),
+                 Case::W);
+  }
 }
 
 /**
