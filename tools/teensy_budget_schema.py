@@ -64,8 +64,7 @@ _DERIVED_KEYS = frozenset(
     {"bank_bytes", "total_banks", "min_headroom_bytes"})
 _SYMBOL_KEYS = frozenset({"name", "region", "min_bytes", "max_bytes"})
 
-# Keys whose absence leaves an object schema-valid but inert (every ceiling is
-# read with `.get()`).
+# Keys every region or symbol object must declare.
 _REGION_REQUIRED_KEYS = frozenset({"max_bytes"})
 _SYMBOL_REQUIRED_KEYS = frozenset({"name", "region"})
 
@@ -129,8 +128,7 @@ def _check_keys(spec: object, allowed: frozenset[str], where: str,
     if one_of and not any(spec.get(key) is not None for key in one_of):
         raise BudgetSchemaError(
             f"{where}: must declare at least one of "
-            f"{', '.join(repr(k) for k in sorted(one_of))} - an object "
-            f"carrying neither ceiling passes the schema and enforces nothing.")
+            f"{', '.join(repr(k) for k in sorted(one_of))}.")
     return spec
 
 
@@ -167,9 +165,7 @@ def _require_present(present: dict, required: frozenset[str], where: str,
     if missing:
         raise BudgetSchemaError(
             f"{where}: missing required {kind}(s) "
-            f"{', '.join(repr(k) for k in missing)} - the gate iterates only "
-            f"the entries the budget declares, so a deleted one removes its "
-            f"ceiling / invariant and the gate reports PASS.")
+            f"{', '.join(repr(k) for k in missing)}.")
 
 
 def validate_budgets(budgets: object) -> dict:
