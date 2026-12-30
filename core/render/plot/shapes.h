@@ -197,7 +197,7 @@ struct Line {
                    const Fragment &f2, FragmentShaderRef fragment_shader,
                    VertexShaderRef vertex_shader = {}) {
     draw_fragments<W, H>(pipeline, canvas, vertex_shader, fragment_shader,
-                         {.capacity = 4},
+                         {.capacity = 2},
                          [&](Fragments &points) { sample(points, f1, f2); });
   }
 };
@@ -280,7 +280,7 @@ struct Multiline {
     Fragment loop_seam;
     draw_fragments<W, H>(
         pipeline, canvas, vertex_shader, fragment_shader,
-        {.capacity = vertices.size() + 1,
+        {.capacity = vertices.size(),
          .close_loop = closed,
          .loop_seam = closed && vertices.size() != 0 ? &loop_seam : nullptr},
         [&](Fragments &points) {
@@ -808,7 +808,7 @@ struct Ring {
                    VertexShaderRef vertex_shader = {}) {
     draw_fragments<W, H>(
         pipeline, canvas, vertex_shader, fragment_shader,
-        {.capacity = W + 2, .omit_end = true},
+        {.capacity = W + 1, .omit_end = true},
         [&](Fragments &points) { sample<W, H>(points, ring); });
   }
 
@@ -938,7 +938,7 @@ template <typename Projection> struct Polygon {
         Projection::edge_basis(polygon, projection_basis);
 
     draw_fragments<W, H>(pipeline, canvas, vertex_shader, fragment_shader,
-                         {.capacity = static_cast<size_t>(num_sides + 2),
+                         {.capacity = static_cast<size_t>(num_sides + 1),
                           .omit_end = true,
                           .planar_basis = edge_basis},
                          [&](Fragments &points) { sample(points, polygon); });
@@ -1034,7 +1034,7 @@ struct DistortedRing {
        FragmentShaderRef fragment_shader, VertexShaderRef vertex_shader = {}) {
     draw_fragments<W, H>(
         pipeline, canvas, vertex_shader, fragment_shader,
-        {.capacity = W + 2, .omit_end = true},
+        {.capacity = W + 1, .omit_end = true},
         [&](Fragments &points) { sample<W, H>(points, shape); });
   }
 };
@@ -1174,7 +1174,7 @@ private:
     const math::Basis *edge_basis =
         Projection::edge_basis(star, projection_basis);
     draw_fragments<W, H>(pipeline, canvas, vertex_shader, fragment_shader,
-                         {.capacity = static_cast<size_t>(star.sides * 2 + 2),
+                         {.capacity = static_cast<size_t>(star.sides * 2 + 1),
                           .omit_end = true,
                           .planar_basis = edge_basis},
                          [&](Fragments &points) { sample_fn(points, star); });
@@ -1411,7 +1411,7 @@ struct Flower {
     math::Basis planar_basis = chart_basis(flower);
 
     draw_fragments<W, H>(pipeline, canvas, vertex_shader, fragment_shader,
-                         {.capacity = static_cast<size_t>(num_sides * 2 + 2),
+                         {.capacity = static_cast<size_t>(num_sides * 2 + 1),
                           .omit_end = true,
                           .planar_basis = &planar_basis},
                          [&](Fragments &points) { sample(points, flower); });
