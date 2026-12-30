@@ -631,7 +631,7 @@ struct BranchGrowthStats {
   uint32_t pool_bytes = 0;      ///< Bytes currently used at pool tail.
   uint32_t peak_pool_bytes = 0; ///< High-water mark of pool bytes.
   /// Spawns lost to the active-tip limit, a full table, event heap or pool,
-  /// or a block with no initial edge.
+  /// steered start-offset overflow or a block with no initial edge.
   uint32_t dropped_spawns = 0;
   /// Forks lost to capacity, start-offset overflow or an empty build.
   uint32_t dropped_forks = 0;

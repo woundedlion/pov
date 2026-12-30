@@ -3027,6 +3027,8 @@ private:
       const uint32_t rel_off =
           prev_end_q8 >= blk->base_time ? (prev_end_q8 - blk->base_time) : 0u;
       if (rel_off > UINT16_MAX) {
+        stats_data.dropped_spawns += apical_join_need(
+            tip.can_apical_split(), tip.generation, tip.is_relay_leader());
         tip.reserved_nodes = 0u;
         tip.flags &= ~(BranchTip::FLAG_CAN_APICAL_SPLIT |
                        BranchTip::FLAG_IS_RELAY_LEADER);

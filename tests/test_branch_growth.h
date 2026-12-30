@@ -681,6 +681,7 @@ inline void test_steered_continuation_stops_at_time_limit() {
     HS_EXPECT_FALSE(root->is_growing());
     HS_EXPECT_EQ(sim.stats().live_runs, 1u);
     HS_EXPECT_EQ(sim.stats().live_blocks, 1u);
+    HS_EXPECT_EQ(sim.stats().dropped_spawns, p.branches);
   }
 }
 
