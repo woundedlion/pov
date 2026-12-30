@@ -6,9 +6,9 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import asdict, dataclass, fields, replace
+from dataclasses import asdict, dataclass, replace
 from functools import partial
 from importlib import metadata
 import os
@@ -17,7 +17,6 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 from typing import Any
 
 import armv7m_trace as at
@@ -30,17 +29,22 @@ import layout_cache as lc
 import layout_capture as lcap
 import layout_compact as compact
 import layout_coverage as cov
+import layout_coverage_stage as coverage_stage
 import layout_calibration
 import layout_model as lm
 import layout_native
 import layout_payloads as payloads
+import layout_pipeline_shared as shared
+from layout_pipeline_shared import (
+    DEFAULT_PORTS, FLOORS_FILE, BuildAuditResult, PipelineConfig, PipelineHooks, QualificationArtifact, RelinkArtifact,
+)
 import layout_qualify as lq
 import layout_records as lr
 import layout_relink
 import layout_reference as lref
 import layout_search as ls
 import layout_telemetry as telemetry
-from parse_phantasm_profile import receipt_path, sweep_logs
+from parse_phantasm_profile import receipt_path
 import qualify_phantasm as qp
 from teensy_gate import arm_tool
 from teensy_memory import CPU_HZ
@@ -59,8 +63,6 @@ PIPELINE_STAGES: tuple[str, ...] = (
     "device_select",
     "qualify_and_recommend",
 )
-
-DEFAULT_PORTS: tuple[str, str] = ("COM3", "COM4")
 
 TRACE_CODE: tuple[str, ...] = (
     "armv7m_trace.py", "elf32.py", "layout_payloads.py", "layout_records.py", "teensy_memory.py",
@@ -98,7 +100,6 @@ RECIPE_STATUS_FILES: tuple[str, ...] = (
 # Reports that the stages write to the state directory.
 IMAGE_RECORD_FILE = "image_record.json"
 AUDIT_DIFF_FILE = "audit_diff.json"
-FLOORS_FILE = "floors.json"
 OBSERVATIONS_FILE = "device_observations.json"
 SHORTLIST_FILE = "shortlist.json"
 SCHEDULE_FILE = "schedule.json"
@@ -178,135 +179,6 @@ def _deserialize_capture(
 
 
 @dataclass(frozen=True)
-class BuildAuditResult:
-    """Outputs of Stage 2 (build and layout manifest audit)."""
-
-    image_dir: Path
-    image_record: lr.ImageRecord
-    manifest: dict[str, Any]
-    affected: tuple[str, ...] = ()
-    audit_diff: dict[str, Any] | None = None
-
-
-@dataclass(frozen=True)
-class RelinkArtifact:
-    """Outputs of relinking one shortlisted candidate in Stage 5."""
-
-    finalist_image: lr.ImageRecord
-    finalist_manifest: dict[str, Any]
-    image_dir: Path | None = None
-    #: Why the finalist must be linked again before it counts as relinked. It cannot pass while this is set.
-    failure_note: str | None = None
-
-
-@dataclass(frozen=True)
-class QualificationArtifact:
-    """Outputs of fresh two-board acceptance capture in Stage 7."""
-
-    evidence_dir: Path
-    build_meta: dict[str, Any]
-    candidate_runs: tuple[lcap.HardwareRun, ...]
-    control_runs: Mapping[str, Sequence[lcap.HardwareRun]]
-
-
-@dataclass(frozen=True)
-class PipelineConfig:
-    """Resolved CLI and runtime options for `layout_pipeline.py`."""
-
-    repo_root: Path
-    state_dir: Path | None = None
-    model_path: Path = layout_calibration.DEFAULT_MODEL
-    image_dir: Path | None = None
-    baseline_manifest: Path | None = None
-    traces_path: Path | None = None
-    profile_path: Path | None = None
-    device_observations_path: Path | None = None
-    effects: tuple[str, ...] = ()
-    trace_frames: tuple[int, ...] = at.DEFAULT_TRACE_FRAMES
-    policy_path: Path | None = None
-    ports: tuple[str, str] = DEFAULT_PORTS
-    from_stage: str | None = None
-    reset: bool = False
-    dry_run: bool = False
-    status_only: bool = False
-    seeds: tuple[int, ...] = (1, 2, 3)
-    max_candidates: int = 192
-    time_limit_s: float | None = None
-    min_gain_us: float = lr.SearchDefaults.min_gain_us
-    shortlist_size: int = lr.SearchDefaults.shortlist_size
-    objective: str = lr.SearchDefaults.objective
-    solver: str = "cpsat"
-    search_variant: str = "legacy"
-    candidate_log_path: Path | None = None
-    elite_recipes: tuple[Mapping[str, Any], ...] = ()
-    indexed_replay: bool = False
-    minimum_margin_us: float | None = None
-    max_added_padding_bytes: int = lr.SearchDefaults.max_added_padding_bytes
-    cpsat_time_limit_s: float = lr.SearchDefaults.cpsat_time_limit_s
-    max_episodes_per_window: int = lr.SearchDefaults.max_episodes_per_window
-    allow_gated: bool = True
-    device_budget_minutes: float | None = None
-    workers: int = 1
-    compiler: str = hl.DEFAULT_COMPILER
-    cache_dir: Path | None = None
-    no_cache: bool = False
-    rebuild: tuple[str, ...] = ()
-    max_capture_age_days: float = 7.0
-    adaptive_coverage: bool = False
-    coverage_rounds: int = 4
-    coverage_frames: int = 8
-    coverage_error_us: float = 0.0
-    coverage_phases: Path | None = None
-    coverage_failures: Path | None = None
-    coverage_bins: int = 8
-
-    @property
-    def max_capture_age_s(self) -> float:
-        """Maximum age of a reusable device capture in seconds."""
-        return self.max_capture_age_days * 86400.0
-
-
-@dataclass
-class PipelineHooks:
-    """Injectable replacements for the pipeline's source, build, trace, board and qualification steps."""
-
-    git_state_fn: Callable[[Path], tuple[str, str]] | None = None
-    build_and_audit_fn: Callable[[PipelineConfig, Path], BuildAuditResult] | None = None
-    load_reference_state_fn: Callable[[BuildAuditResult, PipelineConfig], lref.ReferenceState] | None = None
-    relink_fn: Callable[[str, Mapping[str, Any], BuildAuditResult, Path], RelinkArtifact] | None = None
-    control_runs_fn: (
-        Callable[[BuildAuditResult, lq.EvaluationPolicy], Mapping[str, Sequence[lcap.HardwareRun]]] | None
-    ) = None
-    measure_workload_fn: (
-        Callable[
-            [lq.ShortlistFinalist, lq.ProtectedWorkload, BuildAuditResult, Path],
-            Sequence[lcap.HardwareRun]
-            | tuple[Sequence[lcap.HardwareRun], Mapping[str, Sequence[lcap.HardwareRun]]],
-        ]
-        | None
-    ) = None
-    qualify_fn: (
-        Callable[
-            [lq.FrozenChallenge, BuildAuditResult, Path, tuple[str, str]],
-            QualificationArtifact,
-        ]
-        | None
-    ) = None
-    workloads_override: Sequence[ls.SearchWorkload] | None = None
-    trace_effect_fn: (
-        Callable[[str, int, BuildAuditResult, Sequence[int]], at.UnicornTraceCapture | lr.TraceRecord]
-        | None
-    ) = None
-    render_hash_fn: (
-        Callable[
-            [Path, str, Path, Path, Sequence[tuple[int, str, Sequence[int]]]],
-            dict[str, dict[str, Any]],
-        ]
-        | None
-    ) = None
-
-
-@dataclass(frozen=True)
 class PassContext:
     """Inputs and services shared by the stages of one audited pipeline pass."""
 
@@ -368,41 +240,6 @@ def _resolve_cache(config: PipelineConfig, state_dir: Path) -> lc.StageCache:
         root,
         bypass=lc.CACHED_STAGES if config.no_cache else config.rebuild,
     )
-
-
-def _image_digest(build_audit: BuildAuditResult) -> str:
-    """Digest of the built image and its recipe, excluding the source tree and commit."""
-    rec = build_audit.image_record
-    return lc.digest(
-        {
-            "elf": rec.elf_sha256,
-            "hex": rec.hex_sha256,
-            "map": rec.map_sha256,
-            "manifest": rec.manifest_sha256,
-            "recipe": rec.recipe,
-            "recipe_status": rec.recipe_status,
-        }
-    )
-
-
-def _workloads_material(workloads: Sequence[ls.SearchWorkload]) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = []
-    for wl in sorted(workloads, key=lambda w: w.workload_id):
-        entry: dict[str, Any] = {
-            f.name: getattr(wl, f.name)
-            for f in fields(wl)
-            if f.name not in ("trace", "trace_path")
-        }
-        if wl.trace is not None:
-            entry["trace"] = lr.record_digest(wl.trace)
-        elif wl.trace_path is not None and wl.trace_path.is_file():
-            entry["trace"] = _path_digest(wl.trace_path)
-        else:
-            entry["trace"] = None
-        if entry.get("warmup_path") is not None:
-            entry["warmup_path"] = _path_digest(entry["warmup_path"])
-        out.append(entry)
-    return out
 
 
 def _control_identity(control_runs: Mapping[str, Sequence[lcap.HardwareRun]]) -> list[str]:
@@ -684,40 +521,6 @@ def _build_meta_from_image(
     }
 
 
-def _find_matching_sweep_logs(
-    directory: Path,
-    expected_hex_sha256: str,
-    roster: Sequence[str],
-    *,
-    max_age_s: float | None = None,
-    strict: bool = False,
-    rejected: list[str] | None = None,
-) -> list[lcap.HardwareRun]:
-    """Parse the sweep logs of one image, appending the reason for each invalid or wrong-image log to `rejected`."""
-    if not directory.is_dir():
-        return []
-    runs: list[lcap.HardwareRun] = []
-    now = time.time()
-    for log_path in sweep_logs(directory):
-        if max_age_s is not None and now - log_path.stat().st_mtime > max_age_s:
-            continue
-        try:
-            run = lcap.parse_hardware_capture(log_path, roster, run_order=len(runs) + 1)
-        except (OSError, ValueError) as exc:
-            if strict:
-                raise RuntimeError(f"invalid sweep {log_path}: {exc}") from exc
-            if rejected is not None:
-                rejected.append(f"{log_path.name}: {exc}")
-            continue
-        if run.hex_sha256 == expected_hex_sha256:
-            runs.append(run)
-        elif strict:
-            raise RuntimeError(f"sweep {log_path} has the wrong HEX digest")
-        elif rejected is not None:
-            rejected.append(f"{log_path.name}: wrong HEX digest")
-    return runs
-
-
 def _observations_and_peaks_from_runs(
     runs: Sequence[lcap.HardwareRun],
 ) -> tuple[dict[str, dict[str, Any]], dict[str, tuple[int, ...]]]:
@@ -757,28 +560,6 @@ def _on_ports(runs: Sequence[lcap.HardwareRun], ports: Sequence[str]) -> bool:
     return all(run.port is None or qp.normalize_port(run.port) in attached for run in runs)
 
 
-def _profile_runs(
-    profile_path: Path,
-    expected_hex: str,
-    roster: Sequence[str],
-) -> tuple[list[lcap.HardwareRun], list[str]]:
-    """Read matching captures and rejection reasons from a sweep directory or serial log."""
-    rejected: list[str] = []
-    runs: list[lcap.HardwareRun] = []
-    if profile_path.is_dir():
-        runs = _find_matching_sweep_logs(profile_path, expected_hex, roster, rejected=rejected)
-    else:
-        try:
-            run = lcap.parse_hardware_capture(profile_path, roster, run_order=1)
-            if run.hex_sha256 == expected_hex:
-                runs = [run]
-            else:
-                rejected.append("wrong HEX digest")
-        except (OSError, ValueError) as exc:
-            rejected.append(str(exc))
-    return runs, rejected
-
-
 def _profile_baseline_runs(
     profile_path: Path,
     expected_hex: str,
@@ -786,7 +567,7 @@ def _profile_baseline_runs(
     ports: Sequence[str],
 ) -> list[lcap.HardwareRun]:
     """Return the baseline sweep held by `profile_path`, or report why it cannot be used."""
-    runs, rejected = _profile_runs(profile_path, expected_hex, roster)
+    runs, rejected = shared.profile_runs(profile_path, expected_hex, roster)
     if not _covers_full_roster(runs, roster):
         rejected = rejected or ["incomplete roster"]
     elif not _on_ports(runs, ports):
@@ -829,7 +610,7 @@ def _default_baseline_runs(
 
     if not force_fresh and baseline_root.is_dir():
         for cand_dir in [baseline_root, *sorted(baseline_root.glob("attempt_*"), reverse=True)]:
-            cached = _find_matching_sweep_logs(cand_dir, expected_hex, roster, max_age_s=max_age_s)
+            cached = shared.find_matching_sweep_logs(cand_dir, expected_hex, roster, max_age_s=max_age_s)
             if _covers_full_roster(cached, roster) and _on_ports(cached, ports):
                 return cached
 
@@ -844,7 +625,7 @@ def _default_baseline_runs(
         build_audit.image_record.source_commit,
         dry_run=False,
     )
-    runs = _find_matching_sweep_logs(attempt_dir, expected_hex, roster, strict=True)
+    runs = shared.find_matching_sweep_logs(attempt_dir, expected_hex, roster, strict=True)
     if not _covers_full_roster(runs, roster):
         raise RuntimeError(f"incomplete baseline sweep in {attempt_dir}")
     return runs
@@ -1012,23 +793,6 @@ def _restore_relink(
     )
 
 
-def _path_digest(path: Path | None) -> str | None:
-    """Digest of a file, or of every file under a directory by relative path; None passes through."""
-    if path is None:
-        return None
-    if path.is_file():
-        return lc.file_digest(path)
-    if path.is_dir():
-        return lc.digest(
-            {
-                p.relative_to(path).as_posix(): lc.file_digest(p)
-                for p in sorted(path.rglob("*"))
-                if p.is_file()
-            }
-        )
-    return lc.digest({"missing": path.as_posix()})
-
-
 def _default_measure_workload(
     finalist: lq.ShortlistFinalist,
     workload: lq.ProtectedWorkload,
@@ -1114,7 +878,7 @@ def _default_qualify(
         challenge.source_commit,
         dry_run=False,
     )
-    cand_runs = tuple(_find_matching_sweep_logs(evidence_dir, winner_hex, roster, strict=True))
+    cand_runs = tuple(shared.find_matching_sweep_logs(evidence_dir, winner_hex, roster, strict=True))
 
     # Capture a fresh paired baseline sweep for acceptance (distinct run_order from candidate).
     ctrl_dir = evidence_dir.parent / f"{evidence_dir.name}_control"
@@ -1126,7 +890,7 @@ def _default_qualify(
         challenge.source_commit,
         dry_run=False,
     )
-    ctrl_runs_raw = _find_matching_sweep_logs(ctrl_dir, build_audit.image_record.hex_sha256, roster, strict=True)
+    ctrl_runs_raw = shared.find_matching_sweep_logs(ctrl_dir, build_audit.image_record.hex_sha256, roster, strict=True)
     ctrl_runs = [replace(run, run_order=idx + 10) for idx, run in enumerate(ctrl_runs_raw)]
     return QualificationArtifact(
         evidence_dir=evidence_dir,
@@ -1162,34 +926,6 @@ def _trace_effect_worker(
         cap.trace, cap.frame_records, cap.wall_seconds, slot_idx, frames, Path(trace_file_str),
         lm.incumbent_placement(manifest), active_policy, upper_cost,
     )
-
-
-def _observation(
-    observations: Mapping[str, Any], workload_id: str, effect: str,
-) -> Mapping[str, Any] | None:
-    """Device observation of a workload, or else of its effect."""
-    return observations.get(workload_id) or observations.get(effect)
-
-
-def _merge_device_observations(
-    base_obs: Mapping[str, Any],
-    extra_obs: Mapping[str, Any],
-) -> dict[str, Any]:
-    """Merge observations per effect/workload and frame; values set in `extra_obs` win."""
-    merged: dict[str, Any] = {str(k): dict(v) for k, v in base_obs.items()}
-    for key, val in extra_obs.items():
-        if key not in merged:
-            merged[str(key)] = dict(val)
-            continue
-        cur = dict(merged[key])
-        cur.update((k, v) for k, v in val.items() if k != "frames" and v is not None)
-        cur.setdefault("source", lr.DEVICE_OBSERVATION_SOURCE)
-        frames_merged = {str(fk): dict(fv) for fk, fv in dict(cur.get("frames", {})).items()}
-        for fk, fv in dict(val.get("frames", {})).items():
-            frames_merged.setdefault(str(fk), {}).update(dict(fv))
-        cur["frames"] = frames_merged
-        merged[str(key)] = cur
-    return merged
 
 
 def _trace_workload(data: Mapping[str, Any]) -> ls.SearchWorkload:
@@ -1543,401 +1279,6 @@ def _validation_failures(traced_effects: Mapping[str, Mapping[str, Any]]) -> dic
         for meta in traced_effects.values()
         if not meta.get("validated") and meta.get("validation_reasons")
     }
-
-
-def _write_floors(
-    state_dir: Path, floors: Mapping[str, Mapping[str, Any]], min_gain_us: float, revision: str = "",
-) -> list[str]:
-    """Write `floors.json` and return the workloads whose recoverable time is below `min_gain_us`."""
-    skipped = sorted(wid for wid, floor in floors.items() if floor["recoverable_us"] < min_gain_us)
-    payload: dict[str, Any] = {"floors": floors, "skipped_below_floor_workloads": skipped}
-    if revision:
-        payload["coverage_revision"] = revision
-    fl.write_json(state_dir / FLOORS_FILE, payload)
-    return skipped
-
-
-def _coverage_slot(slot: lcap.SlotCapture) -> dict[str, Any]:
-    return {
-        "slot": slot.slot_index, "predecessor": slot.observed_predecessor,
-        "timings": {str(f): t for f, t in slot.frames_by_number.items() if f >= lr.FIRST_LIVE_FRAME},
-        "observed": True, "setup_us": slot.setup_us, "incomplete": not slot.has_contiguous_live_frames(),
-    }
-
-
-def _external_slot(obs: Mapping[str, Any], slot_index: int, predecessor: str) -> dict[str, Any]:
-    """Coverage context of a supplied observation, defaulting to `predecessor` when it names none."""
-    return {
-        "slot": slot_index, "predecessor": obs.get("predecessor", predecessor),
-        "timings": {
-            str(f): float(data["anchor_us"]) for f, data in obs.get("frames", {}).items()
-            if int(f) >= lr.FIRST_LIVE_FRAME and data.get("anchor_us") is not None
-        },
-        "observed": bool(obs.get("predecessor")), "setup_us": obs.get("setup_us"),
-        "incomplete": not obs.get("complete", False),
-    }
-
-
-def _check_observation_keys(
-    observations: Mapping[str, Any], roster: Sequence[str], workload_ids: Collection[str],
-) -> None:
-    """Reject device observations that no effect or workload would read."""
-    known = {*roster, *map(lr.workload_id, roster), *workload_ids}
-    if unknown := sorted(observations.keys() - known):
-        raise ValueError(f"--device-observations name no playlist effect or workload: {', '.join(unknown)}")
-
-
-def _search_options(config: PipelineConfig) -> dict[str, Any]:
-    """Search settings that decide a shortlist, for the keys of its cached results."""
-    return {
-        "seeds": list(config.seeds),
-        "max_candidates": config.max_candidates,
-        "time_limit_s": config.time_limit_s,
-        "min_gain_us": config.min_gain_us,
-        "shortlist_size": config.shortlist_size,
-        "objective": config.objective,
-        "allow_gated": config.allow_gated,
-        "solver": config.solver,
-        "search_variant": config.search_variant,
-        "elite_recipes": config.elite_recipes,
-        "indexed_replay": config.indexed_replay,
-        "minimum_margin_us": config.minimum_margin_us,
-        **ls.solver_identity(config.solver),
-        "max_added_padding_bytes": config.max_added_padding_bytes,
-        "cpsat_time_limit_s": config.cpsat_time_limit_s,
-        "max_episodes_per_window": config.max_episodes_per_window,
-        "workers": config.workers,
-    }
-
-
-def _store_coverage_trace(
-    state_dir: Path, trace: lr.TraceRecord, identity: str, workload_id: str, rounds: int,
-) -> dict[str, str]:
-    """Write the trace of one coverage round and return its context fields."""
-    folder = state_dir / "coverage"
-    folder.mkdir(exist_ok=True)
-    target = folder / f"{lc.digest([identity, workload_id, rounds])}.json.gz"
-    at.write_trace_json(target, trace.to_dict())
-    return {"path": str(target), "digest": lc.file_digest(target)}
-
-
-def _start_coverage(
-    config: PipelineConfig,
-    st3: dict[str, Any],
-    policy: lq.EvaluationPolicy,
-    workloads: Sequence[ls.SearchWorkload],
-    build: BuildAuditResult,
-    model: lr.ModelRecord,
-    state_dir: Path,
-    *,
-    trace_cache_dir: Path | None = None,
-) -> tuple[dict[str, Any], list[ls.SearchWorkload]]:
-    """Freeze live timing context and reopen the last committed expansion."""
-    key = lc.digest({
-        "stage": st3["key"], "policy": policy.policy_digest(), "image": _image_digest(build),
-        "dry_run": config.dry_run,
-        "workloads": _workloads_material(workloads), "roster": st3.get("slots", {}),
-        "error": config.coverage_error_us, "frames": config.coverage_frames,
-        "phases": _path_digest(config.coverage_phases), "bins": config.coverage_bins,
-        "failures": _path_digest(config.coverage_failures),
-        "code": lc.code_digest(("layout_coverage.py", "layout_pipeline.py")),
-        "search": _search_options(config),
-    })
-    path = state_dir / lc.COVERAGE_FILE
-    state = load_json(path) if path.is_file() else {}
-    if state.get("identity") != key:
-        state = {"schema": 1, "identity": key, "rounds": 0, "status": "new",
-                 "contexts": {}, "requests": [], "revision": key}
-        protected = {w.workload_id: w for w in policy.workloads}
-        obs = load_json(config.device_observations_path) if config.device_observations_path else {}
-        _check_observation_keys(obs, build.image_record.playlist, {w.workload_id for w in workloads})
-        baseline_hex = build.image_record.hex_sha256
-        phases = cov.read_phases(config.coverage_phases, baseline_hex) if config.coverage_phases else {}
-        failures = cov.read_failures(config.coverage_failures, baseline_hex) if config.coverage_failures else {}
-        roster = build.image_record.playlist
-        if set(failures) - set(roster):
-            raise ValueError("coverage failures reference unknown effects")
-        saved_slots = {}
-        if not st3.get("slots") and config.profile_path:
-            runs, rejected = _profile_runs(config.profile_path, baseline_hex, roster)
-            if not runs:
-                reason = "; ".join(rejected) or "no sweep logs"
-                print(
-                    f"warning: --profile {config.profile_path} cannot supply coverage timings ({reason})",
-                    file=sys.stderr,
-                )
-            for run in runs:
-                for slot in run.slots:
-                    if slot.effect in saved_slots:
-                        raise ValueError(f"{slot.effect}: ambiguous coverage sweep")
-                    saved_slots[slot.effect] = slot
-        if set(protected) != {w.workload_id for w in workloads}:
-            raise ValueError("adaptive coverage requires all protected workloads")
-        for wl in workloads:
-            wid = wl.workload_id
-            spec = protected[wid]
-            context = dict(st3.get("slots", {}).get(wid, {}))
-            saved = saved_slots.get(wl.effect)
-            if saved and not spec.is_subgroup and saved.conditions == spec.conditions:
-                context = _coverage_slot(saved)
-            external = _observation(obs, wid, wl.effect)
-            if not context and external:
-                context = _external_slot(external, roster.index(wl.effect), wl.predecessor)
-            trace = cov.read_trace(wl)
-            timings = context.get("timings", {})
-            if not timings:
-                timings = {str(w.frame): w.anchor_us for w in trace.windows if w.anchor_us is not None}
-                context["incomplete"] = True
-            active = sorted(w.frame for w in trace.windows)
-            if (
-                not payloads.is_valid_ordered_trace(trace)
-                or trace.lost_events.lost_ticks or trace.lost_events.truncated
-                or len(set(active)) != len(active)
-                or any(not w.runs for w in trace.windows)
-                or trace.workload_id != wid
-                or any(str(f) not in timings for f in active)
-                or not spec.matches_predecessor(wl.predecessor)
-                or context.get("slot", spec.slot_index) != spec.slot_index
-                or context.get("predecessor", wl.predecessor) != wl.predecessor
-                or (wl.anchor_peak_us is not None and max(timings.values(), default=None) != wl.anchor_peak_us)
-            ):
-                context["incomplete"] = True
-            if wl.is_transition or spec.required_predecessor not in ("boot", "any"):
-                pred = next((item for item in policy.workloads
-                             if item.slot_index == (spec.slot_index - 1) % len(roster)
-                             and item.effect == wl.predecessor), None)
-                if pred is None or not context.get("observed"):
-                    context["incomplete"] = True
-                else:
-                    context["warm_predecessor_id"] = pred.workload_id
-            if not context.get("incomplete"):
-                if phases and wl.effect not in phases:
-                    raise ValueError(f"{wl.effect}: missing coverage phase schedule")
-                context["required_frames"] = cov.required_frames(
-                    timings, phases.get(wl.effect, ()), config.coverage_bins, failures.get(wl.effect, ()),
-                )
-            context.update({"timings": timings, "certified": active,
-                            "slot": spec.slot_index, "predecessor": wl.predecessor})
-            if not context.get("incomplete") and any(
-                w.anchor_us != timings[str(w.frame)] for w in trace.windows
-            ):
-                aligned = replace(trace, windows=tuple(
-                    replace(w, anchor_us=timings[str(w.frame)]) for w in trace.windows
-                ))
-                context.update(_store_coverage_trace(state_dir, aligned, key, wid, 0))
-                del aligned
-            state["contexts"][wid] = context
-            del trace
-        fl.write_json(path, state)
-
-    updated = []
-    if "base_floors" not in st3:
-        st3["base_floors"] = load_json(state_dir / FLOORS_FILE)["floors"]
-    floors = dict(st3["base_floors"])
-    for wl in workloads:
-        ctx = state["contexts"][wl.workload_id]
-        if "path" in ctx:
-            trace_path = Path(ctx["path"])
-            if lc.file_digest(trace_path) != ctx["digest"]:
-                raise ValueError("expanded trace digest mismatch")
-            wl = replace(wl, trace=None, trace_path=trace_path)
-            if "floor" in ctx:
-                floors[wl.workload_id] = ctx["floor"]
-        if not ctx.get("incomplete"):
-            wl = replace(wl, untraced_anchor_peak_us=cov.untraced_peak(ctx["timings"], ctx["certified"]))
-        updated.append(wl)
-    if any(ctx.get("warm_predecessor_id") for ctx in state["contexts"].values()):
-        by_id = {wl.workload_id: wl for wl in updated}
-        for index, wl in enumerate(updated):
-            prior = state["contexts"][wl.workload_id].get("warm_predecessor_id")
-            if not prior:
-                continue
-            source = by_id[prior]
-            terminal = max(map(int, state["contexts"][prior]["timings"]))
-            if terminal not in state["contexts"][prior]["certified"]:
-                continue
-            if source.trace_path:
-                updated[index] = replace(
-                    wl, is_transition=True, warmup_path=source.trace_path, warmup_frame=terminal,
-                )
-            else:
-                runs = next(win.runs for win in cov.read_trace(source).windows if win.frame == terminal)
-                updated[index] = replace(wl, is_transition=True, warmup_runs=runs, warmup_frame=terminal)
-            context = state["contexts"][wl.workload_id]
-            if context.get("warm_revision") != state["revision"]:
-                placement = lm.incumbent_placement(build.manifest)
-                context["warm_floor"] = lm.trace_floor(
-                    cov.read_trace(wl), placement,
-                    model.active_policy, model.upper_refill_cost_us(),
-                    warmup_lines=ls.physical_warmup(updated[index], placement, trace_cache_dir),
-                )
-                context["warm_revision"] = state["revision"]
-            floors[wl.workload_id] = context["warm_floor"]
-        fl.write_json(path, state)
-    st3["coverage_revision"] = state["revision"]
-    st3["coverage_elites"] = state.get("elites", [])
-    st3["skipped_below_floor_workloads"] = _write_floors(
-        state_dir, floors, config.min_gain_us, state["revision"]
-    )
-    return state, updated
-
-
-def _probe_render_hashes(
-    config: PipelineConfig, hooks: PipelineHooks, build: BuildAuditResult, state_dir: Path,
-    requests: Sequence[tuple[int, str, Sequence[int]]], out: Any,
-) -> dict[str, dict[str, Any]]:
-    """Capture device render hashes for the requested slot frames."""
-    probe_dir = state_dir / "render_hash_probe_build"
-    if hooks.render_hash_fn is not None:
-        return hooks.render_hash_fn(config.repo_root, config.ports[0], build.image_dir, probe_dir, requests)
-    return trh.capture_device_render_hashes(
-        config.repo_root, port=config.ports[0], restore_image_dir=build.image_dir,
-        probe_build_dir=probe_dir, requests=requests, stream=out,
-    )
-
-
-def _expand_coverage(
-    config: PipelineConfig, hooks: PipelineHooks, state_dir: Path, build: BuildAuditResult,
-    workloads: Sequence[ls.SearchWorkload], model: lr.ModelRecord, state: dict[str, Any], out: Any,
-    *, trace_cache_dir: Path | None = None,
-) -> None:
-    """Certify and commit pending requests per workload before the next search."""
-    path = state_dir / lc.COVERAGE_FILE
-    by_id = {w.workload_id: w for w in workloads}
-    pending: dict[str, list[dict[str, Any]]] = {}
-    for request in state["requests"]:
-        if request["status"] == "pending":
-            pending.setdefault(request["workload_id"], []).append(request)
-    observations = load_json(config.device_observations_path) if config.device_observations_path else {}
-    probe = []
-    for wid, batch in pending.items():
-        ctx = state["contexts"][wid]
-        if not config.dry_run and config.device_observations_path is None and (
-            hooks.render_hash_fn is not None or hooks.trace_effect_fn is None
-        ):
-            probe.append((ctx["slot"], by_id[wid].effect, tuple(r["frame"] for r in batch)))
-    if probe:
-        observations = _probe_render_hashes(config, hooks, build, state_dir, probe, out)
-    tracer = None
-    for wid, batch in pending.items():
-        wl = by_id[wid]
-        frames = tuple(sorted(r["frame"] for r in batch))
-        ctx = state["contexts"][wid]
-        if hooks.trace_effect_fn:
-            capture = hooks.trace_effect_fn(wl.effect, ctx["slot"], build, frames)
-        else:
-            if tracer is None:
-                tracer = at.UnicornPhantasmTracer(qp.artifact_path(build.image_dir, "elf"), build.manifest)
-            capture = tracer.trace_effect(wl.effect, frames=frames, workload_id=wid)
-        trace = capture.trace if isinstance(capture, at.UnicornTraceCapture) else capture
-        if not payloads.is_valid_ordered_trace(trace):
-            observed = _observation(observations, wid, wl.effect)
-            if observed:
-                raw = {wid: {"frames": {str(f): {"anchor_us": ctx["timings"][str(f)]} for f in frames}}}
-                observed = _merge_device_observations(raw, {wid: observed})[wid]
-                trace = at.validate_ordered_trace_against_device(capture, observed).trace
-        try:
-            merged = cov.merge_certified(cov.read_trace(wl), trace, frames, ctx["timings"])
-        except ValueError as exc:
-            for row in batch:
-                row.update(status="rejected", reason=str(exc))
-            fl.write_json(path, state)
-            continue
-        stored = _store_coverage_trace(state_dir, merged, state["identity"], wid, state["rounds"])
-        placement = lm.incumbent_placement(build.manifest)
-        floor = lm.trace_floor(
-            merged, placement, model.active_policy, model.upper_refill_cost_us(),
-            warmup_lines=ls.physical_warmup(wl, placement, trace_cache_dir),
-        )
-        ctx.update(stored, floor=floor, certified=sorted(w.frame for w in merged.windows))
-        state["revision"] = lc.digest([state["revision"], wid, lr.record_digest(merged)])
-        for row in batch:
-            row["status"] = "certified"
-        fl.write_json(path, state)
-        del merged
-    state["status"] = "new"
-    fl.write_json(path, state)
-
-
-def _advance_coverage(
-    config: PipelineConfig, hooks: PipelineHooks, state_dir: Path, build: BuildAuditResult,
-    workloads: Sequence[ls.SearchWorkload], model: lr.ModelRecord, state: dict[str, Any],
-    entries: Sequence[Mapping[str, Any]], out: Any,
-    *, trace_cache_dir: Path | None = None,
-) -> str:
-    """Check all finalists, scheduling only previously uncaptured live windows."""
-    path = state_dir / lc.COVERAGE_FILE
-    contexts = state["contexts"]
-    evidence = lc.digest([state["revision"], entries, [
-        (wl.workload_id, wl.control_peaks_us, wl.allowances_us) for wl in workloads
-    ]])
-    if state["status"] in ("converged", "incomplete") and state.get("evidence") == evidence:
-        return state["status"]
-    state["evidence"] = evidence
-
-    peaks = {e["candidate_id"]: e["peaks"] for e in entries}
-    recipes = [load_json(Path(e["recipe_path"])) for e in entries]
-    base = {wl.workload_id: float(wl.anchor_peak_us or 0) for wl in workloads}
-    rejected = {(r["workload_id"], r["frame"]) for r in state["requests"] if r["status"] == "rejected"}
-
-    def plan(trial_peaks: Mapping[str, Mapping[str, float]]) -> tuple[dict[str, dict[int, str]], list[str]]:
-        """Plan the frames that have not failed certification."""
-        planned, missing = cov.plan(
-            contexts, workloads, trial_peaks, config.coverage_error_us, config.objective,
-        )
-        requests = {}
-        for wid, wanted in planned.items():
-            kept = {frame: reason for frame, reason in wanted.items() if (wid, frame) not in rejected}
-            if kept:
-                requests[wid] = kept
-        # Tracing is deterministic, so a rejected frame would fail again.
-        if planned and not requests:
-            missing = sorted({*missing, *planned})
-        return requests, missing
-
-    requests, missing = plan(peaks)
-    if not requests and not missing:
-        placements = {"reference": lm.incumbent_placement(build.manifest)}
-        for entry in entries:
-            placements[entry["candidate_id"]] = lm.placement_from_json(entry["predicted_placement"])
-        verified = cov.replay_peaks(workloads, contexts, placements, model)
-        requests, missing = plan({**peaks, **{f"replay:{k}": v for k, v in verified.items()}})
-        violations = []
-        for key, measured in verified.items():
-            if key == "reference":
-                continue
-            for wl in workloads:
-                wid = wl.workload_id
-                ev = lm.WorkloadEvaluation(
-                    "ordered", predicted_peak_u_us=measured[wid], anchor_peak_us=base[wid],
-                    allowances_us=wl.allowances_us, control_peaks_us=wl.control_peaks_us,
-                )
-                violations.extend(lm.check_control_allowances(wid, ev, base[wid], config.objective))
-                reference = wl.control_peaks_us.get("reference", base[wid])
-                if base[wid] < lm.QUALIFICATION_LIMIT_US <= min(reference, measured[wid]):
-                    violations.append(f"{wid}: live limit")
-        if not requests and violations:
-            missing.extend(violations)
-        state["replay_peaks"] = verified
-    state["status"] = cov.resolve_round(state, requests, missing, config.coverage_rounds)
-    state["round_limit"] = config.coverage_rounds
-    if state["status"] == "expand":
-        state["elites"] = recipes
-        for wid, wanted in requests.items():
-            contexts[wid]["deferred"] = list(wanted)[config.coverage_frames:]
-            for frame, reason in list(wanted.items())[:config.coverage_frames]:
-                state["requests"].append({
-                    "image": build.image_record.hex_sha256, "workload_id": wid,
-                    "predecessor": contexts[wid]["predecessor"], "frame": frame,
-                    "trigger": reason, "round": state["rounds"], "status": "pending",
-                })
-        fl.write_json(path, state)
-        _expand_coverage(
-            config, hooks, state_dir, build, workloads, model, state, out, trace_cache_dir=trace_cache_dir,
-        )
-        return "expanding"
-    fl.write_json(path, state)
-    return state["status"]
 
 
 def _validate_budgets(config: PipelineConfig) -> None:
@@ -2312,7 +1653,7 @@ def _auto_trace_workloads(
     cached_rhash_obs: dict[str, Any] = dict(
         (cache.get("render_hashes", rhash_key) or {}).get("observations", {})
     )
-    device_obs_map = _merge_device_observations({}, cached_rhash_obs)
+    device_obs_map = shared.merge_device_observations({}, cached_rhash_obs)
     supplied_obs: dict[str, Any] = {}
     baseline_runs_s3: list[lcap.HardwareRun] = []
     if config.device_observations_path is not None:
@@ -2329,7 +1670,7 @@ def _auto_trace_workloads(
             s3_ledger.save(ctx.ledger_path)
         if config.device_observations_path is None:
             hw_obs, hw_peaks = _observations_and_peaks_from_runs(baseline_runs_s3)
-            device_obs_map = _merge_device_observations(device_obs_map, hw_obs)
+            device_obs_map = shared.merge_device_observations(device_obs_map, hw_obs)
             for eff_name, pframes in hw_peaks.items():
                 peak_frames_by_effect.setdefault(eff_name, pframes)
 
@@ -2442,14 +1783,14 @@ def _auto_trace_workloads(
 
     _run_pending_traces(ctx, pending_traces, traces_dir, ref_placement, finish_trace)
 
-    _check_observation_keys(
+    shared.check_observation_keys(
         supplied_obs, roster, {str(meta.get("workload_id")) for meta in traced_effects.values()},
     )
     for eff in target_effects:
         wl_id = str(traced_effects[eff].get("workload_id") or lr.workload_id(eff))
-        supplied = _observation(supplied_obs, wl_id, eff)
+        supplied = shared.observation(supplied_obs, wl_id, eff)
         if supplied:
-            device_obs_map = _merge_device_observations(device_obs_map, {wl_id: supplied, eff: supplied})
+            device_obs_map = shared.merge_device_observations(device_obs_map, {wl_id: supplied, eff: supplied})
 
     # Validate framebuffer hashes against the Teensy 4.0.
     probe_hashes = not config.dry_run and config.device_observations_path is None
@@ -2457,7 +1798,7 @@ def _auto_trace_workloads(
 
     def supplied_check(eff: str, meta: Mapping[str, Any]) -> bool:
         """Whether the supplied observations check the trace of `eff` rather than only time it."""
-        obs = _observation(supplied_obs, str(meta.get("workload_id")), eff)
+        obs = shared.observation(supplied_obs, str(meta.get("workload_id")), eff)
         return obs is not None and at.read_device_observation(obs).checks_any(meta["traced_frames"])
 
     def needs_comparison(eff: str, meta: Mapping[str, Any]) -> bool:
@@ -2479,7 +1820,7 @@ def _auto_trace_workloads(
             if meta.get("validated") and not needs_comparison(eff, meta):
                 continue
             wl_id = str(meta.get("workload_id") or lr.workload_id(eff))
-            existing_obs = _observation(device_obs_map, wl_id, eff)
+            existing_obs = shared.observation(device_obs_map, wl_id, eff)
             has_rhash = bool(
                 isinstance(existing_obs, Mapping)
                 and all(
@@ -2499,13 +1840,13 @@ def _auto_trace_workloads(
                 and qp.artifact_path(build_audit.image_dir, "hex").is_file()
             )
         ):
-            rhash_obs = _probe_render_hashes(config, hooks, build_audit, state_dir, need_rhash, ctx.out)
-            device_obs_map = _merge_device_observations(device_obs_map, rhash_obs)
+            rhash_obs = shared.probe_render_hashes(config, hooks, build_audit, state_dir, need_rhash, ctx.out)
+            device_obs_map = shared.merge_device_observations(device_obs_map, rhash_obs)
             fl.write_json(cached_obs_path, device_obs_map)
             cache.put(
                 "render_hashes",
                 rhash_key,
-                {"observations": _merge_device_observations(cached_rhash_obs, rhash_obs)},
+                {"observations": shared.merge_device_observations(cached_rhash_obs, rhash_obs)},
                 replace=True,
             )
 
@@ -2537,15 +1878,17 @@ def _auto_trace_workloads(
             wl_id = trace_obj.workload_id
             if recheck or (trace_obj.windows and not payloads.is_valid_ordered_trace(trace_obj)):
                 trace_obj, meta = _certify_trace(
-                    trace_obj, meta, _observation(device_obs_map, wl_id, eff), ref_placement, ctx.model,
+                    trace_obj, meta, shared.observation(device_obs_map, wl_id, eff), ref_placement, ctx.model,
                     recheck=recheck, render_hash_code=None if supplied_check(eff, meta) else render_hash_code,
                     store=partial(store_trace, eff),
                 )
             traced_set = {w.frame for w in trace_obj.windows}
 
-        obs = _observation(device_obs_map, wl_id, eff) or {}
+        obs = shared.observation(device_obs_map, wl_id, eff) or {}
         pred_name = lq.slot_predecessor(roster, slot_idx)
-        context = _coverage_slot(sl_cap) if sl_cap else _external_slot(obs, slot_idx, pred_name)
+        context = (
+            coverage_stage.coverage_slot(sl_cap) if sl_cap else coverage_stage.external_slot(obs, slot_idx, pred_name)
+        )
         timings = context["timings"]
         if sl_cap is not None:
             _refresh_trace_anchors(meta, {str(f): sl_cap.frames_by_number.get(f) for f in traced_set})
@@ -2601,7 +1944,7 @@ def _auto_trace_workloads(
         )
 
     fl.write_json(state_dir / lc.TRACES_INDEX, {"workloads": index_entries})
-    return collected_workloads, _write_floors(state_dir, floors_out, config.min_gain_us)
+    return collected_workloads, shared.write_floors(state_dir, floors_out, config.min_gain_us)
 
 
 def _trace_stage(
@@ -2633,11 +1976,11 @@ def _trace_stage(
             "effects": list(config.effects),
             "trace_frames": list(config.trace_frames),
             "adaptive_coverage": config.adaptive_coverage,
-            "profile": _path_digest(config.profile_path),
-            "device_observations": _path_digest(config.device_observations_path),
-            "traces": _path_digest(config.traces_path),
+            "profile": shared.path_digest(config.profile_path),
+            "device_observations": shared.path_digest(config.device_observations_path),
+            "traces": shared.path_digest(config.traces_path),
             "workloads_override": (
-                _workloads_material(supplied_workloads) if supplied_workloads is not None else None
+                shared.workloads_material(supplied_workloads) if supplied_workloads is not None else None
             ),
             "min_gain_us": config.min_gain_us,
             "native_backend": layout_native.build_digest(),
@@ -2772,9 +2115,9 @@ def _search_stage(
         "coverage_revision": st3.get("coverage_revision", ""),
         "coverage_elites": st3.get("coverage_elites", []),
         "image": image_digest,
-        "workloads": _workloads_material(workloads),
+        "workloads": shared.workloads_material(workloads),
         "model": model_digest,
-        **_search_options(config),
+        **shared.search_options(config),
         "minimum_margin_us": margin,
         "incumbent": incumbent,
     }
@@ -3222,7 +2565,7 @@ def _supplied_trace_floors(
             warmup_lines=ls.physical_warmup(wl, ref_placement, compact_dir),
         )
         del trace_for_floor
-    return _write_floors(state_dir, floors_out, config.min_gain_us)
+    return shared.write_floors(state_dir, floors_out, config.min_gain_us)
 
 
 def _reset_stage_files(config: PipelineConfig, state_dir: Path) -> None:
@@ -3367,7 +2710,7 @@ def _run_pipeline_pass(
     )
 
     roster = tuple(build_audit.image_record.playlist)
-    image_digest = _image_digest(build_audit)
+    image_digest = shared.image_digest(build_audit)
     base_rec = build_audit.image_record
     capture_code = lc.code_digest(CAPTURE_CODE)
     baseline_root = cache.entry_dir(
@@ -3402,14 +2745,14 @@ def _run_pipeline_pass(
     if policy is None:
         policy = _build_default_policy(config, roster, workloads)
     if config.adaptive_coverage:
-        coverage, workloads = _start_coverage(
+        coverage, workloads = coverage_stage.start(
             config, st3, policy, workloads, build_audit, model, state_dir,
             trace_cache_dir=cache.compact_traces,
         )
         if coverage["status"] == "incomplete" and config.coverage_rounds > coverage["round_limit"]:
             coverage["status"] = "new"
         if coverage["status"] == "expand":
-            _expand_coverage(
+            coverage_stage.expand(
                 config, active_hooks, state_dir, build_audit, workloads, model, coverage, out,
                 trace_cache_dir=cache.compact_traces,
             )
@@ -3454,7 +2797,7 @@ def _run_pipeline_pass(
     )
     shortlist_entries = list(sl_meta.get("candidates", ()))
     if config.adaptive_coverage:
-        status = _advance_coverage(
+        status = coverage_stage.advance(
             config, active_hooks, state_dir, build_audit, workloads, model, coverage, shortlist_entries, out,
             trace_cache_dir=cache.compact_traces,
         )

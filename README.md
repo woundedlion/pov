@@ -2358,6 +2358,8 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_rank.py          Learn placement preferences from matched timings
 │   ├── layout_rank_audit.py    Frozen counter reproduction and blind ranking audits
 │   ├── layout_coverage.py      Adaptive peak trace selection and convergence checks
+│   ├── layout_coverage_stage.py   Resume and expand adaptive trace coverage between searches
+│   ├── layout_pipeline_shared.py  Shared pipeline configuration, artifacts and evidence helpers
 │   ├── layout_frontier.py      Per-effect Belady gaps and worst-margin trade-offs
 │   ├── layout_calibration.py   Paired timing experiments and held-out model checks
 │   ├── layout_capture.py       Hardware capture parsing, sweep verification and live frame intervals

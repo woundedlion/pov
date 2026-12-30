@@ -18,10 +18,13 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 import armv7m_trace as at  # noqa: E402
+import layout_cache as lc  # noqa: E402
 import layout_capture as lcap  # noqa: E402
 import layout_coverage as cov  # noqa: E402
+import layout_coverage_stage as coverage_stage  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_pipeline as lp  # noqa: E402
+import layout_pipeline_shared as shared  # noqa: E402
 import layout_records as lr  # noqa: E402
 from fixtures import make_slot, shipping_model  # noqa: E402
 from pipeline_fixtures import PipelineCase  # noqa: E402
@@ -63,6 +66,28 @@ class AdaptiveCoverageTests(PipelineCase):
         self.assertNotEqual(updated["identity"], state["identity"])
         self.assertIn([4, "measured_regression"], updated["contexts"]["w_ash"]["required_frames"])
 
+    def test_coverage_identity_tracks_stage_code_independently_of_the_driver(self) -> None:
+        cfg, _, _ = self._adaptive_fixture()
+        build = lp.BuildAuditResult(self.tmp, self.ref_image, self.manifest)
+        policy = lp._build_default_policy(cfg, self.ref_image.playlist, self.workloads)
+
+        def identity():
+            state, _ = coverage_stage.start(
+                cfg, {"key": "test", "base_floors": {}}, policy, self.workloads, build, lr.ModelRecord(), self.tmp,
+            )
+            return state["identity"]
+
+        with mock.patch.object(lc, "TOOLS_DIR", self.tmp):
+            initial = identity()
+            (self.tmp / "layout_pipeline.py").write_text("changed CLI")
+            self.assertEqual(identity(), initial)
+            for module in ("layout_coverage.py", "layout_coverage_stage.py", "layout_pipeline_shared.py"):
+                with self.subTest(module=module):
+                    path = self.tmp / module
+                    path.write_text("changed stage")
+                    self.assertNotEqual(identity(), initial)
+                    path.unlink()
+
     def test_allow_gated_change_resets_the_coverage_rounds(self):
         cfg, hooks, _ = self._adaptive_fixture()
         states = []
@@ -84,8 +109,8 @@ class AdaptiveCoverageTests(PipelineCase):
                      for i, wl in enumerate(self.workloads)]
         policy = lp._build_default_policy(cfg, self.ref_image.playlist, workloads)
         model = shipping_model()
-        with mock.patch.object(lp, "_find_matching_sweep_logs", return_value=[run]) as read:
-            state, _ = lp._start_coverage(
+        with mock.patch.object(shared, "find_matching_sweep_logs", return_value=[run]) as read:
+            state, _ = coverage_stage.start(
                 cfg, {"key": "test", "base_floors": {}}, policy, workloads, build, model, self.tmp,
             )
         read.assert_called_once_with(self.tmp, self.ref_image.hex_sha256, self.ref_image.playlist, rejected=[])
@@ -104,7 +129,7 @@ class AdaptiveCoverageTests(PipelineCase):
         workloads = [replace(wl, anchor_peak_us=56_000) for wl in self.workloads]
         policy = lp._build_default_policy(cfg, self.ref_image.playlist, workloads)
         model = shipping_model()
-        state, _ = lp._start_coverage(
+        state, _ = coverage_stage.start(
             cfg, {"key": "serial", "base_floors": {}}, policy, workloads, build, model, self.tmp,
         )
         ash = state["contexts"]["w_ash"]
@@ -114,7 +139,7 @@ class AdaptiveCoverageTests(PipelineCase):
 
         other = replace(build, image_record=replace(self.ref_image, hex_sha256="f" * 64))
         with mock.patch.object(sys, "stderr", io.StringIO()) as errors:
-            state, _ = lp._start_coverage(
+            state, _ = coverage_stage.start(
                 replace(cfg, profile_path=sweep), {"key": "other", "base_floors": {}}, policy,
                 workloads, other, model, self.tmp,
             )
@@ -128,8 +153,9 @@ class AdaptiveCoverageTests(PipelineCase):
         policy = lp._build_default_policy(cfg, self.ref_image.playlist, self.workloads)
         moved = replace(policy, workloads=tuple(replace(w, slot_index=w.slot_index + 1) for w in policy.workloads))
         for spec, incomplete in ((policy, False), (moved, True)):
-            state, _ = lp._start_coverage(cfg, {"key": "test", "base_floors": {}}, spec, self.workloads, build,
-                                          lr.ModelRecord(), self.tmp)
+            state, _ = coverage_stage.start(
+                cfg, {"key": "test", "base_floors": {}}, spec, self.workloads, build, lr.ModelRecord(), self.tmp,
+            )
             self.assertEqual(bool(state["contexts"]["w_fork"].get("incomplete")), incomplete)
 
     def test_expanded_coverage_preserves_supplied_warmup_lines(self) -> None:
@@ -214,7 +240,7 @@ class AdaptiveCoverageTests(PipelineCase):
                 mock.patch.object(cov, "plan", return_value=({}, [])),
                 mock.patch.object(cov, "replay_peaks", return_value={"trial": peaks}),
             ):
-                lp._advance_coverage(cfg, hooks, self.tmp, build, [trial], model, state, entries, io.StringIO())
+                coverage_stage.advance(cfg, hooks, self.tmp, build, [trial], model, state, entries, io.StringIO())
             self.assertEqual(len(state["missing"]), 1)
             self.assertIn("live limit", state["missing"][0])
 
@@ -271,10 +297,12 @@ class AdaptiveCoverageTests(PipelineCase):
                  "status": "new", "rounds": 0}
         with (
             mock.patch.object(cov, "plan", return_value=({wid: wanted}, [])),
-            mock.patch.object(lp, "_expand_coverage"),
+            mock.patch.object(coverage_stage, "expand"),
         ):
-            lp._advance_coverage(replace(cfg, coverage_frames=40), hooks, self.tmp, build, self.workloads,
-                                 lr.ModelRecord(), state, [], io.StringIO())
+            coverage_stage.advance(
+                replace(cfg, coverage_frames=40), hooks, self.tmp, build, self.workloads,
+                lr.ModelRecord(), state, [], io.StringIO(),
+            )
         self.assertEqual([r["frame"] for r in state["requests"]], list(range(2, 42)))
         self.assertEqual(state["contexts"][wid]["deferred"], list(range(42, 47)))
 
