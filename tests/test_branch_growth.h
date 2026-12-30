@@ -1131,6 +1131,45 @@ inline void test_noise_steering_direction() {
   }
 }
 
+/** @brief Each planned cage node stores the field at its own position. */
+inline void test_planned_node_noise() {
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::CAGE;
+  p.subdivisions = 0;
+  p.fork_depth = 0;
+  p.interval_jitter = 0.0f;
+  p.animate_noise = false;
+  p.noise_type = BranchNoiseType::SIMPLEX;
+  BranchNoiseField field;
+  field.configure(p);
+  const auto offset = math::noise_sphere_loop_offset(0.0f);
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  for (auto stroke : {BranchStroke::PLOT, BranchStroke::SCAN}) {
+    HS_CONTEXT("stroke", static_cast<int>(stroke));
+    p.stroke = stroke;
+    sim.regrow(p);
+    int edges = 0;
+    for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
+      HS_CONTEXT("edge", edges);
+      ++edges;
+      HS_EXPECT_GT(sim.run_header(*b, 0).node_count, 2u);
+      for (uint8_t r = 0; r < b->run_count; ++r) {
+        const auto &run = sim.run_header(*b, r);
+        for (uint8_t i = 0; i < run.node_count; ++i) {
+          const auto node = sim.read_plot_node(*b, r, i);
+          const float sample =
+              field.sample_scalar(node.pos(), p.noise_scale, offset);
+          HS_EXPECT_NEAR(node.noise_unit(), 0.5f + 0.5f * sample,
+                         1.0f / 127.0f);
+        }
+      }
+    }
+    HS_EXPECT_EQ(edges, 12);
+  }
+}
+
 /** @brief Noise displaces a span's midpoint toward the side its sampled driver
  *         points to. */
 inline void test_noise_midpoint_displacement() {
@@ -2524,6 +2563,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_tropism_direction);
   HS_RUN(test_spiral_direction);
   HS_RUN(test_noise_steering_direction);
+  HS_RUN(test_planned_node_noise);
   HS_RUN(test_noise_midpoint_displacement);
   HS_RUN(test_modulated_fork_chance);
   HS_RUN(test_branch_fade_curves);

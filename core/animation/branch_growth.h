@@ -1290,9 +1290,6 @@ private:
         arc > BRANCH_MAX_PLAN_ARC
             ? static_cast<uint32_t>(ceilf(arc / BRANCH_MAX_PLAN_ARC))
             : 1u;
-    const float n_scalar = noise.sample_scalar(
-        q, params.noise_scale, ctx.loop_off, &stats_data.noise_evals);
-    const uint8_t n_u7 = quantize_noise_u7(n_scalar);
     const math::Vector start_p = ctx.cur_pos;
 
     for (uint32_t i = 1u; i <= pieces; ++i) {
@@ -1314,6 +1311,9 @@ private:
       const uint16_t ni = ctx.node_count++;
       int16_t ox = 0, oy = 0;
       branch_encode_octahedral(wp, ox, oy);
+      const float n_scalar = noise.sample_scalar(
+          wp, params.noise_scale, ctx.loop_off, &stats_data.noise_evals);
+      const uint8_t n_u7 = quantize_noise_u7(n_scalar);
       ctx.scratch->store_node(
           ni, ctx.cur_birth_q8, ox, oy,
           static_cast<uint8_t>(n_u7 | BranchPlotNode::MEMBER_END));
