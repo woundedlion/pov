@@ -8,7 +8,7 @@ sys.path.insert(0, str(GEN))
 
 from committed_boards import committed_project, compliant_project  # noqa: E402
 from constraints import (DEFAULT_CLASS_MINIMUMS, NEW_LAYOUT_RULES, REQUIRED_SEVERITIES,  # noqa: E402
-                         ERROR_IF_PRESENT, PARITY_IF_PRESENT, RULE_MINIMUMS,
+                         ERROR_IF_PRESENT, WARNING_IF_PRESENT, RULE_MINIMUMS,
                          UNPLACED_DEFAULT_CLASS, UNPLACED_RULES,
                          rule_checks, rule_shortfalls, apply_project_floors)
 
@@ -122,20 +122,20 @@ class RuleCheckTests(unittest.TestCase):
              "rule_severities.hole_to_hole": (None, "error"),
              "Default.via_drill": (0, DEFAULT_CLASS_MINIMUMS["via_drill"])})
 
-    def test_parity_checks_require_a_reported_severity(self):
+    def test_warning_checks_require_a_reported_severity(self):
         for severity in ("ignore", "warning", "error"):
             with self.subTest(severity=severity):
                 project = compliant_project()
                 severities = project["board"]["design_settings"]["rule_severities"]
-                severities.update(dict.fromkeys(PARITY_IF_PRESENT, severity))
+                severities.update(dict.fromkeys(WARNING_IF_PRESENT, severity))
                 expected = ({f"rule_severities.{name}": ("ignore", "warning")
-                             for name in PARITY_IF_PRESENT} if severity == "ignore" else {})
+                             for name in WARNING_IF_PRESENT} if severity == "ignore" else {})
                 self.assertEqual(
                     rule_shortfalls(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS), expected)
                 apply_project_floors(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS)
                 self.assertEqual(
-                    {name: severities[name] for name in PARITY_IF_PRESENT},
-                    dict.fromkeys(PARITY_IF_PRESENT, "warning" if severity == "ignore" else severity))
+                    {name: severities[name] for name in WARNING_IF_PRESENT},
+                    dict.fromkeys(WARNING_IF_PRESENT, "warning" if severity == "ignore" else severity))
 
 
 if __name__ == "__main__":

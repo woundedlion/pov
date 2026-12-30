@@ -71,9 +71,11 @@ ERROR_IF_PRESENT = (
     "footprint", "text_on_edge_cuts",
 )
 
-PARITY_IF_PRESENT = (
+WARNING_IF_PRESENT = (
     "net_conflict", "missing_footprint", "duplicate_footprints",
     "footprint_symbol_mismatch", "footprint_symbol_field_mismatch",
+    "via_dangling", "track_dangling", "holes_co_located", "isolated_copper",
+    "silk_edge_clearance", "lib_footprint_issues",
 )
 
 MIN_SOLDER_MASK_WEB_MM = 0.1
@@ -176,7 +178,7 @@ def rule_checks(d, rule_minimums, class_minimums):
             severity = severities[name]
             checks[f"rule_severities.{name}"] = (severity, "error", severity == "error")
 
-    for name in PARITY_IF_PRESENT:
+    for name in WARNING_IF_PRESENT:
         if name in severities:
             severity = severities[name]
             checks[f"rule_severities.{name}"] = (

@@ -55,6 +55,17 @@ class ProjectRulesTests(unittest.TestCase):
             with self.assertRaisesRegex(fab.ProjectRulesError, r"phantasm\.kicad_dru: custom DRC rules"):
                 fab.validate_project_rules(project)
 
+    def test_rejects_ignored_drc_warnings(self):
+        for name in ("via_dangling", "track_dangling", "holes_co_located",
+                     "isolated_copper", "silk_edge_clearance", "lib_footprint_issues"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                project = self.write_project(directory)
+                document = json.loads(project.read_text(encoding="utf-8"))
+                document["board"]["design_settings"]["rule_severities"][name] = "ignore"
+                project.write_text(json.dumps(document), encoding="utf-8")
+                with self.assertRaisesRegex(fab.ProjectRulesError, name):
+                    fab.validate_project_rules(project)
+
     def test_rejects_saved_drc_exclusions(self):
         with tempfile.TemporaryDirectory() as directory:
             project = self.write_project(directory)
