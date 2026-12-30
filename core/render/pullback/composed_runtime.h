@@ -977,12 +977,11 @@ protected:
    * @param scale Horizontal generator multiplier.
    * @param duration Frames per revolution. */
   template <ResourceKey Key = "lens">
+    requires(Params::template HAS<Key>)
   HS_FLASH_MEMBER void start_lens_phase(float scale, int duration) {
-    if constexpr (Params::template HAS<Key>) {
-      auto &phase = clocks.template get<Key>();
-      timeline.add(0, Animation::LensPhase(phase.angle, phase.magnitude, scale,
-                                           duration));
-    }
+    auto &phase = clocks.template get<Key>();
+    timeline.add(
+        0, Animation::LensPhase(phase.angle, phase.magnitude, scale, duration));
   }
 
 public:
