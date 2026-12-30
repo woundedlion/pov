@@ -75,7 +75,10 @@ WARNING_IF_PRESENT = (
     "net_conflict", "missing_footprint", "duplicate_footprints",
     "footprint_symbol_mismatch", "footprint_symbol_field_mismatch",
     "via_dangling", "track_dangling", "holes_co_located", "isolated_copper",
-    "silk_edge_clearance", "lib_footprint_issues",
+    "silk_edge_clearance", "silk_overlap", "lib_footprint_issues",
+    "copper_sliver", "padstack", "connection_width", "missing_tuning_profile",
+    "text_height", "text_thickness", "mirrored_text_on_front_layer",
+    "nonmirrored_text_on_back_layer",
 )
 
 MIN_SOLDER_MASK_WEB_MM = 0.1
