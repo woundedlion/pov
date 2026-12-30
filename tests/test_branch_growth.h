@@ -20,7 +20,7 @@
 #include "targets/wasm/branch_growth_sim.h"
 #include "tests/branch_configs.h"
 #include "tests/branch_growth/fixture.h"
-#include "tests/branch_growth/scan.h"
+#include "tests/branch_growth/scan_strokes.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include "tests/vec_test_util.h"
