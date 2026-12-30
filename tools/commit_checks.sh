@@ -192,23 +192,27 @@ EOF
   PYTHON_FILES="$(printf '%s\n' "$PRESENT" | sed -n '/\.py$/p')"
   if [ -n "$PYTHON_FILES" ]; then
     require_ruff
+    failed=0
     while IFS= read -r file; do
       extract_staged "$file"
-      ruff check --no-cache --config "$SNAPSHOT/ruff.toml" --stdin-filename "$file" - <"$STAGED_BLOB"
+      ruff check --no-cache --config "$SNAPSHOT/ruff.toml" --stdin-filename "$file" - <"$STAGED_BLOB" || failed=$?
     done <<EOF
 $PYTHON_FILES
 EOF
+    [ "$failed" -eq 0 ] || exit "$failed"
   fi
 
   JAVASCRIPT_FILES="$(printf '%s\n' "$PRESENT" | sed -n -E '/\.(js|cjs|mjs)$/p')"
   if [ -n "$JAVASCRIPT_FILES" ]; then
     require_eslint
+    failed=0
     while IFS= read -r file; do
       extract_staged "$file"
-      node_modules/.bin/eslint --config "$SNAPSHOT/eslint.config.mjs" --stdin --stdin-filename "$file" <"$STAGED_BLOB"
+      node_modules/.bin/eslint --config "$SNAPSHOT/eslint.config.mjs" --stdin --stdin-filename "$file" <"$STAGED_BLOB" || failed=$?
     done <<EOF
 $JAVASCRIPT_FILES
 EOF
+    [ "$failed" -eq 0 ] || exit "$failed"
   fi
 
   if [ -n "$SHELL_FILES" ]; then
@@ -217,11 +221,13 @@ EOF
       exit 1
     fi
     "$PYTHON_BIN" "$TOOLS/build_pins.py" --check-tool shellcheck
+    failed=0
     while IFS= read -r file; do
-      (cd "$SNAPSHOT" && shellcheck -x "$file")
+      (cd "$SNAPSHOT" && shellcheck -x "$file") || failed=$?
     done <<EOF
 $SHELL_FILES
 EOF
+    [ "$failed" -eq 0 ] || exit "$failed"
   fi
 
   if [ -z "$DIFF_BASE" ]; then

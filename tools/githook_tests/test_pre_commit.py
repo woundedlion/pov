@@ -111,6 +111,33 @@ class PreCommitHook(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("F401", done.stdout + done.stderr)
 
+    def check_lint_failures(self, suffix: str, invalid: bytes, valid: bytes, **extra: str):
+        for name, content in (("first", invalid), ("second", invalid), ("third", valid)):
+            path = self.repo / (name + suffix)
+            path.write_bytes(content)
+            self.git("add", path.name)
+        done = self.run_hook(**extra)
+        self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+        return done.stdout + done.stderr
+
+    def test_ruff_reports_all_bad_files(self):
+        require_tool(self, "ruff")
+        output = self.check_lint_failures(".py", b"import os\n", b"value = 1\n")
+        self.assertIn("first.py", output)
+        self.assertIn("second.py", output)
+
+    def test_eslint_visits_all_files_after_a_failure(self):
+        log = self.eslint_stub()
+        self.check_lint_failures(".js", b"ESLINT_REJECT\n", b"export {};\n", ESLINT_LOG=log.as_posix())
+        self.assertEqual([line.split()[-1] for line in log.read_text().splitlines()],
+                         ["first.js", "second.js", "third.js"])
+
+    def test_shellcheck_reports_all_bad_files(self):
+        require_tool(self, "shellcheck")
+        output = self.check_lint_failures(".sh", b"#!/bin/sh\necho $1\n", b"#!/bin/sh\necho ok\n")
+        self.assertIn("first.sh", output)
+        self.assertIn("second.sh", output)
+
     def test_python_lints_temporary_commit_indexes(self):
         require_tool(self, "ruff")
         source = self.repo / "sample.py"
