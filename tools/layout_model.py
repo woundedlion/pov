@@ -720,16 +720,17 @@ class FloorAccumulator:
         self._options = dict(
             two_way_policy=policy, warmup_lines=warmup_lines, upper_refill_cost_us=upper_refill_cost_us)
 
-    def add(self, lines: Sequence[int], aliases: Mapping[tuple[str, str], int]) -> None:
-        """Keep recurrent conflicts separate from the demand-refill floor."""
+    def add(self, lines: Sequence[int], aliases: Mapping[tuple[str, str], int], anchor_us: float | None) -> None:
+        """Limit speculative credit to the measured frame's excess over the search target."""
         switches = sum(count for count in aliases.values() if count >= MIN_ALIAS_SWITCHES)
+        excess = max(0.0, (anchor_us or 0.0) - TARGET_PEAK_US)
         self.windows.append(replace(
             compute_workload_floor(lines, **self._options),
-            peak_alias_switches=switches, alias_opportunity_us=switches * ALIAS_SCREENING_US,
+            peak_alias_switches=switches, alias_opportunity_us=min(excess, alias_screening_gain(switches, 0)),
         ))
 
     def result(self) -> WorkloadFloor:
-        """Sum the window floors."""
+        """Sum refill gaps and retain the largest single-window alias signals."""
         windows = self.windows
         two_way = sum(w.two_way_refills for w in windows)
         lru = sum(w.fa_lru_refills for w in windows)
@@ -759,7 +760,7 @@ def trace_floor(
         raise ValueError(f"{trace.workload_id}: cannot compute a floor without traced windows")
     floors = FloorAccumulator(policy, warmup_lines, upper_cost)
     for win in trace.windows:
-        floors.add(resolve_run_lines(win.runs, placement), window_alias_switches(win.runs, placement))
+        floors.add(resolve_run_lines(win.runs, placement), window_alias_switches(win.runs, placement), win.anchor_us)
     return asdict(floors.result())
 
 

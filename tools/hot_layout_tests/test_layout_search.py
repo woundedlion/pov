@@ -116,6 +116,23 @@ class ShortlistTests(unittest.TestCase):
         self.assertEqual(ls._select_shortlist([first, same, other, restored], 4, active), [first, restored])
         self.assertEqual(ls._select_shortlist([first, restored], 1, active), [first])
 
+    def test_alias_measurement_on_a_demand_tie_preserves_controls(self):
+        trial = {"parent": "incumbent", "alias_screening_gain_us": 250.0}
+        candidate = replace(self.candidate("swap"), alias_trial=trial)
+        rows = [Namespace(candidate_id=name, selectable=True, workload_u_us={"w": 72000.0})
+                for name in ("incumbent", "swap", "reference")]
+
+        def pool(threshold=250):
+            return ls._measurement_pool(rows, {"swap": candidate}, threshold)
+
+        self.assertEqual(pool(), [candidate])
+        self.assertFalse(pool(251))
+        rows[1].selectable = False
+        self.assertFalse(pool())
+        rows[1].selectable = True
+        rows[1].workload_u_us["w"] += 1
+        self.assertFalse(pool())
+
     def test_recurrent_alias_survives_zero_demand_gap(self):
         runs = (lr.ByteRun("shader", 0, 4), lr.ByteRun("stub", 0, 4)) * 3000
         trace = make_trace("shader", runs, anchor_us=73_680)
@@ -127,6 +144,10 @@ class ShortlistTests(unittest.TestCase):
         twice = replace(trace, windows=(*trace.windows, replace(trace.windows[0], frame=3)))
         self.assertEqual(lm.trace_floor(twice, placement, "round_robin", 1.0)["alias_opportunity_us"],
                          floor.alias_opportunity_us)
+        for anchor, expected in ((55_100, 100), (45_000, 0)):
+            cooler = replace(trace, windows=(replace(trace.windows[0], anchor_us=anchor),))
+            screen = lm.trace_floor(cooler, placement, "round_robin", 1.0)
+            self.assertEqual(screen["alias_opportunity_us"], expected)
         placement["stub"] = (0x60014000, 4)
         moved = lm.WorkloadFloor(**lm.trace_floor(trace, placement, "round_robin", 1.0))
         self.assertTrue(moved.skip_below_min_gain(250))

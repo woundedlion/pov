@@ -31,7 +31,7 @@ import layout_qualify as lq  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
 import qualify_phantasm as qp  # noqa: E402
-from fixtures import make_slot, shipping_model  # noqa: E402
+from fixtures import make_slot, make_trace, shipping_model  # noqa: E402
 from pipeline_fixtures import PipelineCase, _hypothetical_trace, _write_sweep_logs, broken_sweep  # noqa: E402
 
 
@@ -1061,6 +1061,19 @@ class LayoutPipelineTests(PipelineCase):
         for _ in range(2):
             lp.run_pipeline(replace(cfg, reset=True), hooks=hooks, stream=io.StringIO())
             self.assertEqual(calls["trace"], 4)
+
+    def test_cached_alias_credit_follows_the_new_anchor(self):
+        runs = (lr.ByteRun("shader", 0, 4), lr.ByteRun("stub", 0, 4)) * 3000
+        trace = make_trace("shader", runs, anchor_us=54_000)
+        frame = trace.windows[0].frame
+        path = self.tmp / "alias.json"
+        at.write_trace_json(path, trace.to_dict())
+        placement = {"shader": (0x60010000, 4), "stub": (0x60018000, 4)}
+        meta = {"trace_path": str(path), "traced_frames": [frame],
+                "floor": lm.trace_floor(trace, placement, "round_robin", 1.0)}
+        self.assertEqual(meta["floor"]["alias_opportunity_us"], 0)
+        lp._refresh_trace_anchors(meta, {str(frame): 56_000}, placement, shipping_model())
+        self.assertEqual(meta["floor"]["alias_opportunity_us"], 1000)
 
     def test_cached_traces_refresh_only_observed_window_timings(self) -> None:
         calls: dict[str, int] = {}

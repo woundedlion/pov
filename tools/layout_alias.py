@@ -20,7 +20,7 @@ import layout_replay as replay
 from layout_workload import workload_anchor_for_window
 
 # Bound the added search work to recurring conflicts on the busiest paths.
-MIN_SWITCHES = 4096
+MIN_SWITCHES = lm.MIN_ALIAS_SWITCHES
 
 
 @dataclass(frozen=True)

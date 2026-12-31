@@ -248,6 +248,27 @@ class FinalistRelinkTests(unittest.TestCase):
             self.assertFalse(checked.passed)
             self.assertIn("w_fork: missing trace file", checked.reasons[0])
 
+    def test_fixed_phase_can_follow_a_fully_preserved_applied_partition(self):
+        args = self.schema1_args()
+        recipe = {"schema": 2, "zones": {"hot": ["g"], "warm": [], "cold": ["a", "b"]}}
+        reference = replace(args["reference_image"], recipe=recipe)
+        manifest = args["finalist_manifest"]
+        args.update(
+            reference_image=reference, reference_manifest=manifest,
+            finalist_image=replace(args["finalist_image"], recipe=recipe), proposed_recipe=recipe,
+            predicted_placement=lm.placement_from_manifest(manifest),
+            schema2_extra_placement={"veneer:v_stub": (0x60018000, 8), "itcm:f": (0, 4)},
+        )
+        checked = layout_relink.verify_relinked_finalist(**args)
+        self.assertTrue(checked.passed, checked.reasons)
+        for image in (replace(reference, recipe_status="drift"),
+                      replace(reference, recipe={**recipe, "stub_group_bytes": 1024})):
+            rejected = layout_relink.verify_relinked_finalist(**dict(args, reference_image=image))
+            self.assertTrue(any("phase" in reason for reason in rejected.reasons))
+        args["predicted_placement"]["veneer:v_stub"] = (0x60018000, 8)
+        rejected = layout_relink.verify_relinked_finalist(**args)
+        self.assertTrue(any("drifted" in reason for reason in rejected.reasons))
+
     def test_verify_relinked_finalist_updates_veneers_and_recomputes_floor(self) -> None:
         args = self.schema1_args()
         ref_img, ref_manifest = args["reference_image"], args["reference_manifest"]

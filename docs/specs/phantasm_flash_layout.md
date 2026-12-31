@@ -274,15 +274,45 @@ section in each 32-byte slot modulo 32 KiB. Count a switch when the incoming
 line has appeared before, its tag differs and execution crosses sections.
 Skip ITCM. The extra address bit distinguishes offsets that the two-way
 demand model maps to the same set. The score measures repeated interference
-opportunities. It has no calibrated time per switch.
+opportunities.
 
-With search budget left after the global pass, `layout_alias` examines
-peak windows at or above 55 ms. It tries up to two exchanges per window for
-pairs with at least 4,096 switches. If both inputs are protected and the
-measured peak reaches 60 ms, it tries the movable input involved in the
-most switches. These bounds limit search work. A private
-ungated hot input can trade places with an equal extent of untraced inputs.
-It screens destinations by traffic and demand refills.
+On December 30, 2026 a single Teensy 4.0 (6362390, segment 0, 480 RPM)
+ran the 46-effect playlist at `6482f799e`, then the exchange, then a fresh
+control. The exchange swapped the 344-byte RiverStones column shader at
+`0x600e2154` with `ContourLayout::prepare` at `0x600fcb7c`. All other
+section addresses stayed fixed. RAM1 and flash usage stayed constant.
+
+| RiverStones | Original | Exchange | Fresh control |
+| --- | ---: | ---: | ---: |
+| Peak (ms) | 73.930 | 58.281 | 73.680 |
+| Playlist spills | 1,531 | 0 | 1,532 |
+
+The winning image peaked at 58.760 ms over 76,012 live draws. The developer
+selected this layout for `d9267369b`. The draw ranges differed and neither
+Knotwork nor AshCloud gained the required 250 µs against the fresh control.
+This run passed the absolute timing limits without earning automatic promotion
+or a two-board certificate.
+
+In frame 1164 the refill gap to optimal eviction was 1.021 ms. The exchange
+cut switches from 33,342 to 2,569 and the measured frame from 73.680 to
+56.547 ms against the fresh control. For screening, use 0.5 µs per net
+switch removed, a rounded scale from the AlienOcean and RiverStones trials
+(roughly 0.46 and 0.56 µs). This gives 15.387 ms for the exchange. Both
+cases informed the estimate. It has no independent calibration. The
+`alias_screened_frame_us` estimate applies only to the original target
+frame and can miss a shift in the peak to a different frame. Keep it
+separate from the demand prediction and all qualification limits.
+
+With local fallback enabled, the default solver tries `layout_alias` before
+the global pass when a workload at or above 60 ms has recurrent conflicts.
+Otherwise it uses remaining budget after the global pass. Examine measured
+peak windows at or above 55 ms for up to two successive moves per window.
+Require at least 4,096 switches in a pair. If both inputs are protected
+and the measured peak reaches 60 ms, try the busiest movable contributor.
+An ungated private hot input can trade places with an equally sized block
+of untraced inputs. Prefer single hot or warm donors and screen by traffic
+and demand refills. Compare up to four destinations from the same parent,
+breaking demand ties by the worst refill increase in the other windows.
 
 When gated moves are enabled and a pair still alternates at least 4,096
 times in an effect at or above 60 ms, the search can reorder a run of up to
@@ -295,13 +325,15 @@ scoring the two orders with the fewest switches.
 
 The candidate must reduce total switches in that window and pass the usual
 replay controls before the next exchange can build on it. The journal records
-both counts. Final ranking and on-board qualification retain their original
-timing limits.
+both counts and the screening gain. Shortlist demand wins first. On an
+exact tie in every modeled workload peak with the better baseline, allow
+a selectable exchange from the incumbent to reach measurement if its
+screening gain meets `min_gain_us`. Preserve all holds and timing limits.
 
 When every ordered input matches the linked incumbent, Schema 2 candidates
-with the same partition boundaries and stub group size reuse measured fixed
-addresses. Reconstructing split linker islands from the probe shifted 586
-entries by 3,264 bytes on this image. That error alone predicted a 406 us
+with the same partition boundaries, stub order and group size reuse measured
+fixed addresses. Reconstructing split linker islands from the probe shifted
+586 entries by 3,264 bytes on the AlienOcean image. That error alone predicted a 406 us
 AlienBrain regression for an AlienOcean-only exchange.
 
 
@@ -433,7 +465,12 @@ Before search, Stage 3 replays each workload at 1,024-line fully associative
 capacity under both LRU and Belady optimal eviction (`compute_workload_floor`).
 Sum the counters of independent windows, including `CacheReplayComparison`
 fields. Use the incumbent refill gap times the model's upper cost for
-`recoverable_us`. Exclude workloads below `min_gain_us` from active gain
+`recoverable_us`. For each window sum the switches of pairs reaching
+4,096 and take the maximum across windows as `peak_alias_switches`.
+For each window multiply its count by 0.5 µs and cap the credit at the
+measured time above 55 ms. Keep the largest credit as `alias_opportunity_us`.
+An unmeasured or already safe frame earns no credit. Use the larger of
+the two screens for eligibility. Exclude workloads below `min_gain_us` from active gain
 targeting and `QualificationPolicy.target_min_gains_us`. Keep them under
 every control. This protects a floor workload such as HyperLattice without
 creating an impossible gain requirement in Stages 6–7. Recompute floors
@@ -696,8 +733,9 @@ Given `ReferenceState` (`3,502` movable sections on current Phantasm) and the
      trace OR belong to any gate in `gated_by_effect`. Further split into:
      - $\mathcal{F}_{\text{contested}}$ (`~250–350` sections): active sections
        appearing in conflict clusters of workloads with
-       `recoverable_us >= min_gain_us` (or sharing one of the 47 gates with a
-       contested section). Solved jointly by CP-SAT in Layer 2.
+       `max(recoverable_us, alias_opportunity_us) >= min_gain_us` (or sharing
+       one of the 47 gates with a contested section). Solved jointly by
+       CP-SAT in Layer 2.
      - $\mathcal{F}_{\text{uncontested}}$ (`~1,000` sections): active sections
        touched only once at setup/transition or owned solely by Belady-floor
        workloads. Initialized to feasible 32B-aligned `c_seed[f]`, held fixed
@@ -882,7 +920,10 @@ within `--max-added-padding-bytes` (default `65,536` B; `< 16 KiB` typical):
      Schema 1 and `sum(len(v) for v in recipe["zones"].values())` for Schema 2.
    - Shortlist diversity (`_is_diverse`): measure active-section color Hamming
      distance (`>= 16` changed active colors) on Schema 2 recipes instead of
-     reading `recipe.get("intervals", ())`.
+     reading `recipe.get("intervals", ())`. For exchanges of the same
+     selector from one parent and workload, require distinct target
+     addresses modulo 32 KiB instead. The first RiverStones placement
+     peaked at 60.055 ms despite a similar switch reduction.
    - `solver_identity` in `layout_search.py` and `search_material` in
      `layout_pipeline.py` include
      `"hot_layout.py"`, `"layout_trg.py"`, `"layout_cpsat.py"`, `config.solver`,
@@ -894,7 +935,10 @@ within `--max-added-padding-bytes` (default `65,536` B; `< 16 KiB` typical):
      verifies **exact byte-for-byte predicted vs relinked addresses** across all
      three zones (including all 435 active `cold` sections!), and assert
      `(fin_addr - ref_addr) % 16384 == 0` on every flash selector in
-     `extra_placement`.
+     `extra_placement`. Anchor the fixed blocks to the applied Schema 2
+     image when the recipe reproduces every ordered input, the exchange
+     preserves zone boundaries and stub policy, and the complete predicted
+     fixed flash partition matches that image. Otherwise use the probe.
    - Recompute `recomputed_floors` on `compact_traces` as well as raw traces.
 
 ## 7. Qualification and operation (Stages 6 & 7)
@@ -919,7 +963,8 @@ alternating which image runs first across repeats:
   zero DMA overruns, contiguous live frames, positive setup margins, fresh
   capture digests/receipts distinct from selection runs, all three Section 5
   controls passing (against `BaselineLedger` for `fixed_baseline`), and every
-  eligible predeclared target (`recoverable_us >= min_gain_us`) improving by
+  eligible predeclared target
+  (`max(recoverable_us, alias_opportunity_us) >= min_gain_us`) improving by
   at least `min_gain_us`. Save the three-control comparison in
   `regression_report.json` even when acceptance fails.
 - Write `recommendation.json` and, for a recommended winner, `winner_recipe.json`.

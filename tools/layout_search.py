@@ -564,15 +564,15 @@ def _compact_raw(wl: SearchWorkload, directory: Path) -> compact.CompactTraceMet
     )
 
 
-def _is_diverse(candidate: ResolvedRecipe, selected: Sequence[EvaluatedSearchCandidate],
-                active: set[str]) -> bool:
-    """Require at least sixteen active sections with another cache color than in each selected plan."""
+def _is_diverse(candidate: EvaluatedSearchCandidate, other: EvaluatedSearchCandidate, active: set[str]) -> bool:
+    """Compare alias destinations for sibling trials and active cache colors for other pairs."""
+    trial, sibling = candidate.alias_trial, other.alias_trial
+    left, right = candidate.resolved.placement, other.resolved.placement
+    if trial and sibling and all(trial[k] == sibling[k] for k in ("parent", "workload", "selector")):
+        name = trial["selector"]
+        return left[name][0] % lm.ALIAS_BYTES != right[name][0] % lm.ALIAS_BYTES
     color_mask = hl.CACHE_WAY_BYTES - hl.CACHE_LINE_BYTES
-    return all(
-        sum(((candidate.placement[s][0] ^ other.resolved.placement[s][0]) & color_mask) != 0
-            for s in active) >= 16
-        for other in selected
-    )
+    return sum(((left[s][0] ^ right[s][0]) & color_mask) != 0 for s in active) >= 16
 
 
 def _new_intervals_first(
@@ -591,19 +591,6 @@ def _new_intervals_first(
     yield from deferred
 
 
-def _distinct_alias_trial(candidate, selected):
-    """Allow distinct target addresses for an otherwise identical private exchange."""
-    trial = candidate.alias_trial
-    if not trial:
-        return False
-    name = trial["selector"]
-    return all(
-        other.alias_trial and all(other.alias_trial[k] == trial[k] for k in ("parent", "workload", "selector"))
-        and candidate.resolved.placement[name][0] % lm.ALIAS_BYTES != other.resolved.placement[name][0] % lm.ALIAS_BYTES
-        for other in selected
-    )
-
-
 def _select_shortlist(
     beating_ref: Sequence[EvaluatedSearchCandidate],
     shortlist_size: int,
@@ -615,8 +602,7 @@ def _select_shortlist(
         if len(shortlist_list) >= shortlist_size:
             break
         if (cand.resolved.recipe.get("schema") != 2
-                or _is_diverse(cand.resolved, shortlist_list, active_selectors)
-                or _distinct_alias_trial(cand, shortlist_list)):
+                or all(_is_diverse(cand, other, active_selectors) for other in shortlist_list)):
             shortlist_list.append(cand)
     return shortlist_list
 
@@ -795,7 +781,8 @@ def _prepare_search_baseline(
                 if pre_fl is None:
                     runs = compact.load_compact_window_runs(cmeta, cwin)
                     floors.add(compact_lines(cmeta, cwin, anchor_placement),
-                               lm.alias_switches(runs, cmeta.selectors, anchor_placement))
+                               lm.alias_switches(runs, cmeta.selectors, anchor_placement),
+                               workload_anchor_for_window(wl, cwin))
             result.ref_total_refills[wl.workload_id] = tot_refills
             result.ref_locality[wl.workload_id] = (tot_lc, tot_jd)
             result.anchor_locality[wl.workload_id] = (anchor_lc, anchor_jd)
@@ -824,7 +811,8 @@ def _prepare_search_baseline(
                 tot_refills += st.refills
                 if pre_fl is None:
                     floors.add(lm.resolve_run_lines(win.runs, anchor_placement),
-                               lm.window_alias_switches(win.runs, anchor_placement))
+                               lm.window_alias_switches(win.runs, anchor_placement),
+                               workload_anchor_for_window(wl, win))
             result.ref_total_refills[wl.workload_id] = tot_refills
             result.ref_locality[wl.workload_id] = _trace_locality(wl.trace, ref_state.reference_placement)
 
@@ -2007,7 +1995,7 @@ class _LocalSearch:
 
 
 def _repair_aliases(session: _SearchSession) -> None:
-    """Use spare global search budget on the actual byte-aligned incumbent."""
+    """Test address exchanges starting from the measured incumbent."""
     scorer = session.scorer
     incumbent = session.incumbent.resolved if session.incumbent else None
     if not incumbent or incumbent.recipe.get("schema") != 2 or not scorer.corpus.compact_traces:
@@ -2017,7 +2005,7 @@ def _repair_aliases(session: _SearchSession) -> None:
     }
     executed = set().union(*scorer.baseline.trace_selectors_by_wl.values())
 
-    def evaluate(candidate: ResolvedRecipe, *, parent_plan: ResolvedRecipe = incumbent, **metrics: Any) -> bool:
+    def evaluate(candidate: ResolvedRecipe, *, parent_plan: ResolvedRecipe, **metrics: Any) -> bool:
         """Replay an exchange and continue from it when it is admissible."""
         origin = session.evaluated.get(parent_plan.canonical_key)
         parent = origin.candidate_id if origin else "reference"
@@ -2027,15 +2015,16 @@ def _repair_aliases(session: _SearchSession) -> None:
                 session.options.random_seed, candidate.canonical_key, parent, "alias-exchange")
             gain = lm.alias_screening_gain(metrics["switches_before"], metrics["switches_after"])
             metrics["alias_screening_gain_us"] = gain
+            if parent == "incumbent":
+                anchor = scorer.corpus.by_id[metrics["workload"]].anchor_peak_us
+                metrics["alias_screened_frame_us"] = max(0.0, anchor - gain)
             scored = session.replay(cid, parent, "alias-exchange", candidate, predictions={}, **metrics)
             session.log(f"[search] {cid} {metrics['workload']} alias switches "
                         f"{metrics['switches_before']} -> {metrics['switches_after']} "
                         f"screening gain={gain:.1f}us")
             session.save()
         ranking = scorer.rules.rank([scorer.reference.layout, scored.layout])
-        if not any(row.candidate_id == scored.candidate_id and row.selectable for row in ranking.ranked):
-            return False
-        return True
+        return any(row.candidate_id == scored.candidate_id and row.selectable for row in ranking.ranked)
 
     layout_alias.repair(scorer.ref_state, incumbent, traces, scorer.corpus.by_id, executed,
                         session.expired, evaluate, policy=scorer.policy,
@@ -2589,8 +2578,28 @@ class _VerifiedShortlist:
     verified_windows: int
 
 
+def _measurement_pool(ranked, by_id, min_gain_us):
+    """Prefer demand wins. Also measure substantial alias reductions on exact demand ties."""
+    baseline = next(row for row in ranked if row.candidate_id in BASELINES)
+    pool = []
+    above = True
+    for row in ranked:
+        if row.candidate_id in BASELINES:
+            above = False
+            continue
+        if not row.selectable:
+            continue
+        candidate = by_id[row.candidate_id]
+        trial = candidate.alias_trial
+        if above or (trial and trial["parent"] == "incumbent"
+                     and trial["alias_screening_gain_us"] >= min_gain_us
+                     and row.workload_u_us == baseline.workload_u_us):
+            pool.append(candidate)
+    return pool
+
+
 def _verify_shortlist(session: _SearchSession) -> _VerifiedShortlist:
-    """Shortlist admissible candidates above the reference and incumbent and replay them independently."""
+    """Shortlist admissible candidates for measurement and replay them independently."""
     scorer = session.scorer
     rules = scorer.rules
     unconstrained = scorer.rank(session.evaluated.values(), replace(rules, minimum_margin_us=None))
@@ -2598,13 +2607,7 @@ def _verify_shortlist(session: _SearchSession) -> _VerifiedShortlist:
     ranking = unconstrained if rules.minimum_margin_us is None else session.rank_evaluated()
     by_id = {c.candidate_id: c for c in session.evaluated.values()}
     baselines = [scorer.reference, *(c for cid, c in by_id.items() if cid == "incumbent")]
-    first_baseline = min(
-        i for i, row in enumerate(ranking.ranked) if row.candidate_id in BASELINES
-    )
-    beating = [
-        by_id[row.candidate_id] for row in ranking.ranked[:first_baseline]
-        if row.selectable
-    ]
+    beating = _measurement_pool(ranking.ranked, by_id, session.options.min_gain_us)
     held = tuple(
         by_id[row.candidate_id] for row in ranking.ranked
         if row.candidate_id != "reference" and row.held_for_direct_measurement
@@ -2621,9 +2624,9 @@ def _verify_shortlist(session: _SearchSession) -> _VerifiedShortlist:
                 exact.workload_evaluations[wid], wl.untraced_anchor_peak_us, scorer.model
             ) for wid, wl in scorer.corpus.by_id.items()
         }
-    frontier["alias_trials"] = {
-        cid: candidate.alias_trial for cid, candidate in by_id.items() if candidate.alias_trial
-    }
+        if candidate.alias_trial:
+            trial = candidate.alias_trial
+            opportunities[candidate.candidate_id][trial["workload"]]["alias_trial"] = trial
     frontier["opportunities"] = opportunities
     frontier["required_assumptions"] = list(rules.required_assumptions)
     frontier["residual_weights"] = {

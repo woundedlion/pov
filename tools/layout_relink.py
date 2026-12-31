@@ -180,7 +180,16 @@ def _relink_fidelity(
     cold_set = set() if global_recipe else set(cold_selectors)
     reasons.extend(_relink_manifest_issues(finalist_manifest, fin_placement))
     if global_recipe:
-        extras = schema2_extra_placement or {}
+        extras = {s: span for s, span in (schema2_extra_placement or {}).items() if not lr.is_itcm(s)}
+        # A boundary-preserving exchange can inherit the applied image's linker
+        # islands. Require the entire fixed partition, never a mix of anchors.
+        incumbent = reference_image.recipe
+        if (incumbent.get("schema") == 2 and lr.is_applied_recipe_status(reference_image.recipe_status)
+                and hl.stub_group_bytes(incumbent) == hl.stub_group_bytes(proposed_recipe)
+                and incumbent.get("stub_order") == proposed_recipe.get("stub_order")
+                and all(sel in ref_placement and predicted_placement.get(sel) == ref_placement[sel]
+                        and span[1] == ref_placement[sel][1] for sel, span in extras.items())):
+            extras = {sel: ref_placement[sel] for sel in extras}
         for sel in sorted(set(fin_placement) | set(predicted_placement) | set(extras)):
             if lr.is_itcm(sel):
                 continue
@@ -367,11 +376,12 @@ def verify_relinked_finalist(
                 f_st = lm.full_replay_two_way(win.runs, fin_placement, policy=active_policy, warmup_lines=fin_warmup)
                 lines = lm.resolve_run_lines(win.runs, fin_placement)
                 aliases = lm.window_alias_switches(win.runs, fin_placement)
-            floors.add(lines, aliases)
+            anchor = ls.workload_anchor_for_window(wl, win)
+            floors.add(lines, aliases, anchor)
             del lines
             for deltas, state in ((ref_deltas, r_st), (fin_deltas, f_st)):
                 deltas.append(lm.FrameRefillDelta(
-                    win.frame, ls.workload_anchor_for_window(wl, win), *r_st.refill_counts, *state.refill_counts,
+                    win.frame, anchor, *r_st.refill_counts, *state.refill_counts,
                 ))
         recomputed_floors[wl.workload_id] = floors.result()
 

@@ -1356,7 +1356,9 @@ def run_pipeline(
         config = replace(config, from_stage=None, reset=False)
 
 
-def _refresh_trace_anchors(meta: dict[str, Any], timings: Mapping[str, float | None]) -> None:
+def _refresh_trace_anchors(
+    meta: dict[str, Any], timings: Mapping[str, float | None], placement: lm.Placement, model: lr.ModelRecord,
+) -> None:
     """Update local certified windows without changing the shared cache."""
     previous = meta.get("frame_anchors_us", {})
     updates = {str(f): timings[str(f)] for f in meta["traced_frames"] if str(f) in timings}
@@ -1373,6 +1375,10 @@ def _refresh_trace_anchors(meta: dict[str, Any], timings: Mapping[str, float | N
     at.write_trace_json(path, trace)
     meta["frame_anchors_us"] = anchors
     meta["anchor_peak_us"] = payloads.anchor_peak(anchors)
+    if meta.get("floor", {}).get("peak_alias_switches"):
+        meta["floor"] = lm.trace_floor(
+            lr.TraceRecord.from_dict(trace), placement, model.active_policy, model.upper_refill_cost_us(),
+        )
 
 
 def unicorn_identity() -> str:
@@ -1541,7 +1547,8 @@ def _certify_trace(
         store({**meta, "validated": False}, key)
 
     floor = dict(meta.get("floor", {}))
-    if narrowed and result.trace.windows:
+    retimed = floor.get("peak_alias_switches") and payloads.frame_anchors(result.trace) != payloads.frame_anchors(trace)
+    if (narrowed or retimed) and result.trace.windows:
         floor = lm.trace_floor(result.trace, placement, model.active_policy, model.upper_refill_cost_us())
     at.write_trace_json(path, result.trace.to_dict())
     updated = {
@@ -1892,9 +1899,10 @@ def _auto_trace_workloads(
         )
         timings = context["timings"]
         if sl_cap is not None:
-            _refresh_trace_anchors(meta, {str(f): sl_cap.frames_by_number.get(f) for f in traced_set})
+            observed = {str(f): sl_cap.frames_by_number.get(f) for f in traced_set}
+            _refresh_trace_anchors(meta, observed, ref_placement, ctx.model)
         elif reuse_validation and timings:
-            _refresh_trace_anchors(meta, timings)
+            _refresh_trace_anchors(meta, timings, ref_placement, ctx.model)
 
         floors_out[wl_id] = dict(meta.get("floor", {}))
 
