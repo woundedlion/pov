@@ -106,28 +106,43 @@ def _split_traffic(spans, layout, owners):
     return local, traffic
 
 
-def _destinations(ref, plan, name, protected, spans, layout, runs, names, policy):
-    """Screen one-section hot exchanges first, then the rest, each by projected traffic.
-
-    Order the kept moves by demand refills.
-    """
+def _destinations(ref, plan, name, protected, spans, layout, runs, names, policy, *, other_runs=()):
+    """Rank exchanges by peak demand, breaking ties by the worst refill increase in other frames."""
     key = ref.key_by_selector[name]
     source = plan.zones["hot"].index(key)
     local, traffic = _split_traffic(spans, layout, (name,))
 
     def rank(move):
-        return (move.count != 1 or move.zone != "hot", _overlap(local[name], move.address, traffic),
+        return (move.count != 1 or move.zone == "cold", _overlap(local[name], move.address, traffic),
                 move.count, move.zone == "cold")
 
     moves = sorted(exchanges(ref, plan, source, protected), key=rank)
     if len(moves) < 2:
         return moves
-    # Prefer fewer demand refills and use traffic to break ties. Bound scalar replay costs
-    # on hosts without the optional batch accelerator.
     moves = moves[:64 if layout_native.enabled() else 4]
     placements = [layout | {name: (move.address, layout[name][1])} for move in moves]
     counts = replay.fetch_footprint_counts(runs, names, placements, policy=policy, extra_bytes=0)
-    return [move for _, move in sorted(zip(counts, moves), key=lambda item: sum(item[0]))]
+    peak = [sum(c) for c in counts]
+    kept = sorted(range(len(moves)), key=lambda i: peak[i])[:4]
+    if len({peak[i] for i in kept}) == len(kept):
+        return [moves[i] for i in kept]
+
+    layouts = [layout, *(placements[i] for i in kept)]
+    worst = dict.fromkeys(kept, 0)
+    for other in other_runs:
+        baseline, *trials = replay.fetch_footprint_counts(other, names, layouts, policy=policy, extra_bytes=0)
+        for i, trial in zip(kept, trials, strict=True):
+            worst[i] = max(worst[i], sum(trial) - sum(baseline))
+    return [moves[i] for i in sorted(kept, key=lambda i: (peak[i], worst[i]))]
+
+
+def _other_runs(meta, peak, expired):
+    """Stream the remaining windows of the same trace while the budget permits."""
+    for window in meta.windows:
+        if expired():
+            return
+        if window != peak:
+            yield compact.load_compact_window_runs(meta, window)
 
 
 def _sources(ref, plan, pairs, shared, workload):
@@ -287,15 +302,18 @@ def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *,
                     return
                 for key in _sources(ref, plan, pairs, shared, wl):
                     name = ref.selector_by_key[key]
-                    moves = _destinations(ref, plan, name, protected, spans, layout, runs, names, policy)
-                    accepted = False
+                    moves = _destinations(ref, plan, name, protected, spans, layout, runs, names, policy,
+                                          other_runs=_other_runs(meta, window, expired))
+                    best = None
                     before = sum(pairs.values())
-                    for move in moves[:4]:
+                    for move in moves:
                         if expired():
                             return
                         try:
                             alternative = lref.resolve_recipe_against_reference(ref, move.apply(plan.recipe))
                         except (hl.RecipeDrift, hl.LayoutError):
+                            continue
+                        if alternative.placement[name][0] != move.address:
                             continue
                         if any(plan.placement[s] != alternative.placement[s]
                                for s in tracked if s != name):
@@ -305,12 +323,12 @@ def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *,
                         after = sum(updated.values())
                         if after >= before:
                             continue
-                        if evaluate(alternative, workload=wid, frame=window.frame, selector=name,
+                        if evaluate(alternative, parent_plan=plan, workload=wid, frame=window.frame, selector=name,
                                     switches_before=before, switches_after=after):
-                            plan, pairs, layout = alternative, updated, changed
-                            accepted = True
-                            break
-                    if accepted:
+                            if best is None or after < best[0]:
+                                best = after, alternative, updated, changed
+                    if best is not None:
+                        _, plan, pairs, layout = best
                         break
                 else:
                     break
@@ -331,7 +349,7 @@ def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *,
                         return
                     if after >= before:
                         break
-                    if evaluate(candidate, workload=wid, frame=window.frame, selector=name,
+                    if evaluate(candidate, parent_plan=plan, workload=wid, frame=window.frame, selector=name,
                                 switches_before=before, switches_after=after, gated=True):
                         plan = candidate
                         accepted = True

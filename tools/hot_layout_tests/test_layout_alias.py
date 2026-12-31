@@ -10,6 +10,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fixtures import TempDirCase, write_compact_trace
+import hot_layout as hl
 import layout_alias as alias
 import layout_model as lm
 import layout_replay as replay
@@ -200,6 +201,40 @@ class AliasModelTests(TempDirCase):
         for stopped in (True, False):
             alias.repair(ref, plan, {"w": trace}, {"w": wl}, {*names, "other"}, lambda: stopped, check)
             self.assertEqual(len(set(attempts)), 0 if stopped else 2)
+
+    def test_hot_warm_siblings_share_the_incumbent_and_respect_the_budget(self):
+        zones = {"hot": ["fixed", 32760, "caller"], "warm": ["x", "y"], "cold": []}
+        sizes = {"fixed": 8, "caller": 344, "x": 344, "y": 344}
+        ref = lref.build_reference_zones(
+            zones, sizes, dict.fromkeys(sizes, 4), owners={"caller": ["test"]}, gated=["fixed"],
+        )
+        plan = lref.resolve_recipe_against_reference(ref, {
+            "schema": 2, "solver_version": lref.SCHEMA2_SOLVER_VERSION,
+            "inputs": {name: ref.input_record(key) for key, name in ref.selector_by_key.items()},
+            "zones": zones, "phase_locks": hl.phase_locks(ref.start, ref.ref_warm_end, ref.ref_cold_end),
+        })
+        names = ("fixed", "caller")
+        wl = search.SearchWorkload("w", "test", anchor_peak_us=73000)
+        attempts = []
+
+        def accept(candidate, *, parent_plan, **metrics):
+            self.assertIs(parent_plan, plan)
+            self.assert_caller_moved(plan, candidate, metrics)
+            donor = candidate.recipe["zones"]["hot"][-1]
+            self.assertEqual(candidate.placement["caller"], plan.placement[donor])
+            self.assertEqual(candidate.placement[donor], plan.placement["caller"])
+            attempts.append(donor)
+            return True
+
+        peak = {1164: (73000, alternating_runs(3000))}
+        # A twelve-byte fetch crosses a line at x but fits at y.
+        both = {**peak, 971: (69000, array("I", [1, 0, 12, 1]))}
+        for frames, budget, expected in [(peak, 1, ["x"]), (peak, 2, ["x", "y"]), (both, 2, ["y", "x"])]:
+            attempts.clear()
+            trace = write_compact_trace(self.root / "runs", "w", names, frames)
+            alias.repair(ref, plan, {"w": trace}, {"w": wl}, set(names),
+                         lambda: len(attempts) >= budget, accept)
+            self.assertEqual(attempts, expected)
 
 
 if __name__ == "__main__":
