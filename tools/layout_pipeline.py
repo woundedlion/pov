@@ -1777,7 +1777,8 @@ def _auto_trace_workloads(
         print(
             f"[{pos}/{len(target_effects)}] {eff} frames={meta['traced_frames']} "
             f"wall={meta['wall_seconds']:.2f}s 2way={floor['two_way_refills']} "
-            f"opt={floor['optimal_refills']} recov={floor['recoverable_us']:.1f}us",
+            f"opt={floor['optimal_refills']} refill_gap={floor['recoverable_us']:.1f}us "
+            f"alias_screen={floor.get('alias_opportunity_us', 0):.1f}us",
             file=ctx.out,
         )
 

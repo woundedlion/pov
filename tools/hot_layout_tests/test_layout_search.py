@@ -86,7 +86,7 @@ class ShortlistTests(unittest.TestCase):
                 for name, us in (("first", 900), ("reference", 400))]
         ranking = Namespace(ranked=rows, modeled_workloads=("w",))
         floor = Namespace(two_way_refills=9, optimal_refills=4, fa_lru_refills=6, beats_fa_lru=False,
-                          refills_above_floor=5, recoverable_us=2.5)
+                          refills_above_floor=5, recoverable_us=2.5, peak_alias_switches=0, alias_opportunity_us=0.0)
         local = self.candidate("first", interval="a")
         local.resolved.recipe["intervals"] = [{"zone": "hot"}]
         ring = self.candidate("first")
@@ -102,6 +102,35 @@ class ShortlistTests(unittest.TestCase):
                     workload_scores={"w": dict(reference_headroom_us=400, best_headroom_us=best,
                                                reference_u_us=58_600, best_u_us=59_000 - best)},
                 ))
+
+    def test_alias_siblings_preserve_distinct_destinations_across_resume(self):
+        trial = {"workload": "shader", "selector": "0", "parent": "incumbent"}
+        first = replace(self.candidate("first"), alias_trial=trial)
+        second = replace(self.candidate("second", shifted=1), alias_trial=trial)
+        same = replace(self.candidate("same"), alias_trial=trial)
+        same.resolved.placement["0"] = (0x60010000 + lm.ALIAS_BYTES, 32)
+        other = replace(self.candidate("other", shifted=2), alias_trial={**trial, "selector": "1"})
+        restored = ls._candidate_from_checkpoint(ls._candidate_to_checkpoint(second), second.resolved)
+        self.assertEqual(restored.alias_trial, trial)
+        active = set(first.resolved.placement)
+        self.assertEqual(ls._select_shortlist([first, same, other, restored], 4, active), [first, restored])
+        self.assertEqual(ls._select_shortlist([first, restored], 1, active), [first])
+
+    def test_recurrent_alias_survives_zero_demand_gap(self):
+        runs = (lr.ByteRun("shader", 0, 4), lr.ByteRun("stub", 0, 4)) * 3000
+        trace = make_trace("shader", runs, anchor_us=73_680)
+        placement = {"shader": (0x60010000, 4), "stub": (0x60018000, 4)}
+        floor = lm.WorkloadFloor(**lm.trace_floor(trace, placement, "round_robin", 1.0))
+        self.assertEqual(floor.recoverable_us, 0)
+        self.assertEqual(floor.peak_alias_switches, 5998)
+        self.assertFalse(floor.skip_below_min_gain(250))
+        twice = replace(trace, windows=(*trace.windows, replace(trace.windows[0], frame=3)))
+        self.assertEqual(lm.trace_floor(twice, placement, "round_robin", 1.0)["alias_opportunity_us"],
+                         floor.alias_opportunity_us)
+        placement["stub"] = (0x60014000, 4)
+        moved = lm.WorkloadFloor(**lm.trace_floor(trace, placement, "round_robin", 1.0))
+        self.assertTrue(moved.skip_below_min_gain(250))
+        self.assertEqual(moved.peak_alias_switches, 0)
 
     def test_global_plans_require_sixteen_distinct_active_colors(self):
         first = self.candidate("first")

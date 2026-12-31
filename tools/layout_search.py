@@ -197,6 +197,7 @@ class EvaluatedSearchCandidate:
     total_refills_by_workload: Mapping[str, int]
     changed_interval_signature: frozenset[tuple[str, tuple[str, ...]]]
     conflicting_sets_by_workload: Mapping[str, frozenset[int]] = field(default_factory=dict)
+    alias_trial: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -590,6 +591,19 @@ def _new_intervals_first(
     yield from deferred
 
 
+def _distinct_alias_trial(candidate, selected):
+    """Allow distinct target addresses for an otherwise identical private exchange."""
+    trial = candidate.alias_trial
+    if not trial:
+        return False
+    name = trial["selector"]
+    return all(
+        other.alias_trial and all(other.alias_trial[k] == trial[k] for k in ("parent", "workload", "selector"))
+        and candidate.resolved.placement[name][0] % lm.ALIAS_BYTES != other.resolved.placement[name][0] % lm.ALIAS_BYTES
+        for other in selected
+    )
+
+
 def _select_shortlist(
     beating_ref: Sequence[EvaluatedSearchCandidate],
     shortlist_size: int,
@@ -601,7 +615,8 @@ def _select_shortlist(
         if len(shortlist_list) >= shortlist_size:
             break
         if (cand.resolved.recipe.get("schema") != 2
-                or _is_diverse(cand.resolved, shortlist_list, active_selectors)):
+                or _is_diverse(cand.resolved, shortlist_list, active_selectors)
+                or _distinct_alias_trial(cand, shortlist_list)):
             shortlist_list.append(cand)
     return shortlist_list
 
@@ -637,6 +652,7 @@ def _candidate_to_checkpoint(cand: EvaluatedSearchCandidate) -> dict[str, Any]:
         }
     return {
         "candidate_id": cand.candidate_id,
+        "alias_trial": cand.alias_trial,
         "recipe": cand.resolved.recipe,
         "moved_bytes": cand.layout.moved_bytes,
         "padding_bytes": cand.layout.padding_bytes,
@@ -696,6 +712,7 @@ def _candidate_from_checkpoint(
     )
     return EvaluatedSearchCandidate(
         candidate_id=str(entry["candidate_id"]),
+        alias_trial=entry.get("alias_trial"),
         resolved=resolved,
         layout=lay,
         total_refills_by_workload={
@@ -776,7 +793,9 @@ def _prepare_search_baseline(
                 tot_lc += w_lc
                 tot_jd += w_jd
                 if pre_fl is None:
-                    floors.add(compact_lines(cmeta, cwin, anchor_placement))
+                    runs = compact.load_compact_window_runs(cmeta, cwin)
+                    floors.add(compact_lines(cmeta, cwin, anchor_placement),
+                               lm.alias_switches(runs, cmeta.selectors, anchor_placement))
             result.ref_total_refills[wl.workload_id] = tot_refills
             result.ref_locality[wl.workload_id] = (tot_lc, tot_jd)
             result.anchor_locality[wl.workload_id] = (anchor_lc, anchor_jd)
@@ -804,7 +823,8 @@ def _prepare_search_baseline(
                 )
                 tot_refills += st.refills
                 if pre_fl is None:
-                    floors.add(lm.resolve_run_lines(win.runs, anchor_placement))
+                    floors.add(lm.resolve_run_lines(win.runs, anchor_placement),
+                               lm.window_alias_switches(win.runs, anchor_placement))
             result.ref_total_refills[wl.workload_id] = tot_refills
             result.ref_locality[wl.workload_id] = _trace_locality(wl.trace, ref_state.reference_placement)
 
@@ -1619,6 +1639,8 @@ class _SearchSession:
         """Journal, score and keep one proposal."""
         self.journal.propose(cid, parent, operator, resolved.canonical_key, **metrics)
         scored = self.scorer.score(cid, resolved, predictions)
+        if operator == "alias-exchange":
+            scored = replace(scored, alias_trial={"parent": parent, **metrics})
         self.journal.complete(cid, scored, predictions=predictions)
         self.keep(scored, order_entry)
         return scored
@@ -1994,23 +2016,25 @@ def _repair_aliases(session: _SearchSession) -> None:
         wid: meta for wid, meta in scorer.corpus.compact_traces.items() if wid in scorer.corpus.by_id
     }
     executed = set().union(*scorer.baseline.trace_selectors_by_wl.values())
-    parent = "incumbent" if "incumbent" in session.order else "reference"
 
-    def evaluate(candidate: ResolvedRecipe, **metrics: Any) -> bool:
+    def evaluate(candidate: ResolvedRecipe, *, parent_plan: ResolvedRecipe = incumbent, **metrics: Any) -> bool:
         """Replay an exchange and continue from it when it is admissible."""
-        nonlocal parent
+        origin = session.evaluated.get(parent_plan.canonical_key)
+        parent = origin.candidate_id if origin else "reference"
         scored = session.evaluated.get(candidate.canonical_key)
         if scored is None:
             cid = session.candidate_id(
                 session.options.random_seed, candidate.canonical_key, parent, "alias-exchange")
+            gain = lm.alias_screening_gain(metrics["switches_before"], metrics["switches_after"])
+            metrics["alias_screening_gain_us"] = gain
             scored = session.replay(cid, parent, "alias-exchange", candidate, predictions={}, **metrics)
             session.log(f"[search] {cid} {metrics['workload']} alias switches "
-                        f"{metrics['switches_before']} -> {metrics['switches_after']}")
+                        f"{metrics['switches_before']} -> {metrics['switches_after']} "
+                        f"screening gain={gain:.1f}us")
             session.save()
         ranking = scorer.rules.rank([scorer.reference.layout, scored.layout])
         if not any(row.candidate_id == scored.candidate_id and row.selectable for row in ranking.ranked):
             return False
-        parent = scored.candidate_id
         return True
 
     layout_alias.repair(scorer.ref_state, incumbent, traces, scorer.corpus.by_id, executed,
@@ -2533,6 +2557,13 @@ def _explore(
     options = session.options
     use_local = options.solver == "local"
     local_fallback = options.solver == "cpsat" and options.phases.local
+    urgent = local_fallback and any(
+        (wl.anchor_peak_us or 0) >= lm.QUALIFICATION_LIMIT_US
+        and session.scorer.baseline.floors[wl.workload_id].peak_alias_switches
+        for wl in session.scorer.corpus.modeled
+    )
+    if urgent and not session.expired():
+        _repair_aliases(session)
     if not use_local and eligible and not session.expired():
         with tempfile.TemporaryDirectory() as temp:
             _search_ring_colorings(session, eligible, edges, graph_inputs, Path(temp))
@@ -2541,7 +2572,7 @@ def _explore(
             for c in session.evaluated.values())):
         session.log("[search] no global candidate reached replay, trying local interval moves")
         use_local = True
-    if local_fallback and not session.expired():
+    if local_fallback and not urgent and not session.expired():
         _repair_aliases(session)
     if use_local:
         _LocalSearch(session, eligible, edges).run(warm_starts)
@@ -2590,6 +2621,9 @@ def _verify_shortlist(session: _SearchSession) -> _VerifiedShortlist:
                 exact.workload_evaluations[wid], wl.untraced_anchor_peak_us, scorer.model
             ) for wid, wl in scorer.corpus.by_id.items()
         }
+    frontier["alias_trials"] = {
+        cid: candidate.alias_trial for cid, candidate in by_id.items() if candidate.alias_trial
+    }
     frontier["opportunities"] = opportunities
     frontier["required_assumptions"] = list(rules.required_assumptions)
     frontier["residual_weights"] = {
@@ -2751,7 +2785,10 @@ def run_layout_search(
         ref_state, workloads=workloads, manifest=manifest, compact_meta_by_id=compact_traces,
         trace_cache_dir=trace_cache_dir,
     )
-    incumbent = check_incumbent_recipe(ref_state, incumbent_recipe) if incumbent_recipe is not None else None
+    if incumbent_placement is None and manifest and manifest.get("inputs"):
+        incumbent_placement = lm.incumbent_placement(manifest)
+    incumbent = (check_incumbent_recipe(ref_state, incumbent_recipe, measured=incumbent_placement)
+                 if incumbent_recipe is not None else None)
     ref_state, incumbent, anchor_placement = _measured_anchor(
         ref_state, incumbent, incumbent_placement, manifest)
     modeled, unknown = _split_by_evidence(workloads, compact_traces, quarantined)

@@ -297,7 +297,10 @@ def write_floors(
     state_dir: Path, floors: Mapping[str, Mapping[str, Any]], min_gain_us: float, revision: str = "",
 ) -> list[str]:
     """Write `floors.json` and return the workloads whose recoverable time is below `min_gain_us`."""
-    skipped = sorted(wid for wid, floor in floors.items() if floor["recoverable_us"] < min_gain_us)
+    skipped = sorted(
+        wid for wid, floor in floors.items()
+        if max(floor["recoverable_us"], floor.get("alias_opportunity_us", 0)) < min_gain_us
+    )
     payload: dict[str, Any] = {"floors": floors, "skipped_below_floor_workloads": skipped}
     if revision:
         payload["coverage_revision"] = revision

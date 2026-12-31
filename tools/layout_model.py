@@ -29,6 +29,9 @@ if TYPE_CHECKING:
 # Model this independently of the two-way demand cache.
 ALIAS_BYTES = 1 << 15
 ALIAS_LINES = ALIAS_BYTES // CACHE_LINE_BYTES
+MIN_ALIAS_SWITCHES = 4096
+# Rounded sensitivity from the AlienOcean and RiverStones placement trials.
+ALIAS_SCREENING_US = 0.5
 #: One packed run: selector index, byte offset, length and repeat count.
 RUN = struct.Struct("<4I")
 MAX_RUN_WORD = 0xFFFFFFFF
@@ -67,11 +70,27 @@ def flash_bases(
 
 def alias_switches(runs, selectors: Sequence[str], placement: Placement) -> dict[tuple[str, str], int]:
     """Count recurrent interleaving by pair of sections, excluding cold touches."""
+    return _alias_pairs(RUN.iter_unpack(runs), selectors, placement)
+
+
+def alias_screening_gain(before: int, after: int) -> float:
+    """Estimate a frame's sensitivity to removed alias switches separately from demand misses."""
+    return (before - after) * ALIAS_SCREENING_US
+
+
+def window_alias_switches(runs: Sequence[ByteRun], placement: Placement) -> dict[tuple[str, str], int]:
+    """Count the same interleavings directly from an ordered trace window."""
+    ids = {name: i for i, name in enumerate(dict.fromkeys(r.selector for r in runs))}
+    rows = ((ids[r.selector], r.offset, r.length, r.repeat) for r in runs)
+    return _alias_pairs(rows, tuple(ids), placement)
+
+
+def _alias_pairs(rows, selectors, placement):
     bases = flash_bases(selectors, placement)
     previous = {}
     seen = set()
     pairs = Counter()
-    for sid, offset, length, repeat in RUN.iter_unpack(runs):
+    for sid, offset, length, repeat in rows:
         if sid >= len(bases) or not length or not repeat:
             raise ValueError("invalid alias replay run")
         if bases[sid] is None:
@@ -227,17 +246,19 @@ class WorkloadFloor:
     beats_fa_lru: bool
     refills_above_floor: int
     recoverable_us: float
+    peak_alias_switches: int
+    alias_opportunity_us: float
 
     #: Fields that replay reports and trial records publish.
     PUBLISHED: ClassVar[tuple[str, ...]] = (
         "two_way_refills", "optimal_refills", "fa_lru_refills", "beats_fa_lru", "refills_above_floor",
-        "recoverable_us",
+        "recoverable_us", "peak_alias_switches", "alias_opportunity_us",
     )
 
     def skip_below_min_gain(self, min_gain_us: float) -> bool:
-        """True when `recoverable_us` above the optimal floor is below `min_gain_us`."""
+        """Skip only if neither the refill nor the address-conflict screen warrants a trial."""
         require_nonnegative(min_gain_us, "min_gain_us")
-        return self.recoverable_us < min_gain_us
+        return max(self.recoverable_us, self.alias_opportunity_us) < min_gain_us
 
 
 def run_locality(runs: Iterable[ByteRun], placement: Mapping[str, tuple[int, int]]) -> tuple[int, int]:
@@ -686,6 +707,8 @@ def compute_workload_floor(
         beats_fa_lru=two_way_refills < fa_lru_refills,
         refills_above_floor=above_floor,
         recoverable_us=above_floor * upper_refill_cost_us,
+        peak_alias_switches=0,
+        alias_opportunity_us=0.0,
     )
 
 
@@ -697,9 +720,13 @@ class FloorAccumulator:
         self._options = dict(
             two_way_policy=policy, warmup_lines=warmup_lines, upper_refill_cost_us=upper_refill_cost_us)
 
-    def add(self, lines: Sequence[int]) -> None:
-        """Compute the floor of the next window from its resolved cache lines."""
-        self.windows.append(compute_workload_floor(lines, **self._options))
+    def add(self, lines: Sequence[int], aliases: Mapping[tuple[str, str], int]) -> None:
+        """Keep recurrent conflicts separate from the demand-refill floor."""
+        switches = sum(count for count in aliases.values() if count >= MIN_ALIAS_SWITCHES)
+        self.windows.append(replace(
+            compute_workload_floor(lines, **self._options),
+            peak_alias_switches=switches, alias_opportunity_us=switches * ALIAS_SCREENING_US,
+        ))
 
     def result(self) -> WorkloadFloor:
         """Sum the window floors."""
@@ -714,6 +741,8 @@ class FloorAccumulator:
             beats_fa_lru=two_way < lru,
             refills_above_floor=sum(w.refills_above_floor for w in windows),
             recoverable_us=sum(w.recoverable_us for w in windows),
+            peak_alias_switches=max((w.peak_alias_switches for w in windows), default=0),
+            alias_opportunity_us=max((w.alias_opportunity_us for w in windows), default=0.0),
         )
 
 
@@ -730,7 +759,7 @@ def trace_floor(
         raise ValueError(f"{trace.workload_id}: cannot compute a floor without traced windows")
     floors = FloorAccumulator(policy, warmup_lines, upper_cost)
     for win in trace.windows:
-        floors.add(resolve_run_lines(win.runs, placement))
+        floors.add(resolve_run_lines(win.runs, placement), window_alias_switches(win.runs, placement))
     return asdict(floors.result())
 
 

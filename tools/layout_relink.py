@@ -359,13 +359,15 @@ def verify_relinked_finalist(
                                          policy=active_policy, warmup_lines=warmup)[0]
                     for pl, warmup in ((ref_placement, ref_warmup), (fin_placement, fin_warmup))
                 )
+                aliases = lm.alias_switches(runs, cmeta.selectors, fin_placement)
                 del runs
                 lines = ls.compact_lines(cmeta, win, fin_placement)
             else:
                 r_st = lm.full_replay_two_way(win.runs, ref_placement, policy=active_policy, warmup_lines=ref_warmup)
                 f_st = lm.full_replay_two_way(win.runs, fin_placement, policy=active_policy, warmup_lines=fin_warmup)
                 lines = lm.resolve_run_lines(win.runs, fin_placement)
-            floors.add(lines)
+                aliases = lm.window_alias_switches(win.runs, fin_placement)
+            floors.add(lines, aliases)
             del lines
             for deltas, state in ((ref_deltas, r_st), (fin_deltas, f_st)):
                 deltas.append(lm.FrameRefillDelta(
