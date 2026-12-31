@@ -39,6 +39,7 @@ class LinkedBlocks:
     bounds: tuple[int, int, int]
     stub_group_bytes: int
     extras: lm.Placement
+    stub_order: list[list[str]] | None = None
 
 
 @dataclass(frozen=True)
@@ -474,13 +475,53 @@ class ResolvedRecipe:
     canonical_key: tuple[Any, ...]
 
 
+def _bounds(ref, zones):
+    return hl.layout_bounds(ref.program, zones, ref.alignments, ref.start, ref.probe_inter,
+                            None if ref.probe_inter else ref.cold_offset)
+
+
+def _fixed_blocks(ref, measured):
+    if any(name not in measured or measured[name][1] != size for name, (_, size) in ref.extra_placement.items()):
+        raise hl.RecipeDrift("missing or resized measured fixed blocks")
+    return {s: span for s, span in measured.items() if s not in ref.key_by_selector}
+
+
 def with_linked_blocks(ref: ReferenceState, plan: ResolvedRecipe, measured: lm.Placement) -> ReferenceState:
     """Only trust the partition when the recipe reproduces every ordered input."""
     if plan.recipe.get("schema") != 2 or not ref.reproduces(plan, measured):
         return ref
-    bounds = hl.layout_bounds(ref.program, plan.zones, ref.alignments, ref.start, ref.probe_inter)
-    extras = {s: span for s, span in measured.items() if s not in ref.key_by_selector}
-    return replace(ref, linked_blocks=LinkedBlocks(bounds, hl.stub_group_bytes(plan.recipe), extras))
+    extras = _fixed_blocks(ref, measured)
+    blocks = LinkedBlocks(_bounds(ref, plan.zones), hl.stub_group_bytes(plan.recipe), extras,
+                          copy.deepcopy(plan.recipe.get("stub_order")))
+    return replace(ref, linked_blocks=blocks)
+
+
+def _place_recipe(ref, recipe, zones, cold_consumed, measured):
+    """Use linked islands only at the measured partition's exact boundaries and stub policy."""
+    linked = ref.linked_blocks
+    if recipe["schema"] == 2 and measured is not None:
+        warm_end, cold_start, _ = _bounds(ref, zones)
+        placement, padding = compute_zones_placement(
+            ref.program, zones, ref.alignments, ref.start,
+            selector_by_key=ref.selector_by_key, cold_offset=cold_start - warm_end,
+        )
+        if any(measured.get(s) != span for s, span in placement.items()):
+            raise hl.RecipeDrift("incumbent recipe does not reproduce the measured inputs")
+        placement.update(_fixed_blocks(ref, measured))
+        return placement, padding
+    if (recipe["schema"] == 2 and linked and hl.stub_group_bytes(recipe) == linked.stub_group_bytes
+            and recipe.get("stub_order") == linked.stub_order and _bounds(ref, zones) == linked.bounds):
+        warm_end, cold_start, _ = linked.bounds
+        return compute_zones_placement(
+            ref.program, zones, ref.alignments, ref.start, selector_by_key=ref.selector_by_key,
+            cold_offset=cold_start - warm_end, extra_placement=linked.extras,
+        )
+    return compute_zones_placement(
+        ref.program, zones, ref.alignments, ref.start, selector_by_key=ref.selector_by_key,
+        reference_cold=ref.zones["cold"], cold_consumed_in_ref=cold_consumed,
+        ref_warm_end=ref.ref_warm_end, ref_cold_end=ref.ref_cold_end,
+        cold_offset=ref.cold_offset, extra_placement=ref.extra_placement,
+    )
 
 
 def gates_hold(
@@ -502,6 +543,8 @@ def gates_hold(
 def resolve_recipe_against_reference(
     ref_state: ReferenceState,
     recipe: Mapping[str, Any],
+    *,
+    measured: lm.Placement | None = None,
 ) -> ResolvedRecipe:
     """Resolve a partial or complete recipe against the probe-derived reference."""
     if (type(recipe.get("schema", 1)) is int and recipe.get("schema", 1) == 1
@@ -564,26 +607,9 @@ def resolve_recipe_against_reference(
             for group in recipe["intervals"]
         )
 
-    placement, padding_bytes = compute_zones_placement(
-        ref_state.program,
-        resolved_zones,
-        ref_state.alignments,
-        ref_state.start,
-        selector_by_key=ref_state.selector_by_key,
-        reference_cold=ref_state.zones["cold"],
-        cold_consumed_in_ref=cold_consumed,
-        ref_warm_end=ref_state.ref_warm_end,
-        ref_cold_end=ref_state.ref_cold_end,
-        cold_offset=ref_state.cold_offset,
-        extra_placement=ref_state.extra_placement,
+    placement, padding_bytes = _place_recipe(
+        ref_state, recipe, resolved_zones, cold_consumed, measured,
     )
-    # Reconstructing fixed blocks from the probe loses split veneer islands.
-    # At identical boundaries use the measured addresses, including on resume.
-    linked = ref_state.linked_blocks
-    if (linked and recipe["schema"] == 2 and hl.stub_group_bytes(recipe) == linked.stub_group_bytes
-            and hl.layout_bounds(ref_state.program, resolved_zones, ref_state.alignments,
-                                 ref_state.start, ref_state.probe_inter) == linked.bounds):
-        placement.update(linked.extras)
     changed, moved_bytes = ref_state.changes(placement)
     if recipe["schema"] == 1 and recipe.get("allow_gated") and ref_state.gated:
         moved = {ref_state.key_by_selector.get(sel) for sel in changed}
@@ -614,6 +640,8 @@ class IncumbentCheckResult:
 def check_incumbent_recipe(
     ref_state: ReferenceState,
     recipe: Mapping[str, Any],
+    *,
+    measured: lm.Placement | None = None,
 ) -> IncumbentCheckResult:
     """Check whole incumbent recipe compatibility without partial patch stacking."""
     try:
@@ -644,7 +672,7 @@ def check_incumbent_recipe(
                 (1, ("departure", lc.digest(recipe))),
             )
         else:
-            resolved = resolve_recipe_against_reference(ref_state, recipe)
+            resolved = resolve_recipe_against_reference(ref_state, recipe, measured=measured)
     except hl.RecipeDrift as exc:
         return IncumbentCheckResult(
             status=f"reference layout, requalify: {exc}",

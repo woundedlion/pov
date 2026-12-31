@@ -347,6 +347,39 @@ class CompleteRecipe(unittest.TestCase):
         for key in ("prefix", "itcm:x"):
             self.assertEqual(result.placement[key], self.ref.extra_placement[key])
 
+    def test_measured_partition_can_differ_from_probe_phase(self):
+        recipe = self.make_recipe(self.ref)
+        recipe["zones"] = {"hot": ["a", "filler"], "warm": ["b"], "cold": [8]}
+        recipe["phase_locks"] = hl.phase_locks(self.base, self.base + 24, self.base + 48)
+        measured = {**self.ref.reference_placement, self.filler: (self.base + 8, 8),
+                    "b": (self.base + 16, 8), "inter": (self.base + 24, 16),
+                    "veneer:stub": (self.base + 64, 8)}
+        check = lref.check_incumbent_recipe
+        self.assertIn("fixed flash block changed cache phase", check(self.ref, recipe).reason)
+        plan = check(self.ref, recipe, measured=measured).resolved
+        self.assertEqual(plan.placement, measured)
+        fixed = lref.with_linked_blocks(self.ref, plan, measured)
+        self.assertEqual(fixed.linked_blocks.bounds, (self.base + 24, self.base + 40, self.base + 48))
+        swapped = recipe | {"zones": {"hot": ["a", "b"], "warm": ["filler"], "cold": [8]}}
+        result = lref.resolve_recipe_against_reference(fixed, swapped)
+        self.assertEqual(result.placement, measured | {"b": measured[self.filler], self.filler: measured["b"]})
+        for change in ({"stub_group_bytes": 512}, {"stub_order": [["stub"]]},
+                       {"zones": {**recipe["zones"], "warm": ["b", 16384]}}):
+            with self.subTest(change=change), self.assertRaisesRegex(hl.RecipeDrift, "fixed flash block"):
+                lref.resolve_recipe_against_reference(fixed, recipe | change)
+
+    def test_measured_partition_requires_complete_matching_inputs_and_valid_locks(self):
+        recipe = self.make_recipe(self.ref)
+        measured = self.ref.reference_placement
+        check = lref.check_incumbent_recipe
+        for bad in (measured | {"a": (self.base + 4, 8)}, measured | {"b": (self.base + 8, 4)},
+                    {k: v for k, v in measured.items() if k != self.filler},
+                    {k: v for k, v in measured.items() if k != "veneer:stub"},
+                    measured | {"inter": (self.base + 16, 12)}):
+            self.assertIsNone(check(self.ref, recipe, measured=bad).resolved)
+        recipe["phase_locks"]["cold_end_mod_16k"] += 4
+        self.assertEqual(check(self.ref, recipe, measured=measured).reason, "cache phase changed")
+
     def test_invalid_structure_precedes_probe_drift(self):
         self.recipe["inputs"]["a"][1] += 1
         for name in ("inputs", "zones", "phase_locks"):
